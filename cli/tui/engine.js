@@ -728,12 +728,12 @@ async function runPagedTui({
       hit.contentRange = { start: contentStart, end: contentStart + body - 1, height: body };
     }
 
-    const activeBusy = Boolean(st.loading || st.refreshing || busy);
+    const activeBusy = Boolean(st.loading || st.refreshing || (busy && !modal));
     syncSpinner(activeBusy);
     const spin = SPINNER_FRAMES[spinnerFrame];
     const freshness = st.lastUpdated ? `更新 ${new Date(st.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })}${Date.now() - st.lastUpdated > 30000 ? ' · 可能过期' : ''}` : '';
     const pageStatus = st.data?.status ? text(st.data.status) : '';
-    const info = st.loading ? `${spin} 正在加载…` : st.refreshing ? `${spin} 正在刷新…` : busy ? `${spin} ${status || '正在处理…'}` : status;
+    const info = st.loading ? `${spin} 正在加载…` : st.refreshing ? `${spin} 正在刷新…` : (busy && !modal) ? `${spin} ${status || '正在处理…'}` : (modal && status === '正在处理…') ? (authenticated ? '已连接' : '') : status;
     const statusText = [info, pageStatus, freshness].filter(Boolean).join('  ·  ');
     const visibleStatus = cut(clean(statusText), innerW);
     put(height - 2, sidebarText(height - 2), leftPad + ui(pad(visibleStatus, innerW), 'mute', 'bg') + leftPad);
@@ -761,7 +761,7 @@ async function runPagedTui({
       overlay = rendered.overlay;
       if (rendered.cursor) cursor = rendered.cursor;
     }
-    output.write('\x1b[?25l\x1b[H' + lines.join('\r\n') + '\x1b[J' + overlay + cursor);
+    output.write('\x1b[?2026h\x1b[?25l\x1b[H' + lines.join('\r\n') + '\x1b[J' + overlay + cursor + '\x1b[?2026l');
     if (activeAreaFallbackNeedsLoad) {
       activeAreaFallbackNeedsLoad = false;
       const fallbackIndex = active;
@@ -1064,7 +1064,7 @@ async function runPagedTui({
       if (closed || !authenticated) return;
       const st = state();
       if (!busy && !modal && focus === 'menu' && !st.loading && !st.refreshing) void load(active, { automatic: true });
-      else render();
+      else if (!modal) render();
     }, refreshInterval);
     if (pageTimer && typeof pageTimer.unref === 'function') pageTimer.unref();
   }
@@ -1110,7 +1110,7 @@ async function runPagedTui({
     if (!action || typeof action.run !== 'function' || busy) return;
     busy = true;
     status = '正在处理…';
-    render();
+    schedule();
     try {
       await action.run(ctx);
     } catch (error) {

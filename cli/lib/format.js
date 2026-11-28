@@ -15,15 +15,20 @@ function codePointWidth(ch) {
 }
 
 function width(value) {
+  const str = String(value ?? '');
+  if (!/[^\x20-\x7e]/.test(str)) return str.length;
   let result = 0;
-  for (const ch of String(value ?? '')) result += codePointWidth(ch);
+  for (const ch of str) result += codePointWidth(ch);
   return result;
 }
 
 function cut(value, max) {
+  const str = String(value ?? '');
+  if (max <= 0) return '';
+  if (!/[^\x20-\x7e]/.test(str)) return str.length <= max ? str : str.slice(0, max);
   let result = '';
   let used = 0;
-  for (const ch of String(value ?? '')) {
+  for (const ch of str) {
     const w = codePointWidth(ch);
     if (used + w > max) break;
     result += ch;
@@ -53,7 +58,9 @@ function wrap(value, max) {
 }
 
 function clean(value) {
-  return String(value ?? '')
+  const str = String(value ?? '');
+  if (!/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(str)) return str;
+  return str
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)/g, '')
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
     .replace(/\x1b[^\n]?/g, '')

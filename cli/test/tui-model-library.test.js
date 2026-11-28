@@ -89,6 +89,10 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
     await clickText(tty, 'Model Two');
     await until(() => tty.screen().includes('模型 · Model Two'));
     assert.ok(!tty.screen().includes('选择模型卡片'), 'clicking second card should open its menu directly');
+    assert.ok(!tty.screen().includes('正在处理'), 'modal dialog must not display processing spinner');
+    const rawBefore = tty.raw().length;
+    await tick(250);
+    assert.equal(tty.raw().length, rawBefore, 'modal dialog must not flicker/redraw while idle');
   } finally { tty.input.write('\x03'); await tick(20); tty.input.write('q'); await task; }
 });
 
