@@ -442,7 +442,10 @@ async function runPagedTui({
           columns.forEach((column, index) => { if (index) heading.push({ text: ' '.repeat(gap), fg: 'fg' }); heading.push({ text: pad(cut(column.label, widths[index]), widths[index]), fg: 'dim', bold: true }); });
           addSpans(heading, 'heading', null, 0);
         }
-        for (const entry of section.rows || []) {
+        const sectionRows = Array.isArray(section.rows) ? section.rows : [];
+        if (section.rowLayout === 'chips' && sectionRows.length) {
+          addChipBar(sectionRows, w);
+        } else for (const entry of sectionRows) {
           const row = typeof entry === 'string' ? { label: entry } : entry;
           if (!row) continue;
           const action = typeof row.run === 'function' && !row.disabled ? row : null;

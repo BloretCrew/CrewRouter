@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { text } = require('./pages-common');
+const { barSpans, sparklineSpans, kpiCard } = require('./graphics');
 const { formatBigNumber, formatCost, formatTime } = require('../lib/format');
 
 function asRows(items, label, detail = () => '') {
@@ -141,11 +142,14 @@ function createAdminPages(runtime) {
         const selectedClient = source ? (clientLabels[source] || source) : '';
         const formatClients = sources => Object.keys(sources || {}).map(client => clientLabels[client] || client).join('、') || '未标记客户端';
         const syncDescription = analysisStatus.enabled === false ? '后台项目整理功能未启用' : analysisStatus.last_error ? `最近一次整理失败：${analysisStatus.last_error}` : Number(analysisStatus.pending_requests || 0) ? `后台还有 ${Number(analysisStatus.pending_requests).toLocaleString()} 条记录待整理` : `已同步 · 最近更新 ${analysisStatus.last_scanned_at ? formatTime(analysisStatus.last_scanned_at) : '时间未知'}`;
+        const dailyReqSpark = sparklineSpans(array(data.daily).slice(-14).map(item => item.requests), 'sage');
         return { sections: [
-          { title: '项目工作摘要', toolbar: true, description: `时间范围：${rangeLabel}${selectedClient ? ` · 客户端 ${selectedClient}` : ''}`, cards: [
-            { label: '活跃项目', value: text(summary.projects, '0') }, { label: '活跃天数', value: text(summary.active_days, '0') },
-            { label: 'AI 请求次数', value: text(summary.requests, '0') }, { label: 'Token 用量', value: formatBigNumber(summary.tokens) },
-            { label: '最近活动', value: summary.last_activity ? formatTime(summary.last_activity) : '—' },
+          { title: '项目工作摘要', toolbar: true, actionLayout: 'chips', description: `时间范围：${rangeLabel}${selectedClient ? ` · 客户端 ${selectedClient}` : ''}`, cards: [
+            kpiCard({ label: '活跃项目', value: text(summary.projects, '0'), borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '活跃天数', value: text(summary.active_days, '0'), borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: 'AI 请求次数', value: text(summary.requests, '0'), borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: dailyReqSpark }] }),
+            kpiCard({ label: 'Token 用量', value: formatBigNumber(summary.tokens), borderFg: 'amber', valueFg: 'amber' }),
+            kpiCard({ label: '最近活动', value: summary.last_activity ? formatTime(summary.last_activity) : '—', borderFg: 'line', valueFg: 'fg' }),
           ], rows: [{ label: syncDescription }] },
           { title: '每日活动', description: '按日期查看 AI 请求和活跃工作区数量。', tableMinWidth: 84, columns: [{ key: 'date', label: '日期', ratio: 0.45 }, { key: 'requests', label: '请求数', ratio: 0.3 }, { key: 'projects', label: '活跃项目数', ratio: 0.25 }], rows: array(data.daily).slice(-30).map(item => ({ label: item.date || '未知日期', cells: { date: item.date || '未知日期', requests: `${Number(item.requests || 0).toLocaleString()} 次`, projects: `${Number(item.projects || 0)} 个` } })) },
           { title: '最近活跃项目', description: '按最近活动排序。选择项目可查看安全引用的切换目录命令。', rows: projects.slice(0, 4).map((item, index) => ({ label: display(`#${index + 1}`, item.workspace_path), detail: display(`${Number(item.requests || 0).toLocaleString()} 次请求`, `${formatBigNumber(item.tokens)} Token`, item.last_activity && formatTime(item.last_activity)), run: async ctx => {
@@ -161,7 +165,7 @@ function createAdminPages(runtime) {
             workspace: item.workspace_path || '未知工作区', requests: `${Number(item.requests || 0).toLocaleString()} 次`, tokens: `${formatBigNumber(item.tokens)} Token`,
             active_days: `${Number(item.active_days || 0)} 天`, last_activity: item.last_activity ? formatTime(item.last_activity) : '—', sources: formatClients(item.sources), cost: `${formatCost(item.cost)} 积分`,
           } })) : [{ label: '暂无项目活动。' }] },
-        ], pageToolbar: true, actions: [
+        ], pageToolbar: true, pageToolbarLayout: 'chips', actions: [
           { label: '选择时间范围', toolbar: 'page', run: async ctx => { const range = await ctx.choose('项目统计时间范围', [...[7, 30, 90, 180, 365].map(value => ({ label: value === 365 ? '最近 1 年' : `最近 ${value} 天`, value })), { label: '自定义日期范围', value: 'custom' }]); if (range === null) return; if (range !== 'custom') { runtime.projectDays = range; runtime.projectCustomRange = null; await ctx.refresh(); return; } const dates = await ctx.form('自定义日期范围', [{ name: 'start', label: '开始日期（YYYY-MM-DD）' }, { name: 'end', label: '结束日期（YYYY-MM-DD）' }]); if (!dates) return; const validDate = value => { const valueText = String(value || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(valueText)) return false; const parsed = new Date(`${valueText}T00:00:00Z`); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === valueText; }; if (!validDate(dates.start) || !validDate(dates.end) || dates.start > dates.end) { await ctx.show('日期范围无效', '请输入有效日期，并确认结束日期不早于开始日期。'); return; } runtime.projectCustomRange = { start: dates.start, end: dates.end }; await ctx.refresh(); } },
           { label: '筛选客户端', toolbar: 'page', run: async ctx => { const options = [['', '全部客户端'], ['claude_code', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'], ['deepseek_harness', 'DeepSeek Harness'], ['unknown', '未知/其他']]; const value = await ctx.choose('客户端来源', options.map(([id, label]) => ({ label, value: id }))); if (value !== null) { runtime.projectSource = value; await ctx.refresh(); } } },
           { label: '刷新', run: ctx => ctx.refresh() },
@@ -178,8 +182,20 @@ function createAdminPages(runtime) {
         const sortLabels = { tokens: 'Token 数', requests: '请求数', points: '消耗积分', cache: '缓存命中率', balance: '当前余额' };
         const currentUserRank = Number(data && data.currentUserRank) || 0;
         const totalUsers = Number(data && data.totalUsers) || items.length;
+        const podiumCards = items.slice(0, 3).map((item, index) => {
+          const rank = Number(item.rank) > 0 ? Number(item.rank) : index + 1;
+          const medal = ['🥇', '🥈', '🥉'][index] || `#${rank}`;
+          const borderFg = index === 0 ? 'amber' : index === 1 ? 'rose' : 'sage';
+          return kpiCard({
+            label: `${medal} 第 ${rank} 名${item.isCurrentUser ? ' (我)' : ''}`,
+            value: item.username || '未知用户',
+            detail: `${formatBigNumber(item.totalTokens)} Token · ${Number(item.totalRequests || 0).toLocaleString()} 次 · ${Number(item.totalPoints || 0).toFixed(2)} 积分`,
+            borderFg,
+            valueFg: borderFg,
+          });
+        });
         return { sections: [
-          { title: '排行榜', toolbar: true, tableMinWidth: 114, columns: [
+          { title: '排行榜', toolbar: true, actionLayout: 'chips', tableMinWidth: 114, cards: podiumCards.length ? podiumCards : undefined, columns: [
             { key: 'rank', label: '排名', ratio: 0.1 }, { key: 'username', label: '用户', ratio: 0.21 }, { key: 'requests', label: '请求数', ratio: 0.16 },
             { key: 'tokens', label: 'Token 数', ratio: 0.18 }, { key: 'points', label: '消耗积分', ratio: 0.14 }, { key: 'cache', label: '缓存命中率', ratio: 0.11 }, { key: 'balance', label: '当前余额', ratio: 0.1 },
           ], description: `最近 ${days} 天 · 按 ${sortLabels[sort] || sortLabels.tokens} 排序`, rows: items.length ? items.map((item, index) => {
@@ -1284,10 +1300,10 @@ function createAdminPages(runtime) {
         const activeModels = array(data && data.byModel).length;
         const activeProviders = array(data && data.byProvider).length;
         const summaryCards = [
-          { label: '总请求数', value: totalRequests.toLocaleString(), detail: `日均 ${Math.round(totalRequests / dayCount).toLocaleString()} 次` },
-          { label: '总 Token 消耗', value: formatBigNumber(totalTokens), detail: `日均 ${formatBigNumber(Math.round(totalTokens / dayCount))} Token` },
-          { label: '总积分消耗', value: `${totalCost.toFixed(2)} 积分`, detail: `日均 ${ (totalCost / dayCount).toFixed(2)} 积分` },
-          { label: '活跃模型', value: activeModels.toLocaleString(), detail: `供应商 ${activeProviders}` },
+          kpiCard({ label: '总请求数', value: totalRequests.toLocaleString(), detail: `日均 ${Math.round(totalRequests / dayCount).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: sparklineSpans(daily.slice(-14).map(item => item.requests), 'rose') }] }),
+          kpiCard({ label: '总 Token 消耗', value: formatBigNumber(totalTokens), detail: `日均 ${formatBigNumber(Math.round(totalTokens / dayCount))} Token`, borderFg: 'line', valueFg: 'fg' }),
+          kpiCard({ label: '总积分消耗', value: `${totalCost.toFixed(2)} 积分`, detail: `日均 ${(totalCost / dayCount).toFixed(2)} 积分`, borderFg: 'amber', valueFg: 'amber', extraLines: [{ spans: sparklineSpans(daily.slice(-14).map(item => item.cost), 'amber') }] }),
+          kpiCard({ label: '活跃模型', value: activeModels.toLocaleString(), detail: `供应商 ${activeProviders}`, borderFg: 'sage', valueFg: 'sage' }),
         ];
         const nameColumns = [
           { key: 'name', label: '名称', ratio: 0.34 }, { key: 'requests', label: '请求数', ratio: 0.16 },
@@ -1304,7 +1320,7 @@ function createAdminPages(runtime) {
         const logPage = runtime.adminStatsLogPage || 1;
         let logTotal = 0;
         const sections = [];
-        if (tab === 'overview') sections.push({ title: '统计概览', toolbar: true, cards: summaryCards, rows: [{ label: '切换上方页签查看每日、模型、供应商、客户端、用户、团队及响应速度明细。' }] });
+        if (tab === 'overview') sections.push({ title: '统计概览', toolbar: true, actionLayout: 'chips', cards: summaryCards, rows: [{ label: '切换上方页签查看每日、模型、供应商、客户端、用户、团队及响应速度明细。' }] });
         if (tab === 'daily') sections.push({ title: '每日用量', toolbar: true, tableMinWidth: 118, columns: [
           { key: 'date', label: '日期', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.14 }, { key: 'input', label: '输入 Token', ratio: 0.16 },
           { key: 'output', label: '输出 Token', ratio: 0.16 }, { key: 'tokens', label: '总 Token', ratio: 0.17 }, { key: 'cost', label: '费用（积分）', ratio: 0.19 },

@@ -4,6 +4,7 @@ const { loadConfig, getSession, loadServiceState, configPath, servicePath, sessi
 const { serviceStatus, readLogs, probeHealth } = require('../lib/service');
 const { formatBigNumber, formatCost, formatTime, relativePath } = require('../lib/format');
 const { text, loadParts, errorRows, bar } = require('./pages-common');
+const { progressSpans, barSpans, sparklineSpans, kpiCard } = require('./graphics');
 
 function balancePage(runtime) {
   return {
@@ -36,10 +37,14 @@ function balancePage(runtime) {
       } : null;
       const sections = [{
         title: '当前积分',
-        cards: [{ label: '当前积分', value: `${Number(balance.balance || 0).toFixed(0)} 积分`, detail: '可用于支付超出 Team 限额的用量' }],
+        cardColumns: 2,
+        cards: [
+          kpiCard({ label: '当前积分', value: `${Number(balance.balance || 0).toFixed(0)} 积分`, detail: '可用于支付超出 Team 限额的用量', borderFg: 'sage', valueFg: 'sage' }),
+          kpiCard({ label: '可退款余额', value: `${Number(balance.refund_balance || 0).toFixed(4)} 积分`, detail: '兑换码充值扣除手续费后的可退金额', borderFg: 'amber', valueFg: 'amber' }),
+        ],
         rows: [
           ...(balanceResult.status === 'rejected' ? [{ label: `余额读取失败：${balanceResult.reason.message || '未知错误'}` }] : []),
-          { label: `可退款余额：${Number(balance.refund_balance || 0).toFixed(4)} 积分`, detail: '兑换码充值余额扣除手续费后的可退金额' },
+          { label: `可退款余额：${Number(balance.refund_balance || 0).toFixed(4)} 积分`, detail: '兑换码充值余额扣除手续费后的可退金额', hideDetail: true, spans: [{ text: `可退款余额：${Number(balance.refund_balance || 0).toFixed(4)} 积分`, fg: 'amber' }] },
           ...(Number(balance.rate_limit_rpm || 0) > 0 || Number(balance.rate_limit_tpm || 0) > 0 ? [{ label: '个人请求限额', detail: `${Number(balance.rate_limit_rpm || 0) > 0 ? `每分钟 ${Number(balance.rate_limit_rpm).toLocaleString()} 次请求` : '请求数不限制'} · ${Number(balance.rate_limit_tpm || 0) > 0 ? `每分钟 ${formatBigNumber(balance.rate_limit_tpm)} Token` : 'Token 数不限制'}` }] : []),
           ...(codesResult.status === 'rejected' ? [{ label: `补充兑换码余额明细读取失败：${codesResult.reason.message || '未知错误'}` }] : []),
         ],
@@ -60,7 +65,17 @@ function balancePage(runtime) {
           const limitText = isTokens ? formatBigNumber(limit) : limit.toLocaleString();
           const percent = limit > 0 ? Math.min(100, current / limit * 100) : 0;
           const filled = Math.round(percent / 100 * 20);
-          return { label: `${durationLabel} · ${isTokens ? 'Token 用量' : '请求次数'}：${currentText} / ${limitText} · ${percent.toFixed(1)}%`, detail: `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}]${rule.description ? `\n${rule.description}` : ''}` };
+          return {
+            label: `${durationLabel} · ${isTokens ? 'Token 用量' : '请求次数'}：${currentText} / ${limitText} · ${percent.toFixed(1)}%`,
+            detail: `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}]${rule.description ? `\n${rule.description}` : ''}`,
+            hideDetail: true,
+            spans: [
+              { text: `${durationLabel} · ${isTokens ? 'Token' : '请求'} `, fg: 'fg', bold: true },
+              ...progressSpans(percent, 16, { showPercent: false }),
+              { text: `  ${currentText} / ${limitText} (${percent.toFixed(1)}%)`, fg: percent >= 90 ? 'danger' : percent >= 70 ? 'amber' : 'sage' },
+              ...(rule.description ? [{ text: ` · ${rule.description}`, fg: 'mute' }] : []),
+            ],
+          };
         }) : [{ label: '不限制', detail: '暂无限额规则。' }],
       });
       return { sections, actions: [{ label: '刷新', run: ctx => ctx.refresh() }] };
@@ -106,22 +121,29 @@ function overviewPage(runtime) {
           title: '账户与用量',
           description: `最近 ${days} 天。`,
           cards: [
-            { label: '余额', value: `${formatCost(values.balance && values.balance.balance)} 积分`, detail: values.balance && values.balance.group ? `所属团队：${values.balance.group.name || ''}` : '' },
-            { label: '请求', value: Number(summary.total_requests || 0).toLocaleString(), detail: '成功计费的请求' },
-            { label: 'Token 用量', value: `${formatBigNumber(summary.total_tokens)} Token`, detail: '输入与输出 Token 合计' },
-            { label: '费用（积分）', value: `${formatCost(summary.total_cost)} 积分`, detail: Number.isFinite(Number(summary.avg_latency)) && summary.avg_latency != null ? `平均响应时间 ${Math.round(Number(summary.avg_latency))} 毫秒` : '平均响应时间：暂无数据' },
-            ...(Array.isArray(values.keys) ? [{ label: 'API Key', value: `${values.keys.length} 个` }] : []),
+            kpiCard({ label: '余额', value: `${formatCost(values.balance && values.balance.balance)} 积分`, detail: values.balance && values.balance.group ? `所属团队：${values.balance.group.name || ''}` : '', borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '请求', value: Number(summary.total_requests || 0).toLocaleString(), detail: '成功计费的请求', borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: 'Token 用量', value: `${formatBigNumber(summary.total_tokens)} Token`, detail: '输入与输出 Token 合计', borderFg: 'line', valueFg: 'fg', extraLines: daily.length ? [{ spans: [{ text: '趋势 ', fg: 'dim' }, ...sparklineSpans(daily.slice(-7).map(row => row.tokens), 'sage')] }] : [] }),
+            kpiCard({ label: '费用（积分）', value: `${formatCost(summary.total_cost)} 积分`, detail: Number.isFinite(Number(summary.avg_latency)) && summary.avg_latency != null ? `平均响应时间 ${Math.round(Number(summary.avg_latency))} 毫秒` : '平均响应时间：暂无数据', borderFg: 'amber', valueFg: 'amber' }),
+            ...(Array.isArray(values.keys) ? [kpiCard({ label: 'API Key', value: `${values.keys.length} 个`, borderFg: 'line', valueFg: 'fg' })] : []),
           ],
           rows: [
-            ...(values.current && values.current.currentModel ? [{ label: `当前模型：${values.current.currentModel.name || values.current.currentModel.id}` }] : []),
+            ...(values.current && values.current.currentModel ? [{ label: `当前模型：${values.current.currentModel.name || values.current.currentModel.id}`, spans: [{ text: '当前模型：', fg: 'dim' }, { text: values.current.currentModel.name || values.current.currentModel.id, fg: 'sage', bold: true }] }] : []),
           ],
         });
         if (daily.length) {
+          const recent = daily.slice(-7);
           sections.push({
             title: '最近每日用量',
-            rows: daily.slice(-7).map(row => ({
+            rows: recent.map(row => ({
               label: `${row.date || '未知日期'} · ${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分`,
               detail: bar(row.tokens, max, 24),
+              hideDetail: true,
+              spans: [
+                { text: `${row.date || '未知日期'}  `, fg: 'dim' },
+                ...barSpans(row.tokens, max, 18, 'sage'),
+                { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分`, fg: 'fg' },
+              ],
             })),
           });
         }

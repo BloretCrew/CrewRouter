@@ -6,6 +6,7 @@ const {
 } = require('../lib/api');
 const { formatBigNumber, formatCost, formatTime } = require('../lib/format');
 const { text, enabledLabel } = require('./pages-common');
+const { kpiCard } = require('./graphics');
 const display = (...values) => values.map(value => String(value || '').trim()).filter(Boolean).join(' · ');
 const API_FORMATS = [
   { value: 'openai', label: 'OpenAI 兼容格式' }, { value: 'anthropic', label: 'Anthropic Messages 格式' },
@@ -749,18 +750,19 @@ function keysPage(runtime) {
       const totalRequests = allKeys.reduce((sum, key) => sum + Number(key.total_requests || 0), 0);
       const totalTokens = allKeys.reduce((sum, key) => sum + Number(key.total_tokens || 0), 0);
       const totalCost = allKeys.reduce((sum, key) => sum + Number(key.total_cost || 0), 0);
-      const tagRows = [{ label: `${activeTag ? '✓ ' : ''}全部标签`, run: async ctx => { runtime.apiKeyTagFilter = ''; await ctx.refresh(); } }, ...tags.map(tag => ({ label: `${String(tag.id) === String(activeTag) ? '✓ ' : ''}${tag.name}`, detail: `颜色 ${tag.color || '默认'}`, run: async ctx => { runtime.apiKeyTagFilter = String(tag.id); await ctx.refresh(); } }))];
+      const tagChips = [{ label: `${!activeTag ? '● ' : '○ '}全部标签`, active: !activeTag, run: async ctx => { runtime.apiKeyTagFilter = ''; await ctx.refresh(); } }, ...tags.map(tag => ({ label: `${String(tag.id) === String(activeTag) ? '● ' : '○ '}${tag.name}`, active: String(tag.id) === String(activeTag), run: async ctx => { runtime.apiKeyTagFilter = String(tag.id); await ctx.refresh(); } }))];
       return {
         sections: [
           { title: '我的 Key 用量概览', cards: [
-            { label: '调用次数', value: totalRequests.toLocaleString() },
-            { label: 'Token 消耗', value: formatBigNumber(totalTokens) },
-            { label: '成本', value: formatCost(totalCost) },
+            kpiCard({ label: '调用次数', value: totalRequests.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: 'Token 消耗', value: formatBigNumber(totalTokens), borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: '成本', value: `${formatCost(totalCost)} 积分`, borderFg: 'amber', valueFg: 'amber' }),
           ] },
-          { title: '标签筛选', rows: tagRows },
+          { title: '标签筛选', rowLayout: 'chips', rows: tagChips },
           {
             title: 'API Key',
             toolbar: true,
+            actionLayout: 'chips',
             tableMinWidth: 128,
             columns: [
               { key: 'name', label: '名称', ratio: 0.12 }, { key: 'masked_key', label: 'Key 掩码', ratio: 0.13 }, { key: 'status', label: '状态', ratio: 0.1 },
@@ -769,10 +771,10 @@ function keysPage(runtime) {
             ],
             description: `可搜索名称、模型、标签和成员；共享 Key 的原始值受权限限制。显示 ${keys.length}/${allKeys.length}${activeTag ? ` · 标签 ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · 搜索 ${keySearch}` : ''}`,
             cards: [
-              { label: '总数', value: allKeys.length, detail: '当前账号可见' },
-              { label: '显示', value: keys.length, detail: '当前筛选' },
-              { label: '启用', value: keys.filter(key => key.enabled !== false).length, detail: '可用 Key' },
-              { label: '停用', value: keys.filter(key => key.enabled === false).length, detail: '不可调用' },
+              kpiCard({ label: '总数', value: allKeys.length, detail: '当前账号可见', borderFg: 'line', valueFg: 'fg' }),
+              kpiCard({ label: '显示', value: keys.length, detail: '当前筛选', borderFg: 'rose', valueFg: 'rose' }),
+              kpiCard({ label: '启用', value: keys.filter(key => key.enabled !== false).length, detail: '可用 Key', borderFg: 'sage', valueFg: 'sage' }),
+              kpiCard({ label: '停用', value: keys.filter(key => key.enabled === false).length, detail: '不可调用', borderFg: keys.some(key => key.enabled === false) ? 'danger' : 'line', valueFg: keys.some(key => key.enabled === false) ? 'danger' : 'mute' }),
             ],
             rows: rows.length ? rows : [{ label: '暂无 API Key。' }],
           },
