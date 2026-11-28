@@ -864,14 +864,15 @@ function createAdminPages(runtime) {
         const openModelMenu = async (item, ctx) => {
           const id = String(item.model_id || item.id);
           const name = item.alias || item.name || id;
+          const isBound = (selectedKey && String(selectedKey.current_model_id) === id) || assignedIds.has(id);
           const choice = await ctx.choose(`模型 · ${name}`, [
-            { label: '查看详情', value: 'detail' },
-            { label: '查看 24h 调用状态详情', value: 'uptime' },
+            { label: isBound ? '✓ 已绑定到当前 Key（重新绑定）' : '绑定到当前 Key', value: 'bind' },
+            { label: item.is_starred ? '取消星标' : '星标此模型', value: 'star' },
+            { label: item.is_hidden ? '取消隐藏' : '隐藏此模型', value: 'hide' },
             { label: '测试模型（真实请求，可能扣费）', value: 'test' },
-            { label: '查看模型归因（网页）', value: 'trace' },
-            { label: item.is_starred ? '取消星标' : '加入星标', value: 'star' },
-            { label: item.is_hidden ? '显示模型' : '隐藏模型', value: 'hide' },
-            { label: assignedIds.has(id) ? '从当前 Key 队列移除' : '加入当前 Key 队列', value: 'bind' },
+            { label: '查看 24h 调用状态', value: 'uptime' },
+            { label: '查看详情', value: 'detail' },
+            { label: '模型归因（网页）', value: 'trace' },
           ], { description: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider}` });
           if (!choice) return;
           if (choice === 'detail') {
@@ -879,7 +880,7 @@ function createAdminPages(runtime) {
               `名称：${name}`, `内部模型编号：${item.model_id || item.id}`, `上游模型 ID：${item.upstream_model_id || item.name || id}`,
               `供应商：${item.provider_name || item.provider || '未知'}`, `模型系列：${item.series || '无'}`,
               `输入价格：${item.input_price_per_1k_tokens ?? '—'} 人民币/千Token`, `输出价格：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`,
-              `计费倍率：${modelMultiplierLabel(item.model_multiplier)}`, `Key 队列：${assignedIds.has(id) ? '已加入当前 Key' : '未加入当前 Key'}${item.is_hidden ? ' · 已隐藏' : ''}`,
+              `计费倍率：${modelMultiplierLabel(item.model_multiplier)}`, `当前 Key：${isBound ? '已绑定' : '未绑定'}${item.is_hidden ? ' · 已隐藏' : ''}`,
               `测试状态：${item.test_ok === true ? `通过 · 响应时间 ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? '测试失败' : '尚未测试'}`,
               item.test_error && `测试失败原因：${shortError(item.test_error, 500)}`, item.description && `模型说明：${item.description}`,
             ].filter(Boolean).join('\n');
@@ -912,23 +913,27 @@ function createAdminPages(runtime) {
           if (choice === 'trace') { await ctx.show('模型归因', `“模型归因”需要网页端的交互式请求追踪面板。请在网页模型库中打开 ${name}，然后选择“模型归因”。`); return; }
           if (choice === 'star') {
             const starred = item.is_starred !== true;
-            if (!await ctx.confirm(starred ? '星标模型' : '取消模型星标', `${item.team_name || `团队 ${item.team_id}`} · ${item.alias || item.name || id}`)) return;
             await api('/api/user/model-library/star', { method: 'PUT', body: { teamId: item.team_id, providerId: item.provider, modelId: id, starred } });
+            runtime.libraryCache = null;
+            ctx.notify(starred ? `已星标：${name}` : `已取消星标：${name}`);
+            await ctx.refresh();
+            return;
           }
           if (choice === 'hide') {
             const hidden = item.is_hidden !== true;
-            if (!await ctx.confirm(hidden ? '隐藏模型' : '显示模型', `${item.team_name || `团队 ${item.team_id}`} · ${item.alias || item.name || id}`)) return;
             await api('/api/user/model-library/hidden', { method: 'PUT', body: { scope: 'model', teamId: item.team_id, providerId: item.provider, modelId: id, hidden } });
+            runtime.libraryCache = null;
+            ctx.notify(hidden ? `已隐藏：${name}` : `已取消隐藏：${name}`);
+            await ctx.refresh();
+            return;
           }
           if (choice === 'bind') {
             if (!keyId) { await ctx.show('模型绑定', '请先创建 API Key。'); return; }
-            const willBind = !assignedIds.has(id);
-            const next = new Set(assignedIds); if (willBind) next.add(id); else next.delete(id);
-            if (!await ctx.confirm(willBind ? '绑定模型' : '解绑模型', `${keys.find(key => String(key.id) === String(keyId))?.name || keyId}\n${item.alias || item.name || id}`)) return;
-            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelIds: [...next] } });
+            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelId: id } });
+            runtime.libraryCache = null;
+            ctx.notify(`已绑定：${name}`);
+            await ctx.refresh();
           }
-          runtime.libraryCache = null;
-          ctx.notify('模型库设置已更新。'); await ctx.refresh();
         };
 
         const buildModelCard = item => {
@@ -1148,7 +1153,7 @@ function createAdminPages(runtime) {
           })),
         ];
 
-        const keySelectAction = { label: selectedKey ? `选择 API Key (${selectedKey.name || selectedKey.key_prefix || selectedKey.id})` : '选择 API Key', toolbar: 'page', active: Boolean(selectedKey), run: keySwitchAction.run };
+        const keySelectAction = { label: '选择 API Key', active: false, run: keySwitchAction.run };
         const keySwitchChips = keys.length
           ? [
               ...keys.slice(0, 6).map(key => ({
@@ -1157,8 +1162,10 @@ function createAdminPages(runtime) {
                 run: async ctx => { runtime.libraryKeyId = key.id; await ctx.refresh(); },
               })),
               ...(keys.length > 6 ? [{ label: `更多 Key (${keys.length})…`, run: keySwitchAction.run }] : []),
+              keySelectAction,
+              { label: '↻ 刷新', run: ctx => { runtime.libraryCache = null; return ctx.refresh(); } },
             ]
-          : [{ label: '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }];
+          : [{ label: '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }, keySelectAction];
         const quotaRefreshAction = { label: '↻ 刷新额度', run: async ctx => { runtime.libraryCache = null; const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
         const filterControls = [
           ...(providerEntries.length ? [{ label: '选择供应商展开模型', active: Boolean(selectedProvider), run: async ctx => { const choice = await ctx.choose('选择团队供应商', providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index }))); if (choice === null) return; const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
@@ -1193,14 +1200,11 @@ function createAdminPages(runtime) {
           { title: '搜索与筛选', toolbar: true, actionLayout: 'chips', actions: filterControls },
           ...(globalSearch ? modelDirSection : []),
           ...(stars.length ? [{ title: '已收藏模型', cardColumns: 2, cards: starredCards }] : []),
-          { title: '供应商', description: `${providerCards.length} 个供应商`, cards: providerCards, toolbar: true, rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
+          { title: '供应商', cards: providerCards, toolbar: true, rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
           ...(!globalSearch ? modelDirSection : []),
           ...(libraryResult.status === 'rejected' ? [{ title: '加载失败', rows: [{ label: libraryResult.reason.message || '模型目录不可用' }] }] : []),
         ];
-        return { sections, pageToolbar: true, pageToolbarLayout: 'chips', pageToolbarLabel: '快捷操作', status: libraryStatus, actions: [
-          keySelectAction,
-          { label: '↻ 刷新', toolbar: 'page', run: ctx => { runtime.libraryCache = null; return ctx.refresh(); } },
-        ] };
+        return { sections, status: libraryStatus, actions: [] };
       },
     },
     adminOnly(collectionPage({ id: 'admin-model-library', label: '模型库管理', description: '管理员模型库视图。', path: '/api/admin/model-library', pick: itemsOf,

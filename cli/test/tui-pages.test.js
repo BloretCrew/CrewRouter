@@ -144,13 +144,9 @@ test('model library requires confirmation and sends the ordered key model queue'
   const expanded = await page.load(api);
   assert.ok(calls.some(call => call.path === '/api/user/team/2/provider/p1/models'));
   const row = expanded.sections.find(section => section.title.includes('模型目录')).cards[0];
-  let confirmCount = 0;
-  await row.run({ choose: async () => 'bind', confirm: async () => { confirmCount++; return false; }, notify() {}, refresh: async () => {} });
-  assert.equal(confirmCount, 1);
-  assert.equal(calls.some(call => call.options.method === 'PUT'), false, 'cancelled confirmation does not write');
-  await row.run({ choose: async () => 'bind', confirm: async () => true, notify() {}, refresh: async () => {} });
+  await row.run({ choose: async () => 'bind', notify() {}, refresh: async () => {} });
   assert.equal(calls.at(-1).options.method, 'PUT');
-  assert.deepEqual(calls.at(-1).options.body.modelIds, ['m1']);
+  assert.equal(calls.at(-1).options.body.modelId, 'm1');
 });
 
 test('error log filters use the actual admin API parameter names', async () => {

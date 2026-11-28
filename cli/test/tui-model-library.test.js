@@ -71,7 +71,7 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
   try {
     await until(() => tty.screen().includes('Model Two'));
     const screen = tty.screen();
-    assert.ok(screen.includes('[ 选择 API Key (Main Key) ]'), `inline chip missing:\n${screen}`);
+    assert.ok(screen.includes('[ 选择 API Key ]'), `inline chip missing:\n${screen}`);
     assert.ok(screen.includes('24h 在线率:') && screen.includes('99.50%'), `binding uptime missing:\n${screen}`);
     assert.ok(screen.includes('5 小时窗口') && screen.includes('60%'), `quota progress bar missing:\n${screen}`);
     assert.ok(screen.includes('▇') && screen.includes('80.00%'), `model card uptime bar missing:\n${screen}`);
