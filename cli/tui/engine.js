@@ -238,12 +238,51 @@ async function runPagedTui({
       let used = 0;
       for (const span of spans || []) {
         if (used >= maxWidth) break;
-        const part = cut(clean(span?.text ?? ''), maxWidth - used);
-        if (!part) continue;
+        const raw = clean(span?.text ?? '');
+        if (!raw) continue;
+        const part = cut(raw, maxWidth - used);
+        if (!part) break;
         out.push({ ...span, text: part });
         used += width(part);
       }
       return { spans: out, used };
+    };
+    const wrapSpans = (spans, maxWidth) => {
+      const limit = Math.max(1, maxWidth);
+      const lines = [];
+      let current = [];
+      let used = 0;
+      const pushSpan = (style, ch) => {
+        const last = current[current.length - 1];
+        if (last && last.fg === style.fg && last.bg === style.bg && last.bold === style.bold && last.deco === style.deco) {
+          last.text += ch;
+        } else {
+          current.push({ fg: style.fg, bg: style.bg, bold: style.bold, deco: style.deco, text: ch });
+        }
+      };
+      for (const span of spans || []) {
+        const raw = clean(span?.text ?? '');
+        for (const ch of raw) {
+          if (ch === '\n') {
+            lines.push({ spans: current });
+            current = [];
+            used = 0;
+            continue;
+          }
+          const w = cw(ch);
+          if (used + w > limit && current.length) {
+            lines.push({ spans: current });
+            current = [];
+            used = 0;
+          }
+          if (w <= limit) {
+            pushSpan(span, ch);
+            used += w;
+          }
+        }
+      }
+      if (current.length || !lines.length) lines.push({ spans: current });
+      return lines;
     };
     const addChipBar = (actionList, maxWidth) => {
       const items = (actionList || []).filter(item => item && item.label);
@@ -319,7 +358,7 @@ async function runPagedTui({
           for (let start = 0; start < cards.length; start += count) {
             const group = cards.slice(start, start + count);
             const gap = 2;
-            const cell = Math.max(8, Math.floor((w - 2 * group.length - gap * (group.length - 1)) / group.length));
+            const cell = Math.max(8, Math.floor((w - 2 - 2 * group.length - gap * (group.length - 1)) / group.length));
             const innerCardW = Math.max(1, cell - 4);
             const details = [];
             const groupActions = group.map(card => ({ label: clean(card.label) || '模型卡片', run: ctx => card.run?.(ctx) }));
@@ -327,31 +366,31 @@ async function runPagedTui({
               const borderFg = card.borderFg || 'line';
               let titleRows;
               if (Array.isArray(card.titleSpans) && card.titleSpans.length) {
-                titleRows = [{ spans: card.titleSpans }];
+                titleRows = wrapSpans(card.titleSpans, innerCardW);
               } else {
                 const label = clean(text(card.label));
                 const value = clean(text(card.value));
                 const labelWidth = Math.max(6, Math.min(cell - 3, width(label)));
                 const shortLabel = cut(label, labelWidth);
-                const labelLine = wrap(`${shortLabel}  ${cut(value, Math.max(1, cell - width(shortLabel) - 2))}`, Math.max(1, cell - 6));
+                const labelLine = wrap(`${shortLabel}  ${cut(value, Math.max(1, cell - width(shortLabel) - 2))}`, innerCardW);
                 titleRows = labelLine.map(line => ({ spans: [{ text: line, fg: 'rose', bold: true }] }));
               }
               let bodyRows;
               if (Array.isArray(card.lines) && card.lines.length) {
                 bodyRows = [];
                 for (const entry of card.lines) {
-                  if (entry && Array.isArray(entry.spans)) bodyRows.push({ spans: entry.spans });
-                  else for (const line of wrap(text(entry), Math.max(1, cell - 6))) bodyRows.push({ spans: [{ text: line, fg: 'mute' }] });
+                  if (entry && Array.isArray(entry.spans)) bodyRows.push(...wrapSpans(entry.spans, innerCardW));
+                  else for (const line of wrap(text(entry), innerCardW)) bodyRows.push({ spans: [{ text: line, fg: 'mute' }] });
                 }
               } else {
-                bodyRows = wrap(text(card.detail), Math.max(1, cell - 6)).map(line => ({ spans: [{ text: line, fg: 'mute' }] }));
+                bodyRows = wrap(text(card.detail), innerCardW).map(line => ({ spans: [{ text: line, fg: 'mute' }] }));
               }
               details.push({ card, borderFg, action: groupActions[index], titleRows, bodyRows });
             });
             const cardHeight = Math.max(1, ...details.map(item => item.titleRows.length + item.bodyRows.length));
             const borderTop = [];
             details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg' }); borderTop.push({ text: '┌' + '─'.repeat(Math.max(1, cell)) + '┐', fg: item.borderFg }); });
-            addSpans(borderTop, 'muted', null, 0);
+            addSpans(borderTop, 'muted', null, 2);
             const cardHits = [];
             let offsetX = 0;
             details.forEach((item, index) => {
@@ -380,7 +419,7 @@ async function runPagedTui({
               if (index) bottomSpans.push({ text: '  ', fg: 'fg' });
               bottomSpans.push({ text: '└' + '─'.repeat(Math.max(1, cell)) + '┘', fg: item.borderFg });
             });
-            addSpans(bottomSpans, 'muted', null, 0);
+            addSpans(bottomSpans, 'muted', null, 2);
           }
         }
         const sectionActions = Array.isArray(section.actions) ? section.actions : [];
@@ -409,7 +448,9 @@ async function runPagedTui({
           const action = typeof row.run === 'function' && !row.disabled ? row : null;
           if (!columns.length) {
             if (Array.isArray(row.spans) && row.spans.length) {
-              addSpans(row.spans, row.kind || 'text', action, action ? 0 : (row.indent ?? 2), row.chipHits ? { chipHits: row.chipHits } : null);
+              const indent = action ? 0 : (row.indent ?? 2);
+              const wrapped = row.chipHits ? [{ spans: row.spans }] : wrapSpans(row.spans, Math.max(1, w - (action ? 2 : indent)));
+              wrapped.forEach((line, index) => addSpans(line.spans, row.kind || 'text', index === 0 ? action : null, index === 0 ? indent : 2, index === 0 && row.chipHits ? { chipHits: row.chipHits } : null));
             } else {
               const lines = wrapRow(row.label || '', w, 2);
               lines.forEach((line, index) => add(line, 'text', index === 0 ? action : null, action ? 0 : 2));

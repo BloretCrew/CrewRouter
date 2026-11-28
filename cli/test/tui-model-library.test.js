@@ -75,6 +75,17 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
     assert.ok(screen.includes('24h 在线率:') && screen.includes('99.50%'), `binding uptime missing:\n${screen}`);
     assert.ok(screen.includes('5 小时窗口') && screen.includes('60%'), `quota progress bar missing:\n${screen}`);
     assert.ok(screen.includes('▇') && screen.includes('80.00%'), `model card uptime bar missing:\n${screen}`);
+    const cardLines = screen.split(/\r?\n/).filter(line => line.includes('┌') || line.includes('└') || (line.includes('│  ') && line.includes('  │')));
+    const firstTop = cardLines.find(line => line.includes('┌'));
+    assert.ok(firstTop, 'card top border missing');
+    const topCols = [...firstTop].flatMap((ch, idx) => (ch === '┌' || ch === '┐') ? [idx] : []);
+    for (const line of cardLines) {
+      if (line.includes('┌') || line.includes('└')) {
+        assert.ok(line.includes('┐') || line.includes('┘'), `unclosed card border:\n${line}`);
+      }
+    }
+    assert.equal(cardLines.filter(line => line.includes('┌')).length, cardLines.filter(line => line.includes('└')).length);
+    assert.ok(topCols.length >= 2);
     await clickText(tty, 'Model Two');
     await until(() => tty.screen().includes('模型 · Model Two'));
     assert.ok(!tty.screen().includes('选择模型卡片'), 'clicking second card should open its menu directly');
