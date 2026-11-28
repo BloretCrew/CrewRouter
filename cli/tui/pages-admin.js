@@ -760,11 +760,21 @@ function createAdminPages(runtime) {
       },
     }),
     {
-      id: 'model-library', label: '模型库', description: '网页模型库：搜索、查看供应商标签，并管理当前 API Key 的模型队列。',
+      id: 'model-library', label: '模型库', description: '',
       async load(api) {
-        const [libraryResult, keysResult, tagsResult, quotaResult] = await Promise.allSettled([
-          api('/api/user/model-library'), api('/api/user/api-keys'), api('/api/user/provider-tags'), api('/api/user/providers/quota'),
-        ]);
+        const now = Date.now();
+        const cacheValid = runtime.libraryCache && (now - runtime.libraryCache.fetchedAt < 30000);
+        let libraryResult, keysResult, tagsResult, quotaResult;
+        if (cacheValid) {
+          ({ libraryResult, keysResult, tagsResult, quotaResult } = runtime.libraryCache);
+        } else {
+          [libraryResult, keysResult, tagsResult, quotaResult] = await Promise.allSettled([
+            api('/api/user/model-library'), api('/api/user/api-keys'), api('/api/user/provider-tags'), api('/api/user/providers/quota'),
+          ]);
+          if (libraryResult.status === 'fulfilled') {
+            runtime.libraryCache = { fetchedAt: now, libraryResult, keysResult, tagsResult, quotaResult, uptimeMap: runtime.libraryCache?.uptimeMap || {} };
+          }
+        }
         const library = libraryResult.status === 'fulfilled' ? libraryResult.value : {};
         const showHidden = runtime.libraryShowHidden === true;
         const teams = array(library && library.teams);
@@ -802,13 +812,15 @@ function createAdminPages(runtime) {
           ...stars.slice(0, 20).map(item => item.model_id || item.id),
           ...searchedModels.map(item => item.model_id || item.id),
         ].filter(Boolean).map(String))];
-        let uptimeMap = {};
-        if (uptimeIds.length) {
+        let uptimeMap = runtime.libraryCache?.uptimeMap || {};
+        const missingUptimeIds = uptimeIds.filter(id => !uptimeMap[id]);
+        if (missingUptimeIds.length) {
           const [uptimeResult] = await Promise.allSettled([
-            api('/api/user/models/uptime', { query: { ids: uptimeIds.slice(0, 50).join(','), days: 1 } }),
+            api('/api/user/models/uptime', { query: { ids: missingUptimeIds.slice(0, 50).join(','), days: 1 } }),
           ]);
           if (uptimeResult?.status === 'fulfilled' && uptimeResult.value?.items) {
-            uptimeMap = uptimeResult.value.items;
+            uptimeMap = { ...uptimeMap, ...uptimeResult.value.items };
+            if (runtime.libraryCache) runtime.libraryCache.uptimeMap = uptimeMap;
           }
         }
 
@@ -893,6 +905,7 @@ function createAdminPages(runtime) {
               ? [`测试通过：${result.model || name}`, `响应时间：${result.latency_ms == null ? '未知' : `${Math.round(Number(result.latency_ms))} 毫秒`}`, result.tokens_per_second != null && `输出速度：${Number(result.tokens_per_second).toFixed(2)} Token/秒`, result.total_tokens != null && `Token 用量：${result.total_tokens}`]
               : [`测试失败：${result.model || name}`, `原因：${result.error || '未知错误'}`];
             await ctx.show('模型测试结果', summary.filter(Boolean).join('\n'));
+            runtime.libraryCache = null;
             await ctx.refresh();
             return;
           }
@@ -914,6 +927,7 @@ function createAdminPages(runtime) {
             if (!await ctx.confirm(willBind ? '绑定模型' : '解绑模型', `${keys.find(key => String(key.id) === String(keyId))?.name || keyId}\n${item.alias || item.name || id}`)) return;
             await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelIds: [...next] } });
           }
+          runtime.libraryCache = null;
           ctx.notify('模型库设置已更新。'); await ctx.refresh();
         };
 
@@ -952,9 +966,9 @@ function createAdminPages(runtime) {
               ...(assigned ? [{ text: '  ✓ 已绑定', fg: 'sage', bold: true }] : []),
             ],
             lines: [
-              { spans: [{ text: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider || '未知供应商'}`, fg: 'dim' }] },
+              ...(selectedProvider ? [] : [{ spans: [{ text: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider || '未知供应商'}`, fg: 'dim' }] }]),
               { spans: badgeSpans },
-              { spans: [{ text: `输入价：${item.input_price_per_1k_tokens ?? '—'} · 输出价：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`, fg: 'fg' }] },
+              { spans: [{ text: `输入价：${item.input_price_per_1k_tokens ?? '—'} · 输出价：${item.output_price_per_1k_tokens ?? '—'} /1K`, fg: 'fg' }] },
               { spans: [{ text: '24h ', fg: 'dim' }, ...uptimeSpans(uptimeMap[id], 20)] },
               ...(tagText || item.description ? [{ spans: [{ text: [tagText && `标签：${tagText}`, item.description && shortError(item.description, 36)].filter(Boolean).join(' · '), fg: 'mute' }] }] : []),
             ],
@@ -1108,9 +1122,10 @@ function createAdminPages(runtime) {
             label: `默认模型队列：${array(assignedData.queue).length} 个`,
             detail: array(assignedData.queue).length ? array(assignedData.queue).map((item, index) => `${index + 1}. ${item.name || item.model_id || '未知模型'}`).join(' · ') : '未设置模型队列',
             hideDetail: true,
+            hidden: array(assignedData.queue).length === 0,
             spans: [
               { text: `默认队列 (${array(assignedData.queue).length}): `, fg: 'dim' },
-              { text: array(assignedData.queue).length ? array(assignedData.queue).map((item, index) => `${index + 1}. ${item.name || item.model_id || '未知模型'}`).join(' · ') : '未设置模型队列', fg: array(assignedData.queue).length ? 'fg' : 'mute' },
+              { text: array(assignedData.queue).map((item, index) => `${index + 1}. ${item.name || item.model_id || '未知模型'}`).join(' · '), fg: 'fg' },
             ],
           },
           ...array(selectedKey?.harness_models).map(item => ({
@@ -1144,53 +1159,47 @@ function createAdminPages(runtime) {
               ...(keys.length > 6 ? [{ label: `更多 Key (${keys.length})…`, run: keySwitchAction.run }] : []),
             ]
           : [{ label: '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }];
-        const quotaRefreshAction = { label: '刷新供应商额度', run: async ctx => { const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
+        const quotaRefreshAction = { label: '↻ 刷新额度', run: async ctx => { runtime.libraryCache = null; const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
         const filterControls = [
           ...(providerEntries.length ? [{ label: '选择供应商展开模型', active: Boolean(selectedProvider), run: async ctx => { const choice = await ctx.choose('选择团队供应商', providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index }))); if (choice === null) return; const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
-          { label: runtime.librarySearch ? `搜索：${runtime.librarySearch}` : '搜索模型/供应商', toolbar: true, active: Boolean(runtime.librarySearch), run: async ctx => { runtime.librarySearch = String(await ctx.ask('搜索模型、供应商、Team 或上游 ID', { defaultValue: runtime.librarySearch || '' }) || '').trim(); runtime.libraryPage = 1; await ctx.refresh(); } },
-          { label: `筛选模型系列：${runtime.librarySeries && runtime.librarySeries !== 'all' ? runtime.librarySeries : '全部'}`, active: Boolean(runtime.librarySeries && runtime.librarySeries !== 'all'), run: async ctx => { const value = await ctx.choose('模型系列', [{ label: '全部系列', value: 'all' }, ...array(library.available_series).map(series => ({ label: series, value: series }))]); if (value !== null) { runtime.librarySeries = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: `筛选测试状态：${runtime.libraryTest && runtime.libraryTest !== 'all' ? ({ pass: '通过', fail: '失败', untested: '未测试' }[runtime.libraryTest] || runtime.libraryTest) : '全部'}`, active: Boolean(runtime.libraryTest && runtime.libraryTest !== 'all'), run: async ctx => { const value = await ctx.choose('测试状态', [{ label: '全部', value: 'all' }, { label: '测试通过', value: 'pass' }, { label: '测试失败', value: 'fail' }, { label: '未测试', value: 'untested' }]); if (value !== null) { runtime.libraryTest = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: `筛选供应商标签：${tags.find(tag => String(tag.id) === String(runtime.libraryTag))?.name || '全部'}`, active: Boolean(runtime.libraryTag && runtime.libraryTag !== 'all'), run: async ctx => { const value = await ctx.choose('供应商标签', [{ label: '全部标签', value: 'all' }, ...tags.map(tag => ({ label: tag.name, value: String(tag.id) }))]); if (value !== null) { runtime.libraryTag = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: `排序模型：${runtime.librarySort || 'default'}`, active: Boolean(runtime.librarySort && runtime.librarySort !== 'default'), run: async ctx => { const value = await ctx.choose('模型排序', [{ label: '默认', value: 'default' }, { label: '价格升序', value: 'price_asc' }, { label: '价格降序', value: 'price_desc' }, { label: '名称升序', value: 'name_asc' }, { label: '名称降序', value: 'name_desc' }, { label: '测试延迟升序', value: 'test_latency_asc' }, { label: '测试延迟降序', value: 'test_latency_desc' }, { label: '测试速度降序', value: 'test_tps_desc' }]); if (value !== null) { runtime.librarySort = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: '清除模型库筛选', run: async ctx => { runtime.librarySearch = ''; runtime.libraryTag = 'all'; runtime.librarySeries = 'all'; runtime.libraryTest = 'all'; runtime.librarySort = 'default'; runtime.libraryPage = 1; await ctx.refresh(); } },
-          { label: showHidden ? '隐藏已显示的项目' : '显示已隐藏的项目', toolbar: true, active: showHidden, run: async ctx => { runtime.libraryShowHidden = !showHidden; runtime.libraryPage = 1; await ctx.refresh(); } },
-          ...(showHidden && hiddenItems > 0 ? [{ label: '清除所有隐藏偏好', toolbar: true, run: async ctx => { if (!await ctx.confirm('恢复所有已隐藏项目', `清除 ${hiddenItems} 个供应商/模型的隐藏偏好？这会让全部项目重新显示，且不能撤销这次筛选状态。`)) return; await api('/api/user/model-library/hidden', { method: 'DELETE', query: { scope: 'all' } }); runtime.libraryShowHidden = false; runtime.libraryPage = 1; runtime.libraryProvider = null; ctx.notify('已恢复显示所有隐藏供应商和模型。'); await ctx.refresh(); } }] : []),
-          ...(canSaveLibraryOrder ? [{ label: '排序模式：保存测试结果排序', toolbar: true, run: async ctx => { const sort = await ctx.choose('选择全库模型排序', [
+          { label: runtime.librarySearch ? `🔍 ${runtime.librarySearch}` : '🔍 搜索', toolbar: true, active: Boolean(runtime.librarySearch), run: async ctx => { runtime.librarySearch = String(await ctx.ask('搜索模型、供应商、Team 或上游 ID', { defaultValue: runtime.librarySearch || '' }) || '').trim(); runtime.libraryPage = 1; await ctx.refresh(); } },
+          { label: `系列：${runtime.librarySeries && runtime.librarySeries !== 'all' ? runtime.librarySeries : '全部'}`, active: Boolean(runtime.librarySeries && runtime.librarySeries !== 'all'), run: async ctx => { const value = await ctx.choose('模型系列', [{ label: '全部系列', value: 'all' }, ...array(library.available_series).map(series => ({ label: series, value: series }))]); if (value !== null) { runtime.librarySeries = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: `测试：${runtime.libraryTest && runtime.libraryTest !== 'all' ? ({ pass: '通过', fail: '失败', untested: '未测试' }[runtime.libraryTest] || runtime.libraryTest) : '全部'}`, active: Boolean(runtime.libraryTest && runtime.libraryTest !== 'all'), run: async ctx => { const value = await ctx.choose('测试状态', [{ label: '全部', value: 'all' }, { label: '测试通过', value: 'pass' }, { label: '测试失败', value: 'fail' }, { label: '未测试', value: 'untested' }]); if (value !== null) { runtime.libraryTest = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: `标签：${tags.find(tag => String(tag.id) === String(runtime.libraryTag))?.name || '全部'}`, active: Boolean(runtime.libraryTag && runtime.libraryTag !== 'all'), run: async ctx => { const value = await ctx.choose('供应商标签', [{ label: '全部标签', value: 'all' }, ...tags.map(tag => ({ label: tag.name, value: String(tag.id) }))]); if (value !== null) { runtime.libraryTag = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: `排序：${runtime.librarySort && runtime.librarySort !== 'default' ? runtime.librarySort : '默认'}`, active: Boolean(runtime.librarySort && runtime.librarySort !== 'default'), run: async ctx => { const value = await ctx.choose('模型排序', [{ label: '默认', value: 'default' }, { label: '价格升序', value: 'price_asc' }, { label: '价格降序', value: 'price_desc' }, { label: '名称升序', value: 'name_asc' }, { label: '名称降序', value: 'name_desc' }, { label: '测试延迟升序', value: 'test_latency_asc' }, { label: '测试延迟降序', value: 'test_latency_desc' }, { label: '测试速度降序', value: 'test_tps_desc' }]); if (value !== null) { runtime.librarySort = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: '重置筛选', run: async ctx => { runtime.librarySearch = ''; runtime.libraryTag = 'all'; runtime.librarySeries = 'all'; runtime.libraryTest = 'all'; runtime.librarySort = 'default'; runtime.libraryPage = 1; await ctx.refresh(); } },
+          { label: showHidden ? '隐藏已显示' : '显示隐藏', toolbar: true, active: showHidden, run: async ctx => { runtime.libraryShowHidden = !showHidden; runtime.libraryPage = 1; await ctx.refresh(); } },
+          ...(showHidden && hiddenItems > 0 ? [{ label: '恢复全部隐藏', toolbar: true, run: async ctx => { if (!await ctx.confirm('恢复所有已隐藏项目', `清除 ${hiddenItems} 个供应商/模型的隐藏偏好？这会让全部项目重新显示，且不能撤销这次筛选状态。`)) return; await api('/api/user/model-library/hidden', { method: 'DELETE', query: { scope: 'all' } }); runtime.libraryCache = null; runtime.libraryShowHidden = false; runtime.libraryPage = 1; runtime.libraryProvider = null; ctx.notify('已恢复显示所有隐藏供应商和模型。'); await ctx.refresh(); } }] : []),
+          ...(canSaveLibraryOrder ? [{ label: '保存测试排序', toolbar: true, run: async ctx => { const sort = await ctx.choose('选择全库模型排序', [
             { label: '测试通过优先 · 响应时间由快到慢', value: 'test_latency_asc' }, { label: '测试通过优先 · 响应时间由慢到快', value: 'test_latency_desc' }, { label: '测试通过优先 · 输出速度由高到低', value: 'test_tps_desc' },
-          ], { description: '与网页“排序模式”操作相同，将重写你当前账号的全部团队、供应商及模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '此操作会重写所有团队、供应商和模型的自定义顺序，不会修改模型价格或状态。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
+          ], { description: '与网页“排序模式”操作相同，将重写你当前账号的全部团队、供应商及模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '此操作会重写所有团队、供应商和模型的自定义顺序，不会修改模型价格或状态。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); runtime.libraryCache = null; ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
         ];
         const modelDirSection = (selectedProvider || globalSearch) ? [{
           title: `${globalSearch ? '全库搜索' : selectedProvider.provider_name} · 模型目录`,
           cardColumns: 2,
-          description: `${globalSearch ? `全库筛选 · ${runtime.librarySearch || '无关键词'} · ` : ''}第 ${searchData.pagination?.page || runtime.libraryPage || 1}/${searchData.pagination?.total_pages || 1} 页 · 共 ${searchData.pagination?.total ?? searchData.total ?? searchedModels.length} 个模型`,
+          description: `${globalSearch && runtime.librarySearch ? `${runtime.librarySearch} · ` : ''}${searchData.pagination?.page || runtime.libraryPage || 1}/${searchData.pagination?.total_pages || 1} 页 · 共 ${searchData.pagination?.total ?? searchData.total ?? searchedModels.length} 个模型`,
           cards: modelCards.length ? modelCards : undefined,
           rows: modelCards.length ? [] : [{ label: '没有符合筛选条件的模型。' }],
           actionLayout: 'chips',
-          toolbarLabel: '目录分页与操作',
           actions: [
             { label: '上一页', disabled: searchData?.pagination ? !searchData.pagination.has_prev : (runtime.libraryPage || 1) <= 1, run: async ctx => { runtime.libraryPage = Math.max(1, (runtime.libraryPage || 1) - 1); await ctx.refresh(); } },
             { label: '下一页', disabled: searchData?.pagination ? !searchData.pagination.has_next : searchedModels.length < 30, run: async ctx => { runtime.libraryPage = (runtime.libraryPage || 1) + 1; await ctx.refresh(); } },
-            ...(selectedProvider && !globalSearch ? [{ label: '收起模型目录', run: async ctx => { runtime.libraryProvider = null; await ctx.refresh(); } }] : []),
+            ...(selectedProvider && !globalSearch ? [{ label: '收起', run: async ctx => { runtime.libraryProvider = null; await ctx.refresh(); } }] : []),
           ],
         }] : [];
         const sections = [
-          { title: '当前 Key 绑定', rows: bindingRows, actionLayout: 'chips', toolbarLabel: '切换 API Key', actions: keySwitchChips },
-          ...(quotaProviders.length ? [{ title: '供应商额度', description: '显示上次刷新（定时 / 手动）的结果。', cardColumns: 2, cards: quotaCards, actionLayout: 'chips', actions: [quotaRefreshAction] }] : quotaResult.status === 'rejected' ? [{ title: '供应商额度', rows: [{ label: `额度缓存暂不可用：${quotaResult.reason.message || '请求失败'}` }], actionLayout: 'chips', actions: [quotaRefreshAction] }] : []),
-          { title: '搜索与筛选', description: '按供应商、模型、Team、系列、标签和测试状态筛选。', toolbar: true, actionLayout: 'chips', actions: filterControls },
+          { title: '当前 Key 绑定', rows: bindingRows, actionLayout: 'chips', actions: keySwitchChips },
+          ...(quotaProviders.length ? [{ title: '供应商额度', cardColumns: 2, cards: quotaCards, actionLayout: 'chips', actions: [quotaRefreshAction] }] : quotaResult.status === 'rejected' ? [{ title: '供应商额度', rows: [{ label: `额度缓存暂不可用：${quotaResult.reason.message || '请求失败'}` }], actionLayout: 'chips', actions: [quotaRefreshAction] }] : []),
+          { title: '搜索与筛选', toolbar: true, actionLayout: 'chips', actions: filterControls },
           ...(globalSearch ? modelDirSection : []),
-          ...(stars.length ? [{ title: '已收藏模型', description: `${stars.length} 个星标模型 · 点击卡片操作或绑定`, cardColumns: 2, cards: starredCards }] : []),
-          { title: '供应商', description: `${providerCards.length} 个供应商 · 点击卡片在下方展开模型目录`, cards: providerCards, toolbar: true, toolbarLabel: '供应商卡片', rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
+          ...(stars.length ? [{ title: '已收藏模型', cardColumns: 2, cards: starredCards }] : []),
+          { title: '供应商', description: `${providerCards.length} 个供应商`, cards: providerCards, toolbar: true, rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
           ...(!globalSearch ? modelDirSection : []),
           ...(libraryResult.status === 'rejected' ? [{ title: '加载失败', rows: [{ label: libraryResult.reason.message || '模型目录不可用' }] }] : []),
         ];
-        return { sections, pageToolbar: true, pageToolbarLayout: 'chips', pageToolbarLabel: '当前 Key', status: libraryStatus, actions: [
+        return { sections, pageToolbar: true, pageToolbarLayout: 'chips', pageToolbarLabel: '快捷操作', status: libraryStatus, actions: [
           keySelectAction,
-          ...(selectedProvider || globalSearch ? [
-            { label: '搜索结果上一页', toolbar: 'page', disabled: searchData?.pagination ? !searchData.pagination.has_prev : (runtime.libraryPage || 1) <= 1, run: async ctx => { runtime.libraryPage = Math.max(1, (runtime.libraryPage || 1) - 1); await ctx.refresh(); } },
-            { label: '搜索结果下一页', toolbar: 'page', disabled: searchData?.pagination ? !searchData.pagination.has_next : searchedModels.length < 30, run: async ctx => { runtime.libraryPage = (runtime.libraryPage || 1) + 1; await ctx.refresh(); } },
-            ...(selectedProvider && !globalSearch ? [{ label: '返回团队供应商', toolbar: 'page', run: async ctx => { runtime.libraryProvider = null; await ctx.refresh(); } }] : []),
-          ] : []),
-          { label: '刷新', toolbar: 'page', run: ctx => ctx.refresh() },
+          { label: '↻ 刷新', toolbar: 'page', run: ctx => { runtime.libraryCache = null; return ctx.refresh(); } },
         ] };
       },
     },

@@ -114,7 +114,23 @@ async function runPagedTui({
   let sequence = 0;
   let rerender = null;
   let pageTimer = null;
+  let spinnerTimer = null;
+  let spinnerFrame = 0;
+  const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
   let refreshInterval = Math.min(Math.max(Number(refreshMs) || 10000, 2000), 60000);
+  function syncSpinner(activeBusy) {
+    if (activeBusy && !spinnerTimer && !closed) {
+      spinnerTimer = (timers.setInterval || setInterval)(() => {
+        if (closed) return;
+        spinnerFrame = (spinnerFrame + 1) % SPINNER_FRAMES.length;
+        render();
+      }, 100);
+      if (spinnerTimer && typeof spinnerTimer.unref === 'function') spinnerTimer.unref();
+    } else if (!activeBusy && spinnerTimer) {
+      (timers.clearInterval || clearInterval)(spinnerTimer);
+      spinnerTimer = null;
+    }
+  }
   const state = () => pageStates.get(pages[active].id);
   function pageAvailable(index) {
     const key = pageCapabilities?.[pages[index]?.id];
@@ -426,7 +442,9 @@ async function runPagedTui({
         if (section.toolbar === true && toolbarActions.length || sectionActions.length) {
           const sectionToolbarActions = section.toolbar === true ? toolbarActions : [];
           if (sectionToolbarActions.length || sectionActions.length) {
-            addSpans([{ text: '▸ ', fg: 'rose' }, { text: section.toolbarLabel || (section.title === '搜索与筛选' ? '筛选操作' : '常用操作'), fg: 'dim', bold: true }], 'heading', null, 0);
+            if (section.toolbarLabel || !section.title) {
+              addSpans([{ text: '▸ ', fg: 'rose' }, { text: section.toolbarLabel || '常用操作', fg: 'dim', bold: true }], 'heading', null, 0);
+            }
             const combinedActions = [...sectionToolbarActions, ...sectionActions];
             if (section.actionLayout === 'chips') addChipBar(combinedActions, w);
             else for (const action of combinedActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
@@ -447,7 +465,7 @@ async function runPagedTui({
           addChipBar(sectionRows, w);
         } else for (const entry of sectionRows) {
           const row = typeof entry === 'string' ? { label: entry } : entry;
-          if (!row) continue;
+          if (!row || row.hidden) continue;
           const action = typeof row.run === 'function' && !row.disabled ? row : null;
           if (!columns.length) {
             if (Array.isArray(row.spans) && row.spans.length) {
@@ -499,15 +517,33 @@ async function runPagedTui({
     let used = 0;
     let out = '';
     const positions = [];
+    let runText = '';
+    let runStyle = null;
+    const flushRun = () => {
+      if (!runText) return;
+      out += painter(runText, runStyle.fg, runStyle.bg, runStyle.bold, runStyle.deco);
+      runText = '';
+      runStyle = null;
+    };
     for (const span of spans) {
       if (used >= available) break;
       const value = cut(clean(span.text ?? ''), available - used);
       if (!value) continue;
+      const fg = span.fg || 'fg';
       const bg = forcedBg || span.bg || baseBg;
+      const bold = forcedBold || span.bold === true;
+      const deco = span.deco || '';
       positions.push({ start: used, end: used + width(value) - 1, span });
-      out += painter(value, span.fg || 'fg', bg, forcedBold || span.bold === true, span.deco || '');
+      if (runStyle && runStyle.fg === fg && runStyle.bg === bg && runStyle.bold === bold && runStyle.deco === deco) {
+        runText += value;
+      } else {
+        flushRun();
+        runStyle = { fg, bg, bold, deco };
+        runText = value;
+      }
       used += width(value);
     }
+    flushRun();
     if (used < available) out += painter(' '.repeat(available - used), 'fg', forcedBg || baseBg);
     return { text: out, positions };
   }
@@ -664,6 +700,9 @@ async function runPagedTui({
         if (first >= 0) st.selected = first;
       }
       const start = st.scroll;
+      const hasScrollbar = list.length > body && body > 0 && padding >= 1;
+      const thumbSize = hasScrollbar ? Math.max(1, Math.round((body / list.length) * body)) : 0;
+      const thumbStart = hasScrollbar && maxScroll > 0 ? Math.round((start / maxScroll) * Math.max(0, body - thumbSize)) : 0;
       for (let i = 0; i < body; i++) {
         const row = list[start + i];
         let content = '';
@@ -681,14 +720,20 @@ async function runPagedTui({
         } else {
           content = ui(' '.repeat(innerW), 'fg', 'bg');
         }
-        put(contentStart + i, sidebarText(contentStart + i), leftPad + content + leftPad);
+        const rightPad = hasScrollbar
+          ? ui(' '.repeat(Math.max(0, padding - 1)), 'fg', 'bg') + ui(i >= thumbStart && i < thumbStart + thumbSize ? '┃' : '│', i >= thumbStart && i < thumbStart + thumbSize ? 'rose' : 'line', 'bg')
+          : leftPad;
+        put(contentStart + i, sidebarText(contentStart + i), leftPad + content + rightPad);
       }
       hit.contentRange = { start: contentStart, end: contentStart + body - 1, height: body };
     }
 
+    const activeBusy = Boolean(st.loading || st.refreshing || busy);
+    syncSpinner(activeBusy);
+    const spin = SPINNER_FRAMES[spinnerFrame];
     const freshness = st.lastUpdated ? `更新 ${new Date(st.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })}${Date.now() - st.lastUpdated > 30000 ? ' · 可能过期' : ''}` : '';
     const pageStatus = st.data?.status ? text(st.data.status) : '';
-    const info = st.loading ? '正在加载…' : st.refreshing ? '正在刷新…' : busy ? status || '正在处理…' : status;
+    const info = st.loading ? `${spin} 正在加载…` : st.refreshing ? `${spin} 正在刷新…` : busy ? `${spin} ${status || '正在处理…'}` : status;
     const statusText = [info, pageStatus, freshness].filter(Boolean).join('  ·  ');
     const visibleStatus = cut(clean(statusText), innerW);
     put(height - 2, sidebarText(height - 2), leftPad + ui(pad(visibleStatus, innerW), 'mute', 'bg') + leftPad);
@@ -1014,6 +1059,7 @@ async function runPagedTui({
 
   function startPagePolling() {
     if (pageTimer) (timers.clearInterval || clearInterval)(pageTimer);
+    if (spinnerTimer) (timers.clearInterval || clearInterval)(spinnerTimer);
     pageTimer = (timers.setInterval || setInterval)(() => {
       if (closed || !authenticated) return;
       const st = state();
@@ -1505,6 +1551,7 @@ async function runPagedTui({
     process.removeListener('SIGTERM', onSignal);
     process.removeListener('SIGHUP', onSignal);
     if (pageTimer) (timers.clearInterval || clearInterval)(pageTimer);
+    if (spinnerTimer) (timers.clearInterval || clearInterval)(spinnerTimer);
     input.off('data', onData);
     input.off('end', onEnd);
     output.off('resize', onResize);
