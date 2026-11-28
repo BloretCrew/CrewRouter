@@ -240,7 +240,7 @@ function createAdminPages(runtime) {
           return { label: display(formatTime(item.created_at), actionLabel(item.action)), detail: detailLines.join('\n') || '没有额外说明。' };
         });
         const filters = `操作：${resourceLabel(resourceType)}`;
-        return { sections: [{ title: '操作日志', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · ${filters}`, rows: rows.length ? rows : [{ label: '暂无操作日志。' }] }], actions: [
+        return { sections: [{ title: '操作日志', actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · ${filters}`, rows: rows.length ? rows : [{ label: '暂无操作日志。' }] }], actions: [
           { label: '筛选操作', toolbar: true, run: async ctx => { const options = [['', '全部操作'], ['api_key', 'API Key'], ['cokey', 'Co-Key'], ['user', '用户'], ['auth', '认证'], ['provider', '供应商'], ['model', '模型']]; const value = await ctx.choose('操作类型', options.map(([id, label]) => ({ label, value: id })), { description: `当前：${resourceLabel(resourceType)}` }); if (value !== null) { runtime.userAuditResourceType = value; runtime.userAuditPage = 1; await ctx.refresh(); } } },
           { label: '上一页', toolbar: true, disabled: currentPage <= 1, run: async ctx => { runtime.userAuditPage = Math.max(1, currentPage - 1); await ctx.refresh(); } },
           { label: '下一页', toolbar: true, disabled: currentPage >= totalPages, run: async ctx => { runtime.userAuditPage = Math.min(totalPages, currentPage + 1); await ctx.refresh(); } },
@@ -759,7 +759,7 @@ function createAdminPages(runtime) {
           item.description && `说明：${item.description}`, item.ip_address && `IP 地址：${item.ip_address}`, item.user_agent && `客户端：${item.user_agent}`,
           item.status != null && `结果：HTTP ${item.status}`, item.duration_ms != null && `耗时：${item.duration_ms} 毫秒`, item.details && `变更详情：${formatDetails(item.details)}`,
         ].filter(Boolean).join('\\n')) }));
-        return { sections: [{ title: '管理员操作日志', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · 每页 ${data.limit || 50} 条${resourceType ? ` · 资源 ${resourceLabel(resourceType)}` : ''}${search ? ` · 搜索“${search}”` : ''}`, rows: rows.length ? rows : [{ label: '暂无管理员操作日志。' }] }], actions: [
+        return { sections: [{ title: '管理员操作日志', actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · 每页 ${data.limit || 50} 条${resourceType ? ` · 资源 ${resourceLabel(resourceType)}` : ''}${search ? ` · 搜索“${search}”` : ''}`, rows: rows.length ? rows : [{ label: '暂无管理员操作日志。' }] }], actions: [
           { label: search ? '清除日志搜索' : '搜索日志', toolbar: true, run: async ctx => { runtime.adminAuditSearch = search ? '' : String(await ctx.ask('用户名或操作说明', { defaultValue: runtime.adminAuditSearch || '' }) || '').trim(); runtime.adminAuditPage = 1; await ctx.refresh(); } },
           { label: '筛选资源类型', toolbar: true, run: async ctx => { const choices = [['', '全部资源'], ...Object.entries(resourceNames)]; const value = await ctx.choose('资源类型', choices.map(([id, label]) => ({ label, value: id })), { description: `当前：${resourceLabel(resourceType)}` }); if (value !== null) { runtime.adminAuditResourceType = value; runtime.adminAuditPage = 1; await ctx.refresh(); } } },
           { label: '清除日志筛选', toolbar: true, run: async ctx => { runtime.adminAuditSearch = ''; runtime.adminAuditResourceType = ''; runtime.adminAuditPage = 1; await ctx.refresh(); } },
@@ -1718,7 +1718,13 @@ function createAdminPages(runtime) {
         const harnessNames = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness' };
         const hookEventNames = { session_start: '会话开始', session_end: '会话结束', tool_use: '工具调用' };
         return { sections: [
-          { title: '个人资料', rows: [
+          { title: '个人资料', cards: [
+            kpiCard({ label: 'Bark 通知', value: notificationSettings.barkEnabled === true ? '已开启' : '已关闭', borderFg: notificationSettings.barkEnabled === true ? 'sage' : 'line', valueFg: notificationSettings.barkEnabled === true ? 'sage' : 'mute' }),
+            kpiCard({ label: '站内通知', value: `${notifications.length} 条`, detail: `未读 ${unreadNotifications} 条`, borderFg: unreadNotifications ? 'amber' : 'line', valueFg: unreadNotifications ? 'amber' : 'fg' }),
+            kpiCard({ label: 'AI 回复签名', value: signatureData.enabled ? '已启用' : '已关闭', borderFg: signatureData.enabled ? 'sage' : 'line', valueFg: signatureData.enabled ? 'sage' : 'mute' }),
+            kpiCard({ label: '插件授权', value: pluginOptedIn ? '已授权' : '未授权', borderFg: pluginOptedIn ? 'sage' : 'line', valueFg: pluginOptedIn ? 'sage' : 'mute' }),
+            kpiCard({ label: '事件推送', value: hookSettings.pushEnabled === true ? '已开启' : '已关闭', borderFg: hookSettings.pushEnabled === true ? 'sage' : 'line', valueFg: hookSettings.pushEnabled === true ? 'sage' : 'mute' }),
+          ], rows: [
             { label: `用户名：${text(user.username, '未知')}` },
             { label: `邮箱：${text(user.email, '未设置')}` },
             { label: `头像：${user.avatar ? '已设置' : '未设置'}`, detail: '头像上传需要网页文件选择器。' },
@@ -2054,9 +2060,10 @@ function createAdminPages(runtime) {
             ...(generalResult.status === 'rejected' ? [{ label: `代理设置读取失败：${generalResult.reason.message || '未知错误'}` }] : []),
           ] },
           { title: '常规设置', description: '管理站点默认值、计费方式、后台刷新与匿名上报。', cards: [
-            { label: '系统名称', value: general.site_name || '未设置' }, { label: '默认新用户积分', value: general.defaultBalance ?? '默认值' },
-            { label: '默认 Key 有效期', value: general.defaultKeyExpiry == null ? '未设置' : `${general.defaultKeyExpiry} 天` },
-            { label: '统计刷新间隔', value: `${Number(general.stats_refresh_interval_sec || 10)} 秒` },
+            kpiCard({ label: '系统名称', value: general.site_name || '未设置', borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: '默认新用户积分', value: general.defaultBalance ?? '默认值', borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '默认 Key 有效期', value: general.defaultKeyExpiry == null ? '未设置' : `${general.defaultKeyExpiry} 天`, borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: '统计刷新间隔', value: `${Number(general.stats_refresh_interval_sec || 10)} 秒`, borderFg: 'amber', valueFg: 'amber' }),
           ], rows: [
             { label: `计费模式：${general.billing_mode === 'rate' ? `按请求计费 · ${Number(general.rate_price_per_request ?? 0.01).toFixed(4)} 积分/次` : '按 Token 用量计费'}` },
             { label: `登录状态上报：${loginReportEnabled ? '开启' : '关闭'}`, detail: '仅向官方上报匿名登录/退出事件。' },
