@@ -1117,7 +1117,17 @@ function createAdminPages(runtime) {
           })),
         ];
 
-        const keySelectAction = { label: '选择 API Key', toolbar: 'page', active: Boolean(selectedKey), run: keySwitchAction.run };
+        const keySelectAction = { label: selectedKey ? `选择 API Key (${selectedKey.name || selectedKey.key_prefix || selectedKey.id})` : '选择 API Key', toolbar: 'page', active: Boolean(selectedKey), run: keySwitchAction.run };
+        const keySwitchChips = keys.length
+          ? [
+              ...keys.slice(0, 6).map(key => ({
+                label: `${String(key.id) === String(keyId) ? '● ' : '○ '}${key.name || key.key_prefix || key.id}`,
+                active: String(key.id) === String(keyId),
+                run: async ctx => { runtime.libraryKeyId = key.id; await ctx.refresh(); },
+              })),
+              ...(keys.length > 6 ? [{ label: `更多 Key (${keys.length})…`, run: keySwitchAction.run }] : []),
+            ]
+          : [{ label: '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }];
         const quotaRefreshAction = { label: '刷新供应商额度', run: async ctx => { const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
         const filterControls = [
           ...(providerEntries.length ? [{ label: '选择供应商展开模型', active: Boolean(selectedProvider), run: async ctx => { const choice = await ctx.choose('选择团队供应商', providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index }))); if (choice === null) return; const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
@@ -1133,13 +1143,28 @@ function createAdminPages(runtime) {
             { label: '测试通过优先 · 响应时间由快到慢', value: 'test_latency_asc' }, { label: '测试通过优先 · 响应时间由慢到快', value: 'test_latency_desc' }, { label: '测试通过优先 · 输出速度由高到低', value: 'test_tps_desc' },
           ], { description: '与网页“排序模式”操作相同，将重写你当前账号的全部团队、供应商及模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '此操作会重写所有团队、供应商和模型的自定义顺序，不会修改模型价格或状态。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
         ];
+        const modelDirSection = (selectedProvider || globalSearch) ? [{
+          title: `${globalSearch ? '全库搜索' : selectedProvider.provider_name} · 模型目录`,
+          cardColumns: 2,
+          description: `${globalSearch ? `全库筛选 · ${runtime.librarySearch || '无关键词'} · ` : ''}第 ${searchData.pagination?.page || runtime.libraryPage || 1}/${searchData.pagination?.total_pages || 1} 页 · 共 ${searchData.pagination?.total ?? searchData.total ?? searchedModels.length} 个模型`,
+          cards: modelCards.length ? modelCards : undefined,
+          rows: modelCards.length ? [] : [{ label: '没有符合筛选条件的模型。' }],
+          actionLayout: 'chips',
+          toolbarLabel: '目录分页与操作',
+          actions: [
+            { label: '上一页', disabled: searchData?.pagination ? !searchData.pagination.has_prev : (runtime.libraryPage || 1) <= 1, run: async ctx => { runtime.libraryPage = Math.max(1, (runtime.libraryPage || 1) - 1); await ctx.refresh(); } },
+            { label: '下一页', disabled: searchData?.pagination ? !searchData.pagination.has_next : searchedModels.length < 30, run: async ctx => { runtime.libraryPage = (runtime.libraryPage || 1) + 1; await ctx.refresh(); } },
+            ...(selectedProvider && !globalSearch ? [{ label: '收起模型目录', run: async ctx => { runtime.libraryProvider = null; await ctx.refresh(); } }] : []),
+          ],
+        }] : [];
         const sections = [
-          { title: '当前 Key 绑定', rows: bindingRows },
+          { title: '当前 Key 绑定', rows: bindingRows, actionLayout: 'chips', toolbarLabel: '切换 API Key', actions: keySwitchChips },
           ...(quotaProviders.length ? [{ title: '供应商额度', description: '显示上次刷新（定时 / 手动）的结果。', cardColumns: 2, cards: quotaCards, actionLayout: 'chips', actions: [quotaRefreshAction] }] : quotaResult.status === 'rejected' ? [{ title: '供应商额度', rows: [{ label: `额度缓存暂不可用：${quotaResult.reason.message || '请求失败'}` }], actionLayout: 'chips', actions: [quotaRefreshAction] }] : []),
           { title: '搜索与筛选', description: '按供应商、模型、Team、系列、标签和测试状态筛选。', toolbar: true, actionLayout: 'chips', actions: filterControls },
+          ...(globalSearch ? modelDirSection : []),
           ...(stars.length ? [{ title: '已收藏模型', description: `${stars.length} 个星标模型 · 点击卡片操作或绑定`, cardColumns: 2, cards: starredCards }] : []),
-          ...(selectedProvider || globalSearch ? [{ title: `${globalSearch ? '全库搜索' : selectedProvider.provider_name} · 模型目录`, cardColumns: 2, description: `${globalSearch ? `全库筛选 · ${runtime.librarySearch || '无关键词'} · ` : ''}第 ${searchData.pagination?.page || runtime.libraryPage || 1}/${searchData.pagination?.total_pages || 1} 页 · 共 ${searchData.pagination?.total ?? searchData.total ?? searchedModels.length} 个模型`, cards: modelCards.length ? modelCards : undefined, rows: modelCards.length ? [] : [{ label: '没有符合筛选条件的模型。' }] }] : []),
-          { title: '供应商', description: `${providerCards.length} 个供应商 · 选择卡片展开模型目录`, cards: providerCards, toolbar: true, toolbarLabel: '供应商卡片', rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
+          { title: '供应商', description: `${providerCards.length} 个供应商 · 点击卡片在下方展开模型目录`, cards: providerCards, toolbar: true, toolbarLabel: '供应商卡片', rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
+          ...(!globalSearch ? modelDirSection : []),
           ...(libraryResult.status === 'rejected' ? [{ title: '加载失败', rows: [{ label: libraryResult.reason.message || '模型目录不可用' }] }] : []),
         ];
         return { sections, pageToolbar: true, pageToolbarLayout: 'chips', pageToolbarLabel: '当前 Key', status: libraryStatus, actions: [

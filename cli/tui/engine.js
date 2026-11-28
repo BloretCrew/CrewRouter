@@ -950,15 +950,17 @@ async function runPagedTui({
     }
     onSessionReset();
   }
-  async function load(index = active, { automatic = false } = {}) {
+  async function load(index = active, { automatic = false, preserveView = false } = {}) {
     const page = pages[index];
     const st = pageStates.get(page.id);
     const generation = ++sequence;
     const oldWidth = Math.max(1, hit.innerW || 80);
     const oldSelection = automatic && st.data ? rowsFor(page, st.data, oldWidth, st)[st.selected]?.line : null;
+    const oldSelected = st.selected;
     const oldScroll = st.scroll;
+    const keepView = (automatic || preserveView) && Boolean(st.data);
     st.generation = generation;
-    if (automatic) st.refreshing = true; else { st.loading = true; st.error = null; st.version++; }
+    if (keepView) st.refreshing = true; else { st.loading = true; st.error = null; st.version++; }
     render();
     const mustDefer = () => automatic && (active !== index || focus !== 'menu' || busy || modal);
     try {
@@ -974,6 +976,17 @@ async function runPagedTui({
         const selected = newRows.findIndex(row => row.action && row.line === oldSelection);
         st.selected = selected >= 0 ? selected : 0;
         st.scroll = oldScroll;
+      } else if (preserveView) {
+        const newRows = rowsFor(page, result, oldWidth, st);
+        const maxScroll = Math.max(0, newRows.length - 1);
+        st.scroll = Math.max(0, Math.min(oldScroll, maxScroll));
+        if (newRows[oldSelected]?.action) {
+          st.selected = oldSelected;
+        } else {
+          const nearest = newRows.findIndex((row, idx) => idx >= oldSelected && row.action);
+          const prev = nearest >= 0 ? nearest : newRows.findLastIndex(row => row.action);
+          st.selected = prev >= 0 ? prev : 0;
+        }
       } else if (!automatic) {
         st.scroll = 0;
         st.selected = 0;
@@ -1042,7 +1055,7 @@ async function runPagedTui({
     try { await api('/auth/logout', { method: 'GET', raw: true }); } catch (_) { /* best effort */ }
     await beginAuthentication('已退出当前登录，请重新登录。');
   }
-  const ctx = { api, ask, form, confirm, show, choose, notify, navigate, openPage: navigate, relogin, logout, refresh: () => load(active) };
+  const ctx = { api, ask, form, confirm, show, choose, notify, navigate, openPage: navigate, relogin, logout, refresh: (opts = {}) => load(active, { preserveView: opts?.preserveView !== false }) };
 
   async function execute(action) {
     if (!action || typeof action.run !== 'function' || busy) return;

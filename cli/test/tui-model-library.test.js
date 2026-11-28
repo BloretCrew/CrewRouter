@@ -71,7 +71,7 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
   try {
     await until(() => tty.screen().includes('Model Two'));
     const screen = tty.screen();
-    assert.ok(screen.includes('[ 选择 API Key ]'), `inline chip missing:\n${screen}`);
+    assert.ok(screen.includes('[ 选择 API Key (Main Key) ]'), `inline chip missing:\n${screen}`);
     assert.ok(screen.includes('24h 在线率:') && screen.includes('99.50%'), `binding uptime missing:\n${screen}`);
     assert.ok(screen.includes('5 小时窗口') && screen.includes('60%'), `quota progress bar missing:\n${screen}`);
     assert.ok(screen.includes('▇') && screen.includes('80.00%'), `model card uptime bar missing:\n${screen}`);
@@ -90,4 +90,26 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
     await until(() => tty.screen().includes('模型 · Model Two'));
     assert.ok(!tty.screen().includes('选择模型卡片'), 'clicking second card should open its menu directly');
   } finally { tty.input.write('\x03'); await tick(20); tty.input.write('q'); await task; }
+});
+
+test('model library shows key switcher chips and preserves scroll when expanding a provider', { timeout: 15000 }, async () => {
+  const runtime = makeRuntime();
+  const api = async path => {
+    if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 1, visible_model_count: 1, test_summary: { tested: 1, success: 1, avg_latency_ms: 20 } }] }], starred_models: [], available_series: [], total_models: 1 };
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', current_model_name: 'Model One', model_queue: [] }, { id: 2, name: 'Backup Key', current_model_name: 'Model Two', model_queue: [] }];
+    if (path === '/api/user/team/2/provider/p1/models') return { models: [{ model_id: 'm1', name: 'Model One', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', test_ok: true, test_latency_ms: 20 }], pagination: { page: 1, total: 1, limit: 30, total_pages: 1, has_prev: false, has_next: false } };
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'model-library');
+  const tty = terminal(160, 30);
+  const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api, pages: [page], authenticate: async () => true });
+  try {
+    await until(() => tty.screen().includes('[ ● Main Key ]') && tty.screen().includes('[ ○ Backup Key ]'));
+    tty.input.write('\x1b[<65;60;10M\x1b[<65;60;10M'); // scroll down before clicking Provider A
+    await until(() => tty.screen().includes('Provider A'), { tries: 400 });
+    await clickText(tty, 'Provider A');
+    await until(() => tty.screen().includes('Provider A · 模型目录'));
+    assert.ok(!tty.screen().includes('正在加载，请稍候'), 'refreshing provider should not flash loading screen');
+    assert.ok(tty.screen().includes('Provider A · 模型目录'), 'expanded models appear below providers without jumping to top');
+  } finally { tty.input.write('q'); await task; }
 });
