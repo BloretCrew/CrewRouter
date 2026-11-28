@@ -232,7 +232,61 @@ async function runPagedTui({
     if (st.cache && st.cache.width === w && st.cache.version === st.version && st.cache.tab === (tab ? tab.id : null)) return st.cache.rows;
     const rows = [];
     const add = (line, kind = 'text', action = null, indent = 2) => rows.push({ line, kind, action, indent });
-    const addSpans = (spans, kind = 'text', action = null, indent = 0) => rows.push({ spans, kind, action, indent });
+    const addSpans = (spans, kind = 'text', action = null, indent = 0, extra = null) => rows.push({ spans, kind, action, indent, ...(extra || {}) });
+    const clipSpans = (spans, maxWidth) => {
+      const out = [];
+      let used = 0;
+      for (const span of spans || []) {
+        if (used >= maxWidth) break;
+        const part = cut(clean(span?.text ?? ''), maxWidth - used);
+        if (!part) continue;
+        out.push({ ...span, text: part });
+        used += width(part);
+      }
+      return { spans: out, used };
+    };
+    const addChipBar = (actionList, maxWidth) => {
+      const items = (actionList || []).filter(item => item && item.label);
+      if (!items.length) return;
+      const room = Math.max(12, maxWidth - 2);
+      let lineSpans = [];
+      let lineChips = [];
+      let used = 0;
+      const flush = () => {
+        if (!lineSpans.length) return;
+        const activeChips = lineChips.filter(chip => !chip.disabled && chip.action);
+        const rowAction = activeChips.length === 1
+          ? activeChips[0].action
+          : activeChips.length > 1
+            ? { label: '选择操作', run: async ctx => {
+              const choice = await ctx.choose('选择操作', activeChips.map((chip, idx) => ({ label: chip.label, value: idx })));
+              if (choice !== null && activeChips[choice]?.action?.run) await activeChips[choice].action.run(ctx);
+            } }
+            : null;
+        addSpans(lineSpans, 'text', rowAction, rowAction ? 0 : 2, { chipHits: lineChips });
+        lineSpans = [];
+        lineChips = [];
+        used = 0;
+      };
+      for (const action of items) {
+        const label = clean(action.label);
+        const pillText = `[ ${label} ]`;
+        const pillW = width(pillText);
+        const gapW = lineSpans.length ? 1 : 0;
+        if (lineSpans.length && used + gapW + pillW > room) flush();
+        const start = lineSpans.length ? used + 1 : 0;
+        if (lineSpans.length) {
+          lineSpans.push({ text: ' ', fg: 'fg' });
+          used += 1;
+        }
+        const fg = action.disabled ? 'dim' : action.active ? 'rose' : (action.fg || 'fg');
+        const bg = action.disabled ? null : action.active ? 'select' : 'raised';
+        lineSpans.push({ text: pillText, fg, bg, bold: action.active === true });
+        lineChips.push({ start, end: start + pillW - 1, label, disabled: Boolean(action.disabled), action: action.disabled ? null : action });
+        used += pillW;
+      }
+      flush();
+    };
     if (page.description) {
       for (const line of wrap(page.description, Math.max(1, w - 2))) add(line, 'mute', null, 1);
     }
@@ -248,7 +302,8 @@ async function runPagedTui({
       const footerActions = actions.filter(action => action.toolbar !== true && action.toolbar !== 'page');
       if (data.pageToolbar === true && pageToolbarActions.length) {
         addSpans([{ text: '▸ ', fg: 'rose' }, { text: clean(data.pageToolbarLabel || '筛选与操作'), fg: 'dim', bold: true }], 'heading', null, 0);
-        for (const action of pageToolbarActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
+        if (data.pageToolbarLayout === 'chips') addChipBar(pageToolbarActions, w);
+        else for (const action of pageToolbarActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
       }
       let first = true;
       for (const section of sections) {
@@ -264,41 +319,66 @@ async function runPagedTui({
           for (let start = 0; start < cards.length; start += count) {
             const group = cards.slice(start, start + count);
             const gap = 2;
-            const cell = Math.max(8, Math.floor((w - 2 - gap * (group.length - 1)) / group.length));
+            const cell = Math.max(8, Math.floor((w - 2 * group.length - gap * (group.length - 1)) / group.length));
+            const innerCardW = Math.max(1, cell - 4);
             const details = [];
-            const groupActions = group.map(card => ({ label: card.label || '模型卡片', run: ctx => card.run?.(ctx) }));
+            const groupActions = group.map(card => ({ label: clean(card.label) || '模型卡片', run: ctx => card.run?.(ctx) }));
             group.forEach((card, index) => {
-              const label = clean(text(card.label));
-              const value = clean(text(card.value));
-              const labelWidth = Math.max(6, Math.min(cell - 3, width(label)));
-              const shortLabel = cut(label, labelWidth);
-              const labelLine = wrap(`${shortLabel}  ${cut(value, Math.max(1, cell - width(shortLabel) - 2))}`, Math.max(1, cell - 6));
-              details.push({ card, action: groupActions[index], label: labelLine, lines: wrap(text(card.detail), Math.max(1, cell - 6)) });
+              const borderFg = card.borderFg || 'line';
+              let titleRows;
+              if (Array.isArray(card.titleSpans) && card.titleSpans.length) {
+                titleRows = [{ spans: card.titleSpans }];
+              } else {
+                const label = clean(text(card.label));
+                const value = clean(text(card.value));
+                const labelWidth = Math.max(6, Math.min(cell - 3, width(label)));
+                const shortLabel = cut(label, labelWidth);
+                const labelLine = wrap(`${shortLabel}  ${cut(value, Math.max(1, cell - width(shortLabel) - 2))}`, Math.max(1, cell - 6));
+                titleRows = labelLine.map(line => ({ spans: [{ text: line, fg: 'rose', bold: true }] }));
+              }
+              let bodyRows;
+              if (Array.isArray(card.lines) && card.lines.length) {
+                bodyRows = [];
+                for (const entry of card.lines) {
+                  if (entry && Array.isArray(entry.spans)) bodyRows.push({ spans: entry.spans });
+                  else for (const line of wrap(text(entry), Math.max(1, cell - 6))) bodyRows.push({ spans: [{ text: line, fg: 'mute' }] });
+                }
+              } else {
+                bodyRows = wrap(text(card.detail), Math.max(1, cell - 6)).map(line => ({ spans: [{ text: line, fg: 'mute' }] }));
+              }
+              details.push({ card, borderFg, action: groupActions[index], titleRows, bodyRows });
             });
-            const cardHeight = Math.max(1, ...details.map(item => item.lines.length + item.label.length));
+            const cardHeight = Math.max(1, ...details.map(item => item.titleRows.length + item.bodyRows.length));
             const borderTop = [];
-            details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg' }); borderTop.push({ text: '┌' + '─'.repeat(Math.max(1, cell)) + '┐', fg: 'line' }); });
+            details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg' }); borderTop.push({ text: '┌' + '─'.repeat(Math.max(1, cell)) + '┐', fg: item.borderFg }); });
             addSpans(borderTop, 'muted', null, 0);
+            const cardHits = [];
+            let offsetX = 0;
+            details.forEach((item, index) => {
+              if (index) offsetX += gap;
+              cardHits.push({ start: offsetX, end: offsetX + cell + 1, action: item.action });
+              offsetX += cell + 2;
+            });
             for (let line = 0; line < cardHeight; line++) {
               const cardSpans = [];
               details.forEach((item, index) => {
                 if (index) cardSpans.push({ text: '  ', fg: 'fg' });
-                const labelLineCount = item.label.length;
-                const isLabel = line < labelLineCount;
-                const content = isLabel ? item.label[line] : item.lines[line - labelLineCount] || '';
-                cardSpans.push({ text: '│  ', fg: 'line' }, { text: content, fg: isLabel ? 'rose' : 'mute', bold: isLabel });
-                cardSpans.push({ text: ' '.repeat(Math.max(0, cell - 4 - width(content))), fg: 'fg' }, { text: '  │', fg: 'line' });
+                const titleCount = item.titleRows.length;
+                const rowSpec = line < titleCount ? item.titleRows[line] : item.bodyRows[line - titleCount];
+                const clipped = clipSpans(rowSpec ? rowSpec.spans : [], innerCardW);
+                cardSpans.push({ text: '│  ', fg: item.borderFg }, ...clipped.spans);
+                cardSpans.push({ text: ' '.repeat(Math.max(0, innerCardW - clipped.used)), fg: 'fg' }, { text: '  │', fg: item.borderFg });
               });
               const actions = details.map(item => item.action);
               addSpans(cardSpans, line === 0 ? 'heading' : 'muted', { label: '模型卡片', run: async ctx => {
                 const index = actions.length === 1 ? 0 : await ctx.choose('选择模型卡片', actions.map((action, cardIndex) => ({ label: action.label, value: cardIndex })));
                 if (index !== null) await actions[index].run(ctx);
-              } }, 0);
+              } }, 0, { cardHits });
             }
             const bottomSpans = [];
             details.forEach((item, index) => {
               if (index) bottomSpans.push({ text: '  ', fg: 'fg' });
-              bottomSpans.push({ text: '└' + '─'.repeat(Math.max(1, cell)) + '┘', fg: 'line' });
+              bottomSpans.push({ text: '└' + '─'.repeat(Math.max(1, cell)) + '┘', fg: item.borderFg });
             });
             addSpans(bottomSpans, 'muted', null, 0);
           }
@@ -308,7 +388,9 @@ async function runPagedTui({
           const sectionToolbarActions = section.toolbar === true ? toolbarActions : [];
           if (sectionToolbarActions.length || sectionActions.length) {
             addSpans([{ text: '▸ ', fg: 'rose' }, { text: section.toolbarLabel || (section.title === '搜索与筛选' ? '筛选操作' : '常用操作'), fg: 'dim', bold: true }], 'heading', null, 0);
-            for (const action of [...sectionToolbarActions, ...sectionActions]) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
+            const combinedActions = [...sectionToolbarActions, ...sectionActions];
+            if (section.actionLayout === 'chips') addChipBar(combinedActions, w);
+            else for (const action of combinedActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
           }
         }
         const columns = Array.isArray(section.columns) ? section.columns : [];
@@ -326,8 +408,12 @@ async function runPagedTui({
           if (!row) continue;
           const action = typeof row.run === 'function' && !row.disabled ? row : null;
           if (!columns.length) {
-            const lines = wrapRow(row.label || '', w, 2);
-            lines.forEach((line, index) => add(line, 'text', index === 0 ? action : null, action ? 0 : 2));
+            if (Array.isArray(row.spans) && row.spans.length) {
+              addSpans(row.spans, row.kind || 'text', action, action ? 0 : (row.indent ?? 2), row.chipHits ? { chipHits: row.chipHits } : null);
+            } else {
+              const lines = wrapRow(row.label || '', w, 2);
+              lines.forEach((line, index) => add(line, 'text', index === 0 ? action : null, action ? 0 : 2));
+            }
           } else if (w >= (Number(section.tableMinWidth) || 92) && row.cells) {
             const gap = 1;
             const widths = columns.map(column => Math.max(1, Math.floor((w - gap * (columns.length - 1)) * (Number(column.ratio) || 1 / columns.length))));
@@ -348,7 +434,7 @@ async function runPagedTui({
             const lines = wrapRow(row.label || '', w, 2);
             lines.forEach((line, index) => add(line, 'text', index === 0 ? action : null, action ? 0 : 2));
           }
-          if (row.detail) for (const line of wrap(text(row.detail), Math.max(1, w - 6))) add(line, 'mute', null, 4);
+          if (row.detail && !row.hideDetail) for (const line of wrap(text(row.detail), Math.max(1, w - 6))) add(line, 'mute', null, 4);
         }
       }
       if (footerActions.length) {
@@ -414,9 +500,10 @@ async function runPagedTui({
     const padding = mainW >= 60 ? 2 : Math.max(1, Math.min(2, Math.floor(mainW / 20)));
     const innerX = mainX + padding;
     const innerW = Math.max(1, mainW - padding * 2);
+    const contentStartX = side + (side ? 1 : 0) + padding + 1;
     const dimBackground = Boolean(modal);
     const ui = dimBackground ? theme.dimmed : paint;
-    hit = { cols, height, compact, side, innerX, innerW, rows: [], tabSpans: [], modal: null, footer: {} };
+    hit = { cols, height, compact, side, innerX, innerW, contentStartX, rows: [], tabSpans: [], modal: null, footer: {} };
 
     const lines = Array.from({ length: height }, () => ui(' '.repeat(cols), 'fg', 'bg'));
     function fillAnsi(styled, target) {
@@ -543,7 +630,10 @@ async function runPagedTui({
           const spans = [{ text: prefix, fg: row.action ? 'rose' : 'fg' }, ...rowSpans(row)];
           const painted = paintSpans(spans, innerW, ui, chosen ? 'select' : 'bg', chosen ? 'select' : null);
           content = painted.text;
-          if (row.action) hit.rows.push({ y: contentStart + i + 1, type: 'action', index: start + i, start: innerX + 1, end: innerX + innerW });
+          if (row.action) hit.rows.push({
+            y: contentStart + i + 1, type: 'action', index: start + i, start: innerX + 1, end: innerX + innerW,
+            cardHits: row.cardHits, chipHits: row.chipHits, prefixWidth: width(prefix),
+          });
         } else {
           content = ui(' '.repeat(innerW), 'fg', 'bg');
         }
@@ -1216,7 +1306,15 @@ async function runPagedTui({
       }
     } else if (row?.type === 'area') switchArea(row.areaId);
     else if (row?.type === 'page') activatePage(row.index);
-    else if (row?.type === 'action') { focus = 'content'; activateRow(row.index); }
+    else if (row?.type === 'action') {
+      focus = 'content';
+      const relX = x - hit.contentStartX - (row.prefixWidth || 0);
+      const cardHit = Array.isArray(row.cardHits) ? row.cardHits.find(item => relX >= item.start && relX <= item.end) : null;
+      if (cardHit?.action) { state().selected = row.index; void execute(cardHit.action); return; }
+      const chipHit = Array.isArray(row.chipHits) ? row.chipHits.find(item => relX >= item.start && relX <= item.end) : null;
+      if (chipHit?.action) { state().selected = row.index; void execute(chipHit.action); return; }
+      activateRow(row.index);
+    }
     else if (press && y >= 3 && y <= hit.height - 2 && (!hit.side || x > hit.side)) { focus = 'content'; render(); }
   }
 

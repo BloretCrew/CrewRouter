@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildPages } = require('../tui/pages');
 const { runPagedTui } = require('../tui/engine');
-const { terminal, until } = require('./helpers/tty');
+const { terminal, tick, until, clickText } = require('./helpers/tty');
 
 function makeRuntime() { return { client: {}, cfg: { tui: { days: 30 } }, profileName: 'test' }; }
 function fixtureApi(calls = []) {
@@ -39,7 +39,7 @@ test('model library renders framed model cards, key selector and status in a rea
     const modelSection = (await page.load(fixtureApi())).sections.find(section => section.title.includes('模型目录'));
     assert.equal(modelSection.cards.length, 2);
     assert.ok(modelSection.cards.every(card => typeof card.run === 'function'));
-  } finally { tty.input.write('q'); await task; }
+  } finally { tty.input.write('\x03'); await tick(20); tty.input.write('q'); await task; }
 });
 
 test('model card testing requires pricing confirmation', async () => {
@@ -52,4 +52,31 @@ test('model card testing requires pricing confirmation', async () => {
   await section.cards[0].run({ choose: async (_title, options) => { assert.ok(options.some(option => option.value === 'test')); return 'test'; }, confirm: async (_title, message) => { confirmMessage = message; return false; } });
   assert.match(confirmMessage, /真实测试请求/);
   assert.equal(calls.some(call => call.options.method === 'POST'), false);
+});
+
+test('model library renders graphical uptime bars, quota progress bars, inline chips and direct card clicks', { timeout: 15000 }, async () => {
+  const runtime = makeRuntime();
+  runtime.libraryProvider = { team_id: 2, provider_id: 'p1', provider_name: 'Provider A' };
+  const api = async path => {
+    if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 2, visible_model_count: 2, test_summary: { tested: 2, success: 1, avg_latency_ms: 42 } }] }], starred_models: [], available_series: ['S'], total_models: 2 };
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', current_model_id: 'm1', current_model_name: 'Model One Alias', current_model_provider_name: 'Provider A', model_queue: [] }];
+    if (path === '/api/user/providers/quota') return { providers: [{ id: 'p1', name: 'Provider A', status: 'ok', quota: { periods: [{ key: 'five_hour', percent: 60 }] } }] };
+    if (path === '/api/user/models/uptime') return { items: { m1: { uptime_pct: 99.5, label: 'Normal', spark: Array(96).fill('ok') }, m2: { uptime_pct: 80.0, label: 'Outage', spark: [...Array(80).fill('ok'), ...Array(16).fill('outage')] } } };
+    if (path === '/api/user/team/2/provider/p1/models') return { models: [{ model_id: 'm1', name: 'Model One', alias: 'Model One Alias', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', series: 'S', model_multiplier: 1.2, input_price_per_1k_tokens: 0.1, output_price_per_1k_tokens: 0.2, test_ok: true, test_latency_ms: 21, is_starred: true }, { model_id: 'm2', name: 'Model Two', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', test_ok: false, test_error: 'Unavailable' }], pagination: { page: 1, total: 2, limit: 30, total_pages: 1, has_prev: false, has_next: false } };
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'model-library');
+  const tty = terminal(160, 52);
+  const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api, pages: [page], authenticate: async () => true });
+  try {
+    await until(() => tty.screen().includes('Model Two'));
+    const screen = tty.screen();
+    assert.ok(screen.includes('[ 选择 API Key ]'), `inline chip missing:\n${screen}`);
+    assert.ok(screen.includes('24h 在线率:') && screen.includes('99.50%'), `binding uptime missing:\n${screen}`);
+    assert.ok(screen.includes('5 小时窗口') && screen.includes('60%'), `quota progress bar missing:\n${screen}`);
+    assert.ok(screen.includes('▇') && screen.includes('80.00%'), `model card uptime bar missing:\n${screen}`);
+    await clickText(tty, 'Model Two');
+    await until(() => tty.screen().includes('模型 · Model Two'));
+    assert.ok(!tty.screen().includes('选择模型卡片'), 'clicking second card should open its menu directly');
+  } finally { tty.input.write('\x03'); await tick(20); tty.input.write('q'); await task; }
 });

@@ -764,7 +764,7 @@ function createAdminPages(runtime) {
         const canSaveLibraryOrder = !selectedProvider && !runtime.librarySearch && (!runtime.libraryTag || runtime.libraryTag === 'all') && (!runtime.librarySeries || runtime.librarySeries === 'all') && (!runtime.libraryTest || runtime.libraryTest === 'all') && (!runtime.librarySort || runtime.librarySort === 'default');
         let searchData = null;
         let searchedModels = [];
-        const globalSearch = !selectedProvider && Boolean(runtime.librarySearch || (runtime.libraryTag && runtime.libraryTag !== 'all') || (runtime.librarySeries && runtime.librarySeries !== 'all') || (runtime.libraryTest && runtime.libraryTest !== 'all') || (runtime.librarySort && runtime.librarySort !== 'default'));
+        const globalSearch = !selectedProvider && Boolean(runtime.librarySearch || (runtime.libraryTag && runtime.libraryTag !== 'all') || (runtime.librarySeries && runtime.librarySeries !== 'all') || (runtime.libraryTest && runtime.libraryTest !== 'all') || (runtime.librarySort && runtime.librarySort === 'default' ? false : runtime.librarySort));
         if (globalSearch) {
           searchData = await api('/api/user/model-library/search', { query: {
             page: runtime.libraryPage || 1, limit: 30, q: runtime.librarySearch || '', provider: 'all',
@@ -779,6 +779,173 @@ function createAdminPages(runtime) {
           } });
           searchedModels = array(searchData.models || searchData.items);
         }
+
+        const selectedKey = keys.find(key => String(key.id) === String(keyId));
+        const uptimeIds = [...new Set([
+          selectedKey?.current_model_id,
+          ...stars.slice(0, 20).map(item => item.model_id || item.id),
+          ...searchedModels.map(item => item.model_id || item.id),
+        ].filter(Boolean).map(String))];
+        let uptimeMap = {};
+        if (uptimeIds.length) {
+          const [uptimeResult] = await Promise.allSettled([
+            api('/api/user/models/uptime', { query: { ids: uptimeIds.slice(0, 50).join(','), days: 1 } }),
+          ]);
+          if (uptimeResult?.status === 'fulfilled' && uptimeResult.value?.items) {
+            uptimeMap = uptimeResult.value.items;
+          }
+        }
+
+        const shortError = (value, max = 72) => { const normalized = String(value || '').replace(/\s+/g, ' ').trim(); return normalized.length > max ? `${normalized.slice(0, max)}…` : normalized; };
+        const formatLatency = value => Number(value) >= 1000 ? `平均 ${(Number(value) / 1000).toFixed(1)} 秒` : Number(value) > 0 ? `平均 ${Math.round(Number(value))} 毫秒` : '';
+        const progressSpans = (percent, barWidth = 14) => {
+          const value = Math.max(0, Math.min(100, Number(percent) || 0));
+          const filled = Math.round(value / 100 * barWidth);
+          const barFg = value >= 90 ? 'danger' : value >= 70 ? 'amber' : 'sage';
+          return [
+            { text: '█'.repeat(filled), fg: barFg },
+            { text: '░'.repeat(Math.max(0, barWidth - filled)), fg: 'line' },
+            { text: ` ${Math.round(value)}%`, fg: barFg, bold: true },
+          ];
+        };
+        const uptimeSpans = (summary, slotCount = 24) => {
+          const n = 96;
+          const raw = Array.isArray(summary?.spark) ? summary.spark.slice(-n) : [];
+          let slots = raw.length < n ? Array(n - raw.length).fill('none').concat(raw) : raw;
+          const group = Math.max(1, Math.floor(slots.length / slotCount));
+          if (group > 1) {
+            const rank = { none: 0, ok: 1, degraded: 2, outage: 3 };
+            const merged = [];
+            for (let i = 0; i < slots.length; i += group) {
+              const chunk = slots.slice(i, i + group);
+              const real = chunk.filter(x => x && x !== 'none');
+              merged.push(real.length ? real.reduce((a, b) => ((rank[b] || 0) > (rank[a] || 0) ? b : a)) : 'none');
+            }
+            slots = merged.slice(-slotCount);
+          }
+          const colorFor = state => state === 'ok' ? 'sage' : state === 'degraded' ? 'amber' : state === 'outage' ? 'danger' : 'line';
+          const pctNum = summary?.uptime_pct == null ? null : Number(summary.uptime_pct);
+          const pctText = pctNum == null || !Number.isFinite(pctNum) ? ' —' : ` ${pctNum.toFixed(2)}%`;
+          const pctFg = summary?.label === 'Outage' || (pctNum != null && pctNum < 99) ? 'danger' : summary?.label === 'Degraded' ? 'amber' : pctNum != null ? 'sage' : 'mute';
+          return [
+            ...slots.map(state => ({ text: state === 'none' ? '░' : '▇', fg: colorFor(state) })),
+            { text: pctText, fg: pctFg, bold: pctNum != null },
+          ];
+        };
+
+        const openModelMenu = async (item, ctx) => {
+          const id = String(item.model_id || item.id);
+          const name = item.alias || item.name || id;
+          const choice = await ctx.choose(`模型 · ${name}`, [
+            { label: '查看详情', value: 'detail' },
+            { label: '查看 24h 调用状态详情', value: 'uptime' },
+            { label: '测试模型（真实请求，可能扣费）', value: 'test' },
+            { label: '查看模型归因（网页）', value: 'trace' },
+            { label: item.is_starred ? '取消星标' : '加入星标', value: 'star' },
+            { label: item.is_hidden ? '显示模型' : '隐藏模型', value: 'hide' },
+            { label: assignedIds.has(id) ? '从当前 Key 队列移除' : '加入当前 Key 队列', value: 'bind' },
+          ], { description: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider}` });
+          if (!choice) return;
+          if (choice === 'detail') {
+            const details = [
+              `名称：${name}`, `内部模型编号：${item.model_id || item.id}`, `上游模型 ID：${item.upstream_model_id || item.name || id}`,
+              `供应商：${item.provider_name || item.provider || '未知'}`, `模型系列：${item.series || '无'}`,
+              `输入价格：${item.input_price_per_1k_tokens ?? '—'} 人民币/千Token`, `输出价格：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`,
+              `计费倍率：${modelMultiplierLabel(item.model_multiplier)}`, `Key 队列：${assignedIds.has(id) ? '已加入当前 Key' : '未加入当前 Key'}${item.is_hidden ? ' · 已隐藏' : ''}`,
+              `测试状态：${item.test_ok === true ? `通过 · 响应时间 ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? '测试失败' : '尚未测试'}`,
+              item.test_error && `测试失败原因：${shortError(item.test_error, 500)}`, item.description && `模型说明：${item.description}`,
+            ].filter(Boolean).join('\n');
+            await ctx.show(`模型详情 · ${name}`, details);
+            return;
+          }
+          if (choice === 'uptime') {
+            const detail = await api(`/api/user/models/${encodeURIComponent(id)}/uptime`, { query: { days: 1 } });
+            const bar = uptimeSpans(detail, 48).map(span => span.text).join('');
+            const lines = [
+              `模型：${name}`,
+              `近 24 小时可用率：${detail.uptime_pct == null ? '暂无数据' : `${Number(detail.uptime_pct).toFixed(2)}%`} (${detail.label || 'No data'})`,
+              `时间线：${bar}`,
+              `成功请求：${detail.total_success ?? 0} · 失败请求：${detail.total_fail ?? 0}`,
+            ];
+            await ctx.show(`24h 调用状态 · ${name}`, lines.join('\n'));
+            return;
+          }
+          if (choice === 'test') {
+            if (!await ctx.confirm('确认测试模型', `将向 ${item.provider_name || item.provider || '该供应商'} 的 ${name} 发送一条真实测试请求，并按照正常用量扣除积分。继续？`)) return;
+            const result = await api(`/api/user/models/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
+            const summary = result.ok
+              ? [`测试通过：${result.model || name}`, `响应时间：${result.latency_ms == null ? '未知' : `${Math.round(Number(result.latency_ms))} 毫秒`}`, result.tokens_per_second != null && `输出速度：${Number(result.tokens_per_second).toFixed(2)} Token/秒`, result.total_tokens != null && `Token 用量：${result.total_tokens}`]
+              : [`测试失败：${result.model || name}`, `原因：${result.error || '未知错误'}`];
+            await ctx.show('模型测试结果', summary.filter(Boolean).join('\n'));
+            await ctx.refresh();
+            return;
+          }
+          if (choice === 'trace') { await ctx.show('模型归因', `“模型归因”需要网页端的交互式请求追踪面板。请在网页模型库中打开 ${name}，然后选择“模型归因”。`); return; }
+          if (choice === 'star') {
+            const starred = item.is_starred !== true;
+            if (!await ctx.confirm(starred ? '星标模型' : '取消模型星标', `${item.team_name || `团队 ${item.team_id}`} · ${item.alias || item.name || id}`)) return;
+            await api('/api/user/model-library/star', { method: 'PUT', body: { teamId: item.team_id, providerId: item.provider, modelId: id, starred } });
+          }
+          if (choice === 'hide') {
+            const hidden = item.is_hidden !== true;
+            if (!await ctx.confirm(hidden ? '隐藏模型' : '显示模型', `${item.team_name || `团队 ${item.team_id}`} · ${item.alias || item.name || id}`)) return;
+            await api('/api/user/model-library/hidden', { method: 'PUT', body: { scope: 'model', teamId: item.team_id, providerId: item.provider, modelId: id, hidden } });
+          }
+          if (choice === 'bind') {
+            if (!keyId) { await ctx.show('模型绑定', '请先创建 API Key。'); return; }
+            const willBind = !assignedIds.has(id);
+            const next = new Set(assignedIds); if (willBind) next.add(id); else next.delete(id);
+            if (!await ctx.confirm(willBind ? '绑定模型' : '解绑模型', `${keys.find(key => String(key.id) === String(keyId))?.name || keyId}\n${item.alias || item.name || id}`)) return;
+            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelIds: [...next] } });
+          }
+          ctx.notify('模型库设置已更新。'); await ctx.refresh();
+        };
+
+        const buildModelCard = item => {
+          const id = String(item.model_id || item.id);
+          const name = item.alias || item.name || id;
+          const assigned = assignedIds.has(id);
+          const tps = item.test_tokens_per_second != null ? ` · ${Number(item.test_tokens_per_second).toFixed(1)} t/s` : '';
+          const testSpan = item.test_ok === true
+            ? { text: `测试通过 ✓ ${item.test_latency_ms || 0}ms${tps}`, fg: 'sage', bold: true }
+            : item.test_ok === false
+              ? { text: `测试失败 ✗${item.test_error ? ` · ${shortError(item.test_error, 24)}` : ''}`, fg: 'danger', bold: true }
+              : { text: '尚未测试 ○', fg: 'mute' };
+          const tagText = array(item.tags).map(tag => tag.name).filter(Boolean).join(' · ');
+          const badgeSpans = [
+            testSpan,
+            ...(item.series ? [{ text: `  [${item.series}]`, fg: 'dim' }] : []),
+            { text: `  ×${Number(item.model_multiplier || 1).toFixed(2)}`, fg: 'amber' },
+            ...(item.is_hidden ? [{ text: '  [已隐藏]', fg: 'amber' }] : []),
+          ];
+          const detailText = [
+            display(`${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider || '未知供应商'}`, `系列：${item.series || '—'} · 倍率：${modelMultiplierLabel(item.model_multiplier)}`),
+            `输入价：${item.input_price_per_1k_tokens ?? '—'} · 输出价：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`,
+            item.test_ok === true ? `测试通过 · ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? `测试失败 · ${shortError(item.test_error)}` : '尚未测试',
+            `标签：${tagText || '—'}`,
+            item.description ? `说明：${shortError(item.description, 42)}` : '',
+          ].filter(Boolean).join('\n');
+          return {
+            label: name,
+            value: assigned ? '已加入当前 Key' : '未加入当前 Key',
+            detail: detailText,
+            borderFg: assigned ? 'sage' : item.test_ok === false ? 'danger' : item.is_starred ? 'amber' : 'line',
+            titleSpans: [
+              { text: name, fg: assigned ? 'sage' : 'rose', bold: true },
+              { text: item.is_starred ? '  ★' : '', fg: 'amber', bold: true },
+              ...(assigned ? [{ text: '  ✓ 已绑定', fg: 'sage', bold: true }] : []),
+            ],
+            lines: [
+              { spans: [{ text: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider || '未知供应商'}`, fg: 'dim' }] },
+              { spans: badgeSpans },
+              { spans: [{ text: `输入价：${item.input_price_per_1k_tokens ?? '—'} · 输出价：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`, fg: 'fg' }] },
+              { spans: [{ text: '24h ', fg: 'dim' }, ...uptimeSpans(uptimeMap[id], 20)] },
+              ...(tagText || item.description ? [{ spans: [{ text: [tagText && `标签：${tagText}`, item.description && shortError(item.description, 36)].filter(Boolean).join(' · '), fg: 'mute' }] }] : []),
+            ],
+            run: ctx => openModelMenu(item, ctx),
+          };
+        };
+
         const providerEntries = [];
         for (const team of teams) for (const provider of array(team.providers)) {
           if (provider.is_hidden && !showHidden) continue;
@@ -787,152 +954,202 @@ function createAdminPages(runtime) {
           if (!matchSearch || !matchTag) continue;
           providerEntries.push({ team, provider });
         }
-        const formatLatency = value => Number(value) >= 1000 ? `平均 ${(Number(value) / 1000).toFixed(1)} 秒` : Number(value) > 0 ? `平均 ${Math.round(Number(value))} 毫秒` : '';
-        const providerCards = providerEntries.map(({ team, provider }) => ({
-          label: provider.provider_name || provider.provider_id,
-          value: `${provider.visible_model_count || 0}/${provider.model_count || 0}`,
-          detail: display(team.team_name, `${provider.test_summary?.success || 0}/${provider.test_summary?.tested || 0} 项测试通过`, formatLatency(provider.test_summary?.avg_latency_ms), provider.is_hidden ? '已隐藏' : ''),
-          run: async ctx => { runtime.libraryProvider = { team_id: team.team_id, provider_id: provider.provider_id, provider_name: provider.provider_name }; runtime.libraryPage = 1; await ctx.refresh(); },
-        }));
-        const globalSearchTeams = new Map();
-        for (const model of searchedModels) {
-          const teamName = model.team_name || `团队 ${model.team_id || '未知'}`;
-          if (!globalSearchTeams.has(teamName)) globalSearchTeams.set(teamName, []);
-          globalSearchTeams.get(teamName).push(model);
-        }
-        const quotaRows = quotaProviders.map(provider => {
+        const providerCards = providerEntries.map(({ team, provider }) => {
+          const isExpanded = selectedProvider && String(selectedProvider.team_id) === String(team.team_id) && String(selectedProvider.provider_id) === String(provider.provider_id);
+          const tested = Number(provider.test_summary?.tested || 0);
+          const success = Number(provider.test_summary?.success || 0);
+          const testFg = tested === 0 ? 'mute' : success === tested ? 'sage' : success > 0 ? 'amber' : 'danger';
+          const tagNames = array(provider.tags).map(tag => `[${tag.name}]`).join(' ');
+          return {
+            label: provider.provider_name || provider.provider_id,
+            value: `${provider.visible_model_count || 0}/${provider.model_count || 0}`,
+            detail: display(team.team_name, `${success}/${tested} 项测试通过`, formatLatency(provider.test_summary?.avg_latency_ms), provider.is_hidden ? '已隐藏' : ''),
+            borderFg: isExpanded ? 'rose' : provider.provider_enabled === false ? 'danger' : 'line',
+            titleSpans: [
+              { text: isExpanded ? '▾ ' : '▸ ', fg: isExpanded ? 'rose' : 'dim', bold: true },
+              { text: provider.provider_name || provider.provider_id, fg: isExpanded ? 'rose' : 'fg', bold: true },
+              { text: `  ${provider.visible_model_count || 0}/${provider.model_count || 0}`, fg: 'dim' },
+            ],
+            lines: [
+              { spans: [
+                { text: `[${team.team_name || '团队'}]`, fg: 'dim' },
+                ...(team.is_personal ? [{ text: ' [个人]', fg: 'sage' }] : []),
+                ...(provider.provider_enabled === false ? [{ text: ' [已禁用]', fg: 'danger' }] : []),
+                ...(provider.is_hidden ? [{ text: ' [已隐藏]', fg: 'amber' }] : []),
+              ] },
+              { spans: [
+                { text: tested ? `✓ ${success}/${tested} 通过` : '○ 未测试', fg: testFg, bold: tested > 0 },
+                ...(provider.test_summary?.avg_latency_ms ? [{ text: ` · ${formatLatency(provider.test_summary.avg_latency_ms)}`, fg: 'mute' }] : []),
+              ] },
+              ...(tagNames ? [{ spans: [{ text: tagNames, fg: 'rose' }] }] : []),
+            ],
+            run: async ctx => {
+              runtime.libraryProvider = { team_id: team.team_id, provider_id: provider.provider_id, provider_name: provider.provider_name };
+              runtime.libraryPage = 1;
+              await ctx.refresh();
+            },
+          };
+        });
+
+        const periodLabel = period => ({ current_period: '当前周期', five_hour: '5 小时窗口', seven_day: '7 天窗口', daily: '每日', weekly: '每周', monthly: '每月', primary: '主要额度窗口', secondary: '次要额度窗口' })[period] || String(period || '额度周期').replace(/_/g, ' ');
+        const resetText = value => { if (!value) return ''; const timestamp = new Date(value).getTime(); if (!Number.isFinite(timestamp)) return `重置时间 ${value}`; const minutes = Math.max(0, Math.floor((timestamp - Date.now()) / 60000)); if (!minutes) return '即将重置'; const days = Math.floor(minutes / 1440); const hours = Math.floor(minutes % 1440 / 60); const remainder = minutes % 60; return days ? `${days}天${hours}小时后重置` : hours ? `${hours}小时${remainder}分后重置` : `${Math.max(1, remainder)}分后重置`; };
+        const quotaCards = quotaProviders.map(provider => {
           const quota = provider.latest_valid_quota || provider.last_valid_quota || provider.latest_valid?.quota || provider.quota || {};
           const periods = array(quota.periods);
           const currentPercent = quota.currentPercent ?? periods.find(period => period.key === 'current_period')?.percent;
           const total = quota.total ?? provider.aggregated?.total;
           const remaining = quota.remaining ?? provider.aggregated?.remaining;
-          const keys = array(provider.keys).filter(key => key && (key.ok || key.error || key.quota));
-          const state = provider.error || ['failed', 'error'].includes(provider.status) ? (quota.total != null ? '最近查询失败，保留上次有效值' : '查询失败') : provider.status === 'stale' ? '额度数据已过期' : provider.status === 'partial' ? '部分 Key 查询成功' : '';
-          const progress = percent => { const value = Math.max(0, Math.min(100, Number(percent) || 0)); const filled = Math.round(value / 100 * 20); return `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}] ${Math.round(value)}%`; };
-          const periodLabel = period => ({ current_period: '当前周期', five_hour: '5 小时窗口', seven_day: '7 天窗口', daily: '每日', weekly: '每周', monthly: '每月', primary: '主要额度窗口', secondary: '次要额度窗口' })[period] || String(period || '额度周期').replace(/_/g, ' ');
-          const resetText = value => { if (!value) return ''; const timestamp = new Date(value).getTime(); if (!Number.isFinite(timestamp)) return `重置时间 ${value}`; const minutes = Math.max(0, Math.floor((timestamp - Date.now()) / 60000)); if (!minutes) return '即将重置'; const days = Math.floor(minutes / 1440); const hours = Math.floor(minutes % 1440 / 60); const remainder = minutes % 60; return days ? `${days} 天 ${hours} 小时后重置` : hours ? `${hours} 小时 ${remainder} 分钟后重置` : `${Math.max(1, remainder)} 分钟后重置`; };
+          const providerKeys = array(provider.keys).filter(key => key && (key.ok || key.error || key.quota));
+          const isFailed = Boolean(provider.error || ['failed', 'error'].includes(provider.status));
+          const state = isFailed ? (quota.total != null ? '查询失败(缓存)' : '查询失败') : provider.status === 'stale' ? '已过期' : provider.status === 'partial' ? '部分成功' : '正常';
+          const stateFg = isFailed ? 'danger' : provider.status === 'stale' || provider.status === 'partial' ? 'amber' : 'sage';
+          const progressText = percent => { const value = Math.max(0, Math.min(100, Number(percent) || 0)); const filled = Math.round(value / 100 * 20); return `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}] ${Math.round(value)}%`; };
           const detailLines = [
             quota.planName && `方案：${quota.planName}`,
-            ...periods.map(period => `${periodLabel(period.key || period.label)}：${period.percent == null ? '使用率未知' : progress(period.percent)}${resetText(period.resetsAt) ? ` · ${resetText(period.resetsAt)}` : ''}`),
-            !periods.length && (currentPercent != null ? `当前额度：${progress(currentPercent)}` : `剩余额度：${remaining ?? '未知'} / ${total ?? '未知'}`),
+            ...periods.map(period => `${periodLabel(period.key || period.label)}：${period.percent == null ? '使用率未知' : progressText(period.percent)}${resetText(period.resetsAt) ? ` · ${resetText(period.resetsAt)}` : ''}`),
+            !periods.length && (currentPercent != null ? `当前额度：${progressText(currentPercent)}` : `剩余额度：${remaining ?? '未知'} / ${total ?? '未知'}`),
             quota.credits && `Credits：${quota.credits.unlimited ? '无限' : quota.credits.balance ?? '0'}${quota.rateLimitResetCredits?.available_count != null ? ` · 可手动重置 ${quota.rateLimitResetCredits.available_count} 次` : ''}`,
-            ...keys.map((key, index) => { const keyQuota = key.quota || {}; const keyPercent = keyQuota.currentPercent ?? (Number(keyQuota.total) > 0 && keyQuota.used != null ? Number(keyQuota.used) / Number(keyQuota.total) * 100 : null); const keyState = !key.ok ? (key.quota ? '最近查询失败，显示上次有效值' : key.error || '查询失败') : ''; return `${key.label || key.masked_key || `Key ${index + 1}`}：${keyPercent == null ? keyQuota.total != null ? `剩余 ${keyQuota.remaining ?? '未知'} / ${keyQuota.total}` : '额度未知' : progress(keyPercent)}${keyState ? ` · ${keyState}` : ''}`; }),
+            ...providerKeys.map((key, index) => { const keyQuota = key.quota || {}; const keyPercent = keyQuota.currentPercent ?? (Number(keyQuota.total) > 0 && keyQuota.used != null ? Number(keyQuota.used) / Number(keyQuota.total) * 100 : null); const keyState = !key.ok ? (key.quota ? '最近查询失败，显示上次有效值' : key.error || '查询失败') : ''; return `${key.label || key.masked_key || `Key ${index + 1}`}：${keyPercent == null ? keyQuota.total != null ? `剩余 ${keyQuota.remaining ?? '未知'} / ${keyQuota.total}` : '额度未知' : progressText(keyPercent)}${keyState ? ` · ${keyState}` : ''}`; }),
             state,
             provider.last_valid_at && `最后有效观测：${formatTime(provider.last_valid_at)}`,
           ].filter(Boolean);
-          const headline = periods.length ? `${periodLabel(periods.find(period => period.key === 'current_period')?.key || periods[0].key || periods[0].label)} · ${currentPercent == null ? '使用率未知' : `已用 ${Math.round(Number(currentPercent))}%`}` : total != null ? `剩余 ${remaining ?? '未知'} / ${total}` : '额度未知';
-          return { label: provider.name || '未知供应商', detail: [quota.planName, headline, state, provider.last_valid_at && `最后有效观测 ${formatTime(provider.last_valid_at)}`].filter(Boolean).join(' · '), run: async ctx => await ctx.show(`供应商额度 · ${provider.name || '未知'}`, detailLines.join('\n')) };
+          const cardLines = [];
+          if (quota.planName) cardLines.push({ spans: [{ text: `方案：${quota.planName}`, fg: 'dim' }] });
+          if (periods.length) {
+            for (const period of periods.slice(0, 2)) {
+              const pName = periodLabel(period.key || period.label);
+              const reset = resetText(period.resetsAt);
+              cardLines.push({ spans: [{ text: `${pName} `, fg: 'fg' }, ...(period.percent == null ? [{ text: '未知', fg: 'mute' }] : progressSpans(period.percent, 12))] });
+              if (reset) cardLines.push({ spans: [{ text: `  ${reset}`, fg: 'mute' }] });
+            }
+          } else if (currentPercent != null) {
+            cardLines.push({ spans: [{ text: '额度 ', fg: 'fg' }, ...progressSpans(currentPercent, 14)] });
+          } else {
+            cardLines.push({ spans: [{ text: `剩余：${remaining ?? '未知'} / ${total ?? '未知'}`, fg: 'fg' }] });
+          }
+          if (quota.credits) {
+            cardLines.push({ spans: [{ text: `Credits：${quota.credits.unlimited ? '无限' : quota.credits.balance ?? '0'}`, fg: 'amber' }] });
+          }
+          if (provider.last_valid_at) {
+            cardLines.push({ spans: [{ text: `观测：${formatTime(provider.last_valid_at)}`, fg: 'mute' }] });
+          }
+          return {
+            label: provider.name || '未知供应商',
+            value: state,
+            borderFg: isFailed ? 'danger' : provider.status === 'stale' ? 'amber' : 'line',
+            titleSpans: [
+              { text: provider.name || '未知供应商', fg: 'fg', bold: true },
+              { text: `  [${state}]`, fg: stateFg, bold: true },
+            ],
+            lines: cardLines,
+            run: async ctx => await ctx.show(`供应商额度 · ${provider.name || '未知'}`, detailLines.join('\n')),
+          };
         });
-        const shortError = (value, max = 72) => { const normalized = String(value || '').replace(/\s+/g, ' ').trim(); return normalized.length > max ? `${normalized.slice(0, max)}…` : normalized; };
-        const modelCards = searchedModels.map(item => {
-          const id = String(item.model_id || item.id);
-          const name = item.alias || item.name || id;
-          const assigned = assignedIds.has(id);
-          const stateLabel = [item.test_ok === true ? `通过 ${item.test_latency_ms || 0}毫秒` : item.test_ok === false ? '测试失败' : '未测试', item.is_starred ? '已收藏' : '', item.is_hidden ? '已隐藏' : ''].filter(Boolean).join(' · ');
-          return { label: name, value: assigned ? '已加入当前 Key' : '未加入当前 Key', detail: [display(`${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider || '未知供应商'}`, `系列：${item.series || '—'} · 倍率：${modelMultiplierLabel(item.model_multiplier)}`), `输入价：${item.input_price_per_1k_tokens ?? '—'} · 输出价：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`, item.test_ok === true ? `测试通过 · ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? `测试失败 · ${shortError(item.test_error)}` : '尚未测试', `状态：${stateLabel}`, `标签：${array(item.tags).map(tag => tag.name).filter(Boolean).join('、') || '—'}`, `说明：${shortError(item.description, 42) || '—'}`].filter(Boolean).join('\n'), run: async ctx => {
-            const choice = await ctx.choose(`模型 · ${name}`, [
-              { label: '查看详情', value: 'detail' },
-              { label: '测试模型（真实请求，可能扣费）', value: 'test' },
-              { label: '查看模型归因（网页）', value: 'trace' },
-              { label: item.is_starred ? '取消星标' : '加入星标', value: 'star' },
-              { label: item.is_hidden ? '显示模型' : '隐藏模型', value: 'hide' },
-              { label: assignedIds.has(id) ? '从当前 Key 队列移除' : '加入当前 Key 队列', value: 'bind' },
-            ], { description: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider}` });
-            if (!choice) return;
-            if (choice === 'detail') {
-              const details = [
-                `名称：${name}`, `内部模型编号：${item.model_id || item.id}`, `上游模型 ID：${item.upstream_model_id || item.name || id}`,
-                `供应商：${item.provider_name || item.provider || '未知'}`, `模型系列：${item.series || '无'}`,
-                `输入价格：${item.input_price_per_1k_tokens ?? '—'} 人民币/千Token`, `输出价格：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`,
-                `计费倍率：${modelMultiplierLabel(item.model_multiplier)}`, `Key 队列：${assignedIds.has(String(item.model_id || item.id)) ? '已加入当前 Key' : '未加入当前 Key'}${item.is_hidden ? ' · 已隐藏' : ''}`,
-                `测试状态：${item.test_ok === true ? `通过 · 响应时间 ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? '测试失败' : '尚未测试'}`,
-                item.test_error && `测试失败原因：${shortError(item.test_error, 500)}`, item.description && `模型说明：${item.description}`,
-              ].filter(Boolean).join('\n');
-              await ctx.show(`模型详情 · ${name}`, details);
-            }
-            if (choice === 'test') {
-              if (!await ctx.confirm('确认测试模型', `将向 ${item.provider_name || item.provider || '该供应商'} 的 ${name} 发送一条真实测试请求，并按照正常用量扣除积分。继续？`)) return;
-              const result = await api(`/api/user/models/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
-              const summary = result.ok
-                ? [`测试通过：${result.model || name}`, `响应时间：${result.latency_ms == null ? '未知' : `${Math.round(Number(result.latency_ms))} 毫秒`}`, result.tokens_per_second != null && `输出速度：${Number(result.tokens_per_second).toFixed(2)} Token/秒`, result.total_tokens != null && `Token 用量：${result.total_tokens}`]
-                : [`测试失败：${result.model || name}`, `原因：${result.error || '未知错误'}`];
-              await ctx.show('模型测试结果', summary.filter(Boolean).join('\\n'));
-              await ctx.refresh();
-              return;
-            }
-            if (choice === 'trace') { await ctx.show('模型归因', `“模型归因”需要网页端的交互式请求追踪面板。请在网页模型库中打开 ${name}，然后选择“模型归因”。`); return; }
-            if (choice === 'star') {
-              const starred = item.is_starred !== true;
-              if (!await ctx.confirm(starred ? '星标模型' : '取消模型星标', `${item.team_name || `团队 ${item.team_id}`} · ${item.alias || item.name || id}`)) return;
-              await api('/api/user/model-library/star', { method: 'PUT', body: { teamId: item.team_id, providerId: item.provider, modelId: id, starred } });
-            }
-            if (choice === 'hide') {
-              const hidden = item.is_hidden !== true;
-              if (!await ctx.confirm(hidden ? '隐藏模型' : '显示模型', `${item.team_name || `团队 ${item.team_id}`} · ${item.alias || item.name || id}`)) return;
-              await api('/api/user/model-library/hidden', { method: 'PUT', body: { scope: 'model', teamId: item.team_id, providerId: item.provider, modelId: id, hidden } });
-            }
-            if (choice === 'bind') {
-              if (!keyId) { await ctx.show('模型绑定', '请先创建 API Key。'); return; }
-              const willBind = !assignedIds.has(id);
-              const next = new Set(assignedIds); if (willBind) next.add(id); else next.delete(id);
-              if (!await ctx.confirm(willBind ? '绑定模型' : '解绑模型', `${keys.find(key => String(key.id) === String(keyId))?.name || keyId}\n${item.alias || item.name || id}`)) return;
-              await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelIds: [...next] } });
-            }
-            ctx.notify('模型库设置已更新。'); await ctx.refresh();
-          } };
-        });
+
+        const modelCards = searchedModels.map(buildModelCard);
+        const starredCards = stars.slice(0, 20).map(buildModelCard);
         const hiddenItems = teams.flatMap(team => array(team.providers)).reduce((count, provider) => count + Number(provider.is_hidden === true) + Number(provider.hidden_model_count || 0), 0);
-        const selectedKey = keys.find(key => String(key.id) === String(keyId));
         const harnessLabels = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness' };
         const libraryStatus = `Key：${selectedKey?.name || selectedKey?.key_prefix || '未选择'} · 当前模型：${selectedKey?.current_model_name || selectedKey?.current_model_id || '未选择'}${showHidden ? ' · 含隐藏项' : ''}${runtime.librarySearch ? ` · 搜索：${runtime.librarySearch}` : ''}${runtime.librarySeries && runtime.librarySeries !== 'all' ? ` · 系列：${runtime.librarySeries}` : ''}${runtime.libraryTest && runtime.libraryTest !== 'all' ? ` · 测试：${runtime.libraryTest}` : ''}`;
+
+        const boundModelId = selectedKey?.current_model_id ? String(selectedKey.current_model_id) : '';
+        const boundModelName = selectedKey?.current_model_name || selectedKey?.current_model_id || '';
+        const boundProviderName = selectedKey?.current_model_provider_name || '';
+        const keySwitchAction = {
+          label: '切换 API Key',
+          run: async ctx => {
+            if (!keys.length) { await ctx.show('选择 API Key', '当前账户还没有 API Key。'); return; }
+            const choice = await ctx.choose('选择 API Key', keys.map(key => ({ label: `${key.name || key.key_prefix || key.id} · ${key.current_model_name || key.current_model_id || '未绑定模型'} · 默认队列 ${array(key.model_queue).length} 个${array(key.harness_models).length ? ` · Harness 专属 ${array(key.harness_models).length} 个` : ''}`, value: key.id })));
+            if (choice !== null) { runtime.libraryKeyId = choice; await ctx.refresh(); }
+          },
+        };
         const bindingRows = [
-          { label: `当前 Key：${selectedKey?.name || selectedKey?.key_prefix || (keyId ? `Key ${keyId}` : '未选择')}`, detail: `${selectedKey?.current_model_provider_name ? `供应商：${selectedKey.current_model_provider_name}` : '供应商：未选择'} · 当前模型：${selectedKey?.current_model_name || selectedKey?.current_model_id || '未选择'}` },
-          { label: `默认模型队列：${array(assignedData.queue).length} 个`, detail: array(assignedData.queue).length ? array(assignedData.queue).map((item, index) => `${index + 1}. ${item.name || item.model_id || '未知模型'}`).join(' · ') : '未设置模型队列' },
-          ...array(selectedKey?.harness_models).map(item => ({ label: `${harnessLabels[item.harness] || item.harness || '未知客户端'} 专属模型`, detail: `${item.name || item.model_id || '未指定'}${item.provider_name ? ` · ${item.provider_name}` : ''}` })),
-          ...array(selectedKey?.request_model_bindings).map(item => ({ label: `请求名映射：${item.request_model_name || '未命名'}${item.harness ? ` · ${harnessLabels[item.harness] || item.harness}` : ''}`, detail: `${item.name || item.model_id || '未指定'}${item.provider_name ? ` · ${item.provider_name}` : ''}` })),
+          {
+            label: `当前 Key：${selectedKey?.name || selectedKey?.key_prefix || (keyId ? `Key ${keyId}` : '未选择')}`,
+            detail: `${boundProviderName ? `供应商：${boundProviderName}` : '供应商：未选择'} · 当前模型：${boundModelName || '未选择'}`,
+            hideDetail: true,
+            spans: [
+              { text: 'Key: ', fg: 'dim' },
+              { text: `[ ${selectedKey?.name || selectedKey?.key_prefix || (keyId ? `Key ${keyId}` : '未选择')} ⌄ ]`, fg: 'rose', bg: 'raised', bold: true },
+              { text: '  ──►  ', fg: 'line' },
+              { text: '供应商: ', fg: 'dim' },
+              { text: boundProviderName ? `[ ${boundProviderName} ]` : '未选择', fg: boundProviderName ? 'fg' : 'mute', bold: Boolean(boundProviderName) },
+              { text: '  ──►  ', fg: 'line' },
+              { text: '模型: ', fg: 'dim' },
+              { text: boundModelName ? `★ ${boundModelName}` : '未选择 · 点击下方模型卡片即可绑定', fg: boundModelName ? 'sage' : 'mute', bold: Boolean(boundModelName) },
+            ],
+            run: keys.length ? keySwitchAction.run : undefined,
+          },
+          ...(boundModelId ? [{
+            label: '24h 在线率',
+            hideDetail: true,
+            spans: [
+              { text: '24h 在线率: ', fg: 'dim' },
+              ...uptimeSpans(uptimeMap[boundModelId], 36),
+            ],
+          }] : []),
+          {
+            label: `默认模型队列：${array(assignedData.queue).length} 个`,
+            detail: array(assignedData.queue).length ? array(assignedData.queue).map((item, index) => `${index + 1}. ${item.name || item.model_id || '未知模型'}`).join(' · ') : '未设置模型队列',
+            hideDetail: true,
+            spans: [
+              { text: `默认队列 (${array(assignedData.queue).length}): `, fg: 'dim' },
+              { text: array(assignedData.queue).length ? array(assignedData.queue).map((item, index) => `${index + 1}. ${item.name || item.model_id || '未知模型'}`).join(' · ') : '未设置模型队列', fg: array(assignedData.queue).length ? 'fg' : 'mute' },
+            ],
+          },
+          ...array(selectedKey?.harness_models).map(item => ({
+            label: `${harnessLabels[item.harness] || item.harness || '未知客户端'} 专属模型`,
+            detail: `${item.name || item.model_id || '未指定'}${item.provider_name ? ` · ${item.provider_name}` : ''}`,
+            hideDetail: true,
+            spans: [
+              { text: `[${harnessLabels[item.harness] || item.harness || '未知客户端'}] `, fg: 'amber', bold: true },
+              { text: `→ ${item.name || item.model_id || '未指定'}${item.provider_name ? ` · ${item.provider_name}` : ''}`, fg: 'fg' },
+            ],
+          })),
+          ...array(selectedKey?.request_model_bindings).map(item => ({
+            label: `请求名映射：${item.request_model_name || '未命名'}${item.harness ? ` · ${harnessLabels[item.harness] || item.harness}` : ''}`,
+            detail: `${item.name || item.model_id || '未指定'}${item.provider_name ? ` · ${item.provider_name}` : ''}`,
+            hideDetail: true,
+            spans: [
+              { text: `映射 [${item.request_model_name || '未命名'}${item.harness ? ` · ${harnessLabels[item.harness] || item.harness}` : ''}] `, fg: 'rose' },
+              { text: `→ ${item.name || item.model_id || '未指定'}${item.provider_name ? ` · ${item.provider_name}` : ''}`, fg: 'fg' },
+            ],
+          })),
         ];
-        const keySelectAction = { label: '选择 API Key', toolbar: 'page', run: async ctx => { if (!keys.length) { await ctx.show('选择 API Key', '当前账户还没有 API Key。'); return; } const choice = await ctx.choose('选择 API Key', keys.map(key => ({ label: `${key.name || key.key_prefix || key.id} · ${key.current_model_name || key.current_model_id || '未绑定模型'} · 默认队列 ${array(key.model_queue).length} 个${array(key.harness_models).length ? ` · Harness 专属 ${array(key.harness_models).length} 个` : ''}`, value: key.id }))); if (choice !== null) { runtime.libraryKeyId = choice; await ctx.refresh(); } } };
+
+        const keySelectAction = { label: '选择 API Key', toolbar: 'page', active: Boolean(selectedKey), run: keySwitchAction.run };
         const quotaRefreshAction = { label: '刷新供应商额度', run: async ctx => { const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
         const filterControls = [
-          ...(providerEntries.length ? [{ label: '选择供应商展开模型', run: async ctx => { const choice = await ctx.choose('选择团队供应商', providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index }))); if (choice === null) return; const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
-          { label: '搜索模型/供应商', toolbar: true, run: async ctx => { runtime.librarySearch = String(await ctx.ask('搜索模型、供应商、Team 或上游 ID', { defaultValue: runtime.librarySearch || '' }) || '').trim(); runtime.libraryPage = 1; await ctx.refresh(); } },
-          { label: `筛选模型系列：${runtime.librarySeries && runtime.librarySeries !== 'all' ? runtime.librarySeries : '全部'}`, run: async ctx => { const value = await ctx.choose('模型系列', [{ label: '全部系列', value: 'all' }, ...array(library.available_series).map(series => ({ label: series, value: series }))]); if (value !== null) { runtime.librarySeries = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: `筛选测试状态：${runtime.libraryTest && runtime.libraryTest !== 'all' ? ({ pass: '通过', fail: '失败', untested: '未测试' }[runtime.libraryTest] || runtime.libraryTest) : '全部'}`, run: async ctx => { const value = await ctx.choose('测试状态', [{ label: '全部', value: 'all' }, { label: '测试通过', value: 'pass' }, { label: '测试失败', value: 'fail' }, { label: '未测试', value: 'untested' }]); if (value !== null) { runtime.libraryTest = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: `筛选供应商标签：${tags.find(tag => String(tag.id) === String(runtime.libraryTag))?.name || '全部'}`, run: async ctx => { const value = await ctx.choose('供应商标签', [{ label: '全部标签', value: 'all' }, ...tags.map(tag => ({ label: tag.name, value: String(tag.id) }))]); if (value !== null) { runtime.libraryTag = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
-          { label: `排序模型：${runtime.librarySort || 'default'}`, run: async ctx => { const value = await ctx.choose('模型排序', [{ label: '默认', value: 'default' }, { label: '价格升序', value: 'price_asc' }, { label: '价格降序', value: 'price_desc' }, { label: '名称升序', value: 'name_asc' }, { label: '名称降序', value: 'name_desc' }, { label: '测试延迟升序', value: 'test_latency_asc' }, { label: '测试延迟降序', value: 'test_latency_desc' }, { label: '测试速度降序', value: 'test_tps_desc' }]); if (value !== null) { runtime.librarySort = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          ...(providerEntries.length ? [{ label: '选择供应商展开模型', active: Boolean(selectedProvider), run: async ctx => { const choice = await ctx.choose('选择团队供应商', providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index }))); if (choice === null) return; const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
+          { label: runtime.librarySearch ? `搜索：${runtime.librarySearch}` : '搜索模型/供应商', toolbar: true, active: Boolean(runtime.librarySearch), run: async ctx => { runtime.librarySearch = String(await ctx.ask('搜索模型、供应商、Team 或上游 ID', { defaultValue: runtime.librarySearch || '' }) || '').trim(); runtime.libraryPage = 1; await ctx.refresh(); } },
+          { label: `筛选模型系列：${runtime.librarySeries && runtime.librarySeries !== 'all' ? runtime.librarySeries : '全部'}`, active: Boolean(runtime.librarySeries && runtime.librarySeries !== 'all'), run: async ctx => { const value = await ctx.choose('模型系列', [{ label: '全部系列', value: 'all' }, ...array(library.available_series).map(series => ({ label: series, value: series }))]); if (value !== null) { runtime.librarySeries = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: `筛选测试状态：${runtime.libraryTest && runtime.libraryTest !== 'all' ? ({ pass: '通过', fail: '失败', untested: '未测试' }[runtime.libraryTest] || runtime.libraryTest) : '全部'}`, active: Boolean(runtime.libraryTest && runtime.libraryTest !== 'all'), run: async ctx => { const value = await ctx.choose('测试状态', [{ label: '全部', value: 'all' }, { label: '测试通过', value: 'pass' }, { label: '测试失败', value: 'fail' }, { label: '未测试', value: 'untested' }]); if (value !== null) { runtime.libraryTest = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: `筛选供应商标签：${tags.find(tag => String(tag.id) === String(runtime.libraryTag))?.name || '全部'}`, active: Boolean(runtime.libraryTag && runtime.libraryTag !== 'all'), run: async ctx => { const value = await ctx.choose('供应商标签', [{ label: '全部标签', value: 'all' }, ...tags.map(tag => ({ label: tag.name, value: String(tag.id) }))]); if (value !== null) { runtime.libraryTag = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
+          { label: `排序模型：${runtime.librarySort || 'default'}`, active: Boolean(runtime.librarySort && runtime.librarySort !== 'default'), run: async ctx => { const value = await ctx.choose('模型排序', [{ label: '默认', value: 'default' }, { label: '价格升序', value: 'price_asc' }, { label: '价格降序', value: 'price_desc' }, { label: '名称升序', value: 'name_asc' }, { label: '名称降序', value: 'name_desc' }, { label: '测试延迟升序', value: 'test_latency_asc' }, { label: '测试延迟降序', value: 'test_latency_desc' }, { label: '测试速度降序', value: 'test_tps_desc' }]); if (value !== null) { runtime.librarySort = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
           { label: '清除模型库筛选', run: async ctx => { runtime.librarySearch = ''; runtime.libraryTag = 'all'; runtime.librarySeries = 'all'; runtime.libraryTest = 'all'; runtime.librarySort = 'default'; runtime.libraryPage = 1; await ctx.refresh(); } },
-          { label: showHidden ? '隐藏已显示的项目' : '显示已隐藏的项目', toolbar: true, run: async ctx => { runtime.libraryShowHidden = !showHidden; runtime.libraryPage = 1; await ctx.refresh(); } },
+          { label: showHidden ? '隐藏已显示的项目' : '显示已隐藏的项目', toolbar: true, active: showHidden, run: async ctx => { runtime.libraryShowHidden = !showHidden; runtime.libraryPage = 1; await ctx.refresh(); } },
           ...(showHidden && hiddenItems > 0 ? [{ label: '清除所有隐藏偏好', toolbar: true, run: async ctx => { if (!await ctx.confirm('恢复所有已隐藏项目', `清除 ${hiddenItems} 个供应商/模型的隐藏偏好？这会让全部项目重新显示，且不能撤销这次筛选状态。`)) return; await api('/api/user/model-library/hidden', { method: 'DELETE', query: { scope: 'all' } }); runtime.libraryShowHidden = false; runtime.libraryPage = 1; runtime.libraryProvider = null; ctx.notify('已恢复显示所有隐藏供应商和模型。'); await ctx.refresh(); } }] : []),
           ...(canSaveLibraryOrder ? [{ label: '排序模式：保存测试结果排序', toolbar: true, run: async ctx => { const sort = await ctx.choose('选择全库模型排序', [
             { label: '测试通过优先 · 响应时间由快到慢', value: 'test_latency_asc' }, { label: '测试通过优先 · 响应时间由慢到快', value: 'test_latency_desc' }, { label: '测试通过优先 · 输出速度由高到低', value: 'test_tps_desc' },
           ], { description: '与网页“排序模式”操作相同，将重写你当前账号的全部团队、供应商及模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '此操作会重写所有团队、供应商和模型的自定义顺序，不会修改模型价格或状态。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
-          ...tags.map(tag => ({ label: `标签：${tag.name}`, run: async ctx => { runtime.libraryTag = String(tag.id); await ctx.refresh(); } })),
-          { label: '清除标签筛选', run: async ctx => { runtime.libraryTag = 'all'; await ctx.refresh(); } },
         ];
         const sections = [
           { title: '当前 Key 绑定', rows: bindingRows },
+          ...(quotaProviders.length ? [{ title: '供应商额度', description: '显示上次刷新（定时 / 手动）的结果。', cardColumns: 2, cards: quotaCards, actionLayout: 'chips', actions: [quotaRefreshAction] }] : quotaResult.status === 'rejected' ? [{ title: '供应商额度', rows: [{ label: `额度缓存暂不可用：${quotaResult.reason.message || '请求失败'}` }], actionLayout: 'chips', actions: [quotaRefreshAction] }] : []),
+          { title: '搜索与筛选', description: '按供应商、模型、Team、系列、标签和测试状态筛选。', toolbar: true, actionLayout: 'chips', actions: filterControls },
+          ...(stars.length ? [{ title: '已收藏模型', description: `${stars.length} 个星标模型 · 点击卡片操作或绑定`, cardColumns: 2, cards: starredCards }] : []),
           ...(selectedProvider || globalSearch ? [{ title: `${globalSearch ? '全库搜索' : selectedProvider.provider_name} · 模型目录`, cardColumns: 2, description: `${globalSearch ? `全库筛选 · ${runtime.librarySearch || '无关键词'} · ` : ''}第 ${searchData.pagination?.page || runtime.libraryPage || 1}/${searchData.pagination?.total_pages || 1} 页 · 共 ${searchData.pagination?.total ?? searchData.total ?? searchedModels.length} 个模型`, cards: modelCards.length ? modelCards : undefined, rows: modelCards.length ? [] : [{ label: '没有符合筛选条件的模型。' }] }] : []),
-          ...(quotaProviders.length ? [{ title: '供应商额度', description: '显示上次刷新（定时 / 手动）的结果。', rows: quotaRows, actions: [quotaRefreshAction] }] : quotaResult.status === 'rejected' ? [{ title: '供应商额度', rows: [{ label: `额度缓存暂不可用：${quotaResult.reason.message || '请求失败'}` }], actions: [quotaRefreshAction] }] : []),
-          { title: '搜索与筛选', description: '按供应商、模型、Team、系列、标签和测试状态筛选。', toolbar: true, actions: filterControls, rows: [{ label: '按名称筛选供应商与模型；选择供应商卡片即可展开模型。' }] },
-          ...(stars.length ? [{ title: '已收藏模型', rows: stars.slice(0, 20).map(item => ({ label: display(item.alias || item.name || item.model_id, item.provider_name, item.series), detail: display(item.is_hidden ? '已隐藏' : '可用', item.test_ok === true ? `测试通过 · 响应时间 ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? `测试失败 · ${shortError(item.test_error)}` : '尚未测试'), run: async ctx => { const choice = await ctx.choose(`收藏模型 · ${item.alias || item.name || item.model_id}`, [{ label: '查看详情', value: 'detail' }, { label: '取消收藏', value: 'unstar' }]); if (choice === 'detail') { const starId = String(item.model_id || item.id); const details = [
-              `模型名称：${item.alias || item.name || starId}`, `上游模型 ID：${item.upstream_model_id || item.name || starId}`,
-              `供应商：${item.provider_name || item.provider || '未知'}`, `模型系列：${item.series || '无'}`,
-              `状态：${item.is_hidden ? '已隐藏' : '可用'} · ${assignedIds.has(starId) ? '已加入当前 Key' : '未加入当前 Key'}`,
-              `输入价格：${item.input_price_per_1k_tokens ?? '—'} 人民币/千Token`, `输出价格：${item.output_price_per_1k_tokens ?? '—'} 人民币/千Token`,
-              `接口测试：${item.test_ok === true ? `通过 · 响应时间 ${item.test_latency_ms || 0} 毫秒` : item.test_ok === false ? '失败' : '尚未测试'}`,
-              item.test_error && `测试失败原因：${shortError(item.test_error, 500)}`, item.description && `模型说明：${item.description}`,
-            ].filter(Boolean).join('\n'); await ctx.show(`模型详情 · ${item.alias || item.name || item.model_id}`, details); } if (choice === 'unstar') { if (!await ctx.confirm('取消模型收藏', `${item.alias || item.name || item.model_id}\n${item.provider_name || ''}`)) return; await api('/api/user/model-library/star', { method: 'PUT', body: { teamId: item.team_id, providerId: item.provider, modelId: item.model_id, starred: false } }); ctx.notify('模型收藏已取消。'); await ctx.refresh(); } } })) }] : []),
           { title: '供应商', description: `${providerCards.length} 个供应商 · 选择卡片展开模型目录`, cards: providerCards, toolbar: true, toolbarLabel: '供应商卡片', rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
           ...(libraryResult.status === 'rejected' ? [{ title: '加载失败', rows: [{ label: libraryResult.reason.message || '模型目录不可用' }] }] : []),
         ];
-        return { sections, pageToolbar: true, pageToolbarLabel: '当前 Key', status: libraryStatus, actions: [
+        return { sections, pageToolbar: true, pageToolbarLayout: 'chips', pageToolbarLabel: '当前 Key', status: libraryStatus, actions: [
           keySelectAction,
           ...(selectedProvider || globalSearch ? [
-            { label: '搜索结果上一页', disabled: searchData?.pagination ? !searchData.pagination.has_prev : (runtime.libraryPage || 1) <= 1, run: async ctx => { runtime.libraryPage = Math.max(1, (runtime.libraryPage || 1) - 1); await ctx.refresh(); } },
-            { label: '搜索结果下一页', disabled: searchData?.pagination ? !searchData.pagination.has_next : searchedModels.length < 30, run: async ctx => { runtime.libraryPage = (runtime.libraryPage || 1) + 1; await ctx.refresh(); } },
-            ...(selectedProvider && !globalSearch ? [{ label: '返回团队供应商', run: async ctx => { runtime.libraryProvider = null; await ctx.refresh(); } }] : []),
+            { label: '搜索结果上一页', toolbar: 'page', disabled: searchData?.pagination ? !searchData.pagination.has_prev : (runtime.libraryPage || 1) <= 1, run: async ctx => { runtime.libraryPage = Math.max(1, (runtime.libraryPage || 1) - 1); await ctx.refresh(); } },
+            { label: '搜索结果下一页', toolbar: 'page', disabled: searchData?.pagination ? !searchData.pagination.has_next : searchedModels.length < 30, run: async ctx => { runtime.libraryPage = (runtime.libraryPage || 1) + 1; await ctx.refresh(); } },
+            ...(selectedProvider && !globalSearch ? [{ label: '返回团队供应商', toolbar: 'page', run: async ctx => { runtime.libraryProvider = null; await ctx.refresh(); } }] : []),
           ] : []),
-          { label: '刷新', run: ctx => ctx.refresh() },
+          { label: '刷新', toolbar: 'page', run: ctx => ctx.refresh() },
         ] };
       },
     },
