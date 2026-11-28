@@ -264,8 +264,13 @@ function createAdminPages(runtime) {
         const verifiedCount = Number(stats.verifiedCount ?? items.filter(item => item.email_verified === true).length);
         const totalBalance = Number(stats.totalBalance ?? items.reduce((sum, item) => sum + Number(item.balance || 0), 0));
         return { sections: [
-          { title: '用户概览', cards: [{ label: '总用户数', value: total.toLocaleString() }, { label: '管理员', value: adminCount.toLocaleString() }, { label: '邮箱已验证', value: verifiedCount.toLocaleString() }, { label: '总积分', value: Math.round(totalBalance).toLocaleString() }] },
-          { title: '用户列表', toolbar: true, description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 位用户${search ? ` · 搜索“${search}”` : ''}`, tableMinWidth: 120, columns: [
+          { title: '用户概览', cards: [
+            kpiCard({ label: '总用户数', value: total.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: '管理员', value: adminCount.toLocaleString(), borderFg: 'amber', valueFg: 'amber' }),
+            kpiCard({ label: '邮箱已验证', value: verifiedCount.toLocaleString(), borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '总积分', value: Math.round(totalBalance).toLocaleString(), borderFg: 'line', valueFg: 'fg' }),
+          ] },
+          { title: '用户列表', toolbar: true, actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 位用户${search ? ` · 搜索“${search}”` : ''}`, tableMinWidth: 120, columns: [
             { key: 'username', label: '用户名', ratio: 0.15 }, { key: 'email', label: '邮箱', ratio: 0.2 }, { key: 'verified', label: '验证状态', ratio: 0.12 },
             { key: 'balance', label: '积分', ratio: 0.1 }, { key: 'role', label: '角色', ratio: 0.1 }, { key: 'rate', label: '速率限制', ratio: 0.15 },
             { key: 'created', label: '注册时间', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.08 },
@@ -447,10 +452,15 @@ function createAdminPages(runtime) {
         const modeLabels = { 'trusted-in-process': '受信任进程内运行', 'isolated-task': 'Linux 隔离任务', 'isolated-hooks': 'Linux 隔离 Hooks', 'isolated-routes': 'Linux 隔离 Routes' };
         const permissionLabels = { storage: '私有数据存储', network: '访问外部网络', 'gateway:modify': '修改网关请求或响应', 'provider:register': '注册供应商适配', 'apikey:modify': '修改 API Key 行为', 'billing:modify': '修改计费逻辑', 'cron:register': '注册定时任务', 'pages:register': '添加页面与插槽', 'routes:register': '注册自有 API', 'themes:register': '注册主题', 'stats:record': '扩展统计维度', 'models:list': '修改模型列表', 'tasks:register': '注册持久化任务' };
         const pluginsWithErrors = plugins.filter(plugin => Number(plugin.errorCount || 0) > 0 || plugin.lastError).length;
+        const enabledCount = plugins.filter(plugin => plugin.enabled).length;
+        const disabledCount = plugins.filter(plugin => !plugin.enabled).length;
+        const missingCount = plugins.filter(plugin => !plugin.onDisk).length;
         const stats = [
-          { label: '插件总数', value: String(plugins.length) }, { label: '已启用', value: String(plugins.filter(plugin => plugin.enabled).length) },
-          { label: '已禁用', value: String(plugins.filter(plugin => !plugin.enabled).length) }, { label: '磁盘缺失', value: String(plugins.filter(plugin => !plugin.onDisk).length) },
-          { label: '存在错误', value: String(pluginsWithErrors) },
+          kpiCard({ label: '插件总数', value: String(plugins.length), borderFg: 'rose', valueFg: 'rose' }),
+          kpiCard({ label: '已启用', value: String(enabledCount), borderFg: 'sage', valueFg: 'sage' }),
+          kpiCard({ label: '已禁用', value: String(disabledCount), borderFg: 'line', valueFg: 'mute' }),
+          kpiCard({ label: '磁盘缺失', value: String(missingCount), borderFg: missingCount ? 'amber' : 'line', valueFg: missingCount ? 'amber' : 'mute' }),
+          kpiCard({ label: '存在错误', value: String(pluginsWithErrors), borderFg: pluginsWithErrors ? 'danger' : 'line', valueFg: pluginsWithErrors ? 'danger' : 'sage' }),
         ];
         const rows = plugins.map(plugin => {
           const mode = plugin.executionMode || plugin.execution_mode || 'trusted-in-process';

@@ -567,6 +567,7 @@ function sessionsPage(runtime) {
           rows: rows.length ? rows : [{ label: '暂无会话记录。' }],
         }],
         pageToolbar: true,
+        pageToolbarLayout: 'chips',
         actions: [
           { label: search ? '清除搜索' : '搜索会话内容', toolbar: 'page', run: async ctx => { runtime.sessionsSearch = search ? '' : String(await ctx.ask('搜索经由网关的消息全文或模型回复', { defaultValue: runtime.sessionsSearch || '' }) || '').trim(); runtime.sessionsPageNumber = 1; await ctx.refresh(); } },
           ...(!search ? [

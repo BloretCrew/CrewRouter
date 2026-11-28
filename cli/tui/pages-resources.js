@@ -83,13 +83,14 @@ function providersPage(runtime) {
       return {
         sections: [{
           title: '供应商',
+          actionLayout: 'chips',
           description: `${data.scope === 'admin' ? '管理员视图，包含全局与用户供应商。' : '当前账号可见的供应商。'} · ${visibleItems.length}/${data.total} 项${query ? ` · 搜索 ${query}` : ''}`,
           cards: data.scope === 'admin' ? [
-            { label: '总数', value: text(stats.total, data.total), detail: '全部供应商' },
-            { label: '启用', value: text(stats.enabledCount), detail: '当前启用' },
-            { label: '全局', value: text(stats.globalCount), detail: '管理员创建' },
-            { label: '用户', value: text(stats.userCount), detail: '用户创建' },
-          ] : [{ label: '可见', value: data.total, detail: '当前账号' }],
+            kpiCard({ label: '总数', value: text(stats.total, data.total), detail: '全部供应商', borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: '启用', value: text(stats.enabledCount), detail: '当前启用', borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '全局', value: text(stats.globalCount), detail: '管理员创建', borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: '用户', value: text(stats.userCount), detail: '用户创建', borderFg: 'amber', valueFg: 'amber' }),
+          ] : [kpiCard({ label: '可见', value: data.total, detail: '当前账号', borderFg: 'sage', valueFg: 'sage' })],
           rows: rows.length ? rows : [{ label: '暂无供应商。' }],
         }],
         actions: [
@@ -347,13 +348,14 @@ function myUpstreamPage(runtime) {
       };
       return {
         sections: [
-          { title: '供应商', tab: 'providers', toolbar: true, toolbarLabel: '搜索、筛选与操作', tableMinWidth: 112, columns: [
+          { title: '供应商', tab: 'providers', toolbar: true, actionLayout: 'chips', toolbarLabel: '搜索、筛选与操作', tableMinWidth: 112, columns: [
             { key: 'name', label: '名称', ratio: 0.16 }, { key: 'base_url', label: 'Base URL', ratio: 0.24 }, { key: 'format', label: '格式', ratio: 0.12 },
             { key: 'status', label: '状态', ratio: 0.1 }, { key: 'ping', label: '延迟', ratio: 0.1 }, { key: 'model_count', label: '模型数', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.18 },
           ], description: `${visibleProviders.length}/${providers.length} 个供应商 · 状态：${providerStatus === 'all' ? '全部' : providerStatus === 'enabled' ? '已启用' : '已禁用'}${providerQuery ? ` · 搜索 ${providerQuery}` : ''}`, cards: [
-            { label: '我的供应商', value: `${providers.length} 个` }, { label: '已启用', value: `${providers.filter(item => item.enabled !== false).length} 个` },
-            { label: '已配置模型', value: `${providers.reduce((sum, item) => sum + Number(item.model_count || 0), 0)} 个` },
-            { label: '连通性已测', value: `${providers.filter(item => Object.hasOwn(runtime.myUpstreamPing || {}, String(item.id))).length}/${providers.length}` },
+            kpiCard({ label: '我的供应商', value: `${providers.length} 个`, borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: '已启用', value: `${providers.filter(item => item.enabled !== false).length} 个`, borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '已配置模型', value: `${providers.reduce((sum, item) => sum + Number(item.model_count || 0), 0)} 个`, borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: '连通性已测', value: `${providers.filter(item => Object.hasOwn(runtime.myUpstreamPing || {}, String(item.id))).length}/${providers.length}`, borderFg: 'amber', valueFg: 'amber' }),
           ], rows: visibleProviders.length ? visibleProviders.map(item => ({ label: item.name || item.id, cells: { name: item.name || item.id, base_url: item.base_url || '—', format: ({ openai: 'OpenAI 兼容', anthropic: 'Anthropic', responses: 'Responses', gemini: 'Gemini' })[item.format] || item.format || '未指定', status: item.enabled === false ? '已禁用' : '已启用', ping: runtime.myUpstreamPing?.[String(item.id)]?.ok ? `${runtime.myUpstreamPing[String(item.id)].latency_ms ?? '—'} 毫秒` : '未检测', model_count: `${item.model_count || 0} 个`, actions: 'Enter 管理' }, detail: display(item.id, item.notes), run: async ctx => { const choice = await ctx.choose(`供应商 · ${item.name || item.id}`, [{ label: '查看详情', value: 'detail' }, { label: '管理供应商模型', value: 'models' }, { label: '管理附加接口', value: 'endpoints' }, { label: '编辑供应商', value: 'edit' }, { label: '同步模型', value: 'sync' }, { label: '检测连通性', value: 'ping' }, { label: '删除供应商', value: 'delete' }], { description: item.base_url || '' }); if (choice === 'detail') await ctx.show(`供应商 · ${item.name || item.id}`, providerDetail(item)); if (choice === 'models') await manageProviderModels(ctx, item); if (choice === 'endpoints') await manageProviderEndpoints(ctx, item); if (choice === 'edit') { const values = await ctx.form('编辑我的上游供应商', [
             { name: 'name', label: '供应商名称', value: item.name || '' }, { name: 'base_url', label: 'Base URL', value: item.base_url || '' },
             { name: 'format', label: 'API 格式', value: item.format || 'openai', options: API_FORMATS },
@@ -361,7 +363,7 @@ function myUpstreamPage(runtime) {
             { name: 'models_url', label: '模型列表 URL（可空）', value: item.models_url || '' }, { name: 'test_user_agent', label: '测试 User-Agent（可空）', value: item.test_user_agent || '' },
             { name: 'forward_headers', label: '转发请求头', type: 'boolean', value: item.forward_headers !== false }, { name: 'api_key', label: 'API Key（留空保持现有）', secret: true },
           ]); if (!values) return; if (!String(values.name || '').trim() || !String(values.base_url || '').trim()) { await ctx.show('供应商信息不完整', '供应商名称和 Base URL 为必填项。'); return; } if (!await ctx.confirm('保存上游供应商', `${values.name}\n${values.base_url}\n${values.enabled ? '启用' : '停用'} · ${apiFormatLabel(values.format)}\nAPI Key 留空表示保留现有密钥。`)) return; const body = { name: values.name, base_url: values.base_url, format: values.format, notes: values.notes, enabled: values.enabled, models_url: values.models_url, test_user_agent: values.test_user_agent, forward_headers: values.forward_headers, ...(values.api_key ? { api_key: values.api_key } : {}) }; await runtime.client.put(`/api/user/providers/${encodeURIComponent(item.id)}`, body); ctx.notify('供应商已更新。'); await ctx.refresh(); } if (choice === 'sync') { if (!await ctx.confirm('同步供应商模型', `${item.name || item.id}\n从上游获取模型并导入你的团队（最多 100 个新模型）。`)) return; const result = await runtime.client.post(`/api/user/providers/${encodeURIComponent(item.id)}/refresh-models`, {}); await ctx.show('模型同步完成', `新导入 ${result.added || 0} 个模型；上游返回 ${result.total || 0} 个模型。`); await ctx.refresh(); } if (choice === 'delete') { if (!await ctx.confirm('删除我的上游供应商', `删除「${item.name || item.id}」及其全部 ${item.model_count || 0} 个模型？此操作不可撤销。`)) return; await runtime.client.delete(`/api/user/providers/${encodeURIComponent(item.id)}`); ctx.notify('供应商及关联模型已删除。'); await ctx.refresh(); } if (choice === 'ping') { const result = await pingProvider(runtime.client, item.id); runtime.myUpstreamPing = { ...(runtime.myUpstreamPing || {}), [String(item.id)]: result }; await ctx.show('连通性检测', result?.ok ? `连接成功 · 响应时间 ${result.latency_ms ?? '—'} 毫秒${result.note ? `\n${result.note}` : ''}` : `连接失败 · ${result?.error || '未知错误'}`); } } })) : [{ label: providersResult.status === 'rejected' ? providersResult.reason.message : '暂无我的上游供应商。' }] },
-          { title: '我的模型', tab: 'models', toolbar: true, tableMinWidth: 120, columns: [
+          { title: '我的模型', tab: 'models', toolbar: true, actionLayout: 'chips', tableMinWidth: 120, columns: [
             { key: 'name', label: '模型名称', ratio: 0.17 }, { key: 'upstream_id', label: '上游模型 ID', ratio: 0.16 }, { key: 'provider', label: '供应商', ratio: 0.13 },
             { key: 'series', label: '系列', ratio: 0.08 }, { key: 'multiplier', label: '倍率', ratio: 0.08 }, { key: 'status', label: '状态', ratio: 0.08 }, { key: 'description', label: '说明', ratio: 0.15 }, { key: 'actions', label: '操作', ratio: 0.15 },
           ], description: `${visibleModels.length}/${models.length} 个模型${modelQuery ? ` · 搜索 ${modelQuery}` : ''}`, rows: visibleModels.length ? visibleModels.map(item => ({
