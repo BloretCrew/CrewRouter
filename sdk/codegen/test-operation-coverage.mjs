@@ -89,6 +89,8 @@ for (const operation of operations) {
     'admin.oauthClients.byClientId.rotateSecret': ['admin.oauth_clients.write', '#/components/schemas/AdminOAuthClientRotateResponse'],
     'admin.oauthClients.byClientId.delete': ['admin.oauth_clients.write', '#/components/schemas/AdminOAuthClientDeleteResponse'],
     'user.providers.create': ['providers.write', '#/components/schemas/UserProviderCreated'],
+    'user.providers.quota.list': ['providers.read', '#/components/schemas/UserProviderQuotaResponse'],
+    'user.providers.quota.refresh': ['providers.write', '#/components/schemas/UserProviderQuotaResponse'],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.delete': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.ping': ['providers.read', '#/components/schemas/UserProviderPingResponse'],

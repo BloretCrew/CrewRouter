@@ -1129,6 +1129,7 @@ function managementResponseSchema(operationId) {
     'user.products.list': { type: 'array', items: { $ref: '#/components/schemas/UserProduct' } },
     'user.providerTags.list': { type: 'array', items: { $ref: '#/components/schemas/ProviderTag' } },
     'user.providers.quota.list': { $ref: '#/components/schemas/UserProviderQuotaResponse' },
+    'user.providers.quota.refresh': { $ref: '#/components/schemas/UserProviderQuotaResponse' },
     'user.codeBalances.list': { type: 'array', items: { $ref: '#/components/schemas/UserCodeBalanceItem' } },
     'user.models.uptime.list': { $ref: '#/components/schemas/ModelUptimeResponse' },
     'user.models.byId.uptime.list': { $ref: '#/components/schemas/ModelUptimeDetailResponse' },

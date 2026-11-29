@@ -7965,8 +7965,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserProviderQuotaResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"

@@ -14598,9 +14598,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserProviderQuotaResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserProviderQuotaResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
