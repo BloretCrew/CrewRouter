@@ -173,6 +173,11 @@ function servicePage(runtime) {
       const sections = [];
       sections.push({
         title: '当前连接',
+        cards: [
+          kpiCard({ label: '服务状态', value: health.ok ? `在线 · ${health.latencyMs}ms` : '离线', borderFg: health.ok ? 'sage' : 'danger', valueFg: health.ok ? 'sage' : 'danger' }),
+          kpiCard({ label: 'Profile', value: runtime.profileName, detail: runtime.profile && runtime.profile.type === 'local' ? '本机' : '远程', borderFg: 'rose', valueFg: 'rose' }),
+          ...(health.ok && health.instance ? [kpiCard({ label: '实例', value: text(health.instance.edition), detail: text(health.instance.runtime), borderFg: 'line', valueFg: 'fg' })] : []),
+        ],
         rows: [
           { label: `Profile：${runtime.profileName}（${runtime.profile && runtime.profile.type === 'local' ? '本机' : '远程'}）` },
           { label: `地址：${runtime.client.baseUrl}` },
@@ -255,6 +260,11 @@ function accountPage(runtime) {
       const me = values.me || runtime.user || {};
       const sections = [{
         title: '账户',
+        cards: [
+          kpiCard({ label: '用户名', value: text(me.username || runtime.client.username, '未知'), borderFg: 'rose', valueFg: 'rose' }),
+          kpiCard({ label: '权限', value: runtime.client.isAdmin === true ? '管理员' : runtime.client.isAdmin === false ? '普通用户' : '未知', borderFg: runtime.client.isAdmin ? 'amber' : 'sage', valueFg: runtime.client.isAdmin ? 'amber' : 'sage' }),
+          kpiCard({ label: '认证方式', value: isApiKey ? 'API Key' : '密码会话', borderFg: 'line', valueFg: 'fg' }),
+        ],
         rows: [
           { label: `用户名：${text(me.username || runtime.client.username, '未知')}` },
           ...(me.email ? [{ label: `邮箱：${me.email}` }] : []),

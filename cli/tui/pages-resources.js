@@ -484,11 +484,12 @@ function modelsPage(runtime) {
       return {
         sections: [{
           title: '模型',
+          actionLayout: 'chips',
           description: `来源：${data.scope === 'admin' ? '管理员全量' : '当前团队可见'}${runtime.modelSearch ? ` · 搜索：${runtime.modelSearch}` : ''} · 第 ${data.page || runtime.modelPage} 页`,
           cards: [
-            { label: '总数', value: data.total, detail: '匹配结果' },
-            { label: '显示', value: rows.length, detail: '本页' },
-            ...(data.stats ? [{ label: '启用', value: text(data.stats.enabledCount), detail: '管理员统计' }] : []),
+            kpiCard({ label: '总数', value: data.total, detail: '匹配结果', borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: '显示', value: rows.length, detail: '本页', borderFg: 'line', valueFg: 'fg' }),
+            ...(data.stats ? [kpiCard({ label: '启用', value: text(data.stats.enabledCount), detail: '管理员统计', borderFg: 'sage', valueFg: 'sage' })] : []),
           ],
           rows: rows.length ? rows : [{ label: '暂无模型。' }],
         }],

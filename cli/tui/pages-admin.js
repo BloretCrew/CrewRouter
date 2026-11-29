@@ -1217,8 +1217,28 @@ function createAdminPages(runtime) {
         return { sections, status: libraryStatus, actions: [] };
       },
     },
-    adminOnly(collectionPage({ id: 'admin-model-library', label: '模型库管理', description: '管理员模型库视图。', path: '/api/admin/model-library', pick: itemsOf,
-      map: { label: item => display(item.name, item.id, item.provider_name), detail: item => display(item.series, item.enabled === false ? '停用' : '启用', item.description) } })),
+    adminOnly({
+      id: 'admin-model-library', label: '模型库管理', description: '管理员模型库视图。',
+      async load(api) {
+        const payload = await api('/api/admin/model-library');
+        const items = itemsOf(payload);
+        const enabledCount = items.filter(item => item.enabled !== false).length;
+        const disabledCount = items.length - enabledCount;
+        return {
+          sections: [{
+            title: '模型库管理',
+            actionLayout: 'chips',
+            cards: [
+              kpiCard({ label: '模型总数', value: String(items.length), borderFg: 'rose', valueFg: 'rose' }),
+              kpiCard({ label: '已启用', value: String(enabledCount), borderFg: 'sage', valueFg: 'sage' }),
+              kpiCard({ label: '已停用', value: String(disabledCount), borderFg: disabledCount ? 'danger' : 'line', valueFg: disabledCount ? 'danger' : 'mute' }),
+            ],
+            rows: items.length ? asRows(items, item => display(item.name, item.id, item.provider_name), item => display(item.series, item.enabled === false ? '停用' : '启用', item.description)) : [{ label: '暂无模型库管理数据。' }],
+          }],
+          actions: [{ label: '↻ 刷新', run: ctx => ctx.refresh() }],
+        };
+      },
+    }),
     adminOnly({
       id: 'admin-teams', label: '团队管理', description: '管理团队、成员与请求限额规则。',
       async load(api) {
