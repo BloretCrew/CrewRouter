@@ -46,6 +46,7 @@ for (const operation of operations) {
     'admin.teams.byId.models.byModelId.update': ['admin.teams.write', '#/components/schemas/AdminTeamModelUpdated'],
     'admin.teams.byId.models.batch': ['admin.teams.write', '#/components/schemas/AdminTeamModelsBatchUpdated'],
     'admin.teams.byId.models.byModelId.delete': ['admin.teams.write', '#/components/schemas/AdminTeamModelRemoved'],
+    'admin.messageStats.list': ['admin.stats.read', '#/components/schemas/AdminMessageStatsResponse'],
     'wellKnown.oauthAuthorizationServer.list': [null, '#/components/schemas/OAuthAuthorizationServerMetadata'],
     'oauth.device.code.create': [null, '#/components/schemas/OAuthDeviceCodeResponse'],
     'oauth.token.create': [null, null],

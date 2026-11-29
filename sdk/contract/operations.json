@@ -1243,9 +1243,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminMessageStatsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminMessageStatsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

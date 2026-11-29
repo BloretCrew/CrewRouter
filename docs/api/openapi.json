@@ -8885,6 +8885,298 @@
         ],
         "additionalProperties": true
       },
+      "AdminMessageStatsSummary": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "integer"
+          },
+          "analyzed_requests": {
+            "type": "integer"
+          },
+          "total_messages": {
+            "type": "integer"
+          },
+          "total_characters": {
+            "type": "integer"
+          },
+          "total_lines": {
+            "type": "integer"
+          },
+          "sampled": {
+            "type": "boolean"
+          },
+          "sample_size": {
+            "type": "integer"
+          },
+          "metadata_requests": {
+            "type": "integer"
+          },
+          "workspace_requests": {
+            "type": "integer"
+          },
+          "git_requests": {
+            "type": "integer"
+          },
+          "total_tokens": {
+            "type": "number"
+          },
+          "total_cost": {
+            "type": "number"
+          },
+          "active_days": {
+            "type": "integer"
+          },
+          "first_activity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_activity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avg_messages": {
+            "type": "number"
+          },
+          "avg_characters": {
+            "type": "number"
+          },
+          "avg_lines": {
+            "type": "number"
+          },
+          "avg_daily_requests": {
+            "type": "number"
+          },
+          "avg_daily_tokens": {
+            "type": "number"
+          },
+          "peak_day": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string"
+                  },
+                  "requests": {
+                    "type": "integer"
+                  },
+                  "tokens": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "date",
+                  "requests",
+                  "tokens"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata_rate": {
+            "type": "number"
+          },
+          "workspace_rate": {
+            "type": "number"
+          },
+          "git_rate": {
+            "type": "number"
+          }
+        },
+        "required": [],
+        "additionalProperties": true
+      },
+      "AdminMessageStatsResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminMessageStatsSummary"
+          },
+          "by_source": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "request_source": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "messages": {
+                  "type": "integer"
+                },
+                "characters": {
+                  "type": "integer"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "metadata_requests": {
+                  "type": "integer"
+                },
+                "workspace_requests": {
+                  "type": "integer"
+                },
+                "git_requests": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "request_source",
+                "requests",
+                "messages",
+                "characters",
+                "tokens",
+                "cost",
+                "metadata_requests",
+                "workspace_requests",
+                "git_requests"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "by_block": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "block": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "occurrences": {
+                  "type": "integer"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "block",
+                "requests",
+                "occurrences",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "by_workspace": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "workspace_path": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "characters": {
+                  "type": "integer"
+                },
+                "sources": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "workspace_path",
+                "requests",
+                "tokens",
+                "cost",
+                "characters",
+                "sources"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "messages": {
+                  "type": "integer"
+                },
+                "characters": {
+                  "type": "integer"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "metadata_requests": {
+                  "type": "integer"
+                },
+                "workspace_requests": {
+                  "type": "integer"
+                },
+                "git_requests": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "date",
+                "requests",
+                "messages",
+                "characters",
+                "tokens",
+                "cost",
+                "metadata_requests",
+                "workspace_requests",
+                "git_requests"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "version",
+          "summary",
+          "by_source",
+          "by_block",
+          "by_workspace",
+          "daily"
+        ],
+        "additionalProperties": true
+      },
       "BalanceGroup": {
         "type": "object",
         "properties": {
@@ -10793,8 +11085,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminMessageStatsResponse"
                 }
               }
             }
