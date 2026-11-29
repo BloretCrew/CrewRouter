@@ -26425,10 +26425,10 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "application/octet-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -26653,10 +26653,10 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "application/octet-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }

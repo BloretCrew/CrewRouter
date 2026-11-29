@@ -354,6 +354,14 @@ for (const operation of operations) {
       assert.ok(catalog.includes('text/plain; version=0.0.4'), `${language} catalog has no text response media type`);
     }
   }
+  if (['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operation.operationId)) {
+    assert.equal(operation.response.kind, 'binary');
+    assert.equal(operation.response.mediaType, 'application/octet-stream');
+    assert.equal(operation.response.schemaStatus, 'untyped');
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    const response = openapi.paths[openApiPath].get.responses['200'];
+    assert.deepEqual(response.content['application/octet-stream'].schema, { type: 'string', format: 'binary' });
+  }
   if (operation.operationId === 'oauth.device.list' || operation.operationId === 'oauth.device.authorize.create') {
     assert.equal(operation.sdkStatus, 'excluded');
     assert.equal(operation.exclusion, 'session_only');

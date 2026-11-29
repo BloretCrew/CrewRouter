@@ -321,11 +321,12 @@ function collectOperations() {
           schemaRef: null,
         },
         response: {
-          kind: info.streaming ? 'sse' : (operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? 'text' : 'json'),
+          kind: info.streaming ? 'sse' : (['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationName(entry.fullPath, entry.method)) ? 'binary' : (operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? 'text' : 'json')),
           schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
           schema: responseSchema,
           schemaStatus: responseSchema ? 'typed' : 'untyped',
           ...(operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? { mediaType: 'text/plain; version=0.0.4' } : {}),
+          ...(['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationName(entry.fullPath, entry.method)) ? { mediaType: 'application/octet-stream' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -1779,6 +1780,8 @@ function buildOpenApi(operations) {
             ? { 'text/event-stream': { schema: { type: 'string' } } }
             : op.response.kind === 'text'
               ? { [op.response.mediaType || 'text/plain']: { schema: { type: 'string' } } }
+              : op.response.kind === 'binary'
+                ? { [op.response.mediaType || 'application/octet-stream']: { schema: { type: 'string', format: 'binary' } } }
               : { 'application/json': { schema: managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true } } },
         },
       },
@@ -1915,7 +1918,7 @@ function buildTypeScript(operations) {
     streaming: op.streaming,
     dynamic: op.dynamic,
     responseKind: op.response.kind,
-    responseMediaType: op.response.mediaType || (op.response.kind === 'sse' ? 'text/event-stream' : 'application/json'),
+    responseMediaType: op.response.mediaType || (op.response.kind === 'sse' ? 'text/event-stream' : op.response.kind === 'binary' ? 'application/octet-stream' : 'application/json'),
     responseSchemaStatus: op.response.schemaStatus,
     responseSchemaRef: op.response.schemaRef,
     sdkStatus: op.sdkStatus,
@@ -1927,7 +1930,7 @@ function buildTypeScript(operations) {
     `  readonly operationId: string;\n  readonly method: string;\n  readonly path: string;\n  readonly aliases: readonly string[];\n` +
     `  readonly permission: string | null;\n  readonly permissionGroup: string | null;\n  readonly adminOnly: boolean;\n` +
     `  readonly authModes: readonly string[];\n  readonly streaming: boolean;\n  readonly dynamic: boolean;\n` +
-    `  readonly responseKind: 'json' | 'sse' | 'text';\n  readonly responseMediaType: string;\n` +
+    `  readonly responseKind: 'json' | 'sse' | 'text' | 'binary';\n  readonly responseMediaType: string;\n` +
     `  readonly responseSchemaStatus: 'typed' | 'untyped';\n  readonly responseSchemaRef: string | null;\n` +
     `  readonly sdkStatus: 'generated' | 'manual' | 'excluded';\n  readonly exclusion: string | null;\n  readonly bodyLimit: string;\n}\n\n` +
     `export const CONTRACT_VERSION = 1;\n\n` +
@@ -1949,7 +1952,7 @@ function operationSummaryList(operations) {
     streaming: op.streaming,
     dynamic: op.dynamic,
     responseKind: op.response.kind,
-    responseMediaType: op.response.mediaType || (op.response.kind === 'sse' ? 'text/event-stream' : 'application/json'),
+    responseMediaType: op.response.mediaType || (op.response.kind === 'sse' ? 'text/event-stream' : op.response.kind === 'binary' ? 'application/octet-stream' : 'application/json'),
     responseSchemaStatus: op.response.schemaStatus,
     responseSchemaRef: op.response.schemaRef,
     sdkStatus: op.sdkStatus,

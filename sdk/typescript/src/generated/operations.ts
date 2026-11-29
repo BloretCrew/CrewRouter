@@ -11,7 +11,7 @@ export interface CrewRouterOperation {
   readonly authModes: readonly string[];
   readonly streaming: boolean;
   readonly dynamic: boolean;
-  readonly responseKind: 'json' | 'sse' | 'text';
+  readonly responseKind: 'json' | 'sse' | 'text' | 'binary';
   readonly responseMediaType: string;
   readonly responseSchemaStatus: 'typed' | 'untyped';
   readonly responseSchemaRef: string | null;
@@ -5041,8 +5041,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseKind": "json",
-    "responseMediaType": "application/json",
+    "responseKind": "binary",
+    "responseMediaType": "application/octet-stream",
     "responseSchemaStatus": "untyped",
     "responseSchemaRef": null,
     "sdkStatus": "generated",
@@ -5151,8 +5151,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseKind": "json",
-    "responseMediaType": "application/json",
+    "responseKind": "binary",
+    "responseMediaType": "application/octet-stream",
     "responseSchemaStatus": "untyped",
     "responseSchemaRef": null,
     "sdkStatus": "generated",
