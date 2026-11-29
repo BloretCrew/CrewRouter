@@ -9506,8 +9506,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "mixed",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AuthLoginResponse",
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"

@@ -17893,9 +17893,11 @@
       },
       "response": {
         "kind": "mixed",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped",
+        "schemaRef": "#/components/schemas/AuthLoginResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AuthLoginResponse"
+        },
+        "schemaStatus": "typed",
         "mediaType": "application/json",
         "mediaTypes": [
           "application/json",

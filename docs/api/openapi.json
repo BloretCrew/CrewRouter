@@ -8132,6 +8132,58 @@
           }
         ]
       },
+      "AuthLoginResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SessionLoginUser"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "require2FA": {
+                "const": true
+              },
+              "userId": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "require2FA",
+              "userId",
+              "message"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "policy": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
       "OAuthAuthorizeInfo": {
         "type": "object",
         "properties": {
@@ -38804,8 +38856,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AuthLoginResponse"
                 }
               },
               "text/html": {

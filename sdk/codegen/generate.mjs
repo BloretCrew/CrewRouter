@@ -761,6 +761,11 @@ function managementSchemas() {
       object({ ok: { const: true } }, ['ok']),
       object({ error: { const: 'temporarily_unavailable' } }, ['error']),
     ] },
+    AuthLoginResponse: { oneOf: [
+      { $ref: '#/components/schemas/SessionLoginUser' },
+      object({ require2FA: { const: true }, userId: { type: 'integer' }, message: { type: 'string' } }, ['require2FA', 'userId', 'message']),
+      object({ error: { type: 'string' }, type: { type: 'string' }, code: { type: 'string' }, policy: { type: ['object', 'null'], additionalProperties: true } }, ['error']),
+    ] },
     OAuthAuthorizeInfo: object({
       client: object({ id: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, first_party: { type: 'boolean' }, description: { type: 'string' } }, ['id', 'name', 'type', 'first_party', 'description']),
       scopes: { type: 'array', items: { type: 'string' } }, redirectUri: { type: 'string', format: 'uri' }, state: { type: 'string' },
@@ -1577,6 +1582,7 @@ function managementResponseSchema(operationId) {
     'oauth.device.authorize.create': { type: 'string', description: 'Returns a short plain-text authorization result for the device-code approval page.' },
     'admin.exportUsage': { $ref: '#/components/schemas/AdminUsageExportResponse' },
     'auth.login.2fa.create': { $ref: '#/components/schemas/SessionLoginUser' },
+    'auth.login.create': { $ref: '#/components/schemas/AuthLoginResponse' },
     'auth.feishu.bind.create': { type: 'object', properties: { success: { const: true }, needsPasswordSetup: { type: 'boolean' }, redirect: { type: 'string', enum: ['/set-password', '/console'] } }, required: ['success', 'needsPasswordSetup', 'redirect'], additionalProperties: false },
     'admin.fetchProxiesUrl': { $ref: '#/components/schemas/ProxyUrlImportResponse' },
     'admin.models.list': { $ref: '#/components/schemas/AdminModelsResponse' },
