@@ -10492,7 +10492,7 @@
         "api_key",
         "oauth"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -10502,7 +10502,7 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
         "schemaStatus": "untyped"
@@ -11122,7 +11122,7 @@
         "api_key",
         "oauth"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -11132,7 +11132,7 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
         "schemaStatus": "untyped"
@@ -11651,7 +11651,7 @@
         "api_key",
         "oauth"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -11661,7 +11661,7 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
         "schemaStatus": "untyped"

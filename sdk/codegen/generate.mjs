@@ -246,6 +246,7 @@ function classify(mount, entry) {
   const permission = sessionOnly ? null : matchPermission(entry.method, fullPath);
   const dynamic = fullPath.includes('*');
   const streaming = (entry.method === 'POST' && /\/v1\/(?:chat\/completions|messages|responses)$/.test(fullPath))
+    || (entry.method === 'POST' && /\/api\/(?:chat\/completions|messages|responses)$/.test(fullPath))
     || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script', '/api/agent/manage/runs', '/api/agent/manage/approvals/:id', '/api/playground/chat'].includes(fullPath);
 
   let authModes;
@@ -1593,6 +1594,7 @@ function managementResponseSchema(operationId) {
     'playground.diagnose.list': { $ref: '#/components/schemas/PlaygroundDiagnoseResponse' },
     'playground.chat.create': { $ref: '#/components/schemas/PlaygroundChatResponse' },
     'gateway.models.list': { $ref: '#/components/schemas/OpenAIModelsResponse' },
+    'models.list.alias': { $ref: '#/components/schemas/OpenAIModelsResponse' },
     'v1beta.models.list': { $ref: '#/components/schemas/GeminiModelsResponse' },
     'v1beta.models.list2': { oneOf: [{ $ref: '#/components/schemas/GeminiModelsResponse' }, { $ref: '#/components/schemas/GeminiModel' }] },
     'interactions.byId.get': { $ref: '#/components/schemas/InteractionRecord' },

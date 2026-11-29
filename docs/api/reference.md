@@ -355,10 +355,10 @@
 
 | operationId | Method | Path | Permission | Auth | Streaming |
 | --- | --- | --- | --- | --- | --- |
-| `chat.completions.create.alias` | POST | `/api/chat/completions` | `gateway.chat` | api_key, oauth | no |
-| `messages.create.alias` | POST | `/api/messages` | `gateway.messages` | api_key, oauth | no |
+| `chat.completions.create.alias` | POST | `/api/chat/completions` | `gateway.chat` | api_key, oauth | yes |
+| `messages.create.alias` | POST | `/api/messages` | `gateway.messages` | api_key, oauth | yes |
 | `models.list.alias` | GET | `/api/models` | `gateway.models` | api_key, oauth | no |
-| `responses.create.alias` | POST | `/api/responses` | `gateway.responses` | api_key, oauth | no |
+| `responses.create.alias` | POST | `/api/responses` | `gateway.responses` | api_key, oauth | yes |
 | `gateway.chat.completions.create` | POST | `/v1/chat/completions` | `gateway.chat` | api_key, oauth | yes |
 | `interactions.create` | POST | `/v1/interactions` | `gateway.gemini` | api_key, oauth | no |
 | `interactions.byId.delete` | DELETE | `/v1/interactions/:id` | `gateway.gemini` | api_key, oauth | no |
