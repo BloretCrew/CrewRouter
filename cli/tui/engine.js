@@ -490,11 +490,20 @@ async function runPagedTui({
             addSpans(spans, 'text', action, 0);
           } else if (row.cells) {
             const primaryValue = row.label || clean(text(row.cells[columns[0].key] || ''));
-            add(`${columns[0].label}：${primaryValue}`, 'text', action, action ? 0 : 2);
+            addSpans([
+              { text: `${columns[0].label}：`, fg: 'dim' },
+              { text: primaryValue, fg: row.cellColors?.[columns[0].key] || 'fg', bold: true },
+            ], 'text', action, action ? 0 : 2);
+            const detailSpans = [];
             for (const column of columns.slice(1)) {
               const value = row.cells[column.key];
               if (value === undefined || value === null || value === '') continue;
-              for (const line of wrap(`${column.label}：${clean(text(value))}`, Math.max(1, w - 6))) add(line, 'mute', null, 4);
+              if (detailSpans.length) detailSpans.push({ text: ' · ', fg: 'line' });
+              detailSpans.push({ text: `${column.label}：`, fg: 'dim' });
+              detailSpans.push({ text: clean(text(value)), fg: row.cellColors?.[column.key] || 'mute' });
+            }
+            if (detailSpans.length) {
+              for (const line of wrapSpans(detailSpans, Math.max(1, w - 6))) addSpans(line.spans, 'mute', null, 4);
             }
           } else {
             const lines = wrapRow(row.label || '', w, 2);

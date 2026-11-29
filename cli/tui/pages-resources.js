@@ -780,11 +780,11 @@ function keysPage(runtime) {
             title: 'API Key',
             toolbar: true,
             actionLayout: 'chips',
-            tableMinWidth: 96,
+            tableMinWidth: 64,
             columns: [
-              { key: 'name', label: '名称', ratio: 0.12 }, { key: 'masked_key', label: 'Key 掩码', ratio: 0.13 }, { key: 'status', label: '状态', ratio: 0.1 },
-              { key: 'model', label: '当前模型', ratio: 0.14 }, { key: 'requests', label: '请求数', ratio: 0.09 }, { key: 'tokens', label: 'Token 消耗', ratio: 0.1 },
-              { key: 'points', label: '积分消耗', ratio: 0.1 }, { key: 'expires', label: '有效期', ratio: 0.11 }, { key: 'actions', label: '操作', ratio: 0.11 },
+              { key: 'name', label: '名称', ratio: 0.14 }, { key: 'masked_key', label: 'Key 掩码', ratio: 0.14 }, { key: 'status', label: '状态', ratio: 0.08 },
+              { key: 'model', label: '当前模型', ratio: 0.15 }, { key: 'requests', label: '请求数', ratio: 0.09 }, { key: 'tokens', label: 'Token 消耗', ratio: 0.1 },
+              { key: 'points', label: '积分消耗', ratio: 0.1 }, { key: 'expires', label: '有效期', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.1 },
             ],
             description: `${keys.length}/${allKeys.length}${activeTag ? ` · ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · ${keySearch}` : ''}`,
             cards: [
