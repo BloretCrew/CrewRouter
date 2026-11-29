@@ -1235,6 +1235,7 @@ function managementResponseSchema(operationId) {
     'admin.usageLogs.list': { $ref: '#/components/schemas/AdminUsageLogsResponse' },
     'admin.stats.multi.filters.list': { $ref: '#/components/schemas/AdminStatsFiltersResponse' },
     'admin.messageStats.list': { $ref: '#/components/schemas/AdminMessageStatsResponse' },
+    'user.messageStats.list': { $ref: '#/components/schemas/AdminMessageStatsResponse' },
     'admin.stats.latency.list': { $ref: '#/components/schemas/LatencyStatsResponse' },
     'user.stats.latency.list': { $ref: '#/components/schemas/LatencyStatsResponse' },
     'admin.stats.providerQuota.history.list': { $ref: '#/components/schemas/ProviderQuotaHistoryResponse' },

@@ -47,6 +47,7 @@ for (const operation of operations) {
     'admin.teams.byId.models.batch': ['admin.teams.write', '#/components/schemas/AdminTeamModelsBatchUpdated'],
     'admin.teams.byId.models.byModelId.delete': ['admin.teams.write', '#/components/schemas/AdminTeamModelRemoved'],
     'admin.messageStats.list': ['admin.stats.read', '#/components/schemas/AdminMessageStatsResponse'],
+    'user.messageStats.list': ['usage.read', '#/components/schemas/AdminMessageStatsResponse'],
     'admin.stats.latency.list': ['admin.stats.read', '#/components/schemas/LatencyStatsResponse'],
     'user.stats.latency.list': ['usage.read', '#/components/schemas/LatencyStatsResponse'],
     'admin.stats.providerQuota.history.list': ['admin.stats.read', '#/components/schemas/ProviderQuotaHistoryResponse'],
