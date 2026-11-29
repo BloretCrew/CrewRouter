@@ -308,6 +308,8 @@ for (const operation of operations) {
     'user.sessions.bySessionKey.summary2': ['usage.write', '#/components/schemas/UserSessionSummaryResponse'],
     'user.redeem': ['account.redeem', '#/components/schemas/UserRedeemResponse'],
     'admin.users.byId.refund.create': ['admin.users.write', '#/components/schemas/AdminUserRefundResponse'],
+    'admin.users.byId.update': ['admin.users.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'admin.teams.byId.delete': ['admin.teams.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.traceSessions.list': ['usage.read', null],
     'user.traceSessions.byPublicId.get': ['usage.read', '#/components/schemas/UserTraceSessionDetailResponse'],
     'user.sessions.bySessionKey.messages.list': ['usage.read', '#/components/schemas/UserSessionDetailResponse'],
