@@ -8039,6 +8039,86 @@
         ],
         "additionalProperties": true
       },
+      "OAuthAuthorizeInfo": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "first_party": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type",
+              "first_party",
+              "description"
+            ],
+            "additionalProperties": true
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redirectUri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "state": {
+            "type": "string"
+          },
+          "apiKeys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "defaultApiKeyId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "client",
+          "scopes",
+          "redirectUri",
+          "state",
+          "apiKeys",
+          "defaultApiKeyId"
+        ],
+        "additionalProperties": true
+      },
       "OAuthAuthorizationsResponse": {
         "type": "object",
         "properties": {
@@ -8527,6 +8607,110 @@
           "columns",
           "totalRecords",
           "recentRecords"
+        ],
+        "additionalProperties": true
+      },
+      "OpenAIModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "model"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "owned_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "owned_by"
+        ],
+        "additionalProperties": true
+      },
+      "OpenAIModelsResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "const": "list"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenAIModel"
+            }
+          }
+        },
+        "required": [
+          "object",
+          "data"
+        ],
+        "additionalProperties": true
+      },
+      "GeminiModel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "baseModelId": {
+            "type": "string"
+          },
+          "version": {
+            "const": "001"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputTokenLimit": {
+            "type": "integer"
+          },
+          "outputTokenLimit": {
+            "type": "integer"
+          },
+          "supportedGenerationMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "baseModelId",
+          "version",
+          "displayName",
+          "description",
+          "inputTokenLimit",
+          "outputTokenLimit",
+          "supportedGenerationMethods"
+        ],
+        "additionalProperties": true
+      },
+      "GeminiModelsResponse": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeminiModel"
+            }
+          }
+        },
+        "required": [
+          "models"
         ],
         "additionalProperties": true
       },
@@ -38837,8 +39021,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthAuthorizeInfo"
                 }
               }
             }
@@ -39433,8 +39616,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OpenAIModelsResponse"
                 }
               }
             }
@@ -39785,8 +39967,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/GeminiModelsResponse"
                 }
               }
             }
@@ -39820,8 +40001,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GeminiModelsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GeminiModel"
+                    }
+                  ]
                 }
               }
             }

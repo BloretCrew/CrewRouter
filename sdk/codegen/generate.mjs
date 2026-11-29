@@ -338,7 +338,7 @@ function collectOperations() {
           ...(operationId === 'admin.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'oauth.device.authorize.create' ? { mediaType: 'text/plain; charset=utf-8' } : {}),
           ...(operationId === 'admin.policyHits.stream.list' ? { mediaType: 'text/event-stream; charset=utf-8' } : {}),
-          ...(['agent.manage.runs.create', 'agent.manage.approvals.byId.create'].includes(operationId) ? { mediaType: 'text/event-stream' } : {}),
+          ...(['agent.manage.runs.create', 'agent.manage.approvals.byId.create', 'admin.providers.byId.analyzeScriptError', 'admin.providers.byId.fixScript'].includes(operationId) ? { mediaType: 'text/event-stream' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -388,6 +388,13 @@ function collectOperations() {
     const count = used.get(base) || 0;
     used.set(base, count + 1);
     if (count > 0) op.operationId = `${base}${count + 1}`;
+  }
+
+  const geminiWildcardList = filtered.find((op) => op.operationId === 'v1beta.models.list2');
+  if (geminiWildcardList) {
+    geminiWildcardList.response.schema = managementResponseSchema('v1beta.models.list2');
+    geminiWildcardList.response.schemaRef = null;
+    geminiWildcardList.response.schemaStatus = 'typed';
   }
 
   return filtered.sort((a, b) => `${a.path} ${a.method}`.localeCompare(`${b.path} ${b.method}`));
@@ -724,6 +731,11 @@ function managementSchemas() {
       api_key_id: { type: ['integer', 'null'] }, api_key_name: { type: 'string' }, authorized_at: { type: 'string', format: 'date-time' },
       last_used_at: { type: ['string', 'null'], format: 'date-time' }, expires_at: { type: ['string', 'null'], format: 'date-time' }, expired: { type: 'boolean' },
     }, ['id', 'client_id', 'client_name', 'scope', 'api_key_id', 'api_key_name', 'authorized_at', 'last_used_at', 'expires_at', 'expired']),
+    OAuthAuthorizeInfo: object({
+      client: object({ id: { type: 'string' }, name: { type: 'string' }, type: { type: 'string' }, first_party: { type: 'boolean' }, description: { type: 'string' } }, ['id', 'name', 'type', 'first_party', 'description']),
+      scopes: { type: 'array', items: { type: 'string' } }, redirectUri: { type: 'string', format: 'uri' }, state: { type: 'string' },
+      apiKeys: { type: 'array', items: object({ id: { type: 'integer' }, name: { type: 'string' } }, ['id', 'name']) }, defaultApiKeyId: { type: ['integer', 'null'] },
+    }, ['client', 'scopes', 'redirectUri', 'state', 'apiKeys', 'defaultApiKeyId']),
     OAuthAuthorizationsResponse: object({ ok: { const: true }, authorizations: { type: 'array', items: { $ref: '#/components/schemas/OAuthAuthorization' } } }, ['ok', 'authorizations']),
     OAuthActionResponse: { oneOf: [
       object({ ok: { const: true } }, ['ok']),
@@ -762,6 +774,16 @@ function managementSchemas() {
       columns: { type: 'array', items: { type: 'string' } }, totalRecords: { type: 'integer' },
       recentRecords: { type: 'array', items: object({ id: { type: 'integer' }, user_id: { type: 'integer' }, model_id: { type: 'string' }, tokens_used: { type: 'integer' }, cost: { type: 'number' }, created_at: { type: 'string', format: 'date-time' } }, ['id', 'user_id', 'model_id', 'tokens_used', 'created_at']) },
     }, ['columns', 'totalRecords', 'recentRecords']),
+    OpenAIModel: { type: 'object', properties: {
+      id: { type: 'string' }, object: { const: 'model' }, created: { type: 'integer' }, owned_by: { type: 'string' }, description: { type: 'string' },
+    }, required: ['id', 'object', 'created', 'owned_by'], additionalProperties: true },
+    OpenAIModelsResponse: object({ object: { const: 'list' }, data: { type: 'array', items: { $ref: '#/components/schemas/OpenAIModel' } } }, ['object', 'data']),
+    GeminiModel: object({
+      name: { type: 'string' }, baseModelId: { type: 'string' }, version: { const: '001' }, displayName: { type: 'string' },
+      description: { type: 'string' }, inputTokenLimit: { type: 'integer' }, outputTokenLimit: { type: 'integer' },
+      supportedGenerationMethods: { type: 'array', items: { type: 'string' } },
+    }, ['name', 'baseModelId', 'version', 'displayName', 'description', 'inputTokenLimit', 'outputTokenLimit', 'supportedGenerationMethods']),
+    GeminiModelsResponse: object({ models: { type: 'array', items: { $ref: '#/components/schemas/GeminiModel' } } }, ['models']),
     OAuthAccessTokenResponse: object({
       access_token: { type: 'string' }, token_type: { const: 'Bearer' }, expires_in: { type: 'integer' },
       scope: { type: 'string' },
@@ -1508,6 +1530,7 @@ function managementResponseSchema(operationId) {
     'wellKnown.oauthAuthorizationServer.list': { $ref: '#/components/schemas/OAuthAuthorizationServerMetadata' },
     'oauth.device.code.create': { $ref: '#/components/schemas/OAuthDeviceCodeResponse' },
     'oauth.authorizations.list': { $ref: '#/components/schemas/OAuthAuthorizationsResponse' },
+    'oauth.authorize.info.list': { $ref: '#/components/schemas/OAuthAuthorizeInfo' },
     'oauth.authorizations.revoke': { $ref: '#/components/schemas/OAuthActionResponse' },
     'oauth.device.authorize.create': { type: 'string', description: 'Returns a short plain-text authorization result for the device-code approval page.' },
     'admin.exportUsage': { $ref: '#/components/schemas/AdminUsageExportResponse' },
@@ -1518,6 +1541,9 @@ function managementResponseSchema(operationId) {
     'admin.importOpencode': { $ref: '#/components/schemas/ProviderImportResponse' },
     'playground.thinkingCapabilities.list': { $ref: '#/components/schemas/ThinkingCapabilitiesResponse' },
     'playground.diagnose.list': { $ref: '#/components/schemas/PlaygroundDiagnoseResponse' },
+    'gateway.models.list': { $ref: '#/components/schemas/OpenAIModelsResponse' },
+    'v1beta.models.list': { $ref: '#/components/schemas/GeminiModelsResponse' },
+    'v1beta.models.list2': { oneOf: [{ $ref: '#/components/schemas/GeminiModelsResponse' }, { $ref: '#/components/schemas/GeminiModel' }] },
     'user.docsContent.list': { type: 'object', additionalProperties: true, description: 'User-configurable documentation content; keys and values are dynamic.' },
     'oauth.token.create': { oneOf: [
       { $ref: '#/components/schemas/OAuthAccessTokenResponse' },

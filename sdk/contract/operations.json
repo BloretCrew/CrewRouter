@@ -6432,7 +6432,8 @@
         "kind": "sse",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/event-stream"
       },
       "limits": {
         "body": "2mb"
@@ -6628,7 +6629,8 @@
         "kind": "sse",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/event-stream"
       },
       "limits": {
         "body": "2mb"
@@ -18354,9 +18356,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthAuthorizeInfo",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthAuthorizeInfo"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -18949,9 +18953,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OpenAIModelsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OpenAIModelsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -19239,9 +19245,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/GeminiModelsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/GeminiModelsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -19275,8 +19283,17 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/GeminiModelsResponse"
+            },
+            {
+              "$ref": "#/components/schemas/GeminiModel"
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"

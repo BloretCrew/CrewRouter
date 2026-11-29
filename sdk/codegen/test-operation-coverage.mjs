@@ -443,6 +443,15 @@ for (const operation of operations) {
     assert.equal(operation.response.schemaRef, '#/components/schemas/PlaygroundDiagnoseResponse');
     assert.equal(openapi.components.schemas.PlaygroundDiagnoseResponse.properties.recentRecords.items.properties.id.type, 'integer');
   }
+  if (operation.operationId === 'gateway.models.list') {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/OpenAIModelsResponse');
+    assert.equal(openapi.components.schemas.OpenAIModelsResponse.properties.data.items.$ref, '#/components/schemas/OpenAIModel');
+  }
+  if (operation.operationId === 'v1beta.models.list') {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/GeminiModelsResponse');
+    assert.equal(openapi.components.schemas.GeminiModelsResponse.properties.models.items.$ref, '#/components/schemas/GeminiModel');
+  }
+  if (operation.operationId === 'v1beta.models.list2') assert.equal(operation.response.schema.oneOf.length, 2);
   if (operation.operationId === 'admin.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/AdminModelsResponse');
     assert.equal(openapi.components.schemas.AdminModelsResponse.oneOf.length, 2);
