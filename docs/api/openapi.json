@@ -1095,6 +1095,261 @@
         ],
         "additionalProperties": true
       },
+      "PolicyRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "scope_type": {
+            "enum": [
+              "global",
+              "team",
+              "member"
+            ]
+          },
+          "scope_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "effect": {
+            "enum": [
+              "deny",
+              "allow"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "action_options": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "ladder": {
+            "type": "array",
+            "items": {}
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "category": {
+            "type": "string"
+          },
+          "conditions": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "group_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rollout_percent": {
+            "type": "integer"
+          },
+          "status_code": {
+            "type": "integer"
+          },
+          "message_template": {
+            "type": "string"
+          },
+          "notify_channels": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auto_publish_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bypass_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "updated_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hits_24h": {
+            "type": "integer"
+          },
+          "blocked_24h": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope_type",
+          "scope_id",
+          "effect",
+          "action",
+          "priority",
+          "category",
+          "conditions",
+          "status",
+          "version",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "change_summary": {
+            "type": "string"
+          },
+          "changed_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyRecord"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyDetailResponse": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/PolicyRecord"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyVersion"
+            }
+          },
+          "recent_hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "policy",
+          "versions",
+          "recent_hits"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -8423,8 +8678,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyListResponse"
                 }
               }
             }
@@ -8456,8 +8710,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8511,8 +8764,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -8553,8 +8805,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyDetailResponse"
                 }
               }
             }
@@ -8595,8 +8846,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8650,8 +8900,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8749,8 +8998,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8804,8 +9052,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8867,8 +9114,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8922,8 +9168,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
@@ -8977,8 +9222,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyVersion"
+                  }
                 }
               }
             }
@@ -9048,7 +9295,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "affected": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "affected"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -9198,8 +9457,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyRecord"
                 }
               }
             }
