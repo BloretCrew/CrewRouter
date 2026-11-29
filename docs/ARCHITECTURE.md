@@ -42,6 +42,7 @@ CrewRouter/
 │   │   ├── sessions-view.js    # Session routes and summary generation
 │   │   ├── sessions-view-data.js # Session parsing, pagination and display helpers
 │   │   ├── sessions-view-records.js # Session detail record mapping
+│   │   ├── sessions-view/      # Session list, search, details and summary route modules
 │   │   ├── user/               # User routes split by domain (keys, usage, balance, library, …)
 │   │   ├── teams.js            # Team management
 │   │   ├── setup.js            # OOBE first-run wizard

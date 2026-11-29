@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { formatSummaryError } = require('../utils/summary-error');
+const sessionShared = require('../routes/sessions-view/shared');
 
 const upstreamError = { error: { message: 'Provider returned error', code: 429, metadata: {
   raw: 'stealth/union-alpha is temporarily rate-limited upstream. Please retry shortly.',
@@ -37,22 +38,33 @@ let upstream;
 const context = {
   require(name) {
     if (name === 'express') return { Router: () => router };
-    if (name === '../models/database') return { pool };
-    if (name === '../middleware/auth') return { requireAuth() {} };
-    if (name === '../logger') return { error() {} };
-    if (name === '../config-loader') return { app: { port: 20003 } };
-    if (name === '../utils/usage-compress') return {};
-    if (name === '../utils/internal-oauth') return { getInternalAccessToken: async () => 'fixture' };
-    if (name === '../utils/model-selection') return {};
-    if (name === '../utils/summary-error') return { formatSummaryError };
-    if (name === './sessions-view-data') return require('../routes/sessions-view-data');
-    if (name === './sessions-view-records') return require('../routes/sessions-view-records');
+    if (name === './shared') return {
+      ...sessionShared, pool, requireAuth() {}, Logger: { error() {} },
+      config: { app: { port: 20003 } }, formatSummaryError,
+      resolveSummaryTarget: async () => ({ apiKeyId: 5, modelId: 'model' }),
+      callInternalLLM: async () => { throw new Error(expected); },
+      streamInternalLLM: async function* () {
+        const payload = await upstream.text();
+        const frames = payload.split(/\n\n/).filter(frame => frame.startsWith('data: '));
+        for (const frame of frames) {
+          const value = frame.slice(6);
+          if (value === '[DONE]') return;
+          let parsed;
+          try { parsed = JSON.parse(value); } catch { continue; }
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) yield delta;
+          else if (parsed.error || parsed.choices?.[0]?.finish_reason === 'error') throw new Error(expected);
+          else if (parsed.error === undefined && !delta && !parsed.choices) throw new Error(expected);
+        }
+        throw new Error(expected);
+      },
+    };
     return require(name);
   },
   module: { exports: {} }, TextDecoder, AbortSignal,
   fetch: async () => upstream,
 };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/sessions-view.js'), 'utf8'), context);
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/sessions-view/summary.js'), 'utf8'), context);
 async function invoke(stream) {
   let text = ''; let json; let status = 200;
   const res = {

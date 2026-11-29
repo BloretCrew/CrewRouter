@@ -180,6 +180,32 @@ function buildUserProviders() {
     .replace(/require\('\.\.\/shared'\)/g, "require('./shared')");
 }
 
+function buildSessionsView() {
+  const entryPath = path.join(routesDir, 'sessions-view.js');
+  const dir = path.join(routesDir, 'sessions-view');
+  if (!fs.existsSync(path.join(dir, '_split.json'))) return null;
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, '_split.json'), 'utf8'));
+  const entry = fs.readFileSync(entryPath, 'utf8');
+  const files = [['shared', path.join(dir, 'shared.js'), false], ...[...entry.matchAll(/router\.use\(require\('\.\/sessions-view\/([^')]+)'\)\)/g)].map(([, name]) => [name, path.join(dir, `${name}.js`), false])];
+  const chunks = [];
+  for (const [name, file] of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    const ast = acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'script' });
+    let cursor = 0;
+    for (const node of ast.body) {
+      const source = text.slice(node.start, node.end).trim();
+      if (/^module\.exports\s*=/.test(source)
+        || /^const router = express\.Router\(\);?$/.test(source)
+        || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
+        || isScaffolding(node)) continue;
+      const [line, lead] = manifest.files[name][cursor++];
+      chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
+    }
+  }
+  return chunks.sort((a, b) => a.line - b.line).map(chunk => chunk.text).join('\n\n')
+    .replace(/require\('\.\.\/\.\.\//g, "require('../");
+}
+
 const cache = new Map();
 function source(area) {
   if (!cache.has(area)) cache.set(area, build(area));
@@ -209,16 +235,11 @@ function read(relativePath) {
   const match = /^(?:server\/)?routes\/(user|admin)\.js$/.exec(normalized);
   if (match) return source(match[1]);
   if (/^(?:server\/)?routes\/sessions-view\.js$/.test(normalized)) {
-    const entry = fs.readFileSync(path.join(routesDir, 'sessions-view.js'), 'utf8');
-    const data = fs.readFileSync(path.join(routesDir, 'sessions-view-data.js'), 'utf8');
-    return `${data}\n${entry.replace(/^const sessionData = require\('\.\/sessions-view-data'\);\n.*?= sessionData;\n/m, '')}`;
+    const combined = buildSessionsView();
+    if (combined !== null) return combined;
   }
   if (/^(?:server\/)?routes\/admin-policies\.js$/.test(normalized)) {
     const combined = buildAdminPolicies();
-    if (combined !== null) return combined;
-  }
-  if (/^(?:server\/)?routes\/user\/library\.js$/.test(normalized)) {
-    const combined = buildUserLibrary();
     if (combined !== null) return combined;
   }
   if (/^(?:server\/)?routes\/user\/providers\.js$/.test(normalized)) {
