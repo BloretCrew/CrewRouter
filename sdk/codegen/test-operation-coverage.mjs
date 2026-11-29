@@ -93,6 +93,8 @@ for (const operation of operations) {
     'user.hookNotifyRules.list': ['notifications.read', '#/components/schemas/HookNotifyRulesResponse'],
     'user.hookNotifyRules.pushEnabled.update': ['notifications.write', '#/components/schemas/HookNotifyPushUpdateResponse'],
     'user.hookNotifyRules.selection.update': ['notifications.write', '#/components/schemas/HookNotifySelectionUpdateResponse'],
+    'user.customInstructions.list': ['prompts.read', '#/components/schemas/UserCustomInstructionsResponse'],
+    'user.customInstructions.byFingerprint.get': ['prompts.read', '#/components/schemas/UserCustomInstructionDetail'],
     'admin.stats.list': ['admin.stats.read', '#/components/schemas/AdminStatsResponse'],
     'user.stats.list': ['usage.read', '#/components/schemas/UserStatsResponse'],
     'wellKnown.oauthAuthorizationServer.list': [null, '#/components/schemas/OAuthAuthorizationServerMetadata'],

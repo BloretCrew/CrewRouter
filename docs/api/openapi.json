@@ -3014,6 +3014,194 @@
         ],
         "additionalProperties": true
       },
+      "UserCustomInstructionItem": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "occurrence_count": {
+            "type": "integer"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sample_record_id": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "file",
+          "source",
+          "chars",
+          "occurrence_count",
+          "first_seen",
+          "last_seen",
+          "truncated",
+          "positions",
+          "sample_record_id",
+          "preview"
+        ],
+        "additionalProperties": true
+      },
+      "UserCustomInstructionsResponse": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "scan_window_days": {
+            "type": "integer"
+          },
+          "scan_max_records": {
+            "type": "integer"
+          },
+          "scope": {
+            "const": "self"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserCustomInstructionItem"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "scan_window_days",
+          "scan_max_records",
+          "scope",
+          "items"
+        ],
+        "additionalProperties": true
+      },
+      "UserCustomInstructionDetail": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "occurrence_count": {
+            "type": "integer"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recent_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "record_id": {
+                  "type": "integer"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "model_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "request_source": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "record_id",
+                "created_at",
+                "request_source"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scope": {
+            "const": "self"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "file",
+          "source",
+          "content",
+          "chars",
+          "occurrence_count",
+          "first_seen",
+          "last_seen",
+          "truncated",
+          "positions",
+          "recent_refs",
+          "scope"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -27833,8 +28021,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserCustomInstructionsResponse"
                 }
               }
             }
@@ -27877,8 +28064,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserCustomInstructionDetail"
                 }
               }
             }

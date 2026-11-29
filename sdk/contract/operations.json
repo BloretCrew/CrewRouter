@@ -13022,9 +13022,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserCustomInstructionsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserCustomInstructionsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13057,9 +13059,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserCustomInstructionDetail",
+        "schema": {
+          "$ref": "#/components/schemas/UserCustomInstructionDetail"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
