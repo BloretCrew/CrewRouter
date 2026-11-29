@@ -35,6 +35,8 @@ CrewRouter/
 │   │   ├── admin-policies.js   # Policy admin entry: middleware and ordered sub-router mounts
 │   │   ├── admin-policies/     # Policy admin routes split by domain with shared authorization/helpers
 │   │   ├── user.js             # User entry: middleware + sub-router mounts; implementation in user/*
+│   │   ├── user/library.js     # User model-library entry: ordered domain module mounts
+│   │   ├── user/library/       # Model listing, taxonomy, ordering, preferences and shared access helpers
 │   │   ├── sessions-view.js    # Session routes and summary generation
 │   │   ├── sessions-view-data.js # Session parsing, pagination and display helpers
 │   │   ├── sessions-view-records.js # Session detail record mapping

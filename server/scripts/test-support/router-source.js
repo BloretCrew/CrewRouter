@@ -111,6 +111,36 @@ function buildAdminPolicies() {
     .replace(/require\('\.\.\/api'\)/g, "require('./api')");
 }
 
+function buildUserLibrary() {
+  const entryPath = path.join(routesDir, 'user/library.js');
+  const dir = path.join(routesDir, 'user/library');
+  if (!fs.existsSync(path.join(dir, '_split.json'))) return null;
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, '_split.json'), 'utf8'));
+  const entry = fs.readFileSync(entryPath, 'utf8');
+  const files = [['entry', entryPath, true], ['shared', path.join(dir, 'shared.js'), false]];
+  for (const [, name] of entry.matchAll(/router\.use\(require\('\.\/library\/([^')]+)'\)\)/g)) {
+    files.push([name, path.join(dir, `${name}.js`), false]);
+  }
+  const chunks = [];
+  for (const [name, file, isEntry] of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    const ast = acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'script' });
+    let cursor = 0;
+    for (const node of ast.body) {
+      const source = text.slice(node.start, node.end).trim();
+      if ((isEntry && /^router\.use\(require\('\.\/library\/[^']+'\)\);?$/.test(source))
+        || /^module\.exports\s*=/.test(source)
+        || /^const router = express\.Router\(\);?$/.test(source)
+        || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
+        || isScaffolding(node)) continue;
+      const [line, lead] = manifest.files[name][cursor++];
+      chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
+    }
+  }
+  return chunks.sort((a, b) => a.line - b.line).map(chunk => chunk.text).join('\n\n')
+    .replace(/require\('\.\.\/\.\.\//g, "require('../");
+}
+
 const cache = new Map();
 function source(area) {
   if (!cache.has(area)) cache.set(area, build(area));
@@ -146,6 +176,14 @@ function read(relativePath) {
   }
   if (/^(?:server\/)?routes\/admin-policies\.js$/.test(normalized)) {
     const combined = buildAdminPolicies();
+    if (combined !== null) return combined;
+  }
+  if (/^(?:server\/)?routes\/user\/library\.js$/.test(normalized)) {
+    const combined = buildUserLibrary();
+    if (combined !== null) return combined;
+  }
+  if (/^(?:server\/)?routes\/user\/library\.js$/.test(normalized)) {
+    const combined = buildUserLibrary();
     if (combined !== null) return combined;
   }
   const serverRelative = normalized.startsWith('server/') ? normalized.slice('server/'.length) : normalized;
