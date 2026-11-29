@@ -2544,6 +2544,313 @@
         ],
         "additionalProperties": true
       },
+      "UpdateStatus": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "currentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasUpdate": {
+            "type": "boolean"
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versionUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "packageUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "phase",
+          "message",
+          "progress",
+          "currentVersion",
+          "latestVersion",
+          "latestName",
+          "hasUpdate",
+          "canApply",
+          "reason",
+          "error",
+          "lastCheckedAt",
+          "updatedAt",
+          "versionUrl",
+          "packageUrl"
+        ],
+        "additionalProperties": true
+      },
+      "UpdateRuntime": {
+        "type": "object",
+        "properties": {
+          "appRoot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDocker": {
+            "type": "boolean"
+          },
+          "isDistLayout": {
+            "type": "boolean"
+          },
+          "fromSource": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "appRoot",
+          "currentVersion",
+          "canApply",
+          "reason",
+          "isDocker",
+          "isDistLayout",
+          "fromSource"
+        ],
+        "additionalProperties": true
+      },
+      "UpdateRuntimeResponse": {
+        "type": "object",
+        "properties": {
+          "appRoot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDocker": {
+            "type": "boolean"
+          },
+          "isDistLayout": {
+            "type": "boolean"
+          },
+          "fromSource": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          },
+          "versionUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "packageUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "appRoot",
+          "currentVersion",
+          "canApply",
+          "reason",
+          "isDocker",
+          "isDistLayout",
+          "fromSource",
+          "status",
+          "versionUrl",
+          "packageUrl"
+        ],
+        "additionalProperties": true
+      },
+      "UpdateCheckResponse": {
+        "type": "object",
+        "properties": {
+          "currentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestVersion": {
+            "type": "string"
+          },
+          "latestName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasUpdate": {
+            "type": "boolean"
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remote": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "latest": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "packageUrl": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "version"
+            ],
+            "additionalProperties": true
+          },
+          "appRoot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDocker": {
+            "type": "boolean"
+          },
+          "packageUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "versionUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "lastCheckedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "currentVersion",
+          "latestVersion",
+          "latestName",
+          "hasUpdate",
+          "canApply",
+          "reason",
+          "remote",
+          "appRoot",
+          "isDocker",
+          "packageUrl",
+          "versionUrl",
+          "lastCheckedAt"
+        ],
+        "additionalProperties": true
+      },
+      "UpdateApplyResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "restarting": {
+            "const": true
+          },
+          "fromVersion": {
+            "type": "string"
+          },
+          "toVersion": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "restarting",
+          "fromVersion",
+          "toVersion",
+          "message"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -22653,8 +22960,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UpdateApplyResponse"
                 }
               }
             }
@@ -22695,8 +23001,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UpdateCheckResponse"
                 }
               }
             }
@@ -22726,8 +23031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UpdateRuntimeResponse"
                 }
               }
             }
@@ -22757,8 +23061,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UpdateStatus"
                 }
               }
             }

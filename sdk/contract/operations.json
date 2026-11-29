@@ -8925,9 +8925,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UpdateApplyResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateApplyResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8959,9 +8961,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UpdateCheckResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateCheckResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8993,9 +8997,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UpdateRuntimeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateRuntimeResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9027,9 +9033,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UpdateStatus",
+        "schema": {
+          "$ref": "#/components/schemas/UpdateStatus"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
