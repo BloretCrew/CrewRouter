@@ -2791,6 +2791,339 @@
         ],
         "additionalProperties": true
       },
+      "ProviderPingEndpointResult": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderPingResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "endpoint_results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderPingEndpointResult"
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "latency_ms"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderSyncModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "upstream_model_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "upstream_model_id"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderModelSyncResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "added": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "integer"
+          },
+          "disabled": {
+            "type": "integer"
+          },
+          "addedModels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSyncModel"
+            }
+          },
+          "selectedModels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSyncModel"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "added",
+          "enabled",
+          "disabled",
+          "addedModels",
+          "selectedModels"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderCleanupStaleResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "deleted": {
+            "type": "integer"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "upstreamCount": {
+            "type": "integer"
+          },
+          "deletedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "deleted",
+          "provider_id",
+          "provider_name",
+          "upstreamCount"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderProxyEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderTag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "sort_order"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderQuotaCheckResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "provider": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": true
+          },
+          "quota": {},
+          "keys": {
+            "type": "array",
+            "items": {}
+          },
+          "keyCount": {
+            "type": "integer"
+          },
+          "aggregated": {},
+          "history": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "success",
+          "provider",
+          "quota",
+          "keys",
+          "keyCount",
+          "aggregated",
+          "history"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderFetchModelsResponse": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "existingIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "existingModels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "existingById": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "debug": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "models",
+          "existingIds",
+          "existingModels",
+          "existingById",
+          "provider_name",
+          "debug"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderCleanupAllResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "deleted": {
+            "type": "integer"
+          },
+          "providerCount": {
+            "type": "integer"
+          },
+          "successProviders": {
+            "type": "integer"
+          },
+          "skippedProviders": {
+            "type": "integer"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "success",
+          "deleted",
+          "providerCount",
+          "successProviders",
+          "skippedProviders",
+          "details"
+        ],
+        "additionalProperties": true
+      },
       "UserLibraryTestSummary": {
         "type": "object",
         "properties": {
@@ -7079,30 +7412,6 @@
         "required": [
           "id",
           "name",
-          "sort_order"
-        ],
-        "additionalProperties": true
-      },
-      "ProviderTag": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "color": {
-            "type": "string"
-          },
-          "sort_order": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "color",
           "sort_order"
         ],
         "additionalProperties": true
@@ -14531,7 +14840,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "id"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -14586,7 +14907,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "deletedModels": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "deletedModels"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -14726,8 +15059,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderQuotaCheckResponse"
                 }
               }
             }
@@ -14770,8 +15102,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderCleanupStaleResponse"
                 }
               }
             }
@@ -14826,7 +15157,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "script": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "script"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -14869,8 +15208,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderFetchModelsResponse"
                 }
               }
             }
@@ -14968,8 +15306,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderPingResponse"
                 }
               }
             }
@@ -15012,8 +15349,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -15075,8 +15411,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -15128,7 +15463,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "enabled"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -15183,7 +15530,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "proxy": {
+                      "$ref": "#/components/schemas/ProviderProxyEntry"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "proxy"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -15237,8 +15596,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -15293,7 +15651,21 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "expiresAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -15347,8 +15719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderModelSyncResponse"
                 }
               }
             }
@@ -15403,7 +15774,22 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProviderTag"
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "tags"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -15458,7 +15844,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "enabled"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -15513,7 +15911,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "quota_enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "quota_enabled"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -15558,8 +15968,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderCleanupAllResponse"
                 }
               }
             }
@@ -15605,7 +16014,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "accounts"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
