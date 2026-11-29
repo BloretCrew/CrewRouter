@@ -302,7 +302,7 @@ function collectOperations() {
       const info = classify(mount, entry);
       const operationId = operationName(entry.fullPath, entry.method);
       const responseSchema = managementResponseSchema(operationId);
-      const responseKind = info.streaming ? 'sse'
+      const responseKind = info.streaming || operationId === 'admin.policyHits.stream.list' ? 'sse'
         : ['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationId) ? 'binary'
           : operationId === 'admin.policies.metrics.list' ? 'text'
             : ['user.usageLogs.export', 'user.traceSessions.byPublicId.export', 'admin.usageLogs.export'].includes(operationId) ? 'mixed'
@@ -337,6 +337,7 @@ function collectOperations() {
           ...(operationId === 'user.traceSessions.byPublicId.export' ? { mediaTypes: ['application/json', 'text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'admin.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'oauth.device.authorize.create' ? { mediaType: 'text/plain; charset=utf-8' } : {}),
+          ...(operationId === 'admin.policyHits.stream.list' ? { mediaType: 'text/event-stream; charset=utf-8' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -736,6 +737,13 @@ function managementSchemas() {
       summary: { anyOf: [{ type: 'object', properties: { request_count: { type: 'integer' }, tokens_used: { type: 'integer' }, cached_tokens: { type: 'integer' }, weighted_tokens: { type: 'integer' }, cost: { type: 'number' } }, required: ['request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost'], additionalProperties: false }, { type: 'null' }] },
       whitelist: object({ aggregate: { type: 'array', items: { type: 'string' } }, group: { type: 'array', items: { type: 'string' } } }, ['aggregate', 'group']),
     }, ['exportedAt', 'days', 'groupBy', 'rows', 'summary', 'whitelist']),
+    ThinkingCapability: object({ supportsThinking: { type: 'boolean' }, supportsThinkingBudget: { type: 'boolean' } }, ['supportsThinking', 'supportsThinkingBudget']),
+    ThinkingCapabilitiesResponse: { type: 'object', additionalProperties: { $ref: '#/components/schemas/ThinkingCapability' } },
+    ProxyUrlImportResponse: object({ success: { const: true }, proxies: { type: 'array', items: { type: 'string', format: 'uri' } }, count: { type: 'integer' } }, ['success', 'proxies', 'count']),
+    ProviderImportResponse: { oneOf: [
+      object({ success: { const: true }, providerId: { type: 'string' }, updated: { const: true } }, ['success', 'providerId', 'updated']),
+      object({ id: { type: 'string' }, imported: object({ created: { type: 'integer' }, updated: { type: 'integer' }, models: { type: 'integer' } }, ['created', 'updated', 'models']) }, ['id', 'imported']),
+    ] },
     OAuthAccessTokenResponse: object({
       access_token: { type: 'string' }, token_type: { const: 'Bearer' }, expires_in: { type: 'integer' },
       scope: { type: 'string' },
@@ -1485,6 +1493,11 @@ function managementResponseSchema(operationId) {
     'oauth.authorizations.revoke': { $ref: '#/components/schemas/OAuthActionResponse' },
     'oauth.device.authorize.create': { type: 'string', description: 'Returns a short plain-text authorization result for the device-code approval page.' },
     'admin.exportUsage': { $ref: '#/components/schemas/AdminUsageExportResponse' },
+    'admin.fetchProxiesUrl': { $ref: '#/components/schemas/ProxyUrlImportResponse' },
+    'admin.importCodex': { $ref: '#/components/schemas/ProviderImportResponse' },
+    'admin.importGrok': { $ref: '#/components/schemas/ProviderImportResponse' },
+    'admin.importOpencode': { $ref: '#/components/schemas/ProviderImportResponse' },
+    'playground.thinkingCapabilities.list': { $ref: '#/components/schemas/ThinkingCapabilitiesResponse' },
     'oauth.token.create': { oneOf: [
       { $ref: '#/components/schemas/OAuthAccessTokenResponse' },
       { $ref: '#/components/schemas/OAuthTokenPairResponse' },

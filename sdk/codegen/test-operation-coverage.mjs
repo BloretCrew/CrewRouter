@@ -429,6 +429,17 @@ for (const operation of operations) {
     assert.equal(operation.response.kind, 'text');
     assert.equal(operation.response.mediaType, 'text/plain; charset=utf-8');
   }
+  if (operation.operationId === 'admin.policyHits.stream.list') {
+    assert.equal(operation.response.kind, 'sse');
+    assert.equal(operation.response.mediaType, 'text/event-stream; charset=utf-8');
+  }
+  if (operation.operationId === 'playground.thinkingCapabilities.list') {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/ThinkingCapabilitiesResponse');
+    assert.equal(openapi.components.schemas.ThinkingCapabilitiesResponse.additionalProperties.$ref, '#/components/schemas/ThinkingCapability');
+  }
+  if (['admin.importCodex', 'admin.importGrok', 'admin.importOpencode'].includes(operation.operationId)) {
+    assert.equal(openapi.components.schemas.ProviderImportResponse.oneOf.length, 2);
+  }
   if (operation.operationId.startsWith('admin.userGroups.') || operation.operationId.startsWith('admin.userGroupRules.')) {
     assert.equal(operation.response.schemaRef, '#/components/schemas/DeprecatedRouteError');
     const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');

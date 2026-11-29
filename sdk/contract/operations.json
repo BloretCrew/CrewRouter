@@ -771,9 +771,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProxyUrlImportResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProxyUrlImportResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1163,9 +1165,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderImportResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderImportResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1200,9 +1204,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderImportResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderImportResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1237,9 +1243,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderImportResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderImportResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4870,10 +4878,11 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/event-stream; charset=utf-8"
       },
       "limits": {
         "body": "2mb"
@@ -11600,9 +11609,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ThinkingCapabilitiesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ThinkingCapabilitiesResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

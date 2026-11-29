@@ -8209,6 +8209,109 @@
         ],
         "additionalProperties": true
       },
+      "ThinkingCapability": {
+        "type": "object",
+        "properties": {
+          "supportsThinking": {
+            "type": "boolean"
+          },
+          "supportsThinkingBudget": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supportsThinking",
+          "supportsThinkingBudget"
+        ],
+        "additionalProperties": true
+      },
+      "ThinkingCapabilitiesResponse": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/ThinkingCapability"
+        }
+      },
+      "ProxyUrlImportResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "proxies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "proxies",
+          "count"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderImportResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "success": {
+                "const": true
+              },
+              "providerId": {
+                "type": "string"
+              },
+              "updated": {
+                "const": true
+              }
+            },
+            "required": [
+              "success",
+              "providerId",
+              "updated"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "imported": {
+                "type": "object",
+                "properties": {
+                  "created": {
+                    "type": "integer"
+                  },
+                  "updated": {
+                    "type": "integer"
+                  },
+                  "models": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "created",
+                  "updated",
+                  "models"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "id",
+              "imported"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
       "OAuthAccessTokenResponse": {
         "type": "object",
         "properties": {
@@ -19147,8 +19250,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProxyUrlImportResponse"
                 }
               }
             }
@@ -19572,8 +19674,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderImportResponse"
                 }
               }
             }
@@ -19618,8 +19719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderImportResponse"
                 }
               }
             }
@@ -19664,8 +19764,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderImportResponse"
                 }
               }
             }
@@ -31229,8 +31328,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ThinkingCapabilitiesResponse"
                 }
               }
             }
