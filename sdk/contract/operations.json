@@ -325,8 +325,31 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "provider",
+            "query",
+            "results"
+          ],
+          "additionalProperties": true
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7996,8 +8019,12 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Dynamic settings dictionary; sensitive values are masked by the server."
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9257,10 +9284,14 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/csv; charset=utf-8",
+        "mediaTypes": [
+          "text/csv; charset=utf-8"
+        ]
       },
       "limits": {
         "body": "2mb"
@@ -9293,9 +9324,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9330,9 +9363,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9365,9 +9400,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9402,9 +9439,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9437,9 +9476,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9474,9 +9515,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9509,9 +9552,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9546,9 +9591,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9583,9 +9630,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DeprecatedRouteError",
+        "schema": {
+          "$ref": "#/components/schemas/DeprecatedRouteError"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

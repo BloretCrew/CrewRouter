@@ -409,6 +409,20 @@ for (const operation of operations) {
     assert.ok(content['application/json']);
     assert.ok(content['text/csv; charset=utf-8']);
   }
+  if (operation.operationId === 'admin.usageLogs.export') {
+    assert.equal(operation.response.kind, 'mixed');
+    assert.equal(operation.response.mediaType, 'text/csv; charset=utf-8');
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    assert.ok(openapi.paths[openApiPath].get.responses['200'].content['text/csv; charset=utf-8']);
+  }
+  if (operation.operationId.startsWith('admin.userGroups.') || operation.operationId.startsWith('admin.userGroupRules.')) {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/DeprecatedRouteError');
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    const route = openapi.paths[openApiPath][operation.method.toLowerCase()];
+    assert.ok(route.deprecated);
+    assert.ok(route.responses['410']);
+    assert.ok(!route.responses['200']);
+  }
   if (operation.operationId === 'oauth.device.code.create') {
     assert.equal(operation.sdkStatus, 'generated');
     assert.deepEqual(operation.authModes, []);

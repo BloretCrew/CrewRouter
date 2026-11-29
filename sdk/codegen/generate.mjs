@@ -305,7 +305,7 @@ function collectOperations() {
       const responseKind = info.streaming ? 'sse'
         : ['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationId) ? 'binary'
           : operationId === 'admin.policies.metrics.list' ? 'text'
-            : ['user.usageLogs.export', 'user.traceSessions.byPublicId.export'].includes(operationId) ? 'mixed'
+            : ['user.usageLogs.export', 'user.traceSessions.byPublicId.export', 'admin.usageLogs.export'].includes(operationId) ? 'mixed'
               : 'json';
       operations.push({
         operationId: operationName(entry.fullPath, entry.method),
@@ -335,6 +335,7 @@ function collectOperations() {
           ...(['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationName(entry.fullPath, entry.method)) ? { mediaType: 'application/octet-stream' } : {}),
           ...(operationId === 'user.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'user.traceSessions.byPublicId.export' ? { mediaTypes: ['application/json', 'text/csv; charset=utf-8'] } : {}),
+          ...(operationId === 'admin.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -1193,6 +1194,7 @@ function managementSchemas() {
     }, ['taskKey', 'rootLabel', 'children', 'totals']),
     TaskTreeResponse: object({ days: { type: 'integer' }, taskTree: { type: 'array', items: { $ref: '#/components/schemas/TaskTreeRoot' } } }, ['days', 'taskTree']),
     UserProviderModelsRefreshResponse: object({ success: { const: true }, added: { type: 'integer' }, total: { type: 'integer' } }, ['success', 'added', 'total']),
+    DeprecatedRouteError: object({ error: { type: 'string' } }, ['error']),
     PasskeyPublic: object({ credentialID: { type: 'string' }, deviceType: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } }, ['credentialID', 'deviceType', 'createdAt']),
     PasskeyRegistrationResponse: object({ success: { const: true }, passkey: { $ref: '#/components/schemas/PasskeyPublic' } }, ['success', 'passkey']),
     PasskeyLoginUser: object({ id: { type: 'integer' }, username: { type: 'string' }, email: { type: ['string', 'null'] }, avatar: { type: ['string', 'null'] }, isAdmin: { type: 'boolean' }, balance: { type: 'number' }, refund_balance: { type: 'number' } }, ['id', 'username', 'email', 'avatar', 'isAdmin', 'balance', 'refund_balance']),
@@ -1444,6 +1446,7 @@ function managementSchemas() {
 }
 
 function managementSuccessStatus(operationId) {
+  if (operationId.startsWith('admin.userGroups.') || operationId.startsWith('admin.userGroupRules.')) return 410;
   return operationId === 'user.keyTags.create' ? 201 : 200;
 }
 
@@ -1683,6 +1686,17 @@ function managementResponseSchema(operationId) {
     'user.customInstructions.list': { $ref: '#/components/schemas/UserCustomInstructionsResponse' },
     'user.customInstructions.byFingerprint.get': { $ref: '#/components/schemas/UserCustomInstructionDetail' },
     'admin.settings.update': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
+    'admin.settings.list': { type: 'object', additionalProperties: true, description: 'Dynamic settings dictionary; sensitive values are masked by the server.' },
+    'admin.agentWeb.test': { type: 'object', properties: { provider: { type: 'string' }, query: { type: 'string' }, results: { type: 'array', items: { type: 'object', additionalProperties: true } } }, required: ['provider', 'query', 'results'], additionalProperties: true },
+    'admin.userGroups.list': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroups.create': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroups.byId.update': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroups.byId.delete': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroups.byId.rules.list': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroups.byId.rules.create': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroups.byId.setDefault.update': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroupRules.byId.update': { $ref: '#/components/schemas/DeprecatedRouteError' },
+    'admin.userGroupRules.byId.delete': { $ref: '#/components/schemas/DeprecatedRouteError' },
     'user.pluginPrefOptin.list': { $ref: '#/components/schemas/UserPluginPrefOptin' },
     'user.pluginPrefOptin.update': { $ref: '#/components/schemas/UserPluginPrefOptinUpdate' },
     'agent.images.list': { type: 'array', items: { $ref: '#/components/schemas/AgentImage' } },
@@ -1965,6 +1979,10 @@ function buildOpenApi(operations) {
     };
     if (op.operationId === 'admin.users.list') {
       operation.description = 'Administrator-only user list. Without the page query, returns a full array for legacy consumers. With page specified, returns a paginated object containing items, total, page, limit and filtered stats.';
+    }
+    if (op.operationId.startsWith('admin.userGroups.') || op.operationId.startsWith('admin.userGroupRules.')) {
+      operation.deprecated = true;
+      operation.description = 'Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead.';
     }
     if (op.operationId === 'admin.products.create' || op.operationId === 'admin.products.byId.update') {
       const schema = op.operationId === 'admin.products.create' ? 'AdminProductCreateRequest' : 'AdminProductUpdateRequest';

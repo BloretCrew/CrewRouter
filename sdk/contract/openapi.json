@@ -13776,6 +13776,18 @@
         ],
         "additionalProperties": true
       },
+      "DeprecatedRouteError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": true
+      },
       "PasskeyPublic": {
         "type": "object",
         "properties": {
@@ -18461,6 +18473,26 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "query": {
+                      "type": "string"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "query",
+                    "results"
+                  ],
                   "additionalProperties": true
                 }
               }
@@ -27063,7 +27095,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "Dynamic settings dictionary; sensitive values are masked by the server."
                 }
               }
             }
@@ -28463,10 +28496,10 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/csv; charset=utf-8": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -28504,13 +28537,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28522,7 +28554,9 @@
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb"
+        "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead."
       },
       "put": {
         "operationId": "admin.userGroupRules.byId.update",
@@ -28546,13 +28580,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28565,6 +28598,8 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead.",
         "requestBody": {
           "required": false,
           "content": {
@@ -28592,13 +28627,12 @@
         ],
         "parameters": [],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28610,7 +28644,9 @@
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb"
+        "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead."
       },
       "post": {
         "operationId": "admin.userGroups.create",
@@ -28625,13 +28661,12 @@
         ],
         "parameters": [],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28644,6 +28679,8 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead.",
         "requestBody": {
           "required": false,
           "content": {
@@ -28680,13 +28717,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28698,7 +28734,9 @@
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb"
+        "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead."
       },
       "put": {
         "operationId": "admin.userGroups.byId.update",
@@ -28722,13 +28760,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28741,6 +28778,8 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead.",
         "requestBody": {
           "required": false,
           "content": {
@@ -28777,13 +28816,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28795,7 +28833,9 @@
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb"
+        "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead."
       },
       "post": {
         "operationId": "admin.userGroups.byId.rules.create",
@@ -28819,13 +28859,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28838,6 +28877,8 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead.",
         "requestBody": {
           "required": false,
           "content": {
@@ -28874,13 +28915,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "410": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DeprecatedRouteError"
                 }
               }
             }
@@ -28893,6 +28933,8 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
+        "deprecated": true,
+        "description": "Deprecated endpoint. Returns HTTP 410; use the corresponding Team endpoint instead.",
         "requestBody": {
           "required": false,
           "content": {
