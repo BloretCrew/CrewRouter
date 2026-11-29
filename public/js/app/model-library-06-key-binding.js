@@ -1,0 +1,557 @@
+// extracted model-library methods
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    async _loadLibraryKeys() {
+      const prevSelected = this._librarySelectedKeyId;
+      this._libraryKeys = [];
+      this._libraryKeysExpanded = false;
+      this._libraryAllKeysClosed = false;
+      this._libraryNoAiKeys = false;
+      try {
+        const res = await fetch('/api/user/api-keys');
+        if (!res.ok) {
+          this._librarySelectedKeyId = null;
+          this._renderLibraryKeySelector();
+          this._updateLibraryBindingBar();
+          return;
+        }
+        const allKeys = await res.json();
+        if (!Array.isArray(allKeys) || allKeys.length === 0) {
+          this._librarySelectedKeyId = null;
+          this._renderLibraryKeySelector();
+          this._updateLibraryBindingBar();
+          return;
+        }
+        // 已关闭（已禁用）的 Key 不进入模型库顶部的切换与绑定区域
+        const aiKeys = allKeys.filter(k => this._keyHasAiCapability(k));
+        const keys = aiKeys.filter(k => k.enabled !== false);
+        this._libraryNoAiKeys = aiKeys.length === 0;
+        this._libraryAllKeysClosed = aiKeys.length > 0 && keys.length === 0;
+        this._libraryKeys = keys;
+
+        // 优先保留用户已选 Key；否则选绑定了当前模型的 Key；否则选第一个
+        const prevStillValid = prevSelected && keys.some(k => k.id === prevSelected);
+        let selectedId;
+        if (prevStillValid) {
+          selectedId = prevSelected;
+        } else if (this._libraryCurrentModel) {
+          const activeKey = keys.find(k => String(k.current_model_id) === String(this._libraryCurrentModel.id));
+          selectedId = activeKey ? activeKey.id : keys[0]?.id;
+        } else {
+          selectedId = keys[0]?.id;
+        }
+        this._librarySelectedKeyId = selectedId || null;
+
+        // 选中的 Key 被关闭等原因导致切换时，以新选中 Key 的绑定为准，避免顶部信息与列表高亮不一致
+        if (prevSelected && selectedId !== prevSelected) {
+          const selectedKey = keys.find(k => k.id === selectedId);
+          if (selectedKey) this._applyLibraryKeyCurrentModel(selectedKey);
+        }
+
+        this._renderLibraryKeySelector();
+        this._updateLibraryBindingBar();
+      } catch (e) {
+        console.warn(t('[模型库] 加载 API Keys 失败:'), e);
+        this._updateLibraryBindingBar();
+      }
+    },
+
+    _applyLibraryKeyCurrentModel(key) {
+      if (key?.current_model_id) {
+        this._libraryCurrentModel = {
+          id: key.current_model_id,
+          name: key.current_model_name || key.current_model_id,
+          provider_name: key.current_model_provider_name || ''
+        };
+      } else {
+        this._libraryCurrentModel = null;
+      }
+    },
+
+    _getSelectedLibraryKey() {
+      if (!this._librarySelectedKeyId) return null;
+      return (this._libraryKeys || []).find(k => k.id === this._librarySelectedKeyId) || null;
+    },
+
+    _updateLibraryBindingBar() {
+      if (this._libraryIsDemo === undefined && !this._libraryDemoProbe) {
+        this._libraryDemoProbe = fetch('/api/config', { credentials: 'same-origin' })
+          .then(r => (r.ok ? r.json() : {}))
+          .then(cfg => { this._libraryIsDemo = !!cfg.demo; if (this._libraryIsDemo) this._updateLibraryBindingBar(); })
+          .catch(() => { this._libraryIsDemo = false; });
+      }
+      const summary = document.getElementById('modelLibraryBindingSummary');
+      if (!summary) return;
+
+      const keys = this._libraryKeys || [];
+      if (!keys.length) {
+        // 区分为「一个 Key 都没有」与「Key 都被关闭」两种空态，引导动作才准确
+        const allClosed = !!this._libraryAllKeysClosed;
+        setHTML(summary, `
+          <div class="binding-empty">
+            <span class="binding-empty-icon" data-icon="key-round" aria-hidden="true"></span>
+            <div class="binding-empty-title">${this._libraryNoAiKeys ? t('暂无具备 AI 功能的 API Key') : allClosed ? t('API Key 都已关闭') : t('还没有 API Key')}</div>
+            <div class="binding-empty-desc">${this._libraryNoAiKeys ? t('请为密钥开放至少一个 AI 接口权限') : t('绑定模型前需要一个可用的 Key')}</div>
+            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.navigateTo('apiKeys')">${this._libraryNoAiKeys ? t('去配置 AI 权限') : allClosed ? t('去启用 API Key') : t('去创建 API Key')}</button>
+          </div>`);
+        this._renderLibraryStickyKeyBtn();
+        return;
+      }
+
+      const key = this._getSelectedLibraryKey() || keys[0];
+      const keyName = escapeHtml(key.name || 'API Key');
+      // 绑定信息区：每项上为小标签、下为值，空值显示「未选择」
+      const item = (label, valueHtml) => `<div class="ml-binding-item"><span class="ml-binding-item-label">${escapeHtml(label)}</span><span class="ml-binding-item-value">${valueHtml || `<span class="ml-binding-unset">${t('未选择')}</span>`}</span></div>`;
+      const keyBtn = `<button type="button" class="blora-button binding-key-button" data-variant="secondary" data-size="sm"
+                data-key-id="${key.id}"
+                onclick="app.selectLibraryKey(${key.id}, event)"
+                title="${t('再次点击打开菜单')}">${keyName}</button>`;
+      // 当前 Key 按钮与下方完整的 Key 切换列表分开，列表放在状态时间线后。
+      const keyValueHtml = `<span class="ml-binding-key-value">${keyBtn}</span>`;
+      const keySwitchRow = `<div class="ml-binding-key-switch-row"><span id="libraryKeyChips" class="ml-key-switch"></span></div>`;
+      const bindTarget = this._libraryBindTarget || 'default';
+      const isHarnessMode = bindTarget !== 'default';
+      const harnessMeta = isHarnessMode ? this._usageRequestSourceMeta(bindTarget) : null;
+      const harnessBinding = isHarnessMode ? this._getKeyHarnessBinding(key, bindTarget) : null;
+
+      // Harness 绑定模式：引导用户点选模型，同时保留独立的请求名映射管理。
+      if (isHarnessMode) {
+        const boundName = harnessBinding?.name || '';
+        const iconHtml = this._harnessIconHtml(bindTarget, 16);
+        setHTML(summary, `
+          <div class="binding-active binding-harness-mode">
+            <div class="binding-mode-banner">
+              ${iconHtml}
+              <span>正在为 <strong>${escapeHtml(harnessMeta.label)}</strong> 选择模型</span>
+              <button type="button" class="blora-button binding-mode-exit" data-variant="ghost" data-size="sm" onclick="app.exitLibraryHarnessBindMode()">退出</button>
+            </div>
+            <div class="binding-key-row">
+              ${item(t('Key'), `<span class="binding-key-name">${keyName}</span>`)}
+              <span class="binding-arrow" aria-hidden="true"><span data-icon="arrow-right" aria-hidden="true"></span></span>
+              ${item(t('Harness'), `<span class="blora-tag binding-harness-tag" data-variant="neutral">${this._harnessIconHtml(bindTarget, 12)}${escapeHtml(harnessMeta.label)}</span>`)}
+              <span class="binding-arrow" aria-hidden="true"><span data-icon="arrow-right" aria-hidden="true"></span></span>
+              ${item(t('模型'), boundName ? `<span class="binding-model-name">${escapeHtml(boundName)}</span>` : `<span class="binding-model-unset">${t('跟随默认 · 点击下方模型单独绑定')}</span>`)}
+            </div>
+            <div class="binding-hint">点击列表中的模型，仅影响 ${escapeHtml(harnessMeta.label)}；请求名映射可在当前 Key 菜单中管理。</div>
+          </div>`);
+        this._renderLibraryStickyKeyBtn();
+        return;
+      }
+
+      const currentMatchesKey = this._libraryCurrentModel
+        && String(this._libraryCurrentModel.id) === String(key.current_model_id || this._libraryCurrentModel.id);
+      const modelName = key.current_model_name
+        || (currentMatchesKey ? this._libraryCurrentModel.name : '')
+        || '';
+
+      const harnessList = Array.isArray(key.harness_models) ? key.harness_models : [];
+      const harnessChips = harnessList.length
+        ? `<div class="binding-harness-chips">${harnessList.map(h => {
+            const meta = this._usageRequestSourceMeta(h.harness);
+            return `<button type="button" class="binding-harness-chip" style="--h-color:${meta.color};"
+              title="${escapeHtml(meta.label)} → ${escapeHtml(h.name || h.model_id || '')}"
+              onclick="event.stopPropagation();app.enterLibraryHarnessBindMode('${this._jsString(h.harness)}')">
+              ${this._harnessIconHtml(h.harness, 12)}
+              <span class="binding-harness-chip-label">${escapeHtml(meta.label)}</span>
+              <span class="binding-harness-chip-model">${escapeHtml(h.name || h.model_id || '')}</span>
+            </button>`;
+          }).join('')}</div>`
+        : '';
+
+      // 无绑定模型时显示简洁提示
+      if (!modelName) {
+        setHTML(summary, `
+          <div class="binding-active">
+            <div class="binding-key-row">
+              ${item(t('Key'), keyValueHtml)}
+              <span class="binding-arrow" aria-hidden="true"><span data-icon="arrow-right" aria-hidden="true"></span></span>
+              ${item(t('供应商'), '')}
+              <span class="binding-arrow" aria-hidden="true"><span data-icon="arrow-right" aria-hidden="true"></span></span>
+              ${item(t('模型'), '')}
+            </div>
+            ${keySwitchRow}
+            ${harnessChips}
+            <div class="binding-hint">在下方列表中点击一个模型即可绑定 · 再次点击 Key 可打开工具菜单</div>
+          </div>`);
+        this._renderLibraryKeySelector();
+        this._renderLibraryStickyKeyBtn();
+        return;
+      }
+
+      const providerName = key.current_model_provider_name
+        || (currentMatchesKey ? (this._libraryCurrentModel.provider_name || '') : '')
+        || '';
+      const speedMeta = this._renderBindingSpeedMeta(key);
+      const modelId = key.current_model_id || '';
+      const uptimeHtml = modelId
+        ? `<div class="binding-uptime">${this._renderLibraryUptime(String(modelId), modelName, null)}</div>`
+        : '';
+
+      setHTML(summary, `
+        <div class="binding-active">
+          <div class="binding-key-row">
+            ${item(t('Key'), keyValueHtml)}
+            <span class="binding-arrow" aria-hidden="true"><span data-icon="arrow-right" aria-hidden="true"></span></span>
+            ${item(t('供应商'), providerName ? renderProviderNameTag(providerName) : '')}
+            <span class="binding-arrow" aria-hidden="true"><span data-icon="arrow-right" aria-hidden="true"></span></span>
+            ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${speedMeta}</span>`)}
+          </div>
+          ${uptimeHtml}
+          ${keySwitchRow}
+          ${harnessChips}
+        </div>`);
+
+      this._renderLibraryKeySelector();
+      if (modelId) {
+        this._loadModelUptimeForIds([String(modelId)]);
+      }
+      this._renderLibraryStickyKeyBtn();
+    },
+
+    _renderLibraryKeySelector() {
+      const container = document.getElementById('modelLibraryKeySelector');
+      // 优先取绑定卡内的切换控件宿主（侧栏已不再放 #libraryKeyChips）
+      const chipsContainer = document.querySelector('#modelLibraryBindingSummary #libraryKeyChips')
+        || document.getElementById('libraryKeyChips');
+      // page2-step2b：侧栏「切换 Key」列废弃，控件并入绑定卡 Key 值
+      if (container) container.style.display = 'none';
+      if (!chipsContainer) return;
+
+      if (this._libraryKeys.length === 0) {
+        // Key 被全部关闭等场景下要清掉旧芯片，避免残留已不可用的 Key
+        this._libraryKeysExpanded = false;
+        setHTML(chipsContainer, '');
+        this._renderLibraryStickyKeyBtn();
+        return;
+      }
+
+      const keys = [...this._libraryKeys].sort((a, b) => {
+        const aTime = a.last_used_at ? new Date(a.last_used_at).getTime() : 0;
+        const bTime = b.last_used_at ? new Date(b.last_used_at).getTime() : 0;
+        return bTime - aTime;
+      });
+      const selectedId = String(this._librarySelectedKeyId ?? keys[0]?.id ?? '');
+      // 每次重新加载 Key 后恢复为收起状态，用户可通过展开按钮查看完整列表。
+      const visibleKeys = this._libraryKeysExpanded ? keys : keys.slice(0, 5);
+      const remainingCount = keys.length - visibleKeys.length;
+      const groups = new Map();
+      for (const key of visibleKeys) {
+        const groupName = key.is_co_key ? t('Co-Key') : (String(key.key_group || '').trim() || t('未分组'));
+        if (!groups.has(groupName)) groups.set(groupName, []);
+        groups.get(groupName).push(key);
+      }
+      const expandButton = remainingCount > 0
+        ? `<button type="button" class="ml-key-choice ml-key-expand" aria-expanded="false" onclick="app.toggleLibraryKeysExpand()">${escapeHtml(t('展开余下的 {count} 个 Key', { count: remainingCount }))}</button>`
+        : this._libraryKeysExpanded && keys.length > 5
+          ? `<button type="button" class="ml-key-choice ml-key-expand" aria-expanded="true" onclick="app.toggleLibraryKeysExpand()">${escapeHtml(t('收起'))}</button>`
+          : '';
+      const groupEntries = [...groups.entries()];
+      const html = `<div class="ml-key-choices" role="group" aria-label="${escapeHtml(t('切换 Key'))}">
+        ${groupEntries.map(([groupName, groupKeys], index) => `<div class="ml-key-choice-group"><span class="ml-key-choice-group-title">${escapeHtml(groupName)}</span>${groupKeys.map(key => {
+          const keyName = key.name || 'API Key';
+          const modelName = key.current_model_name || key.current_model_id || t('未绑定');
+          const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
+          const isRecentlyActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
+          return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? '<span class="ml-key-choice-activity" role="img" aria-label="最近 5 分钟内有请求"></span>' : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
+        }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
+      </div>`;
+      setHTML(chipsContainer, html);
+      this._renderLibraryStickyKeyBtn();
+    },
+
+    toggleLibraryKeysExpand() {
+      this._libraryKeysExpanded = !this._libraryKeysExpanded;
+      this._renderLibraryKeySelector();
+    },
+
+    selectLibraryKey(keyId, event, options = {}) {
+      event?.stopPropagation?.();
+      const id = Number(keyId);
+      const forceSelect = options.forceSelect === true;
+      const isReselect = this._librarySelectedKeyId === id;
+
+      // 再次点击同一 Key：切换气泡菜单（除非强制仅选中）
+      if (isReselect && !forceSelect) {
+        if (this._isLibraryKeyBubbleOpen()) {
+          this.closeLibraryKeyBubble();
+        } else {
+          this._openLibraryKeyBubble(id, event?.currentTarget || event?.target);
+        }
+        return;
+      }
+
+      // 首次点击 / 切换 Key：选中并退出 harness 绑定模式
+      this.closeLibraryKeyBubble();
+      this._librarySelectedKeyId = id;
+      this._libraryBindTarget = 'default';
+      this._renderLibraryKeySelector();
+      this._updateLibraryBindingBar();
+      this.closeLibraryStickyKeyMenu();
+
+      // 同步高亮：用该 Key 默认绑定的模型作为「当前模型」展示
+      const key = this._getSelectedLibraryKey();
+      if (key?.current_model_id) {
+        this._libraryCurrentModel = {
+          id: key.current_model_id,
+          name: key.current_model_name || key.current_model_id,
+          provider_name: key.current_model_provider_name || ''
+        };
+        this._refreshExpandedProviderLists();
+      } else {
+        this._libraryCurrentModel = null;
+        this._refreshExpandedProviderLists();
+      }
+    },
+
+    _ensureLibraryKeyBubbleEl() {
+      let menu = document.getElementById('libraryKeyBubbleMenu');
+      if (menu) return menu;
+      menu = document.createElement('div');
+      menu.id = 'libraryKeyBubbleMenu';
+      menu.className = 'library-key-bubble-menu lg-scope';
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-hidden', 'true');
+      menu.hidden = true;
+      menu.style.position = 'fixed';
+      menu.style.zIndex = '1200';
+      document.body.appendChild(menu);
+      return menu;
+    },
+
+    _isLibraryKeyBubbleOpen() {
+      const menu = document.getElementById('libraryKeyBubbleMenu');
+      return !!(menu && menu.classList.contains('is-open') && !menu.classList.contains('is-closing'));
+    },
+
+    _openLibraryKeyBubble(keyId, anchorEl, submenu = false) {
+      const key = (this._libraryKeys || []).find(k => k.id === keyId);
+      if (!key) return;
+
+      // 取消进行中的关闭动画
+      if (this._libraryKeyBubbleCloseTimer) {
+        clearTimeout(this._libraryKeyBubbleCloseTimer);
+        this._libraryKeyBubbleCloseTimer = null;
+      }
+
+      const menu = this._ensureLibraryKeyBubbleEl();
+      const defaultModel = key.current_model_name || key.current_model_id || t('未绑定');
+      this._libraryKeyBubbleAnchor = anchorEl || this._libraryKeyBubbleAnchor;
+      const requestMappingCount = Array.isArray(key.request_model_bindings) ? key.request_model_bindings.length : 0;
+      const harnessItems = this._libraryHarnessList().map(h => {
+        const bound = this._getKeyHarnessBinding(key, h.id);
+        const modelText = bound?.name || t('跟随默认');
+        const hasOverride = !!bound;
+        return `
+          <button type="button" class="library-key-bubble-item" role="menuitem"
+                  onclick="app.onLibraryKeyBubbleHarness('${h.id}')">
+            <span class="library-key-bubble-item-main">
+              ${this._harnessIconHtml(h.id, 14)}
+              <span>${escapeHtml(h.label)}</span>
+            </span>
+            <span class="library-key-bubble-item-meta ${hasOverride ? 'is-override' : ''}">${escapeHtml(modelText)}</span>
+          </button>`;
+      }).join('');
+
+      const managementItems = [
+        ['models', '模型队列'], ['options', '密钥选项'],
+        ...(key.is_owner !== false ? [['permissions', '权限管理'], ['group', '设置分组']] : []),
+        ['usage', '用量详情'], ['manage', '管理此 Key']
+      ].map(([action, label]) => `<button type="button" class="library-key-bubble-item" role="menuitem" onclick="app.onLibraryKeyBubbleManage('${action}')"><span class="library-key-bubble-item-main">${escapeHtml(t(label))}</span></button>`).join('');
+      const bindTarget = this._libraryBindTarget || 'default';
+      const hasBinding = bindTarget === 'default'
+        ? !!(key.current_model_id || key.current_model_name)
+        : !!this._getKeyHarnessBinding(key, bindTarget);
+      setHTML(menu, submenu ? `
+        <button type="button" class="library-key-bubble-item" role="menuitem" onclick="app.toggleLibraryKeyHarnessSubmenu(false)">
+          <span class="library-key-bubble-item-main">← ${escapeHtml(t('返回 Key 菜单'))}</span>
+        </button>
+        <div class="expand-dropdown-divider"></div>
+        <div class="library-key-bubble-section-label">${escapeHtml(t('按 Harness 工具绑定'))}</div>
+        ${harnessItems}
+      ` : `
+        <button type="button" class="library-key-bubble-item" role="menuitem"
+                onclick="app.onLibraryKeyBubbleLocate()">
+          <span class="library-key-bubble-item-main">跳转到绑定模型</span>
+          <span class="library-key-bubble-item-meta">${escapeHtml(defaultModel)}</span>
+        </button>
+        <div class="expand-dropdown-divider"></div>
+        <button type="button" class="library-key-bubble-item ${this._libraryBindTarget === 'default' ? 'active' : ''}" role="menuitem"
+                onclick="app.onLibraryKeyBubbleDefault()">
+          <span class="library-key-bubble-item-main">默认绑定</span>
+          <span class="library-key-bubble-item-meta">${escapeHtml(defaultModel)}</span>
+        </button>
+        <div class="library-key-bubble-section-label">按请求名映射</div>
+        <button type="button" class="library-key-bubble-item" role="menuitem"
+                onclick="app.onLibraryKeyBubbleRequestModelBindings()">
+          <span class="library-key-bubble-item-main">${escapeHtml(t('配置请求模型名'))}</span>
+          <span class="library-key-bubble-item-meta">${escapeHtml(t('{count} 条规则', { count: requestMappingCount }))}</span>
+        </button>
+        <div class="expand-dropdown-divider"></div>
+        <button type="button" class="library-key-bubble-item" role="menuitem" aria-haspopup="menu" aria-expanded="false"
+                onclick="app.toggleLibraryKeyHarnessSubmenu(true)">
+          <span class="library-key-bubble-item-main">${escapeHtml(t('按 Harness 工具绑定'))}</span>
+          <span aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="library-key-bubble-item is-danger" role="menuitem" ${hasBinding ? '' : 'disabled'} onclick="app.removeLibraryKeyBinding()">
+          <span class="library-key-bubble-item-main">${escapeHtml(bindTarget === 'default' ? t('移除默认绑定') : t('移除当前 Harness 绑定'))}</span>
+        </button>
+        <div class="expand-dropdown-divider"></div>
+        <div class="library-key-bubble-section-label">${escapeHtml(t('Key 管理'))}</div>
+        ${managementItems}
+        <div class="expand-dropdown-divider"></div>
+        <button type="button" class="library-key-bubble-item" role="menuitem"
+                onclick="app.onLibraryKeyBubbleExportConfig()">
+          <span class="library-key-bubble-item-main">导出客户端配置</span>
+        </button>
+      `);
+
+      const anchor = anchorEl?.closest?.('.model-library-key-item, .binding-key-button, .model-library-sticky-key')
+        || anchorEl
+        || document.querySelector(`.model-library-key-item[data-key-id="${keyId}"]`)
+        || document.querySelector('.binding-key-button');
+
+      // 先以收起态显示，测量尺寸后再定位并播放打开动画
+      menu.hidden = false;
+      menu.scrollTop = 0;
+      menu.classList.remove('is-open', 'is-closing', 'origin-top-right');
+      menu.style.visibility = 'hidden';
+      menu.style.left = '0px';
+      menu.style.top = '0px';
+
+      const rect = anchor?.getBoundingClientRect?.();
+      const menuW = Math.max(menu.offsetWidth || 200, 200);
+      const menuH = Math.max(menu.offsetHeight || 200, 120);
+      let left = 16;
+      let top = 80;
+      let originRight = false;
+      if (rect) {
+        left = rect.left;
+        top = rect.bottom + 4;
+        if (left + menuW > window.innerWidth - 8) {
+          left = Math.max(8, rect.right - menuW);
+          originRight = true;
+        }
+        if (top + menuH > window.innerHeight - 8) {
+          top = Math.max(8, rect.top - 4 - menuH);
+        }
+      }
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.classList.toggle('origin-top-right', originRight);
+      menu.style.visibility = '';
+      menu.setAttribute('aria-hidden', 'false');
+
+      // 强制 reflow，确保从收起态过渡到打开态
+      void menu.offsetWidth;
+      menu.classList.add('is-open');
+
+      if (this._libraryKeyBubbleCloser) {
+        document.removeEventListener('click', this._libraryKeyBubbleCloser);
+        this._libraryKeyBubbleCloser = null;
+      }
+      const closer = (e) => {
+        if (menu.contains(e.target)) return;
+        if (anchor && anchor.contains?.(e.target)) return;
+        this.closeLibraryKeyBubble();
+      };
+      this._libraryKeyBubbleCloser = closer;
+      setTimeout(() => document.addEventListener('click', closer), 0);
+    },
+
+    closeLibraryKeyBubble() {
+      const menu = document.getElementById('libraryKeyBubbleMenu');
+      if (this._libraryKeyBubbleCloser) {
+        document.removeEventListener('click', this._libraryKeyBubbleCloser);
+        this._libraryKeyBubbleCloser = null;
+      }
+      if (!menu || menu.hidden) return;
+
+      // 已在关闭中则不重复
+      if (menu.classList.contains('is-closing')) return;
+
+      menu.classList.remove('is-open');
+      menu.classList.add('is-closing');
+      menu.setAttribute('aria-hidden', 'true');
+
+      if (this._libraryKeyBubbleCloseTimer) {
+        clearTimeout(this._libraryKeyBubbleCloseTimer);
+      }
+      this._libraryKeyBubbleCloseTimer = setTimeout(() => {
+        this._libraryKeyBubbleCloseTimer = null;
+        menu.classList.remove('is-closing', 'is-open', 'origin-top-right');
+        menu.hidden = true;
+      }, 160);
+    },
+
+    toggleLibraryKeyHarnessSubmenu(open) {
+      this._openLibraryKeyBubble(this._librarySelectedKeyId, this._libraryKeyBubbleAnchor, open);
+      document.querySelector('#libraryKeyBubbleMenu button')?.focus({ preventScroll: true });
+    },
+
+    async onLibraryKeyBubbleManage(action) {
+      const keyId = this._librarySelectedKeyId;
+      if (!keyId) return;
+      this.closeLibraryKeyBubble();
+      if (action === 'usage') {
+        window.location.href = `/usage?keyId=${encodeURIComponent(String(keyId))}`;
+        return;
+      }
+      await this.navigateTo('apiKeys');
+      const handlers = {
+        models: () => this.showKeyModels(keyId),
+        options: () => this.showKeyOptions(keyId),
+        permissions: () => this.showKeyPermissions(keyId),
+        group: () => this.editApiKeyGroup(keyId)
+      };
+      if (handlers[action]) await handlers[action]();
+      else document.querySelector(`.api-key-card[data-key-id="${Number(keyId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    },
+
+    async removeLibraryKeyBinding() {
+      const key = this._getSelectedLibraryKey();
+      if (!key) return;
+      const target = this._libraryBindTarget || 'default';
+      this.closeLibraryKeyBubble();
+      const message = target === 'default'
+        ? t('将清空此 Key 的默认模型队列；Harness 单独绑定和请求名映射会保留。')
+        : t('移除此 Harness 的单独绑定后，将跟随默认模型。');
+      if (!await Dialog.confirm(t('移除模型绑定'), message, { danger: true, size: 'sm', confirmText: t('移除绑定') })) return;
+      if (this._librarySelectedKeyId !== key.id) return;
+      if (target !== 'default') return this.clearLibraryHarnessBinding(target);
+      try {
+        const res = await fetch(`/api/user/api-keys/${key.id}/models`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modelIds: [] })
+        });
+        if (!res.ok) {
+          const error = await res.json().catch(() => ({}));
+          throw new Error(error.error || t('移除绑定失败'));
+        }
+        key.current_model_id = null;
+        key.current_model_name = null;
+        key.current_model_provider_name = null;
+        if (this._librarySelectedKeyId === key.id) this._libraryCurrentModel = null;
+        this._renderLibraryKeySelector();
+        this._updateLibraryBindingBar();
+        this._refreshExpandedProviderLists();
+        this.showToast(t('已移除默认模型绑定'), 'success');
+      } catch (error) {
+        this.showToast(error.message || t('移除绑定失败'), 'error');
+      }
+    },
+
+    onLibraryKeyBubbleLocate() {
+      this.closeLibraryKeyBubble();
+      const keyId = this._librarySelectedKeyId;
+      if (keyId) this._expandProviderForSelectedKey(keyId);
+    },
+
+    onLibraryKeyBubbleDefault() {
+      this.closeLibraryKeyBubble();
+      this._libraryBindTarget = 'default';
+      this._updateLibraryBindingBar();
+      this.showToast(t('已切换为默认绑定：点击模型将绑定到全部工具'), 'info');
+    },
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

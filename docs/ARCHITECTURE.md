@@ -114,7 +114,9 @@ CrewRouter/
 │   │       ├── model-library-02-order.js
 │   │       ├── model-library-03-quota.js
 │   │       ├── model-library-04-render.js
-│   │       ├── model-library-05-key-picker.js
+│   │       ├── model-library-05-provider-key-picker.js
+│   │       ├── model-library-06-key-binding.js
+│   │       ├── model-library-07-sticky-selection.js
 │   │       ├── api-keys-05-inline-rename.js
 │   │       ├── stats-00-project-work.js
 │   │       ├── stats-01-overview.js
