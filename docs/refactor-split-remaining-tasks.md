@@ -123,7 +123,7 @@
 - [x] `public/js/admin/stats.js`（已拆为多维统计 / 概览与趋势 / 消息延迟 / 图表引擎 / 图表表格 5 个文件）
 - [x] `public/js/app/stats.js`（已拆为项目工作 / 概览 / 趋势排行榜 / 图表引擎 / 图表表格 5 个文件）
 - [x] `public/js/playground.js`（已拆为 5 个顺序部件；Markdown 和源码读取测试已同步）
-- [ ] `public/js/admin/teams.js`（1179 行，49 方法）→ 团队列表 / 成员 / 模型授权
+- [x] `public/js/admin/teams.js`（已拆为团队列表 / 成员 / 模型授权 3 个部件）
 - [ ] `public/js/admin/logs.js`（1018 行，29 方法）→ 调用错误 / 操作日志 / 审计
 
 ### 后端
