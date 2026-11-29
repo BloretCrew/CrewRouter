@@ -9393,6 +9393,298 @@
         ],
         "additionalProperties": true
       },
+      "UserPolicyRoleResponse": {
+        "type": "object",
+        "properties": {
+          "canManagePolicies": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "all": {
+            "type": "boolean"
+          },
+          "teamIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "team_id": {
+                  "type": "integer"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "admin",
+                    "viewer"
+                  ]
+                }
+              },
+              "required": [
+                "team_id",
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "canManagePolicies",
+          "all",
+          "teamIds"
+        ],
+        "additionalProperties": true
+      },
+      "UserPolicyBlock": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "policy_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "request_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "policy_id",
+          "policy_name",
+          "action",
+          "decision",
+          "request_source",
+          "requested_model",
+          "status_code",
+          "reason",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "UserPolicyAppeal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "policy_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hit_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "assigned_to": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "exemption_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sla_due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "policy_id",
+          "hit_id",
+          "user_id",
+          "status",
+          "reason",
+          "resolution",
+          "assigned_to",
+          "exemption_id",
+          "sla_due_at",
+          "created_at",
+          "resolved_at"
+        ],
+        "additionalProperties": true
+      },
+      "UserPolicyApproval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "change",
+              "request"
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requested_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "approver_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ]
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "preview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "policy_id",
+          "requested_by",
+          "approver_id",
+          "status",
+          "payload",
+          "preview",
+          "expires_at",
+          "resolved_at",
+          "note",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
       "AdminRetentionConfig": {
         "type": "object",
         "properties": {
@@ -33158,8 +33450,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserPolicyBlock"
+                  }
                 }
               }
             }
@@ -33228,8 +33522,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserPolicyAppeal"
+                  }
                 }
               }
             }
@@ -33261,8 +33557,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserPolicyAppeal"
                 }
               }
             }
@@ -33316,8 +33611,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserPolicyApproval"
                 }
               }
             }
@@ -33351,8 +33645,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserPolicyRoleResponse"
                 }
               }
             }

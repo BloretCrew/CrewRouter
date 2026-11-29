@@ -314,6 +314,11 @@ for (const operation of operations) {
     'playground.history.list': ['playground.use', '#/components/schemas/PlaygroundHistoryResponse'],
     'playground.history.byId.get': ['playground.use', '#/components/schemas/PlaygroundHistoryRecord'],
     'playground.history.byId.delete': ['playground.use', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.policyRole.list': ['account.policies.read', '#/components/schemas/UserPolicyRoleResponse'],
+    'user.policies.blocks.list': ['account.policies.read', null],
+    'user.policyAppeals.list': ['account.policies.read', null],
+    'user.policyAppeals.create': ['account.policies.appeal', '#/components/schemas/UserPolicyAppeal'],
+    'user.policyApprovals.byId.get': ['account.policies.read', '#/components/schemas/UserPolicyApproval'],
     'user.traceSessions.list': ['usage.read', null],
     'user.traceSessions.byPublicId.get': ['usage.read', '#/components/schemas/UserTraceSessionDetailResponse'],
     'user.sessions.bySessionKey.messages.list': ['usage.read', '#/components/schemas/UserSessionDetailResponse'],
@@ -344,6 +349,8 @@ for (const operation of operations) {
     if (operation.operationId === 'admin.teams.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/AdminTeam');
     if (operation.operationId === 'oauth.token.create') assert.ok(Array.isArray(operation.response.schema.oneOf));
     if (operation.operationId === 'user.traceSessions.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/UserTraceSession');
+    if (operation.operationId === 'user.policies.blocks.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/UserPolicyBlock');
+    if (operation.operationId === 'user.policyAppeals.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/UserPolicyAppeal');
     if (operation.operationId === 'admin.usageLogs.byId.get') assert.equal(operation.response.schema.properties.log.allOf[0].$ref, '#/components/schemas/UserUsageLogDetail');
     if (operation.operationId === 'admin.stats.multi.list') {
       const schema = openapi.components.schemas.AdminMultiStatsResponse;
