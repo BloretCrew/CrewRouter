@@ -586,33 +586,13 @@ function keysPage(runtime) {
         const membership = [key.is_co_key ? `由 ${key.owner?.username || '其他用户'} 发起` : '', key.member_count ? `Co-Key · ${key.member_count} 位成员` : ''].filter(Boolean).join(' · ');
         const statusFg = key.enabled === false || expired ? 'danger' : daysLeft !== null && daysLeft <= 7 ? 'amber' : 'sage';
         const hasModel = Boolean(key.current_model_name || key.current_model_id);
-        return {
-        label: key.name || '未命名',
-        hideDetail: true,
-        cellColors: {
-          name: 'fg',
-          masked_key: 'dim',
-          status: statusFg,
-          model: hasModel ? 'rose' : 'mute',
-          requests: 'fg',
-          tokens: 'fg',
-          points: 'amber',
-          expires: 'dim',
-          actions: 'rose',
-        },
-        cells: {
-          name: key.name || '未命名', masked_key: key.key_prefix ? `${key.key_prefix}••••` : (key.is_owner === false ? '仅创建者可查看' : '未返回密钥前缀'),
-          status, model: key.current_model_name || key.current_model_id || '未绑定模型',
-          requests: `${Number(key.total_requests || 0).toLocaleString()} 次`, tokens: `${formatBigNumber(key.total_tokens)} Token`,
-          points: `${formatCost(key.total_cost)} 积分`, expires: key.expires_at ? formatTime(key.expires_at) : '永不过期',
-          actions: key.is_owner === true ? 'Enter 管理' : 'Enter 查看',
-        },
-        detail: [
-          groupName || '未分组', `创建于 ${formatTime(key.created_at)}`, key.last_used_at ? `最近使用 ${formatTime(key.last_used_at)}` : '尚未使用',
-          membership, badges.join(' · '), Array.isArray(key.tags) && key.tags.length ? `标签：${key.tags.map(tag => tag.name).join('、')}` : '',
-          Array.isArray(key.model_queue) && key.model_queue.length > 1 ? `模型队列 ${key.model_queue.length} 个` : '',
-        ].filter(Boolean).join(' · '),
-        run: async ctx => {
+        const maskedKey = key.key_prefix ? `${key.key_prefix}••••` : (key.is_owner === false ? '仅创建者可查看' : '未返回密钥前缀');
+        const modelDisplay = key.current_model_name || key.current_model_id || '未绑定模型';
+        const queueLen = Array.isArray(key.model_queue) ? key.model_queue.length : 0;
+        const expiresDisplay = key.expires_at ? formatTime(key.expires_at) : '永不过期';
+        const actionHint = key.is_owner === true ? 'Enter 管理' : 'Enter 查看';
+        const keyTagsText = Array.isArray(key.tags) && key.tags.length ? key.tags.map(tag => tag.name).join('、') : '';
+        const runKeyActions = async ctx => {
           const actions = [
             { label: '查看详情', value: 'detail' },
             ...(key.is_owner === true ? [{ label: '设置标签', value: 'tags' }, { label: `管理共同成员（${Array.isArray(key.members) ? key.members.length : 0}）`, value: 'members' }, { label: '管理 API Key 权限', value: 'permissions' }] : []),
@@ -761,13 +741,73 @@ function keysPage(runtime) {
             ctx.notify('API Key 已删除。');
             await ctx.refresh();
           }
+        };
+        return {
+        label: key.name || '未命名',
+        hideDetail: true,
+        cellColors: {
+          name: 'fg',
+          masked_key: 'dim',
+          status: statusFg,
+          model: hasModel ? 'rose' : 'mute',
+          requests: 'fg',
+          tokens: 'fg',
+          points: 'amber',
+          expires: 'dim',
+          actions: 'rose',
         },
+        cells: {
+          name: key.name || '未命名', masked_key: maskedKey,
+          status, model: modelDisplay,
+          requests: `${Number(key.total_requests || 0).toLocaleString()} 次`, tokens: `${formatBigNumber(key.total_tokens)} Token`,
+          points: `${formatCost(key.total_cost)} 积分`, expires: expiresDisplay,
+          actions: actionHint,
+        },
+        detail: [
+          groupName || '未分组', `创建于 ${formatTime(key.created_at)}`, key.last_used_at ? `最近使用 ${formatTime(key.last_used_at)}` : '尚未使用',
+          membership, badges.join(' · '), keyTagsText ? `标签：${keyTagsText}` : '',
+          queueLen > 1 ? `模型队列 ${queueLen} 个` : '',
+        ].filter(Boolean).join(' · '),
+        card: {
+          label: key.name || '未命名',
+          borderFg: key.enabled === false || expired ? 'line' : daysLeft !== null && daysLeft <= 7 ? 'amber' : 'sage',
+          titleSpans: [
+            { text: key.enabled === false || expired ? '○ ' : '● ', fg: statusFg },
+            { text: key.name || '未命名', fg: key.enabled === false ? 'dim' : 'fg', bold: true },
+            ...(key.is_system ? [{ text: ' · 系统', fg: 'rose' }] : []),
+            ...((key.key_type === 'co_key' || key.is_co_key) ? [{ text: ' · Co-Key', fg: 'amber' }] : []),
+            { text: `  ${status}`, fg: statusFg },
+          ],
+          lines: [
+            { spans: [
+              { text: key.last_used_at ? `最近 ${formatTime(key.last_used_at)}` : '尚未使用', fg: 'dim' },
+              { text: ` · ${Number(key.total_requests || 0).toLocaleString()} 次`, fg: 'fg' },
+              { text: ` · ${formatBigNumber(key.total_tokens)} Token`, fg: 'fg' },
+              { text: ` · ${formatCost(key.total_cost)} 积分`, fg: 'amber' },
+            ] },
+            { spans: [
+              { text: maskedKey, fg: 'fg' },
+              { text: ` · ${expiresDisplay}`, fg: 'dim' },
+              ...(keyTagsText ? [{ text: ` · ${keyTagsText}`, fg: 'rose' }] : []),
+            ] },
+            { spans: [
+              { text: `[ ${modelDisplay} ]`, fg: hasModel ? 'rose' : 'mute' },
+              ...(queueLen > 1 ? [{ text: ` +${queueLen - 1}`, fg: 'amber' }] : []),
+              { text: `  [ ${actionHint} ]`, fg: 'rose' },
+            ] },
+          ],
+          run: runKeyActions,
+        },
+        run: runKeyActions,
       };
       });
       const totalRequests = allKeys.reduce((sum, key) => sum + Number(key.total_requests || 0), 0);
       const totalTokens = allKeys.reduce((sum, key) => sum + Number(key.total_tokens || 0), 0);
       const totalCost = allKeys.reduce((sum, key) => sum + Number(key.total_cost || 0), 0);
       const tagChips = [{ label: `${!activeTag ? '● ' : '○ '}全部标签`, active: !activeTag, run: async ctx => { runtime.apiKeyTagFilter = ''; await ctx.refresh(); } }, ...tags.map(tag => ({ label: `${String(tag.id) === String(activeTag) ? '● ' : '○ '}${tag.name}`, active: String(tag.id) === String(activeTag), run: async ctx => { runtime.apiKeyTagFilter = String(tag.id); await ctx.refresh(); } }))];
+      const enabledKeysCount = allKeys.filter(key => key.enabled !== false).length;
+      const disabledKeysCount = allKeys.filter(key => key.enabled === false).length;
+      const keyCards = rows.map(row => row.card);
       return {
         sections: [
           { title: '我的 Key 用量概览', cards: [
@@ -779,20 +819,17 @@ function keysPage(runtime) {
           {
             title: 'API Key',
             toolbar: true,
+            toolbarBeforeCards: true,
             actionLayout: 'chips',
-            tableMinWidth: 64,
+            hideRows: true,
+            cardPickTitle: '选择 API Key',
             columns: [
               { key: 'name', label: '名称', ratio: 0.14 }, { key: 'masked_key', label: 'Key 掩码', ratio: 0.14 }, { key: 'status', label: '状态', ratio: 0.08 },
               { key: 'model', label: '当前模型', ratio: 0.15 }, { key: 'requests', label: '请求数', ratio: 0.09 }, { key: 'tokens', label: 'Token 消耗', ratio: 0.1 },
               { key: 'points', label: '积分消耗', ratio: 0.1 }, { key: 'expires', label: '有效期', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.1 },
             ],
-            description: `${keys.length}/${allKeys.length}${activeTag ? ` · ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · ${keySearch}` : ''}`,
-            cards: [
-              kpiCard({ label: '总数', value: allKeys.length, detail: '当前账号可见', borderFg: 'line', valueFg: 'fg' }),
-              kpiCard({ label: '显示', value: keys.length, detail: '当前筛选', borderFg: 'rose', valueFg: 'rose' }),
-              kpiCard({ label: '启用', value: keys.filter(key => key.enabled !== false).length, detail: '可用 Key', borderFg: 'sage', valueFg: 'sage' }),
-              kpiCard({ label: '停用', value: keys.filter(key => key.enabled === false).length, detail: '不可调用', borderFg: keys.some(key => key.enabled === false) ? 'danger' : 'line', valueFg: keys.some(key => key.enabled === false) ? 'danger' : 'mute' }),
-            ],
+            description: `${keys.length}/${allKeys.length} 个（启用 ${enabledKeysCount} · 停用 ${disabledKeysCount}）${activeTag ? ` · ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · ${keySearch}` : ''}`,
+            cards: keyCards.length ? keyCards : [{ label: '暂无 API Key', detail: '点击上方「新建 API Key」创建一个密钥。', borderFg: 'line' }],
             rows: rows.length ? rows : [{ label: '暂无 API Key。' }],
           },
           {

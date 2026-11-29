@@ -368,6 +368,21 @@ async function runPagedTui({
         if (section.description) {
           for (const line of wrap(section.description, Math.max(1, w - 4))) add(line, 'mute', null, 2);
         }
+        const renderSectionToolbar = () => {
+          const sectionActions = Array.isArray(section.actions) ? section.actions : [];
+          if (section.toolbar === true && toolbarActions.length || sectionActions.length) {
+            const sectionToolbarActions = section.toolbar === true ? toolbarActions : [];
+            if (sectionToolbarActions.length || sectionActions.length) {
+              if (section.toolbarLabel || !section.title) {
+                addSpans([{ text: '▸ ', fg: 'rose' }, { text: section.toolbarLabel || '常用操作', fg: 'dim', bold: true }], 'heading', null, 0);
+              }
+              const combinedActions = [...sectionToolbarActions, ...sectionActions];
+              if (section.actionLayout === 'chips') addChipBar(combinedActions, w);
+              else for (const action of combinedActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
+            }
+          }
+        };
+        if (section.toolbarBeforeCards) renderSectionToolbar();
         const cards = Array.isArray(section.cards) ? section.cards : [];
         if (cards.length) {
           const count = Number(section.cardColumns) || (w >= 116 ? 3 : w >= 68 ? 2 : 1);
@@ -377,7 +392,7 @@ async function runPagedTui({
             const cell = Math.max(8, Math.floor((w - 2 - 2 * group.length - gap * (group.length - 1)) / group.length));
             const innerCardW = Math.max(1, cell - 4);
             const details = [];
-            const groupActions = group.map(card => ({ label: clean(card.label) || '模型卡片', run: ctx => card.run?.(ctx) }));
+            const groupActions = group.map(card => (typeof card.run === 'function' ? { label: clean(card.label) || '卡片', run: ctx => card.run(ctx) } : null));
             group.forEach((card, index) => {
               const borderFg = card.borderFg || 'line';
               let titleRows;
@@ -411,9 +426,17 @@ async function runPagedTui({
             let offsetX = 0;
             details.forEach((item, index) => {
               if (index) offsetX += gap;
-              cardHits.push({ start: offsetX, end: offsetX + cell + 1, action: item.action });
+              if (item.action) cardHits.push({ start: offsetX, end: offsetX + cell + 1, action: item.action });
               offsetX += cell + 2;
             });
+            const clickableActions = details.map(item => item.action).filter(Boolean);
+            const groupAction = clickableActions.length ? {
+              label: clickableActions.map(item => item.label).join(' / '),
+              run: async ctx => {
+                const index = clickableActions.length === 1 ? 0 : await ctx.choose(section.cardPickTitle || '选择卡片', clickableActions.map((action, cardIndex) => ({ label: action.label, value: cardIndex })));
+                if (index !== null && index !== undefined) await clickableActions[index].run(ctx);
+              },
+            } : null;
             for (let line = 0; line < cardHeight; line++) {
               const cardSpans = [];
               details.forEach((item, index) => {
@@ -424,11 +447,7 @@ async function runPagedTui({
                 cardSpans.push({ text: '│  ', fg: item.borderFg }, ...clipped.spans);
                 cardSpans.push({ text: ' '.repeat(Math.max(0, innerCardW - clipped.used)), fg: 'fg' }, { text: '  │', fg: item.borderFg });
               });
-              const actions = details.map(item => item.action);
-              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', { label: '模型卡片', run: async ctx => {
-                const index = actions.length === 1 ? 0 : await ctx.choose('选择模型卡片', actions.map((action, cardIndex) => ({ label: action.label, value: cardIndex })));
-                if (index !== null) await actions[index].run(ctx);
-              } }, 0, { cardHits });
+              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 0, cardHits.length ? { cardHits } : null);
             }
             const bottomSpans = [];
             details.forEach((item, index) => {
@@ -438,20 +457,9 @@ async function runPagedTui({
             addSpans(bottomSpans, 'muted', null, 2);
           }
         }
-        const sectionActions = Array.isArray(section.actions) ? section.actions : [];
-        if (section.toolbar === true && toolbarActions.length || sectionActions.length) {
-          const sectionToolbarActions = section.toolbar === true ? toolbarActions : [];
-          if (sectionToolbarActions.length || sectionActions.length) {
-            if (section.toolbarLabel || !section.title) {
-              addSpans([{ text: '▸ ', fg: 'rose' }, { text: section.toolbarLabel || '常用操作', fg: 'dim', bold: true }], 'heading', null, 0);
-            }
-            const combinedActions = [...sectionToolbarActions, ...sectionActions];
-            if (section.actionLayout === 'chips') addChipBar(combinedActions, w);
-            else for (const action of combinedActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
-          }
-        }
+        if (!section.toolbarBeforeCards) renderSectionToolbar();
         const columns = Array.isArray(section.columns) ? section.columns : [];
-        if (columns.length && w >= (Number(section.tableMinWidth) || 92)) {
+        if (!section.hideRows && columns.length && w >= (Number(section.tableMinWidth) || 92)) {
           const gap = 1;
           const widths = columns.map(column => Math.max(1, Math.floor((w - gap * (columns.length - 1)) * (Number(column.ratio) || 1 / columns.length))));
           let remaining = w - gap * (columns.length - 1) - widths.reduce((sum, value) => sum + value, 0);
@@ -460,7 +468,7 @@ async function runPagedTui({
           columns.forEach((column, index) => { if (index) heading.push({ text: ' '.repeat(gap), fg: 'fg' }); heading.push({ text: pad(cut(column.label, widths[index]), widths[index]), fg: 'dim', bold: true }); });
           addSpans(heading, 'heading', null, 0);
         }
-        const sectionRows = Array.isArray(section.rows) ? section.rows : [];
+        const sectionRows = section.hideRows ? [] : (Array.isArray(section.rows) ? section.rows : []);
         if (section.rowLayout === 'chips' && sectionRows.length) {
           addChipBar(sectionRows, w);
         } else for (const entry of sectionRows) {

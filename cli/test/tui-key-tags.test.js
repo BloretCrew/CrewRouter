@@ -52,7 +52,7 @@ test('API Key page applies tag filter and only exposes tag editing to owners', a
   assert.ok(!choices.some(option => option.value === 'tags'));
 });
 
-test('API Key page uses web field order and masked values in the wide TUI table', { timeout: 15000 }, async () => {
+test('API Key page renders web-style Key cards with masked values and key metrics', { timeout: 15000 }, async () => {
   const runtime = makeRuntime(true).runtime;
   runtime.client.get = async path => path === '/api/user/api-keys' ? [{ id: 1, name: 'Main Key', key_prefix: 'cr_live_', enabled: true, current_model_name: 'Model One', total_requests: 1234, total_tokens: 5678, total_cost: 2.5, created_at: '2026-11-01T00:00:00Z', last_used_at: '2026-11-22T00:00:00Z', expires_at: null, is_owner: true, key_group: 'Production', permissions: ['gateway:invoke', 'usage:read'], signature_enabled: null, api_signature_enabled: true, swallow_images: true, quota_warning_enabled: true, crewrouter_commands: true, schedule_enabled: true, schedule_on_time: '08:00', schedule_off_time: '22:00', tags: [] }] : path === '/oauth/authorizations' ? { authorizations: [] } : [];
   const page = buildPages(runtime).find(item => item.id === 'keys');
@@ -61,10 +61,10 @@ test('API Key page uses web field order and masked values in the wide TUI table'
   try {
     await until(() => tty.screen().includes('cr_live_'));
     const screen = tty.screen();
-    const positions = ['▸ 我的 Key 用量概览', '▸ 标签筛选', '▸ API Key', '搜索 API Key', 'Key 掩码', 'Main Key'].map(value => screen.indexOf(value));
-    assert.ok(positions.every(index => index >= 0), 'expected API Key page sections and columns');
+    const positions = ['▸ 我的 Key 用量概览', '▸ 标签筛选', '▸ API Key', '搜索 API Key', 'Main Key', 'cr_live_••••'].map(value => screen.indexOf(value));
+    assert.ok(positions.every(index => index >= 0), 'expected API Key page sections and card fields');
     assert.ok(positions[0] < positions[1] && positions[1] < positions[2] && positions[2] < positions[3] && positions[3] < positions[4] && positions[4] < positions[5], `unexpected page order: ${positions.join(',')}`);
-    for (const header of ['名称', 'Key 掩码', '状态', '当前模型', '请求数', 'Token 消耗', '积分消耗', '有效期', '操作']) assert.ok(screen.includes(header), `missing Key table header: ${header}`);
+    for (const token of ['┌', '└', '有效', '1,234 次', '5.7K Token', '2.5000 积分', '永不过期', 'Model One', 'Enter 管理']) assert.ok(screen.includes(token), `missing Key card content: ${token}`);
     assert.ok(screen.includes('cr_live_••••'));
     assert.ok(!screen.includes('secret-key-value'));
   } finally { tty.input.write('q'); await task; }
