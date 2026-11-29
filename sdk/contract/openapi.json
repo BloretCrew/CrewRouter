@@ -2851,6 +2851,169 @@
         ],
         "additionalProperties": true
       },
+      "UserAlertSettings": {
+        "type": "object",
+        "properties": {
+          "alertEnabled": {
+            "type": "boolean"
+          },
+          "balanceThreshold": {
+            "type": "number"
+          },
+          "dailyUsageThreshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "alertEnabled",
+          "balanceThreshold",
+          "dailyUsageThreshold"
+        ],
+        "additionalProperties": true
+      },
+      "UserAlertHistoryItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "alert_type": {
+            "type": "string",
+            "enum": [
+              "balance_low",
+              "daily_usage_high",
+              "abnormal_login"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "alert_type",
+          "message",
+          "sent_at"
+        ],
+        "additionalProperties": true
+      },
+      "UserAlertSettingsUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "additionalProperties": true
+      },
+      "UserAlertTestResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ],
+        "additionalProperties": true
+      },
+      "HookNotifyRulesResponse": {
+        "type": "object",
+        "properties": {
+          "pushEnabled": {
+            "type": "boolean"
+          },
+          "rules": {
+            "type": "array",
+            "maxItems": 0,
+            "items": {
+              "not": {}
+            }
+          },
+          "selection": {
+            "type": "object",
+            "properties": {
+              "harnesses": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "eventTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "harnesses",
+              "eventTypes"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "pushEnabled",
+          "rules",
+          "selection"
+        ],
+        "additionalProperties": true
+      },
+      "HookNotifyPushUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "pushEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "pushEnabled"
+        ],
+        "additionalProperties": true
+      },
+      "HookNotifySelectionUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "ruleCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "ruleCount"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -25812,8 +25975,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAlertHistoryItem"
+                  }
                 }
               }
             }
@@ -25847,8 +26012,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserAlertSettings"
                 }
               }
             }
@@ -25880,8 +26044,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserAlertSettingsUpdateResponse"
                 }
               }
             }
@@ -25926,8 +26089,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserAlertTestResponse"
                 }
               }
             }
@@ -27778,8 +27940,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/HookNotifyRulesResponse"
                 }
               }
             }
@@ -27813,8 +27974,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/HookNotifyPushUpdateResponse"
                 }
               }
             }
@@ -27859,8 +28019,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/HookNotifySelectionUpdateResponse"
                 }
               }
             }

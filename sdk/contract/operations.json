@@ -11501,8 +11501,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserAlertHistoryItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11535,9 +11540,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserAlertSettings",
+        "schema": {
+          "$ref": "#/components/schemas/UserAlertSettings"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11572,9 +11579,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserAlertSettingsUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserAlertSettingsUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11609,9 +11618,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserAlertTestResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserAlertTestResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13113,9 +13124,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/HookNotifyRulesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/HookNotifyRulesResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13150,9 +13163,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/HookNotifyPushUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/HookNotifyPushUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13187,9 +13202,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/HookNotifySelectionUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/HookNotifySelectionUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
