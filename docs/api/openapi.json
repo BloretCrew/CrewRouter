@@ -2791,6 +2791,379 @@
         ],
         "additionalProperties": true
       },
+      "UserLibraryTestSummary": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "tested": {
+            "type": "integer"
+          },
+          "success": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "untested": {
+            "type": "integer"
+          },
+          "avg_latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "avg_tokens_per_second": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "latest_tested_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "total",
+          "tested",
+          "success",
+          "failed",
+          "untested",
+          "avg_latency_ms",
+          "avg_tokens_per_second",
+          "latest_tested_at"
+        ],
+        "additionalProperties": true
+      },
+      "UserLibraryProviderTag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "additionalProperties": true
+      },
+      "UserLibraryProvider": {
+        "type": "object",
+        "properties": {
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "provider_notes": {
+            "type": "string"
+          },
+          "provider_enabled": {
+            "type": "boolean"
+          },
+          "is_hidden": {
+            "type": "boolean"
+          },
+          "model_count": {
+            "type": "integer"
+          },
+          "visible_model_count": {
+            "type": "integer"
+          },
+          "hidden_model_count": {
+            "type": "integer"
+          },
+          "series_count": {
+            "type": "integer"
+          },
+          "custom_order": {
+            "type": "boolean"
+          },
+          "test_summary": {
+            "$ref": "#/components/schemas/UserLibraryTestSummary"
+          },
+          "models": {
+            "type": "array",
+            "items": {}
+          },
+          "models_loaded": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserLibraryProviderTag"
+            }
+          }
+        },
+        "required": [
+          "provider_id",
+          "provider_name",
+          "provider_notes",
+          "provider_enabled",
+          "is_hidden",
+          "model_count",
+          "visible_model_count",
+          "hidden_model_count",
+          "series_count",
+          "custom_order",
+          "test_summary",
+          "models",
+          "models_loaded",
+          "tags"
+        ],
+        "additionalProperties": true
+      },
+      "UserLibraryTeam": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "integer"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "team_description": {
+            "type": "string"
+          },
+          "is_personal": {
+            "type": "boolean"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "custom_order": {
+            "type": "boolean"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserLibraryProvider"
+            }
+          }
+        },
+        "required": [
+          "team_id",
+          "team_name",
+          "team_description",
+          "is_personal",
+          "is_default",
+          "custom_order",
+          "providers"
+        ],
+        "additionalProperties": true
+      },
+      "UserLibraryModel": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input_price_per_1k_tokens": {},
+          "output_price_per_1k_tokens": {},
+          "cached_output_price_per_1k_tokens": {},
+          "reference_input_price_per_1k_tokens": {},
+          "reference_output_price_per_1k_tokens": {},
+          "rate_limit_rpm": {
+            "type": "integer"
+          },
+          "rate_limit_tpm": {
+            "type": "integer"
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series_icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "billing_mode": {
+            "type": "string"
+          },
+          "model_multiplier": {},
+          "completion_multiplier": {},
+          "thinking_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "non_thinking_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "upstream_model_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "provider_notes": {
+            "type": "string"
+          },
+          "provider_enabled": {
+            "type": "boolean"
+          },
+          "team_id": {
+            "type": "integer"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "is_personal": {
+            "type": "boolean"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "is_hidden": {
+            "type": "boolean"
+          },
+          "is_starred": {
+            "type": "boolean"
+          },
+          "starred_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "test_latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_tokens_per_second": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "test_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test_tested_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "model_id",
+          "name",
+          "provider_id",
+          "provider_name",
+          "provider_enabled",
+          "team_id",
+          "team_name",
+          "is_hidden",
+          "is_starred"
+        ],
+        "additionalProperties": true
+      },
+      "UserLibraryPagination": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          },
+          "has_prev": {
+            "type": "boolean"
+          },
+          "has_next": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "total_pages",
+          "has_prev",
+          "has_next"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -22784,7 +23157,34 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserLibraryTeam"
+                      }
+                    },
+                    "starred_models": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserLibraryModel"
+                      }
+                    },
+                    "available_series": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "total_models": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "teams",
+                    "starred_models"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -23018,7 +23418,22 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserLibraryModel"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/UserLibraryPagination"
+                    }
+                  },
+                  "required": [
+                    "models",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

@@ -12893,8 +12893,38 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "teams": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/UserLibraryTeam"
+              }
+            },
+            "starred_models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/UserLibraryModel"
+              }
+            },
+            "available_series": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "total_models": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "teams",
+            "starred_models"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13119,8 +13149,26 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/UserLibraryModel"
+              }
+            },
+            "pagination": {
+              "$ref": "#/components/schemas/UserLibraryPagination"
+            }
+          },
+          "required": [
+            "models",
+            "pagination"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

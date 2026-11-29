@@ -180,6 +180,8 @@ for (const operation of operations) {
     'admin.fusionConfigs.batchDelete': ['admin.models.write', null],
     'admin.fusionUsage.list': ['admin.stats.read', null],
     'admin.fusionUsage.stats.list': ['admin.stats.read', '#/components/schemas/FusionUsageStats'],
+    'user.modelLibrary.list': ['models.read', null],
+    'user.modelLibrary.search': ['models.read', null],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.delete': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.ping': ['providers.read', '#/components/schemas/UserProviderPingResponse'],
