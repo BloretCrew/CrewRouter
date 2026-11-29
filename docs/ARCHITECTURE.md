@@ -33,6 +33,8 @@ CrewRouter/
 │   │   ├── admin.js            # Admin entry: middleware + sub-router mounts; implementation in admin/*
 │   │   ├── admin/              # Admin routes split by domain (users, models, providers, stats, …)
 │   │   ├── user.js             # User entry: middleware + sub-router mounts; implementation in user/*
+│   │   ├── sessions-view.js    # Session routes and summary generation
+│   │   ├── sessions-view-data.js # Session parsing, pagination and display helpers
 │   │   ├── user/               # User routes split by domain (keys, usage, balance, library, …)
 │   │   ├── teams.js            # Team management
 │   │   ├── setup.js            # OOBE first-run wizard

@@ -104,7 +104,7 @@ assert.strictEqual(
   '没有可用 API Key 时应明确返回空值'
 );
 
-const sessionsViewSource = require('fs').readFileSync(require('path').join(__dirname, '..', 'routes', 'sessions-view.js'), 'utf8');
+const sessionsViewSource = require('./test-support/router-source').read('routes/sessions-view.js');
 assert.match(sessionsViewSource, /resolveSummaryTarget\(uid, recRes\.rows\)/);
 assert.match(sessionsViewSource, /model: modelId/);
 assert.match(sessionsViewSource, /\[uid, sessionKey, summary, summaryModelId\]/);

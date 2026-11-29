@@ -45,6 +45,7 @@ const context = {
     if (name === '../utils/internal-oauth') return { getInternalAccessToken: async () => 'fixture' };
     if (name === '../utils/model-selection') return {};
     if (name === '../utils/summary-error') return { formatSummaryError };
+    if (name === './sessions-view-data') return require('../routes/sessions-view-data');
     return require(name);
   },
   module: { exports: {} }, TextDecoder, AbortSignal,
@@ -57,7 +58,7 @@ async function invoke(stream) {
     status(value) { status = value; return this; }, json(value) { json = value; return this; },
     setHeader() {}, flushHeaders() {}, write(value) { text += value; }, end() { this.writableEnded = true; },
   };
-  await routes.get('/sessions/:sessionKey/summary')({ session: { user: { id: 1 } }, params: { sessionKey: 'fixture' }, query: stream ? { stream: '1' } : {}, headers: {} }, res);
+  await routes.get('/sessions/:sessionKey/summary')({ authUser: { id: 1 }, session: { user: { id: 1 } }, params: { sessionKey: 'fixture' }, query: stream ? { stream: '1' } : {}, headers: {} }, res);
   return { text, json, status };
 }
 async function main() {

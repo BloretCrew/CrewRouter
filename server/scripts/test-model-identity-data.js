@@ -8,7 +8,7 @@ const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../
 const filters = require('../utils/usage-logs-filter');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 
-const read = file => (file === 'routes/user.js' || file === 'routes/admin.js'
+const read = file => (file === 'routes/user.js' || file === 'routes/admin.js' || file === 'routes/sessions-view.js'
   ? require('./test-support/router-source').read(file)
   : fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
@@ -34,6 +34,7 @@ function loadHandler(file, route, pool, extra = {}) {
     formatShanghaiDateTime: () => '2026-01-01 08:00:00',
     analyzeMessages: () => ({}),
     require: name => {
+      if (name === './sessions-view-data') return require('../routes/sessions-view-data');
       if (name === '../utils/request-source') return { sourceLabel: value => value || 'unknown' };
       throw new Error(`Unexpected require: ${name}`);
     },

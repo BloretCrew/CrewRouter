@@ -5,7 +5,7 @@ const {
   hasMoreCursorPage,
   hasMoreCompressedSlice,
   buildDetailNextCursor,
-} = require('../routes/sessions-view');
+} = require('../routes/sessions-view-data');
 
 function paginateNonCompressed(total, pageSize) {
   const records = Array.from({ length: total }, (_, index) => ({ id: index + 1 }));

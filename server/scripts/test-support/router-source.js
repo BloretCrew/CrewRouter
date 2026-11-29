@@ -107,6 +107,11 @@ function read(relativePath) {
   const normalized = String(relativePath).replace(/\\/g, '/').replace(/^\.\//, '');
   const match = /^(?:server\/)?routes\/(user|admin)\.js$/.exec(normalized);
   if (match) return source(match[1]);
+  if (/^(?:server\/)?routes\/sessions-view\.js$/.test(normalized)) {
+    const entry = fs.readFileSync(path.join(routesDir, 'sessions-view.js'), 'utf8');
+    const data = fs.readFileSync(path.join(routesDir, 'sessions-view-data.js'), 'utf8');
+    return `${data}\n${entry.replace(/^const sessionData = require\('\.\/sessions-view-data'\);\n.*?= sessionData;\n/m, '')}`;
+  }
   const serverRelative = normalized.startsWith('server/') ? normalized.slice('server/'.length) : normalized;
   return fs.readFileSync(path.join(routesDir, '..', serverRelative), 'utf8');
 }

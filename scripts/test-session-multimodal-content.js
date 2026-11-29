@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const s=fs.readFileSync('server/routes/sessions-view.js','utf8');
+const s=fs.readFileSync('server/routes/sessions-view-data.js','utf8');
 const start=s.indexOf('function contentToText'),end=s.indexOf('\nfunction ',s.indexOf('function parseMessagesToEvents')+10);
 const context={LIMIT_TEXT:50000,LIMIT_TOOL_RESULT:800,cleanDisplayText:x=>x.trim(),truncStr:(x,n)=>x.slice(0,n)};
 vm.createContext(context);vm.runInContext(s.slice(start,end),context);
