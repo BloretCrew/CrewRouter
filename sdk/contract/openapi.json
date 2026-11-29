@@ -4509,6 +4509,395 @@
         ],
         "additionalProperties": true
       },
+      "UserTraceSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "public_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "api_key_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "api_key_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logical_session_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_session_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_confidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "viewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "public_id",
+          "user_id",
+          "api_key_id",
+          "request_source",
+          "user_agent",
+          "logical_session_key",
+          "client_session_id",
+          "parent_session_key",
+          "session_id_source",
+          "session_confidence",
+          "status",
+          "started_at",
+          "ended_at",
+          "viewed_at",
+          "summary"
+        ],
+        "additionalProperties": true
+      },
+      "UserTraceEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "session_id": {
+            "type": "integer"
+          },
+          "usage_record_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "http_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokens_used": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "prompt_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "completion_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cached_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weighted_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cost": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "response": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasoning_content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_params": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finish_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logical_session_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_session_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_id_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_confidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "semantics": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "usage_record_id",
+          "created_at",
+          "ok",
+          "http_status",
+          "error",
+          "request_type",
+          "request_source",
+          "user_agent",
+          "ip_address",
+          "model_id",
+          "provider_id",
+          "tokens_used",
+          "prompt_tokens",
+          "completion_tokens",
+          "cached_tokens",
+          "weighted_tokens",
+          "cost",
+          "latency_ms",
+          "messages",
+          "response",
+          "reasoning_content",
+          "request_params",
+          "finish_reason",
+          "logical_session_key",
+          "client_session_id",
+          "parent_session_key",
+          "session_id_source",
+          "session_confidence"
+        ],
+        "additionalProperties": true
+      },
+      "UserTraceSessionDetailResponse": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/UserTraceSession"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserTraceEvent"
+            }
+          }
+        },
+        "required": [
+          "session",
+          "events"
+        ],
+        "additionalProperties": true
+      },
       "AdminModelReferencePricePreviewItem": {
         "type": "object",
         "properties": {
@@ -33285,8 +33674,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserTraceSession"
+                  }
                 }
               }
             }
@@ -33329,8 +33720,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserTraceSessionDetailResponse"
                 }
               }
             }
