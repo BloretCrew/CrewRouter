@@ -236,9 +236,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentWebConfigResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AgentWebConfigResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -273,9 +275,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentWebConfigResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AgentWebConfigResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5861,9 +5865,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderLookupIndexResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderLookupIndexResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5898,9 +5904,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/QuickAddProviderResponse",
+        "schema": {
+          "$ref": "#/components/schemas/QuickAddProviderResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6223,9 +6231,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/RequestQuotaConfig",
+        "schema": {
+          "$ref": "#/components/schemas/RequestQuotaConfig"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6260,9 +6270,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/RequestQuotaConfigResponse",
+        "schema": {
+          "$ref": "#/components/schemas/RequestQuotaConfigResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6295,9 +6307,9 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": "#/components/schemas/AdminRetentionConfig",
+        "schemaRef": "#/components/schemas/RetentionConfigResponse",
         "schema": {
-          "$ref": "#/components/schemas/AdminRetentionConfig"
+          "$ref": "#/components/schemas/RetentionConfigResponse"
         },
         "schemaStatus": "typed"
       },
@@ -6334,9 +6346,9 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": "#/components/schemas/AdminRetentionConfigUpdateResponse",
+        "schemaRef": "#/components/schemas/RetentionConfigResponse",
         "schema": {
-          "$ref": "#/components/schemas/AdminRetentionConfigUpdateResponse"
+          "$ref": "#/components/schemas/RetentionConfigResponse"
         },
         "schemaStatus": "typed"
       },
@@ -6373,9 +6385,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/RetentionTaskQueued",
+        "schema": {
+          "$ref": "#/components/schemas/RetentionTaskQueued"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6410,9 +6424,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/RetentionTaskQueued",
+        "schema": {
+          "$ref": "#/components/schemas/RetentionTaskQueued"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6445,9 +6461,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/RetentionTaskStatus",
+        "schema": {
+          "$ref": "#/components/schemas/RetentionTaskStatus"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6559,9 +6577,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10590,9 +10610,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyModelsUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyModelsUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10664,9 +10686,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyMemberCreated",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyMemberCreated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10699,9 +10723,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10734,9 +10760,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11269,9 +11297,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -15385,9 +15415,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CcSwitchUsageResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CcSwitchUsageResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
