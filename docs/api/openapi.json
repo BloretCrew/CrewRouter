@@ -985,6 +985,116 @@
         ],
         "additionalProperties": true
       },
+      "UserSignatureResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string"
+          },
+          "api_signature_enabled": {
+            "type": "boolean"
+          },
+          "api_signature_template": {
+            "type": "string"
+          },
+          "defaults": {
+            "type": "object",
+            "properties": {
+              "template": {
+                "type": "string"
+              },
+              "variables": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "template",
+              "variables"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "enabled",
+          "template",
+          "api_signature_enabled",
+          "api_signature_template",
+          "defaults"
+        ],
+        "additionalProperties": true
+      },
+      "UserSignatureUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "template": {
+            "type": "string"
+          },
+          "api_signature_enabled": {
+            "type": "boolean"
+          },
+          "api_signature_template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "enabled",
+          "template",
+          "api_signature_enabled",
+          "api_signature_template"
+        ],
+        "additionalProperties": true
+      },
+      "UserSuspensionResponse": {
+        "type": "object",
+        "properties": {
+          "suspended": {
+            "type": "boolean"
+          },
+          "suspended_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_reason": {
+            "type": "string"
+          },
+          "suspended_scope": {
+            "type": "string"
+          },
+          "policy_bypass": {
+            "type": "boolean"
+          },
+          "policy_bypass_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "suspended",
+          "suspended_until",
+          "suspended_reason",
+          "suspended_scope",
+          "policy_bypass",
+          "policy_bypass_until"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -23484,8 +23594,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -23827,8 +23936,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserSuspensionResponse"
                 }
               }
             }

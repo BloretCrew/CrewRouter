@@ -8105,8 +8105,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8125,8 +8125,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserSignatureResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8145,8 +8145,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserSignatureUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8285,8 +8285,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserSuspensionResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
