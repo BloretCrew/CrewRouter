@@ -16411,9 +16411,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserSessionSummaryResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserSessionSummaryResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16448,9 +16450,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserSessionSummaryResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserSessionSummaryResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16483,9 +16487,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserSessionSearchResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserSessionSearchResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

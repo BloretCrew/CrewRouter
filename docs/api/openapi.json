@@ -4198,6 +4198,114 @@
         ],
         "additionalProperties": true
       },
+      "UserSessionSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "sessionKey": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "sessionKey",
+          "summary",
+          "createdAt"
+        ],
+        "additionalProperties": true
+      },
+      "UserSessionSearchPreview": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excerpt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "excerpt"
+        ],
+        "additionalProperties": true
+      },
+      "UserSessionSearchResult": {
+        "type": "object",
+        "properties": {
+          "sessionKey": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "matchCount": {
+            "type": "integer"
+          },
+          "firstSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "previews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSessionSearchPreview"
+            }
+          }
+        },
+        "required": [
+          "sessionKey",
+          "harness",
+          "matchCount",
+          "firstSeen",
+          "lastSeen",
+          "previews"
+        ],
+        "additionalProperties": true
+      },
+      "UserSessionSearchResponse": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "totalSessions": {
+            "type": "integer"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSessionSearchResult"
+            }
+          }
+        },
+        "required": [
+          "q",
+          "days",
+          "totalSessions",
+          "results"
+        ],
+        "additionalProperties": true
+      },
       "AdminModelReferencePricePreviewItem": {
         "type": "object",
         "properties": {
@@ -32360,8 +32468,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserSessionSummaryResponse"
                 }
               }
             }
@@ -32402,8 +32509,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserSessionSummaryResponse"
                 }
               }
             }
@@ -32448,8 +32554,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserSessionSearchResponse"
                 }
               }
             }
