@@ -98,8 +98,10 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   if (body.user !== undefined) upstreamBody.user = body.user;
   if (body.prompt_cache_key !== undefined) upstreamBody.prompt_cache_key = body.prompt_cache_key;
   if (body.service_tier !== undefined) upstreamBody.service_tier = body.service_tier;
-  // reasoning_effort：仅当模型开启 forward_reasoning_effort 时由上层写入 body
-  if (body.reasoning_effort !== undefined) upstreamBody.reasoning_effort = body.reasoning_effort;
+  // gpt-6-luna 的 Chat Completions 不支持同时使用工具和 reasoning_effort。
+  if (body.reasoning_effort !== undefined && !(model === 'gpt-6-luna' && body.tools?.length)) {
+    upstreamBody.reasoning_effort = body.reasoning_effort;
+  }
 
   // 注入提示词：插入首条 user 消息前的 meta user（复制数组，重试/换供应商不会重复拼接）
   if (req.apiUser?.injectPrompt) {
