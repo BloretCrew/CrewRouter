@@ -1350,6 +1350,170 @@
         ],
         "additionalProperties": true
       },
+      "PolicyChannel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "min_severity": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "config",
+          "enabled",
+          "min_severity",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyAlertRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "channel_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "aggregate_window_seconds": {
+            "type": "integer"
+          },
+          "silence_window_seconds": {
+            "type": "integer"
+          },
+          "template": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "event_type",
+          "severity",
+          "channel_ids",
+          "aggregate_window_seconds",
+          "silence_window_seconds",
+          "template",
+          "enabled",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "PolicySettingsResponse": {
+        "type": "object",
+        "properties": {
+          "global": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "team": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "global",
+          "team"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyClientUsage": {
+        "type": "object",
+        "properties": {
+          "request_source": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "hits": {
+            "type": "integer"
+          },
+          "blocked": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_source",
+          "requests",
+          "tokens",
+          "hits",
+          "blocked",
+          "label"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -9896,8 +10060,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyAlertRule"
+                  }
                 }
               }
             }
@@ -9929,8 +10095,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyAlertRule"
                 }
               }
             }
@@ -9984,8 +10149,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -10026,8 +10190,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyAlertRule"
                 }
               }
             }
@@ -10252,8 +10415,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyChannel"
+                  }
                 }
               }
             }
@@ -10285,8 +10450,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyChannel"
                 }
               }
             }
@@ -10340,8 +10504,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -10382,8 +10545,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyChannel"
                 }
               }
             }
@@ -10484,7 +10646,18 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PolicyClientUsage"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -11377,8 +11550,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicySettingsResponse"
                 }
               }
             }
@@ -11411,7 +11583,20 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "settings": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "settings"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -11457,7 +11642,26 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "kill_switch": {
+                      "type": "boolean"
+                    },
+                    "kill_switch_until": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "kill_switch",
+                    "kill_switch_until"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
