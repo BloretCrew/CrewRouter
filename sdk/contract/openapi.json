@@ -3202,6 +3202,51 @@
         ],
         "additionalProperties": true
       },
+      "AgentImage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "model_id",
+          "prompt",
+          "size",
+          "mime",
+          "created_at",
+          "url"
+        ],
+        "additionalProperties": true
+      },
+      "AgentImageGenerated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AgentImage"
+          }
+        ],
+        "description": "Generated image metadata; the response does not contain the image bytes."
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -24185,8 +24230,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentImage"
+                  }
                 }
               }
             }
@@ -24218,8 +24265,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AgentImageGenerated"
                 }
               }
             }

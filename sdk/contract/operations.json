@@ -9664,8 +9664,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AgentImage"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9700,9 +9705,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentImageGenerated",
+        "schema": {
+          "$ref": "#/components/schemas/AgentImageGenerated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
