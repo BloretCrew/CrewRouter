@@ -2407,6 +2407,143 @@
         ],
         "additionalProperties": true
       },
+      "AuthInvite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "used": {
+            "type": "boolean"
+          },
+          "used_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "max_uses": {
+            "type": "integer"
+          },
+          "used_count": {
+            "type": "integer"
+          },
+          "team_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "used_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expired",
+              "used"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "expires_at",
+          "max_uses",
+          "used_count",
+          "status"
+        ],
+        "additionalProperties": true
+      },
+      "AuthInviteCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "token": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "max_uses": {
+            "type": "integer"
+          },
+          "used_count": {
+            "type": "integer"
+          },
+          "team_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "const": "active"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "url",
+          "expires_at",
+          "max_uses",
+          "used_count",
+          "team_id",
+          "team_name",
+          "status"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -23919,8 +24056,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuthInvite"
+                  }
                 }
               }
             }
@@ -23952,8 +24091,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AuthInviteCreated"
                 }
               }
             }
@@ -24007,8 +24145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
