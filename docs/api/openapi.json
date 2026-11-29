@@ -9255,6 +9255,144 @@
         ],
         "additionalProperties": true
       },
+      "PlaygroundHistoryRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "requested_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promptTokens": {
+            "type": "integer"
+          },
+          "completionTokens": {
+            "type": "integer"
+          },
+          "totalTokens": {
+            "type": "integer"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "reasoningContent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestParams": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "requested_model",
+          "resolved_model",
+          "response_model",
+          "promptTokens",
+          "completionTokens",
+          "totalTokens",
+          "cost",
+          "reasoningContent",
+          "requestParams",
+          "finishReason",
+          "response",
+          "messages",
+          "createdAt"
+        ],
+        "additionalProperties": true
+      },
+      "PlaygroundHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaygroundHistoryRecord"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "records"
+        ],
+        "additionalProperties": true
+      },
       "AdminRetentionConfig": {
         "type": "object",
         "properties": {
@@ -28453,8 +28591,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PlaygroundHistoryResponse"
                 }
               }
             }
@@ -28497,8 +28634,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -28539,8 +28675,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PlaygroundHistoryRecord"
                 }
               }
             }
