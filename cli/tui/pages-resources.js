@@ -584,8 +584,22 @@ function keysPage(runtime) {
         ].filter(Boolean);
         const groupName = String(key.key_group || '').trim();
         const membership = [key.is_co_key ? `由 ${key.owner?.username || '其他用户'} 发起` : '', key.member_count ? `Co-Key · ${key.member_count} 位成员` : ''].filter(Boolean).join(' · ');
+        const statusFg = key.enabled === false || expired ? 'danger' : daysLeft !== null && daysLeft <= 7 ? 'amber' : 'sage';
+        const hasModel = Boolean(key.current_model_name || key.current_model_id);
         return {
         label: key.name || '未命名',
+        hideDetail: true,
+        cellColors: {
+          name: 'fg',
+          masked_key: 'dim',
+          status: statusFg,
+          model: hasModel ? 'rose' : 'mute',
+          requests: 'fg',
+          tokens: 'fg',
+          points: 'amber',
+          expires: 'dim',
+          actions: 'rose',
+        },
         cells: {
           name: key.name || '未命名', masked_key: key.key_prefix ? `${key.key_prefix}••••` : (key.is_owner === false ? '仅创建者可查看' : '未返回密钥前缀'),
           status, model: key.current_model_name || key.current_model_id || '未绑定模型',
@@ -766,13 +780,13 @@ function keysPage(runtime) {
             title: 'API Key',
             toolbar: true,
             actionLayout: 'chips',
-            tableMinWidth: 128,
+            tableMinWidth: 96,
             columns: [
               { key: 'name', label: '名称', ratio: 0.12 }, { key: 'masked_key', label: 'Key 掩码', ratio: 0.13 }, { key: 'status', label: '状态', ratio: 0.1 },
               { key: 'model', label: '当前模型', ratio: 0.14 }, { key: 'requests', label: '请求数', ratio: 0.09 }, { key: 'tokens', label: 'Token 消耗', ratio: 0.1 },
               { key: 'points', label: '积分消耗', ratio: 0.1 }, { key: 'expires', label: '有效期', ratio: 0.11 }, { key: 'actions', label: '操作', ratio: 0.11 },
             ],
-            description: `可搜索名称、模型、标签和成员；共享 Key 的原始值受权限限制。显示 ${keys.length}/${allKeys.length}${activeTag ? ` · 标签 ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · 搜索 ${keySearch}` : ''}`,
+            description: `${keys.length}/${allKeys.length}${activeTag ? ` · ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · ${keySearch}` : ''}`,
             cards: [
               kpiCard({ label: '总数', value: allKeys.length, detail: '当前账号可见', borderFg: 'line', valueFg: 'fg' }),
               kpiCard({ label: '显示', value: keys.length, detail: '当前筛选', borderFg: 'rose', valueFg: 'rose' }),

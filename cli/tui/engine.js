@@ -482,7 +482,11 @@ async function runPagedTui({
             let remaining = w - gap * (columns.length - 1) - widths.reduce((sum, value) => sum + value, 0);
             for (let index = 0; remaining > 0; index = (index + 1) % widths.length, remaining--) widths[index]++;
             const spans = [];
-            columns.forEach((column, index) => { if (index) spans.push({ text: ' '.repeat(gap), fg: 'fg' }); spans.push({ text: pad(cut(clean(text(row.cells[column.key] ?? '—')), widths[index]), widths[index]), fg: index === 0 ? 'fg' : 'mute', bold: index === 0 }); });
+            columns.forEach((column, index) => {
+              if (index) spans.push({ text: ' '.repeat(gap), fg: 'fg' });
+              const fg = row.cellColors?.[column.key] || (index === 0 ? 'fg' : 'mute');
+              spans.push({ text: pad(cut(clean(text(row.cells[column.key] ?? '—')), widths[index]), widths[index]), fg, bold: index === 0 });
+            });
             addSpans(spans, 'text', action, 0);
           } else if (row.cells) {
             const primaryValue = row.label || clean(text(row.cells[columns[0].key] || ''));
