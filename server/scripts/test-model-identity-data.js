@@ -8,7 +8,9 @@ const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../
 const filters = require('../utils/usage-logs-filter');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 
-const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = file => (file === 'routes/user.js' || file === 'routes/admin.js'
+  ? require('./test-support/router-source').read(file)
+  : fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const row = { id: 7, user_id: 41, requested_model: '=client', resolved_model: 'route', response_model: 'upstream', tokens_used: 12, prompt_tokens: 8, completion_tokens: 4, cost: '0.125', created_at: new Date('2026-01-01T00:00:00Z') };
 
@@ -243,7 +245,7 @@ async function testMigrationMock() {
   await ensureUsageModelIdentityColumns(client);
   assert.strictEqual(alters, 1);
   assert(read('scripts/init-db.js').includes('await ensureUsageModelIdentityColumns(client)'));
-  assert(read('index.js').includes("require('./utils/usage-model-migration').ensureUsageModelIdentityColumns(client)"));
+  assert(require('./test-support/migration-source').source.includes("require('../../utils/usage-model-migration').ensureUsageModelIdentityColumns(client)"));
 }
 
 async function testIsolatedDatabase() {

@@ -102,8 +102,9 @@ async function main() {
     await cdp.send('Browser.grantPermissions', { origin: base, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
     await cdp.send('Network.setBlockedURLs', { urls: ['https://*', 'http://localhost:*'] });
     const before = snapshot();
-    const appSource = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
-    const adminSource = fs.readFileSync(path.join(root, 'public/js/admin.js'), 'utf8');
+    const frontendSource = require(path.join(root, 'server/scripts/test-support/frontend-source'));
+    const appSource = frontendSource.appSource();
+    const adminSource = frontendSource.adminSource();
     const ids = (source, method) => {const match=source.match(new RegExp(`${method}\\(\\)\\s*\\{[\\s\\S]*?new Set\\(\\[([\\s\\S]*?)\\]`));if(match)return [...match[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);const html=fs.readFileSync(path.join(root,method==='_adminPageIds'?'public/pages/admin.html':'public/pages/console.html'),'utf8');return [...html.matchAll(/id="([^"]+)Page"/g)].map(m=>m[1]);};
     const consoleRoutes = [...new Set([...ids(appSource, '_consolePageIds'), ...[...fs.readFileSync(path.join(root, 'public/pages/console.html'), 'utf8').matchAll(/data-page="([^"]+)"/g)].map(m => m[1]), 'myUpstream/models', 'myUpstream/providers', ...['overview', 'chat', 'models', 'anthropic', 'user-api', 'conversations', 'errors'].map(id => `docs/${id}`), ...['chat', 'imagine', 'manage'].map(id => `bloraAgent/${id}`), 'dashboard', 'myProviders', 'myTeamModels'])];
     const adminRoutes = [...new Set([...ids(adminSource, '_adminPageIds'), ...[...fs.readFileSync(path.join(root, 'public/pages/admin.html'), 'utf8').matchAll(/data-page="([^"]+)"/g)].map(m => m[1]), 'adminTeams/1', 'adminUserGroups', 'adminUserGroups/1', 'adminDashboard'])];

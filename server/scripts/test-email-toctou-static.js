@@ -25,7 +25,9 @@ const paths = {
   'routes/feishu.js': { writes: /INSERT INTO users[\s\S]*email|UPDATE users SET[^\n]*email/, catches: /isUniqueViolation\(error\)/ },
 };
 for (const [file, contract] of Object.entries(paths)) {
-  const source = read(file);
+  const source = file === 'routes/admin.js' || file === 'routes/user.js'
+    ? require('./test-support/router-source').read(file)
+    : read(file);
   assert.match(source, /normalizeEmail/, `${file} must use shared email normalizer`);
   assert.match(source, contract.writes, `${file} must cover its user email-related path`);
   assert.match(source, contract.catches, `${file} must catch PostgreSQL 23505`);
@@ -33,7 +35,7 @@ for (const [file, contract] of Object.entries(paths)) {
 }
 
 const init = read('scripts/init-db.js');
-const migration = read('index.js');
+const migration = require('./test-support/migration-source').source;
 for (const source of [init, migration]) {
   assert.match(source, /CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique/);
   assert.match(source, /ON users \(LOWER\(email\)\) WHERE email IS NOT NULL/);

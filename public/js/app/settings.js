@@ -1,0 +1,546 @@
+// public/js/app/settings.js — 27 domain method(s) for CONSOLE.
+// Loaded before the entry module; merged onto the shared prototype there.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    showSettingsOverview() {
+      const overview = document.getElementById('settingsOverview');
+      const detail = document.getElementById('settingsDetail');
+      if (overview) overview.hidden = false;
+      if (detail) detail.hidden = true;
+      document.querySelectorAll('.settings-section').forEach(section => { section.hidden = true; });
+    },
+
+    showSettingsCategory(category) {
+      const overview = document.getElementById('settingsOverview');
+      const detail = document.getElementById('settingsDetail');
+      const title = document.getElementById('settingsDetailTitle');
+      const sections = [...document.querySelectorAll(`.settings-category-${category}`)];
+      if (!sections.length) return;
+      if (overview) overview.hidden = true;
+      if (detail) detail.hidden = false;
+      if (title) title.textContent = document.querySelector(`[data-settings-category="${category}"] strong`)?.textContent || '';
+      document.querySelectorAll('.settings-section').forEach(item => { item.hidden = !sections.includes(item); });
+      sections[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (category === 'desktop') this.loadDesktopSettingsEmbed();
+    },
+
+    async loadDesktopSettingsEmbed() {
+      const target = document.getElementById('desktopSettingsEmbed');
+      const bridge = window.crewrouterDesktop;
+      if (!target || !bridge?.getDesktopSettings) return;
+      try {
+        const data = await bridge.getDesktopSettings();
+        const settings = data.settings || {};
+        const status = data.status || {};
+        target.innerHTML = `<div class="settings-desktop-stack">
+          <section class="settings-desktop-block">
+            <div class="settings-desktop-block-header"><div><h3>当前连接</h3><p class="settings-desktop-block-hint">当前由 Desktop 打开的 CrewRouter 实例</p></div><span class="settings-desktop-status-badge">${escapeHtml(status.runtime === 'desktop-local' ? 'Local' : 'Remote')}</span></div>
+            <dl class="settings-details settings-desktop-details"><dt>模式</dt><dd>${escapeHtml(status.mode || '-')}</dd><dt>目标地址</dt><dd class="settings-desktop-url">${escapeHtml(status.target || '-')}</dd><dt>运行时</dt><dd>${escapeHtml(status.runtime || '-')}</dd><dt>版本</dt><dd>${escapeHtml(status.edition || '-')}</dd></dl>
+          </section>
+          <section class="settings-desktop-block">
+            <div class="settings-desktop-block-header"><div><h3>已保存的 CrewRouter</h3><p class="settings-desktop-block-hint">快速切换 Desktop 中保存的连接</p></div><button type="button" class="blora-button" data-variant="primary" id="desktopAddConnection">添加连接</button></div>
+            <div id="desktopProfilesList"></div>
+          </section>
+          <section class="settings-desktop-block">
+            <div class="settings-desktop-block-header"><div><h3>Desktop 偏好</h3><p class="settings-desktop-block-hint">控制 Desktop 的启动和显示行为</p></div></div>
+            <div class="settings-desktop-preferences"><blora-switch id="desktopAutoConnect" label="启动时自动连接上次实例" ${settings.autoConnect !== false ? 'checked' : ''}></blora-switch><blora-switch id="desktopNotifications" label="启用桌面通知" ${settings.notifications !== false ? 'checked' : ''}></blora-switch><blora-switch id="desktopUpdateChecks" label="检查更新" ${settings.updateChecks !== false ? 'checked' : ''}></blora-switch><label class="settings-desktop-theme"><span>主题</span><blora-select id="desktopTheme" value="${escapeHtml(settings.theme || 'system')}"><blora-option value="system">跟随系统</blora-option><blora-option value="light">浅色</blora-option><blora-option value="dark">深色</blora-option></blora-select></label></div>
+          </section>
+          <section class="settings-desktop-block">
+            <div class="settings-desktop-block-header"><div><h3>本地 Server</h3><p class="settings-desktop-block-hint">仅本地连接提供 Server 管理操作</p></div></div><div id="desktopLocalStatus"></div>
+          </section>
+          <section class="settings-desktop-block">
+            <div class="settings-desktop-block-header"><div><h3>诊断</h3><p class="settings-desktop-block-hint">用于排查 Desktop 连接问题</p></div></div><p class="settings-muted">诊断信息不包含 Token、Cookie 或 API Key。</p><button type="button" class="blora-button" data-variant="outline" id="desktopCopyDiagnostics">复制诊断信息</button><output id="desktopSettingsMessage" class="settings-output" role="status"></output>
+          </section>
+          <section class="settings-desktop-block">
+            <div class="settings-desktop-block-header"><div><h3>应用程序</h3><p class="settings-desktop-block-hint">管理 Desktop 应用生命周期</p></div></div><p class="settings-muted">重启会重新加载 Desktop；关闭会停止桌面应用及其管理的本地服务。</p><div class="settings-actions"><button type="button" class="blora-button" data-variant="secondary" id="desktopRestartApp">重启 Desktop</button><button type="button" class="blora-button" data-variant="danger" id="desktopQuitApp">关闭 Desktop</button></div>
+          </section>
+        </div>`;
+        const profiles = data.profiles || [];
+        const profileList = target.querySelector('#desktopProfilesList');
+        if (status.mode === 'connect') { target.textContent = '正在连接本地 CrewRouter…'; return; }
+        profileList.innerHTML = profiles.length ? profiles.map((profile) => `<div class="desktop-profile-row"><div><strong>${escapeHtml(profile.name)}</strong><small>${escapeHtml(profile.url)} · ${escapeHtml(profile.mode || 'remote')} ${profile.id === status.profile?.id ? '· 当前' : ''}</small></div><div class="desktop-profile-actions"><button type="button" class="blora-button" data-variant="text" data-profile-switch="${escapeHtml(profile.id)}" ${profile.id === status.profile?.id ? 'disabled' : ''}>切换</button><button type="button" class="blora-button" data-variant="text" data-profile-rename="${escapeHtml(profile.id)}">重命名</button><button type="button" class="blora-button" data-variant="danger" data-profile-delete="${escapeHtml(profile.id)}" ${profile.id === status.profile?.id ? 'disabled' : ''}>删除</button></div></div>`).join('') : '<p class="settings-muted">暂无已保存的 CrewRouter。</p>';
+        const localStatus = data.local;
+        target.querySelector('#desktopLocalStatus').innerHTML = status.runtime === 'desktop-local' && localStatus ? `<dl class="settings-details"><dt>状态</dt><dd>${localStatus.ready ? '运行中' : '已停止'}</dd><dt>进程 ID</dt><dd>${escapeHtml(localStatus.pid || '-')}</dd><dt>端口</dt><dd>${escapeHtml(localStatus.port || '-')}</dd></dl><div class="settings-actions"><button type="button" class="blora-button" data-variant="secondary" id="desktopRestartLocal">安全重启</button><button type="button" class="blora-button" data-variant="danger" id="desktopStopLocal">停止</button></div>` : '<p class="settings-muted">当前连接不是 Desktop Local，没有可管理的本地 Server。</p>';
+        const reloadDesktop = () => this.loadDesktopSettingsEmbed();
+        target.querySelector('#desktopAddConnection')?.addEventListener('click', () => bridge.openOobe?.());
+        const confirmAction = async (message, action) => {
+          if (!await window.confirm(message)) return;
+          const output = target.querySelector('#desktopSettingsMessage');
+          if (output) output.innerHTML = '<span class="desktop-settings-spinner" aria-hidden="true"></span><span>正在执行…</span>';
+          target.classList.add('desktop-settings-is-loading');
+          target.querySelectorAll('button, input, select').forEach((control) => { control.disabled = true; });
+          try { await action(); } catch (error) { if (output) output.textContent = error.message; } finally { target.classList.remove('desktop-settings-is-loading'); }
+        };
+        target.querySelectorAll('[data-profile-switch]').forEach((button) => button.addEventListener('click', async () => { const profile = profiles.find((item) => item.id === button.dataset.profileSwitch); confirmAction(`确定切换到“${profile?.name || '这个 CrewRouter'}”吗？`, async () => { await bridge.switchProfile(button.dataset.profileSwitch); }); }));
+        target.querySelectorAll('[data-profile-rename]').forEach((button) => button.addEventListener('click', async () => { const current = profiles.find((item) => item.id === button.dataset.profileRename)?.name || ''; const name = window.prompt('重命名', current); if (!name || name.trim() === current.trim()) return; if (!window.confirm(`确定将实例重命名为“${name.trim()}”吗？`)) return; try { await bridge.renameProfile(button.dataset.profileRename, name); reloadDesktop(); } catch (error) { target.querySelector('#desktopSettingsMessage').textContent = error.message; } }));
+        target.querySelectorAll('[data-profile-delete]').forEach((button) => button.addEventListener('click', async () => { confirmAction('确定删除这个实例吗？删除后将从 Desktop 的已保存实例中移除。', async () => { await bridge.deleteProfile(button.dataset.profileDelete); reloadDesktop(); }); }));
+        const savePreferences = () => bridge.saveDesktopSettings({ autoConnect: target.querySelector('#desktopAutoConnect').checked, notifications: target.querySelector('#desktopNotifications').checked, updateChecks: target.querySelector('#desktopUpdateChecks').checked, theme: target.querySelector('#desktopTheme').value }).then(reloadDesktop);
+        const preferenceChanged = (message, control) => { const next = control.checked; control.checked = !next; confirmAction(message, async () => { control.checked = next; await savePreferences(); }); };
+        target.querySelector('#desktopAutoConnect').onchange = (event) => preferenceChanged('确定修改 Desktop 启动自动连接设置吗？', event.target);
+        target.querySelector('#desktopNotifications').onchange = (event) => preferenceChanged('确定修改桌面通知设置吗？', event.target);
+        target.querySelector('#desktopUpdateChecks').onchange = (event) => preferenceChanged('确定修改更新检查设置吗？', event.target);
+        target.querySelector('#desktopTheme').onchange = (event) => { const next = event.target.value; reloadDesktop(); confirmAction('确定切换 Desktop 主题吗？', async () => { target.querySelector('#desktopTheme').value = next; await savePreferences(); }); };
+        target.querySelector('#desktopRestartLocal')?.addEventListener('click', async () => { confirmAction('确定重启本地 Server 吗？当前本地连接会短暂中断。', async () => { await bridge.restartLocal?.(); reloadDesktop(); }); });
+        target.querySelector('#desktopStopLocal')?.addEventListener('click', async () => { confirmAction('确定停止本地 Server 吗？停止后本地 CrewRouter 将不可用。', async () => { await bridge.stopLocal?.(); reloadDesktop(); }); });
+        target.querySelector('#desktopCopyDiagnostics').addEventListener('click', async () => { try { await navigator.clipboard.writeText(JSON.stringify(await bridge.getDiagnostics?.(), null, 2)); target.querySelector('#desktopSettingsMessage').textContent = '已复制'; } catch (error) { target.querySelector('#desktopSettingsMessage').textContent = error.message; } });
+        target.querySelector('#desktopRestartApp')?.addEventListener('click', () => { confirmAction('确定重启 CrewRouter Desktop 吗？', () => bridge.restartApp?.()); });
+        target.querySelector('#desktopQuitApp')?.addEventListener('click', () => { confirmAction('确定关闭 CrewRouter Desktop 吗？', () => bridge.quit?.()); });
+        target.querySelector('#desktopEmbeddedOpen')?.addEventListener('click', () => bridge.openSettings?.());
+      } catch (error) {
+        target.textContent = error?.message || 'Desktop 设置不可用';
+      }
+    },
+
+    async loadSettings() {
+      this.showSettingsOverview();
+      const version = document.getElementById('settingsVersionLabel');
+      if (version) {
+        try {
+          const response = await fetch('/api/version');
+          const data = await response.json();
+          version.textContent = data.version ? `v${data.version}` : '-';
+        } catch (_) { version.textContent = '-'; }
+      }
+      if (this.user) {
+        document.getElementById('settingsAvatar').value = this.user.avatar || '';
+        const preview = document.getElementById('settingsAvatarPreview');
+        if (preview) {
+          preview.src = this.user.avatar || '';
+          preview.onerror = () => {
+            preview.src = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect fill="%233b82f6" width="64" height="64" rx="32"/><text x="50%" y="50%" font-size="24" fill="white" text-anchor="middle" dy=".3em">${(this.user.username || '?').charAt(0).toUpperCase()}</text></svg>`;
+          };
+        }
+        // 加载安全设置
+        this.load2FAStatus();
+        this.loadPasskeys();
+        // 加载签名设置与通知
+        this.loadSignatureSettings();
+        this.loadNotificationSettings();
+        this.loadHookNotifySettings();
+        this.loadNotifications();
+        this.loadPluginPrefOptin();
+      }
+    },
+
+    // 插件偏好授权（preferences:read opt-in）
+    async loadPluginPrefOptin() {
+      const toggle = document.getElementById('pluginPrefOptin');
+      if (!toggle) return;
+      try {
+        const res = await fetch('/api/user/plugin-pref-optin');
+        if (!res.ok) return;
+        const data = await res.json();
+        toggle.checked = data.optedIn === true;
+      } catch (error) { console.error(t('加载插件授权状态失败:'), error); }
+    },
+
+    async togglePluginPrefOptin(enabled) {
+      const status = document.getElementById('pluginPrefOptinStatus');
+      try {
+        const res = await fetch('/api/user/plugin-pref-optin', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!enabled })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || t('保存失败'));
+        if (status) { status.textContent = enabled ? t('已开启') : t('已关闭'); status.style.color = 'var(--success)'; }
+      } catch (error) {
+        const toggle = document.getElementById('pluginPrefOptin');
+        if (toggle) toggle.checked = !enabled;
+        if (status) { status.textContent = error.message || t('保存失败'); status.style.color = 'var(--destructive)'; }
+      }
+      setTimeout(() => { if (status) status.textContent = ''; }, 3000);
+    },
+
+    async loadNotificationSettings() {
+      try {
+        const res = await fetch('/api/user/notification-settings');
+        if (!res.ok) return;
+        const data = await res.json();
+        const enabled = document.getElementById('barkEnabled');
+        if (enabled) enabled.checked = !!data.barkEnabled;
+        const key = document.getElementById('barkServerKey');
+        if (key) key.value = data.barkServerKey || '';
+        const endpoint = document.getElementById('barkEndpoint');
+        if (endpoint) endpoint.value = data.barkEndpoint || 'https://api.day.app';
+        const quota = document.getElementById('notifyQuota');
+        if (quota) quota.checked = data.notifyQuota !== false;
+        const errors = document.getElementById('notifyErrors');
+        if (errors) errors.checked = data.notifyErrors !== false;
+      } catch (error) { console.error(t('加载通知设置失败:'), error); }
+    },
+
+    async saveNotificationSettings() {
+      const status = document.getElementById('notificationSettingsStatus');
+      if (status) { status.textContent = t('保存中...'); status.style.color = 'var(--muted-foreground)'; }
+      try {
+        const res = await fetch('/api/user/notification-settings', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            barkEnabled: document.getElementById('barkEnabled')?.checked,
+            barkServerKey: document.getElementById('barkServerKey')?.value,
+            barkEndpoint: document.getElementById('barkEndpoint')?.value,
+            notifyQuota: document.getElementById('notifyQuota')?.checked,
+            notifyErrors: document.getElementById('notifyErrors')?.checked,
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || t('保存失败'));
+        if (status) { status.textContent = t('保存成功'); status.style.color = 'var(--success)'; }
+      } catch (error) {
+        if (status) { status.textContent = error.message || t('保存失败'); status.style.color = 'var(--destructive)'; }
+      }
+      setTimeout(() => { if (status) status.textContent = ''; }, 3000);
+    },
+
+    async testBarkNotification() {
+      const status = document.getElementById('notificationSettingsStatus');
+      try {
+        const res = await fetch('/api/user/notification-settings/test', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || t('发送失败'));
+        if (status) { status.textContent = t('测试通知已发送'); status.style.color = 'var(--success)'; }
+      } catch (error) {
+        if (status) { status.textContent = error.message || t('发送失败'); status.style.color = 'var(--destructive)'; }
+      }
+    },
+
+    async loadNotifications() {
+      const list = document.getElementById('notificationsList');
+      if (!list) return;
+      try {
+        const res = await fetch('/api/user/notifications?limit=50');
+        if (res.status === 403) { list.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">' + t('Personal 版暂不提供通知功能') + '</div>'; return; }
+        if (!res.ok) throw new Error(t('加载失败'));
+        const items = await res.json();
+        if (!items.length) { list.innerHTML = '<div style="color:var(--muted-foreground);font-size:13px;padding:12px 0;">' + t('暂无通知') + '</div>'; return; }
+        setHTML(list, items.map(item => `<article class="notification-card ${item.read_at ? 'is-read' : 'is-unread'}"><div class="notification-header"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(this.formatRelativeTime(item.created_at))}</time></div><div class="notification-body">${escapeHtml(item.body)}</div><div class="notification-actions">${item.read_at ? '' : `<button type="button" class="blora-button" data-size="sm" data-variant="secondary" onclick="app.markNotificationRead(${Number(item.id)})">${t('标记已读')}</button>`}<button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.deleteNotification(${Number(item.id)})">${t('删除')}</button></div></article>`).join(''));
+      } catch (error) { list.innerHTML = '<div style="color:var(--destructive);font-size:13px;">' + t('通知加载失败') + '</div>'; }
+    },
+
+    async markNotificationRead(id) { await fetch(`/api/user/notifications/${id}/read`, { method: 'PUT' }); await this.loadNotifications(); },
+
+    async deleteNotification(id) { await fetch(`/api/user/notifications/${id}`, { method: 'DELETE' }); await this.loadNotifications(); },
+
+    async clearNotifications() { await fetch('/api/user/notifications', { method: 'DELETE' }); await this.loadNotifications(); },
+
+    // ========== 事件通知（简化：仅总开关） ==========
+    async loadHookNotifySettings() {
+      const toggle = document.getElementById('hookNotifyPushEnabled');
+      if (!toggle) return;
+      try {
+        const res = await fetch('/api/user/hook-notify-rules');
+        const data = await res.json();
+        toggle.checked = data.pushEnabled === true;
+        this._hookNotifySelection = data.selection || { harnesses: [], eventTypes: [] };
+      } catch (error) {
+        toggle.checked = false;
+        this._hookNotifySelection = { harnesses: [], eventTypes: [] };
+      }
+    },
+
+    showHookNotifySelection() {
+      const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'openclaw', 'deepseek_harness', 'hermes'];
+      const events = [['session_start', '会话开始'], ['session_end', '会话结束'], ['prompt_submit', '用户提问'], ['tool_use', '工具调用'], ['notification', '客户端通知'], ['response_stop', '回复完成'], ['subagent_stop', '子代理结束'], ['pre_compact', '即将压缩']];
+      const sel = this._hookNotifySelection || { harnesses: [], eventTypes: [] };
+      const hWrap = document.getElementById('hookNotifyHarnessChecks');
+      const eWrap = document.getElementById('hookNotifyEventChecks');
+      if (!hWrap || !eWrap) return;
+      hWrap.innerHTML = harnesses.map(h => {
+        const on = sel.harnesses.includes(h) ? ' checked' : '';
+        return `<blora-checkbox class="hn-harness" value="${escapeHtml(h)}" label="${escapeHtml(h)}"${on}></blora-checkbox>`;
+      }).join('');
+      eWrap.innerHTML = events.map(([v, label]) => {
+        const on = sel.eventTypes.includes(v) ? ' checked' : '';
+        return `<blora-checkbox class="hn-event" value="${escapeHtml(v)}" label="${escapeHtml(t(label))}"${on}></blora-checkbox>`;
+      }).join('');
+      this.showModal('hookNotifySelectModal');
+    },
+
+    async saveHookNotifySelection() {
+      try {
+        const harnesses = [...document.querySelectorAll('#hookNotifyHarnessChecks .hn-harness')].filter(c => c.checked).map(c => c.getAttribute('value'));
+        const eventTypes = [...document.querySelectorAll('#hookNotifyEventChecks .hn-event')].filter(c => c.checked).map(c => c.getAttribute('value'));
+        const res = await fetch('/api/user/hook-notify-rules/selection', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ harnesses, eventTypes })
+        });
+        if (!res.ok) throw new Error(t('保存失败'));
+        this._hookNotifySelection = { harnesses, eventTypes };
+        this.closeModals();
+        this.showToast(t('事件通知偏好已保存'), 'success');
+      } catch (error) {
+        this.showToast(error.message || t('保存失败'), 'error');
+      }
+    },
+
+    async toggleHookNotifyPush(enabled) {
+      try {
+        const res = await fetch('/api/user/hook-notify-rules/push-enabled', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!enabled })
+        });
+        if (!res.ok) throw new Error(t('保存失败'));
+        this.showToast(enabled ? t('事件通知已开启') : t('事件通知已关闭'), 'success');
+      } catch (error) {
+        const toggle = document.getElementById('hookNotifyPushEnabled');
+        if (toggle) toggle.checked = !enabled;
+        this.showToast(error.message || t('保存失败'), 'error');
+      }
+    },
+
+    async loadSignatureSettings() {
+      const toggle = document.getElementById('apiSignatureToggle');
+      const template = document.getElementById('apiSignatureTemplate');
+      // 已初始化的表单可能有未保存草稿，导航返回不能用缓存覆盖它。
+      if (!toggle || !template || this._signatureFormReady || this._signatureLoading) return;
+      const status = document.getElementById('signatureSaveStatus');
+      const retry = document.getElementById('signatureLoadRetry');
+      const controls = [toggle, template, ...document.querySelectorAll('[onclick="app.resetSignatureTemplate()"]')];
+      this._signatureLoading = true;
+      controls.forEach(control => { control.disabled = true; });
+      retry.hidden = true;
+      retry.style.display = 'none';
+      status.textContent = t('加载中...');
+      try {
+        const res = await fetch('/api/user/signature');
+        const config = await res.json();
+        if (!res.ok || config.error || typeof config.enabled !== 'boolean' || typeof config.template !== 'string' || !config.defaults) {
+          throw new Error(config.error || t('加载签名配置失败'));
+        }
+        this.signatureConfig = config;
+        this._signatureDefaults = config.defaults;
+        toggle.checked = config.enabled;
+        template.value = config.template;
+        const update = () => this._updateSignaturePreview();
+        this._signatureLastSaved = { enabled: config.enabled, template: config.template };
+        template.oninput = () => {
+          this._signatureEditRevision = (this._signatureEditRevision || 0) + 1;
+          update();
+          clearTimeout(this._signatureSaveTimer);
+          status.textContent = t('编辑中，停止输入后自动保存');
+          status.style.color = 'var(--muted-foreground)';
+          this._signatureSaveTimer = setTimeout(() => this.saveSignatureSettings(), 600);
+        };
+        toggle.onchange = () => {
+          this._signatureEditRevision = (this._signatureEditRevision || 0) + 1;
+          update();
+          this.saveSignatureSettings();
+        };
+        this._signatureFormReady = true;
+        this._renderSignatureVariables();
+        update();
+        status.textContent = '';
+        controls.forEach(control => { control.disabled = false; });
+      } catch (error) {
+        // 不制造默认配置或成功缓存；保留现有字段，允许显式重试。
+        status.textContent = error.message || t('加载签名配置失败');
+        status.style.color = 'var(--destructive)';
+        retry.hidden = false;
+        retry.style.display = '';
+      } finally {
+        this._signatureLoading = false;
+      }
+    },
+
+    _signatureVariables() {
+      // 描述、示例值共用一个定义，两个表单不再维护各自的变量 HTML。
+      return {
+        model: [t('模型 ·'), 'gpt-4o'],
+        tokens: [t('Token 数 ·'), '12.3k tokens'],
+        cache_hit: [t('缓存命中率 ·'), '78'],
+        cached_tokens: [t('缓存命中 Token 数 ·'), '8,400'],
+        provider: [t('供应商 ·'), 'OpenAI'],
+        cost: [t('费用 ·'), t('0.01 积分')],
+        username: [t('用户名 ·'), 'demo'],
+        key_name: [t('API Key 名称 ·'), t('生产环境')],
+        balance: [t('积分 ·'), '9999'],
+        team_name: ['Team ·', t('我的团队')],
+        quota_info: [t('限额 ·'), t('5小时限额 35% · 周限额 12%')],
+        today_requests: [t('今日调用次数 ·'), '128'],
+        today_tokens: [t('今日 Token 数'), '50.2k tokens']
+      };
+    },
+
+    _renderSignatureVariables() {
+      const definitions = this._signatureVariables();
+      const variables = this._signatureDefaults?.variables || Object.keys(definitions);
+      document.querySelectorAll('[data-signature-variables]').forEach(container => {
+        container.replaceChildren(document.createTextNode(t('可用变量：')));
+        variables.forEach(name => {
+          if (!definitions[name]) return;
+          const code = document.createElement('code');
+          code.textContent = `{${name}}`;
+          container.append(code, document.createTextNode(` ${definitions[name][0]} `));
+        });
+      });
+    },
+
+    _signaturePreviewExample(tpl) {
+      const definitions = this._signatureVariables();
+      // group_name 是服务端兼容别名，不再作为新变量展示。
+      definitions.group_name = definitions.team_name;
+      return String(tpl || '').trim().replace(/\{([a-z_]+)\}/g, (match, name) => definitions[name]?.[1] ?? match);
+    },
+
+    _signaturePreviewText(enabled, template) {
+      if (!enabled) return t('预览：签名已关闭，不会注入签名');
+      if (!String(template || '').trim()) return t('空模板：不会注入签名');
+      return `${t('预览：')}${this._signaturePreviewExample(template)}`;
+    },
+
+    _updateSignaturePreview() {
+      const preview = document.getElementById('signaturePreview');
+      if (preview) preview.textContent = this._signaturePreviewText(
+        document.getElementById('apiSignatureToggle')?.checked === true,
+        document.getElementById('apiSignatureTemplate')?.value
+      );
+    },
+
+    async saveSignatureSettings() {
+      if (!this._signatureFormReady || this._signatureSaving) return;
+      const toggle = document.getElementById('apiSignatureToggle');
+      const template = document.getElementById('apiSignatureTemplate');
+      const status = document.getElementById('signatureSaveStatus');
+      const enabled = toggle.checked === true;
+      const signatureTemplate = template.value.trim();
+      const saveRevision = this._signatureEditRevision || 0;
+      if (this._signatureSaveTimer) clearTimeout(this._signatureSaveTimer);
+      status.style.color = 'var(--destructive)';
+      if (signatureTemplate.length > 2000) {
+        status.textContent = t('签名模板不能超过 2000 个字符');
+        return;
+      }
+      this._signatureSaving = true;
+      status.textContent = t('保存中...');
+      status.style.color = 'var(--muted-foreground)';
+      try {
+        const res = await fetch('/api/user/signature', {
+          method: 'PUT',
+          headers: await this._csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ enabled, template: signatureTemplate })
+        });
+        const data = await res.json();
+        if (!res.ok || data.success === false || data.error || typeof data.enabled !== 'boolean' || typeof data.template !== 'string') {
+          throw new Error(data.error || t('保存失败'));
+        }
+        if (saveRevision === this._signatureEditRevision) {
+          toggle.checked = data.enabled;
+          template.value = data.template;
+          this.signatureConfig = { enabled: data.enabled, template: data.template, defaults: this._signatureDefaults };
+          this._signatureLastSaved = { enabled: data.enabled, template: data.template };
+          status.textContent = t('自动保存成功');
+          status.style.color = 'var(--success)';
+        }
+      } catch (error) {
+        if (saveRevision === this._signatureEditRevision) {
+          status.textContent = error.message || t('保存失败，请稍后重试');
+          status.style.color = 'var(--destructive)';
+        }
+      } finally {
+        this._signatureSaving = false;
+        if (this._signatureEditRevision !== saveRevision) {
+          clearTimeout(this._signatureSaveTimer);
+          this._signatureSaveTimer = setTimeout(() => this.saveSignatureSettings(), 300);
+        }
+      }
+    },
+
+    resetSignatureTemplate() {
+      if (!this._signatureFormReady) return;
+      const template = document.getElementById('apiSignatureTemplate');
+      if (template) template.value = this._signatureDefaults?.template || '';
+      this._signatureEditRevision = (this._signatureEditRevision || 0) + 1;
+      this._updateSignaturePreview();
+      clearTimeout(this._signatureSaveTimer);
+      this._signatureSaveTimer = setTimeout(() => this.saveSignatureSettings(), 0);
+    },
+
+    async uploadAvatar(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const statusEl = document.getElementById('avatarUploadStatus');
+      setHTML(statusEl, inlineLoadingHtml(t('上传中...'), 'sm'));
+      statusEl.style.color = 'var(--muted-foreground)';
+
+      const formData = new FormData();
+      formData.append('image', file);
+
+      try {
+        const res = await fetch('/api/user/avatar', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json();
+
+        if (data.success && data.url) {
+          document.getElementById('settingsAvatar').value = data.url;
+          document.getElementById('settingsAvatarPreview').src = data.url;
+          this.user.avatar = data.url;
+          this.updateUserInfo();
+          statusEl.textContent = t('上传成功');
+          statusEl.style.color = 'var(--success)';
+        } else {
+          statusEl.textContent = data.error || t('上传失败');
+          statusEl.style.color = 'var(--destructive)';
+        }
+      } catch (err) {
+        statusEl.textContent = t('上传失败，请稍后重试');
+        statusEl.style.color = 'var(--destructive)';
+      } finally {
+        e.target.value = '';
+        setTimeout(() => { statusEl.textContent = ''; }, 3000);
+      }
+    },
+
+    async changePassword() {
+      const currentPassword = document.getElementById('currentPassword').value;
+      const newPassword = document.getElementById('newPassword').value;
+      const confirmPassword = document.getElementById('confirmNewPassword').value;
+      const statusEl = document.getElementById('changePasswordStatus');
+
+      if (!newPassword || !confirmPassword) {
+        statusEl.textContent = t('请填写新密码并确认');
+        statusEl.style.color = 'var(--destructive)';
+        return;
+      }
+      if (newPassword.length < 6) {
+        statusEl.textContent = t('新密码长度至少6位');
+        statusEl.style.color = 'var(--destructive)';
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        statusEl.textContent = t('两次输入的新密码不一致');
+        statusEl.style.color = 'var(--destructive)';
+        return;
+      }
+
+      try {
+        const res = await fetch('/auth/change-password', {
+          method: 'POST',
+          headers: await this._csrfHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'same-origin',
+          body: JSON.stringify({ oldPassword: currentPassword || undefined, newPassword })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          statusEl.textContent = data.message || t('密码修改成功');
+          statusEl.style.color = 'var(--success)';
+          document.getElementById('currentPassword').value = '';
+          document.getElementById('newPassword').value = '';
+          document.getElementById('confirmNewPassword').value = '';
+        } else {
+          statusEl.textContent = data.error || t('修改密码失败');
+          statusEl.style.color = 'var(--destructive)';
+        }
+      } catch (err) {
+        statusEl.textContent = t('修改密码失败，请稍后重试');
+        statusEl.style.color = 'var(--destructive)';
+      }
+    }
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

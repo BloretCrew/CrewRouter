@@ -17,9 +17,9 @@ function routes(pool) {
     auditMiddleware: () => () => {}, ACTIONS: {},
     require(name) { assert.equal(name, '../utils/redemption-code-security'); return security; },
     router: Object.fromEntries(['get', 'post', 'delete'].map(method => [method, (route, ...fns) => { handlers[method + route] = fns.at(-1); }])) };
-  const admin = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
+  const admin = require('./test-support/router-source').read('routes/admin.js');
   vm.runInNewContext(admin.slice(admin.indexOf('// 所有创建别名共用校验'), admin.indexOf('// 批量设置兑换码可退款属性')), context);
-  const user = fs.readFileSync(path.join(__dirname, '../routes/user.js'), 'utf8');
+  const user = require('./test-support/router-source').read('routes/user.js');
   const start = user.indexOf("router.post('/redeem',");
   vm.runInNewContext(user.slice(start, user.indexOf('\n});', start) + 4), context);
   return handlers;

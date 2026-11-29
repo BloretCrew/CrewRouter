@@ -288,7 +288,7 @@ test('cache TTL survives OpenAI and Anthropic content, nested results, system an
 
 const fs = require('node:fs');
 const vm = require('node:vm');
-const routeSource = fs.readFileSync(require.resolve('../../routes/api'), 'utf8');
+const routeSource = require('../../scripts/test-support/gateway-source').source;
 
 function cacheRouteContext() {
   const context = vm.createContext({

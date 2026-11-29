@@ -20,8 +20,8 @@ for (const page of ['console', 'admin']) {
   for (const script of scripts) new vm.Script(script[1], { filename: `${page}.inline.js` });
 }
 
-for (const file of ['public/js/app.js', 'public/js/admin.js']) {
-  const source = fs.readFileSync(file, 'utf8');
+const frontendSource = require('../server/scripts/test-support/frontend-source');
+for (const [file, source] of [['public/js/app.js', frontendSource.appSource()], ['public/js/admin.js', frontendSource.adminSource()]]) {
   new vm.Script(source, { filename: file });
   assert.match(source, /window\.syncMobileSidebarUserInfo\?\.\(\)/);
   assert.match(source, /avatarEl\.classList\.add\('avatar-fallback'\)/);

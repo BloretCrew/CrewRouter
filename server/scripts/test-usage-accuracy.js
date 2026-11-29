@@ -117,7 +117,7 @@ async function main() {
   assert.ok(!/DELETE\s+FROM\s+usage_records/i.test(playgroundSrc));
   ok('playground uses points-deduct and soft-hides history');
 
-  const apiSrc = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+  const apiSrc = require('./test-support/gateway-source').source;
   assert.ok(apiSrc.includes("require('../utils/points-deduct')"));
   assert.ok(apiSrc.includes('estimate_method'));
   assert.ok(apiSrc.includes("estimated: true") || apiSrc.includes('estimated: true'));
@@ -140,7 +140,7 @@ async function main() {
   assert.ok(apiSrc.includes('accumulateUsage'));
   ok('fusion accumulates prompt/completion separately');
 
-  const adminSrc = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
+  const adminSrc = require('./test-support/router-source').read('routes/admin.js');
   assert.ok(adminSrc.includes('buildUsageLogsFilter'));
   assert.ok(adminSrc.includes('usage-logs-filter'));
   assert.ok(adminSrc.includes("router.get('/stats/multi'"));
@@ -148,7 +148,7 @@ async function main() {
   assert.ok(adminSrc.includes('relationships'));
   ok('admin exposes multi-dimensional statistics contract');
 
-  const userSrc = fs.readFileSync(path.join(__dirname, '../routes/user.js'), 'utf8');
+  const userSrc = require('./test-support/router-source').read('routes/user.js');
   assert.ok(userSrc.includes('buildUserUsageLogsFilter'));
   ok('user uses shared filter');
 

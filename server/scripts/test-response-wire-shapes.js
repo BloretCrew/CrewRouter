@@ -59,7 +59,7 @@ function responsesResponse() {
   return response;
 }
 
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 function sliceFunction(name) {
   const match = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(source);
   assert.ok(match, name);

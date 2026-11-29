@@ -163,7 +163,7 @@ function quotaFixture() {
 
 function actualRoutes() {
   const html = name => fs.readFileSync(path.join(root,`public/pages/${name}.html`),'utf8');
-  const consoleIds = [...fs.readFileSync(path.join(root,'public/js/app.js'),'utf8').match(/_consolePageIds\(\)\s*\{[\s\S]*?new Set\(\[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
+  const consoleIds = [...require(path.join(root,'server/scripts/test-support/frontend-source')).appSource().match(/_consolePageIds\(\)\s*\{[\s\S]*?new Set\(\[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
   const adminIds = [...html('admin').matchAll(/id="([^"]+)Page"/g)].map(m=>m[1]);
   const extra = ['myUpstream/models','myUpstream/providers',...['overview','chat','models','anthropic','user-api','conversations','errors'].map(id=>`docs/${id}`),...['chat','imagine','manage'].map(id=>`bloraAgent/${id}`),'dashboard','myProviders','myTeamModels'];
   return [...new Set([...pages,...consoleIds.concat(extra).map(id=>`console#${id}`),...adminIds.concat(['adminTeams/1','adminUserGroups/1','adminDashboard']).map(id=>`admin#${id}`)])];

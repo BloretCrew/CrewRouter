@@ -19,12 +19,12 @@ assert.strictEqual(team.adminStats, true);
   assert.strictEqual(response.statusCode, 403);
   assert.strictEqual(response.body.type, 'team_edition_required');
 
-  const consoleSource = fs.readFileSync(path.join(__dirname, '../../public/js/app.js'), 'utf8');
+  const consoleSource = require('./test-support/frontend-source').appSource();
   assert.match(consoleSource, /legacyUpstreamEntry[\s\S]*personalProviders/);
   assert.match(consoleSource, /page === 'myProviders'/);
   assert.match(consoleSource, /page === 'myTeamModels'/);
 
-  const adminSource = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
+  const adminSource = require('./test-support/router-source').read('routes/admin.js');
   assert.match(adminSource, /'\/stats', '\/message-stats', '\/usage-logs'/);
   const consolePage = fs.readFileSync(path.join(__dirname, '../../public/pages/console.html'), 'utf8');
   assert.match(consolePage, /data-page="myUpstream" data-capability="personalProviders"/);

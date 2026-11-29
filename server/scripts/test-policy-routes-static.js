@@ -38,7 +38,9 @@ check('edition capabilities include teamPolicies', () => {
 check('suspension gate mounted before routes', () => {
   const index = read('server/index.js');
   assert.match(index, /suspension-gate/);
-  assert.match(index, /ensurePolicyPlatformSchema/);
+  // 策略平台建表随启动迁移执行，实现位于 server/db/migrations/。
+  assert.match(read('server/db/migrations/base.js'), /ensurePolicySchema/);
+  assert.match(read('server/db/migrations/index.js'), /ensurePolicyPlatformSchema/);
 });
 
 check('auth/me exposes suspension state', () => {
@@ -54,7 +56,7 @@ check('admin UI registers policies page', () => {
   assert.match(html, /admin-policies\.js/);
   assert.match(html, /time-format\.js/);
   assert.match(html, /suspension-banner\.js/);
-  const admin = read('public/js/admin.js');
+  const admin = require('./test-support/frontend-source').adminSource();
   assert.match(admin, /case 'adminPolicies'/);
   assert.match(admin, /'adminPolicies'/);
 });
@@ -127,7 +129,7 @@ check('console exposes security and policy page', () => {
   const html = read('public/pages/console.html');
   assert.match(html, /id="policyCenterPage"/);
   assert.match(html, /data-page="policyCenter"/);
-  const app = read('public/js/app.js');
+  const app = require('./test-support/frontend-source').appSource();
   assert.match(app, /loadPolicyCenter/);
   assert.match(app, /'policyCenter'/);
 });

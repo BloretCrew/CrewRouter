@@ -22,7 +22,7 @@ const moduleContext = { module: { exports: {} }, Buffer, require(id) {
 } };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/api-signature.js'), 'utf8'), moduleContext);
 const { finalizeStreamSignature } = moduleContext.module.exports;
-const source = fs.readFileSync(path.join(root, 'routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const start = source.indexOf('async function proxyViaBridge(');
 const end = source.indexOf('\n}', start);
 assert(start >= 0 && end > start, '提取实际 proxyViaBridge 函数');

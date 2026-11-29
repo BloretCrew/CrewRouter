@@ -9,16 +9,16 @@ const { test } = require('node:test');
 const { Pool } = require('pg');
 const membership = require('../utils/team-membership');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
-const source = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
+const migrationSource = require('./test-support/migration-source');
+const source = migrationSource.source;
 function load(pool) {
   const context = { pool, Logger: { info() {}, error() {} }, require(name) {
-    assert.equal(name, './utils/team-membership'); return membership;
+    assert.ok(['../../utils/team-membership', './utils/team-membership'].includes(name), name);
+    return membership;
   } };
   vm.createContext(context);
-  for (const [name, ending] of [['migrateUtcWallTimestampsToShanghai', '\n/**'], ['ensureReservedResources', '\n// 为 providers 添加 quota_script']]) {
-    const start = source.indexOf('async function ' + name + '()');
-    assert(start >= 0);
-    vm.runInContext(source.slice(start, source.indexOf(ending, start)), context);
+  for (const name of ['migrateUtcWallTimestampsToShanghai', 'ensureReservedResources']) {
+    vm.runInContext(migrationSource.extract(name), context);
   }
   return context;
 }

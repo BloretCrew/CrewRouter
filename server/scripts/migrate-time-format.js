@@ -9,7 +9,12 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..', '..');
+const fsSync = require('fs');
+const frontendParts = (dir) => fsSync.readdirSync(path.join(root, dir))
+  .filter((name) => name.endsWith('.js')).sort().map((name) => `${dir}/${name}`);
 const defaultFiles = [
+  ...frontendParts('public/js/admin'),
+  ...frontendParts('public/js/app'),
   'public/js/admin.js',
   'public/js/app.js',
   'public/js/usage.js',

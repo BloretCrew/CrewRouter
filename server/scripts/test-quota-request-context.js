@@ -182,7 +182,7 @@ test('HTTP truncated body and cancellation after headers terminate the actual at
 });
 
 test('all API transport calls explicitly bind the selected provider and key', () => {
-  const source = fs.readFileSync(require.resolve('../routes/api'), 'utf8');
+  const source = require('./test-support/gateway-source').source;
   const direct = [...source.matchAll(/await fetchWithModelIdentity\(url, \{([\s\S]*?)\}\);/g)];
   assert.equal(direct.length, 5);
   assert.equal(direct.every(match => match[1].includes('quotaProvider: providerWithKey, quotaKey: providerWithKey.api_key')), true);

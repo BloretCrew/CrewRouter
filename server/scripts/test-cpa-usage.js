@@ -30,7 +30,7 @@ async function main() {
   const fs = require('node:fs');
   const vm = require('node:vm');
   const { decryptSecret } = require('../utils/secret-crypto');
-  const source = fs.readFileSync(require.resolve('../routes/admin'), 'utf8');
+  const source = require('./test-support/router-source').read('routes/admin.js');
   const start = source.indexOf('}), async (req, res) => {', source.indexOf("router.post('/providers',")) + 4;
   const end = source.indexOf('\n});', start);
   let stored = null;

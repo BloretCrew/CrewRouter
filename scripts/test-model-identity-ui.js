@@ -39,10 +39,10 @@ for (const name of ['console', 'admin']) {
   assert.ok(page.includes('/css/model-identity.css?v=1'));
   assert.ok(page.indexOf('/js/model-identity.js?v=1') < page.indexOf(`/js/${name === 'console' ? 'app' : 'admin'}.js`));
 }
-for (const name of ['app', 'admin']) {
-  const source = fs.readFileSync(path.join(root, `public/js/${name}.js`), 'utf8');
+const frontendSource = require(path.join(root, 'server/scripts/test-support/frontend-source'));
+for (const source of [frontendSource.appSource(), frontendSource.adminSource()]) {
   assert.ok(source.includes('ModelIdentity.summary(log)'));
   assert.ok(source.includes('ModelIdentity.detail(log)'));
 }
-assert.ok(fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8').includes('ModelIdentity.session(record)'));
+assert.ok(frontendSource.appSource().includes('ModelIdentity.session(record)'));
 console.log('PASS model identity UI: nullable/history, exact comparisons, escaping, long text, shared integrations and cache resources.');

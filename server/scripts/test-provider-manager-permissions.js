@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const editionUtils = require('../utils/instance-edition');
 const { normalizeProviderEndpoints } = require('../utils/provider-endpoints');
-const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = file => require('./test-support/router-source').read(file);
 const logger = { info() {}, warn() {}, error() {} };
 
 function response() {

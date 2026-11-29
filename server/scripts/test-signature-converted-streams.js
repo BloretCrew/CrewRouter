@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const core = { exports: {} };
 const Logger = { info() {}, warn() {}, error() {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.js'), 'utf8'), {

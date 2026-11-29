@@ -45,7 +45,7 @@ async function main() {
     } };
     // Execute the current route body without importing app config, middleware,
     // logger, authentication, database modules or application startup code.
-    const source = fs.readFileSync(path.resolve(__dirname, '../routes/admin.js'), 'utf8');
+    const source = require('./test-support/router-source').read('routes/admin.js');
     const start = source.indexOf('async (req, res) => {', source.indexOf("router.put('/users/:id'"));
     const end = source.indexOf('\n});\n\n// 管理员退款', start);
     assert(start > 0 && end > start);

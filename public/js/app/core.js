@@ -1,0 +1,629 @@
+// public/js/app/core.js — 25 domain method(s) for CONSOLE.
+// Loaded before the entry module; merged onto the shared prototype there.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    _consolePageIds() {
+      return new Set([
+        'home', 'modelLibrary', 'myUpstream', 'apiKeys', 'stats', 'projectWork',
+        'leaderboard', 'balance', 'settings', 'auditLogs', 'prompts', 'sessions', 'bloraAgent',
+        'policyCenter'
+      ]);
+    },
+
+    _parseConsoleHash(hash) {
+      const raw = String(hash || '').replace(/^#/, '').trim();
+      if (!raw) return { page: null, upstreamTab: null, agentMode: null };
+
+      const [pagePart, extra] = raw.split('/');
+      let page = pagePart || null;
+      let upstreamTab = null;
+      let agentMode = null;
+
+      // 旧入口兼容
+      if (page === 'dashboard') page = 'modelLibrary';
+      if (page === 'myProviders') {
+        page = 'myUpstream';
+        upstreamTab = 'providers';
+      } else if (page === 'myTeamModels') {
+        page = 'myUpstream';
+        upstreamTab = 'models';
+      }
+
+      if (page && !this._consolePageIds().has(page)) page = null;
+
+      if (page === 'myUpstream' && extra) {
+        if (extra === 'models' || extra === 'providers') upstreamTab = extra;
+      }
+      if (page === 'bloraAgent') {
+        agentMode = extra === 'imagine' || extra === 'manage' || extra === 'chat' ? extra : 'chat';
+      }
+
+      return { page, upstreamTab, agentMode };
+    },
+
+    _buildConsoleHash(page, options = {}) {
+      if (page === 'myUpstream') {
+        const tab = options.upstreamTab === 'models' ? 'models' : 'providers';
+        return `#myUpstream/${tab}`;
+      }
+      if (page === 'bloraAgent') {
+        const mode = options.agentMode === 'imagine' || options.agentMode === 'manage' || options.agentMode === 'chat'
+          ? options.agentMode
+          : 'chat';
+        return `#bloraAgent/${mode}`;
+      }
+      return `#${page}`;
+    },
+
+    _writeConsoleHash(page, options = {}) {
+      const next = this._buildConsoleHash(page, options);
+      if (location.hash === next) return;
+      // 统一 replace，避免侧边栏切换堆出大量历史记录
+      history.replaceState(null, '', `${location.pathname}${location.search}${next}`);
+    },
+
+    _bindHashRouting() {
+      if (this._hashRouteBound) return;
+      this._hashRouteBound = true;
+      window.addEventListener('hashchange', () => {
+        if (this._ignoreHashChange) return;
+        const restored = this._parseConsoleHash(location.hash);
+        const page = restored.page || 'modelLibrary';
+        if (!restored.page) this._writeConsoleHash(page);
+        this.navigateTo(page, {
+          skipHash: true,
+          upstreamTab: restored.upstreamTab,
+          agentMode: restored.agentMode
+        });
+      });
+    },
+
+    async init() {
+      await this.loadUserInfo();
+      if (!this.user) return;
+      try {
+        this.instance = window.CrewRouterEditionBadge
+          ? await window.CrewRouterEditionBadge.load()
+          : null;
+        if (this.instance?.edition !== 'personal') {
+          document.querySelectorAll('[data-personal-only]').forEach((el) => { el.style.display = 'none'; });
+        }
+        if (this.instance?.capabilities) {
+          document.querySelectorAll('[data-capability]').forEach((el) => {
+            if (this.instance.capabilities[el.dataset.capability] === false) el.style.display = 'none';
+          });
+        }
+      } catch (_) { /* backend remains authoritative */ }
+      if (this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') {
+        document.querySelectorAll('[data-page="myUpstream"] [data-i18n="我的上游"]').forEach(el => { el.dataset.i18n = '供应商管理'; el.textContent = t('供应商管理'); });
+      }
+      this.bindEvents();
+      document.addEventListener('i18n:ready', () => {
+        this.rerenderApiKeyPermissionPickers();
+        // 语言切换后结果统计、空态文案需要用新语言重绘（不重新请求列表）
+        if (this.currentPage === 'apiKeys') {
+          const empty = document.getElementById('apiKeysFilterEmpty');
+          if (empty) {
+            const strong = empty.querySelector('strong');
+            const hint = empty.querySelector('p');
+            const button = empty.querySelector('button');
+            if (strong) strong.textContent = t('没有匹配的密钥');
+            if (hint) hint.textContent = t('试试其他关键词，或清除搜索与标签筛选');
+            if (button) button.textContent = t('清除筛选');
+          }
+          this._applyKeyTagFilter();
+        }
+      });
+      this._bindHashRouting();
+      // 从 URL hash 恢复页面（刷新后保持原位置）
+      const restored = this._parseConsoleHash(location.hash);
+      const teamHashPages = new Set();
+      const safePage = restored.page === 'home'
+        ? 'modelLibrary'
+        : (teamHashPages.has(restored.page) && this.instance?.capabilities?.teamProjects === false ? 'modelLibrary' : restored.page);
+      if (safePage !== restored.page) this._writeConsoleHash(safePage);
+      const requestedStartPage = safePage || 'modelLibrary';
+      const startPage = requestedStartPage === 'home' ? 'modelLibrary' : requestedStartPage;
+      await this.navigateTo(startPage, {
+        skipHash: true,
+        upstreamTab: restored.upstreamTab,
+        agentMode: restored.agentMode
+      });
+      // 若无 hash，写入默认 hash，便于复制链接
+      if (!restored.page) {
+        this._writeConsoleHash(startPage, {
+          upstreamTab: startPage === 'myUpstream' ? (restored.upstreamTab || 'providers') : null
+        });
+      }
+      this.checkAdminStatus();
+      await this._maybeShowStatsConsent();
+      this._maybeShowPopupNotices();
+    },
+
+    async _maybeShowPopupNotices() {
+      if (!window.CrewRouterPopupNotices) return;
+      const idle = () => !document.querySelector('blora-dialog[open]');
+      for (let i = 0; i < 60; i += 1) {
+        if (idle()) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      if (!idle()) return;
+      try {
+        await window.CrewRouterPopupNotices.mount();
+      } catch (error) {
+        console.warn(t('加载弹窗通知失败:'), error);
+      }
+    },
+
+    async loadUserInfo() {
+      try {
+        const response = await fetch('/auth/me', { credentials: 'same-origin' });
+        if (response.ok) {
+          this.user = await response.json();
+          // 飞书等无密码账号：强制前往设置密码
+          if (this.user.needsPasswordSetup) {
+            window.location.replace('/set-password');
+            return;
+          }
+          this.updateUserInfo();
+        } else {
+          window.location.href = '/';
+        }
+      } catch (error) {
+        console.error(t('加载用户信息失败:'), error);
+        window.location.href = '/';
+      }
+    },
+
+    updateUserInfo() {
+      const usernameEl = document.getElementById('username');
+      const avatarEl = document.getElementById('userAvatar');
+      if (usernameEl) usernameEl.textContent = this.user.username;
+      if (avatarEl) {
+        const initial = (this.user.username || '?').trim().charAt(0).toUpperCase();
+        let initialEl = document.getElementById('userAvatarInitial');
+        const showInitial = (on) => {
+          if (on && !initialEl) {
+            initialEl = document.createElement('span');
+            initialEl.id = 'userAvatarInitial';
+            initialEl.className = 'blora-avatar';
+            initialEl.dataset.size = 'sm';
+            initialEl.setAttribute('aria-hidden', 'true');
+            avatarEl.insertAdjacentElement('afterend', initialEl);
+          }
+          if (initialEl) { initialEl.textContent = initial; initialEl.hidden = !on; }
+          avatarEl.style.display = on ? "none" : "";
+        };
+        showInitial(!this.user.avatar);
+        avatarEl.addEventListener('error', () => showInitial(true), { once: true });
+        if (this.user.avatar) avatarEl.src = this.user.avatar;
+        else avatarEl.removeAttribute('src');
+        avatarEl.onerror = () => {
+          avatarEl.onerror = null;
+          avatarEl.classList.add('avatar-fallback');
+          avatarEl.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect fill="%233b82f6" width="32" height="32" rx="16"/><text x="50%" y="50%" font-size="14" fill="white" text-anchor="middle" dy=".3em">${(this.user.username || '?').trim().charAt(0).toUpperCase()}</text></svg>`)}`;
+          window.syncMobileSidebarUserInfo?.();
+        };
+        avatarEl.classList.remove('avatar-fallback');
+      }
+      window.syncMobileSidebarUserInfo?.();
+    },
+
+    checkAdminStatus() {
+      const quickAdd = document.getElementById('libraryQuickAddSystemProvider');
+      if (quickAdd) quickAdd.hidden = !(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local');
+      const adminLink = document.getElementById('adminLink');
+      // Personal Edition 将个人管理能力收进控制台，不再把用户带到另一套后台。
+      if (adminLink && this.instance?.edition === 'personal') {
+        adminLink.style.display = 'none';
+      } else if (adminLink && this.user.isAdmin) {
+        adminLink.style.display = 'flex';
+        adminLink.onclick = () => window.location.href = '/admin';
+      }
+      // 「提示词」页读取全局聚合数据（/api/admin/*），仅对管理员显示入口
+      const promptsNav = document.getElementById('promptsNav');
+      if (promptsNav && this.user.isAdmin) {
+        promptsNav.style.display = 'flex';
+      }
+    },
+
+    // 统计上报授权：仅管理员首次进入控制台时，且从未做过决定（stats_report_enabled 未设置）时弹窗
+    async _maybeShowStatsConsent() {
+      if (!(this.user?.isAdmin || this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local')) return;
+      try {
+        // 演示模式（demo: true）下不询问、不上报
+        const cfgRes = await fetch('/api/config', { credentials: 'same-origin' });
+        if (cfgRes.ok) {
+          const cfg = await cfgRes.json();
+          if (cfg.demo) return;
+        }
+        const res = await fetch('/api/admin/settings', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const settings = await res.json();
+        if (settings['stats_report_enabled'] !== undefined) return;
+        this.showModal('statsConsentModal');
+      } catch (error) {
+        console.warn(t('检查统计上报授权失败:'), error);
+      }
+    },
+
+    // HTTPS 反代下 Express 可能仍按 http 计算 requestOrigin，浏览器 Origin(https)
+    // 对不上时写请求必须带会话 CSRF；控制台变更类接口统一走这里。
+    async _csrfHeaders(extra = {}) {
+      const headers = { ...extra };
+      try {
+        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.json() : {}))
+          .catch(() => ({}));
+        if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
+      } catch (_) {}
+      return headers;
+    },
+
+    async _setStatsConsent(allow) {
+      this.closeModals();
+      try {
+        const res = await fetch('/api/admin/settings', {
+          method: 'PUT',
+          headers: await this._csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ stats_report_enabled: !!allow, stats_report_granularity: 'detailed' })
+        });
+        if (!res.ok) {
+          console.warn(t('保存统计上报授权失败:'), res.status);
+        }
+      } catch (error) {
+        console.warn(t('保存统计上报授权失败:'), error);
+      }
+    },
+
+    bindEvents() {
+      document.querySelectorAll('.nav-item[data-page]').forEach(item => {
+        item.addEventListener('click', () => this.navigateTo(item.dataset.page));
+      });
+
+      document.querySelectorAll('[data-settings-category]').forEach(item => {
+        item.addEventListener('click', () => this.showSettingsCategory(item.dataset.settingsCategory));
+      });
+      document.getElementById('desktopSettingsCard')?.addEventListener('click', () => this.showSettingsCategory('desktop'));
+      document.getElementById('settingsBackButton')?.addEventListener('click', () => this.showSettingsOverview());
+
+      document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
+      document.getElementById('createApiKeyBtn')?.addEventListener('click', () => this.openCreateApiKeyModal());
+      document.getElementById('confirmCreateApiKey')?.addEventListener('click', () => this.createApiKey());
+      document.getElementById('confirmAddEditModel')?.addEventListener('click', () => this.submitAddEditModel());
+
+
+      // Avatar upload
+      document.getElementById('avatarFileInput')?.addEventListener('change', (e) => this.uploadAvatar(e));
+      document.getElementById('pluginPrefOptin')?.addEventListener('change', (e) => this.togglePluginPrefOptin(e.target.checked));
+      document.getElementById('hookNotifyPushEnabled')?.addEventListener('change', (e) => this.toggleHookNotifyPush(e.target.checked));
+
+      // Change password
+      document.getElementById('changePasswordBtn')?.addEventListener('click', () => this.changePassword());
+
+      document.querySelectorAll('.modal-close').forEach(btn => {
+        btn.addEventListener('click', () => this.closeModals());
+      });
+
+      // 统计上报授权弹窗按钮（首次进入控制台，仅管理员可见）
+      document.getElementById('statsConsentAllow')?.addEventListener('click', () => this._setStatsConsent(true));
+      document.getElementById('statsConsentReject')?.addEventListener('click', () => this._setStatsConsent(false));
+
+      // 官方 blora-dialog 自带遮罩、Escape、焦点陷阱和焦点回收。
+
+      // Model library filters
+      this._ensureLibraryReorderControls();
+      this._initLibraryDragDrop();
+      document.getElementById('librarySearchInput')?.addEventListener('input', (e) => {
+        this._onLibrarySearchInput(e.target.value, 'main');
+      });
+      document.getElementById('libraryProviderFilter')?.addEventListener('change', (e) => {
+        this._onLibraryProviderFilterChange(e.target.value, 'main');
+      });
+      document.getElementById('librarySeriesFilter')?.addEventListener('change', (e) => {
+        this._onLibrarySeriesFilterChange(e.target.value, 'main');
+      });
+      document.getElementById('libraryTestFilter')?.addEventListener('change', (e) => {
+        this._onLibraryTestFilterChange(e.target.value, 'main');
+      });
+      document.getElementById('libraryProviderTagFilter')?.addEventListener('change', (e) => {
+        this._onLibraryProviderTagFilterChange(e.target.value, 'main');
+      });
+      document.getElementById('librarySort')?.addEventListener('change', (e) => {
+        this._onLibrarySortChange(e.target.value, 'main');
+      });
+
+      // 模型测试徽章悬停动态时间提示
+      document.getElementById('modelLibraryPage')?.addEventListener('blora-select', (e) => {
+        this._handleLibraryMoreMenuSelect(e);
+      });
+      this._renderLibraryHeaderMoreMenu();
+      document.getElementById('modelLibraryContent')?.addEventListener('mouseover', (e) => {
+        const badge = e.target.closest('.ml-model-test-badge');
+        if (!badge) return;
+        const testedAt = badge.getAttribute('data-tested-at');
+        if (!testedAt || badge.getAttribute('title')) return;
+        badge.setAttribute('title', this._formatTestTooltip(testedAt));
+      });
+      document.getElementById('ccsStyleSegment')?.addEventListener('blora-change', (e) => {
+        const value = e.detail?.value;
+        if (value && value !== this._ccsStyle) this._setCcsStyle(value);
+      });
+      document.getElementById('keyModelsContent')?.addEventListener('mouseover', (e) => {
+        const badge = e.target.closest('.model-test-badge');
+        if (!badge) return;
+        const testedAt = badge.getAttribute('data-tested-at');
+        if (!testedAt || badge.getAttribute('title')) return;
+        badge.setAttribute('title', this._formatTestTooltip(testedAt));
+      });
+
+      // Stats custom date range toggle
+      ['usageLogRequestTypeFilter', 'usageLogRequestSourceFilter', 'usageLogStartDate', 'usageLogEndDate'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', () => this.loadUsageLogs(1));
+      });
+      document.getElementById('usageLogModelFilter')?.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); this.loadUsageLogs(1); }
+      });
+
+      document.getElementById('statsTimeRange')?.addEventListener('change', (e) => {
+        const custom = document.getElementById('statsCustomDateRange');
+        if (custom) custom.style.display = e.target.value === 'custom' ? 'flex' : 'none';
+        this.loadStats();
+      });
+      document.getElementById('projectWorkTimeRange')?.addEventListener('change', (e) => {
+        const custom = document.getElementById('projectWorkCustomRange');
+        if (custom) custom.style.display = e.target.value === 'custom' ? 'flex' : 'none';
+        if (e.target.value !== 'custom') this.loadProjectWorkStats();
+      });
+    },
+
+    async navigateTo(page, options = {}) {
+      // 旧入口重定向到合并页
+      let targetPage = ['home', 'modelTrace', 'docs'].includes(page) ? 'modelLibrary' : page;
+      const capability = targetPage === 'projectWork' ? 'projects' : (targetPage === 'auditLogs' ? 'auditLogs' : null);
+      const capabilityEnabled = capability ? this.instance?.capabilities?.[capability] !== false : true;
+      if (capability && !capabilityEnabled) {
+        targetPage = 'modelLibrary';
+        if (!options.skipHash) this._writeConsoleHash(targetPage);
+      }
+      let upstreamTab = options.upstreamTab || null;
+      const legacyUpstreamEntry = page === 'myProviders' || page === 'myTeamModels';
+      if (page === 'myProviders') {
+        targetPage = 'myUpstream';
+        upstreamTab = upstreamTab || 'providers';
+      } else if (page === 'myTeamModels') {
+        targetPage = 'myUpstream';
+        upstreamTab = upstreamTab || 'models';
+      }
+      if (legacyUpstreamEntry && this.instance?.capabilities?.personalProviders === false) {
+        targetPage = 'modelLibrary';
+        upstreamTab = null;
+        if (!options.skipHash) this._writeConsoleHash(targetPage);
+      }
+      document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+      document.querySelector(`.nav-item[data-page="${targetPage}"]`)?.classList.add('active');
+
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(`${targetPage}Page`)?.classList.add('active');
+
+      const titles = {
+        'dashboard': t('控制台'), 'home': t('个人工作台'), 'modelLibrary': t('模型库'), 'myUpstream': (this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') ? t('供应商管理') : t('我的上游'),
+        'myProviders': t('我的上游'), 'myTeamModels': t('我的上游'),
+        'apiKeys': t('API Key 与用量'), 'stats': t('统计信息'), 'projectWork': t('项目工作'), 'leaderboard': t('排行榜'),
+        'balance': t('积分'), 'settings': t('用户设置'), 'auditLogs': t('操作日志'), 'prompts': t('提示词'), 'sessions': t('会话'),
+        'policyCenter': t('安全与策略'),
+        'bloraAgent': 'Blora Agent'
+      };
+      const pageTitleEl = document.getElementById('pageTitle');
+      if (pageTitleEl) pageTitleEl.textContent = titles[targetPage] || targetPage;
+      // 同步移动端顶部标题
+      const mobileTitle = document.getElementById('mobilePageTitle');
+      if (mobileTitle) mobileTitle.textContent = titles[targetPage] || targetPage;
+      // 关闭移动端侧边栏
+      document.querySelector('.sidebar')?.classList.remove('open');
+      document.querySelector('.sidebar-overlay')?.classList.remove('active');
+      this.currentPage = targetPage;
+      this._pendingUpstreamTab = upstreamTab;
+      if (targetPage !== 'modelLibrary') {
+        this._syncLibraryStickyVisibility(false);
+        this.closeLibraryStickyKeyMenu();
+      }
+      if (targetPage !== 'apiKeys') {
+        this._syncApiKeysStickyVisibility(false);
+      }
+
+      // 写入 hash，刷新后可恢复；我的上游附带页签
+      if (targetPage === 'bloraAgent') {
+        const requestedMode = options.agentMode === 'imagine' || options.agentMode === 'manage' || options.agentMode === 'chat'
+          ? options.agentMode
+          : 'chat';
+        this._agentMode = requestedMode === 'manage' && this.user?.isAdmin !== true ? 'chat' : requestedMode;
+      }
+      if (!options.skipHash) {
+        this._ignoreHashChange = true;
+        this._writeConsoleHash(targetPage, {
+          upstreamTab: targetPage === 'myUpstream'
+            ? (upstreamTab || this._myUpstreamTab || 'providers')
+            : null,
+          agentMode: targetPage === 'bloraAgent' ? this._agentMode : null
+        });
+        queueMicrotask(() => { this._ignoreHashChange = false; });
+      }
+
+      await this.loadPage(targetPage);
+    },
+
+    async loadPage(page) {
+      // 清除统计页面的自动刷新定时器
+      if (this._statsRefreshTimer) {
+        clearInterval(this._statsRefreshTimer);
+        this._statsRefreshTimer = null;
+      }
+
+      switch (page) {
+        case 'home':
+        case 'dashboard':
+        case 'modelLibrary': await this.loadModelLibrary(); window.ModelTrace?.sync(); break;
+        case 'myUpstream':
+        case 'myProviders':
+        case 'myTeamModels':
+          await this.loadMyUpstreamPage();
+          break;
+        case 'apiKeys':
+          this._apiKeysStickySearchActive = false;
+          this._bindApiKeysSearch();
+          await this.loadApiKeys();
+          this.loadAuthorizations();
+          this._initApiKeysStickyBar();
+          break;
+        case 'stats':
+          await this.loadStats();
+          await this.loadLiveActivity();
+          if (this._liveActivityTimer) clearInterval(this._liveActivityTimer);
+          this._liveActivityTimer = setInterval(() => {
+            this.loadLiveActivity();
+          }, 30000);
+          break;
+        case 'projectWork':
+          await this.loadProjectWorkStats();
+          if (this._statsRefreshTimer) clearInterval(this._statsRefreshTimer);
+          this._statsRefreshTimer = setInterval(() => {
+            this.loadProjectWorkStats();
+          }, 30000);
+          break;
+        case 'leaderboard': await this.loadLeaderboard(); break;
+        case 'balance': await this.loadBalance(); break;
+        case 'settings': this.loadSettings(); break;
+        case 'auditLogs': await this.loadAuditLogs(1); break;
+        case 'policyCenter': await this.loadPolicyCenter(); break;
+        case 'prompts': await Promise.all([this.loadInjectPrompts(), this.loadCustomPrompts(1)]); break;
+        case 'sessions': await this.loadSessions(this._sessionsPage || 1); break;
+        case 'bloraAgent':
+          if (window.BloraAgentPage) await window.BloraAgentPage.open(this._agentMode || 'chat');
+          break;
+      }
+    },
+
+    formatRelativeTime(dateStr) {
+      if (!dateStr) return '';
+      const date = new Date(dateStr);
+      const now = new Date();
+      const diff = now - date;
+      const seconds = Math.floor(diff / 1000);
+      const minutes = Math.floor(seconds / 60);
+      const hours = Math.floor(minutes / 60);
+      const days = Math.floor(hours / 24);
+
+      if (seconds < 60) return t('刚刚');
+      if (minutes < 60) return `${minutes}${t('分钟前')}`;
+      if (hours < 24) return `${hours}${t('小时前')}`;
+      if (days < 30) return `${days}${t('天前')}`;
+      return CRTime.formatDate(date);
+    },
+
+    getKeyStatus(key) {
+      if (key.expires_at) {
+        const expireDate = new Date(key.expires_at);
+        const now = new Date();
+        if (expireDate < now) return { class: 'expired', text: t('已过期') };
+        const daysLeft = Math.ceil((expireDate - now) / (1000 * 60 * 60 * 24));
+        if (daysLeft <= 7) return { class: 'expiring', text: `${daysLeft}${t('天后过期')}` };
+      }
+      return { class: 'active', text: t('有效') };
+    },
+
+    getSFIcon(name, size) {
+      const color = (window.themeManager?.resolvedTheme || 'dark') === 'dark' ? 'white' : 'black';
+      return `<img src="https://img.bloret.net/SF/${name}?color=${color}" alt="" width="${size || 18}" height="${size || 18}" class="sf-icon" data-sf-name="${name}" style="display:inline-block;vertical-align:middle;">`;
+    },
+
+    // 模型库用 SF 图标（随主题换色，可附加 class，例如 collapse-icon）
+    _libIcon(name, size, className) {
+      const color = (window.themeManager?.resolvedTheme || 'dark') === 'dark' ? 'white' : 'black';
+      const s = Number(size) || 14;
+      const cls = className ? `sf-icon ${className}` : 'sf-icon';
+      return `<img src="https://img.bloret.net/SF/${encodeURIComponent(name)}?color=${color}" alt="" width="${s}" height="${s}" class="${cls}" data-sf-name="${escapeHtml(name)}" aria-hidden="true">`;
+    },
+
+    async loadPersonalHome() {
+      const checklist = document.getElementById('homeSetupChecklist');
+      try {
+        const [statsRes, keysRes, providersRes] = await Promise.all([
+          fetch('/api/user/stats?days=30', { credentials: 'same-origin' }),
+          fetch('/api/user/api-keys', { credentials: 'same-origin' }),
+          fetch('/api/user/providers', { credentials: 'same-origin' })
+        ]);
+        const stats = statsRes.ok ? await statsRes.json() : {};
+        const keys = keysRes.ok ? await keysRes.json() : [];
+        const providers = providersRes.ok ? await providersRes.json() : [];
+        const summary = stats.summary || {};
+        const totalRequests = Number(summary.total_requests || 0);
+        const totalTokens = Number(summary.total_tokens || 0);
+        const totalCost = Number(summary.total_cost || 0);
+        const providerCount = Array.isArray(providers) ? providers.length : Number(providers.count || 0);
+        const keyCount = Array.isArray(keys) ? keys.length : 0;
+
+        document.getElementById('homeTotalRequests').textContent = totalRequests.toLocaleString();
+        document.getElementById('homeTotalTokens').textContent = this._formatBigNumber(totalTokens);
+        document.getElementById('homeTotalCost').textContent = `${totalCost.toFixed(4)}${t(' 积分')}`;
+        document.getElementById('homeKeyCount').textContent = keyCount.toLocaleString();
+        document.getElementById('homeRequestsHint').textContent = totalRequests ? t('较上个周期持续累计') : t('还没有调用记录');
+        document.getElementById('homeTokensHint').textContent = totalTokens ? t('输入与输出合计') : t('开始调用后显示');
+
+        const steps = [
+          { done: providerCount > 0, label: t('接入一个供应商'), action: "app.navigateTo('myUpstream')" },
+          { done: keyCount > 0, label: t('创建一个 API Key'), action: "app.navigateTo('apiKeys')" },
+          { done: totalRequests > 0, label: t('完成第一次调用'), action: "app.navigateTo('apiKeys')" }
+        ];
+        if (checklist) setHTML(checklist, steps.map((step, index) => `
+          <button type="button" class="personal-checklist-item ${step.done ? 'is-done' : ''}" onclick="${step.action}">
+            <span class="personal-checklist-number">${step.done ? '✓' : index + 1}</span>
+            <span>${escapeHtml(step.label)}</span>
+            <span class="personal-checklist-arrow">${step.done ? t('已完成') : '→'}</span>
+          </button>
+        `).join(''));
+      } catch (error) {
+        console.error(t('加载个人工作台失败:'), error);
+        if (checklist) setHTML(checklist, `<div class="personal-checklist-error">${t('配置状态暂时无法加载，请稍后重试')}</div>`);
+      }
+    },
+
+    showModal(id) {
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      if (typeof modal.show === 'function') modal.show();
+      else modal.setAttribute('open', '');
+    },
+
+    closeModals() {
+      this._configRequestId = (this._configRequestId || 0) + 1;
+      this._desktopClientConfig = null;
+      document.querySelectorAll('blora-dialog').forEach(modal => {
+        if (typeof modal.close === 'function') modal.close('api');
+        else modal.removeAttribute('open');
+      });
+      this._summaryModalSessionKey = null;
+    },
+
+    showToast(message, type = 'info') {
+      if (window.CrewRouterLiquid && typeof CrewRouterLiquid.toast === 'function') {
+        CrewRouterLiquid.toast(message, type);
+        return;
+      }
+      const run = () => window.CrewRouterLiquid?.toast?.(message, type);
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', run, { once: true });
+      } else {
+        setTimeout(run, 0);
+      }
+    },
+
+    async logout() {
+      try {
+        await fetch('/auth/logout');
+      } catch (e) {}
+      window.location.href = '/';
+    }
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

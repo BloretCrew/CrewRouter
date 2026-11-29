@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const apiSource = fs.readFileSync(path.join(root, 'routes/api.js'), 'utf8');
+const apiSource = require('./test-support/gateway-source').source;
 const playgroundSource = fs.readFileSync(path.join(root, 'routes/playground.js'), 'utf8');
 const initDbSource = fs.readFileSync(path.join(root, 'scripts/init-db.js'), 'utf8');
 

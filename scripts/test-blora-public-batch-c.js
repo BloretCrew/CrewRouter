@@ -10,7 +10,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const playground = read('public/pages/playground.html');
 const consolePage = read('public/pages/console.html');
 const playgroundJs = read('public/js/playground.js');
-const appJs = read('public/js/app.js');
+const appJs = require(path.join(root, 'server/scripts/test-support/frontend-source')).appSource();
 const serverJs = read('server/routes/playground.js');
 const streamState = require(path.join(root, 'server/utils/playground-stream-state'));
 const playgroundState = require(path.join(root, 'public/js/playground-state.js'));

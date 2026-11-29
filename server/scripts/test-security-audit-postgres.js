@@ -31,7 +31,7 @@ const runAggregates = vm.runInNewContext(`(async function(client, missing) {
     await client.connect();
     await cluster.assertIsolation(client);
     await client.query(`CREATE TABLE users(id INTEGER PRIMARY KEY, username TEXT, email TEXT, is_admin BOOLEAN DEFAULT FALSE, github_id TEXT, feishu_open_id TEXT, passport_username TEXT, passkeys JSONB DEFAULT '[]'::jsonb, two_factor_enabled BOOLEAN DEFAULT FALSE, temp_totp_secret JSONB); CREATE TABLE models(id VARCHAR(100) PRIMARY KEY); CREATE TABLE api_keys(id INTEGER PRIMARY KEY,user_id INTEGER,current_model_id TEXT)`);
-    const schema = read('../index.js');
+    const schema = require('./test-support/migration-source').source;
     for (const name of ['api_key_models', 'api_key_harness_models', 'inject_prompts', 'inject_prompt_key_bindings']) {
       const ddl = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\([\\s\\S]*?\\n      \\)`));
       assert(ddl, name); await client.query(ddl[0]);

@@ -252,8 +252,8 @@ async function main() {
     await ready(`${debugging}/json/version`);
     const pageResponse = await fetch(`${base}/console`);
     check(pageResponse.ok && (await pageResponse.text()).includes('apiSignatureToggle'), 'real console HTML served');
-    const appResponse = await fetch(`${base}/js/app.js`);
-    check(appResponse.ok && (await appResponse.text()).includes('_signaturePreviewText(enabled, template)'), 'isolated server serves the updated signature implementation');
+    const partsResponse = await fetch(`${base}/js/app/settings.js`);
+    check(partsResponse.ok && (await partsResponse.text()).includes('_signaturePreviewText(enabled, template)'), 'isolated server serves the updated signature implementation');
     const target = await fetch(`${debugging}/json/new?about:blank`, { method: 'PUT' }).then(r => r.json());
     cdp = new CDP(target.webSocketDebuggerUrl);
     for (const domain of ['Page', 'Runtime', 'Network']) await cdp.send(`${domain}.enable`);

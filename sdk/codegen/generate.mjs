@@ -289,8 +289,9 @@ function collectOperations() {
   for (const mount of REAL_MOUNTS) {
     if (mount.runtime === 'nested' || mount.runtime === 'demo') continue;
     const modulePath = path.resolve(ROUTES_DIR, mount.module);
-    const file = fs.existsSync(modulePath) ? modulePath : `${modulePath}.js`;
-    if (!fs.existsSync(file)) continue;
+    const file = [modulePath, `${modulePath}.js`, path.join(modulePath, 'index.js')]
+      .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+    if (!file) continue;
     const collected = [];
     parseFile(file, mount.mount, new Set(), collected);
     for (const entry of collected) {

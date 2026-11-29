@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const { extractRequestIdentity } = require('../utils/session-identity');
 const { filterResponsesLiteHeader } = require('../utils/responses-compat');
 
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const start = source.indexOf('function isOpenCodeUpstream(');
 const end = source.indexOf('// 清理 base_url 与拼接上游端点');
 assert.ok(start > 0 && end > start, 'api.js helper section not found');

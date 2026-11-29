@@ -11,7 +11,7 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const access = require('../utils/resolved-model-access');
 
 function loadAccessFunctions(pool) {
-  const api = fs.readFileSync(path.resolve(__dirname, '../routes/api.js'), 'utf8');
+  const api = require('./test-support/gateway-source').source;
   const fusion = fs.readFileSync(path.resolve(__dirname, '../fusion/index.js'), 'utf8');
   const context = { pool, Logger: { error() {} }, require(id) {
     assert.equal(id, '../utils/resolved-model-access');

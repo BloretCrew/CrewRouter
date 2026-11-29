@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const signatureSource = fs.readFileSync(path.join(__dirname, '../utils/api-signature.js'), 'utf8');
 function declarationFrom(code, name, prefix) {
   const start = code.indexOf(`${prefix} ${name}`);

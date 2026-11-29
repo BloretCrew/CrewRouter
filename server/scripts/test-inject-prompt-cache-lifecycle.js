@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const cache = source.slice(source.indexOf('const apiKeyCache = new Map();'), source.indexOf('async function getProvider(providerId)'));
 const middlewareStart = source.indexOf('async function validateApiKey(');
 const middlewareEnd = source.indexOf('/**\n * 根据供应商配置构建上游请求头', middlewareStart);

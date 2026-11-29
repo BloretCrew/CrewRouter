@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { normalizeProviderEndpoints } = require('../utils/provider-endpoints');
 
-const source = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
+const source = require('./test-support/router-source').read('routes/admin.js');
 const start = source.indexOf("router.post('/providers/:id/sync-models'");
 assert(start >= 0);
 const end = source.indexOf('\n});', start) + 4;

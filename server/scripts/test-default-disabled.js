@@ -9,16 +9,15 @@ const { test } = require('node:test');
 const { Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
-const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const startup = read('index.js');
+const read = file => (file === 'routes/user.js' || file === 'routes/admin.js'
+  ? require('./test-support/router-source').read(file)
+  : fs.readFileSync(path.join(__dirname, '..', file), 'utf8'));
+const migrationSource = require('./test-support/migration-source');
 const init = read('scripts/init-db.js');
 const Logger = { info() {}, warn() {}, error() {} };
 
 function migration(name, pool) {
-  const start = startup.indexOf(`async function ${name}()`);
-  const end = startup.indexOf('\n}', start);
-  assert(start >= 0 && end > start, name);
-  return vm.runInNewContext(`(${startup.slice(start, end + 2)})`, { pool, Logger })();
+  return vm.runInNewContext(`(${migrationSource.extract(name)})`, { pool, Logger })();
 }
 
 function createTable(source, table) {
@@ -126,8 +125,8 @@ test('startup and initialization change old defaults without rewriting existing 
   // The first signature migration adds a template column; ignore only that schema addition.
   snapshot.users.forEach(row => { row.api_signature_template = ''; });
   assert.deepEqual(await before(), snapshot, 'startup must not rewrite true, false, or NULL choices');
-  assert(!startup.includes('migration_enable_quota_warning_for_all_api_keys_v1'));
-  assert(!/UPDATE api_keys SET quota_warning_enabled = TRUE/.test(startup));
+  assert(!migrationSource.source.includes('migration_enable_quota_warning_for_all_api_keys_v1'));
+  assert(!/UPDATE api_keys SET quota_warning_enabled = TRUE/.test(migrationSource.source));
   for (const column of ['quota_warning_enabled', 'crewrouter_commands']) {
     const statement = init.match(new RegExp("'ALTER TABLE api_keys ALTER COLUMN " + column + " SET DEFAULT FALSE'"));
     assert(statement, `init-db upgrades ${column}`);

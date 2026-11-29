@@ -76,7 +76,7 @@ function createDb(edition = 'personal') {
 }
 
 function loadModelsHandler(db) {
-  const source = fs.readFileSync(path.join(__dirname, '../routes/user.js'), 'utf8');
+  const source = require('./test-support/router-source').read('routes/user.js');
   const start = source.indexOf("router.get('/models', requireAuth, async (req, res) => {");
   assert(start >= 0);
   const end = source.indexOf('\n});', start);

@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'public/pages/console.html'), 'utf8');
-const js = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
+const js = require(path.join(root, 'server/scripts/test-support/frontend-source')).appSource();
 const start = html.indexOf('<!-- 模型库页面');
 const end = html.indexOf('</body>', start);
 assert.ok(start >= 0 && end > start);

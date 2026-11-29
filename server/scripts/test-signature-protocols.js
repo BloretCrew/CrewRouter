@@ -64,7 +64,8 @@ test('Responses→Chat stream emits the signature before the terminal chunk and 
 });
 
 test('api.js routes every proxy through the shared finalize helpers', () => {
-  const api = read('routes/api.js');
+  // 网关实现已拆到 routes/gateway/*，合并视图与拆分前的 api.js 等价。
+  const api = require('./test-support/gateway-source').source;
   assert.equal(api.includes('buildSignatureForRequest('), false, 'no direct signature builds in routes');
   assert.equal(api.includes('injectSignatureInto'), false, 'no protocol-specific inject calls in routes');
   assert.equal(api.includes('planStreamSignatureInjection('), false, 'no hand-rolled stream planning in routes');

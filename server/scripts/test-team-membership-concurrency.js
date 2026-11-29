@@ -41,7 +41,9 @@ function loadRoutes(name, pool, onInvalidate = noop) {
   const router = { use() {} };
   for (const method of ['get', 'post', 'put', 'delete']) router[method] = (route, ...callbacks) => handlers.set(`${method} ${route}`, callbacks.at(-1));
   const file = path.resolve(__dirname, `../routes/${name}.js`);
-  let source = fs.readFileSync(file, 'utf8');
+  let source = name === 'admin' || name === 'user'
+    ? require('./test-support/router-source').read(`routes/${name}.js`)
+    : fs.readFileSync(file, 'utf8');
   if (name === 'admin') source = source.slice(source.indexOf("router.put('/users/:id'"), source.indexOf('// 管理员退款'));
   const api = { invalidateUserApiKeyCache: onInvalidate, invalidateApiKeyCacheByKeyId: noop };
   const context = {
@@ -103,7 +105,7 @@ async function main() {
     assert.deepEqual(invalidatedUsers, [1, 1]);
     // Use the production cache invalidator against synthetic cache entries. A
     // string route parameter would fail its strict numeric-ID comparison.
-    const apiSource = fs.readFileSync(path.resolve(__dirname, '../routes/api.js'), 'utf8');
+    const apiSource = require('./test-support/gateway-source').source;
     const start = apiSource.indexOf('function invalidateUserApiKeyCache(userId) {');
     const end = apiSource.indexOf('\n}', start) + 2;
     const cache = new Map([['fixture-key', { data: { userId: 1 } }]]);

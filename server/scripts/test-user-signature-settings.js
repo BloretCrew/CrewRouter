@@ -19,7 +19,7 @@ function loadCore() {
   return module.exports;
 }
 const core = loadCore();
-const source = read('../routes/user.js');
+const source = require('./test-support/router-source').read('routes/user.js');
 function declaration(name) {
   const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
   const end = source.indexOf('\n}', start);

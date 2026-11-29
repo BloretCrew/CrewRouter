@@ -234,7 +234,7 @@ function checkConfigs(options) {
 }
 
 async function checkClaudeRoute() {
-  const source = fs.readFileSync(path.join(__dirname, '../server/routes/user.js'), 'utf8');
+  const source = require('../server/scripts/test-support/router-source').read('server/routes/user.js');
   const start = source.indexOf("router.get('/api-keys/:id/config'");
   const end = source.indexOf('// 获取用户总使用统计', start);
   let handler;

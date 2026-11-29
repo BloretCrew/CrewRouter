@@ -19,7 +19,7 @@ const sample = { provider_id: 'p1', provider_name: '供应商', account_id: 'a1'
 
 test('额度明细保留设置兼容旧请求，支持0及上限校验', () => {
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.join(__dirname,'../routes/admin.js'),'utf8');
+  const source = require('./test-support/router-source').read('routes/admin.js');
   const start = source.indexOf('const RETENTION_LIMITS = {');
   const end = source.indexOf("router.get('/retention-config'",start);
   const context = {};
@@ -155,8 +155,8 @@ test('多维请求默认响应兼容，关联分析单独返回去重账户面�
 });
 
 test('管理员和用户路由均注册额度与历史入口，固定组合接口保持默认兼容', () => {
-  const admin = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
-  const user = fs.readFileSync(path.join(__dirname, '../routes/user.js'), 'utf8');
+  const admin = require('./test-support/router-source').read('routes/admin.js');
+  const user = require('./test-support/router-source').read('routes/user.js');
   assert.match(admin, /router.get\('\/stats\/provider-quota', requireAuth, requireProviderManager/);
   assert.match(user, /router.get\('\/stats\/provider-quota\/history', requireAuth, requireProviderAccessContext/);
   assert.match(admin, /req.query.data_source === 'association'/);

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../public/js/app.js'), 'utf8');
+const source = require(path.join(__dirname, '../server/scripts/test-support/frontend-source')).appSource();
 const context = vm.createContext({ console, fetch: async () => ({ ok: true, json: async () => context.keys }) });
 vm.runInContext(source.slice(0, source.indexOf('const app = new ConsoleApp();')) + '\nglobalThis.App = ConsoleApp;', context);
 const app = Object.create(context.App.prototype);

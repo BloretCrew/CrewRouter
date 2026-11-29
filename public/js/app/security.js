@@ -1,0 +1,439 @@
+// public/js/app/security.js — 12 domain method(s) for CONSOLE.
+// Loaded before the entry module; merged onto the shared prototype there.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    // ========== 2FA 管理 ==========
+    async load2FAStatus() {
+      try {
+        const res = await fetch('/api/2fa/status', { credentials: 'same-origin' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || t('获取 2FA 状态失败'));
+
+        const statusBadge = document.getElementById('twoFactorStatus');
+        const setupDiv = document.getElementById('twoFactorSetup');
+        const disableDiv = document.getElementById('twoFactorDisable');
+        const startBtn = document.getElementById('tfaStartBtn');
+
+        if (!statusBadge) return;
+
+        if (data.enabled) {
+          statusBadge.textContent = t('已启用');
+          statusBadge.style.background = 'rgba(34,197,94,0.1)';
+          statusBadge.style.color = 'var(--success)';
+          if (setupDiv) setupDiv.style.display = 'none';
+          if (disableDiv) disableDiv.style.display = 'block';
+          if (startBtn) startBtn.style.display = 'none';
+        } else {
+          statusBadge.textContent = t('未启用');
+          statusBadge.style.background = 'rgba(239,68,68,0.1)';
+          statusBadge.style.color = 'var(--destructive)';
+          // 未在引导流程中时隐藏 setup；保留用户已打开的 setup 区域
+          if (setupDiv && setupDiv.dataset.active !== '1') {
+            setupDiv.style.display = 'none';
+          }
+          if (disableDiv) disableDiv.style.display = 'none';
+          if (startBtn) {
+            startBtn.style.display = setupDiv?.dataset.active === '1' ? 'none' : '';
+          }
+        }
+      } catch (error) {
+        console.error(t('加载 2FA 状态失败:'), error);
+      }
+    },
+
+    async generate2FA() {
+      const statusEl = document.getElementById('tfaSetupStatus');
+      const startBtn = document.getElementById('tfaStartBtn');
+      const setupDiv = document.getElementById('twoFactorSetup');
+
+      try {
+        if (startBtn) {
+          startBtn.disabled = true;
+          setButtonLoading(startBtn, t('生成中…'));
+        }
+        if (statusEl) {
+          statusEl.textContent = '';
+        }
+
+        const res = await fetch('/api/2fa/generate', { credentials: 'same-origin' });
+        const data = await res.json();
+
+        if (!res.ok || !data.qrcode) {
+          throw new Error(data.error || t('生成二维码失败'));
+        }
+
+        const qr = document.getElementById('twoFactorQR');
+        const secretEl = document.getElementById('twoFactorSecret');
+        if (qr) qr.src = data.qrcode;
+        if (secretEl) secretEl.textContent = data.secret;
+        if (setupDiv) {
+          setupDiv.style.display = 'block';
+          setupDiv.dataset.active = '1';
+        }
+        if (startBtn) startBtn.style.display = 'none';
+
+        const codeInput = document.getElementById('tfaVerifyCode');
+        if (codeInput) {
+          codeInput.value = '';
+          codeInput.focus();
+        }
+      } catch (error) {
+        console.error(t('生成 2FA 失败:'), error);
+        if (statusEl) {
+          statusEl.textContent = error.message || t('生成 2FA 失败');
+          statusEl.style.color = 'var(--destructive)';
+        } else {
+          alert(t('生成 2FA 失败: ') + (error.message || t('未知错误')));
+        }
+        // 确保 setup 区域可见以显示错误
+        if (setupDiv) {
+          setupDiv.style.display = 'block';
+          setupDiv.dataset.active = '1';
+        }
+      } finally {
+        if (startBtn) {
+          startBtn.disabled = false;
+          clearButtonLoading(startBtn, t('启用 2FA'));
+        }
+      }
+    },
+
+    cancel2FASetup() {
+      const setupDiv = document.getElementById('twoFactorSetup');
+      const startBtn = document.getElementById('tfaStartBtn');
+      const statusEl = document.getElementById('tfaSetupStatus');
+      const codeInput = document.getElementById('tfaVerifyCode');
+      if (setupDiv) {
+        setupDiv.style.display = 'none';
+        setupDiv.dataset.active = '0';
+      }
+      if (startBtn) startBtn.style.display = '';
+      if (statusEl) statusEl.textContent = '';
+      if (codeInput) codeInput.value = '';
+    },
+
+    async enable2FA() {
+      const codeInput = document.getElementById('tfaVerifyCode');
+      const code = (codeInput?.value || '').replace(/\s/g, '');
+      const statusEl = document.getElementById('tfaSetupStatus');
+      const enableBtn = document.getElementById('tfaEnableBtn');
+
+      if (!code || !/^\d{6}$/.test(code)) {
+        if (statusEl) {
+          statusEl.textContent = t('请输入6位验证码');
+          statusEl.style.color = 'var(--destructive)';
+        }
+        return;
+      }
+
+      try {
+        if (enableBtn) enableBtn.disabled = true;
+        const res = await fetch('/api/2fa/enable', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ token: code }),
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          if (statusEl) {
+            statusEl.textContent = t('2FA 已成功启用');
+            statusEl.style.color = 'var(--success)';
+          }
+          const setupDiv = document.getElementById('twoFactorSetup');
+          if (setupDiv) setupDiv.dataset.active = '0';
+          setTimeout(() => this.load2FAStatus(), 600);
+        } else {
+          if (statusEl) {
+            statusEl.textContent = data.error || t('验证失败');
+            statusEl.style.color = 'var(--destructive)';
+          }
+        }
+      } catch (error) {
+        if (statusEl) {
+          statusEl.textContent = t('请求失败');
+          statusEl.style.color = 'var(--destructive)';
+        }
+      } finally {
+        if (enableBtn) enableBtn.disabled = false;
+      }
+    },
+
+    async disable2FA() {
+      const password = document.getElementById('tfaDisablePassword')?.value || '';
+      const statusEl = document.getElementById('tfaDisableStatus');
+
+      if (!password) {
+        if (statusEl) {
+          statusEl.textContent = t('请输入密码');
+          statusEl.style.color = 'var(--destructive)';
+        }
+        return;
+      }
+
+      if (!await confirm(t('确定要关闭双重认证吗？'))) return;
+
+      try {
+        const res = await fetch('/api/2fa/disable', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ password }),
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          if (statusEl) {
+            statusEl.textContent = t('2FA 已关闭');
+            statusEl.style.color = 'var(--success)';
+          }
+          const pwdInput = document.getElementById('tfaDisablePassword');
+          if (pwdInput) pwdInput.value = '';
+          setTimeout(() => this.load2FAStatus(), 600);
+        } else {
+          if (statusEl) {
+            statusEl.textContent = data.error || t('关闭失败');
+            statusEl.style.color = 'var(--destructive)';
+          }
+        }
+      } catch (error) {
+        if (statusEl) {
+          statusEl.textContent = t('请求失败');
+          statusEl.style.color = 'var(--destructive)';
+        }
+      }
+    },
+
+    // ========== PassKey 管理 ==========
+
+    // base64url 转 ArrayBuffer
+    base64urlToBuffer(base64url) {
+      if (!base64url) return new ArrayBuffer(0);
+
+      let base64 = String(base64url)
+        .replace(/-/g, '+')
+        .replace(/_/g, '/');
+
+      const pad = base64.length % 4;
+      if (pad) {
+        base64 += '='.repeat(4 - pad);
+      }
+
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes.buffer;
+    },
+
+    // ArrayBuffer 转 base64url
+    bufferToBase64url(buffer) {
+      if (!buffer) return '';
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=/g, '');
+    },
+
+    // 将服务端 PublicKey*OptionsJSON 转为 WebAuthn API 所需的 ArrayBuffer 字段
+    preparePublicKeyOptions(options) {
+      if (!options) return options;
+
+      const result = { ...options };
+
+      if (result.challenge && typeof result.challenge === 'string') {
+        result.challenge = this.base64urlToBuffer(result.challenge);
+      }
+
+      if (result.user && result.user.id && typeof result.user.id === 'string') {
+        result.user = {
+          ...result.user,
+          id: this.base64urlToBuffer(result.user.id),
+        };
+      }
+
+      if (result.allowCredentials && Array.isArray(result.allowCredentials)) {
+        result.allowCredentials = result.allowCredentials.map(cred => ({
+          ...cred,
+          id: typeof cred.id === 'string' ? this.base64urlToBuffer(cred.id) : cred.id,
+        }));
+      }
+
+      if (result.excludeCredentials && Array.isArray(result.excludeCredentials)) {
+        result.excludeCredentials = result.excludeCredentials.map(cred => ({
+          ...cred,
+          id: typeof cred.id === 'string' ? this.base64urlToBuffer(cred.id) : cred.id,
+        }));
+      }
+
+      return result;
+    },
+
+    preparePublicKeyResponse(credential, kind = 'registration') {
+      if (!credential) return credential;
+
+      const rawIdBase64url = this.bufferToBase64url(credential.rawId);
+      const clientExtensionResults =
+        typeof credential.getClientExtensionResults === 'function'
+          ? credential.getClientExtensionResults()
+          : {};
+
+      const response = {
+        clientDataJSON: this.bufferToBase64url(credential.response.clientDataJSON),
+      };
+
+      if (kind === 'registration') {
+        response.attestationObject = this.bufferToBase64url(credential.response.attestationObject);
+        if (typeof credential.response.getTransports === 'function') {
+          try {
+            response.transports = credential.response.getTransports();
+          } catch (_) {
+            /* ignore */
+          }
+        }
+      } else {
+        response.authenticatorData = this.bufferToBase64url(credential.response.authenticatorData);
+        response.signature = this.bufferToBase64url(credential.response.signature);
+        if (credential.response.userHandle) {
+          response.userHandle = this.bufferToBase64url(credential.response.userHandle);
+        }
+      }
+
+      return {
+        id: rawIdBase64url,
+        rawId: rawIdBase64url,
+        type: credential.type,
+        authenticatorAttachment: credential.authenticatorAttachment || undefined,
+        clientExtensionResults,
+        response,
+      };
+    },
+
+    async loadPasskeys() {
+      try {
+        const res = await fetch('/api/passkey/list', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const passkeys = await res.json();
+        if (!Array.isArray(passkeys)) return;
+
+        const container = document.getElementById('passkeyList');
+        if (!container) return;
+
+        if (passkeys.length === 0) {
+          setHTML(container, '<li style="color:var(--muted-foreground);text-align:center;padding:20px;font-size:14px;">' + t('暂无绑定的通行密钥') + '</li>');
+          return;
+        }
+
+        setHTML(container, passkeys.map(pk => {
+          const safeId = (pk.credentialID || '').replace(/'/g, "\\'");
+          const deviceLabel = pk.deviceType === 'multiDevice' ? t('同步通行密钥') : t('本机通行密钥');
+          return `
+          <li style="display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--border);">
+            <div>
+              <div style="font-weight:500;">${deviceLabel}</div>
+              <div style="font-size:12px;color:var(--muted-foreground);font-family:monospace;">
+                ID: ${pk.credentialID ? pk.credentialID.substring(0, 12) + '...' : 'Unknown'}
+              </div>
+              <div style="font-size:12px;color:var(--muted-foreground);">
+                创建于: ${pk.createdAt ? CRTime.formatDate(pk.createdAt) : t('未知')}
+              </div>
+            </div>
+            <button class="blora-button" onclick="app.deletePasskey('${safeId}')" data-variant="danger" data-size="sm">删除</button>
+          </li>`;
+        }).join(''));
+      } catch (error) {
+        console.error(t('加载 PassKey 列表失败:'), error);
+      }
+    },
+
+    async registerPasskey() {
+      const statusEl = document.getElementById('passkeyStatus');
+      const setStatus = (msg, ok) => {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.style.color = ok ? 'var(--success)' : 'var(--destructive)';
+      };
+
+      if (!window.PublicKeyCredential) {
+        setStatus(t('当前浏览器不支持通行密钥'), false);
+        alert(t('当前浏览器不支持通行密钥（WebAuthn）'));
+        return;
+      }
+
+      try {
+        setStatus(t('正在获取注册选项…'), true);
+        const res = await fetch('/api/passkey/register/options', { credentials: 'same-origin' });
+        const options = await res.json();
+        if (!res.ok) {
+          throw new Error(options.error || t('获取注册选项失败'));
+        }
+
+        const publicKeyOptions = this.preparePublicKeyOptions(options);
+        setStatus(t('请在系统提示中完成验证…'), true);
+
+        const credential = await navigator.credentials.create({
+          publicKey: publicKeyOptions,
+        });
+
+        if (!credential) {
+          throw new Error(t('用户取消了通行密钥创建'));
+        }
+
+        const serializedCredential = this.preparePublicKeyResponse(credential, 'registration');
+
+        const verifyRes = await fetch('/api/passkey/register/verify', {
+          method: 'POST',
+          headers: await this._csrfHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'same-origin',
+          body: JSON.stringify(serializedCredential),
+        });
+
+        const verifyData = await verifyRes.json();
+        if (verifyData.success) {
+          setStatus(t('通行密钥注册成功'), true);
+          alert(t('PassKey 注册成功'));
+          this.loadPasskeys();
+        } else {
+          throw new Error(verifyData.error || t('未知错误'));
+        }
+      } catch (error) {
+        console.error(t('PassKey 注册失败:'), error);
+        const msg = error.name === 'NotAllowedError'
+          ? t('操作已取消或超时')
+          : (error.message || t('注册失败'));
+        setStatus(msg, false);
+        alert(t('PassKey 注册失败: ') + msg);
+      }
+    },
+
+    async deletePasskey(credentialID) {
+      if (!await confirm(t('确定要删除此通行密钥吗？'))) return;
+
+      try {
+        const res = await fetch(`/api/passkey/${encodeURIComponent(credentialID)}`, {
+          method: 'DELETE',
+          headers: await this._csrfHeaders(),
+          credentials: 'same-origin',
+        });
+
+        if (res.ok) {
+          alert(t('PassKey 已删除'));
+          this.loadPasskeys();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(t('删除失败: ') + (data.error || t('未知错误')));
+        }
+      } catch (error) {
+        alert(t('删除失败'));
+      }
+    }
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

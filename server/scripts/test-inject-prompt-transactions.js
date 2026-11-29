@@ -74,9 +74,9 @@ test('注入提示词写入串行化、作用域和故障回滚', async t => {
       INSERT INTO users VALUES(1),(2);
       CREATE TABLE api_keys(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),name TEXT,key_prefix TEXT,enabled BOOLEAN DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
       INSERT INTO api_keys(id,user_id) VALUES(11,1),(12,1),(21,2);`);
-    const index = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
+    const schema = require('./test-support/migration-source').source;
     for (const table of ['inject_prompts', 'inject_prompt_key_bindings']) {
-      const ddl = index.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n      \\)`));
+      const ddl = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n      \\)`));
       assert(ddl, `production DDL for ${table}`);
       await pool.query(ddl[0]);
     }

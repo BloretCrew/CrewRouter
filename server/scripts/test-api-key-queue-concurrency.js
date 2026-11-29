@@ -8,7 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
-const source = fs.readFileSync(path.join(__dirname, '../routes/user.js'), 'utf8');
+const source = require('./test-support/router-source').read('routes/user.js');
 const noop = () => {};
 function deferred() {
   let resolve;
@@ -70,8 +70,8 @@ async function main() {
       INSERT INTO models(id,provider,name) VALUES('a',1,'a'),('b',1,'b'); INSERT INTO team_models VALUES(1,'a',true),(1,'b',true);
       INSERT INTO user_teams VALUES(1,1); INSERT INTO api_key_members(api_key_id,user_id) VALUES(1,2);
       INSERT INTO key_tags VALUES(1,1,'tag','blue',0),(2,2,'foreign','red',0);`);
-    const index = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
-    await pool.query(index.match(/CREATE TABLE IF NOT EXISTS api_key_models \([\s\S]*?\n      \)/)[0]);
+    const schema = require('./test-support/migration-source').source;
+    await pool.query(schema.match(/CREATE TABLE IF NOT EXISTS api_key_models \([\s\S]*?\n      \)/)[0]);
     assert((await pool.query("SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid='api_key_models'::regclass")).rows.some(r => r.def === 'UNIQUE (api_key_id, model_id)'));
 
     for (const baseline of [true, false]) {

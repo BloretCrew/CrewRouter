@@ -31,7 +31,7 @@ function mockResponse(headersSent = false) {
   };
 }
 
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const context = vm.createContext({
   filterResponsesLiteHeader,
   Logger: { error() {}, info() {}, warn() {} },

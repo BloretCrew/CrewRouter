@@ -51,7 +51,7 @@ function createDb({ frontierIds = [], insertCounts = [] } = {}) {
   assert.deepStrictEqual(inserts[0].params, [10, ['m1', 'm2']]);
   assert.ok(inserts.every(call => /ON CONFLICT \(team_id, model_id\) DO NOTHING/.test(call.sql)), '必须幂等且不覆盖已有映射');
 
-  const adminSource = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
+  const adminSource = require('./test-support/router-source').read('routes/admin.js');
   assert.match(adminSource, /router\.post\('\/models\/batch-update'[\s\S]*?if \(enabled === true\)[\s\S]*?addModelsToFrontierTeams\(ids\)/, '批量启用入口必须走统一开关');
   assert.strictEqual((adminSource.match(/await addModelsToFrontierTeams\(/g) || []).length, 4, '独立模型入口应调用前沿 Team 映射');
   const syncStart = adminSource.indexOf("router.post('/providers/:id/sync-models'");

@@ -1,0 +1,484 @@
+// public/js/app/client-config.js — 14 domain method(s) for CONSOLE.
+// Loaded before the entry module; merged onto the shared prototype there.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    async generateClaudeConfig(keyId) {
+      this._configKey = { id: keyId };
+      this.showModal('configToolSelectModal');
+    },
+
+    async generateToolConfig(tool) {
+      const keyId = this._configKey?.id;
+      if (!keyId) return;
+      this.closeModals();
+      const configRequest = this._configRequestId = (this._configRequestId || 0) + 1;
+
+      try {
+        const res = await fetch(`/api/user/api-keys/${keyId}/config`);
+        if (!res.ok) {
+          const err = await res.json();
+          alert(err.error || t('生成配置失败'));
+          return;
+        }
+        const data = await res.json();
+        if (configRequest !== this._configRequestId) return;
+        const baseUrl = data.env.ANTHROPIC_BASE_URL;
+        const apiKey = data.env.ANTHROPIC_AUTH_TOKEN;
+        const model = window.CrewRouterClientConfig.defaultModelFor
+          ? window.CrewRouterClientConfig.defaultModelFor(tool)
+          : 'claude-fable-5';
+
+        const generated = window.CrewRouterClientConfig.generateShellCommand
+          ? window.CrewRouterClientConfig.generateShellCommand(tool, { baseUrl, apiKey, model, claudeConfig: data })
+          : Object.assign({}, window.CrewRouterClientConfig.generate(tool, { baseUrl, apiKey, model, claudeConfig: data }), { shell: '' });
+        const bridge = window.crewrouterDesktop;
+        let target = null;
+        if (generated.supported && bridge?.getClientConfigTarget && bridge?.writeClientConfig) {
+          try { target = await bridge.getClientConfigTarget(tool); } catch { /* 旧版或受限 Desktop 保留手动配置。 */ }
+        }
+        const desktop = !!target?.supported;
+        const hasShell = !!(generated.supported && generated.shell);
+        this._desktopClientConfig = desktop ? { tool, baseUrl, apiKey, model } : null;
+        this._configOutput = { content: generated.content || '', shell: generated.shell || '', hasShell };
+        document.getElementById('configOutputTitle').textContent = desktop ? t('写入') + ' ' + generated.title + '？' : generated.title;
+        const configOutputDesc = document.getElementById('configOutputDesc');
+        configOutputDesc.textContent = tool === 'claude_desktop'
+          ? t('Claude Desktop 将使用 CrewRouter 原生 gateway profile。完成写入后请完全退出并重新打开 Claude Desktop。')
+          : !generated.supported && generated.reason
+            ? t(generated.reason)
+            : tool === 'agy'
+              ? t('合并配置到') + ' ' + generated.path + '。' + t('agy 只从进程环境读取密钥；请使用终端命令启动，或通过 CC Switch 导入。')
+              : t('合并配置到') + ' ' + generated.path + '。' + t('保存后重启客户端。配置内容包含密钥，请妥善保管。');
+        document.getElementById('configOutputContent').value = generated.content || '';
+        document.getElementById('configShellContent').value = generated.shell || '';
+        document.getElementById('configShellCopyButton').hidden = !hasShell;
+        document.getElementById('desktopConfigWrite').hidden = !desktop;
+        document.getElementById('desktopConfigWriteIntro').textContent = tool === 'claude_desktop'
+          ? t('将直接写入 Claude Desktop 第三方模型配置，不经过 CC Switch。')
+          : t('将配置写入当前电脑，保留其他设置并自动备份已有文件。');
+        document.getElementById('desktopConfigPath').textContent = target?.path || '';
+        document.getElementById('desktopConfigNotice').textContent = desktop
+          ? tool === 'claude_desktop'
+            ? t('将创建 Claude-3p 配置并应用 CrewRouter profile；现有其他 profile 保留。')
+            : t('将更新 CrewRouter 连接和默认模型；不会修改工具权限。写入前将在系统对话框中确认。')
+          : '';
+        document.getElementById('configShellHint').textContent = tool === 'claude_desktop'
+          ? t('Claude Desktop 命令含当前 API Key，请仅在自己的电脑运行且不要分享。')
+          : t('将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。');
+        document.getElementById('desktopConfigProjectOption').hidden = !desktop || tool !== 'opencode';
+        document.getElementById('desktopConfigProject').checked = false;
+        document.getElementById('configManualDetails').open = !desktop;
+        document.getElementById('configManualSummary').hidden = !desktop;
+        document.getElementById('configManualCopy').hidden = !desktop;
+        document.getElementById('configCopyButton').hidden = desktop;
+        document.getElementById('desktopConfigWriteButton').hidden = !desktop;
+        document.getElementById('desktopConfigWriteButton').disabled = false;
+        document.getElementById('desktopConfigStatus').textContent = generated.reason ? t(generated.reason) : '';
+        document.getElementById('configOutputModeWrap').hidden = !hasShell;
+        this._setConfigOutputMode('content');
+        this._bindConfigOutputMode();
+        this.showModal('configOutputModal');
+        const modal = document.getElementById('configOutputModal');
+        if (!modal._clientConfigCleanup) {
+          modal._clientConfigCleanup = true;
+          modal.addEventListener('blora-before-close', () => {
+            this._configRequestId = (this._configRequestId || 0) + 1;
+            this._desktopClientConfig = null;
+            this._configOutput = null;
+          });
+          modal.addEventListener('blora-close', () => {
+            if (modal.hasAttribute('open')) return;
+            this._desktopClientConfig = null;
+            this._configOutput = null;
+            document.getElementById('configOutputContent').value = '';
+            document.getElementById('configShellContent').value = '';
+          });
+        }
+      } catch (e) {
+        if (configRequest === this._configRequestId) alert(t('生成配置失败'));
+      }
+    },
+
+    _bindConfigOutputMode() {
+      const seg = document.getElementById('configOutputMode');
+      if (!seg || seg._configOutputModeBound) return;
+      seg._configOutputModeBound = true;
+      seg.addEventListener('blora-change', (e) => {
+        const value = e.detail?.value || seg.value;
+        if (value) this._setConfigOutputMode(value);
+      });
+    },
+
+    _setConfigOutputMode(mode) {
+      const next = mode === 'shell' && this._configOutput?.hasShell ? 'shell' : 'content';
+      if (this._configOutputMode === next && document.getElementById('configOutputContent')?.hidden === (next !== 'content')) {
+        return;
+      }
+      this._configOutputMode = next;
+      const seg = document.getElementById('configOutputMode');
+      if (seg && seg.value !== next) {
+        seg.querySelector(`.blora-segmented__item[data-value="${next}"]`)?.click();
+      }
+      const content = document.getElementById('configOutputContent');
+      const shell = document.getElementById('configShellContent');
+      const hint = document.getElementById('configShellHint');
+      if (content) content.hidden = next !== 'content';
+      if (shell) shell.hidden = next !== 'shell';
+      if (hint) hint.hidden = next !== 'shell';
+      const label = next === 'shell' ? t('复制终端命令') : t('复制配置');
+      for (const id of ['configCopyButton', 'configManualCopy', 'configShellCopyButton']) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        const span = btn.querySelector('span') || btn;
+        span.textContent = label;
+      }
+    },
+
+    async writeDesktopClientConfig() {
+      const config = this._desktopClientConfig;
+      const button = document.getElementById('desktopConfigWriteButton');
+      if (!config || this._desktopConfigBusy) return;
+      this._desktopConfigBusy = true;
+      button.disabled = true;
+      const status = document.getElementById('desktopConfigStatus');
+      status.textContent = t('请在系统对话框中确认写入。');
+      try {
+        const result = await window.crewrouterDesktop.writeClientConfig({ ...config, ...(config.tool === 'opencode' ? { project: document.getElementById('desktopConfigProject').checked } : {}) });
+        if (this._desktopClientConfig !== config) return;
+        status.textContent = result.canceled ? t('已取消写入，原配置保持不变。')
+          : t('配置已写入：') + result.path + (result.backupPath ? '\n' + t('原配置备份：') + result.backupPath : '');
+      } catch {
+        if (this._desktopClientConfig === config) status.textContent = t('写入失败。请检查文件权限及配置格式，或使用下方手动配置。');
+      } finally {
+        this._desktopConfigBusy = false;
+        button.disabled = false;
+      }
+    },
+
+    showCcSwitchSubmenu() {
+      this.closeModals();
+      this.showModal('ccSwitchSubmenuModal');
+    },
+
+    async generateCcSwitchLink(app) {
+      const keyId = this._configKey?.id;
+      if (!keyId) return;
+      this.closeModals();
+
+      try {
+        const res = await fetch(`/api/user/api-keys/${keyId}/config`);
+        if (!res.ok) { alert(t('获取配置失败')); return; }
+        const data = await res.json();
+        const baseUrl = data.env.ANTHROPIC_BASE_URL;
+        const apiKey = data.env.ANTHROPIC_AUTH_TOKEN;
+        const name = 'CrewRouter';
+        const model = window.CrewRouterClientConfig.defaultModelFor
+          ? window.CrewRouterClientConfig.defaultModelFor(app === 'gemini' ? 'gemini_cli' : app)
+          : 'claude-fable-5';
+
+        const config = window.CrewRouterClientConfig.ccSwitchConfig
+          ? window.CrewRouterClientConfig.ccSwitchConfig(app, { baseUrl, apiKey, model })
+          : null;
+        if (!config) throw new Error('客户端配置生成器版本过旧，请刷新页面');
+
+        const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(config))));
+        let deepLink = `ccswitch://v1/import?resource=provider&app=${app}&name=${encodeURIComponent(name)}&configFormat=json&config=${encoded}`;
+        if (['gemini', 'agy', 'claude-desktop', 'pi', 'kimi'].includes(app)) {
+          const trimmed = String(baseUrl).replace(/\/+$/, '');
+          const endpoint = ['pi', 'kimi'].includes(app) && !/\/v1$/.test(trimmed) ? trimmed + '/v1' : trimmed;
+          deepLink += `&endpoint=${encodeURIComponent(endpoint)}&apiKey=${encodeURIComponent(apiKey)}`;
+          if (['gemini', 'claude-desktop', 'pi', 'kimi'].includes(app)) deepLink += `&model=${encodeURIComponent(model)}`;
+        }
+
+        // 直接跳转
+        window.location.href = deepLink;
+        this.showToast(t('正在调起 CC Switch...'), 'info');
+      } catch (e) {
+        alert(t('生成链接失败: ') + e.message);
+      }
+    },
+
+    copyCcSwitchLink() {
+      const text = document.getElementById('ccSwitchResultLink').value;
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => {
+        this.showToast(t('已复制到剪贴板'), 'success');
+      }).catch(() => {
+        document.getElementById('ccSwitchResultLink').select();
+        document.execCommand('copy');
+        this.showToast(t('已复制到剪贴板'), 'success');
+      });
+    },
+
+    copyConfigOutput(modeOverride) {
+      const mode = modeOverride === 'shell' || (this._configOutputMode === 'shell' && this._configOutput?.hasShell) ? 'shell' : 'content';
+      const text = mode === 'shell'
+        ? (this._configOutput?.shell || document.getElementById('configShellContent')?.value || '')
+        : (this._configOutput?.content || document.getElementById('configOutputContent')?.value || '');
+      if (!text) return;
+
+      const doCopy = async () => {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      };
+
+      const btn = (typeof event !== 'undefined' && event?.target)
+        ? event.target.closest('button') || event.target
+        : document.getElementById('configCopyButton');
+      const restoreLabel = mode === 'shell' ? t('复制终端命令') : t('复制配置');
+      doCopy().then(ok => {
+        if (ok && btn) {
+          const span = btn.querySelector('span') || btn;
+          span.textContent = t('已复制 ✓');
+          setTimeout(() => { span.textContent = restoreLabel; }, 2000);
+        } else if (ok) {
+          this.showToast(t('已复制到剪贴板'), 'success');
+        }
+      }).catch(() => {});
+    },
+
+    async generateUsageScript(keyId) {
+      try {
+        const res = await fetch(`/api/user/api-keys/${keyId}/config`);
+        if (!res.ok) {
+          const err = await res.json();
+          alert(err.error || t('生成脚本失败'));
+          return;
+        }
+        const config = await res.json();
+        this._ccsBaseUrl = config.env.ANTHROPIC_BASE_URL;
+        this._ccsApiKey = config.env.ANTHROPIC_AUTH_TOKEN;
+
+        // 重置选项
+        document.getElementById('ccsShowBalance').checked = true;
+        document.getElementById('ccsShowGroupRules').checked = true;
+        document.getElementById('ccsShowTotalUsage').checked = true;
+        document.getElementById('ccsShowUsername').checked = true;
+        this._setCcsStyle('compact');
+
+        this.rebuildUsageScript();
+        this.showModal('usageScriptModal');
+        // 分段控件在隐藏弹窗里量不到宽度，打开后触发一次重算指示条位置
+        requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      } catch (e) {
+        alert(t('生成脚本失败: ') + e.message);
+      }
+    },
+
+    _setCcsStyle(style) {
+      this._ccsStyle = style;
+      const seg = document.getElementById('ccsStyleSegment');
+      if (seg && seg.value !== style) seg.querySelector(`.blora-segmented__item[data-value="${style}"]`)?.click();
+      const barOptions = document.getElementById('ccsBarOptions');
+      if (barOptions) barOptions.hidden = style !== 'bar';
+      this.rebuildUsageScript();
+    },
+
+    rebuildUsageScript() {
+      if (!this._ccsBaseUrl || !this._ccsApiKey) return;
+
+      const showBalance = document.getElementById('ccsShowBalance').checked;
+      const showGroupRules = document.getElementById('ccsShowGroupRules').checked;
+      const showTotalUsage = document.getElementById('ccsShowTotalUsage').checked;
+      const showUsername = document.getElementById('ccsShowUsername').checked;
+      const isBarStyle = (this._ccsStyle || 'compact') === 'bar';
+      const barLen = parseInt(document.getElementById('ccsBarLength')?.value) || 12;
+
+      const baseUrl = this._ccsBaseUrl;
+      const apiKey = this._ccsApiKey;
+
+      // 构建 extractor 函数体
+      let extractorLines = [];
+      extractorLines.push('    if (response.error) {');
+      extractorLines.push('      return { isValid: false, invalidMessage: response.error };');
+      extractorLines.push('    }');
+      extractorLines.push('');
+      extractorLines.push('    var result = {');
+      extractorLines.push('      isValid: true,');
+      if (showUsername) {
+        extractorLines.push('      planName: response.username || "CrewRouter",');
+      } else {
+        extractorLines.push('      planName: "CrewRouter",');
+      }
+      extractorLines.push('      unit: "balance"');
+      extractorLines.push('    };');
+      extractorLines.push('');
+      extractorLines.push('    var parts = [];');
+
+      // 用户组额度规则
+      if (showGroupRules) {
+        extractorLines.push('');
+        extractorLines.push(t('    // 用户组额度规则'));
+        extractorLines.push('    if (response.group && response.group.rules && response.group.rules.length > 0) {');
+        extractorLines.push('      var primary = response.group.rules[0];');
+        extractorLines.push('      result.total = primary.limit;');
+        extractorLines.push('      result.used = primary.used;');
+        extractorLines.push('      result.remaining = primary.remaining;');
+        extractorLines.push('      for (var i = 1; i < response.group.rules.length; i++) {');
+        extractorLines.push('        var rule = response.group.rules[i];');
+        extractorLines.push('        var t = rule.type === "requests" ? "R" : "T";');
+        if (isBarStyle) {
+          extractorLines.push('        var pct = rule.limit > 0 ? Math.round(rule.used / rule.limit * 100) : 0;');
+          extractorLines.push('        var filled = Math.round(pct / 100 * ' + barLen + ');');
+          extractorLines.push('        var bar = "";');
+          extractorLines.push('        for (var j = 0; j < ' + barLen + '; j++) {');
+          extractorLines.push('          bar += j < filled ? "█" : "░";');
+          extractorLines.push('        }');
+          extractorLines.push('        parts.push(t + " " + bar + " " + rule.remaining.toLocaleString() + "/" + rule.limit.toLocaleString());');
+        } else {
+          extractorLines.push('        parts.push(t + " " + rule.remaining.toLocaleString() + "/" + rule.limit.toLocaleString());');
+        }
+        extractorLines.push('      }');
+        extractorLines.push('    }');
+      }
+
+      // 总用量统计
+      if (showTotalUsage) {
+        extractorLines.push('');
+        extractorLines.push(t('    // 总用量统计'));
+        extractorLines.push('    if (response.total_requests !== undefined) {');
+        extractorLines.push('      parts.push("Req " + response.total_requests.toLocaleString() + " Tok " + response.total_tokens.toLocaleString());');
+        extractorLines.push('    }');
+      }
+
+      // 余额
+      if (showBalance) {
+        extractorLines.push('');
+        extractorLines.push(t('    // 余额'));
+        extractorLines.push('    if (response.balance !== undefined) {');
+        extractorLines.push('      parts.push("$" + response.balance.toFixed(2));');
+        extractorLines.push('    }');
+      }
+
+      extractorLines.push('');
+      extractorLines.push('    if (parts.length > 0) result.extra = parts.join(" | ");');
+      extractorLines.push('    return result;');
+
+      const extractorBody = extractorLines.join('\n');
+
+      const script = `// cc-switch 用量查询脚本
+  // 将此内容粘贴到 cc-switch 的「自定义查询脚本」中即可
+  ({
+    request: {
+      url: "${baseUrl}/api/user/usage",
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer ${apiKey}",
+        "User-Agent": "cc-switch/1.0"
+      }
+    },
+    extractor: function(response) {
+  ${extractorBody}
+    }
+  })`;
+
+      const ta = document.getElementById('usageScriptOutput');
+      ta.value = script;
+      // 更新行数显示
+      const lineCount = script.split('\n').length;
+      document.getElementById('ccsLineCount').textContent = `${lineCount}${t('行')}`;
+
+      // 生成预览
+      this._renderCcsPreview(showUsername, showGroupRules, showTotalUsage, showBalance, isBarStyle, barLen);
+    },
+
+    _renderCcsPreview(showUsername, showGroupRules, showTotalUsage, showBalance, isBarStyle, barLen) {
+      const previewEl = document.getElementById('ccsPreview');
+      if (!previewEl) return;
+
+      // 模拟数据
+      const mockRules = [
+        { type: 'requests', limit: 9000, used: 0, remaining: 9000, window: t('1天') },
+        { type: 'tokens', limit: 5000000, used: 1870000, remaining: 3130000, window: t('1天') }
+      ];
+
+      const parts = [];
+
+      // extra：从第 2 个规则开始（第 1 个已由主显示展示）
+      if (showGroupRules) {
+        for (let i = 1; i < mockRules.length; i++) {
+          const rule = mockRules[i];
+          const t = rule.type === 'requests' ? 'R' : 'T';
+          if (isBarStyle) {
+            const pct = rule.limit > 0 ? Math.round(rule.used / rule.limit * 100) : 0;
+            const filled = Math.round(pct / 100 * barLen);
+            let bar = '';
+            for (let j = 0; j < barLen; j++) {
+              bar += j < filled ? '█' : '░';
+            }
+            parts.push(`${t} ${bar} ${rule.remaining.toLocaleString()}/${rule.limit.toLocaleString()}`);
+          } else {
+            parts.push(`${t} ${rule.remaining.toLocaleString()}/${rule.limit.toLocaleString()}`);
+          }
+        }
+      }
+
+      if (showTotalUsage) {
+        parts.push('Req 12,847 Tok 8,234,561');
+      }
+
+      if (showBalance) {
+        parts.push('$18.55');
+      }
+
+      // cc-switch 实际显示格式
+      const previewLines = [];
+
+      // 主规则（第一个）通过 total/used/remaining 展示
+      if (showGroupRules) {
+        const primary = mockRules[0];
+        previewLines.push(t('已使用：'));
+        previewLines.push(primary.used.toFixed(2));
+        previewLines.push(t('剩余：'));
+        previewLines.push(primary.remaining.toFixed(2));
+      }
+
+      previewLines.push('balance');
+
+      // extra 单行
+      if (parts.length > 0) {
+        previewLines.push(parts.join(' | '));
+      }
+
+      previewEl.textContent = previewLines.join('\n');
+    },
+
+    copyUsageScript() {
+      const text = document.getElementById('usageScriptOutput').value;
+      if (!text) return;
+      const doCopy = async () => {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      };
+      doCopy().then(ok => {
+        if (ok) {
+          const btn = event.target;
+          const orig = btn.textContent;
+          btn.textContent = t('已复制 ✓');
+          setTimeout(() => { btn.textContent = orig; }, 2000);
+        }
+      }).catch(() => {});
+    }
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

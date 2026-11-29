@@ -1,0 +1,490 @@
+'use strict';
+
+// 管理端 子路由：provider-accounts
+
+const express = require('express');
+
+const router = express.Router();
+
+const crypto = require('crypto');
+const { pool } = require('../../models/database');
+const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
+const Logger = require('../../logger');
+const keyRefresher = require('../../key-refresher');
+const proxyPool = require('../../proxy-pool');
+const { validateUrl, upstreamUrl } = require('../../utils/url-validator');
+const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
+const {
+  normalizeProviderKeyEntries,
+  getPrimaryApiKey,
+  getApiKeySelectMode,
+  normalizeKeysInput,
+  toStorageFields,
+  countProviderApiKeys
+} = require('../../utils/provider-keys');
+const {
+  normalizeProviderEndpoints,
+  countProviderEndpoints,
+  normalizeEndpointsInput
+} = require('../../utils/provider-endpoints');
+const { normalizeTestUserAgent } = require('../../utils/model-test');
+const { encryptSecret, decryptSecret } = require('../../utils/secret-crypto');
+const {
+  generateDefaultQuotaScript,
+  queryProviderQuota,
+  queryProviderQuotaPerKey,
+  saveQuotaSnapshot,
+  normalizeQuotaScheduleInterval
+} = require('../../utils/provider-quota');
+
+const { ensureKeyModeColumn, purgeModelsCompletely } = require('./shared');
+
+/** 探测单个 Base URL：/models 推断路径优先，最后回退到 Base URL 本身 */
+async function pingBaseUrl(baseUrl, headers) {
+  const clean = baseUrl.replace(/\/+$/, '');
+  const candidates = [upstreamUrl(clean, '/models')];
+  if (!/\/v\d+(?:[a-z]+\d*)?\/?$/i.test(clean)) {
+    candidates.push(`${clean}/models`);
+  }
+
+  for (const url of candidates) {
+    const start = Date.now();
+    try {
+      const urlCheck = await validateUrl(url);
+      if (!urlCheck.ok) continue;
+      const resp = await proxyPool.pinnedFetchValidated(urlCheck, {
+        headers,
+        signal: AbortSignal.timeout(5000),
+        redirect: 'manual'
+      });
+      const latency = Date.now() - start;
+      if (resp.ok) {
+        return { ok: true, latency_ms: latency, url };
+      }
+      // 401/403 也算连通（只是鉴权问题）
+      if (resp.status === 401 || resp.status === 403) {
+        return { ok: true, latency_ms: latency, url, note: `HTTP ${resp.status} (鉴权)` };
+      }
+    } catch (e) {
+      // 继续尝试下一个候选 URL
+    }
+  }
+
+  // 所有候选都失败，用 base_url 做 TCP 连通性测试
+  const start = Date.now();
+  try {
+    const urlCheck = await validateUrl(clean);
+    if (!urlCheck.ok) {
+      return { ok: false, latency_ms: null, error: `Base URL 校验失败: ${urlCheck.error}` };
+    }
+    const resp = await proxyPool.pinnedFetchValidated(urlCheck, {
+      headers,
+      signal: AbortSignal.timeout(5000),
+      redirect: 'manual'
+    });
+    const latency = Date.now() - start;
+    return { ok: true, latency_ms: latency, url: clean, note: `HTTP ${resp.status}` };
+  } catch (e) {
+    const latency = Date.now() - start;
+    return { ok: false, latency_ms: latency, error: e.message || '连接失败' };
+  }
+}
+
+// 创建/更新供应商
+router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
+  (req) => req.body?.id ? ACTIONS.ADMIN_PROVIDER_UPDATE : ACTIONS.ADMIN_PROVIDER_CREATE,
+  {
+  resourceType: 'provider',
+  resourceIdFrom: (req) => req.providerAuditId || req.body?.id || null,
+  descriptionFrom: (req) => `${req.body?.id ? '更新' : '创建'}供应商「${req.body?.name || '-'}」`,
+}), async (req, res) => {
+  const { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, quota_enabled, quota_mode, notes,
+          key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
+          content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
+          ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params } = req.body;
+  if (!name || !base_url) {
+    return res.status(400).json({ error: '供应商名称和URL不能为空' });
+  }
+  try {
+    // 确保 key_mode 列存在（兼容迁移未完成的情况）
+    await ensureKeyModeColumn();
+    try {
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS api_keys JSONB DEFAULT NULL`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS api_key_select_mode VARCHAR(20) DEFAULT 'order'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS endpoints JSONB DEFAULT '[]'::jsonb`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_mode VARCHAR(20) DEFAULT 'pool'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_url TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS proxy_use_system BOOLEAN DEFAULT FALSE`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_mode VARCHAR(32) DEFAULT 'script'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS cpa_management_url TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS cpa_management_key TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_access_key TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_secret_key TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_region VARCHAR(64) DEFAULT 'cn-north-1'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_service VARCHAR(64) DEFAULT 'ark'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_usage_action VARCHAR(64) DEFAULT 'GetInferenceUsage'`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS ark_usage_params JSONB DEFAULT '{}'::jsonb`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS test_user_agent TEXT DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_schedule_enabled BOOLEAN DEFAULT FALSE`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_schedule_interval INTEGER DEFAULT 3600`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_checked_at TIMESTAMPTZ`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_ok BOOLEAN`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_result JSONB`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_error TEXT`);
+    } catch (_) { /* 迁移可能已完成 */ }
+
+    // 有 id → 更新已有供应商；无 id → 生成随机 id 创建新供应商
+    const providerId = id || crypto.randomUUID();
+    req.providerAuditId = providerId;
+    const keyMode = key_mode || 'fixed';
+    const keyScript = key_mode === 'script' ? (key_script || '') : '';
+    const keyRefreshInterval = parseInt(key_refresh_interval) || 3600;
+    const selectMode = String(api_key_select_mode || 'order').toLowerCase() === 'weight' ? 'weight' : 'order';
+    const finalProxyMode = String(proxy_mode || 'pool').toLowerCase() === 'single' ? 'single' : 'pool';
+    const finalProxyUrl = typeof proxy_url === 'string' ? proxy_url.trim() : '';
+    const finalProxyUseSystem = proxy_use_system === true || proxy_use_system === 'true';
+    const normalizedQuotaMode = String(quota_mode || 'script').toLowerCase();
+    const finalQuotaMode = ['opencode_go', 'codex_wham', 'grok_billing', 'ark_inference', 'ark_afp', 'commandcode', 'newapi', 'deepseek', 'openrouter', 'moonshot', 'siliconflow', 'cursor', 'cpa'].includes(normalizedQuotaMode) ? normalizedQuotaMode : 'script';
+    let cpaQuotaScript = null;
+    if (finalQuotaMode === 'cpa') {
+      try {
+        const config = require('../../utils/cpa-usage').parseCpaQuotaConfig(req.body.quota_script);
+        cpaQuotaScript = JSON.stringify({ plugin_id: config.pluginId, auth_index: config.authIndex });
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+    }
+    const cpaUrlProvided = Object.hasOwn(req.body, 'cpa_management_url');
+    const cpaManagementUrl = typeof req.body.cpa_management_url === 'string' ? req.body.cpa_management_url.trim() : '';
+    const cpaManagementKey = typeof req.body.cpa_management_key === 'string' ? req.body.cpa_management_key.trim() : '';
+    if (finalQuotaMode === 'cpa') {
+      try {
+        const urlCheck = await require('../../utils/cpa-usage').validateCpaManagementUrl(cpaManagementUrl);
+        if (!urlCheck.ok) return res.status(400).json({ error: `CPA 管理地址安全校验失败: ${urlCheck.error}` });
+      } catch (_) { return res.status(400).json({ error: '请填写有效的 CPA HTTP(S) 管理地址' }); }
+      const current = id ? await pool.query('SELECT cpa_management_key FROM providers WHERE id = $1', [id]) : { rows: [] };
+      if (!cpaManagementKey && !current.rows[0]?.cpa_management_key) return res.status(400).json({ error: '请填写 CPA 管理密钥' });
+    }
+    const encryptedCpaKey = cpaManagementKey ? encryptSecret(cpaManagementKey) : '';
+    const testUaProvided = Object.prototype.hasOwnProperty.call(req.body, 'test_user_agent');
+    const finalTestUserAgent = normalizeTestUserAgent(test_user_agent);
+    const scheduleProvided = Object.prototype.hasOwnProperty.call(req.body, 'quota_schedule_enabled')
+      || Object.prototype.hasOwnProperty.call(req.body, 'quota_schedule_interval');
+    const finalScheduleEnabled = quota_schedule_enabled === true || quota_schedule_enabled === 'true';
+    const finalScheduleInterval = normalizeQuotaScheduleInterval(quota_schedule_interval);
+
+    // 多端点：仅在请求体显式包含 endpoints 时校验并写入，未触碰则保留原配置
+    const endpointsProvided = Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
+    let finalEndpoints = null;
+    if (endpointsProvided) {
+      const normalized = normalizeEndpointsInput(req.body.endpoints, { baseUrl: base_url, format: format || 'openai' });
+      if (!normalized.ok) {
+        return res.status(400).json({ error: '端点配置无效', errors: normalized.errors });
+      }
+      finalEndpoints = JSON.stringify(normalized.endpoints);
+    }
+
+    // 多 Key：优先 api_keys 数组；否则单个 api_key
+    const keyEntries = normalizeKeysInput(api_keys, api_key);
+    const storage = keyEntries ? toStorageFields(keyEntries) : null;
+
+    // 无新 Key 时保留原值
+    let existing = null;
+    if (!storage && id) {
+      const er = await pool.query('SELECT api_key, api_keys FROM providers WHERE id = $1', [id]);
+      existing = er.rows[0] || null;
+    }
+    const encryptedStorage = storage && {
+      api_key: encryptSecret(storage.api_key),
+      api_keys: storage.api_keys?.map((entry) => ({ ...entry, key: encryptSecret(entry.key) })) || null
+    };
+    const finalApiKey = encryptedStorage
+      ? encryptedStorage.api_key
+      : (existing?.api_key || '');
+    const finalApiKeys = encryptedStorage
+      ? (encryptedStorage.api_keys ? JSON.stringify(encryptedStorage.api_keys) : null)
+      : (existing?.api_keys != null ? JSON.stringify(normalizeProviderKeyEntries(existing).map((entry) => ({ ...entry, key: encryptSecret(entry.key) }))) : (finalApiKey ? JSON.stringify([{ key: finalApiKey, weight: 1 }]) : null));
+
+    await pool.query(`
+      INSERT INTO providers (id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, quota_enabled, quota_mode, notes,
+                             key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
+                             content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
+                             quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb))
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        base_url = EXCLUDED.base_url,
+        api_key = CASE
+          WHEN EXCLUDED.api_key IS NOT NULL AND EXCLUDED.api_key <> '' THEN EXCLUDED.api_key
+          ELSE providers.api_key
+        END,
+        api_keys = CASE
+          WHEN EXCLUDED.api_keys IS NOT NULL THEN EXCLUDED.api_keys
+          ELSE providers.api_keys
+        END,
+        api_key_select_mode = EXCLUDED.api_key_select_mode,
+        format = EXCLUDED.format,
+        enabled = EXCLUDED.enabled,
+        grp = EXCLUDED.grp,
+        models_url = COALESCE(NULLIF(EXCLUDED.models_url, ''), providers.models_url),
+        quota_enabled = EXCLUDED.quota_enabled,
+        quota_mode = EXCLUDED.quota_mode,
+        cpa_management_url = CASE WHEN $37 THEN EXCLUDED.cpa_management_url ELSE providers.cpa_management_url END,
+        cpa_management_key = CASE WHEN EXCLUDED.cpa_management_key <> '' THEN EXCLUDED.cpa_management_key ELSE providers.cpa_management_key END,
+        quota_script = CASE WHEN EXCLUDED.quota_mode = 'cpa' THEN EXCLUDED.quota_script ELSE providers.quota_script END,
+        notes = EXCLUDED.notes,
+        key_mode = EXCLUDED.key_mode,
+        key_script = EXCLUDED.key_script,
+        key_refresh_interval = EXCLUDED.key_refresh_interval,
+        proxy_enabled = EXCLUDED.proxy_enabled,
+        proxy_mode = EXCLUDED.proxy_mode,
+        proxy_url = EXCLUDED.proxy_url,
+        proxy_use_system = EXCLUDED.proxy_use_system,
+        content_type_mode = EXCLUDED.content_type_mode,
+        forward_headers = EXCLUDED.forward_headers,
+        test_user_agent = CASE WHEN $30 THEN EXCLUDED.test_user_agent ELSE providers.test_user_agent END,
+        ark_access_key = COALESCE(NULLIF(EXCLUDED.ark_access_key, ''), providers.ark_access_key),
+        ark_secret_key = CASE WHEN EXCLUDED.ark_secret_key <> '' THEN EXCLUDED.ark_secret_key ELSE providers.ark_secret_key END,
+        ark_region = EXCLUDED.ark_region,
+        ark_service = EXCLUDED.ark_service,
+        ark_usage_action = EXCLUDED.ark_usage_action,
+        ark_usage_params = EXCLUDED.ark_usage_params,
+        quota_schedule_enabled = CASE WHEN $33 THEN EXCLUDED.quota_schedule_enabled ELSE providers.quota_schedule_enabled END,
+        quota_schedule_interval = CASE WHEN $33 THEN EXCLUDED.quota_schedule_interval ELSE providers.quota_schedule_interval END,
+        endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
+    `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
+        models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
+        proxy_enabled === true, finalProxyMode, finalProxyUrl, finalProxyUseSystem,
+        content_type_mode || 'hardcoded', forward_headers !== false, finalTestUserAgent,
+        ark_access_key || '', ark_secret_key || '', ark_region || 'cn-north-1', ark_service || 'ark',
+        ark_usage_action || (finalQuotaMode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'), ark_usage_params || '{}',
+        testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
+        finalEndpoints, endpointsProvided]);
+
+    // 注册/更新密钥刷新计划
+    keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });
+
+    res._logBody = { id: providerId };
+    res.json({ success: true, id: providerId });
+  } catch (error) {
+    Logger.error('[创建/更新供应商] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 删除供应商（级联清理该供应商下所有模型及其关联痕迹）
+router.delete('/providers/:id', requireAuth, requireProviderManager, auditMiddleware(ACTIONS.ADMIN_PROVIDER_DELETE, {
+  resourceType: 'provider',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `删除供应商 #${req.params.id}`,
+}), async (req, res) => {
+  const providerId = req.params.id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const exists = await client.query('SELECT id, name FROM providers WHERE id = $1 FOR UPDATE', [providerId]);
+    if (exists.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: '供应商不存在' });
+    }
+
+    const modelsResult = await client.query(
+      'SELECT id FROM models WHERE provider = $1',
+      [providerId]
+    );
+    const modelIds = modelsResult.rows.map(r => r.id);
+    const deletedModels = await purgeModelsCompletely(client, modelIds);
+
+    // 用量记录上的供应商引用
+    await client.query(
+      'UPDATE usage_records SET provider_id = NULL WHERE provider_id = $1',
+      [providerId]
+    );
+
+    // 供应商本身（标签/模型库排序等表多有 ON DELETE CASCADE）
+    await client.query('DELETE FROM providers WHERE id = $1', [providerId]);
+
+    await client.query('COMMIT');
+
+    try { keyRefresher.unregisterProvider(providerId); } catch (_) {}
+
+    Logger.info(
+      `[删除供应商] id=${providerId} name=${exists.rows[0].name}, 清理模型 ${deletedModels} 个`
+    );
+    res.json({ success: true, deletedModels });
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    Logger.error('[删除供应商] 错误:', error);
+    res.status(500).json({ error: '服务器错误: ' + error.message });
+  } finally {
+    client.release();
+  }
+});
+
+// 手动刷新供应商密钥
+router.post('/providers/:id/refresh-key', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    await ensureKeyModeColumn();
+    // 先检查供应商是否存在及模式
+    const check = await pool.query('SELECT id, key_mode, key_script FROM providers WHERE id = $1', [req.params.id]);
+    if (check.rows.length === 0) {
+      return res.status(404).json({ success: false, error: '供应商不存在' });
+    }
+    const p = check.rows[0];
+    Logger.info(`[手动刷新密钥] provider=${p.id}, key_mode=${p.key_mode}, has_script=${!!(p.key_script && p.key_script.trim())}`);
+
+    if (p.key_mode !== 'script') {
+      return res.status(400).json({ success: false, error: `供应商当前密钥模式为「${p.key_mode || 'fixed'}」，需先在编辑页面切换为「脚本刷新」模式并保存脚本后再刷新` });
+    }
+    if (!p.key_script || !p.key_script.trim()) {
+      return res.status(400).json({ success: false, error: '密钥脚本为空，请先编辑脚本内容' });
+    }
+
+    const result = await keyRefresher.refreshProviderKey(req.params.id);
+    if (result.success) {
+      res.json({ success: true, expiresAt: result.expiresAt });
+    } else {
+      res.status(400).json({ success: false, error: result.error });
+    }
+  } catch (error) {
+    Logger.error('[手动刷新密钥] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 获取所有 script 模式供应商的密钥刷新状态
+router.get('/providers/refresh-status', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const status = await keyRefresher.getRefreshStatus();
+    res.json(status);
+  } catch (error) {
+    Logger.error('[获取密钥刷新状态] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 获取单个供应商详情（含完整 API Keys，仅管理员编辑用）
+// 须放在 /providers/refresh-status 等静态路径之后，避免被 :id 吃掉
+router.get('/providers/:id', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM providers WHERE id = $1', [req.params.id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: '供应商不存在' });
+    }
+    const p = result.rows[0];
+    const entries = normalizeProviderKeyEntries(p);
+    let tags = [];
+    try {
+      const tr = await pool.query(
+        `SELECT t.id, t.name, t.color FROM provider_tags t
+         JOIN provider_tag_assignments m ON m.tag_id = t.id
+         WHERE m.provider_id = $1 ORDER BY t.sort_order ASC, t.name`,
+        [p.id]
+      );
+      tags = tr.rows;
+    } catch (_) { /* 标签表可能未创建 */ }
+
+    const { cpa_management_key, ...publicProvider } = p;
+    res.json({
+      ...publicProvider,
+      endpoints: normalizeProviderEndpoints(p).filter(e => !e.primary).map(({ index, primary, ...entry }) => ({ url: entry.url, format: entry.format, enabled: entry.enabled, label: entry.label })),
+      endpoint_count: countProviderEndpoints(p),
+      has_cpa_management_key: !!cpa_management_key,
+      api_keys: entries,
+      api_key: entries[0]?.key || p.api_key || '',
+      api_key_select_mode: getApiKeySelectMode(p),
+      api_key_count: entries.length,
+      has_api_key: entries.length > 0,
+      tags
+    });
+  } catch (error) {
+    Logger.error('[获取供应商详情] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 切换供应商额度查询开关
+router.post('/providers/:id/toggle-quota', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const { enabled } = req.body;
+    await pool.query('UPDATE providers SET quota_enabled = $1 WHERE id = $2', [!!enabled, req.params.id]);
+    res.json({ success: true, quota_enabled: !!enabled });
+  } catch (error) {
+    Logger.error('[切换额度查询开关] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 切换供应商启用/禁用
+router.post('/providers/:id/toggle-enabled', requireAuth, requireProviderManager, auditMiddleware(ACTIONS.ADMIN_PROVIDER_TOGGLE, {
+  resourceType: 'provider',
+  resourceIdFrom: (req) => req.params.id,
+  descriptionFrom: (req) => `切换供应商 #${req.params.id} 启用状态`,
+  detailsFrom: (req) => ({ enabled: req.body?.enabled }),
+}), async (req, res) => {
+  try {
+    const { enabled } = req.body;
+    await pool.query('UPDATE providers SET enabled = $1 WHERE id = $2', [!!enabled, req.params.id]);
+    res.json({ success: true, enabled: !!enabled });
+  } catch (error) {
+    Logger.error('[切换供应商启用状态] 错误:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 检测供应商连通性
+router.get('/providers/:id/ping', requireAuth, requireProviderManager, async (req, res) => {
+  try {
+    const providerResult = await pool.query('SELECT base_url, format, api_key, api_keys, endpoints FROM providers WHERE id = $1', [req.params.id]);
+    if (providerResult.rows.length === 0) {
+      return res.status(404).json({ error: '供应商不存在' });
+    }
+    const provider = providerResult.rows[0];
+    const baseUrl = provider.base_url?.replace(/\/+$/, '');
+    if (!baseUrl) {
+      return res.json({ ok: false, latency_ms: null, error: '未配置 Base URL' });
+    }
+
+    const headers = { 'Content-Type': 'application/json' };
+    const primaryKey = getPrimaryApiKey(provider);
+    if (primaryKey) {
+      headers['Authorization'] = `Bearer ${primaryKey}`;
+    }
+
+    const endpoints = normalizeProviderEndpoints(provider).filter(e => e.enabled !== false);
+    const endpointResults = [];
+    // 多端点：逐个端点探测；顶层字段保持与旧版一致（首个成功者）
+    for (const endpoint of endpoints) {
+      const probe = await pingBaseUrl(endpoint.url, headers);
+      const entry = {
+        url: endpoint.url,
+        format: endpoint.format,
+        label: endpoint.primary ? 'Primary' : endpoint.label,
+        primary: endpoint.primary,
+        ...probe
+      };
+      endpointResults.push(entry);
+      if (probe.ok) {
+        return res.json({
+          ...(endpoints.length > 1 ? { endpoint_results: endpointResults } : {}),
+          ok: true,
+          latency_ms: probe.latency_ms,
+          url: probe.url,
+          ...(probe.note ? { note: probe.note } : {})
+        });
+      }
+    }
+
+    if (endpoints.length > 1) {
+      const last = endpointResults[endpointResults.length - 1] || {};
+      return res.json({ ok: false, latency_ms: last.latency_ms ?? null, error: last.error || '连接失败', endpoint_results: endpointResults });
+    }
+    const last = endpointResults[0] || {};
+    return res.json({ ok: false, latency_ms: last.latency_ms ?? null, error: last.error || '连接失败' });
+  } catch (error) {
+    Logger.error('[检测连通性] 错误:', error);
+    res.status(500).json({ ok: false, latency_ms: null, error: error.message });
+  }
+});
+
+module.exports = router;

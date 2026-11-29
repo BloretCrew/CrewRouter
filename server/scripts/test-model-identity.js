@@ -10,7 +10,7 @@ const {
   createModelIdentity, createModelIdentityStream, observeModelResponse,
 } = require('../utils/model-identity');
 
-const source = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 function routeFunctions(overrides = {}) {
   const context = {
     createModelIdentity, observeModelResponse, JSON, AbortSignal,
@@ -210,6 +210,10 @@ function loadProxyMatrix(wire) {
     cleanBaseUrl: value => value, upstreamUrl: (base, endpoint) => base + endpoint,
     buildUpstreamHeaders: (provider, req, headers) => headers,
     affinityKeyForRequest: () => 'test', addFourthCacheBreakpoint: () => {},
+    cloneMessagesForCacheAnnotation: require('../routes/gateway/cache-control').cloneMessagesForCacheAnnotation,
+    formatSSE: require('../protocol/sse').formatSSE,
+    createStreamWriter: require('../protocol/stream-writers').createStreamWriter,
+    relaySignatureStream: require('../utils/signature-stream-relay').relaySignatureStream,
     buildSignatureForRequest: async () => null,
     createStreamScrubber: require('../utils/inject-prompt-stream').createStreamScrubber,
     normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
@@ -496,12 +500,13 @@ test('trace snapshots remain available when finish precedes usage insertion', ()
     recordEvent: captureEvent, clientMetaFromReq: () => ({}), createRequestLifecycle: () => ({ signal: null, dispose() {} }), Date, crypto: require('crypto'),
     require: () => ({ normalizeModel, recordEvent: captureEvent }) };
   vm.createContext(middleware);
-  vm.runInContext(source.slice(source.indexOf('router.use('), source.indexOf("const { pool }")), middleware);
+  const entrySource = require('./test-support/gateway-source').entry;
+  vm.runInContext(entrySource.slice(entrySource.indexOf('router.use('), entrySource.indexOf('// OpenAI 兼容: /v1/chat/completions')), middleware);
   req._upstreamAttemptContext.modelIdentity = identity;
   onFinish();
   req._usageRecordId = 42;
   assert.equal(captured.usageRecordId, null);
   assert.equal(captured.requestParams.model_identity.response_model, 'served');
-  const userSource = fs.readFileSync(path.join(__dirname, '../routes/user.js'), 'utf8');
+  const userSource = require('./test-support/router-source').read('routes/user.js');
   assert.equal((userSource.match(/te\.request_params->'model_identity'->>'response_model'/g) || []).length, 2);
 });

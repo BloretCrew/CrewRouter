@@ -36,7 +36,7 @@ function fixture(pool, { before = async () => {}, fetch, invalidate } = {}) {
       return result;
     } };
   } };
-  const source = fs.readFileSync(path.join(__dirname, '../routes/admin.js'), 'utf8');
+  const source = require('./test-support/router-source').read('routes/admin.js');
   const start = source.indexOf("router.post('/providers/:id/sync-models'");
   vm.runInNewContext(source.slice(start, source.indexOf('\n});', start) + 4), {
     pool: db, crypto, clearDisabledModelBindings,

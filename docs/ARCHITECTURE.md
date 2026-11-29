@@ -28,10 +28,12 @@ CrewRouter/
 │   ├── middleware/
 │   │   └── auth.js             # requireAuth, requireAdmin middleware
 │   ├── routes/                 # 38 route modules; see routes/mounts.js for the full mount table
-│   │   ├── auth.js             # Login, logout, change password
-│   │   ├── api.js              # Core proxy: /v1/chat/completions
-│   │   ├── admin.js            # Admin CRUD for users, models, providers
-│   │   ├── user.js             # User dashboard, API keys, balance
+│   │   ├── api.js              # Gateway entry: router wiring + middleware, exports the legacy surface
+│   │   ├── gateway/            # Gateway implementation split by domain (see below)
+│   │   ├── admin.js            # Admin entry: middleware + sub-router mounts; implementation in admin/*
+│   │   ├── admin/              # Admin routes split by domain (users, models, providers, stats, …)
+│   │   ├── user.js             # User entry: middleware + sub-router mounts; implementation in user/*
+│   │   ├── user/               # User routes split by domain (keys, usage, balance, library, …)
 │   │   ├── teams.js            # Team management
 │   │   ├── setup.js            # OOBE first-run wizard
 │   │   ├── playground.js       # Interactive chat playground
@@ -41,6 +43,8 @@ CrewRouter/
 │   │   ├── two-factor.js       # TOTP 2FA
 │   │   ├── passkey.js          # WebAuthn/FIDO2
 │   │   └── balance-alert.js    # Balance alert settings
+│   ├── db/
+│   │   └── migrations/         # Startup migrations split by domain; index.js holds STARTUP_MIGRATIONS order
 │   ├── providers/              # Provider adapter pattern
 │   │   ├── base.js             # Abstract adapter
 │   │   ├── openai.js           # OpenAI adapter
@@ -131,7 +135,8 @@ Client Request
 
 ### Database Schema
 
-Key tables (auto-migrated at startup via `server/index.js`):
+Key tables (auto-migrated at startup; the ordered migration list lives in
+`server/db/migrations/index.js`, implementations in `server/db/migrations/*.js`):
 
 | Table | Purpose |
 |-------|---------|
@@ -157,7 +162,7 @@ Three authentication mechanisms:
 
 1. **Session-based** (primary for web UI): Express-session stored in PostgreSQL via `connect-pg-simple`. 30-day cookie TTL.
 
-2. **API Key** (for programmatic access): Validated in `api.js:validateApiKey()`. Supports:
+2. **API Key** (for programmatic access): Validated in `api.js` (`gateway/auth.js:validateApiKey()`). Supports:
    - `X-API-Key` header
    - `Authorization: Bearer` header
    - 60-second in-memory cache
@@ -213,7 +218,7 @@ behaviour, unchanged from before.
   native-format-first (chat → openai, messages → anthropic, responses →
   responses, Gemini/Interactions → gemini). Gemini entries are valid upstreams
   (generateContent / streamGenerateContent).
-- `runWithEndpointFallback` in `server/routes/api.js` wraps
+- `runWithEndpointFallback` in `server/routes/gateway/key-fallback.js` wraps
   `runWithProviderKeyFallback`: endpoints are the outer loop, API keys the
   inner loop, so all endpoints share the provider's key list.
 - Fallback triggers on pre-send connection errors and on HTTP 408/429/5xx

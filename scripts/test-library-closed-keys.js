@@ -14,7 +14,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
+const source = require(path.join(root, 'server/scripts/test-support/frontend-source')).appSource();
 
 const elements = new Map();
 const fetches = [];

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = file => require('./test-support/router-source').read(file);
 const logger = { error() {}, warn() {}, info() {} };
 const response = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, json(data) { this.data = data; return this; } });
 

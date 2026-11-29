@@ -8,14 +8,11 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
+const migrationSource = require('./test-support/migration-source');
 const migrationKey = 'migration_usage_model_id_to_local_id_v1';
 
 function loadMigration(pool) {
-  const source = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
-  const start = source.indexOf('async function migrateUsageModelIdToLocalId()');
-  const end = source.indexOf('\n/**', start);
-  assert(start > 0 && end > start);
-  return vm.runInNewContext(`(${source.slice(start, end).trim()})`, {
+  return vm.runInNewContext(`(${migrationSource.extract('migrateUsageModelIdToLocalId')})`, {
     pool, Logger: { info() {}, warn() {}, error() {} },
   });
 }

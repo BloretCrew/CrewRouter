@@ -66,6 +66,8 @@ Module._load = function load(request, parent, isMain) {
 
 const apiPath = path.resolve(__dirname, '../routes/api.js');
 const exported = ['proxyOpenAI', 'proxyAnthropic', 'proxyAnthropicToAnthropic', 'proxyOpenAIStreamToAnthropic', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses'];
+// 网关实现已拆到 routes/gateway/*，合并视图保持与拆分前等价的整段源码。
+const apiSource = require('./test-support/gateway-source').source;
 const sandbox = {
   require: Module.createRequire(apiPath), module: { exports: {} }, exports: {},
   __filename: apiPath, __dirname: path.dirname(apiPath), console, Buffer, process,
@@ -73,7 +75,7 @@ const sandbox = {
   setInterval(...args) { const timer = setInterval(...args); intervals.add(timer); return timer; },
   clearInterval,
 };
-vm.runInNewContext(`${fs.readFileSync(apiPath, 'utf8')}\nmodule.exports = { ${exported.join(', ')} };`, sandbox, { filename: apiPath });
+vm.runInNewContext(`${apiSource}\nmodule.exports = { ${exported.join(', ')} };`, sandbox, { filename: apiPath });
 const api = sandbox.module.exports;
 const proxyPool = require('../proxy-pool');
 const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');

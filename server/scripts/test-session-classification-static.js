@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const api = fs.readFileSync(path.join(__dirname, '../routes/api.js'), 'utf8');
+const api = require('./test-support/gateway-source').source;
 const events = fs.readFileSync(path.join(__dirname, '../routes/client-events.js'), 'utf8');
 const sessions = fs.readFileSync(path.join(__dirname, '../routes/sessions-view.js'), 'utf8');
 const balance = fs.readFileSync(path.join(__dirname, '../utils/balance.js'), 'utf8');

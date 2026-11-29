@@ -4,7 +4,7 @@ const vm = require('vm');
 const assert = require('assert/strict');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
+const source = require(path.join(root, 'server/scripts/test-support/frontend-source')).appSource();
 const elements = new Map();
 const context = {
   console, URL, URLSearchParams, Date, Number,

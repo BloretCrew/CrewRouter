@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('public/js/app.js', 'utf8');
+const source = require('../server/scripts/test-support/frontend-source').appSource();
 const start = source.indexOf('  async generateToolConfig(tool)');
 const end = source.indexOf('  _bindConfigOutputMode()', start);
 const method = source.slice(start, end);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const fs = require('fs');
-const source = fs.readFileSync(require.resolve('../routes/api'), 'utf8');
+const source = require('./test-support/gateway-source').source;
 const calls = [...source.matchAll(/const usageResult = await recordUsageAndDeduct\(\{([\s\S]*?)\n\s*\}\);/g)];
 if (calls.length !== 8) throw new Error(`expected 8 usage calls, got ${calls.length}`);
 if ((source.match(/if \(err\.billingFailure\)/g) || []).length < 8) {
