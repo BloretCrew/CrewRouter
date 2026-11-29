@@ -522,7 +522,7 @@
 | `agent.manage.runs.create` | POST | `/api/agent/manage/runs` | `agent.manage` | api_key, session | yes |
 | `agent.manage.threads.list` | GET | `/api/agent/manage/threads` | `agent.manage` | api_key, session | no |
 | `agent.manage.threads.byId.get` | GET | `/api/agent/manage/threads/:id` | `agent.manage` | api_key, session | no |
-| `playground.chat.create` | POST | `/api/playground/chat` | `playground.use` | api_key, session | no |
+| `playground.chat.create` | POST | `/api/playground/chat` | `playground.use` | api_key, session | yes |
 | `playground.diagnose.list` | GET | `/api/playground/diagnose` | `playground.use` | api_key, session | no |
 | `playground.history.list` | GET | `/api/playground/history` | `playground.use` | api_key, session | no |
 | `playground.history.byId.delete` | DELETE | `/api/playground/history/:id` | `playground.use` | api_key, session | no |

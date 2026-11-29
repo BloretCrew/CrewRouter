@@ -5870,13 +5870,13 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
       "api_key",
       "session"
     ],
-    "streaming": false,
+    "streaming": true,
     "dynamic": false,
-    "responseKind": "json",
+    "responseKind": "mixed",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
-    "sdkStatus": "generated",
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/PlaygroundChatResponse",
+    "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "2mb"
   },

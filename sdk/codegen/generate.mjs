@@ -246,7 +246,7 @@ function classify(mount, entry) {
   const permission = sessionOnly ? null : matchPermission(entry.method, fullPath);
   const dynamic = fullPath.includes('*');
   const streaming = (entry.method === 'POST' && /\/v1\/(?:chat\/completions|messages|responses)$/.test(fullPath))
-    || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script', '/api/agent/manage/runs', '/api/agent/manage/approvals/:id'].includes(fullPath);
+    || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script', '/api/agent/manage/runs', '/api/agent/manage/approvals/:id', '/api/playground/chat'].includes(fullPath);
 
   let authModes;
   if (sessionOnly) authModes = ['session'];
@@ -270,6 +270,10 @@ function classify(mount, entry) {
   } else if (mount.feature === 'demo') {
     sdkStatus = 'excluded';
     exclusion = 'demo_only';
+  }
+  if (fullPath === '/api/playground/chat') {
+    sdkStatus = 'manual';
+    exclusion = null;
   }
 
   return {
@@ -330,7 +334,7 @@ function collectOperations() {
           schemaRef: null,
         },
         response: {
-          kind: operationId === 'oauth.device.authorize.create' ? 'text' : responseKind,
+          kind: operationId === 'oauth.device.authorize.create' ? 'text' : operationId === 'playground.chat.create' ? 'mixed' : responseKind,
           schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
           schema: responseSchema,
           schemaStatus: responseSchema ? 'typed' : 'untyped',
@@ -344,6 +348,7 @@ function collectOperations() {
           ...(['oauth.authorize.list', 'oauth.device.list'].includes(operationId) ? { mediaType: 'text/html; charset=utf-8' } : {}),
           ...(['auth.feishu.list', 'auth.feishu.callback.list', 'auth.passport.list', 'auth.passport.callback.list', 'auth.passport.cancel', 'auth.logout.list', 'oauth.authorize.approve'].includes(operationId) ? { mediaType: 'text/html; charset=utf-8', redirectStatus: 302 } : {}),
           ...(operationId === 'auth.login.create' ? { mediaType: 'application/json', mediaTypes: ['application/json', 'text/html'], redirectStatus: 302 } : {}),
+          ...(operationId === 'playground.chat.create' ? { mediaTypes: ['application/json', 'text/event-stream'] } : {}),
           ...(['agent.manage.runs.create', 'agent.manage.approvals.byId.create', 'admin.providers.byId.analyzeScriptError', 'admin.providers.byId.fixScript'].includes(operationId) ? { mediaType: 'text/event-stream' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
@@ -795,6 +800,14 @@ function managementSchemas() {
       id: { type: 'string' }, object: { const: 'model' }, created: { type: 'integer' }, owned_by: { type: 'string' }, description: { type: 'string' },
     }, required: ['id', 'object', 'created', 'owned_by'], additionalProperties: true },
     OpenAIModelsResponse: object({ object: { const: 'list' }, data: { type: 'array', items: { $ref: '#/components/schemas/OpenAIModel' } } }, ['object', 'data']),
+    PlaygroundChatResponse: { type: 'object', properties: {
+      id: { type: 'string' }, object: { type: 'string' }, created: { type: 'integer' }, model: { type: 'string' },
+      choices: { type: 'array', items: { type: 'object', properties: {
+        index: { type: 'integer' }, message: { type: 'object', properties: { role: { type: 'string' }, content: { type: ['string', 'null'] }, reasoning_content: { type: 'string' } }, required: ['role', 'content'], additionalProperties: true },
+        finish_reason: { type: ['string', 'null'] },
+      }, required: ['message'], additionalProperties: true } },
+      usage: { type: 'object', properties: { prompt_tokens: { type: 'integer' }, completion_tokens: { type: 'integer' }, total_tokens: { type: 'integer' } }, required: ['prompt_tokens', 'completion_tokens', 'total_tokens'], additionalProperties: true },
+    }, required: ['choices'], additionalProperties: true },
     GeminiModel: object({
       name: { type: 'string' }, baseModelId: { type: 'string' }, version: { const: '001' }, displayName: { type: 'string' },
       description: { type: 'string' }, inputTokenLimit: { type: 'integer' }, outputTokenLimit: { type: 'integer' },
@@ -1560,6 +1573,7 @@ function managementResponseSchema(operationId) {
     'admin.importOpencode': { $ref: '#/components/schemas/ProviderImportResponse' },
     'playground.thinkingCapabilities.list': { $ref: '#/components/schemas/ThinkingCapabilitiesResponse' },
     'playground.diagnose.list': { $ref: '#/components/schemas/PlaygroundDiagnoseResponse' },
+    'playground.chat.create': { $ref: '#/components/schemas/PlaygroundChatResponse' },
     'gateway.models.list': { $ref: '#/components/schemas/OpenAIModelsResponse' },
     'v1beta.models.list': { $ref: '#/components/schemas/GeminiModelsResponse' },
     'v1beta.models.list2': { oneOf: [{ $ref: '#/components/schemas/GeminiModelsResponse' }, { $ref: '#/components/schemas/GeminiModel' }] },
@@ -2076,6 +2090,7 @@ function buildOpenApi(operations) {
                 ? Object.fromEntries((op.response.mediaTypes || ['application/json', 'text/csv']).map((mediaType) => [mediaType, {
                   schema: mediaType === 'application/json'
                     ? (managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true })
+                    : mediaType === 'text/event-stream' ? { type: 'string' }
                     : mediaType === 'text/html' ? { type: 'string' } : { type: 'string', format: 'binary' },
                 }]))
               : ['html', 'redirect'].includes(op.response.kind)

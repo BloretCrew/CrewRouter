@@ -443,6 +443,12 @@ for (const operation of operations) {
     assert.equal(operation.response.schemaRef, '#/components/schemas/PlaygroundDiagnoseResponse');
     assert.equal(openapi.components.schemas.PlaygroundDiagnoseResponse.properties.recentRecords.items.properties.id.type, 'integer');
   }
+  if (operation.operationId === 'playground.chat.create') {
+    assert.equal(operation.response.kind, 'mixed');
+    assert.equal(operation.streaming, true);
+    assert.equal(operation.sdkStatus, 'manual');
+    assert.deepEqual(operation.response.mediaTypes, ['application/json', 'text/event-stream']);
+  }
   if (operation.operationId === 'gateway.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/OpenAIModelsResponse');
     assert.equal(openapi.components.schemas.OpenAIModelsResponse.properties.data.items.$ref, '#/components/schemas/OpenAIModel');
