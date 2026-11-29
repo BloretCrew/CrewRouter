@@ -14332,9 +14332,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelTraceBankResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelTraceBankResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14366,9 +14368,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelTraceJobListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelTraceJobListResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14402,9 +14406,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelTraceJobResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelTraceJobResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14436,9 +14442,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelTraceJobResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelTraceJobResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14472,9 +14480,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelTraceJobResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelTraceJobResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14506,9 +14516,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelTraceTargetListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelTraceTargetListResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

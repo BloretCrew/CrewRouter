@@ -5177,6 +5177,424 @@
         ],
         "additionalProperties": true
       },
+      "ModelTraceCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "family"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceBankResponse": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "source_commit": {
+            "type": "string"
+          },
+          "algorithm_version": {
+            "type": "string"
+          },
+          "bank_hash": {
+            "type": "string"
+          },
+          "detector_hash": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "version": {
+            "type": "string"
+          },
+          "bank_version": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTraceCandidate"
+            }
+          },
+          "notice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm_version",
+          "bank_hash",
+          "version",
+          "bank_version",
+          "candidates",
+          "notice"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceTargetKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "key_id",
+          "label",
+          "enabled"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceTarget": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTraceTargetKey"
+            }
+          },
+          "budget": {
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "type": "integer"
+          },
+          "max_input_tokens": {
+            "type": "integer"
+          },
+          "timeout_ms": {
+            "type": "integer"
+          },
+          "estimated_max_points_per_probe": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "model_id",
+          "model_name",
+          "provider_id",
+          "provider_name",
+          "protocol",
+          "keys",
+          "budget",
+          "max_output_tokens",
+          "max_input_tokens",
+          "timeout_ms",
+          "estimated_max_points_per_probe"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceTargetListResponse": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTraceTarget"
+            }
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceJobTarget": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "upstream_model_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "key_label": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "model_multiplier": {
+            "type": "number"
+          },
+          "configuration_hash": {
+            "type": "string"
+          },
+          "path": {
+            "const": "provider_direct"
+          },
+          "max_output_tokens": {
+            "type": "integer"
+          },
+          "timeout_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_id",
+          "model_name",
+          "upstream_model_id",
+          "provider_id",
+          "provider_name",
+          "key_id",
+          "key_label",
+          "protocol",
+          "model_multiplier",
+          "configuration_hash",
+          "path",
+          "max_output_tokens",
+          "timeout_ms"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceJobProbe": {
+        "type": "object",
+        "properties": {
+          "ordinal": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sent": {
+            "type": "boolean"
+          },
+          "valid": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "number_count": {
+            "type": "integer"
+          },
+          "expected_count": {
+            "type": "integer"
+          },
+          "cost": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "total_tokens": {
+            "type": "integer"
+          },
+          "usage_unknown": {
+            "type": "boolean"
+          },
+          "response_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ordinal",
+          "status",
+          "sent",
+          "valid",
+          "number_count",
+          "expected_count",
+          "cost",
+          "total_tokens",
+          "usage_unknown",
+          "response_model",
+          "error"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "failed",
+              "canceled",
+              "interrupted"
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/ModelTraceJobTarget"
+          },
+          "attempted": {
+            "type": "integer"
+          },
+          "valid_outputs": {
+            "type": "integer"
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTraceJobProbe"
+            }
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost": {
+            "type": "number"
+          },
+          "total_tokens": {
+            "type": "integer"
+          },
+          "usage_unknown": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "parent_job_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "target",
+          "attempted",
+          "valid_outputs",
+          "probes",
+          "result",
+          "cost",
+          "total_tokens",
+          "usage_unknown",
+          "error",
+          "created_at",
+          "parent_job_id",
+          "version"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceJobResponse": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/ModelTraceJob"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "additionalProperties": true
+      },
+      "ModelTraceJobListResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelTraceJob"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs",
+          "total",
+          "page",
+          "limit"
+        ],
+        "additionalProperties": true
+      },
       "AdminModelReferencePricePreviewItem": {
         "type": "object",
         "properties": {
@@ -30994,8 +31412,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelTraceBankResponse"
                 }
               }
             }
@@ -31025,8 +31442,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelTraceJobListResponse"
                 }
               }
             }
@@ -31054,8 +31470,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelTraceJobResponse"
                 }
               }
             }
@@ -31105,8 +31520,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelTraceJobResponse"
                 }
               }
             }
@@ -31145,8 +31559,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelTraceJobResponse"
                 }
               }
             }
@@ -31187,8 +31600,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelTraceTargetListResponse"
                 }
               }
             }
