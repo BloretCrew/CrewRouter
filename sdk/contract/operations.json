@@ -9816,9 +9816,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentAttachmentUploadResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AgentAttachmentUploadResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9851,9 +9853,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9886,9 +9890,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentAttachment",
+        "schema": {
+          "$ref": "#/components/schemas/AgentAttachment"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9958,9 +9964,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentAttachmentUrlResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AgentAttachmentUrlResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

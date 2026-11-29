@@ -3247,6 +3247,184 @@
         ],
         "description": "Generated image metadata; the response does not contain the image bytes."
       },
+      "AgentAttachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "url"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "text"
+            ]
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "filename",
+          "mime",
+          "bytes",
+          "chars",
+          "truncated",
+          "url",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "AgentAttachmentUploadResponse": {
+        "type": "object",
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentAttachment"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "filename": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "filename",
+                "code",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "attachments",
+          "errors"
+        ],
+        "additionalProperties": true
+      },
+      "AgentAttachmentUrlPreview": {
+        "type": "object",
+        "properties": {
+          "attachment_id": {
+            "type": "integer"
+          },
+          "final_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "trust": {
+            "const": "untrusted"
+          }
+        },
+        "required": [
+          "attachment_id",
+          "final_url",
+          "title",
+          "mime",
+          "chars",
+          "truncated",
+          "preview",
+          "links",
+          "warnings",
+          "trust"
+        ],
+        "additionalProperties": true
+      },
+      "AgentAttachmentUrlResponse": {
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAttachment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preview": {
+            "$ref": "#/components/schemas/AgentAttachmentUrlPreview"
+          }
+        },
+        "required": [
+          "attachment",
+          "preview"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -24409,8 +24587,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AgentAttachmentUploadResponse"
                 }
               }
             }
@@ -24464,8 +24641,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -24506,8 +24682,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AgentAttachment"
                 }
               }
             }
@@ -24585,8 +24760,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AgentAttachmentUrlResponse"
                 }
               }
             }
