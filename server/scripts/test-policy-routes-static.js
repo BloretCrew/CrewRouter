@@ -119,7 +119,8 @@ check('admin UI exposes lifecycle, exemptions, approvals and analytics tabs', ()
   for (const value of ['exemptions', 'approvals', 'analytics']) {
     assert.ok(html.includes(`value="${value}"`), `tab ${value} missing`);
   }
-  const js = read('public/js/admin-policies.js');
+  const js = ['public/js/admin-policies.js', 'public/js/admin-policies-data.js', 'public/js/admin-policies-editor.js', 'public/js/admin-policies-members.js', 'public/js/admin-policies-exceptions.js', 'public/js/admin-policies-notify.js']
+    .map(file => read(file)).join('\n');
   for (const method of ['loadExemptions', 'loadApprovals', 'loadAnalytics', 'openVersions']) {
     assert.ok(js.includes(method), `${method} missing`);
   }

@@ -77,6 +77,10 @@ CrewRouter/
 ├── public/                     # Static frontend
 │   ├── pages/                  # HTML pages (8 total)
 │   ├── js/                     # Client-side JavaScript
+│   │   ├── admin-policies.js   # Policy admin controller bootstrap
+│   │   ├── admin-policies-*.js # Policy admin domains (data, editor, members, exceptions, notify)
+│   │   ├── admin/              # Admin console domains
+│   │   └── app/                # User console domains
 │   └── css/                    # Stylesheets
 ├── docs/                       # Documentation
 ├── log/                        # Runtime logs
