@@ -35,7 +35,7 @@ CrewRouter/
 │   │   ├── user.js             # User entry: middleware + sub-router mounts; implementation in user/*
 │   │   ├── sessions-view.js    # Session routes and summary generation
 │   │   ├── sessions-view-data.js # Session parsing, pagination and display helpers
-│   │   └── sessions-view-records.js # Session detail record mapping
+│   │   ├── sessions-view-records.js # Session detail record mapping
 │   │   ├── user/               # User routes split by domain (keys, usage, balance, library, …)
 │   │   ├── teams.js            # Team management
 │   │   ├── setup.js            # OOBE first-run wizard
@@ -77,7 +77,7 @@ CrewRouter/
 │   ├── provider-lookup.js      # Provider auto-discovery from models.dev
 │   ├── store/
 │   │   ├── store.js            # Plugin store API facade
-│   │   └── package-info.js     # Verified package download and manifest cache
+│   │   ├── package-info.js     # Verified package download and manifest cache
 │   │   └── ratings.js          # Store ratings and replies
 │   └── scripts/
 │       └── init-db.js          # Database initialization
