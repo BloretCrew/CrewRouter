@@ -85,19 +85,23 @@ CrewRouter/
 │   │   │   ├── providers-02-batch.js
 │   │   │   ├── providers-03-proxy.js
 │   │   │   └── providers-04-quota-import.js
+│   │   │   ├── models-00-list.js
+│   │   │   ├── models-01-editor.js
+│   │   │   ├── models-02-batch.js
+│   │   │   └── models-03-sticky-series.js
 │   │   └── app/                # User console domains
 │   │       ├── api-keys-00-oauth-cards.js
 │   │       ├── api-keys-01-tags.js
 │   │       ├── api-keys-02-sort-model-picker.js
 │   │       ├── api-keys-03-options-permissions.js
 │   │       ├── api-keys-04-members.js
-│   │       └── api-keys-05-inline-rename.js
 │   │       ├── model-library-00-core.js
 │   │       ├── model-library-01-filters.js
 │   │       ├── model-library-02-order.js
 │   │       ├── model-library-03-quota.js
 │   │       ├── model-library-04-render.js
-│   │       └── model-library-05-key-picker.js
+│   │       ├── model-library-05-key-picker.js
+│   │       └── api-keys-05-inline-rename.js
 │   └── css/                    # Stylesheets
 ├── docs/                       # Documentation
 ├── log/                        # Runtime logs

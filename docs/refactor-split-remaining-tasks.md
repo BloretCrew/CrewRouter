@@ -110,7 +110,7 @@
 
 最后一段 2320 行需再切：卡片内联编辑 / 批量操作 / 拖拽排序 / 权限与成员。建议 `api-keys/cards`、`api-keys/tags`、`api-keys/sticky`、`api-keys/oauth`、`api-keys/order`、`api-keys/members`。
 
-### [ ] P1-6 `public/js/admin/models.js`（2210 行，90 方法）
+### [x] P1-6 `public/js/admin/models.js`（已拆为 4 个顺序部件）
 
 2 个分区（427 行起为悬浮顶栏，1835 行起为批量修改说明）。建议按 列表/编辑/批量/悬浮顶栏 拆 3–4 个文件，与 `admin/providers.js` 使用同一套结构，便于对照维护。
 
