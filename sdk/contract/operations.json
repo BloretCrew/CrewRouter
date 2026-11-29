@@ -8104,8 +8104,17 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/MultiDimensionUsageResponse"
+            },
+            {
+              "$ref": "#/components/schemas/MultiDimensionQuotaResponse"
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16510,8 +16519,17 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/MultiDimensionUsageResponse"
+            },
+            {
+              "$ref": "#/components/schemas/MultiDimensionQuotaResponse"
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
