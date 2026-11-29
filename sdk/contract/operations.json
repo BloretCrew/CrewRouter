@@ -13134,9 +13134,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserContextPressureResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserContextPressureResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13927,9 +13929,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserLeaderboardResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserLeaderboardResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -15505,9 +15509,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserPolicyMineResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserPolicyMineResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -15825,9 +15831,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserProjectStatsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserProjectStatsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

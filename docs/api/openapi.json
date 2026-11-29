@@ -9685,6 +9685,343 @@
         ],
         "additionalProperties": true
       },
+      "UserPolicyMineResponse": {
+        "type": "object",
+        "properties": {
+          "suspension": {
+            "$ref": "#/components/schemas/PolicySuspensionState"
+          },
+          "bypass": {
+            "type": "boolean"
+          },
+          "bypass_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "enforcement_mode": {
+                "type": "string"
+              },
+              "allowlist_dimensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "enforcement_mode",
+              "allowlist_dimensions"
+            ],
+            "additionalProperties": true
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyRecord"
+            }
+          },
+          "exemptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyExemption"
+            }
+          }
+        },
+        "required": [
+          "suspension",
+          "bypass",
+          "bypass_until",
+          "settings",
+          "policies",
+          "exemptions"
+        ],
+        "additionalProperties": true
+      },
+      "UserContextPressureResponse": {
+        "type": "object",
+        "properties": {
+          "pressureLevel": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "critical"
+            ]
+          },
+          "estimatedWindowPct": {
+            "type": "number"
+          },
+          "suggestion": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pressureLevel",
+          "estimatedWindowPct",
+          "suggestion"
+        ],
+        "additionalProperties": true
+      },
+      "UserLeaderboardItem": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalRequests": {
+            "type": "integer"
+          },
+          "totalTokens": {
+            "type": "integer"
+          },
+          "totalPoints": {
+            "type": "number"
+          },
+          "totalPrompt": {
+            "type": "integer"
+          },
+          "totalCached": {
+            "type": "integer"
+          },
+          "cacheHitRate": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "rank": {
+            "type": "integer"
+          },
+          "isCurrentUser": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "userId",
+          "username",
+          "avatar",
+          "totalRequests",
+          "totalTokens",
+          "totalPoints",
+          "totalPrompt",
+          "totalCached",
+          "cacheHitRate",
+          "balance",
+          "rank",
+          "isCurrentUser"
+        ],
+        "additionalProperties": true
+      },
+      "UserLeaderboardResponse": {
+        "type": "object",
+        "properties": {
+          "leaderboard": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserLeaderboardItem"
+            }
+          },
+          "totalUsers": {
+            "type": "integer"
+          },
+          "currentUserRank": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "leaderboard",
+          "totalUsers",
+          "currentUserRank"
+        ],
+        "additionalProperties": true
+      },
+      "UserProjectStatsSummary": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "projects": {
+            "type": "integer"
+          },
+          "active_days": {
+            "type": "integer"
+          },
+          "first_activity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_activity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "analysis_status": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [],
+        "additionalProperties": true
+      },
+      "UserProjectStatsItem": {
+        "type": "object",
+        "properties": {
+          "workspace_path": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "active_days": {
+            "type": "integer"
+          },
+          "first_activity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_activity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avg_characters": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [],
+        "additionalProperties": true
+      },
+      "UserProjectStatsDailyItem": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "projects": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "requests",
+          "tokens",
+          "cost",
+          "projects"
+        ],
+        "additionalProperties": true
+      },
+      "UserProjectStatsResponse": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/UserProjectStatsSummary"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserProjectStatsItem"
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserProjectStatsDailyItem"
+            }
+          }
+        },
+        "required": [
+          "summary",
+          "projects",
+          "daily"
+        ],
+        "additionalProperties": true
+      },
       "AdminRetentionConfig": {
         "type": "object",
         "properties": {
@@ -30939,8 +31276,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserContextPressureResponse"
                 }
               }
             }
@@ -31814,8 +32150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserLeaderboardResponse"
                 }
               }
             }
@@ -33487,8 +33822,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserPolicyMineResponse"
                 }
               }
             }
@@ -33811,8 +34145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserProjectStatsResponse"
                 }
               }
             }

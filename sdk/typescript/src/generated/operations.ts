@@ -6926,8 +6926,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserContextPressureResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7385,8 +7385,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserLeaderboardResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8259,8 +8259,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserPolicyMineResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8435,8 +8435,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserProjectStatsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
