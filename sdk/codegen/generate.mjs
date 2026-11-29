@@ -1588,9 +1588,13 @@ function managementResponseSchema(operationId) {
     'interactions.byId.get': { $ref: '#/components/schemas/InteractionRecord' },
     'interactions.byId.delete': { $ref: '#/components/schemas/InteractionMutationResponse' },
     'interactions.byId.cancel': { $ref: '#/components/schemas/InteractionMutationResponse' },
+    'interactions.create': { type: 'object', additionalProperties: true, description: 'Open interaction response envelope. Fields vary by model/provider; when stream=true, events use the Interactions SSE protocol.' },
     'v1beta.interactions.byId.get': { $ref: '#/components/schemas/InteractionRecord' },
     'v1beta.interactions.byId.delete': { $ref: '#/components/schemas/InteractionMutationResponse' },
     'v1beta.interactions.byId.cancel': { $ref: '#/components/schemas/InteractionMutationResponse' },
+    'v1beta.interactions.create': { type: 'object', additionalProperties: true, description: 'Open interaction response envelope. Fields vary by model/provider; when stream=true, events use the Interactions SSE protocol.' },
+    'models.create': { type: 'object', additionalProperties: true, description: 'Open Gemini model-action response. The response shape depends on the model method (countTokens, generateContent or streamGenerateContent).' },
+    'v1beta.models.create': { type: 'object', additionalProperties: true, description: 'Open Gemini model-action response. The response shape depends on the model method (countTokens, generateContent or streamGenerateContent).' },
     'user.docsContent.list': { type: 'object', additionalProperties: true, description: 'User-configurable documentation content; keys and values are dynamic.' },
     'oauth.token.create': { oneOf: [
       { $ref: '#/components/schemas/OAuthAccessTokenResponse' },

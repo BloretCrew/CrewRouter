@@ -39645,7 +39645,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "Open interaction response envelope. Fields vary by model/provider; when stream=true, events use the Interactions SSE protocol."
                 }
               },
               "text/event-stream": {
@@ -39952,7 +39953,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "Open Gemini model-action response. The response shape depends on the model method (countTokens, generateContent or streamGenerateContent)."
                 }
               },
               "text/event-stream": {
@@ -40051,7 +40053,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "Open interaction response envelope. Fields vary by model/provider; when stream=true, events use the Interactions SSE protocol."
                 }
               },
               "text/event-stream": {
@@ -40313,7 +40316,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "Open Gemini model-action response. The response shape depends on the model method (countTokens, generateContent or streamGenerateContent)."
                 }
               },
               "text/event-stream": {

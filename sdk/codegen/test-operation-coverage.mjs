@@ -458,6 +458,10 @@ for (const operation of operations) {
     assert.equal(operation.sdkStatus, 'manual');
     assert.equal(operation.response.kind, 'mixed');
     assert.deepEqual(operation.response.mediaTypes, ['application/json', 'text/event-stream']);
+    assert.equal(operation.response.schema.additionalProperties, true);
+  }
+  if (['interactions.create', 'v1beta.interactions.create'].includes(operation.operationId)) {
+    assert.equal(operation.response.schema.additionalProperties, true);
   }
   if (operation.operationId === 'gateway.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/OpenAIModelsResponse');

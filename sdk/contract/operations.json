@@ -18803,8 +18803,12 @@
       "response": {
         "kind": "mixed",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped",
+        "schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Open interaction response envelope. Fields vary by model/provider; when stream=true, events use the Interactions SSE protocol."
+        },
+        "schemaStatus": "typed",
         "mediaTypes": [
           "application/json",
           "text/event-stream"
@@ -19070,8 +19074,12 @@
       "response": {
         "kind": "mixed",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped",
+        "schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Open Gemini model-action response. The response shape depends on the model method (countTokens, generateContent or streamGenerateContent)."
+        },
+        "schemaStatus": "typed",
         "mediaTypes": [
           "application/json",
           "text/event-stream"
@@ -19150,8 +19158,12 @@
       "response": {
         "kind": "mixed",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped",
+        "schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Open interaction response envelope. Fields vary by model/provider; when stream=true, events use the Interactions SSE protocol."
+        },
+        "schemaStatus": "typed",
         "mediaTypes": [
           "application/json",
           "text/event-stream"
@@ -19385,8 +19397,12 @@
       "response": {
         "kind": "mixed",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped",
+        "schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Open Gemini model-action response. The response shape depends on the model method (countTokens, generateContent or streamGenerateContent)."
+        },
+        "schemaStatus": "typed",
         "mediaTypes": [
           "application/json",
           "text/event-stream"
