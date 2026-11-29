@@ -5548,9 +5548,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminPopupNoticeListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminPopupNoticeListResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5585,9 +5587,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminPopupNoticeMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminPopupNoticeMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5620,9 +5624,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5657,9 +5663,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminPopupNoticeMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminPopupNoticeMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5694,9 +5702,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminPopupNoticeMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminPopupNoticeMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5731,9 +5741,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminPopupNoticeResetResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminPopupNoticeResetResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

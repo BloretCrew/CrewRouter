@@ -2158,6 +2158,101 @@
         ],
         "additionalProperties": true
       },
+      "AdminPopupNotice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "closeText": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "seenCount": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "closeText",
+          "enabled",
+          "seenCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": true
+      },
+      "AdminPopupNoticeListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPopupNotice"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": true
+      },
+      "AdminPopupNoticeMutationResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "item": {
+            "$ref": "#/components/schemas/AdminPopupNotice"
+          }
+        },
+        "required": [
+          "success",
+          "item"
+        ],
+        "additionalProperties": true
+      },
+      "AdminPopupNoticeResetResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "cleared": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "cleared"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -18303,8 +18398,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminPopupNoticeListResponse"
                 }
               }
             }
@@ -18336,8 +18430,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminPopupNoticeMutationResponse"
                 }
               }
             }
@@ -18391,8 +18484,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18433,8 +18525,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminPopupNoticeMutationResponse"
                 }
               }
             }
@@ -18488,8 +18579,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminPopupNoticeMutationResponse"
                 }
               }
             }
@@ -18543,8 +18633,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminPopupNoticeResetResponse"
                 }
               }
             }
