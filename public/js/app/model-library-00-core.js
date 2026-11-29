@@ -1,0 +1,160 @@
+// public/js/app/model-library-00-core.js — extracted model library methods.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    _keyHasAiCapability(key) {
+      const permissions = Array.isArray(key?.permissions) ? key.permissions : [];
+      return ['gateway.chat', 'gateway.messages', 'gateway.responses', 'gateway.gemini']
+        .some(permission => permissions.includes(permission));
+    },
+
+    // ==================== CrewRouter 模型库 ====================
+
+    async loadModelLibrary() {
+      setBloraState('modelLibraryContent', 'loading');
+      try {
+        const libraryRes = await fetch('/api/user/model-library');
+        if (!libraryRes.ok) throw new Error(t('模型库接口异常'));
+        const libraryData = await libraryRes.json();
+
+        let currentModel = null;
+        try {
+          const currentModelRes = await fetch('/api/user/current-model');
+          if (currentModelRes.ok) {
+            const currentModelData = await currentModelRes.json();
+            currentModel = currentModelData.currentModel;
+          }
+        } catch (e) {
+          console.warn(t('加载当前模型失败:'), e);
+        }
+
+        // 存储原始数据用于筛选
+        this._libraryData = libraryData;
+        this._libraryCurrentModel = currentModel;
+
+        // 加载用户的 API Keys 并渲染 Key 选择器
+        await this._loadLibraryKeys();
+
+        // 填充供应商筛选下拉框
+        this._populateProviderFilter(libraryData);
+
+        // 加载供应商标签（用于筛选下拉）
+        try {
+          const tagsRes = await fetch('/api/user/provider-tags');
+          if (tagsRes.ok) this._providerTags = await tagsRes.json();
+          else this._providerTags = [];
+        } catch (_) { this._providerTags = []; }
+        this._populateProviderTagFilter();
+        this.loadTraceReports().catch(() => {});
+
+        // 显示筛选控件
+        const hasModels = libraryData.teams && libraryData.teams.some(t => t.providers && t.providers.length > 0);
+        const filtersEl = document.getElementById('modelLibraryFilters');
+        if (filtersEl) filtersEl.style.display = hasModels ? 'flex' : 'none';
+
+        this.filterAndRenderModelLibrary();
+        setBloraState('modelLibraryContent', 'success');
+        this._updateLibraryHiddenButtons();
+        this._updateLibraryBindingBar();
+        this._initLibraryStickyBar();
+        this._syncLibraryStickyControlsFromState();
+
+        // 渲染供应商额度（失败不影响模型库主体）：先展示缓存，后台刷新最新
+        await this.loadProviderQuota();
+        this._startQuotaBackgroundRefresh();
+      } catch (error) {
+        console.error(t('加载模型库失败:'), error);
+        setBloraState('modelLibraryContent', 'error');
+        setHTML(document.getElementById('modelLibraryContent'), `<blora-empty class="model-library-empty" title="${escapeHtml(t('加载失败，请刷新重试'))}"></blora-empty>`);
+        this._updateLibraryBindingBar();
+        this._syncLibraryStickyVisibility(false);
+      }
+    },
+
+    async loadTraceReports() {
+      const box = document.getElementById('traceReportsBanner');
+      if (!box) return;
+      const res = await fetch('/api/user/trace-sessions?unviewed=1');
+      if (!res.ok) return;
+      const reports = await res.json();
+      if (!reports.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      box.style.display = 'block';
+      box.innerHTML = `<div class="trace-reports-title">${t('未查看的跟踪报告')}</div><div class="trace-reports-list">${reports.map(r => `<button class="trace-report-chip" onclick="app.openTraceReport('${escapeHtml(r.public_id)}')"><strong>${escapeHtml(r.public_id)}</strong><span>${escapeHtml(r.api_key_name || t('已删除 Key'))}</span><span>${Number(r.summary?.requests || 0)} 项请求</span></button>`).join('')}</div>`;
+    },
+
+    async openTraceReport(publicId) {
+      const res = await fetch(`/api/user/trace-sessions/${encodeURIComponent(publicId)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const session = data.session || {};
+      const events = data.events || [];
+      const semanticsMeta = {
+        primary: { label: '主对话', color: 'var(--muted-foreground)' },
+        subagent: { label: '子代理', color: 'var(--primary)' },
+        title: { label: '标题', color: 'var(--purple)' },
+        compaction: { label: '压缩', color: 'var(--warning)' },
+        retry: { label: '重试', color: 'var(--status-warn)' },
+        plan: { label: '计划', color: 'var(--status-success)' },
+        review: { label: '评审', color: 'var(--status-danger)' },
+        heartbeat: { label: '心跳', color: 'var(--muted-foreground)' },
+        other_automation: { label: '其他自动', color: 'var(--text-muted-soft)' },
+        unknown: { label: '未知', color: 'var(--muted-foreground)' },
+      };
+      const renderSemantics = semantics => {
+        const type = semantics?.type || 'unknown';
+        const meta = semanticsMeta[type] || semanticsMeta.unknown;
+        const reasonCodes = Array.isArray(semantics?.reason_codes) ? semantics.reason_codes : [];
+        const title = reasonCodes.length ? ` title="${escapeHtml(reasonCodes.join(', '))}"` : '';
+        return `<span class="badge"${title} style="color:${meta.color};border:1px solid ${meta.color};">${escapeHtml(meta.label)}</span>`;
+      };
+      const rows = events.map(e => `<tr><td>${escapeHtml(CRTime.formatTime(e.created_at))}</td><td>${escapeHtml(e.request_type || '-')}</td><td>${renderSemantics(e.semantics)}</td><td>${escapeHtml(e.model_id || '-')}</td><td>${e.ok ? t('成功') : t('失败')}</td><td title="${Number(e.tokens_used || 0).toLocaleString()}">${this._formatBigNumber(Number(e.tokens_used || 0))}</td><td>${e.latency_ms == null ? '-' : `${e.latency_ms} ms`}</td></tr>`).join('');
+      const detail = document.createElement('div');
+      detail.className = 'trace-report-modal lg-scope';
+      detail.innerHTML = `${'<div class="trace-report-dialog"><div class="trace-report-dialog-head"><h3>' + t('跟踪报告')}${escapeHtml(session.public_id)}${'</h3><button class="blora-button" onclick="this.closest(\'.trace-report-modal\').remove()" data-variant="secondary" data-size="sm">' + t('关闭')}</button></div><p>请求${Number(session.summary?.requests || events.length)}${t('项 · 成功')}${Number(session.summary?.succeeded || 0)}${t('· 失败')}${Number(session.summary?.failed || 0)} · ${this._formatBigNumber(Number(session.summary?.tokens || 0))} tokens</p><div class="trace-report-actions"><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=json">${t('下载 JSON')}</a><a class="btn btn-secondary btn-sm" href="/api/user/trace-sessions/${encodeURIComponent(publicId)}/export?format=csv">下载 CSV</a></div><div class="trace-report-table-wrap"><table><thead><tr><th>时间</th><th>类型</th><th>${t('语义')}</th><th>模型</th><th>状态</th><th>Tokens</th><th>延迟</th></tr></thead><tbody>${rows || '<tr><td colspan="7">暂无事件</td></tr>'}</tbody></table></div></div>`;
+      document.body.appendChild(detail);
+      detail.addEventListener('click', e => { if (e.target === detail) detail.remove(); });
+      this.loadTraceReports().catch(() => {});
+    },
+
+    _populateProviderFilter(libraryData) {
+      const providerSelect = document.getElementById('libraryProviderFilter');
+      const stickyProviderSelect = document.getElementById('libraryStickyProviderFilter');
+      const seriesSelect = document.getElementById('librarySeriesFilter');
+      if (!libraryData.teams) return;
+
+      const providers = new Set();
+      const series = new Set(libraryData.available_series || []);
+
+      libraryData.teams.forEach(team => {
+        (team.providers || []).forEach(p => {
+          // 默认不在筛选下拉中展示已隐藏供应商（显示已隐藏模式下仍包含）
+          if (!this.libraryShowHidden && p.is_hidden) return;
+          providers.add(p.provider_name);
+          (p.models || []).forEach(m => {
+            if (!this.libraryShowHidden && m.is_hidden) return;
+            if (m.series) series.add(m.series);
+          });
+        });
+      });
+
+      // 填充供应商筛选器（主栏 + 悬浮栏）
+      const optionsHtml = '<option value="all">' + t('全部供应商') + '</option>' +
+        [...providers].sort().map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      const keepValue = [...providers].includes(this.libraryProviderFilter) || this.libraryProviderFilter === 'all'
+        ? this.libraryProviderFilter
+        : 'all';
+      this.libraryProviderFilter = keepValue;
+      for (const select of [providerSelect, stickyProviderSelect]) {
+        if (!select) continue;
+        setHTML(select, this._mlOptionsFor(select, optionsHtml));
+        select.value = keepValue;
+      }
+
+      // 填充系列筛选器（主栏 + 悬浮栏，优先用服务端 available_series）
+      this._renderSeriesFilter(seriesSelect, series);
+      this._renderSeriesFilter(document.getElementById('libraryStickySeriesFilter'), series);
+    },
+
+    // 悬浮栏用 blora-select，主栏仍是原生 select：按目标元素输出对应的选项标签
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

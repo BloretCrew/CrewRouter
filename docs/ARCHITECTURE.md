@@ -81,6 +81,12 @@ CrewRouter/
 │   │   ├── admin-policies-*.js # Policy admin domains (data, editor, members, exceptions, notify)
 │   │   ├── admin/              # Admin console domains
 │   │   └── app/                # User console domains
+│   │       ├── model-library-00-core.js
+│   │       ├── model-library-01-filters.js
+│   │       ├── model-library-02-order.js
+│   │       ├── model-library-03-quota.js
+│   │       ├── model-library-04-render.js
+│   │       └── model-library-05-key-picker.js
 │   └── css/                    # Stylesheets
 ├── docs/                       # Documentation
 ├── log/                        # Runtime logs

@@ -15,7 +15,7 @@ function partBodies(dir) {
     const start = text.indexOf('Object.assign(parts, {\n');
     const end = text.lastIndexOf('\n  });');
     if (start < 0 || end < 0) throw new Error(`无法解析 ${name}`);
-    const body = text.slice(start + 'Object.assign(parts, {\n'.length, end);
+    const body = text.slice(start + 'Object.assign(parts, {\n'.length, end).replace(/,\s*$/, '');
     // part 文件里成员缩进比原类多两格，这里还原。
     return body.split('\n').map((line) => (line.startsWith('  ') ? line.slice(2) : line)).join('\n');
   }).join(',\n\n');
