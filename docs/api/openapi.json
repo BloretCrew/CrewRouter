@@ -39647,6 +39647,11 @@
                   "type": "object",
                   "additionalProperties": true
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -39949,6 +39954,11 @@
                   "type": "object",
                   "additionalProperties": true
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -40042,6 +40052,11 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -40299,6 +40314,11 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

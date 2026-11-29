@@ -18801,15 +18801,19 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaTypes": [
+          "application/json",
+          "text/event-stream"
+        ]
       },
       "limits": {
         "body": "50mb"
       },
-      "sdkStatus": "generated",
+      "sdkStatus": "manual",
       "exclusion": null,
       "contractVersion": 1
     },
@@ -19064,10 +19068,14 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaTypes": [
+          "application/json",
+          "text/event-stream"
+        ]
       },
       "limits": {
         "body": "50mb"
@@ -19140,15 +19148,19 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaTypes": [
+          "application/json",
+          "text/event-stream"
+        ]
       },
       "limits": {
         "body": "50mb"
       },
-      "sdkStatus": "generated",
+      "sdkStatus": "manual",
       "exclusion": null,
       "contractVersion": 1
     },
@@ -19371,10 +19383,14 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaTypes": [
+          "application/json",
+          "text/event-stream"
+        ]
       },
       "limits": {
         "body": "50mb"

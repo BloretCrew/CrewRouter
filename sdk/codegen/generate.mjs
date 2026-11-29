@@ -275,6 +275,10 @@ function classify(mount, entry) {
     sdkStatus = 'manual';
     exclusion = null;
   }
+  if (entry.method === 'POST' && ['/v1/interactions', '/v1beta/interactions'].includes(fullPath)) {
+    sdkStatus = 'manual';
+    exclusion = null;
+  }
 
   return {
     permission,
@@ -334,7 +338,9 @@ function collectOperations() {
           schemaRef: null,
         },
         response: {
-          kind: operationId === 'oauth.device.authorize.create' ? 'text' : operationId === 'playground.chat.create' ? 'mixed' : responseKind,
+          kind: operationId === 'oauth.device.authorize.create' ? 'text'
+            : ['playground.chat.create', 'interactions.create', 'v1beta.interactions.create', 'models.create', 'v1beta.models.create'].includes(operationId) ? 'mixed'
+              : responseKind,
           schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
           schema: responseSchema,
           schemaStatus: responseSchema ? 'typed' : 'untyped',
@@ -349,6 +355,8 @@ function collectOperations() {
           ...(['auth.feishu.list', 'auth.feishu.callback.list', 'auth.passport.list', 'auth.passport.callback.list', 'auth.passport.cancel', 'auth.logout.list', 'oauth.authorize.approve'].includes(operationId) ? { mediaType: 'text/html; charset=utf-8', redirectStatus: 302 } : {}),
           ...(operationId === 'auth.login.create' ? { mediaType: 'application/json', mediaTypes: ['application/json', 'text/html'], redirectStatus: 302 } : {}),
           ...(operationId === 'playground.chat.create' ? { mediaTypes: ['application/json', 'text/event-stream'] } : {}),
+          ...(['interactions.create', 'v1beta.interactions.create'].includes(operationId) ? { mediaTypes: ['application/json', 'text/event-stream'] } : {}),
+          ...(['models.create', 'v1beta.models.create'].includes(operationId) ? { mediaTypes: ['application/json', 'text/event-stream'] } : {}),
           ...(['agent.manage.runs.create', 'agent.manage.approvals.byId.create', 'admin.providers.byId.analyzeScriptError', 'admin.providers.byId.fixScript'].includes(operationId) ? { mediaType: 'text/event-stream' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
