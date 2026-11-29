@@ -5597,8 +5597,52 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Provider rows with API key secrets removed; includes has_api_key, api_key_count, endpoints and tags."
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "limit": {
+                  "type": "integer"
+                },
+                "stats": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "items",
+                "total",
+                "page",
+                "limit",
+                "stats"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5733,9 +5777,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderAdminDetail",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderAdminDetail"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -5759,7 +5805,7 @@
         "api_key",
         "session"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -5769,7 +5815,7 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
         "schemaStatus": "untyped"
@@ -5777,7 +5823,7 @@
       "limits": {
         "body": "2mb"
       },
-      "sdkStatus": "generated",
+      "sdkStatus": "manual",
       "exclusion": null,
       "contractVersion": 1
     },
@@ -5955,7 +6001,7 @@
         "api_key",
         "session"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -5965,7 +6011,7 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
         "schemaStatus": "untyped"
@@ -5973,7 +6019,7 @@
       "limits": {
         "body": "2mb"
       },
-      "sdkStatus": "generated",
+      "sdkStatus": "manual",
       "exclusion": null,
       "contractVersion": 1
     },
@@ -6677,8 +6723,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ProviderRefreshStatus"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

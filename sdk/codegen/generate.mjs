@@ -245,7 +245,8 @@ function classify(mount, entry) {
   const gatewayOrEvent = isGatewayOrEventPath(fullPath);
   const permission = sessionOnly ? null : matchPermission(entry.method, fullPath);
   const dynamic = fullPath.includes('*');
-  const streaming = entry.method === 'POST' && /\/v1\/(?:chat\/completions|messages|responses)$/.test(fullPath);
+  const streaming = (entry.method === 'POST' && /\/v1\/(?:chat\/completions|messages|responses)$/.test(fullPath))
+    || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script'].includes(fullPath);
 
   let authModes;
   if (sessionOnly) authModes = ['session'];
@@ -557,6 +558,20 @@ function managementSchemas() {
     ProviderQuotaCheckResponse: object({ success: { const: true }, provider: object({ id: { type: 'string' }, name: { type: 'string' } }, ['id', 'name']), quota: {}, keys: { type: 'array', items: {} }, keyCount: { type: 'integer' }, aggregated: {}, history: { type: 'object', additionalProperties: true } }, ['success', 'provider', 'quota', 'keys', 'keyCount', 'aggregated', 'history']),
     ProviderFetchModelsResponse: object({ models: { type: 'array', items: { type: 'object', additionalProperties: true } }, existingIds: { type: 'array', items: { type: 'string' } }, existingModels: { type: 'array', items: { type: 'object', additionalProperties: true } }, existingById: { type: 'object', additionalProperties: true }, provider_name: { type: 'string' }, debug: { type: 'object', additionalProperties: true } }, ['models', 'existingIds', 'existingModels', 'existingById', 'provider_name', 'debug']),
     ProviderCleanupAllResponse: object({ success: { const: true }, deleted: { type: 'integer' }, providerCount: { type: 'integer' }, successProviders: { type: 'integer' }, skippedProviders: { type: 'integer' }, details: { type: 'array', items: { type: 'object', additionalProperties: true } } }, ['success', 'deleted', 'providerCount', 'successProviders', 'skippedProviders', 'details']),
+    ProviderRefreshStatus: object({ providerId: { type: 'string' }, providerName: { type: 'string' }, hasKey: { type: 'boolean' }, expiresAt: { type: ['string', 'null'] }, lastRefreshAt: { type: ['string', 'null'] }, lastError: { type: ['string', 'null'] }, refreshInterval: { type: 'integer' }, isExpired: { type: 'boolean' } }, ['providerId', 'providerName', 'hasKey', 'expiresAt', 'lastRefreshAt', 'lastError', 'refreshInterval', 'isExpired']),
+    ProviderAdminKeyEntry: object({ key: { type: 'string' }, weight: { type: 'number' }, enabled: { type: 'boolean' }, label: { type: 'string' } }, ['key', 'weight', 'enabled', 'label']),
+    ProviderAdminEndpoint: object({ url: { type: 'string' }, format: { type: 'string' }, enabled: { type: 'boolean' }, label: { type: 'string' } }, ['url', 'format', 'enabled', 'label']),
+    ProviderAdminDetail: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' }, name: { type: 'string' }, base_url: { type: 'string' }, api_key: { type: 'string' }, api_keys: { type: 'array', items: { $ref: '#/components/schemas/ProviderAdminKeyEntry' } },
+        api_key_select_mode: { enum: ['order', 'weight'] }, api_key_count: { type: 'integer' }, has_api_key: { type: 'boolean' }, has_cpa_management_key: { type: 'boolean' },
+        endpoints: { type: 'array', items: { $ref: '#/components/schemas/ProviderAdminEndpoint' } }, endpoint_count: { type: 'integer' }, tags: { type: 'array', items: { $ref: '#/components/schemas/ProviderTag' } },
+      },
+      required: ['id', 'name', 'api_key', 'api_keys', 'api_key_select_mode', 'api_key_count', 'has_api_key', 'has_cpa_management_key', 'endpoints', 'endpoint_count', 'tags'],
+      additionalProperties: true,
+      description: 'Administrative provider detail response. API keys are intentionally returned in plaintext to authorized provider managers; cpa_management_key is omitted and represented by has_cpa_management_key.',
+    },
     UserLibraryTestSummary: object({ total: { type: 'integer' }, tested: { type: 'integer' }, success: { type: 'integer' }, failed: { type: 'integer' }, untested: { type: 'integer' }, avg_latency_ms: { type: ['integer', 'null'] }, avg_tokens_per_second: { type: ['number', 'null'] }, latest_tested_at: nullableString }, ['total', 'tested', 'success', 'failed', 'untested', 'avg_latency_ms', 'avg_tokens_per_second', 'latest_tested_at']),
     UserLibraryProviderTag: object({ id: { type: 'integer' }, name: { type: 'string' }, color: { type: 'string' } }, ['id', 'name', 'color']),
     UserLibraryProvider: object({ provider_id: { type: 'string' }, provider_name: { type: 'string' }, provider_notes: { type: 'string' }, provider_enabled: { type: 'boolean' }, is_hidden: { type: 'boolean' }, model_count: { type: 'integer' }, visible_model_count: { type: 'integer' }, hidden_model_count: { type: 'integer' }, series_count: { type: 'integer' }, custom_order: { type: 'boolean' }, test_summary: { $ref: '#/components/schemas/UserLibraryTestSummary' }, models: { type: 'array', items: {} }, models_loaded: { type: 'boolean' }, tags: { type: 'array', items: { $ref: '#/components/schemas/UserLibraryProviderTag' } } }, ['provider_id', 'provider_name', 'provider_notes', 'provider_enabled', 'is_hidden', 'model_count', 'visible_model_count', 'hidden_model_count', 'series_count', 'custom_order', 'test_summary', 'models', 'models_loaded', 'tags']),
@@ -1304,6 +1319,12 @@ function managementResponseSchema(operationId) {
     'admin.providers.byId.refreshKey': { type: 'object', properties: { success: { const: true }, expiresAt: { type: ['string', 'null'] } }, required: ['success'], additionalProperties: false },
     'admin.providers.byId.tags.update': { type: 'object', properties: { success: { const: true }, tags: { type: 'array', items: { $ref: '#/components/schemas/ProviderTag' } } }, required: ['success', 'tags'], additionalProperties: false },
     'admin.providers.cpa.accounts.create': { type: 'object', properties: { accounts: { type: 'array', items: { type: 'object', additionalProperties: true } } }, required: ['accounts'], additionalProperties: false },
+    'admin.providers.list': { oneOf: [
+      { type: 'array', items: { type: 'object', additionalProperties: true, description: 'Provider rows with API key secrets removed; includes has_api_key, api_key_count, endpoints and tags.' } },
+      { type: 'object', properties: { items: { type: 'array', items: { type: 'object', additionalProperties: true } }, total: { type: 'integer' }, page: { type: 'integer' }, limit: { type: 'integer' }, stats: { type: 'object', additionalProperties: true } }, required: ['items', 'total', 'page', 'limit', 'stats'], additionalProperties: false },
+    ] },
+    'admin.providers.byId.get': { $ref: '#/components/schemas/ProviderAdminDetail' },
+    'admin.providers.refreshStatus': { type: 'array', items: { $ref: '#/components/schemas/ProviderRefreshStatus' } },
     'user.codeBalances.list': { type: 'array', items: { $ref: '#/components/schemas/UserCodeBalanceItem' } },
     'user.models.uptime.list': { $ref: '#/components/schemas/ModelUptimeResponse' },
     'user.models.byId.uptime.list': { $ref: '#/components/schemas/ModelUptimeDetailResponse' },

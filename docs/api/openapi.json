@@ -3124,6 +3124,171 @@
         ],
         "additionalProperties": true
       },
+      "ProviderRefreshStatus": {
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "hasKey": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastRefreshAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refreshInterval": {
+            "type": "integer"
+          },
+          "isExpired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "providerId",
+          "providerName",
+          "hasKey",
+          "expiresAt",
+          "lastRefreshAt",
+          "lastError",
+          "refreshInterval",
+          "isExpired"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderAdminKeyEntry": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "weight",
+          "enabled",
+          "label"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderAdminEndpoint": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "format",
+          "enabled",
+          "label"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderAdminDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "api_key": {
+            "type": "string"
+          },
+          "api_keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderAdminKeyEntry"
+            }
+          },
+          "api_key_select_mode": {
+            "enum": [
+              "order",
+              "weight"
+            ]
+          },
+          "api_key_count": {
+            "type": "integer"
+          },
+          "has_api_key": {
+            "type": "boolean"
+          },
+          "has_cpa_management_key": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderAdminEndpoint"
+            }
+          },
+          "endpoint_count": {
+            "type": "integer"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderTag"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "api_key",
+          "api_keys",
+          "api_key_select_mode",
+          "api_key_count",
+          "has_api_key",
+          "has_cpa_management_key",
+          "endpoints",
+          "endpoint_count",
+          "tags"
+        ],
+        "additionalProperties": true,
+        "description": "Administrative provider detail response. API keys are intentionally returned in plaintext to authorized provider managers; cpa_management_key is omitted and represented by has_cpa_management_key."
+      },
       "UserLibraryTestSummary": {
         "type": "object",
         "properties": {
@@ -14806,8 +14971,49 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Provider rows with API key secrets removed; includes has_api_key, api_key_count, endpoints and tags."
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "stats": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "limit",
+                        "stats"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             }
@@ -14960,8 +15166,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderAdminDetail"
                 }
               }
             }
@@ -15002,10 +15207,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
@@ -15016,7 +15220,7 @@
           "api_key",
           "session"
         ],
-        "x-crewrouter-streaming": false,
+        "x-crewrouter-streaming": true,
         "x-crewrouter-body-limit": "2mb",
         "requestBody": {
           "required": false,
@@ -15249,10 +15453,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
@@ -15263,7 +15466,7 @@
           "api_key",
           "session"
         ],
-        "x-crewrouter-streaming": false,
+        "x-crewrouter-streaming": true,
         "x-crewrouter-body-limit": "2mb",
         "requestBody": {
           "required": false,
@@ -16150,8 +16353,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderRefreshStatus"
+                  }
                 }
               }
             }

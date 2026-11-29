@@ -191,12 +191,12 @@
 | `admin.providers.create` | POST | `/api/admin/providers` | `admin.providers.write` | api_key, session | no |
 | `admin.providers.byId.delete` | DELETE | `/api/admin/providers/:id` | `admin.providers.write` | api_key, session | no |
 | `admin.providers.byId.get` | GET | `/api/admin/providers/:id` | `admin.providers.read` | api_key, session | no |
-| `admin.providers.byId.analyzeScriptError` | POST | `/api/admin/providers/:id/analyze-script-error` | `admin.providers.write` | api_key, session | no |
+| `admin.providers.byId.analyzeScriptError` | POST | `/api/admin/providers/:id/analyze-script-error` | `admin.providers.write` | api_key, session | yes |
 | `admin.providers.byId.checkQuota` | GET | `/api/admin/providers/:id/check-quota` | `admin.providers.read` | api_key, session | no |
 | `admin.providers.byId.cleanupStaleModels` | POST | `/api/admin/providers/:id/cleanup-stale-models` | `admin.providers.write` | api_key, session | no |
 | `admin.providers.byId.defaultQuotaScript.list` | GET | `/api/admin/providers/:id/default-quota-script` | `admin.providers.read` | api_key, session | no |
 | `admin.providers.byId.fetchModels` | GET | `/api/admin/providers/:id/fetch-models` | `admin.providers.read` | api_key, session | no |
-| `admin.providers.byId.fixScript` | POST | `/api/admin/providers/:id/fix-script` | `admin.providers.write` | api_key, session | no |
+| `admin.providers.byId.fixScript` | POST | `/api/admin/providers/:id/fix-script` | `admin.providers.write` | api_key, session | yes |
 | `admin.providers.byId.ping` | GET | `/api/admin/providers/:id/ping` | `admin.providers.read` | api_key, session | no |
 | `admin.providers.byId.proxyPool.create` | POST | `/api/admin/providers/:id/proxy-pool` | `admin.providers.write` | api_key, session | no |
 | `admin.providers.byId.proxyPool.byProxyId.delete` | DELETE | `/api/admin/providers/:id/proxy-pool/:proxyId` | `admin.providers.write` | api_key, session | no |
