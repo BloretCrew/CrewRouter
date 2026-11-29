@@ -37,6 +37,8 @@ for (const operation of operations) {
   const expectedSchemas = {
     'admin.databaseStats.list': ['admin.database.read', '#/components/schemas/DatabaseStatsResponse'],
     'admin.teams.list': ['admin.teams.read', null],
+    'agent.manage.threads.list': ['agent.manage', null],
+    'agent.manage.threads.byId.get': ['agent.manage', '#/components/schemas/AgentManageThreadDetail'],
     'admin.teams.create': ['admin.teams.write', '#/components/schemas/AdminTeam'],
     'admin.teams.byId.update': ['admin.teams.write', '#/components/schemas/AdminTeam'],
     'admin.teams.byId.setFrontier.update': ['admin.teams.write', '#/components/schemas/AdminTeam'],
@@ -370,6 +372,14 @@ for (const operation of operations) {
       assert.ok(schema.required.includes('combinations'));
       assert.ok(schema.properties.dimensions.required.includes('plugins'));
       assert.ok(openapi.components.schemas.AdminMultiStatsCombination.properties.quota_account_ids);
+    }
+    if (operation.operationId === 'agent.manage.threads.list') {
+      assert.equal(operation.response.schema.items.$ref, '#/components/schemas/AgentManageThread');
+    }
+    if (operation.operationId === 'agent.manage.threads.byId.get') {
+      const schema = openapi.components.schemas.AgentManageThreadDetail;
+      assert.equal(schema.properties.messages.items.$ref, '#/components/schemas/AgentManageMessage');
+      assert.equal(schema.properties.attachments.items.additionalProperties, true);
     }
   }
   if (operation.operationId === 'oauth.device.code.create') {

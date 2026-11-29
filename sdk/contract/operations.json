@@ -10161,8 +10161,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AgentManageThread"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10195,9 +10200,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AgentManageThreadDetail",
+        "schema": {
+          "$ref": "#/components/schemas/AgentManageThreadDetail"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

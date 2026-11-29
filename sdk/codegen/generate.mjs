@@ -1114,6 +1114,27 @@ function managementSchemas() {
       }, ['enabled', 'provider', 'apiKey', 'hasApiKey', 'maxResults', 'timeoutMs']),
       fetch: object({ enabled: { type: 'boolean' }, maxBytes: { type: 'integer' }, timeoutMs: { type: 'integer' } }, ['enabled', 'maxBytes', 'timeoutMs']),
     }, ['search', 'fetch']),
+    AgentManageThread: object({
+      id: { type: 'integer' }, title: { type: 'string' }, model_id: { type: 'string' },
+      created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
+    }, ['id', 'title', 'model_id', 'created_at', 'updated_at']),
+    AgentManageMessage: object({
+      role: { type: 'string' }, content: { type: 'string' }, tool_calls: { type: ['array', 'null'], items: { type: 'object', additionalProperties: true } },
+      tool_call_id: { type: ['string', 'null'] }, tool_name: { type: ['string', 'null'] },
+      attachments: { type: ['array', 'null'], items: { type: 'object', additionalProperties: true } },
+    }, ['role', 'content', 'tool_calls', 'tool_call_id', 'tool_name', 'attachments']),
+    AgentManageApproval: object({
+      id: { type: 'integer' }, tool_call_id: { type: 'string' }, tool_name: { type: 'string' },
+      arguments: { type: 'object', additionalProperties: true }, status: { type: 'string' },
+      preview: { type: ['object', 'null'], additionalProperties: true },
+    }, ['id', 'tool_call_id', 'tool_name', 'arguments', 'status', 'preview']),
+    AgentManageThreadDetail: object({
+      id: { type: 'integer' }, title: { type: 'string' }, model_id: { type: 'string' },
+      created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
+      messages: { type: 'array', items: { $ref: '#/components/schemas/AgentManageMessage' } },
+      approval: { anyOf: [{ $ref: '#/components/schemas/AgentManageApproval' }, { type: 'null' }] },
+      attachments: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    }, ['id', 'title', 'model_id', 'created_at', 'updated_at', 'messages', 'approval', 'attachments']),
     ProviderLookupItem: object({ id: { type: 'string' }, name: { type: 'string' }, base_url: { type: 'string', format: 'uri' }, format: { type: 'string', enum: ['openai', 'anthropic'] } }, ['id', 'name', 'base_url', 'format']),
     ProviderLookupIndexResponse: object({
       providers: { type: 'array', items: { $ref: '#/components/schemas/ProviderLookupItem' } },
@@ -1488,6 +1509,8 @@ function managementResponseSchema(operationId) {
     'admin.retention.tasks.byTaskId.get': { $ref: '#/components/schemas/RetentionTaskStatus' },
     'admin.requestQuotaConfig.update': { $ref: '#/components/schemas/RequestQuotaConfigResponse' },
     'admin.agentWeb.list': { $ref: '#/components/schemas/AgentWebConfigResponse' },
+    'agent.manage.threads.list': { type: 'array', items: { $ref: '#/components/schemas/AgentManageThread' } },
+    'agent.manage.threads.byId.get': { $ref: '#/components/schemas/AgentManageThreadDetail' },
     'admin.agentWeb.update': { $ref: '#/components/schemas/AgentWebConfigResponse' },
     'admin.requestQuotaConfig.list': { $ref: '#/components/schemas/RequestQuotaConfig' },
     'admin.providers.lookupIndex.list': { $ref: '#/components/schemas/ProviderLookupIndexResponse' },
