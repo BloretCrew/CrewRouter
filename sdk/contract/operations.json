@@ -3131,8 +3131,26 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "dry_run": {
+              "type": "boolean"
+            },
+            "results": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/PolicyImportResult"
+              }
+            }
+          },
+          "required": [
+            "dry_run",
+            "results"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -3164,10 +3182,11 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "text",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/plain; version=0.0.4"
       },
       "limits": {
         "body": "2mb"

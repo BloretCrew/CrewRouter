@@ -3706,6 +3706,42 @@
         ],
         "additionalProperties": true
       },
+      "PolicyImportResult": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "index",
+          "name",
+          "ok"
+        ],
+        "additionalProperties": true
+      },
       "UserLibraryTestSummary": {
         "type": "object",
         "properties": {
@@ -12522,7 +12558,22 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PolicyImportResult"
+                      }
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "results"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -12565,10 +12616,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/plain; version=0.0.4": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }

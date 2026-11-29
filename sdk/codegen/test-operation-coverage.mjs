@@ -217,6 +217,7 @@ for (const operation of operations) {
     'admin.policies.outputScan.create': ['admin.policies.write', null],
     'admin.policies.report.list': ['admin.policies.read', null],
     'admin.policies.analytics.list': ['admin.policies.read', '#/components/schemas/PolicyAnalytics'],
+    'admin.policies.import': ['admin.policies.write', null],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.delete': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.ping': ['providers.read', '#/components/schemas/UserProviderPingResponse'],
@@ -237,6 +238,16 @@ for (const operation of operations) {
   if (operation.operationId === 'oauth.device.code.create') {
     assert.equal(operation.sdkStatus, 'generated');
     assert.deepEqual(operation.authModes, []);
+  }
+  if (operation.operationId === 'admin.policies.metrics.list') {
+    assert.equal(operation.response.kind, 'text');
+    assert.equal(operation.response.mediaType, 'text/plain; version=0.0.4');
+    assert.equal(operation.response.schemaStatus, 'untyped');
+    assert.equal(operation.sdkStatus, 'generated');
+    for (const [language, catalog] of generatedCatalogs) {
+      assert.ok(catalog.includes(language === 'Go' ? 'ResponseKind' : 'responseKind'), `${language} catalog has no response kind metadata`);
+      assert.ok(catalog.includes('text/plain; version=0.0.4'), `${language} catalog has no text response media type`);
+    }
   }
   if (operation.operationId === 'oauth.device.list' || operation.operationId === 'oauth.device.authorize.create') {
     assert.equal(operation.sdkStatus, 'excluded');

@@ -321,10 +321,11 @@ function collectOperations() {
           schemaRef: null,
         },
         response: {
-          kind: info.streaming ? 'sse' : 'json',
+          kind: info.streaming ? 'sse' : (operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? 'text' : 'json'),
           schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
           schema: responseSchema,
           schemaStatus: responseSchema ? 'typed' : 'untyped',
+          ...(operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? { mediaType: 'text/plain; version=0.0.4' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -579,6 +580,7 @@ function managementSchemas() {
     PolicyReportSummary: object({ hits: { type: 'integer' }, blocked: { type: 'integer' }, members: { type: 'integer' }, policies: { type: 'integer' } }, ['hits', 'blocked', 'members', 'policies']),
     PolicyReport: object({ generated_at: { type: 'string', format: 'date-time' }, range: object({ from: { type: 'string', format: 'date-time' }, to: { type: 'string', format: 'date-time' } }, ['from', 'to']), summary: { $ref: '#/components/schemas/PolicyReportSummary' }, top_policies: { type: 'array', items: { type: 'object', additionalProperties: true } }, top_clients: { type: 'array', items: { type: 'object', additionalProperties: true } }, exemptions: { type: 'object', additionalProperties: { type: 'integer' } }, appeals: { type: 'array', items: { type: 'object', additionalProperties: true } }, approvals: { type: 'array', items: { type: 'object', additionalProperties: true } }, logins: { type: 'object', additionalProperties: { type: 'integer' } } }, ['generated_at', 'range', 'summary', 'top_policies', 'top_clients', 'exemptions', 'appeals', 'approvals', 'logins']),
     PolicyAnalytics: object({ range: object({ from: { type: 'string', format: 'date-time' }, to: { type: 'string', format: 'date-time' } }, ['from', 'to']), groupBy: { type: 'string' }, totals: object({ hits: { type: 'integer' }, blocked: { type: 'integer' }, members: { type: 'integer' }, avg_eval_ms: { type: 'number' } }, ['hits', 'blocked', 'members', 'avg_eval_ms']), rows: { type: 'array', items: { type: 'object', additionalProperties: true } }, series: { type: 'array', items: { type: 'object', properties: { bucket: { type: 'string', format: 'date-time' }, hits: { type: 'integer' }, blocked: { type: 'integer' } }, required: ['bucket', 'hits', 'blocked'], additionalProperties: false } } }, ['range', 'groupBy', 'totals', 'rows', 'series']),
+    PolicyImportResult: object({ index: { type: 'integer' }, name: { type: 'string' }, ok: { type: 'boolean' }, id: { type: 'integer' }, skipped: { type: 'boolean' }, error: { type: 'string' }, details: { type: 'array', items: { type: 'object', additionalProperties: true } } }, ['index', 'name', 'ok']),
     UserLibraryTestSummary: object({ total: { type: 'integer' }, tested: { type: 'integer' }, success: { type: 'integer' }, failed: { type: 'integer' }, untested: { type: 'integer' }, avg_latency_ms: { type: ['integer', 'null'] }, avg_tokens_per_second: { type: ['number', 'null'] }, latest_tested_at: nullableString }, ['total', 'tested', 'success', 'failed', 'untested', 'avg_latency_ms', 'avg_tokens_per_second', 'latest_tested_at']),
     UserLibraryProviderTag: object({ id: { type: 'integer' }, name: { type: 'string' }, color: { type: 'string' } }, ['id', 'name', 'color']),
     UserLibraryProvider: object({ provider_id: { type: 'string' }, provider_name: { type: 'string' }, provider_notes: { type: 'string' }, provider_enabled: { type: 'boolean' }, is_hidden: { type: 'boolean' }, model_count: { type: 'integer' }, visible_model_count: { type: 'integer' }, hidden_model_count: { type: 'integer' }, series_count: { type: 'integer' }, custom_order: { type: 'boolean' }, test_summary: { $ref: '#/components/schemas/UserLibraryTestSummary' }, models: { type: 'array', items: {} }, models_loaded: { type: 'boolean' }, tags: { type: 'array', items: { $ref: '#/components/schemas/UserLibraryProviderTag' } } }, ['provider_id', 'provider_name', 'provider_notes', 'provider_enabled', 'is_hidden', 'model_count', 'visible_model_count', 'hidden_model_count', 'series_count', 'custom_order', 'test_summary', 'models', 'models_loaded', 'tags']),
@@ -1351,6 +1353,7 @@ function managementResponseSchema(operationId) {
       { type: 'string', description: 'CSV report returned when format=csv.' },
     ] },
     'admin.policies.analytics.list': { $ref: '#/components/schemas/PolicyAnalytics' },
+    'admin.policies.import': { type: 'object', properties: { dry_run: { type: 'boolean' }, results: { type: 'array', items: { $ref: '#/components/schemas/PolicyImportResult' } } }, required: ['dry_run', 'results'], additionalProperties: false },
     'user.codeBalances.list': { type: 'array', items: { $ref: '#/components/schemas/UserCodeBalanceItem' } },
     'user.models.uptime.list': { $ref: '#/components/schemas/ModelUptimeResponse' },
     'user.models.byId.uptime.list': { $ref: '#/components/schemas/ModelUptimeDetailResponse' },
@@ -1460,7 +1463,9 @@ function buildOpenApi(operations) {
           description: 'Successful response',
           content: op.streaming
             ? { 'text/event-stream': { schema: { type: 'string' } } }
-            : { 'application/json': { schema: managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true } } },
+            : op.response.kind === 'text'
+              ? { [op.response.mediaType || 'text/plain']: { schema: { type: 'string' } } }
+              : { 'application/json': { schema: managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true } } },
         },
       },
       'x-crewrouter-permission': op.permission,
@@ -1595,6 +1600,8 @@ function buildTypeScript(operations) {
     authModes: op.authModes,
     streaming: op.streaming,
     dynamic: op.dynamic,
+    responseKind: op.response.kind,
+    responseMediaType: op.response.mediaType || (op.response.kind === 'sse' ? 'text/event-stream' : 'application/json'),
     responseSchemaStatus: op.response.schemaStatus,
     responseSchemaRef: op.response.schemaRef,
     sdkStatus: op.sdkStatus,
@@ -1606,6 +1613,7 @@ function buildTypeScript(operations) {
     `  readonly operationId: string;\n  readonly method: string;\n  readonly path: string;\n  readonly aliases: readonly string[];\n` +
     `  readonly permission: string | null;\n  readonly permissionGroup: string | null;\n  readonly adminOnly: boolean;\n` +
     `  readonly authModes: readonly string[];\n  readonly streaming: boolean;\n  readonly dynamic: boolean;\n` +
+    `  readonly responseKind: 'json' | 'sse' | 'text';\n  readonly responseMediaType: string;\n` +
     `  readonly responseSchemaStatus: 'typed' | 'untyped';\n  readonly responseSchemaRef: string | null;\n` +
     `  readonly sdkStatus: 'generated' | 'manual' | 'excluded';\n  readonly exclusion: string | null;\n  readonly bodyLimit: string;\n}\n\n` +
     `export const CONTRACT_VERSION = 1;\n\n` +
@@ -1626,6 +1634,8 @@ function operationSummaryList(operations) {
     authModes: op.authModes,
     streaming: op.streaming,
     dynamic: op.dynamic,
+    responseKind: op.response.kind,
+    responseMediaType: op.response.mediaType || (op.response.kind === 'sse' ? 'text/event-stream' : 'application/json'),
     responseSchemaStatus: op.response.schemaStatus,
     responseSchemaRef: op.response.schemaRef,
     sdkStatus: op.sdkStatus,
@@ -1680,6 +1690,8 @@ function buildGo(operations) {
       `\t\tAuthModes:       ${authModes},\n` +
       `\t\tStreaming:       ${op.streaming},\n` +
       `\t\tDynamic:         ${op.dynamic},\n` +
+      `\t\tResponseKind:    ${goQuote(op.responseKind)},\n` +
+      `\t\tResponseMediaType: ${goQuote(op.responseMediaType)},\n` +
       `\t\tResponseSchemaStatus: ${goQuote(op.responseSchemaStatus)},\n` +
       `\t\tResponseSchemaRef:    ${goQuote(op.responseSchemaRef || '')},\n` +
       `\t\tSDKStatus:       ${goQuote(op.sdkStatus)},\n` +
@@ -1703,6 +1715,8 @@ function buildGo(operations) {
     `\tAuthModes       []string\n` +
     `\tStreaming       bool\n` +
     `\tDynamic         bool\n` +
+    `\tResponseKind    string\n` +
+    `\tResponseMediaType string\n` +
     `\tResponseSchemaStatus string\n` +
     `\tResponseSchemaRef string\n` +
     `\tSDKStatus       string\n` +
