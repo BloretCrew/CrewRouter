@@ -45,6 +45,7 @@ vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     if (id === '../utils/url-validator') return { validateUrl: async () => ({ ok: false }) };
     if (id === '../proxy-pool') return {};
     if (id === '../plugins/zip') return { readZipManifest: async () => null, extractZipSafe() {}, findZipManifest() {}, zipPayloadDir() {} };
+    if (id === './package-info') return { createPackageInfo: () => async () => null };
     throw new Error(`Unexpected dependency: ${id}`);
   },
 });

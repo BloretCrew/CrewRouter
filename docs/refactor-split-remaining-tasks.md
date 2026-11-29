@@ -132,7 +132,7 @@
 - [ ] `server/routes/user/providers.js`（1012 行，17 路由）→ 供应商 CRUD / 配额 / 模型同步 / 当前模型
 - [ ] `server/routes/gateway/handler-responses.js`（1007 行，无路由）→ 按「透传 / 转换 / 回退」三段拆
 - [ ] `server/routes/sessions-view.js`（1120 行，5 路由 + 30 顶层函数）→ 会话列表与搜索 / 消息详情 / 总结生成。测试引用 1 处
-- [ ] `server/store/store.js`（1183 行，44 顶层函数）→ 商品 / 订单 / 兑换 / 库存
+- [ ] `server/store/store.js`（包下载/清单逻辑已抽至 `server/store/package-info.js`；其余商品 / 订单 / 兑换 / 库存仍待拆分）
 
 ---
 
