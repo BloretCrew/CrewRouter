@@ -2450,6 +2450,173 @@
         ],
         "additionalProperties": true
       },
+      "AuthStatusResponse": {
+        "type": "object",
+        "properties": {
+          "auth": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "authMode": {
+            "type": "string"
+          },
+          "passportOrigin": {
+            "type": "string"
+          },
+          "passportConfigured": {
+            "type": "boolean"
+          },
+          "passportConfigurationError": {
+            "type": "string"
+          },
+          "feishuEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "auth",
+          "authMode",
+          "passportConfigured",
+          "feishuEnabled"
+        ],
+        "additionalProperties": true
+      },
+      "AuthSessionUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "refund_balance": {
+            "type": "number"
+          },
+          "api_signature_enabled": {
+            "type": "boolean"
+          },
+          "api_signature_template": {
+            "type": "string"
+          },
+          "needsPasswordSetup": {
+            "type": "boolean"
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "suspended_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_reason": {
+            "type": "string"
+          },
+          "suspended_scope": {
+            "type": "string"
+          },
+          "policy_bypass": {
+            "type": "boolean"
+          },
+          "policy_bypass_until": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "isAdmin",
+          "balance",
+          "refund_balance"
+        ],
+        "additionalProperties": true
+      },
+      "AuthPasswordMutationResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": true
+      },
+      "FeishuStatusResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": true
+      },
+      "FeishuPendingResponse": {
+        "type": "object",
+        "properties": {
+          "feishuName": {
+            "type": "string"
+          },
+          "existingUsername": {
+            "type": "string"
+          },
+          "requiresTwoFactor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "feishuName",
+          "existingUsername",
+          "requiresTwoFactor"
+        ],
+        "additionalProperties": true
+      },
+      "PassportRedirectUriResponse": {
+        "type": "object",
+        "properties": {
+          "redirectUri": {
+            "type": "string"
+          },
+          "requiresConfirmation": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -26067,8 +26234,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AuthPasswordMutationResponse"
                 }
               }
             }
@@ -26213,8 +26379,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FeishuPendingResponse"
                 }
               }
             }
@@ -26244,8 +26409,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FeishuStatusResponse"
                 }
               }
             }
@@ -26390,8 +26554,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AuthSessionUser"
                 }
               }
             }
@@ -26514,8 +26677,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PassportRedirectUriResponse"
                 }
               }
             }
@@ -26545,8 +26707,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AuthPasswordMutationResponse"
                 }
               }
             }
@@ -26587,8 +26748,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AuthStatusResponse"
                 }
               }
             }

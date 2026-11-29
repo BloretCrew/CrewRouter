@@ -16156,9 +16156,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AuthPasswordMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AuthPasswordMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16294,9 +16296,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/FeishuPendingResponse",
+        "schema": {
+          "$ref": "#/components/schemas/FeishuPendingResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16328,9 +16332,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/FeishuStatusResponse",
+        "schema": {
+          "$ref": "#/components/schemas/FeishuStatusResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16468,9 +16474,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AuthSessionUser",
+        "schema": {
+          "$ref": "#/components/schemas/AuthSessionUser"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16604,9 +16612,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/PassportRedirectUriResponse",
+        "schema": {
+          "$ref": "#/components/schemas/PassportRedirectUriResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16640,9 +16650,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AuthPasswordMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AuthPasswordMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16674,9 +16686,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AuthStatusResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AuthStatusResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
