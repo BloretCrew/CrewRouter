@@ -298,6 +298,8 @@ for (const operation of operations) {
     'admin.auditLogs.list': ['admin.audit.read', null],
     'admin.errorLogs.list': ['admin.audit.read', null],
     'admin.products.batchDelete': ['admin.billing.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'admin.models.byId.test': ['admin.models.write', '#/components/schemas/AdminModelTestResponse'],
+    'admin.models.testBatch': ['admin.models.write', '#/components/schemas/AdminModelTestBatchResponse'],
     'admin.feishuLogin.list': ['admin.settings.read', '#/components/schemas/FeishuAdminConfig'],
     'admin.feishuLogin.update': ['admin.settings.write', null],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
