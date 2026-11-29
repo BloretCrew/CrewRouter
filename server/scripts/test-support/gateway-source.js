@@ -32,6 +32,7 @@ const ORDER = [
   'formats-responses',
   'bridge-responses',
   'handler-responses',
+  'native-responses',
   'bridge-usage',
   'gemini',
   'interactions',

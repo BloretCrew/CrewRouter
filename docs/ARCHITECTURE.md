@@ -30,6 +30,8 @@ CrewRouter/
 │   ├── routes/                 # 38 route modules; see routes/mounts.js for the full mount table
 │   │   ├── api.js              # Gateway entry: router wiring + middleware, exports the legacy surface
 │   │   ├── gateway/            # Gateway implementation split by domain (see below)
+│   │   │   ├── handler-responses.js # Responses conversion, fallback and gateway orchestration
+│   │   │   └── native-responses.js  # Native Responses streaming passthrough, usage billing and signatures
 │   │   ├── admin.js            # Admin entry: middleware + sub-router mounts; implementation in admin/*
 │   │   ├── admin/              # Admin routes split by domain (users, models, providers, stats, …)
 │   │   ├── admin-policies.js   # Policy admin entry: middleware and ordered sub-router mounts

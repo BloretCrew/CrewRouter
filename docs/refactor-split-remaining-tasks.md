@@ -130,7 +130,7 @@
 
 - [x] `server/routes/user/library.js`（1262 行，12 路由；已拆为列表/搜索、详情、标签、排序、偏好 5 个模块及共享校验辅助层）
 - [x] `server/routes/user/providers.js`（1012 行，17 路由；已拆为配额、当前模型、供应商管理、模型同步 4 个模块及共享依赖层）
-- [ ] `server/routes/gateway/handler-responses.js`（1007 行，无路由）→ 按「透传 / 转换 / 回退」三段拆
+- [x] `server/routes/gateway/handler-responses.js`（1007 行，无路由；原生 Responses 流式透传与计费/签名落入 `native-responses.js`，转换与回退留在 handler）
 - [x] `server/routes/sessions-view.js`（1120 行，5 路由；已拆为列表、搜索、详情、总结模块及共享数据/服务函数）
 - [x] `server/store/store.js`（主文件降至 532 行；目录查询、提交/审核写路径、安装目标、包信息、评分分别位于独立领域模块）
 
