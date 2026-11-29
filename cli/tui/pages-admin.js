@@ -346,11 +346,14 @@ function createAdminPages(runtime) {
             kpiCard({ label: '邮箱已验证', value: verifiedCount.toLocaleString(), borderFg: 'sage', valueFg: 'sage' }),
             kpiCard({ label: '总积分', value: Math.round(totalBalance).toLocaleString(), borderFg: 'line', valueFg: 'fg' }),
           ] },
-          { title: '用户列表', toolbar: true, actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 位用户${search ? ` · 搜索“${search}”` : ''}`, tableMinWidth: 120, columns: [
+          { title: '用户列表', toolbar: true, actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 位用户${search ? ` · 搜索“${search}”` : ''}`, tableMinWidth: 68, columns: [
             { key: 'username', label: '用户名', ratio: 0.15 }, { key: 'email', label: '邮箱', ratio: 0.2 }, { key: 'verified', label: '验证状态', ratio: 0.12 },
             { key: 'balance', label: '积分', ratio: 0.1 }, { key: 'role', label: '角色', ratio: 0.1 }, { key: 'rate', label: '速率限制', ratio: 0.15 },
             { key: 'created', label: '注册时间', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.08 },
-          ], rows: items.length ? items.map(item => ({ label: item.username || `用户 ${item.id}`, cells: {
+          ], rows: items.length ? items.map(item => ({ label: item.username || `用户 ${item.id}`, hideDetail: true, cellColors: {
+            username: 'fg', email: 'dim', verified: item.email_verified ? 'sage' : 'amber', balance: 'amber',
+            role: item.is_admin ? 'rose' : 'dim', rate: 'mute', created: 'dim', actions: 'rose',
+          }, cells: {
             username: item.username || `用户 ${item.id}`, email: item.email || '—', verified: item.email_verified ? '已验证' : '未验证',
             balance: `${Math.round(Number(item.balance || 0))} 积分`, role: item.is_admin ? '管理员' : '普通用户',
             rate: `${item.rate_limit_rpm || item.rate_limit_tpm ? `${item.rate_limit_rpm || '不限'} 次/分 · ${item.rate_limit_tpm || '不限'} Token/分` : '不限制'}`,
@@ -437,8 +440,11 @@ function createAdminPages(runtime) {
           { key: 'provider', label: '供应商', ratio: 0.12 }, { key: 'status', label: '状态码', ratio: 0.08 }, { key: 'type', label: '错误类型', ratio: 0.13 },
           { key: 'message', label: '错误信息', ratio: 0.17 }, { key: 'latency', label: '延迟', ratio: 0.06 }, { key: 'detail', label: '详情', ratio: 0.04 },
         ];
-        return { sections: [{ title: '调用错误', tableMinWidth: 145, columns: errorColumns, description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · 每页 ${pageSize} 条 · 保留 ${data.retention_days || 14} 天 · ${filters.final_only === '1' ? '仅最终错误' : '包括回退错误'}`, rows: items.length ? items.map(item => ({ label: formatTime(item.created_at), cells: {
-          time: formatTime(item.created_at), user: item.username || (item.user_id ? `用户 ${item.user_id}` : '未知用户'), model: `${item.model_name || item.model_id || '未知模型'}${item.is_final === false ? ' · 重试中' : ''}`, provider: item.provider_name || item.provider_id || '未知供应商', status: item.status_code == null ? '—' : String(item.status_code), type: item.error_type || '未分类', message: String(item.error_message || '—').replace(/\\s+/g, ' ').slice(0, 72), latency: item.latency_ms == null ? '—' : `${Math.round(Number(item.latency_ms))} ms`, detail: 'Enter 查看',
+        return { sections: [{ title: '调用错误', tableMinWidth: 72, columns: errorColumns, description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · 每页 ${pageSize} 条 · 保留 ${data.retention_days || 14} 天 · ${filters.final_only === '1' ? '仅最终错误' : '包括回退错误'}`, rows: items.length ? items.map(item => ({ label: formatTime(item.created_at), hideDetail: true, cellColors: {
+          time: 'dim', user: 'fg', model: 'rose', provider: 'dim', status: Number(item.status_code) >= 500 ? 'danger' : 'amber',
+          type: 'amber', message: 'mute', latency: 'dim', detail: 'rose',
+        }, cells: {
+          time: formatTime(item.created_at), user: item.username || (item.user_id ? `用户 ${item.user_id}` : '未知用户'), model: `${item.model_name || item.model_id || '未知模型'}${item.is_final === false ? ' · 重试中' : ''}`, provider: item.provider_name || item.provider_id || '未知供应商', status: item.status_code == null ? '—' : String(item.status_code), type: item.error_type || '未分类', message: String(item.error_message || '—').replace(/\s+/g, ' ').slice(0, 72), latency: item.latency_ms == null ? '—' : `${Math.round(Number(item.latency_ms))} ms`, detail: 'Enter 查看',
         }, detail: display(item.ip_address && `来源 IP ${item.ip_address}`, item.key_prefix && `Key ${item.key_prefix}••••`), run: async ctx => {
           const choice = await ctx.choose('错误详情', [{ label: '基本信息', value: 'overview' }, { label: '错误信息', value: 'message' }, { label: '原始响应', value: 'response' }], { description: `${item.model_name || item.model_id || '未知模型'} · ${item.provider_name || item.provider_id || '未知供应商'}` });
           if (choice === 'overview') {
@@ -662,18 +668,35 @@ function createAdminPages(runtime) {
         const currentPage = Number(data.page || page);
         const pageSize = Number(data.pageSize || 20);
         const totalPages = Math.max(1, Math.ceil(total / pageSize));
-        const rows = items.map(item => ({ label: display(item.file || '未知文件', clientSourceLabel(item.source), `${Number(item.chars || 0).toLocaleString()} 字符`, `${Number(item.occurrence_count || 0).toLocaleString()} 次`, `${Number(item.user_count || 0).toLocaleString()} 位用户`, item.first_seen && formatTime(item.first_seen), item.last_seen && formatTime(item.last_seen)), detail: display(item.truncated && '内容已截断存储', item.preview), run: async ctx => {
+        const rows = items.map(item => ({
+          label: display(item.file || '未知文件', clientSourceLabel(item.source), `${Number(item.chars || 0).toLocaleString()} 字符`, `${Number(item.occurrence_count || 0).toLocaleString()} 次`, `${Number(item.user_count || 0).toLocaleString()} 位用户`, item.first_seen && formatTime(item.first_seen), item.last_seen && formatTime(item.last_seen)),
+          detail: display(item.truncated && '内容已截断存储', item.preview),
+          hideDetail: true,
+          cellColors: {
+            file: 'fg', source: 'rose', chars: 'amber', count: 'sage', users: 'fg', first: 'dim', last: 'dim', detail: 'rose',
+          },
+          cells: {
+            file: item.file || '未知文件',
+            source: clientSourceLabel(item.source),
+            chars: `${Number(item.chars || 0).toLocaleString()}`,
+            count: `${Number(item.occurrence_count || 0).toLocaleString()} 次`,
+            users: `${Number(item.user_count || 0).toLocaleString()} 人`,
+            first: item.first_seen ? formatTime(item.first_seen) : '—',
+            last: item.last_seen ? formatTime(item.last_seen) : '—',
+            detail: '查看',
+          },
+          run: async ctx => {
           const detail = await api(`/api/admin/custom-instructions/${encodeURIComponent(item.fingerprint)}`);
-          const overview = [`文件名：${detail.file || '未知文件'}`, `客户端：${clientSourceLabel(detail.source)}`, `字符数：${Number(detail.chars || 0).toLocaleString()}`, `出现次数：${Number(detail.occurrence_count || 0).toLocaleString()}${detail.truncated ? '（内容已截断存储）' : ''}`, `关联用户：${Number(detail.user_count || 0).toLocaleString()}`, `注入位置：${array(detail.positions).join('、') || '未知'}`, `首次出现：${detail.first_seen ? formatTime(detail.first_seen) : '未知'}`, `最近出现：${detail.last_seen ? formatTime(detail.last_seen) : '未知'}`].join('\\n');
+          const overview = [`文件名：${detail.file || '未知文件'}`, `客户端：${clientSourceLabel(detail.source)}`, `字符数：${Number(detail.chars || 0).toLocaleString()}`, `出现次数：${Number(detail.occurrence_count || 0).toLocaleString()}${detail.truncated ? '（内容已截断存储）' : ''}`, `关联用户：${Number(detail.user_count || 0).toLocaleString()}`, `注入位置：${array(detail.positions).join('、') || '未知'}`, `首次出现：${detail.first_seen ? formatTime(detail.first_seen) : '未知'}`, `最近出现：${detail.last_seen ? formatTime(detail.last_seen) : '未知'}`].join('\n');
           const refs = array(detail.recent_refs);
-          const refsText = refs.length ? refs.map((ref, index) => `${index + 1}. ${formatTime(ref.created_at)} · ${ref.username || (ref.user_id ? `用户 ${ref.user_id}` : '未知用户')} · ${ref.model_id || '未知模型'} · ${clientSourceLabel(ref.request_source)} · 记录 ${ref.record_id ?? '未知'}`).join('\\n') : '暂无引用记录。';
+          const refsText = refs.length ? refs.map((ref, index) => `${index + 1}. ${formatTime(ref.created_at)} · ${ref.username || (ref.user_id ? `用户 ${ref.user_id}` : '未知用户')} · ${ref.model_id || '未知模型'} · ${clientSourceLabel(ref.request_source)} · 记录 ${ref.record_id ?? '未知'}`).join('\n') : '暂无引用记录。';
           const choice = await ctx.choose(`提示词详情 · ${detail.file || '未知文件'}`, [{ label: '概要', value: 'overview' }, { label: '完整内容', value: 'content' }, { label: '最近引用', value: 'refs' }], { description: `1 次只查看一个区块 · 内容指纹 ${String(detail.fingerprint || item.fingerprint).slice(0, 12)}…` });
           if (choice === 'overview') await ctx.show('提示词概要', overview);
           if (choice === 'content') await ctx.show('提示词完整内容', detail.content || '没有可显示的提示词内容；源数据可能已过扫描窗口。');
           if (choice === 'refs') await ctx.show(`最近引用（${refs.length} 条）`, refsText);
         } }));
         const sortLabels = { count: '按出现次数', last_seen: '按最近出现', first_seen: '按首次出现' };
-        return { sections: [{ title: '管理员提示词', actionLayout: 'chips', description: `共 ${total} 条去重结果 · 第 ${currentPage}/${totalPages} 页 · 每页 ${pageSize} 条${source ? ` · 客户端 ${clientSourceLabel(source)}` : ''}${search ? ` · 搜索“${search}”` : ''} · ${sortLabels[sort] || sort}`, columns: [{ key: 'file', label: '文件名', ratio: 0.27 }, { key: 'source', label: '客户端', ratio: 0.11 }, { key: 'chars', label: '字符数', ratio: 0.09 }, { key: 'count', label: '出现次数', ratio: 0.1 }, { key: 'users', label: '关联用户', ratio: 0.1 }, { key: 'first', label: '首次出现', ratio: 0.12 }, { key: 'last', label: '最近出现', ratio: 0.12 }, { key: 'detail', label: '操作', ratio: 0.09 }], rows: rows.length ? rows : [{ label: '暂无提示词记录。' }] }], actions: [
+        return { sections: [{ title: '管理员提示词', actionLayout: 'chips', tableMinWidth: 68, description: `共 ${total} 条去重结果 · 第 ${currentPage}/${totalPages} 页 · 每页 ${pageSize} 条${source ? ` · 客户端 ${clientSourceLabel(source)}` : ''}${search ? ` · 搜索“${search}”` : ''} · ${sortLabels[sort] || sort}`, columns: [{ key: 'file', label: '文件名', ratio: 0.27 }, { key: 'source', label: '客户端', ratio: 0.11 }, { key: 'chars', label: '字符数', ratio: 0.09 }, { key: 'count', label: '出现次数', ratio: 0.1 }, { key: 'users', label: '关联用户', ratio: 0.1 }, { key: 'first', label: '首次出现', ratio: 0.12 }, { key: 'last', label: '最近出现', ratio: 0.12 }, { key: 'detail', label: '操作', ratio: 0.09 }], rows: rows.length ? rows : [{ label: '暂无提示词记录。' }] }], actions: [
           { label: search ? '清除提示词搜索' : '搜索文件名或内容', toolbar: true, run: async ctx => { runtime.adminPromptSearch = search ? '' : String(await ctx.ask('搜索文件名或提示词内容', { defaultValue: search }) || '').trim(); runtime.adminPromptPage = 1; await ctx.refresh(); } },
           { label: '筛选客户端', toolbar: true, run: async ctx => { const choices = [['', '全部客户端'], ['grok', 'Grok'], ['codex', 'Codex'], ['claude_code', 'Claude Code'], ['opencode', 'OpenCode'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'], ['deepseek_harness', 'DeepSeek Harness'], ['unknown', '未知/其他']]; const value = await ctx.choose('客户端来源', choices.map(([id, label]) => ({ label, value: id })), { description: `当前：${source ? clientSourceLabel(source) : '全部客户端'}` }); if (value !== null) { runtime.adminPromptSource = value; runtime.adminPromptPage = 1; await ctx.refresh(); } } },
           { label: '排序方式', toolbar: true, run: async ctx => { const choices = [['count', '按出现次数排序'], ['last_seen', '按最近出现排序'], ['first_seen', '按首次出现排序']]; const value = await ctx.choose('排序方式', choices.map(([id, label]) => ({ label, value: id })), { description: `当前：${sortLabels[sort] || sort}` }); if (value !== null) { runtime.adminPromptSort = value; runtime.adminPromptPage = 1; await ctx.refresh(); } } },
@@ -756,7 +779,7 @@ function createAdminPages(runtime) {
           kpiCard({ label: '已启用', value: `${stats.enabledCount ?? items.filter(item => item.enabled !== false).length} 个`, borderFg: 'sage', valueFg: 'sage' }),
           kpiCard({ label: '供应商数', value: `${stats.providerCount ?? new Set(items.map(item => item.provider)).size} 个`, borderFg: 'line', valueFg: 'fg' }),
           kpiCard({ label: '平均输入价', value: `${Number(stats.avgInputPrice || 0).toFixed(4)} 元/千 Token`, borderFg: 'amber', valueFg: 'amber' }),
-        ], tableMinWidth: 170, columns: [
+        ], tableMinWidth: 72, columns: [
           { key: 'name', label: '模型名称', ratio: 0.16 }, { key: 'provider', label: '供应商', ratio: 0.11 }, { key: 'series', label: '系列', ratio: 0.07 },
           { key: 'input', label: '输入价/千Token', ratio: 0.1 }, { key: 'output', label: '输出价/千Token', ratio: 0.1 }, { key: 'multiplier', label: '倍率', ratio: 0.06 },
           { key: 'cached', label: '缓存输出价', ratio: 0.09 }, { key: 'limits', label: '请求/Token限额', ratio: 0.13 }, { key: 'state', label: '状态/测试', ratio: 0.18 },
@@ -904,13 +927,49 @@ function createAdminPages(runtime) {
         const resourceLabel = value => resourceNames[value] || humanize(value);
         const detailsLabel = { name: '名称', enabled: '启用', email: '邮箱', email_verified: '邮箱已验证', is_admin: '管理员', balance: '积分', team_id: 'Team ID', tags: '标签', rate_limit_rpm: 'RPM 限额', rate_limit_tpm: 'TPM 限额', provider: '供应商', model_id: '模型 ID', series: '系列', description: '说明', action: '操作', resource_type: '资源类型', revokedTokens: '已撤销令牌数', created_by: '创建人' };
         const formatDetails = value => typeof value === 'string' ? value : Object.entries(value || {}).map(([key, entry]) => `${detailsLabel[key] || humanize(key)}=${typeof entry === 'object' && entry !== null ? JSON.stringify(entry) : String(entry)}`).join(' · ');
-        const rows = items.map(item => ({ label: display(formatTime(item.created_at), item.username || '未知用户', actionLabel(item.action), item.is_admin ? '管理员' : ''), detail: display(item.description, `${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}`, item.ip_address && `IP ${item.ip_address}`, item.status != null && `HTTP ${item.status}`, item.duration_ms != null && `${item.duration_ms} 毫秒`), run: async ctx => await ctx.show(`管理员操作日志 · ${actionLabel(item.action)}`, [
-          `时间：${formatTime(item.created_at)}`, `操作人：${item.username || '未知用户'}${item.is_admin ? '（管理员）' : ''}`,
-          `操作：${actionLabel(item.action)}`, `目标：${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}`,
-          item.description && `说明：${item.description}`, item.ip_address && `IP 地址：${item.ip_address}`, item.user_agent && `客户端：${item.user_agent}`,
-          item.status != null && `结果：HTTP ${item.status}`, item.duration_ms != null && `耗时：${item.duration_ms} 毫秒`, item.details && `变更详情：${formatDetails(item.details)}`,
-        ].filter(Boolean).join('\\n')) }));
-        return { sections: [{ title: '管理员操作日志', actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · 每页 ${data.limit || 50} 条${resourceType ? ` · 资源 ${resourceLabel(resourceType)}` : ''}${search ? ` · 搜索“${search}”` : ''}`, rows: rows.length ? rows : [{ label: '暂无管理员操作日志。' }] }], actions: [
+        const rows = items.map(item => {
+          const statusCode = Number(item.status);
+          const statusFg = statusCode >= 400 ? 'danger' : statusCode >= 300 ? 'amber' : 'sage';
+          return {
+            label: display(formatTime(item.created_at), item.username || '未知用户', actionLabel(item.action), item.is_admin ? '管理员' : ''),
+            detail: display(item.description, `${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}`, item.ip_address && `IP ${item.ip_address}`, item.status != null && `HTTP ${item.status}`, item.duration_ms != null && `${item.duration_ms} 毫秒`),
+            hideDetail: true,
+            cellColors: {
+              time: 'dim',
+              user: item.is_admin ? 'rose' : 'fg',
+              action: 'fg',
+              target: 'amber',
+              status: item.status != null ? statusFg : 'dim',
+            },
+            cells: {
+              time: formatTime(item.created_at),
+              user: `${item.username || '未知用户'}${item.is_admin ? ' · 管理员' : ''}`,
+              action: actionLabel(item.action),
+              target: `${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}`,
+              status: item.status != null ? `HTTP ${item.status}` : '—',
+            },
+            run: async ctx => await ctx.show(`管理员操作日志 · ${actionLabel(item.action)}`, [
+              `时间：${formatTime(item.created_at)}`, `操作人：${item.username || '未知用户'}${item.is_admin ? '（管理员）' : ''}`,
+              `操作：${actionLabel(item.action)}`, `目标：${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}`,
+              item.description && `说明：${item.description}`, item.ip_address && `IP 地址：${item.ip_address}`, item.user_agent && `客户端：${item.user_agent}`,
+              item.status != null && `结果：HTTP ${item.status}`, item.duration_ms != null && `耗时：${item.duration_ms} 毫秒`, item.details && `变更详情：${formatDetails(item.details)}`,
+            ].filter(Boolean).join('\\n')),
+          };
+        });
+        return { sections: [{
+          title: '管理员操作日志',
+          actionLayout: 'chips',
+          tableMinWidth: 64,
+          columns: [
+            { key: 'time', label: '时间', ratio: 0.2 },
+            { key: 'user', label: '操作人', ratio: 0.18 },
+            { key: 'action', label: '操作', ratio: 0.26 },
+            { key: 'target', label: '目标', ratio: 0.22 },
+            { key: 'status', label: '结果', ratio: 0.14 },
+          ],
+          description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · 每页 ${data.limit || 50} 条${resourceType ? ` · 资源 ${resourceLabel(resourceType)}` : ''}${search ? ` · 搜索“${search}”` : ''}`,
+          rows: rows.length ? rows : [{ label: '暂无管理员操作日志。' }],
+        }], actions: [
           { label: search ? '清除日志搜索' : '搜索日志', toolbar: true, run: async ctx => { runtime.adminAuditSearch = search ? '' : String(await ctx.ask('用户名或操作说明', { defaultValue: runtime.adminAuditSearch || '' }) || '').trim(); runtime.adminAuditPage = 1; await ctx.refresh(); } },
           { label: '筛选资源类型', toolbar: true, run: async ctx => { const choices = [['', '全部资源'], ...Object.entries(resourceNames)]; const value = await ctx.choose('资源类型', choices.map(([id, label]) => ({ label, value: id })), { description: `当前：${resourceLabel(resourceType)}` }); if (value !== null) { runtime.adminAuditResourceType = value; runtime.adminAuditPage = 1; await ctx.refresh(); } } },
           { label: '清除日志筛选', toolbar: true, run: async ctx => { runtime.adminAuditSearch = ''; runtime.adminAuditResourceType = ''; runtime.adminAuditPage = 1; await ctx.refresh(); } },
@@ -1384,7 +1443,25 @@ function createAdminPages(runtime) {
               kpiCard({ label: '已启用', value: String(enabledCount), borderFg: 'sage', valueFg: 'sage' }),
               kpiCard({ label: '已停用', value: String(disabledCount), borderFg: disabledCount ? 'danger' : 'line', valueFg: disabledCount ? 'danger' : 'mute' }),
             ],
-            rows: items.length ? asRows(items, item => display(item.name, item.id, item.provider_name), item => display(item.series, item.enabled === false ? '停用' : '启用', item.description)) : [{ label: '暂无模型库管理数据。' }],
+            tableMinWidth: 60,
+            columns: [
+              { key: 'name', label: '模型名称', ratio: 0.34 },
+              { key: 'series', label: '系列', ratio: 0.2 },
+              { key: 'provider', label: '供应商', ratio: 0.3 },
+              { key: 'status', label: '状态', ratio: 0.16 },
+            ],
+            rows: items.length ? items.map(item => ({
+              label: display(item.name, item.id, item.provider_name),
+              detail: display(item.series, item.enabled === false ? '停用' : '启用', item.description),
+              hideDetail: true,
+              cellColors: { name: 'fg', series: 'rose', provider: 'dim', status: item.enabled === false ? 'danger' : 'sage' },
+              cells: {
+                name: item.name || item.id || '未知模型',
+                series: item.series || '未分类',
+                provider: item.provider_name || '—',
+                status: item.enabled === false ? '已停用' : '已启用',
+              },
+            })) : [{ label: '暂无模型库管理数据。' }],
           }],
           actions: [{ label: '↻ 刷新', run: ctx => ctx.refresh() }],
         };
@@ -1523,18 +1600,18 @@ function createAdminPages(runtime) {
         let logTotal = 0;
         const sections = [];
         if (tab === 'overview') sections.push({ title: '统计概览', toolbar: true, actionLayout: 'chips', cards: summaryCards, rows: [{ label: '切换上方页签查看每日、模型、供应商、客户端、用户、团队及响应速度明细。' }] });
-        if (tab === 'daily') sections.push({ title: '每日用量', toolbar: true, tableMinWidth: 118, columns: [
+        if (tab === 'daily') sections.push({ title: '每日用量', toolbar: true, tableMinWidth: 64, columns: [
           { key: 'date', label: '日期', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.14 }, { key: 'input', label: '输入 Token', ratio: 0.16 },
           { key: 'output', label: '输出 Token', ratio: 0.16 }, { key: 'tokens', label: '总 Token', ratio: 0.17 }, { key: 'cost', label: '费用（积分）', ratio: 0.19 },
         ], rows: daily.slice(-30).map(item => ({ label: item.date || '未知日期', cells: {
           date: item.date || '未知日期', requests: `${Number(item.requests || 0).toLocaleString()} 次`, input: `${formatBigNumber(item.prompt_tokens)} Token`,
           output: `${formatBigNumber(item.completion_tokens)} Token`, tokens: `${formatBigNumber(item.tokens)} Token`, cost: `${formatCost(item.cost)} 积分`,
         } })) });
-        if (tab === 'models') sections.push({ title: '按模型', toolbar: true, tableMinWidth: 118, columns: nameColumns, rows: byRows(data.byModel, item => item.model_name || item.model_id || '未知模型') });
-        if (tab === 'providers') sections.push({ title: '按供应商', toolbar: true, tableMinWidth: 118, columns: nameColumns, rows: byRows(data.byProvider, item => item.provider_name || item.provider_id || '未知供应商') });
-        if (tab === 'clients') sections.push({ title: '按客户端来源', toolbar: true, tableMinWidth: 118, columns: nameColumns, rows: byRows(data.bySource, item => item.request_source || '未知来源') });
-        if (tab === 'users') sections.push({ title: '按用户', toolbar: true, tableMinWidth: 118, columns: nameColumns, rows: byRows(data.byUser, item => item.user_name || item.username || `用户 ${item.user_id}`) });
-        if (tab === 'teams' || tab === 'members') sections.push({ title: '按成员与 Team', toolbar: true, tableMinWidth: 118, columns: [
+        if (tab === 'models') sections.push({ title: '按模型', toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: byRows(data.byModel, item => item.model_name || item.model_id || '未知模型') });
+        if (tab === 'providers') sections.push({ title: '按供应商', toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: byRows(data.byProvider, item => item.provider_name || item.provider_id || '未知供应商') });
+        if (tab === 'clients') sections.push({ title: '按客户端来源', toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: byRows(data.bySource, item => item.request_source || '未知来源') });
+        if (tab === 'users') sections.push({ title: '按用户', toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: byRows(data.byUser, item => item.user_name || item.username || `用户 ${item.user_id}`) });
+        if (tab === 'teams' || tab === 'members') sections.push({ title: '按成员与 Team', toolbar: true, tableMinWidth: 64, columns: [
           { key: 'name', label: '成员', ratio: 0.27 }, { key: 'team', label: 'Team', ratio: 0.2 }, { key: 'requests', label: '请求数', ratio: 0.16 },
           { key: 'tokens', label: 'Token 用量', ratio: 0.17 }, { key: 'cost', label: '费用（积分）', ratio: 0.2 },
         ], rows: [...array(data.byUser).slice(0, 50).map(item => ({ label: item.username || item.user_name || `用户 ${item.user_id}`, cells: { name: item.username || item.user_name || `用户 ${item.user_id}`, team: item.team_name || '未分配 Team', requests: `${Number(item.requests || 0).toLocaleString()} 次`, tokens: `${formatBigNumber(item.tokens)} Token`, cost: `${formatCost(item.cost)} 积分` } })), ...array(data.byTeam).slice(0, 50).map(item => ({ label: `Team · ${item.team_name || item.team_id}`, cells: { name: '—', team: item.team_name || `Team ${item.team_id}`, requests: `${Number(item.requests || 0).toLocaleString()} 次`, tokens: `${formatBigNumber(item.tokens)} Token`, cost: `${formatCost(item.cost)} 积分` } }))] });
@@ -1668,7 +1745,7 @@ function createAdminPages(runtime) {
             { key: 'provider', label: '供应商', ratio: 0.12 }, { key: 'source', label: '客户端', ratio: 0.11 }, { key: 'tokens', label: 'Token', ratio: 0.12 },
             { key: 'cost', label: '积分', ratio: 0.1 }, { key: 'latency', label: '延迟', ratio: 0.08 }, { key: 'detail', label: '详情', ratio: 0.05 },
           ];
-          sections.push({ title: '管理员调用记录', tableMinWidth: 135, columns: logColumns, description: `第 ${logs.page || logPage} 页 · 共 ${logs.total || 0} 条`, rows: logItems.length ? logItems.map(item => ({ label: formatTime(item.created_at), cells: {
+          sections.push({ title: '管理员调用记录', tableMinWidth: 68, columns: logColumns, description: `第 ${logs.page || logPage} 页 · 共 ${logs.total || 0} 条`, rows: logItems.length ? logItems.map(item => ({ label: formatTime(item.created_at), cells: {
             time: formatTime(item.created_at), user: item.username || `用户 ${item.user_id}`, model: item.model_name || item.model_id || '未知模型', provider: item.provider_name || '未知', source: item.request_source || '未知',
             tokens: `${formatBigNumber(item.tokens_used)} Token`, cost: `${formatCost(item.cost)} 积分`, latency: item.latency_ms == null ? '—' : `${Math.round(Number(item.latency_ms))} 毫秒`, detail: 'Enter 查看',
           }, run: async ctx => {
@@ -2075,7 +2152,7 @@ function createAdminPages(runtime) {
             if (choice === 'revoke') { if (!await ctx.confirm('撤销邀请链接', `撤销 #${invite.id}？该链接将立即无法注册，且此操作不可撤销。`)) return; await api(`/api/auth-invites/${encodeURIComponent(invite.id)}/revoke`, { method: 'POST', body: {} }); ctx.notify('邀请链接已撤销。'); await ctx.refresh(); }
           } };
         });
-        return { sections: [{ title: '邀请链接', tableMinWidth: 136, description: `${invites.length} 条 · 列表不含原始 token`, columns: [
+        return { sections: [{ title: '邀请链接', tableMinWidth: 64, description: `${invites.length} 条 · 列表不含原始 token`, columns: [
           { key: 'id', label: '编号', ratio: 0.06 }, { key: 'status', label: '状态', ratio: 0.1 }, { key: 'usage', label: '使用人数', ratio: 0.1 },
           { key: 'expires', label: '有效期', ratio: 0.15 }, { key: 'team', label: 'Team', ratio: 0.12 }, { key: 'creator', label: '创建人', ratio: 0.1 },
           { key: 'created', label: '创建时间', ratio: 0.13 }, { key: 'last_used', label: '最近使用', ratio: 0.16 }, { key: 'actions', label: '操作', ratio: 0.08 },
@@ -2182,7 +2259,7 @@ function createAdminPages(runtime) {
             }
           },
         }));
-        return { sections: [{ title: '弹窗通知', tableMinWidth: 100, description: `${items.length} 条通知 · 用户打开控制台时显示一次，支持预览、启停、重置已读和删除。`, columns: [
+        return { sections: [{ title: '弹窗通知', tableMinWidth: 60, description: `${items.length} 条通知 · 用户打开控制台时显示一次，支持预览、启停、重置已读和删除。`, columns: [
           { key: 'title', label: '标题', ratio: 0.27 }, { key: 'status', label: '状态', ratio: 0.12 }, { key: 'seen', label: '已读人数', ratio: 0.14 },
           { key: 'close', label: '关闭按钮', ratio: 0.14 }, { key: 'updated', label: '更新时间', ratio: 0.2 }, { key: 'actions', label: '操作', ratio: 0.13 },
         ], rows: rows.length ? rows : [{ label: '暂无弹窗通知。' }] }], actions: [
@@ -2690,7 +2767,32 @@ function createAdminPages(runtime) {
             kpiCard({ label: '待处理审批', value: Number(overviewData.pending?.approvals || 0), borderFg: Number(overviewData.pending?.approvals || 0) ? 'amber' : 'line', valueFg: Number(overviewData.pending?.approvals || 0) ? 'amber' : 'fg' }),
             kpiCard({ label: '待处理申诉', value: Number(overviewData.pending?.appeals || 0), borderFg: Number(overviewData.pending?.appeals || 0) ? 'rose' : 'line', valueFg: Number(overviewData.pending?.appeals || 0) ? 'rose' : 'fg' }),
           ], rows: [...array(overviewData.top_policies).map(item => ({ label: `高频策略：${item.policy_name || `策略 ${item.policy_id}`}`, detail: `近 24 小时 ${Number(item.hits || 0)} 次命中` })), ...array(overviewData.top_clients).map(item => ({ label: `高频客户端：${item.label || item.request_source || '未知'}`, detail: `近 24 小时 ${Number(item.hits || 0)} 次命中` })), ...array(healthData.items?.expiring).map(item => ({ label: `即将到期：${item.name || `策略 ${item.id}`}`, detail: `到期：${formatTime(item.ends_at)}` })), ...array(healthData.items?.zero_hits).map(item => ({ label: `近 30 天无命中：${item.name || `策略 ${item.id}`}`, detail: `${item.scope_type || '未知作用域'} · ${item.enabled ? '已启用' : '已停用'}` })), ...array(healthData.items?.orphans).map(item => ({ label: `失效作用域：${item.name || `策略 ${item.id}`}`, detail: item.orphan_team ? '关联 Team 不存在' : item.orphan_member ? '关联成员不存在' : '作用域异常' })), ...(overview.status === 'rejected' ? [{ label: `概览暂不可用：${overview.reason.message}` }] : []), ...(health.status === 'rejected' ? [{ label: `策略健康暂不可用：${health.reason.message}` }] : [])] },
-          { title: '策略列表', description: `第 ${result.page || runtime.adminPolicyPage || 1} 页 · 共 ${result.total || 0} 条`, rows: items.map(item => ({ label: display(item.name, item.scope_type, item.effect, item.action, item.enabled ? '启用' : '停用'), detail: display(item.description, `优先级 ${item.priority}`, `24小时命中 ${item.hits_24h || 0}`), run: async ctx => { const detail = await api(`/api/admin/policies/${item.id}`); const policy = detail.policy || detail; await ctx.show(`策略详情 · ${item.name}`, [`策略名称：${policy.name || item.name}`, `说明：${policy.description || '无'}`, `作用域：${policy.scope_type || item.scope_type}${policy.scope_id ? ` · 对象编号 ${policy.scope_id}` : ''}`, `效果与动作：${policy.effect || item.effect || '未知'} / ${policy.action || item.action || '未知'}`, `状态：${policy.status || '未知'} · ${policy.enabled === false ? '已停用' : '已启用'}`, `优先级：${policy.priority ?? '未设置'}`, `近 24 小时命中：${policy.hits_24h ?? item.hits_24h ?? 0} 次`, `条件摘要：${Object.entries(policy.conditions || {}).map(([key, value]) => `${key.replace(/_/g, ' ')}：${Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join('；') || '无额外条件'}`, policy.starts_at && `开始时间：${formatTime(policy.starts_at)}`, policy.ends_at && `结束时间：${formatTime(policy.ends_at)}`, policy.message_template && `命中提示：${policy.message_template}`].filter(Boolean).join('\n')); } })) },
+          { title: '策略列表', tableMinWidth: 64, columns: [
+            { key: 'name', label: '策略名称', ratio: 0.28 },
+            { key: 'scope', label: '作用域', ratio: 0.16 },
+            { key: 'action', label: '效果/动作', ratio: 0.24 },
+            { key: 'hits', label: '24h 命中', ratio: 0.16 },
+            { key: 'status', label: '状态', ratio: 0.16 },
+          ], description: `第 ${result.page || runtime.adminPolicyPage || 1} 页 · 共 ${result.total || 0} 条`, rows: items.length ? items.map(item => ({
+            label: display(item.name, item.scope_type, item.effect, item.action, item.enabled ? '启用' : '停用'),
+            detail: display(item.description, `优先级 ${item.priority}`, `24小时命中 ${item.hits_24h || 0}`),
+            hideDetail: true,
+            cellColors: {
+              name: 'fg',
+              scope: 'dim',
+              action: item.effect === 'deny' ? 'danger' : 'amber',
+              hits: 'rose',
+              status: item.enabled === false ? 'danger' : 'sage',
+            },
+            cells: {
+              name: item.name || `策略 ${item.id}`,
+              scope: item.scope_type || '全局',
+              action: `${item.effect || '—'} / ${item.action || '—'}`,
+              hits: `${Number(item.hits_24h || 0).toLocaleString()} 次`,
+              status: item.enabled === false ? '已停用' : '已启用',
+            },
+            run: async ctx => { const detail = await api(`/api/admin/policies/${item.id}`); const policy = detail.policy || detail; await ctx.show(`策略详情 · ${item.name}`, [`策略名称：${policy.name || item.name}`, `说明：${policy.description || '无'}`, `作用域：${policy.scope_type || item.scope_type}${policy.scope_id ? ` · 对象编号 ${policy.scope_id}` : ''}`, `效果与动作：${policy.effect || item.effect || '未知'} / ${policy.action || item.action || '未知'}`, `状态：${policy.status || '未知'} · ${policy.enabled === false ? '已停用' : '已启用'}`, `优先级：${policy.priority ?? '未设置'}`, `近 24 小时命中：${policy.hits_24h ?? item.hits_24h ?? 0} 次`, `条件摘要：${Object.entries(policy.conditions || {}).map(([key, value]) => `${key.replace(/_/g, ' ')}：${Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join('；') || '无额外条件'}`, policy.starts_at && `开始时间：${formatTime(policy.starts_at)}`, policy.ends_at && `结束时间：${formatTime(policy.ends_at)}`, policy.message_template && `命中提示：${policy.message_template}`].filter(Boolean).join('\n')); },
+          })) : [{ label: '暂无策略。' }] },
         ], actions: [
           { label: '搜索策略', run: async ctx => { runtime.adminPolicyFilters = { ...(runtime.adminPolicyFilters || {}), q: String(await ctx.ask('策略名称或说明') || '').trim() }; runtime.adminPolicyPage = 1; await ctx.refresh(); } },
           { label: '上一页', run: async ctx => { runtime.adminPolicyPage = Math.max(1, (runtime.adminPolicyPage || 1) - 1); await ctx.refresh(); } },
@@ -2731,10 +2833,10 @@ function createAdminPages(runtime) {
             kpiCard({ label: '临时豁免', value: `${array(mine.exemptions).length} 条`, detail: bypass ? `账号豁免已开启${mine.bypass_until ? ` · 截止 ${formatTime(mine.bypass_until)}` : ''}` : '账号级豁免未开启', borderFg: bypass ? 'amber' : 'line', valueFg: bypass ? 'amber' : 'fg' }),
             kpiCard({ label: '最近拦截', value: `${blocks.length} 条`, detail: '当前列表最多显示 50 条', borderFg: blocks.length ? 'danger' : 'line', valueFg: blocks.length ? 'danger' : 'fg' }),
           ], rows: suspension.suspended ? [{ label: `暂停原因：${suspension.reason || '请联系管理员'}`, detail: `暂停范围：${({ all: '全部请求', api: 'API 请求' })[suspension.scope] || suspension.scope || '未说明'} · ${suspension.until ? `截止 ${formatTime(suspension.until)}` : '未设置恢复时间'}` }] : [] },
-          { title: '我的生效策略', description: `${policyRows.length} 条适用于你的策略 · 允许名单维度：${array(mine.settings?.allowlist_dimensions).join('、') || '无'}`, tableMinWidth: 110, columns: [{ key: 'policy', label: '名称', ratio: 0.2 }, { key: 'scope', label: '作用域', ratio: 0.12 }, { key: 'effect', label: '效果', ratio: 0.11 }, { key: 'action', label: '动作', ratio: 0.16 }, { key: 'category', label: '分类', ratio: 0.12 }, { key: 'validity', label: '有效期', ratio: 0.29 }], rows: policyRows.length ? policyRows.map(row => { const item = mine.policies.find(policy => `${policyName(policy)} · ${effectLabel(policy.effect)} / ${actionLabel(policy.action)}` === row.label) || {}; return { ...row, cells: { policy: policyName(item), scope: ({ global: '全局', team: '团队', member: '个人' })[item.scope_type] || item.scope_type || '未知', effect: effectLabel(item.effect), action: actionLabel(item.action), category: item.category || '未分类', validity: `${item.starts_at ? formatTime(item.starts_at) : '立即'} 至 ${item.ends_at ? formatTime(item.ends_at) : '长期'}` } }; }) : [{ label: '当前没有适用于你的策略。' }] },
-          { title: '临时豁免', tableMinWidth: 100, columns: [{ key: 'policy', label: '策略', ratio: 0.22 }, { key: 'reason', label: '原因', ratio: 0.38 }, { key: 'expires', label: '到期', ratio: 0.22 }, { key: 'uses', label: '次数', ratio: 0.18 }], rows: exemptionRows.length ? exemptionRows : [{ label: bypass ? '账号级临时豁免已开启，当前没有单独的策略豁免记录。' : '当前没有临时豁免。' }] },
-          { title: '最近拦截', description: '仅显示触发阻止动作的请求记录。选择记录可以提交针对该拦截的申诉。', tableMinWidth: 112, columns: [{ key: 'time', label: '时间', ratio: 0.18 }, { key: 'policy', label: '策略', ratio: 0.16 }, { key: 'client', label: '客户端', ratio: 0.13 }, { key: 'model', label: '模型', ratio: 0.15 }, { key: 'reason', label: '原因', ratio: 0.25 }, { key: 'action', label: '操作', ratio: 0.13 }], rows: blockRows.length ? blockRows : [{ label: '暂无拦截记录。' }] },
-          { title: '我的申诉', tableMinWidth: 110, columns: [{ key: 'time', label: '时间', ratio: 0.18 }, { key: 'policy', label: '策略', ratio: 0.18 }, { key: 'reason', label: '原因', ratio: 0.3 }, { key: 'status', label: '状态', ratio: 0.14 }, { key: 'resolution', label: '处理结果', ratio: 0.2 }], rows: appealRows.length ? appealRows : [{ label: '暂无策略申诉。' }] },
+          { title: '我的生效策略', description: `${policyRows.length} 条适用于你的策略 · 允许名单维度：${array(mine.settings?.allowlist_dimensions).join('、') || '无'}`, tableMinWidth: 64, columns: [{ key: 'policy', label: '名称', ratio: 0.2 }, { key: 'scope', label: '作用域', ratio: 0.12 }, { key: 'effect', label: '效果', ratio: 0.11 }, { key: 'action', label: '动作', ratio: 0.16 }, { key: 'category', label: '分类', ratio: 0.12 }, { key: 'validity', label: '有效期', ratio: 0.29 }], rows: policyRows.length ? policyRows.map(row => { const item = mine.policies.find(policy => `${policyName(policy)} · ${effectLabel(policy.effect)} / ${actionLabel(policy.action)}` === row.label) || {}; return { ...row, cells: { policy: policyName(item), scope: ({ global: '全局', team: '团队', member: '个人' })[item.scope_type] || item.scope_type || '未知', effect: effectLabel(item.effect), action: actionLabel(item.action), category: item.category || '未分类', validity: `${item.starts_at ? formatTime(item.starts_at) : '立即'} 至 ${item.ends_at ? formatTime(item.ends_at) : '长期'}` } }; }) : [{ label: '当前没有适用于你的策略。' }] },
+          { title: '临时豁免', tableMinWidth: 64, columns: [{ key: 'policy', label: '策略', ratio: 0.22 }, { key: 'reason', label: '原因', ratio: 0.38 }, { key: 'expires', label: '到期', ratio: 0.22 }, { key: 'uses', label: '次数', ratio: 0.18 }], rows: exemptionRows.length ? exemptionRows : [{ label: bypass ? '账号级临时豁免已开启，当前没有单独的策略豁免记录。' : '当前没有临时豁免。' }] },
+          { title: '最近拦截', description: '仅显示触发阻止动作的请求记录。选择记录可以提交针对该拦截的申诉。', tableMinWidth: 64, columns: [{ key: 'time', label: '时间', ratio: 0.18 }, { key: 'policy', label: '策略', ratio: 0.16 }, { key: 'client', label: '客户端', ratio: 0.13 }, { key: 'model', label: '模型', ratio: 0.15 }, { key: 'reason', label: '原因', ratio: 0.25 }, { key: 'action', label: '操作', ratio: 0.13 }], rows: blockRows.length ? blockRows : [{ label: '暂无拦截记录。' }] },
+          { title: '我的申诉', tableMinWidth: 64, columns: [{ key: 'time', label: '时间', ratio: 0.18 }, { key: 'policy', label: '策略', ratio: 0.18 }, { key: 'reason', label: '原因', ratio: 0.3 }, { key: 'status', label: '状态', ratio: 0.14 }, { key: 'resolution', label: '处理结果', ratio: 0.2 }], rows: appealRows.length ? appealRows : [{ label: '暂无策略申诉。' }] },
           ...(isAdmin ? [
             { title: '管理概览', rows: ['策略概览', '策略健康'].map(name => ({ label: `${name}：${data[name] ? JSON.stringify(data[name]) : '暂不可用'}` })) },
             { title: '策略管理', description: `第 ${adminList.page || policyPage} 页 · 共 ${adminList.total || 0} 条`, rows: policyItems.map(item => ({ label: display(item.name, item.scope_type, item.effect, item.action, item.enabled ? '启用' : '停用'), detail: display(item.description, `优先级 ${item.priority}`, `近24小时 ${item.hits_24h || 0} 次命中`) })) },
