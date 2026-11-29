@@ -72,6 +72,10 @@ CrewRouter/
 │   ├── key-refresher.js        # Dynamic API key refresh via sandboxed scripts
 │   ├── proxy-pool.js           # HTTP/SOCKS5 proxy pool with 429 cooldown
 │   ├── provider-lookup.js      # Provider auto-discovery from models.dev
+│   ├── store/
+│   │   ├── store.js            # Plugin store API facade
+│   │   └── package-info.js     # Verified package download and manifest cache
+│   │   └── ratings.js          # Store ratings and replies
 │   └── scripts/
 │       └── init-db.js          # Database initialization
 ├── public/                     # Static frontend
