@@ -8039,6 +8039,99 @@
         ],
         "additionalProperties": true
       },
+      "InteractionRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "interaction"
+          },
+          "status": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "model": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "usage": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "previous_interaction_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "status",
+          "created",
+          "updated",
+          "model",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "InteractionMutationResponse": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "OAuthDesktopSessionResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthRevokeResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "const": "temporarily_unavailable"
+              }
+            },
+            "required": [
+              "error"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
       "OAuthAuthorizeInfo": {
         "type": "object",
         "properties": {
@@ -39051,8 +39144,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthDesktopSessionResponse"
                 }
               }
             }
@@ -39242,8 +39334,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthRevokeResponse"
                 }
               }
             }
@@ -39436,8 +39527,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/InteractionMutationResponse"
                 }
               }
             }
@@ -39478,8 +39568,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/InteractionRecord"
                 }
               }
             }
@@ -39522,8 +39611,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/InteractionMutationResponse"
                 }
               }
             }
@@ -39835,8 +39923,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/InteractionMutationResponse"
                 }
               }
             }
@@ -39877,8 +39964,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/InteractionRecord"
                 }
               }
             }
@@ -39921,8 +40007,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/InteractionMutationResponse"
                 }
               }
             }

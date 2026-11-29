@@ -18392,9 +18392,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthDesktopSessionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthDesktopSessionResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -18572,9 +18574,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthRevokeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthRevokeResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -18805,9 +18809,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/InteractionMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/InteractionMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -18840,9 +18846,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/InteractionRecord",
+        "schema": {
+          "$ref": "#/components/schemas/InteractionRecord"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -18877,9 +18885,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/InteractionMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/InteractionMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -19138,9 +19148,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/InteractionMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/InteractionMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -19173,9 +19185,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/InteractionRecord",
+        "schema": {
+          "$ref": "#/components/schemas/InteractionRecord"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -19210,9 +19224,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/InteractionMutationResponse",
+        "schema": {
+          "$ref": "#/components/schemas/InteractionMutationResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"

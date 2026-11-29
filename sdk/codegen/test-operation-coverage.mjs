@@ -452,6 +452,15 @@ for (const operation of operations) {
     assert.equal(openapi.components.schemas.GeminiModelsResponse.properties.models.items.$ref, '#/components/schemas/GeminiModel');
   }
   if (operation.operationId === 'v1beta.models.list2') assert.equal(operation.response.schema.oneOf.length, 2);
+  if (['interactions.byId.get', 'v1beta.interactions.byId.get'].includes(operation.operationId)) {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/InteractionRecord');
+    assert.equal(openapi.components.schemas.InteractionRecord.properties.steps.items.additionalProperties, true);
+  }
+  if (['interactions.byId.delete', 'interactions.byId.cancel', 'v1beta.interactions.byId.delete', 'v1beta.interactions.byId.cancel'].includes(operation.operationId)) {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/InteractionMutationResponse');
+  }
+  if (operation.operationId === 'oauth.desktopSession.create') assert.equal(operation.response.schemaRef, '#/components/schemas/OAuthDesktopSessionResponse');
+  if (operation.operationId === 'oauth.revoke') assert.equal(openapi.components.schemas.OAuthRevokeResponse.oneOf.length, 2);
   if (operation.operationId === 'admin.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/AdminModelsResponse');
     assert.equal(openapi.components.schemas.AdminModelsResponse.oneOf.length, 2);
