@@ -81,6 +81,17 @@ for (const operation of operations) {
     'user.usage.list': ['usage.read', null],
     'user.usage.create': ['usage.read', '#/components/schemas/CcSwitchUsageResponse'],
     'admin.seriesIcons.byName.delete': ['admin.models.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.providers.create': ['providers.write', '#/components/schemas/UserProviderCreated'],
+    'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.providers.byId.delete': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.providers.byId.ping': ['providers.read', '#/components/schemas/UserProviderPingResponse'],
+    'user.providers.lookupIndex.list': ['providers.read', null],
+    'user.providers.lookup.byName.get': ['providers.read', '#/components/schemas/UserProviderCatalogItem'],
+    'user.providers.byId.models.list': ['models.read', null],
+    'user.team.byTeamId.provider.byProviderId.models.list': ['models.read', '#/components/schemas/UserTeamProviderModelsResponse'],
+    'user.providers.byProviderId.models.byModelId.delete': ['models.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.providers.byProviderId.models.batchDelete': ['models.write', '#/components/schemas/UserProviderModelBatchDeleteResponse'],
+    'user.providers.byProviderId.models.batchUpdate': ['models.write', '#/components/schemas/UserProviderModelBatchUpdateResponse'],
   };
   if (expectedSchemas[operation.operationId]) {
     assert.equal(operation.permission, expectedSchemas[operation.operationId][0]);
