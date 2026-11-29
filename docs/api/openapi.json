@@ -9671,6 +9671,780 @@
         ],
         "additionalProperties": true
       },
+      "UsageSourceSummary": {
+        "type": "object",
+        "properties": {
+          "total_requests": {
+            "type": "number"
+          },
+          "known_requests": {
+            "type": "number"
+          },
+          "unknown_requests": {
+            "type": "number"
+          },
+          "identified_rate": {
+            "type": "number"
+          },
+          "active_sources": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_requests",
+          "known_requests",
+          "unknown_requests",
+          "identified_rate",
+          "active_sources"
+        ],
+        "additionalProperties": true
+      },
+      "UsageSourceStatsItem": {
+        "type": "object",
+        "properties": {
+          "request_source": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "tokens": {
+            "type": "number"
+          },
+          "prompt_tokens": {
+            "type": "number"
+          },
+          "completion_tokens": {
+            "type": "number"
+          },
+          "cached_tokens": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "avg_latency": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "share_requests": {
+            "type": "number"
+          },
+          "share_tokens": {
+            "type": "number"
+          },
+          "share_cost": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "request_source",
+          "requests",
+          "tokens",
+          "prompt_tokens",
+          "completion_tokens",
+          "cached_tokens",
+          "cost",
+          "avg_latency",
+          "share_requests",
+          "share_tokens",
+          "share_cost"
+        ],
+        "additionalProperties": true
+      },
+      "UserStatsResponse": {
+        "type": "object",
+        "properties": {
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "prompt_tokens": {
+                  "type": "number"
+                },
+                "completion_tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "avg_latency": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "date",
+                "requests",
+                "tokens",
+                "prompt_tokens",
+                "completion_tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byModel": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "prompt_tokens": {
+                  "type": "number"
+                },
+                "completion_tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "avg_latency": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "requests",
+                "tokens",
+                "prompt_tokens",
+                "completion_tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "hourly": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hour": {
+                  "type": "integer"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "hour",
+                "requests",
+                "tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byApiKey": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key_id": {
+                  "type": "integer"
+                },
+                "key_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key_prefix": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key_id",
+                "requests",
+                "tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bySource": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSourceStatsItem"
+            }
+          },
+          "dailyBySource": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "request_source": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "date",
+                "request_source",
+                "requests",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bySourceModel": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "request_source": {
+                  "type": "string"
+                },
+                "model_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "request_source",
+                "requests",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byPlugin": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "plugin_dim": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "plugin_dim",
+                "requests",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sourceSummary": {
+            "$ref": "#/components/schemas/UsageSourceSummary"
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "total_requests": {
+                "type": "number"
+              },
+              "total_tokens": {
+                "type": "number"
+              },
+              "total_prompt_tokens": {
+                "type": "number"
+              },
+              "total_completion_tokens": {
+                "type": "number"
+              },
+              "total_cached_tokens": {
+                "type": "number"
+              },
+              "total_cost": {
+                "type": "number"
+              },
+              "avg_latency": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "first_request": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "last_request": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "known_requests": {
+                "type": "number"
+              },
+              "unknown_requests": {
+                "type": "number"
+              },
+              "identified_rate": {
+                "type": "number"
+              },
+              "active_sources": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total_requests",
+              "total_tokens",
+              "total_prompt_tokens",
+              "total_completion_tokens",
+              "total_cached_tokens",
+              "total_cost"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "daily",
+          "byModel",
+          "hourly",
+          "byApiKey",
+          "bySource",
+          "dailyBySource",
+          "bySourceModel",
+          "byPlugin",
+          "sourceSummary",
+          "summary"
+        ],
+        "additionalProperties": true
+      },
+      "AdminStatsResponse": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "integer"
+          },
+          "models": {
+            "type": "integer"
+          },
+          "apiKeys": {
+            "type": "integer"
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "range": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "end": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "days": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "days"
+                ],
+                "additionalProperties": true
+              }
+            ]
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "prompt_tokens": {
+                  "type": "number"
+                },
+                "completion_tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "suspected_compaction_boundary": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "date",
+                "requests",
+                "tokens",
+                "prompt_tokens",
+                "completion_tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byModel": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model_id": {
+                  "type": "string"
+                },
+                "model_name": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "model_id",
+                "model_name",
+                "requests",
+                "tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byProvider": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "provider",
+                "requests",
+                "tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bySource": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSourceStatsItem"
+            }
+          },
+          "dailyBySource": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "request_source": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "date",
+                "request_source",
+                "requests",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bySourceModel": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "request_source": {
+                  "type": "string"
+                },
+                "model_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "request_source",
+                "requests",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byUser": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "user_id": {
+                  "type": "integer"
+                },
+                "user_name": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "avg_latency": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "user_id",
+                "user_name",
+                "requests",
+                "tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byTeam": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "team_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "team_name": {
+                  "type": "string"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cached_tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "avg_latency": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "team_id",
+                "team_name",
+                "requests",
+                "tokens",
+                "cached_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sourceSummary": {
+            "$ref": "#/components/schemas/UsageSourceSummary"
+          }
+        },
+        "required": [
+          "users",
+          "models",
+          "apiKeys",
+          "days",
+          "range",
+          "daily",
+          "byModel",
+          "byProvider",
+          "bySource",
+          "dailyBySource",
+          "bySourceModel",
+          "byUser",
+          "byTeam",
+          "sourceSummary"
+        ],
+        "additionalProperties": true
+      },
       "BalanceGroup": {
         "type": "object",
         "properties": {
@@ -19277,8 +20051,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminStatsResponse"
                 }
               }
             }
@@ -28900,8 +29673,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserStatsResponse"
                 }
               }
             }
