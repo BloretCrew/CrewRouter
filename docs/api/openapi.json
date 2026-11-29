@@ -9671,6 +9671,504 @@
         ],
         "additionalProperties": true
       },
+      "ProviderQuotaQuality": {
+        "type": "object",
+        "properties": {
+          "cached": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "precision": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "event": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_event": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interval_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interval_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_resets_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gap_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reset_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unknown_used": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "legacy": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "duplicate_sample": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "percent_change_unavailable": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProviderQuotaItem": {
+        "type": "object",
+        "properties": {
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account_id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resets_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "last_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_attempt_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "used": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "remaining": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "used_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "observed_consumption": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "anomaly_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sample_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "success_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "failure_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "percent_change": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderQuotaQuality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "tokens": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "provider_id",
+          "account_id"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderQuotaGroup": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accounts": {
+            "type": "integer"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "used": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "remaining": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "aggregatable": {
+            "type": "boolean"
+          },
+          "observed_consumption": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "unit",
+          "window_key",
+          "accounts",
+          "total",
+          "used",
+          "remaining",
+          "aggregatable",
+          "observed_consumption"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderQuotaCoverage": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "timezone": {
+            "const": "Asia/Shanghai"
+          },
+          "first_observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "gaps": {
+            "type": "integer"
+          },
+          "gap_threshold_hours": {
+            "type": "integer"
+          },
+          "gap_semantics": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "number"
+          },
+          "usage_source": {
+            "type": "string"
+          },
+          "usage_complete": {
+            "type": "boolean"
+          },
+          "caveats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "timezone",
+          "gaps",
+          "gap_threshold_hours",
+          "gap_semantics",
+          "samples",
+          "usage_source",
+          "usage_complete",
+          "caveats"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderQuotaOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "object",
+            "properties": {
+              "accounts": {
+                "type": "integer"
+              },
+              "providers": {
+                "type": "integer"
+              },
+              "success": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "stale": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "accounts",
+              "providers",
+              "success",
+              "failed",
+              "stale",
+              "low"
+            ],
+            "additionalProperties": true
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderQuotaGroup"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderQuotaItem"
+            }
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderQuotaItem"
+            }
+          },
+          "usage_trend": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider_id": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "requests": {
+                  "type": "number"
+                },
+                "tokens": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "provider_id",
+                "date",
+                "requests",
+                "tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ProviderQuotaCoverage"
+          }
+        },
+        "required": [
+          "summary",
+          "groups",
+          "accounts",
+          "trend",
+          "usage_trend",
+          "coverage"
+        ],
+        "additionalProperties": true
+      },
       "UsageSourceSummary": {
         "type": "object",
         "properties": {
@@ -20223,8 +20721,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderQuotaOverviewResponse"
                 }
               }
             }
@@ -29810,8 +30307,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderQuotaOverviewResponse"
                 }
               }
             }

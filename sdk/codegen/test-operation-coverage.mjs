@@ -52,6 +52,8 @@ for (const operation of operations) {
     'user.stats.latency.list': ['usage.read', '#/components/schemas/LatencyStatsResponse'],
     'admin.stats.providerQuota.history.list': ['admin.stats.read', '#/components/schemas/ProviderQuotaHistoryResponse'],
     'user.stats.providerQuota.history.list': ['usage.read', '#/components/schemas/ProviderQuotaHistoryResponse'],
+    'admin.stats.providerQuota.list': ['admin.stats.read', '#/components/schemas/ProviderQuotaOverviewResponse'],
+    'user.stats.providerQuota.list': ['usage.read', '#/components/schemas/ProviderQuotaOverviewResponse'],
     'admin.stats.list': ['admin.stats.read', '#/components/schemas/AdminStatsResponse'],
     'user.stats.list': ['usage.read', '#/components/schemas/UserStatsResponse'],
     'wellKnown.oauthAuthorizationServer.list': [null, '#/components/schemas/OAuthAuthorizationServerMetadata'],

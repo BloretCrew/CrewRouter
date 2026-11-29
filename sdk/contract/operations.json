@@ -8175,9 +8175,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderQuotaOverviewResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderQuotaOverviewResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16542,9 +16544,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderQuotaOverviewResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderQuotaOverviewResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
