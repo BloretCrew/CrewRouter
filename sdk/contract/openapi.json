@@ -38463,12 +38463,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -38536,12 +38546,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -38634,6 +38654,22 @@
                   "type": "object",
                   "additionalProperties": true
                 }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
               }
             }
           }
@@ -38711,12 +38747,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -38772,12 +38818,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -38803,12 +38859,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -38834,12 +38900,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -39037,12 +39113,11 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML page",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
@@ -39068,12 +39143,22 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML or redirect response",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Browser redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
                 }
               }
             }
@@ -39178,12 +39263,11 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "HTML page",
             "content": {
-              "application/json": {
+              "text/html": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }

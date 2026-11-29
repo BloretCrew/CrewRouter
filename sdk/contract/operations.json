@@ -17681,10 +17681,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -17751,10 +17753,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -17859,10 +17863,16 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "application/json",
+        "mediaTypes": [
+          "application/json",
+          "text/html"
+        ],
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -17929,10 +17939,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -17999,10 +18011,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -18033,10 +18047,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -18067,10 +18083,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -18285,10 +18303,11 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "html",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8"
       },
       "limits": {
         "body": "2mb"
@@ -18321,10 +18340,12 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "redirect",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8",
+        "redirectStatus": 302
       },
       "limits": {
         "body": "2mb"
@@ -18427,10 +18448,11 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "html",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/html; charset=utf-8"
       },
       "limits": {
         "body": "2mb"

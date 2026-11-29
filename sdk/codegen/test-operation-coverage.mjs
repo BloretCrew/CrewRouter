@@ -461,6 +461,22 @@ for (const operation of operations) {
   }
   if (operation.operationId === 'oauth.desktopSession.create') assert.equal(operation.response.schemaRef, '#/components/schemas/OAuthDesktopSessionResponse');
   if (operation.operationId === 'oauth.revoke') assert.equal(openapi.components.schemas.OAuthRevokeResponse.oneOf.length, 2);
+  if (['oauth.authorize.list', 'oauth.device.list'].includes(operation.operationId)) {
+    assert.equal(operation.response.kind, 'html');
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    assert.ok(openapi.paths[openApiPath].get.responses['200'].content['text/html']);
+  }
+  if (['auth.feishu.list', 'auth.feishu.callback.list', 'auth.passport.list', 'auth.passport.callback.list', 'auth.passport.cancel', 'auth.logout.list', 'oauth.authorize.approve'].includes(operation.operationId)) {
+    assert.equal(operation.response.kind, 'redirect');
+    assert.equal(operation.response.redirectStatus, 302);
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    const method = operation.method.toLowerCase();
+    assert.ok(openapi.paths[openApiPath][method].responses['302'].headers.Location);
+  }
+  if (operation.operationId === 'auth.login.create') {
+    assert.equal(operation.response.kind, 'mixed');
+    assert.deepEqual(operation.response.mediaTypes, ['application/json', 'text/html']);
+  }
   if (operation.operationId === 'admin.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/AdminModelsResponse');
     assert.equal(openapi.components.schemas.AdminModelsResponse.oneOf.length, 2);

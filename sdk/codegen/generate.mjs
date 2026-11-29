@@ -306,7 +306,10 @@ function collectOperations() {
         : ['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationId) ? 'binary'
           : operationId === 'admin.policies.metrics.list' ? 'text'
             : ['user.usageLogs.export', 'user.traceSessions.byPublicId.export', 'admin.usageLogs.export'].includes(operationId) ? 'mixed'
-              : 'json';
+              : ['oauth.authorize.list', 'oauth.device.list'].includes(operationId) ? 'html'
+                : ['auth.feishu.list', 'auth.feishu.callback.list', 'auth.passport.list', 'auth.passport.callback.list', 'auth.passport.cancel', 'auth.logout.list', 'oauth.authorize.approve'].includes(operationId) ? 'redirect'
+                  : operationId === 'auth.login.create' ? 'mixed'
+                    : 'json';
       operations.push({
         operationId: operationName(entry.fullPath, entry.method),
         method: entry.method,
@@ -338,6 +341,9 @@ function collectOperations() {
           ...(operationId === 'admin.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'oauth.device.authorize.create' ? { mediaType: 'text/plain; charset=utf-8' } : {}),
           ...(operationId === 'admin.policyHits.stream.list' ? { mediaType: 'text/event-stream; charset=utf-8' } : {}),
+          ...(['oauth.authorize.list', 'oauth.device.list'].includes(operationId) ? { mediaType: 'text/html; charset=utf-8' } : {}),
+          ...(['auth.feishu.list', 'auth.feishu.callback.list', 'auth.passport.list', 'auth.passport.callback.list', 'auth.passport.cancel', 'auth.logout.list', 'oauth.authorize.approve'].includes(operationId) ? { mediaType: 'text/html; charset=utf-8', redirectStatus: 302 } : {}),
+          ...(operationId === 'auth.login.create' ? { mediaType: 'application/json', mediaTypes: ['application/json', 'text/html'], redirectStatus: 302 } : {}),
           ...(['agent.manage.runs.create', 'agent.manage.approvals.byId.create', 'admin.providers.byId.analyzeScriptError', 'admin.providers.byId.fixScript'].includes(operationId) ? { mediaType: 'text/event-stream' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
@@ -2070,8 +2076,10 @@ function buildOpenApi(operations) {
                 ? Object.fromEntries((op.response.mediaTypes || ['application/json', 'text/csv']).map((mediaType) => [mediaType, {
                   schema: mediaType === 'application/json'
                     ? (managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true })
-                    : { type: 'string', format: 'binary' },
+                    : mediaType === 'text/html' ? { type: 'string' } : { type: 'string', format: 'binary' },
                 }]))
+              : ['html', 'redirect'].includes(op.response.kind)
+                ? { 'text/html': { schema: { type: 'string' } } }
               : { 'application/json': { schema: managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true } } },
         },
       },
@@ -2080,6 +2088,14 @@ function buildOpenApi(operations) {
       'x-crewrouter-streaming': op.streaming,
       'x-crewrouter-body-limit': op.limits.body,
     };
+    if (op.response.redirectStatus) {
+      operation.responses[op.response.redirectStatus] = {
+        description: 'Browser redirect',
+        headers: { Location: { schema: { type: 'string', format: 'uri-reference' } } },
+      };
+    }
+    if (op.response.kind === 'html') operation.responses[successStatus].description = 'HTML page';
+    if (op.response.kind === 'redirect') operation.responses[successStatus].description = 'HTML or redirect response';
     if (op.operationId === 'admin.users.list') {
       operation.description = 'Administrator-only user list. Without the page query, returns a full array for legacy consumers. With page specified, returns a paginated object containing items, total, page, limit and filtered stats.';
     }
