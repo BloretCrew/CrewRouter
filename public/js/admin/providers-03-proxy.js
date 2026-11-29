@@ -1,0 +1,672 @@
+// public/js/admin/providers-03-proxy.js — extracted provider admin methods.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    _clearProviderEditorErrors() {
+      this._providerEditorErrors = [];
+      this._renderProviderEditorAlert();
+      document.querySelectorAll('#addProviderModal .is-invalid').forEach(field => {
+        field.classList.remove('is-invalid');
+        field.removeAttribute('aria-invalid');
+      });
+    },
+
+    _clearProviderFieldError(target) {
+      const id = target?.id;
+      if (!id || !this._providerEditorErrors.length) return;
+      const remaining = this._providerEditorErrors.filter(error => error.field !== id);
+      if (remaining.length === this._providerEditorErrors.length) return;
+      this._providerEditorErrors = remaining;
+      target.classList.remove('is-invalid');
+      target.removeAttribute('aria-invalid');
+      this._renderProviderEditorAlert();
+    },
+
+    _showProviderSaveError(message) {
+      this._providerEditorErrors = [];
+      const alert = document.getElementById('providerEditorAlert');
+      if (alert) {
+        alert.hidden = false;
+        alert.innerHTML = `<strong>${escapeHtml(t('保存失败'))}</strong><p>${escapeHtml(message || t('请稍后重试'))}</p>`;
+        const body = document.querySelector('#addProviderModal .provider-editor-body');
+        if (body) body.scrollTop = 0;
+      }
+      this.showToast(message || t('保存失败'), 'error');
+    },
+
+    _isHttpUrl(value) {
+      try {
+        const url = new URL(String(value || ''));
+        return url.protocol === 'http:' || url.protocol === 'https:';
+      } catch (_) { return false; }
+    },
+
+    _isProxyUrl(value) {
+      try {
+        const url = new URL(String(value || ''));
+        return ['http:', 'https:', 'socks5:', 'socks5h:'].includes(url.protocol);
+      } catch (_) { return false; }
+    },
+
+    _validateProviderForm({ isCreate = false } = {}) {
+      const errors = [];
+      const add = (field, page, message) => errors.push({ field, page, message });
+      const name = document.getElementById('providerName')?.value.trim() || '';
+      const baseUrl = document.getElementById('providerBaseUrl')?.value.trim() || '';
+      const modelsUrl = document.getElementById('providerModelsUrl')?.value.trim() || '';
+      if (!name) add('providerName', 0, t('请填写供应商名称'));
+      if (!baseUrl) add('providerBaseUrl', 0, t('请填写 Base URL'));
+      else if (!this._isHttpUrl(baseUrl)) add('providerBaseUrl', 0, t('Base URL 需以 http:// 或 https:// 开头'));
+      if (modelsUrl && !modelsUrl.startsWith('/') && !this._isHttpUrl(modelsUrl)) add('providerModelsUrl', 2, t('模型列表 URL 需为完整地址或以 / 开头'));
+
+      // 附加端点校验
+      const primaryFormat = document.getElementById('providerFormat')?.value || 'openai';
+      const seenEndpointKeys = new Set();
+      if (baseUrl) seenEndpointKeys.add(`${baseUrl.replace(/\/+$/, '').toLowerCase()}\u0000${primaryFormat}`);
+      const endpointRows = [...document.querySelectorAll('#providerEndpointsList .provider-api-key-row[data-endpoint-index]')];
+      for (const row of endpointRows) {
+        const index = Number(row.dataset.endpointIndex);
+        const url = (row.querySelector('.provider-endpoint-url')?.value || '').trim();
+        if (!url) {
+          add(`providerEndpointUrl-${index}`, 7, t('请填写端点 URL'));
+          continue;
+        }
+        if (!this._isHttpUrl(url)) {
+          add(`providerEndpointUrl-${index}`, 7, t('端点 URL 需以 http:// 或 https:// 开头'));
+          continue;
+        }
+        const fmt = row.querySelector('.provider-endpoint-format')?.value || 'openai';
+        const key = `${url.replace(/\/+$/, '').toLowerCase()}\u0000${fmt}`;
+        if (seenEndpointKeys.has(key)) {
+          add(`providerEndpointUrl-${index}`, 7, t('端点与主端点或其他端点重复'));
+          continue;
+        }
+        seenEndpointKeys.add(key);
+      }
+
+      const keyMode = document.getElementById('providerKeyMode')?.value || 'fixed';
+      const keyScript = document.getElementById('providerKeyScript')?.value || '';
+      const keyInterval = parseInt(document.getElementById('providerKeyRefreshInterval')?.value, 10);
+      if (keyMode === 'script' && !keyScript.trim()) add('providerKeyScript', 1, t('脚本模式下必须填写密钥刷新脚本'));
+      if (keyMode === 'script' && (!Number.isFinite(keyInterval) || keyInterval < 60)) add('providerKeyRefreshInterval', 1, t('刷新间隔不能少于 60 秒'));
+
+      const quotaEnabled = document.getElementById('providerQuotaEnabled')?.value === 'true';
+      const quotaMode = document.getElementById('providerQuotaMode')?.value || 'script';
+      if (quotaEnabled && quotaMode === 'cpa') {
+        const managementUrl = document.getElementById('providerCpaManagementUrl')?.value.trim() || '';
+        const managementKey = document.getElementById('providerCpaManagementKey')?.value.trim() || '';
+        const authIndex = document.getElementById('providerCpaAuthIndex')?.value.trim() || '';
+        const pluginId = document.getElementById('providerCpaPluginId')?.value.trim() || '';
+        if (!managementUrl) add('providerCpaManagementUrl', 2, t('请填写 CPA 管理地址'));
+        else if (!this._isHttpUrl(managementUrl)) add('providerCpaManagementUrl', 2, t('CPA 管理地址需以 http:// 或 https:// 开头'));
+        if (!managementKey && !this._hasCpaManagementKey) add('providerCpaManagementKey', 2, t('请填写 CPA 管理密钥'));
+        if (!authIndex) add('providerCpaAuthIndex', 2, t('请选择 CPA 账号'));
+        if (['.', '..'].includes(pluginId)) add('providerCpaPluginId', 2, t('CPA 插件 ID 无效'));
+      }
+      if (quotaEnabled && (quotaMode === 'ark_inference' || quotaMode === 'ark_afp')) {
+        const accessKey = document.getElementById('providerArkAccessKey')?.value.trim() || '';
+        const secretKey = document.getElementById('providerArkSecretKey')?.value.trim() || '';
+        const region = document.getElementById('providerArkRegion')?.value.trim() || '';
+        const service = document.getElementById('providerArkService')?.value.trim() || '';
+        const action = document.getElementById('providerArkAction')?.value.trim() || '';
+        const params = document.getElementById('providerArkParams')?.value.trim() || '{}';
+        if (!accessKey) add('providerArkAccessKey', 2, t('请填写火山方舟 Access Key'));
+        if (isCreate && !secretKey) add('providerArkSecretKey', 2, t('请填写火山方舟 Secret Key'));
+        if (!region) add('providerArkRegion', 2, t('请填写火山方舟 Region'));
+        if (!service) add('providerArkService', 2, t('请填写火山方舟 Service'));
+        if (!action) add('providerArkAction', 2, t('请填写火山方舟 Action'));
+        try { JSON.parse(params || '{}'); } catch (_) { add('providerArkParams', 2, t('火山方舟请求参数需为有效 JSON')); }
+      }
+
+      const proxy = this._collectProviderProxyFromForm();
+      if (proxy.proxy_enabled && proxy.proxy_mode === 'single' && !proxy.proxy_use_system) {
+        if (!proxy.proxy_url) add('providerProxyUrl', 3, t('请填写自定义代理地址'));
+        else if (!this._isProxyUrl(proxy.proxy_url)) add('providerProxyUrl', 3, t('代理地址格式无效'));
+      }
+
+      return errors.sort((a, b) => a.page - b.page);
+    },
+
+    showAddProviderModal(source = 'panel') {
+      this._initProviderEditorSession(source);
+      document.getElementById('providerModalTitle').textContent = t('添加供应商');
+      document.getElementById('providerId').value = '';
+      document.getElementById('providerName').value = '';
+      document.getElementById('providerBaseUrl').value = '';
+      document.getElementById('providerApiKey').value = '';
+      document.getElementById('providerModelsUrl').value = '';
+      document.getElementById('providerFormat').value = 'openai';
+      document.getElementById('providerEnabled').value = 'true';
+      const quotaEl = document.getElementById('providerQuotaEnabled');
+      if (quotaEl) quotaEl.value = 'false';
+      const quotaModeEl = document.getElementById('providerQuotaMode');
+      if (quotaModeEl) quotaModeEl.value = 'script';
+      document.getElementById('providerCpaManagementUrl').value = '';
+      document.getElementById('providerCpaManagementKey').value = '';
+      document.getElementById('providerCpaKeyStatus').textContent = '';
+      this._hasCpaManagementKey = false;
+      document.getElementById('providerCpaPluginId').value = '';
+      this._resetCpaAccounts('');
+      const scheduleEl = document.getElementById('providerQuotaScheduleEnabled');
+      if (scheduleEl) scheduleEl.value = 'false';
+      const scheduleIntervalEl = document.getElementById('providerQuotaScheduleInterval');
+      if (scheduleIntervalEl) scheduleIntervalEl.value = '3600';
+      this._setProviderQuotaScheduleMeta(null);
+      this.toggleQuotaScheduleFields();
+      this.toggleArkQuotaConfig();
+      const arkAccessEl = document.getElementById('providerArkAccessKey');
+      if (arkAccessEl) arkAccessEl.value = '';
+      const arkSecretEl = document.getElementById('providerArkSecretKey');
+      if (arkSecretEl) arkSecretEl.value = '';
+      const arkRegionEl = document.getElementById('providerArkRegion');
+      if (arkRegionEl) arkRegionEl.value = 'cn-north-1';
+      const arkServiceEl = document.getElementById('providerArkService');
+      if (arkServiceEl) arkServiceEl.value = 'ark';
+      const arkActionEl = document.getElementById('providerArkAction');
+      if (arkActionEl) arkActionEl.value = 'GetInferenceUsage';
+      const arkParamsEl = document.getElementById('providerArkParams');
+      if (arkParamsEl) arkParamsEl.value = '{}';
+      const codexConfigText = document.getElementById('providerCodexConfigText');
+      if (codexConfigText) codexConfigText.value = '';
+      const codexConfigFile = document.getElementById('providerCodexConfigFile');
+      if (codexConfigFile) codexConfigFile.value = '';
+      const codexImportSection = document.getElementById('codexQuotaImportSection');
+      if (codexImportSection) codexImportSection.style.display = 'none';
+      const notesEl = document.getElementById('providerNotes');
+      if (notesEl) notesEl.value = '';
+      const keyModeEl = document.getElementById('providerKeyMode');
+      if (keyModeEl) keyModeEl.value = 'fixed';
+      const keyScriptEl = document.getElementById('providerKeyScript');
+      if (keyScriptEl) keyScriptEl.value = '';
+      const keyIntervalEl = document.getElementById('providerKeyRefreshInterval');
+      if (keyIntervalEl) keyIntervalEl.value = '3600';
+      this._setProviderKeySelectMode('order');
+      this.renderProviderApiKeysEditor([{ key: '', weight: 1, label: this._defaultKeyLabel(0) }]);
+      this.renderProviderEndpointsEditor([]);
+      this.toggleKeyMode();
+
+      this._setProviderProxyForm({
+        proxy_enabled: false,
+        proxy_mode: 'single',
+        proxy_url: '',
+        proxy_use_system: false
+      });
+
+      const ctModeEl = document.getElementById('providerContentTypeMode');
+      if (ctModeEl) ctModeEl.value = 'hardcoded';
+      const fwdHeadersEl = document.getElementById('providerForwardHeaders');
+      if (fwdHeadersEl) fwdHeadersEl.value = 'true';
+      const testUaEl = document.getElementById('providerTestUserAgent');
+      if (testUaEl) testUaEl.value = '';
+
+      this.toggleCodexQuotaImport();
+
+      // 新建时初始化标签分配，避免脏状态
+      this.renderProviderTagAssignment([]);
+      this._setProviderFormSectionsOpen({});
+
+      this.setProviderEditorPage(0);
+      this.showModal('addProviderModal');
+      this._updateProviderEditorSummary();
+      this._focusProviderEditorFirstField();
+    },
+
+    async lookupProviderInfo() {
+      const providerName = document.getElementById('providerName').value.trim();
+      if (!providerName) {
+        this.showToast(t('请先输入供应商名称，再点击查询'), 'error');
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/admin/providers/lookup/${encodeURIComponent(providerName)}`);
+        if (response.ok) {
+          const info = await response.json();
+          document.getElementById('providerName').value = info.name || providerName;
+          if (info.base_url) document.getElementById('providerBaseUrl').value = info.base_url;
+          document.getElementById('providerFormat').value = info.format || 'openai';
+          this.showToast(t('已填充供应商信息'), 'success');
+        } else {
+          this.showToast(t('未在 models.dev 中找到该供应商，可手动填写'), 'info');
+        }
+      } catch (error) {
+        console.error(t('查询供应商信息失败:'), error);
+        this.showToast(t('查询失败'), 'error');
+      }
+    },
+
+    editProvider(provider, source = 'panel') {
+      this._initProviderEditorSession(source);
+      document.getElementById('providerModalTitle').textContent = t('编辑供应商');
+      document.getElementById('providerId').value = provider.id;
+      document.getElementById('providerName').value = provider.name;
+      document.getElementById('providerBaseUrl').value = provider.base_url;
+      document.getElementById('providerApiKey').value = '';
+      document.getElementById('providerModelsUrl').value = provider.models_url || '';
+      document.getElementById('providerFormat').value = provider.format;
+      document.getElementById('providerEnabled').value = provider.enabled.toString();
+      const quotaEl = document.getElementById('providerQuotaEnabled');
+      if (quotaEl) quotaEl.value = (provider.quota_enabled || false).toString();
+      const quotaModeEl = document.getElementById('providerQuotaMode');
+      if (quotaModeEl) quotaModeEl.value = provider.quota_mode || 'script';
+      document.getElementById('providerCpaManagementUrl').value = provider.cpa_management_url || '';
+      document.getElementById('providerCpaManagementKey').value = '';
+      this._hasCpaManagementKey = !!provider.has_cpa_management_key;
+      document.getElementById('providerCpaKeyStatus').textContent = this._hasCpaManagementKey ? t('已配置，留空保留原值') : t('尚未配置');
+      let cpaConfig = {};
+      if (provider.quota_mode === 'cpa') {
+        try { cpaConfig = JSON.parse(provider.quota_script || '{}') || {}; } catch (_) { /* 保存时校验配置。 */ }
+      }
+      document.getElementById('providerCpaPluginId').value = typeof cpaConfig.plugin_id === 'string' ? cpaConfig.plugin_id : '';
+      this._resetCpaAccounts(typeof cpaConfig.auth_index === 'string' ? cpaConfig.auth_index : '');
+      const scheduleEl = document.getElementById('providerQuotaScheduleEnabled');
+      if (scheduleEl) scheduleEl.value = (provider.quota_schedule_enabled || false).toString();
+      const scheduleIntervalEl = document.getElementById('providerQuotaScheduleInterval');
+      if (scheduleIntervalEl) scheduleIntervalEl.value = String(provider.quota_schedule_interval || 3600);
+      this._setProviderQuotaScheduleMeta(provider);
+      this.toggleQuotaScheduleFields();
+      const arkAccessEl = document.getElementById('providerArkAccessKey');
+      if (arkAccessEl) arkAccessEl.value = provider.ark_access_key || '';
+      const arkSecretEl = document.getElementById('providerArkSecretKey');
+      if (arkSecretEl) arkSecretEl.value = '';
+      const arkRegionEl = document.getElementById('providerArkRegion');
+      if (arkRegionEl) arkRegionEl.value = provider.ark_region || 'cn-north-1';
+      const arkServiceEl = document.getElementById('providerArkService');
+      if (arkServiceEl) arkServiceEl.value = provider.ark_service || 'ark';
+      const arkActionEl = document.getElementById('providerArkAction');
+      if (arkActionEl) arkActionEl.value = provider.ark_usage_action || (provider.quota_mode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage');
+      const arkParamsEl = document.getElementById('providerArkParams');
+      if (arkParamsEl) arkParamsEl.value = typeof provider.ark_usage_params === 'string' ? provider.ark_usage_params : JSON.stringify(provider.ark_usage_params || {}, null, 2);
+      this.toggleArkQuotaConfig();
+      this.toggleCodexQuotaImport();
+      const notesEl = document.getElementById('providerNotes');
+      if (notesEl) notesEl.value = provider.notes || '';
+
+      const keyModeEl = document.getElementById('providerKeyMode');
+      if (keyModeEl) keyModeEl.value = provider.key_mode || 'fixed';
+      const keyScriptEl = document.getElementById('providerKeyScript');
+      if (keyScriptEl) keyScriptEl.value = provider.key_script || '';
+      const keyIntervalEl = document.getElementById('providerKeyRefreshInterval');
+      if (keyIntervalEl) keyIntervalEl.value = provider.key_refresh_interval || 3600;
+
+      // 多 Key：详情接口返回完整列表；列表回退时只有 has_api_key
+      this._setProviderKeySelectMode(provider.api_key_select_mode || 'order');
+      let keyEntries = Array.isArray(provider.api_keys) ? provider.api_keys : null;
+      if (!keyEntries || keyEntries.length === 0) {
+        if (provider.api_key) {
+          keyEntries = [{ key: provider.api_key, weight: 1, label: 'Key 1' }];
+        } else if (provider.has_api_key) {
+          // 无明文时放空占位，保存时若不填则后端保留原值
+          keyEntries = [{ key: '', weight: 1, label: 'Key 1' }];
+        } else {
+          keyEntries = [{ key: '', weight: 1, label: 'Key 1' }];
+        }
+      }
+      this.renderProviderApiKeysEditor(keyEntries);
+      this.renderProviderEndpointsEditor(Array.isArray(provider.endpoints) ? provider.endpoints : []);
+      this.toggleKeyMode();
+
+      this._setProviderProxyForm(provider);
+
+      const ctModeEl = document.getElementById('providerContentTypeMode');
+      if (ctModeEl) ctModeEl.value = provider.content_type_mode || 'hardcoded';
+      const fwdHeadersEl = document.getElementById('providerForwardHeaders');
+      if (fwdHeadersEl) fwdHeadersEl.value = (provider.forward_headers !== false).toString();
+      const testUaEl = document.getElementById('providerTestUserAgent');
+      if (testUaEl) testUaEl.value = provider.test_user_agent || '';
+
+      this.renderProviderTagAssignment(provider.tags || []);
+      this._setProviderFormSectionsOpen({});
+
+      this.setProviderEditorPage(0);
+      this.showModal('addProviderModal');
+      this._updateProviderEditorSummary();
+      this._focusProviderEditorFirstField();
+    },
+
+    async saveProvider() {
+      const idField = document.getElementById('providerId');
+      const id = idField.value.trim();
+      const name = document.getElementById('providerName').value;
+      const base_url = document.getElementById('providerBaseUrl').value;
+      const models_url = document.getElementById('providerModelsUrl').value;
+      const format = document.getElementById('providerFormat').value;
+      const enabled = document.getElementById('providerEnabled').value === 'true';
+      const quota_enabled = document.getElementById('providerQuotaEnabled')?.value === 'true';
+      const quota_mode = document.getElementById('providerQuotaMode')?.value || 'script';
+      const cpaManagementUrl = document.getElementById('providerCpaManagementUrl').value.trim();
+      const cpaManagementKey = document.getElementById('providerCpaManagementKey').value.trim();
+      const cpaConfig = quota_mode === 'cpa' ? {
+        plugin_id: document.getElementById('providerCpaPluginId').value.trim(),
+        auth_index: document.getElementById('providerCpaAuthIndex').value.trim()
+      } : null;
+      const quota_schedule_enabled = document.getElementById('providerQuotaScheduleEnabled')?.value === 'true';
+      const quota_schedule_interval = parseInt(document.getElementById('providerQuotaScheduleInterval')?.value, 10) || 3600;
+      const notes = document.getElementById('providerNotes')?.value || '';
+      const key_mode = document.getElementById('providerKeyMode')?.value || 'fixed';
+      const key_script = document.getElementById('providerKeyScript')?.value || '';
+      const key_refresh_interval = parseInt(document.getElementById('providerKeyRefreshInterval')?.value) || 3600;
+      const proxyFields = this._collectProviderProxyFromForm();
+      const content_type_mode = document.getElementById('providerContentTypeMode')?.value || 'hardcoded';
+      const forward_headers = document.getElementById('providerForwardHeaders')?.value !== 'false';
+      const test_user_agent = document.getElementById('providerTestUserAgent')?.value || '';
+      const api_key_select_mode = this._getProviderKeySelectMode();
+      const collectedKeys = this._collectProviderApiKeysFromForm();
+      const isCreate = !id;
+
+      const validationErrors = this._validateProviderForm({ isCreate });
+      if (validationErrors.length) {
+        this._showProviderEditorErrors(validationErrors);
+        return;
+      }
+
+      const source = this._providerEditorSource || 'panel';
+      const saveButton = document.getElementById('saveProviderBtn');
+      this._providerEditorSaving = true;
+      if (saveButton) {
+        saveButton.disabled = true;
+        setButtonLoading(saveButton, t('保存中...'));
+      }
+
+      try {
+        const body = {
+          name, base_url, format, enabled, quota_enabled, quota_mode, notes, key_mode, key_script,
+          key_refresh_interval, content_type_mode, forward_headers, test_user_agent,
+          quota_schedule_enabled, quota_schedule_interval,
+          api_key_select_mode,
+          ark_access_key: document.getElementById('providerArkAccessKey')?.value.trim() || '',
+          ark_secret_key: document.getElementById('providerArkSecretKey')?.value || '',
+          ark_region: document.getElementById('providerArkRegion')?.value.trim() || 'cn-north-1',
+          ark_service: document.getElementById('providerArkService')?.value.trim() || 'ark',
+          ark_usage_action: document.getElementById('providerArkAction')?.value.trim() || (quota_mode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'),
+          ark_usage_params: document.getElementById('providerArkParams')?.value.trim() || '{}',
+          ...proxyFields
+        };
+        if (cpaConfig) {
+          body.quota_script = JSON.stringify(cpaConfig);
+          body.cpa_management_url = cpaManagementUrl;
+          if (cpaManagementKey) body.cpa_management_key = cpaManagementKey;
+        }
+        if (id) body.id = id;
+        body.models_url = models_url || '';
+
+        // 端点：只有实际改动过才提交，避免覆盖其他会话的并发修改；显式 [] 表示清空附加端点
+        const collectedEndpoints = this._collectProviderEndpointsFromForm();
+        const endpointsSignature = JSON.stringify(collectedEndpoints.map(this._endpointSignature));
+        if (this._providerEndpointsTouched || endpointsSignature !== this._providerEndpointsBaseline) {
+          body.endpoints = collectedEndpoints;
+        }
+
+        if (collectedKeys.length > 0) {
+          body.api_keys = collectedKeys;
+          body.api_key = collectedKeys[0].key;
+        }
+        // 编辑时若全部 Key 留空：不传 api_keys，后端保留原密钥
+
+        const response = await fetch('/api/admin/providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        if (response.ok) {
+          const data = await response.json().catch(() => ({}));
+          const providerId = id || data.id;
+          if (providerId) {
+            const tagIds = this._getSelectedProviderTagIds();
+            try { await fetch(`/api/admin/providers/${providerId}/tags`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tagIds }) }); } catch (_) {}
+          }
+          const cached = (this._providerOptionsCache || []).find(p => String(p.id) === String(providerId));
+          if (cached) cached.test_user_agent = test_user_agent;
+          this._providerEditorDirty = false;
+          this._updateProviderEditorDirty(false);
+          this._providerEditorSaving = false;
+          if (saveButton) {
+            saveButton.disabled = false;
+            clearButtonLoading(saveButton, t('保存'));
+          }
+          this._allowProviderClose = true;
+          this.closeModals();
+          this._allowProviderClose = false;
+          if (source === 'library') {
+            this.modelLibrary?.catalogChanged({ teams: true });
+          } else {
+            await this.loadProviders();
+          }
+          if (isCreate) {
+            this.showProviderAddedSuccess(providerId, name);
+          } else {
+            this.showToast(t('供应商已保存'), 'success');
+          }
+        } else {
+          const err = await response.json().catch(() => ({}));
+          this._showProviderSaveError(err.error || t('保存失败'));
+        }
+      } catch (error) {
+        console.error(t('保存供应商失败:'), error);
+        this._showProviderSaveError(error.message || t('保存失败'));
+      } finally {
+        this._providerEditorSaving = false;
+        if (saveButton) {
+          saveButton.disabled = false;
+          clearButtonLoading(saveButton, t('保存'));
+        }
+      }
+    },
+
+    // 切换密钥模式显示/隐藏
+
+    toggleKeyMode() {
+      const mode = document.getElementById('providerKeyMode')?.value || 'fixed';
+      const section = document.getElementById('keyScriptSection');
+      if (section) {
+        section.style.display = mode === 'script' ? 'block' : 'none';
+      }
+      this._syncProviderFixedKeysVisibility();
+    },
+
+    // 供应商代理表单：填充
+
+    _setProviderProxyForm(provider = {}) {
+      const enabled = !!(provider.proxy_enabled);
+      // 历史数据仅有 proxy_enabled 时默认 pool；新建默认 single
+      const mode = (provider.proxy_mode || (provider.proxy_enabled ? 'pool' : 'single')).toLowerCase() === 'pool'
+        ? 'pool' : 'single';
+      const useSystem = !!(provider.proxy_use_system);
+      const url = provider.proxy_url || '';
+
+      const proxyEnabledEl = document.getElementById('providerProxyEnabled');
+      if (proxyEnabledEl) proxyEnabledEl.checked = enabled;
+
+      document.querySelectorAll('input[name="providerProxyMode"]').forEach(r => {
+        r.checked = r.value === mode;
+      });
+
+      const useSystemEl = document.getElementById('providerProxyUseSystem');
+      if (useSystemEl) useSystemEl.checked = useSystem;
+
+      const urlEl = document.getElementById('providerProxyUrl');
+      if (urlEl) urlEl.value = url;
+
+      this.toggleProviderProxyOptions();
+    },
+
+    // 供应商代理表单：收集
+
+    _collectProviderProxyFromForm() {
+      const proxy_enabled = document.getElementById('providerProxyEnabled')?.checked || false;
+      const modeRadio = document.querySelector('input[name="providerProxyMode"]:checked');
+      const proxy_mode = modeRadio?.value === 'pool' ? 'pool' : 'single';
+      const proxy_use_system = document.getElementById('providerProxyUseSystem')?.checked || false;
+      const proxy_url = document.getElementById('providerProxyUrl')?.value?.trim() || '';
+      return { proxy_enabled, proxy_mode, proxy_use_system, proxy_url };
+    },
+
+    toggleProviderProxyOptions() {
+      const enabled = document.getElementById('providerProxyEnabled')?.checked || false;
+      const opts = document.getElementById('providerProxyOptions');
+      if (opts) opts.style.display = enabled ? 'block' : 'none';
+      if (enabled) this.toggleProviderProxyMode();
+    },
+
+    toggleProviderProxyMode() {
+      const modeRadio = document.querySelector('input[name="providerProxyMode"]:checked');
+      const mode = modeRadio?.value === 'pool' ? 'pool' : 'single';
+      const single = document.getElementById('providerProxySingleOptions');
+      const poolHint = document.getElementById('providerProxyPoolHint');
+      if (single) single.style.display = mode === 'single' ? 'block' : 'none';
+      if (poolHint) poolHint.style.display = mode === 'pool' ? 'block' : 'none';
+      if (mode === 'single') this.toggleProviderProxyUseSystem();
+    },
+
+    toggleProviderProxyUseSystem() {
+      const useSystem = document.getElementById('providerProxyUseSystem')?.checked || false;
+      const urlGroup = document.getElementById('providerProxyUrlGroup');
+      if (urlGroup) urlGroup.style.display = useSystem ? 'none' : 'block';
+    },
+
+    // 主端点行随顶部 Base URL / 格式同步
+
+    onProviderPrimaryEndpointFieldChange() {
+      this._syncProviderEndpointPrimaryRow();
+    },
+
+    // 列表/卡片：代理状态展示
+
+    _formatProviderProxyDisplay(provider) {
+      if (!provider.proxy_enabled) {
+        return '<span style="color:var(--muted-foreground);font-size:12px;">' + t('关闭') + '</span>';
+      }
+      const mode = (provider.proxy_mode || 'pool').toLowerCase();
+      if (mode === 'single') {
+        if (provider.proxy_use_system) {
+          return '<span style="font-size:12px;color:var(--purple);" title="' + t('使用系统设置中的代理') + '">' + t('🌐 系统代理') + '</span>';
+        }
+        const url = (provider.proxy_url || '').trim();
+        if (!url) {
+          return '<span style="color:var(--muted-foreground);font-size:12px;">' + t('未配置') + '</span>';
+        }
+        const short = url.length > 28 ? url.slice(0, 25) + '…' : url;
+        return `<span style="font-size:12px;" title="${escapeHtml(url)}">🔗 ${escapeHtml(short)}</span>`;
+      }
+      // 代理池
+      const proxyPool = this.parseProxyPool(provider.proxy_pool);
+      const hasSubscription = !!(provider.proxy_subscription_url || '').trim();
+      if (proxyPool.length === 0 && !hasSubscription) {
+        return '<span style="font-size:12px;color:var(--info);" title="' + t('使用系统全局代理池') + '">' + t('🔄 全局池') + '</span>';
+      }
+      const tags = [];
+      if (proxyPool.length > 0) {
+        const healthyCount = proxyPool.filter(p => p.healthy !== false).length;
+        tags.push(`${'<span title="' + t('手动添加的代理') + '">' + t('🔄')}${healthyCount}/${proxyPool.length}</span>`);
+      }
+      if (hasSubscription) {
+        tags.push(`<span style="color:var(--info);" title="${escapeHtml(provider.proxy_subscription_url)}">${t('📡 订阅')}</span>`);
+      }
+      return `<span style="font-size:12px;">${tags.join(' ')}</span>`;
+    },
+
+    // 解析代理池 JSON
+
+    parseProxyPool(proxyPool) {
+      try {
+        if (Array.isArray(proxyPool)) return proxyPool;
+        if (typeof proxyPool === 'string') return JSON.parse(proxyPool);
+        return [];
+      } catch {
+        return [];
+      }
+    },
+
+    // ========== 系统代理 / 全局代理池管理 ==========
+
+    async saveSystemProxy(e) {
+      e.preventDefault();
+      const applyAll = document.getElementById('systemProxyEnabled')?.checked || false;
+      const url = document.getElementById('systemProxyUrl')?.value?.trim() || '';
+      if (applyAll && !url) {
+        alert(t('开启「为所有连接使用代理」时请填写代理地址'));
+        return;
+      }
+      if (url && !/^(https?|socks4|socks5h?):\/\//i.test(url)) {
+        alert(t('代理地址需以 http://、https://、socks4://、socks5:// 或 socks5h:// 开头'));
+        return;
+      }
+      try {
+        const res = await fetch('/api/admin/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            // 语义：为所有连接使用代理（非「是否允许使用系统代理地址」）
+            system_proxy_enabled: applyAll,
+            system_proxy_url: url
+          })
+        });
+        if (res.ok) {
+          alert(t('代理设置已保存'));
+        } else {
+          alert(t('保存失败'));
+        }
+      } catch (err) {
+        console.error(t('保存系统代理失败:'), err);
+        alert(t('保存失败'));
+      }
+    },
+
+    // 加载全局代理池设置
+
+    async loadGlobalProxyPool() {
+      try {
+        const res = await fetch('/api/admin/settings');
+        if (!res.ok) return;
+        const settings = await res.json();
+
+        const subUrl = settings['proxy_pool_subscription_url'] || '';
+        const manualProxies = settings['proxy_pool_manual_proxies'] || [];
+
+        document.getElementById('globalProxySubUrl').value = subUrl;
+        this._globalProxyPool = manualProxies;
+        this.renderGlobalProxyPoolList();
+        this.checkGlobalProxyPoolStatus();
+
+        // 系统单代理
+        const sysEnabledEl = document.getElementById('systemProxyEnabled');
+        if (sysEnabledEl) sysEnabledEl.checked = !!settings['system_proxy_enabled'];
+        const sysUrlEl = document.getElementById('systemProxyUrl');
+        if (sysUrlEl) sysUrlEl.value = settings['system_proxy_url'] || '';
+      } catch (e) {
+        console.error(t('加载全局代理池设置失败:'), e);
+      }
+    },
+
+    // 保存全局代理池设置
+
+    async saveGlobalProxyPool(e) {
+      e.preventDefault();
+      const subUrl = document.getElementById('globalProxySubUrl')?.value?.trim() || '';
+      const manualProxies = this._globalProxyPool || [];
+
+      try {
+        const res = await fetch('/api/admin/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            'proxy_pool_subscription_url': subUrl,
+            'proxy_pool_manual_proxies': manualProxies
+          })
+        });
+        if (res.ok) {
+          alert(t('代理池设置已保存'));
+          this.checkGlobalProxyPoolStatus();
+        } else {
+          alert(t('保存失败'));
+        }
+      } catch (e) {
+        console.error(t('保存全局代理池设置失败:'), e);
+        alert(t('保存失败'));
+      }
+    },
+
+    // 渲染全局手动代理列表
+  });
+})(window.__CR_ADMIN_PARTS = window.__CR_ADMIN_PARTS || {});

@@ -80,6 +80,11 @@ CrewRouter/
 │   │   ├── admin-policies.js   # Policy admin controller bootstrap
 │   │   ├── admin-policies-*.js # Policy admin domains (data, editor, members, exceptions, notify)
 │   │   ├── admin/              # Admin console domains
+│   │   │   ├── providers-00-sticky.js
+│   │   │   ├── providers-01-form-keys.js
+│   │   │   ├── providers-02-batch.js
+│   │   │   ├── providers-03-proxy.js
+│   │   │   └── providers-04-quota-import.js
 │   │   └── app/                # User console domains
 │   │       ├── model-library-00-core.js
 │   │       ├── model-library-01-filters.js

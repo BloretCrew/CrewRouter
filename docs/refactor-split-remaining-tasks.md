@@ -85,7 +85,7 @@
 建议目标文件：`model-library/core`、`model-library/filters`、`model-library/order`（拖拽/排序/显隐/星标）、`model-library/key-picker`、`model-library/sticky`、`model-library/quota`（供应商配额与可用率）。
 约束：`frontend-source.js` 按文件名 `sort()` 拼接，新增子目录后需保证拼接顺序与原型成员顺序一致（必要时改为按显式清单排序）。
 
-### [ ] P1-4 `public/js/admin/providers.js`（3763 行，153 方法）
+### [x] P1-4 `public/js/admin/providers.js`（已拆为 5 个连续顺序部件）
 
 现有 4 个分区：
 
