@@ -16197,9 +16197,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserProviderModelsRefreshResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserProviderModelsRefreshResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -17108,8 +17110,17 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/TaskGroupsResponse"
+            },
+            {
+              "$ref": "#/components/schemas/TaskGroupDetailResponse"
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -17142,9 +17153,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/TaskTreeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TaskTreeResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -17290,10 +17303,25 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/UserTraceSessionDetailResponse"
+            },
+            {
+              "type": "string",
+              "format": "binary",
+              "description": "CSV download when format=csv."
+            }
+          ]
+        },
+        "schemaStatus": "typed",
+        "mediaTypes": [
+          "application/json",
+          "text/csv; charset=utf-8"
+        ]
       },
       "limits": {
         "body": "2mb"
@@ -17478,10 +17506,18 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "mixed",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "string",
+          "format": "binary",
+          "description": "CSV download; errors are returned as JSON."
+        },
+        "schemaStatus": "typed",
+        "mediaType": "text/csv; charset=utf-8",
+        "mediaTypes": [
+          "text/csv; charset=utf-8"
+        ]
       },
       "limits": {
         "body": "2mb"

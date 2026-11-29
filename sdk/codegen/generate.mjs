@@ -300,7 +300,13 @@ function collectOperations() {
       if (seen.has(key)) continue;
       seen.add(key);
       const info = classify(mount, entry);
-      const responseSchema = managementResponseSchema(operationName(entry.fullPath, entry.method));
+      const operationId = operationName(entry.fullPath, entry.method);
+      const responseSchema = managementResponseSchema(operationId);
+      const responseKind = info.streaming ? 'sse'
+        : ['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationId) ? 'binary'
+          : operationId === 'admin.policies.metrics.list' ? 'text'
+            : ['user.usageLogs.export', 'user.traceSessions.byPublicId.export'].includes(operationId) ? 'mixed'
+              : 'json';
       operations.push({
         operationId: operationName(entry.fullPath, entry.method),
         method: entry.method,
@@ -321,12 +327,14 @@ function collectOperations() {
           schemaRef: null,
         },
         response: {
-          kind: info.streaming ? 'sse' : (['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationName(entry.fullPath, entry.method)) ? 'binary' : (operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? 'text' : 'json')),
+          kind: responseKind,
           schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
           schema: responseSchema,
           schemaStatus: responseSchema ? 'typed' : 'untyped',
           ...(operationName(entry.fullPath, entry.method) === 'admin.policies.metrics.list' ? { mediaType: 'text/plain; version=0.0.4' } : {}),
           ...(['agent.images.byId.content.list', 'agent.manage.attachments.byId.content.list'].includes(operationName(entry.fullPath, entry.method)) ? { mediaType: 'application/octet-stream' } : {}),
+          ...(operationId === 'user.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
+          ...(operationId === 'user.traceSessions.byPublicId.export' ? { mediaTypes: ['application/json', 'text/csv; charset=utf-8'] } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -1162,6 +1170,29 @@ function managementSchemas() {
     }, ['helper', 'server']),
     ClientEventCreateResponse: object({ ok: { const: true }, duplicate: { type: 'boolean' } }, ['ok']),
     I18nCatalogResponse: { type: 'object', additionalProperties: { type: 'string' } },
+    TaskGroup: object({
+      taskId: { type: 'string' }, requests: { type: 'integer' }, totalTokens: { type: 'integer' },
+      firstSeen: { type: 'string', format: 'date-time' }, lastSeen: { type: 'string', format: 'date-time' },
+      modelCount: { type: 'integer' }, subagentCount: { type: 'integer' }, compactionCount: { type: 'integer' },
+    }, ['taskId', 'requests', 'totalTokens', 'firstSeen', 'lastSeen', 'modelCount', 'subagentCount', 'compactionCount']),
+    TaskGroupRequest: object({
+      id: { type: 'integer' }, created_at: { type: 'string', format: 'date-time' }, model_id: { type: 'string' },
+      tokens_used: { type: 'integer' }, prompt_tokens: { type: 'integer' }, completion_tokens: { type: 'integer' },
+      cached_tokens: { type: 'integer' }, request_type: { type: 'string' }, request_source: { type: 'string' },
+      is_subagent: { type: 'boolean' }, is_compaction: { type: 'boolean' },
+    }, ['id', 'created_at', 'model_id', 'tokens_used', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'request_type', 'request_source', 'is_subagent', 'is_compaction']),
+    TaskGroupsResponse: object({ days: { type: 'integer' }, groups: { type: 'array', items: { $ref: '#/components/schemas/TaskGroup' } } }, ['days', 'groups']),
+    TaskGroupDetailResponse: object({
+      days: { type: 'integer' }, groups: { type: 'array', items: { $ref: '#/components/schemas/TaskGroup' } },
+      taskId: { type: 'string' }, requests: { type: 'array', items: { $ref: '#/components/schemas/TaskGroupRequest' } },
+    }, ['days', 'groups', 'taskId', 'requests']),
+    TaskTreeChild: object({ sessionId: { type: 'string' }, requestCount: { type: 'integer' }, totalTokens: { type: 'integer' }, lastSeen: { type: 'string', format: 'date-time' }, subagent: { type: 'string' } }, ['sessionId', 'requestCount', 'totalTokens', 'lastSeen', 'subagent']),
+    TaskTreeRoot: object({
+      taskKey: { type: 'string' }, rootLabel: { type: 'string' }, children: { type: 'array', items: { $ref: '#/components/schemas/TaskTreeChild' } },
+      totals: object({ requests: { type: 'integer' }, tokens: { type: 'integer' } }, ['requests', 'tokens']),
+    }, ['taskKey', 'rootLabel', 'children', 'totals']),
+    TaskTreeResponse: object({ days: { type: 'integer' }, taskTree: { type: 'array', items: { $ref: '#/components/schemas/TaskTreeRoot' } } }, ['days', 'taskTree']),
+    UserProviderModelsRefreshResponse: object({ success: { const: true }, added: { type: 'integer' }, total: { type: 'integer' } }, ['success', 'added', 'total']),
     ProviderLookupItem: object({ id: { type: 'string' }, name: { type: 'string' }, base_url: { type: 'string', format: 'uri' }, format: { type: 'string', enum: ['openai', 'anthropic'] } }, ['id', 'name', 'base_url', 'format']),
     ProviderLookupIndexResponse: object({
       providers: { type: 'array', items: { $ref: '#/components/schemas/ProviderLookupItem' } },
@@ -1434,6 +1465,7 @@ function managementResponseSchema(operationId) {
     'user.apiKeys.byId.harnessModels.update': { $ref: '#/components/schemas/ApiKeyModelsUpdateResponse' },
     'user.usage.create': { $ref: '#/components/schemas/CcSwitchUsageResponse' },
     'user.providers.create': { $ref: '#/components/schemas/UserProviderCreated' },
+    'user.providers.byId.refreshModels': { $ref: '#/components/schemas/UserProviderModelsRefreshResponse' },
     'user.providers.byId.update': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
     'user.providers.byId.delete': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
     'user.providers.byId.ping': { $ref: '#/components/schemas/UserProviderPingResponse' },
@@ -1698,6 +1730,10 @@ function managementResponseSchema(operationId) {
     'admin.usageLogs.byId.get': { type: 'object', properties: { log: { allOf: [{ $ref: '#/components/schemas/UserUsageLogDetail' }, { type: 'object', properties: { message_analysis: { type: 'object', additionalProperties: true }, username: { type: ['string', 'null'] }, key_prefix: { type: ['string', 'null'] }, key_name: { type: ['string', 'null'] }, series: { type: ['string', 'null'] }, model_name: { type: ['string', 'null'] }, upstream_model_id: { type: ['string', 'null'] }, requested_model: { type: ['string', 'null'] }, resolved_model: { type: ['string', 'null'] }, response_model: { type: ['string', 'null'] }, provider_name: { type: ['string', 'null'] } }, additionalProperties: true }] } }, required: ['log'], additionalProperties: false },
     'user.traceSessions.list': { type: 'array', items: { $ref: '#/components/schemas/UserTraceSession' } },
     'user.traceSessions.byPublicId.get': { $ref: '#/components/schemas/UserTraceSessionDetailResponse' },
+    'user.taskGroups.list': { oneOf: [{ $ref: '#/components/schemas/TaskGroupsResponse' }, { $ref: '#/components/schemas/TaskGroupDetailResponse' }] },
+    'user.taskTree.list': { $ref: '#/components/schemas/TaskTreeResponse' },
+    'user.usageLogs.export': { type: 'string', format: 'binary', description: 'CSV download; errors are returned as JSON.' },
+    'user.traceSessions.byPublicId.export': { oneOf: [{ $ref: '#/components/schemas/UserTraceSessionDetailResponse' }, { type: 'string', format: 'binary', description: 'CSV download when format=csv.' }] },
     'user.modelTrace.bank.list': { $ref: '#/components/schemas/ModelTraceBankResponse' },
     'user.modelTrace.targets.list': { $ref: '#/components/schemas/ModelTraceTargetListResponse' },
     'user.modelTrace.jobs.list': { $ref: '#/components/schemas/ModelTraceJobListResponse' },
@@ -1897,6 +1933,12 @@ function buildOpenApi(operations) {
               ? { [op.response.mediaType || 'text/plain']: { schema: { type: 'string' } } }
               : op.response.kind === 'binary'
                 ? { [op.response.mediaType || 'application/octet-stream']: { schema: { type: 'string', format: 'binary' } } }
+              : op.response.kind === 'mixed'
+                ? Object.fromEntries((op.response.mediaTypes || ['application/json', 'text/csv']).map((mediaType) => [mediaType, {
+                  schema: mediaType === 'application/json'
+                    ? (managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true })
+                    : { type: 'string', format: 'binary' },
+                }]))
               : { 'application/json': { schema: managementResponseSchema(op.operationId) || { type: 'object', additionalProperties: true } } },
         },
       },

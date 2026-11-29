@@ -39,6 +39,8 @@ for (const operation of operations) {
     'admin.teams.list': ['admin.teams.read', null],
     'agent.manage.threads.list': ['agent.manage', null],
     'agent.manage.threads.byId.get': ['agent.manage', '#/components/schemas/AgentManageThreadDetail'],
+    'user.providers.byId.refreshModels': ['providers.write', '#/components/schemas/UserProviderModelsRefreshResponse'],
+    'user.taskTree.list': ['usage.read', '#/components/schemas/TaskTreeResponse'],
     'admin.teams.create': ['admin.teams.write', '#/components/schemas/AdminTeam'],
     'admin.teams.byId.update': ['admin.teams.write', '#/components/schemas/AdminTeam'],
     'admin.teams.byId.setFrontier.update': ['admin.teams.write', '#/components/schemas/AdminTeam'],
@@ -387,6 +389,24 @@ for (const operation of operations) {
       assert.equal(schema.properties.sessions.items.$ref, '#/components/schemas/ClientEventSession');
     }
     if (operation.operationId === 'i18n.catalog.list') assert.equal(operation.response.schema.additionalProperties.type, 'string');
+  }
+  if (operation.operationId === 'user.taskGroups.list') {
+    assert.equal(operation.response.schema.oneOf.length, 2);
+    assert.equal(operation.response.schema.oneOf[0].$ref, '#/components/schemas/TaskGroupsResponse');
+    assert.equal(operation.response.schema.oneOf[1].$ref, '#/components/schemas/TaskGroupDetailResponse');
+  }
+  if (operation.operationId === 'user.usageLogs.export') {
+    assert.equal(operation.response.kind, 'mixed');
+    assert.equal(operation.response.mediaType, 'text/csv; charset=utf-8');
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    assert.ok(openapi.paths[openApiPath].get.responses['200'].content['text/csv; charset=utf-8']);
+  }
+  if (operation.operationId === 'user.traceSessions.byPublicId.export') {
+    assert.deepEqual(operation.response.mediaTypes, ['application/json', 'text/csv; charset=utf-8']);
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    const content = openapi.paths[openApiPath].get.responses['200'].content;
+    assert.ok(content['application/json']);
+    assert.ok(content['text/csv; charset=utf-8']);
   }
   if (operation.operationId === 'oauth.device.code.create') {
     assert.equal(operation.sdkStatus, 'generated');

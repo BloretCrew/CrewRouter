@@ -13524,6 +13524,258 @@
           "type": "string"
         }
       },
+      "TaskGroup": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "totalTokens": {
+            "type": "integer"
+          },
+          "firstSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "modelCount": {
+            "type": "integer"
+          },
+          "subagentCount": {
+            "type": "integer"
+          },
+          "compactionCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "taskId",
+          "requests",
+          "totalTokens",
+          "firstSeen",
+          "lastSeen",
+          "modelCount",
+          "subagentCount",
+          "compactionCount"
+        ],
+        "additionalProperties": true
+      },
+      "TaskGroupRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "tokens_used": {
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          },
+          "cached_tokens": {
+            "type": "integer"
+          },
+          "request_type": {
+            "type": "string"
+          },
+          "request_source": {
+            "type": "string"
+          },
+          "is_subagent": {
+            "type": "boolean"
+          },
+          "is_compaction": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "model_id",
+          "tokens_used",
+          "prompt_tokens",
+          "completion_tokens",
+          "cached_tokens",
+          "request_type",
+          "request_source",
+          "is_subagent",
+          "is_compaction"
+        ],
+        "additionalProperties": true
+      },
+      "TaskGroupsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskGroup"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "groups"
+        ],
+        "additionalProperties": true
+      },
+      "TaskGroupDetailResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskGroup"
+            }
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskGroupRequest"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "groups",
+          "taskId",
+          "requests"
+        ],
+        "additionalProperties": true
+      },
+      "TaskTreeChild": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "requestCount": {
+            "type": "integer"
+          },
+          "totalTokens": {
+            "type": "integer"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subagent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "requestCount",
+          "totalTokens",
+          "lastSeen",
+          "subagent"
+        ],
+        "additionalProperties": true
+      },
+      "TaskTreeRoot": {
+        "type": "object",
+        "properties": {
+          "taskKey": {
+            "type": "string"
+          },
+          "rootLabel": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTreeChild"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "requests": {
+                "type": "integer"
+              },
+              "tokens": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "requests",
+              "tokens"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "taskKey",
+          "rootLabel",
+          "children",
+          "totals"
+        ],
+        "additionalProperties": true
+      },
+      "TaskTreeResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "taskTree": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTreeRoot"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "taskTree"
+        ],
+        "additionalProperties": true
+      },
+      "UserProviderModelsRefreshResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "added": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "added",
+          "total"
+        ],
+        "additionalProperties": true
+      },
       "ProviderLookupItem": {
         "type": "object",
         "properties": {
@@ -35709,8 +35961,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserProviderModelsRefreshResponse"
                 }
               }
             }
@@ -36702,8 +36953,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TaskGroupsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TaskGroupDetailResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -36737,8 +36994,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/TaskTreeResponse"
                 }
               }
             }
@@ -36912,8 +37168,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/UserTraceSessionDetailResponse"
+                    },
+                    {
+                      "type": "string",
+                      "format": "binary",
+                      "description": "CSV download when format=csv."
+                    }
+                  ]
+                }
+              },
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -37103,10 +37373,10 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/csv; charset=utf-8": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
