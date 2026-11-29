@@ -3501,6 +3501,303 @@
         ],
         "additionalProperties": true
       },
+      "ApiKeyCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "key_prefix": {
+            "type": "string"
+          },
+          "key_value": {
+            "type": "string",
+            "description": "API Key secret. Returned only once at creation; store securely."
+          },
+          "key": {
+            "type": "string",
+            "description": "API Key secret. Returned only once at creation; store securely."
+          },
+          "custom_model_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key_group": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "key_value",
+          "key",
+          "custom_model_name",
+          "created_at",
+          "permissions",
+          "key_group"
+        ],
+        "additionalProperties": true
+      },
+      "ApiKeyMemberLeft": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "api_key_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "api_key_id"
+        ],
+        "additionalProperties": true
+      },
+      "AdminOAuthClient": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "public",
+              "confidential"
+            ]
+          },
+          "first_party": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri-reference"
+            }
+          },
+          "allow_loopback_any_path": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "builtin": {
+            "type": "boolean"
+          },
+          "has_secret": {
+            "type": "boolean"
+          },
+          "secret_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "client_id",
+          "name",
+          "type",
+          "first_party",
+          "enabled",
+          "scopes",
+          "redirect_uris",
+          "allow_loopback_any_path",
+          "description",
+          "source",
+          "editable",
+          "builtin",
+          "has_secret",
+          "secret_hint",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminOAuthClientListResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminOAuthClient"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scope",
+                "description"
+              ]
+            }
+          }
+        },
+        "required": [
+          "success",
+          "clients",
+          "scopes"
+        ],
+        "additionalProperties": true
+      },
+      "AdminOAuthClientCreateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "client": {
+            "$ref": "#/components/schemas/AdminOAuthClient"
+          },
+          "client_secret": {
+            "type": "string",
+            "description": "Returned only once for confidential clients."
+          },
+          "warning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "client"
+        ],
+        "additionalProperties": true
+      },
+      "AdminOAuthClientUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "client": {
+            "$ref": "#/components/schemas/AdminOAuthClient"
+          },
+          "revokedTokens": {
+            "type": "integer"
+          },
+          "client_secret": {
+            "type": "string",
+            "description": "Returned only when rotating a confidential client secret."
+          },
+          "warning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "client",
+          "revokedTokens"
+        ],
+        "additionalProperties": true
+      },
+      "AdminOAuthClientRotateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "client": {
+            "$ref": "#/components/schemas/AdminOAuthClient"
+          },
+          "client_secret": {
+            "type": "string"
+          },
+          "revokedTokens": {
+            "type": "integer"
+          },
+          "warning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "client",
+          "client_secret",
+          "revokedTokens",
+          "warning"
+        ],
+        "additionalProperties": true
+      },
+      "AdminOAuthClientDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "revokedTokens": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "revokedTokens"
+        ],
+        "additionalProperties": true
+      },
       "ModelLibraryHiddenResult": {
         "type": "object",
         "properties": {
@@ -7650,8 +7947,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminOAuthClientListResponse"
                 }
               }
             }
@@ -7683,8 +7979,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminOAuthClientCreateResponse"
                 }
               }
             }
@@ -7738,8 +8033,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminOAuthClientDeleteResponse"
                 }
               }
             }
@@ -7780,8 +8074,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminOAuthClientUpdateResponse"
                 }
               }
             }
@@ -7835,8 +8128,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminOAuthClientRotateResponse"
                 }
               }
             }
@@ -17682,8 +17974,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyCreated"
                 }
               }
             }
@@ -17737,8 +18028,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18343,7 +18633,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
+                  "$ref": "#/components/schemas/ApiKeyMemberLeft"
                 }
               }
             }

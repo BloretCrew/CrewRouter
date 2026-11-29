@@ -75,12 +75,19 @@ for (const operation of operations) {
     'admin.providers.quickAdd.create': ['admin.providers.write', '#/components/schemas/QuickAddProviderResponse'],
     'user.apiKeys.byId.members.create': ['keys.members', '#/components/schemas/ApiKeyMemberCreated'],
     'user.apiKeys.byId.members.byUserId.delete': ['keys.members', '#/components/schemas/ApiKeyActionSuccess'],
-    'user.apiKeys.byId.members.me.delete': ['keys.members', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.apiKeys.byId.members.me.delete': ['keys.members', '#/components/schemas/ApiKeyMemberLeft'],
+    'user.apiKeys.byId.delete': ['keys.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.apiKeys.reorder': ['keys.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.apiKeys.byId.harnessModels.update': ['keys.write', '#/components/schemas/ApiKeyModelsUpdateResponse'],
+    'user.apiKeys.create': ['keys.write', '#/components/schemas/ApiKeyCreated'],
     'user.usage.list': ['usage.read', null],
     'user.usage.create': ['usage.read', '#/components/schemas/CcSwitchUsageResponse'],
     'admin.seriesIcons.byName.delete': ['admin.models.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'admin.oauthClients.list': ['admin.oauth_clients.read', '#/components/schemas/AdminOAuthClientListResponse'],
+    'admin.oauthClients.create': ['admin.oauth_clients.write', '#/components/schemas/AdminOAuthClientCreateResponse'],
+    'admin.oauthClients.byClientId.update': ['admin.oauth_clients.write', '#/components/schemas/AdminOAuthClientUpdateResponse'],
+    'admin.oauthClients.byClientId.rotateSecret': ['admin.oauth_clients.write', '#/components/schemas/AdminOAuthClientRotateResponse'],
+    'admin.oauthClients.byClientId.delete': ['admin.oauth_clients.write', '#/components/schemas/AdminOAuthClientDeleteResponse'],
     'user.providers.create': ['providers.write', '#/components/schemas/UserProviderCreated'],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.delete': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
@@ -95,7 +102,7 @@ for (const operation of operations) {
   };
   if (expectedSchemas[operation.operationId]) {
     assert.equal(operation.permission, expectedSchemas[operation.operationId][0]);
-    assert.equal(operation.response.schemaStatus, 'typed');
+    assert.equal(operation.response.schemaStatus, 'typed', `${operation.operationId} expected typed response`);
     if (expectedSchemas[operation.operationId][1]) assert.equal(operation.response.schemaRef, expectedSchemas[operation.operationId][1]);
     if (operation.operationId === 'oauth.token.create') assert.ok(Array.isArray(operation.response.schema.oneOf));
   }

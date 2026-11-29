@@ -1836,9 +1836,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminOAuthClientListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminOAuthClientListResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1873,9 +1875,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminOAuthClientCreateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminOAuthClientCreateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1908,9 +1912,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminOAuthClientDeleteResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminOAuthClientDeleteResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1945,9 +1951,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminOAuthClientUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminOAuthClientUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1982,9 +1990,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminOAuthClientRotateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminOAuthClientRotateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10273,9 +10283,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyCreated",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyCreated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10308,9 +10320,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10760,9 +10774,9 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schemaRef": "#/components/schemas/ApiKeyMemberLeft",
         "schema": {
-          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+          "$ref": "#/components/schemas/ApiKeyMemberLeft"
         },
         "schemaStatus": "typed"
       },
