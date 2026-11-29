@@ -32,6 +32,8 @@ CrewRouter/
 │   │   ├── gateway/            # Gateway implementation split by domain (see below)
 │   │   ├── admin.js            # Admin entry: middleware + sub-router mounts; implementation in admin/*
 │   │   ├── admin/              # Admin routes split by domain (users, models, providers, stats, …)
+│   │   ├── admin-policies.js   # Policy admin entry: middleware and ordered sub-router mounts
+│   │   ├── admin-policies/     # Policy admin routes split by domain with shared authorization/helpers
 │   │   ├── user.js             # User entry: middleware + sub-router mounts; implementation in user/*
 │   │   ├── sessions-view.js    # Session routes and summary generation
 │   │   ├── sessions-view-data.js # Session parsing, pagination and display helpers

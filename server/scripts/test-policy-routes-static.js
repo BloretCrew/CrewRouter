@@ -69,7 +69,7 @@ check('policy schema defines core tables', () => {
 });
 
 check('admin policies API exposes CRUD and members', () => {
-  const route = read('server/routes/admin-policies.js');
+  const route = require('./test-support/router-source').read('server/routes/admin-policies.js');
   for (const endpoint of [
     '/policies/overview', '/policy-hits', '/policy-members', '/policy-settings',
     '/policies/preview', '/policies/from-template', '/policies/conflicts',
@@ -94,7 +94,7 @@ check('login policy and events wired', () => {
 });
 
 check('lifecycle endpoints registered', () => {
-  const route = read('server/routes/admin-policies.js');
+  const route = require('./test-support/router-source').read('server/routes/admin-policies.js');
   for (const endpoint of ['/publish', '/unpublish', '/archive', '/rollback', '/versions', '/diff']) {
     assert.ok(route.includes(endpoint), `${endpoint} missing`);
   }

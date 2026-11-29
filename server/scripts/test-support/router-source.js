@@ -79,6 +79,38 @@ function build(area) {
     .replace(/require\('\.\.\/api'\)/g, "require('./api')");
 }
 
+function buildAdminPolicies() {
+  const entryPath = path.join(routesDir, 'admin-policies.js');
+  const dir = path.join(routesDir, 'admin-policies');
+  if (!fs.existsSync(path.join(dir, '_split.json'))) return null;
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, '_split.json'), 'utf8'));
+  const files = [['entry', entryPath, true]];
+  files.push(['shared', path.join(dir, 'shared.js'), false]);
+  const entry = fs.readFileSync(entryPath, 'utf8');
+  for (const [, name] of entry.matchAll(/router\.use\(require\('\.\/admin-policies\/([^')]+)'\)\)/g)) {
+    files.push([name, path.join(dir, `${name}.js`), false]);
+  }
+  const chunks = [];
+  for (const [name, file, isEntry] of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    const ast = acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'script', locations: true });
+    let cursor = 0;
+    for (const node of ast.body) {
+      const source = text.slice(node.start, node.end).trim();
+      if ((isEntry && /^router\.use\(require\('\.\/admin-policies\/[^']+'\)\);?$/.test(source))
+        || /^module\.exports\s*=/.test(source)
+        || /^const router = express\.Router\(\);?$/.test(source)
+        || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
+        || isScaffolding(node)) continue;
+      const [line, lead] = manifest.files[name][cursor++];
+      chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
+    }
+  }
+  return chunks.sort((a, b) => a.line - b.line).map(chunk => chunk.text).join('\n\n')
+    .replace(/require\('\.\.\/\.\.\//g, "require('../")
+    .replace(/require\('\.\.\/api'\)/g, "require('./api')");
+}
+
 const cache = new Map();
 function source(area) {
   if (!cache.has(area)) cache.set(area, build(area));
@@ -111,6 +143,10 @@ function read(relativePath) {
     const entry = fs.readFileSync(path.join(routesDir, 'sessions-view.js'), 'utf8');
     const data = fs.readFileSync(path.join(routesDir, 'sessions-view-data.js'), 'utf8');
     return `${data}\n${entry.replace(/^const sessionData = require\('\.\/sessions-view-data'\);\n.*?= sessionData;\n/m, '')}`;
+  }
+  if (/^(?:server\/)?routes\/admin-policies\.js$/.test(normalized)) {
+    const combined = buildAdminPolicies();
+    if (combined !== null) return combined;
   }
   const serverRelative = normalized.startsWith('server/') ? normalized.slice('server/'.length) : normalized;
   return fs.readFileSync(path.join(routesDir, '..', serverRelative), 'utf8');

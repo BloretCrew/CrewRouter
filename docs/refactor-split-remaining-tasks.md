@@ -52,7 +52,7 @@
 建议目标文件：`policies-data`、`policies-editor`、`policies-members`、`policies-exceptions`、`policies-notify`（含通知/客户端/命中/设置/模拟器小分区）、`policies-utils`。
 注意：这是独立脚本（非原型合并），需按现有 IIFE 形式拆分并在 `public/pages/admin.html` 按顺序加载。测试引用 1 处。
 
-### [ ] P1-2 `server/routes/admin-policies.js`（2095 行，72 路由）
+### [x] P1-2 `server/routes/admin-policies.js`（2095 行，67 路由；已拆为 7 个顺序领域模块及共享辅助层）
 
 按路径前缀分组，先建 `server/routes/admin-policies/` 子路由目录，入口保留 middleware 与 `router.use(...)`：
 
