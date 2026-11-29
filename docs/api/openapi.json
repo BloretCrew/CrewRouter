@@ -4454,6 +4454,61 @@
         ],
         "additionalProperties": true
       },
+      "AdminUserRefundDeduction": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "fee_rate": {
+            "type": "number"
+          },
+          "deducted": {
+            "type": "number"
+          },
+          "grossDeducted": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "fee_rate",
+          "deducted",
+          "grossDeducted"
+        ],
+        "additionalProperties": true
+      },
+      "AdminUserRefundResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "deductions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRefundDeduction"
+            }
+          },
+          "actualRefundAmount": {
+            "type": "number"
+          },
+          "grossDeducted": {
+            "type": "number"
+          },
+          "newRefundBalance": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "success",
+          "deductions",
+          "actualRefundAmount",
+          "grossDeducted",
+          "newRefundBalance"
+        ],
+        "additionalProperties": true
+      },
       "AdminModelReferencePricePreviewItem": {
         "type": "object",
         "properties": {
@@ -25070,8 +25125,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminUserRefundResponse"
                 }
               }
             }
@@ -30699,8 +30753,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelTestResponse"
                 }
               }
             }
@@ -30788,8 +30841,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelTestBatchResponse"
                 }
               }
             }

@@ -9651,9 +9651,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminUserRefundResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminUserRefundResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14687,9 +14689,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelTestResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelTestResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14761,9 +14765,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelTestBatchResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelTestBatchResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
