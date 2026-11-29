@@ -89,6 +89,11 @@ CrewRouter/
 │   │   │   ├── models-01-editor.js
 │   │   │   ├── models-02-batch.js
 │   │   │   └── models-03-sticky-series.js
+│   │   │   ├── stats-00-multidimension.js
+│   │   │   ├── stats-01-overview.js
+│   │   │   ├── stats-02-message-latency.js
+│   │   │   ├── stats-03-chart-engine.js
+│   │   │   └── stats-04-chart-tables.js
 │   │   └── app/                # User console domains
 │   │       ├── api-keys-00-oauth-cards.js
 │   │       ├── api-keys-01-tags.js
