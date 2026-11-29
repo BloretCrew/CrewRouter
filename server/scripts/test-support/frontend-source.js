@@ -9,7 +9,12 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '../../..');
 
 function partBodies(dir) {
-  const files = fs.readdirSync(dir).filter((name) => name.endsWith('.js')).sort();
+  const files = fs.readdirSync(dir).filter((name) => name.endsWith('.js')).sort((left, right) => {
+    const leftMatch = left.match(/^(.*?)(?:-(\d+))?\.js$/);
+    const rightMatch = right.match(/^(.*?)(?:-(\d+))?\.js$/);
+    if (leftMatch[1] === rightMatch[1]) return Number(leftMatch[2] || 0) - Number(rightMatch[2] || 0);
+    return left.localeCompare(right);
+  });
   return files.map((name) => {
     const text = fs.readFileSync(path.join(dir, name), 'utf8');
     const start = text.indexOf('Object.assign(parts, {\n');

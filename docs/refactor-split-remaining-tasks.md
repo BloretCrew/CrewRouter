@@ -16,7 +16,7 @@
 | `server/routes/admin.js` | 约 42 | `server/routes/admin/`（23 个模块） |
 | `server/index.js` | 990 | `server/db/migrations/`（7 个迁移文件 + 有序清单） |
 
-剩余分布（产品代码 639 文件 / 162,863 行）：
+第一轮基线分布（产品代码 639 文件 / 162,863 行）：
 
 | 规模档 | 文件数 | 行数 |
 |---|---|---|
@@ -26,6 +26,16 @@
 | <800 行 | 603 | 114,948 |
 
 目标：全部处理完 P1 + P2 后，最大的产品文件降到约 1000 行，≥1000 行的文件从 16 个降到 0 个。
+
+### 收尾状态（2026-11-30）
+
+- [x] P1 + P2 拆分项全部完成；最后 4 个超长前端部件已继续拆分为按序加载的主题部件。
+- [x] `public/js` + `server` 产品 JavaScript 文件中，≥1000 行文件数为 0。
+- [x] `frontend-source.js` 按同名前缀编号部件排序还原；已逐方法比较 4 组拆分前后的方法数量、内容与顺序。
+- [x] 更新 Console/Admin 页面脚本装配与 `docs/ARCHITECTURE.md` 目录树。
+- [x] 新增部件 `node --check`、`test-instance-edition.js`、`test-policy-routes-static.js`、SDK 生成检查通过；服务端 esbuild bundle 成功。
+- [ ] 全量 `/console`、`/admin` 所有导航项的浏览器巡检尚未完成；已启动隔离 demo/Chrome，正在运行相关组件回归。
+- [ ] 完整发布构建未完成：发布脚本的混淆步骤会清理并覆盖大量跟踪文件，执行后已中止并恢复其意外暂存删除。不得直接重跑该发布流程，需先修复或隔离该脚本行为。
 
 ---
 
