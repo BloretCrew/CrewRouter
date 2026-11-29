@@ -46,6 +46,7 @@ const context = {
     if (name === '../utils/model-selection') return {};
     if (name === '../utils/summary-error') return { formatSummaryError };
     if (name === './sessions-view-data') return require('../routes/sessions-view-data');
+    if (name === './sessions-view-records') return require('../routes/sessions-view-records');
     return require(name);
   },
   module: { exports: {} }, TextDecoder, AbortSignal,

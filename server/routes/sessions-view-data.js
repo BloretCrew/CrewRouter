@@ -299,4 +299,34 @@ function buildExcerpt(text, lowerKeyword) {
   return excerpt;
 }
 
-module.exports = { clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE };
+function buildSessionDigest(records) {
+  const parts = [];
+  const toolResults = [];
+  for (const rec of records) {
+    for (const e of rec.events || []) {
+      if (e.type === 'text' && (e.role === 'user' || e.role === 'assistant')) {
+        parts.push(`${e.role === 'user' ? '[用户]' : '[助手]'} ${cleanDisplayText(String(e.text || '')).slice(0, 1500)}`);
+      } else if (e.type === 'tool_call') {
+        parts.push(`[工具调用] ${String(e.name || 'unknown').slice(0, 100)}: ${cleanDisplayText(String(e.argsPreview || '')).slice(0, 200)}`);
+      } else if (e.type === 'tool_result') {
+        toolResults.push(e);
+      }
+    }
+  }
+  const recentTools = toolResults.slice(-5);
+  const errorTools = recentTools.filter(e => e.is_error);
+  const normalTools = recentTools.filter(e => !e.is_error);
+  const selectedTools = errorTools.concat(normalTools).slice(0, 5);
+  for (const e of selectedTools) {
+    const result = cleanDisplayText(String(e.resultPreview || '')).slice(0, LIMIT_TOOL_RESULT);
+    if (result) parts.push(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
+  }
+  let text = parts.join('\n');
+  if (text.length > 30000) {
+    const half = 15000;
+    text = text.slice(0, half) + '\n[……中间内容省略……]\n' + text.slice(-half);
+  }
+  return text;
+}
+
+module.exports = { clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE };
