@@ -196,6 +196,48 @@ export class CrewRouter {
       list: <T = unknown>(options?: CallOptions): Promise<CrewRouterResponse<T>> =>
         this.call<T>('gateway.models.list', options),
     },
+    gemini: {
+      models: {
+        list: <T = unknown>(options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.models.list', options),
+        get: <T = unknown>(model: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.models.list2', mergePathParams(options, { wildcard: `${model}` })),
+        getV1: <T = unknown>(model: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('models.list', mergePathParams(options, { wildcard: `${model}` })),
+        generateContent: <T = unknown>(model: string, body: JsonObject, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.models.create', mergePathParams({ ...options, body }, { wildcard: `${model}:generateContent` })),
+        streamGenerateContent: (model: string, body: JsonObject, options?: StreamOptions): StreamHandle =>
+          this.http.stream({ method: 'POST', path: `/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent`, body, ...streamOptions(options) }),
+        streamGenerateContentV1: (model: string, body: JsonObject, options?: StreamOptions): StreamHandle =>
+          this.http.stream({ method: 'POST', path: `/v1/models/${encodeURIComponent(model)}:streamGenerateContent`, body, ...streamOptions(options) }),
+        countTokens: <T = unknown>(model: string, body: JsonObject, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.models.create', mergePathParams({ ...options, body }, { wildcard: `${model}:countTokens` })),
+        generateContentV1: <T = unknown>(model: string, body: JsonObject, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('models.create', mergePathParams({ ...options, body }, { wildcard: `${model}:generateContent` })),
+        countTokensV1: <T = unknown>(model: string, body: JsonObject, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('models.create', mergePathParams({ ...options, body }, { wildcard: `${model}:countTokens` })),
+      },
+    },
+    interactions: {
+      create: <T = unknown>(body: JsonObject, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+        this.call<T>('interactions.create', { ...options, body }),
+      get: <T = unknown>(id: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+        this.call<T>('interactions.byId.get', mergePathParams(options, { id })),
+      cancel: <T = unknown>(id: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+        this.call<T>('interactions.byId.cancel', mergePathParams(options, { id })),
+      delete: <T = unknown>(id: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+        this.call<T>('interactions.byId.delete', mergePathParams(options, { id })),
+      beta: {
+        create: <T = unknown>(body: JsonObject, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.interactions.create', { ...options, body }),
+        get: <T = unknown>(id: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.interactions.byId.get', mergePathParams(options, { id })),
+        cancel: <T = unknown>(id: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.interactions.byId.cancel', mergePathParams(options, { id })),
+        delete: <T = unknown>(id: string, options?: CallOptions): Promise<CrewRouterResponse<T>> =>
+          this.call<T>('v1beta.interactions.byId.delete', mergePathParams(options, { id })),
+      },
+    },
   };
 
   // ---------------------------------------------------------------------------

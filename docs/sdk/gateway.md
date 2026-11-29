@@ -17,6 +17,14 @@ CrewRouter exposes the OpenAI, Anthropic and Gemini protocol entries plus model 
 The same handlers are also mounted under `/api` for the OpenAI/Anthropic/Responses
 entries. Gemini and Interactions endpoints are also exposed under `/v1`.
 
+The TypeScript, Python (sync/async), and Go SDKs expose Gemini model operations
+directly. For example, `gateway.gemini.models.generateContent(model, body)`,
+`countTokens(model, body)`, and `streamGenerateContent(model, body)` build the
+native Gemini action paths while encoding only the model name. Python uses
+snake_case method names; Go uses `client.Gateway.Gemini.Models` methods. All
+other routes remain available through the generated operation catalog and the
+generic `call(operationId, ...)` method.
+
 CrewRouter converts between protocols as needed. A client using the OpenAI shape
 can be routed to an Anthropic or Gemini upstream, and Gemini clients can be
 served by OpenAI / Anthropic / Responses / Gemini upstreams.

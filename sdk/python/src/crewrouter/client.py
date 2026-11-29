@@ -854,6 +854,8 @@ class CrewRouter:
             client=client,
         )
         self.gateway = _Gateway(self)
+        self.gemini = _Gemini(self)
+        self.interactions = _Interactions(self)
         self.keys = _Keys(self)
         self.usage = _Usage(self)
         self.balance = _Balance(self)
@@ -972,6 +974,8 @@ class AsyncCrewRouter:
             client=client,
         )
         self.gateway = _AsyncGateway(self)
+        self.gemini = _AsyncGemini(self)
+        self.interactions = _AsyncInteractions(self)
         self.keys = _AsyncKeys(self)
         self.usage = _AsyncUsage(self)
         self.balance = _AsyncBalance(self)
@@ -1035,6 +1039,72 @@ class _ModelsGateway:
 
     def list(self, **kwargs: Any) -> CrewRouterResponse:
         return self._client.call("gateway.models.list", **kwargs)
+
+
+class _GeminiModels:
+    def __init__(self, client: CrewRouter) -> None:
+        self._client = client
+
+    def list(self, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.models.list", **kwargs)
+
+    def get(self, model: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.models.list2", path_params={"wildcard": model}, **kwargs)
+
+    def get_v1(self, model: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("models.list", path_params={"wildcard": model}, **kwargs)
+
+    def generate_content(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.models.create", path_params={"wildcard": f"{model}:generateContent"}, body=body, **kwargs)
+
+    def generate_content_v1(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("models.create", path_params={"wildcard": f"{model}:generateContent"}, body=body, **kwargs)
+
+    def count_tokens(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.models.create", path_params={"wildcard": f"{model}:countTokens"}, body=body, **kwargs)
+
+    def count_tokens_v1(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("models.create", path_params={"wildcard": f"{model}:countTokens"}, body=body, **kwargs)
+
+    def stream_generate_content(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> Stream:
+        return self._client.http.stream("POST", f"/v1beta/models/{quote(model, safe='')}:streamGenerateContent", body=body, **kwargs)
+
+    def stream_generate_content_v1(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> Stream:
+        return self._client.http.stream("POST", f"/v1/models/{quote(model, safe='')}:streamGenerateContent", body=body, **kwargs)
+
+
+class _Gemini:
+    def __init__(self, client: CrewRouter) -> None:
+        self.models = _GeminiModels(client)
+
+
+class _Interactions:
+    def __init__(self, client: CrewRouter) -> None:
+        self._client = client
+
+    def create(self, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("interactions.create", body=body, **kwargs)
+
+    def get(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("interactions.byId.get", path_params={"id": interaction_id}, **kwargs)
+
+    def cancel(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("interactions.byId.cancel", path_params={"id": interaction_id}, **kwargs)
+
+    def delete(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("interactions.byId.delete", path_params={"id": interaction_id}, **kwargs)
+
+    def create_beta(self, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.interactions.create", body=body, **kwargs)
+
+    def get_beta(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.interactions.byId.get", path_params={"id": interaction_id}, **kwargs)
+
+    def cancel_beta(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.interactions.byId.cancel", path_params={"id": interaction_id}, **kwargs)
+
+    def delete_beta(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return self._client.call("v1beta.interactions.byId.delete", path_params={"id": interaction_id}, **kwargs)
 
 
 class _Gateway:
@@ -1199,6 +1269,72 @@ class _AsyncModelsGateway:
 
     async def list(self, **kwargs: Any) -> CrewRouterResponse:
         return await self._client.call("gateway.models.list", **kwargs)
+
+
+class _AsyncGeminiModels:
+    def __init__(self, client: AsyncCrewRouter) -> None:
+        self._client = client
+
+    async def list(self, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.models.list", **kwargs)
+
+    async def get(self, model: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.models.list2", path_params={"wildcard": model}, **kwargs)
+
+    async def get_v1(self, model: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("models.list", path_params={"wildcard": model}, **kwargs)
+
+    async def generate_content(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.models.create", path_params={"wildcard": f"{model}:generateContent"}, body=body, **kwargs)
+
+    async def generate_content_v1(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("models.create", path_params={"wildcard": f"{model}:generateContent"}, body=body, **kwargs)
+
+    async def count_tokens(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.models.create", path_params={"wildcard": f"{model}:countTokens"}, body=body, **kwargs)
+
+    async def count_tokens_v1(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("models.create", path_params={"wildcard": f"{model}:countTokens"}, body=body, **kwargs)
+
+    def stream_generate_content(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> AsyncStreamRequest:
+        return AsyncStreamRequest(self._client.http.stream("POST", f"/v1beta/models/{quote(model, safe='')}:streamGenerateContent", body=body, **kwargs))
+
+    def stream_generate_content_v1(self, model: str, body: Mapping[str, Any], **kwargs: Any) -> AsyncStreamRequest:
+        return AsyncStreamRequest(self._client.http.stream("POST", f"/v1/models/{quote(model, safe='')}:streamGenerateContent", body=body, **kwargs))
+
+
+class _AsyncGemini:
+    def __init__(self, client: AsyncCrewRouter) -> None:
+        self.models = _AsyncGeminiModels(client)
+
+
+class _AsyncInteractions:
+    def __init__(self, client: AsyncCrewRouter) -> None:
+        self._client = client
+
+    async def create(self, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("interactions.create", body=body, **kwargs)
+
+    async def get(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("interactions.byId.get", path_params={"id": interaction_id}, **kwargs)
+
+    async def cancel(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("interactions.byId.cancel", path_params={"id": interaction_id}, **kwargs)
+
+    async def delete(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("interactions.byId.delete", path_params={"id": interaction_id}, **kwargs)
+
+    async def create_beta(self, body: Mapping[str, Any], **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.interactions.create", body=body, **kwargs)
+
+    async def get_beta(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.interactions.byId.get", path_params={"id": interaction_id}, **kwargs)
+
+    async def cancel_beta(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.interactions.byId.cancel", path_params={"id": interaction_id}, **kwargs)
+
+    async def delete_beta(self, interaction_id: str, **kwargs: Any) -> CrewRouterResponse:
+        return await self._client.call("v1beta.interactions.byId.delete", path_params={"id": interaction_id}, **kwargs)
 
 
 class _AsyncGateway:

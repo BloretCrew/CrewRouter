@@ -61,6 +61,7 @@
 | `admin.auditLogs.list` | GET | `/api/admin/audit-logs` | `admin.audit.read` | api_key, session | no |
 | `admin.customInstructions.list` | GET | `/api/admin/custom-instructions` | `admin.audit.read` | api_key, session | no |
 | `admin.customInstructions.byFingerprint.get` | GET | `/api/admin/custom-instructions/:fingerprint` | `admin.audit.read` | api_key, session | no |
+| `admin.databaseStats.list` | GET | `/api/admin/database-stats` | `admin.database.read` | api_key, session | no |
 | `admin.errorLogs.list` | GET | `/api/admin/error-logs` | `admin.audit.read` | api_key, session | no |
 | `admin.exportUsage` | GET | `/api/admin/export-usage` | `admin.audit.read` | api_key, session | no |
 | `admin.feishuLogin.list` | GET | `/api/admin/feishu-login` | `admin.settings.read` | api_key, session | no |
@@ -414,12 +415,6 @@
 | `user.keyTags.byId.delete` | DELETE | `/api/user/key-tags/:id` | `keys.write` | api_key, session | no |
 | `user.keyTags.byId.update` | PUT | `/api/user/key-tags/:id` | `keys.write` | api_key, session | no |
 | `user.keyTags.reorder` | PUT | `/api/user/key-tags/reorder` | `keys.write` | api_key, session | no |
-
-## management
-
-| operationId | Method | Path | Permission | Auth | Streaming |
-| --- | --- | --- | --- | --- | --- |
-| `admin.databaseStats.list` | GET | `/api/admin/database-stats` | — | session | no |
 
 ## models
 

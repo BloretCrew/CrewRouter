@@ -299,6 +299,7 @@ function collectOperations() {
       if (seen.has(key)) continue;
       seen.add(key);
       const info = classify(mount, entry);
+      const responseSchema = managementResponseSchema(operationName(entry.fullPath, entry.method));
       operations.push({
         operationId: operationName(entry.fullPath, entry.method),
         method: entry.method,
@@ -320,8 +321,9 @@ function collectOperations() {
         },
         response: {
           kind: info.streaming ? 'sse' : 'json',
-          schemaRef: null,
-          schemaStatus: 'untyped',
+          schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
+          schema: responseSchema,
+          schemaStatus: responseSchema ? 'typed' : 'untyped',
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -498,6 +500,15 @@ function managementSchemas() {
     },
     ApiKeyActionSuccess: object({ success: { const: true } }),
     CacheResetResponse: object({ success: { type: 'boolean' }, message: { type: 'string' } }),
+    DatabaseStatsTable: object({
+      schema: { type: 'string' }, name: { type: 'string' }, size_bytes: { type: 'integer' }, estimated_rows: { type: 'integer' },
+    }, ['schema', 'name', 'size_bytes', 'estimated_rows']),
+    DatabaseStatsResponse: object({
+      name: { type: 'string' }, size_bytes: { type: 'integer' },
+      tables: { type: 'array', items: { $ref: '#/components/schemas/DatabaseStatsTable' } },
+      connections: object({ active: { type: 'integer' }, max: { type: 'integer' } }, ['active', 'max']),
+      updated_at: { type: 'string', format: 'date-time' },
+    }, ['name', 'size_bytes', 'tables', 'connections', 'updated_at']),
     CacheStatusResponse: object({
       success: { type: 'boolean' }, data: { $ref: '#/components/schemas/CacheStatus' },
     }),
@@ -840,6 +851,7 @@ function managementResponseSchema(operationId) {
   const schemas = {
     'user.apiKeys.list': { type: 'array', items: { $ref: '#/components/schemas/ApiKeyListItem' } },
     'admin.users.list': { oneOf: [{ type: 'array', items: { $ref: '#/components/schemas/AdminUser' } }, { $ref: '#/components/schemas/AdminUsersPage' }] },
+    'admin.databaseStats.list': { $ref: '#/components/schemas/DatabaseStatsResponse' },
     'admin.users.byId.codeBalances.list': { type: 'array', items: { $ref: '#/components/schemas/AdminUserCodeBalanceItem' } },
     'admin.products.list': { type: 'array', items: { $ref: '#/components/schemas/AdminProduct' } },
     'admin.products.create': { $ref: '#/components/schemas/AdminProduct' },
@@ -1118,6 +1130,8 @@ function buildTypeScript(operations) {
     authModes: op.authModes,
     streaming: op.streaming,
     dynamic: op.dynamic,
+    responseSchemaStatus: op.response.schemaStatus,
+    responseSchemaRef: op.response.schemaRef,
     sdkStatus: op.sdkStatus,
     exclusion: op.exclusion,
     bodyLimit: op.limits.body,
@@ -1127,6 +1141,7 @@ function buildTypeScript(operations) {
     `  readonly operationId: string;\n  readonly method: string;\n  readonly path: string;\n  readonly aliases: readonly string[];\n` +
     `  readonly permission: string | null;\n  readonly permissionGroup: string | null;\n  readonly adminOnly: boolean;\n` +
     `  readonly authModes: readonly string[];\n  readonly streaming: boolean;\n  readonly dynamic: boolean;\n` +
+    `  readonly responseSchemaStatus: 'typed' | 'untyped';\n  readonly responseSchemaRef: string | null;\n` +
     `  readonly sdkStatus: 'generated' | 'manual' | 'excluded';\n  readonly exclusion: string | null;\n  readonly bodyLimit: string;\n}\n\n` +
     `export const CONTRACT_VERSION = 1;\n\n` +
     `export const OPERATIONS: Record<string, CrewRouterOperation> = ${tsLiteral(Object.fromEntries(list.map((op) => [op.operationId, op])))}\n\n` +
@@ -1146,6 +1161,8 @@ function operationSummaryList(operations) {
     authModes: op.authModes,
     streaming: op.streaming,
     dynamic: op.dynamic,
+    responseSchemaStatus: op.response.schemaStatus,
+    responseSchemaRef: op.response.schemaRef,
     sdkStatus: op.sdkStatus,
     exclusion: op.exclusion,
   }));
@@ -1198,6 +1215,8 @@ function buildGo(operations) {
       `\t\tAuthModes:       ${authModes},\n` +
       `\t\tStreaming:       ${op.streaming},\n` +
       `\t\tDynamic:         ${op.dynamic},\n` +
+      `\t\tResponseSchemaStatus: ${goQuote(op.responseSchemaStatus)},\n` +
+      `\t\tResponseSchemaRef:    ${goQuote(op.responseSchemaRef || '')},\n` +
       `\t\tSDKStatus:       ${goQuote(op.sdkStatus)},\n` +
       `\t\tExclusion:       ${exclusion},\n` +
       `\t\tBodyLimit:       ${goQuote(op.bodyLimit)},\n` +
@@ -1219,6 +1238,8 @@ function buildGo(operations) {
     `\tAuthModes       []string\n` +
     `\tStreaming       bool\n` +
     `\tDynamic         bool\n` +
+    `\tResponseSchemaStatus string\n` +
+    `\tResponseSchemaRef string\n` +
     `\tSDKStatus       string\n` +
     `\tExclusion       string\n` +
     `\tBodyLimit       string\n` +

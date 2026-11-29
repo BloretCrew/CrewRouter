@@ -853,6 +853,75 @@
         "required": [],
         "additionalProperties": true
       },
+      "DatabaseStatsTable": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "estimated_rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "size_bytes",
+          "estimated_rows"
+        ],
+        "additionalProperties": true
+      },
+      "DatabaseStatsResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseStatsTable"
+            }
+          },
+          "connections": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "integer"
+              },
+              "max": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "active",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "name",
+          "size_bytes",
+          "tables",
+          "connections",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
       "CacheStatusResponse": {
         "type": "object",
         "properties": {
@@ -4396,9 +4465,13 @@
         "operationId": "admin.databaseStats.list",
         "summary": "GET /api/admin/database-stats",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -4406,20 +4479,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DatabaseStatsResponse"
                 }
               }
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.database.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/error-logs": {

@@ -48,6 +48,14 @@ func main() {
         panic(err)
     }
     fmt.Println(response.Text())
+
+    gemini, err := client.Gateway.Gemini.Models.GenerateContent(context.Background(), "gemini-2.5-flash", map[string]any{
+        "contents": []any{map[string]any{"parts": []any{map[string]any{"text": "Hello!"}}}},
+    })
+    if err != nil {
+        panic(err)
+    }
+    fmt.Println(gemini.Text())
 }
 ```
 

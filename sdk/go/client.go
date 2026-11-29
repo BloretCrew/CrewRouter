@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 )
@@ -156,10 +157,12 @@ func decodeBase64(value string) (string, error) {
 
 // GatewayResource groups the gateway endpoints.
 type GatewayResource struct {
-	Chat      *ChatResource
-	Messages  *MessagesResource
-	Responses *ResponsesResource
-	Models    *GatewayModelsResource
+	Chat         *ChatResource
+	Messages     *MessagesResource
+	Responses    *ResponsesResource
+	Models       *GatewayModelsResource
+	Gemini       *GeminiResource
+	Interactions *InteractionsResource
 }
 
 // ChatResource groups chat completions.
@@ -205,13 +208,116 @@ func (r *GatewayModelsResource) List(ctx context.Context, opts ...CallOptions) (
 	return r.client.Call(ctx, "gateway.models.list", firstCallOptions(opts))
 }
 
+type GeminiResource struct {
+	Models *GeminiModelsResource
+}
+
+type GeminiModelsResource struct{ client *Client }
+
+func (r *GeminiModelsResource) List(ctx context.Context, opts ...CallOptions) (*Response, error) {
+	return r.client.Call(ctx, "v1beta.models.list", firstCallOptions(opts))
+}
+
+func (r *GeminiModelsResource) Get(ctx context.Context, model string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"wildcard": model})
+	return r.client.Call(ctx, "v1beta.models.list2", options)
+}
+
+func (r *GeminiModelsResource) GetV1(ctx context.Context, model string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"wildcard": model})
+	return r.client.Call(ctx, "models.list", options)
+}
+
+func (r *GeminiModelsResource) GenerateContent(ctx context.Context, model string, body any, opts ...CallOptions) (*Response, error) {
+	options := withBody(opts, body)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"wildcard": model + ":generateContent"})
+	return r.client.Call(ctx, "v1beta.models.create", options)
+}
+
+func (r *GeminiModelsResource) GenerateContentV1(ctx context.Context, model string, body any, opts ...CallOptions) (*Response, error) {
+	options := withBody(opts, body)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"wildcard": model + ":generateContent"})
+	return r.client.Call(ctx, "models.create", options)
+}
+
+func (r *GeminiModelsResource) CountTokens(ctx context.Context, model string, body any, opts ...CallOptions) (*Response, error) {
+	options := withBody(opts, body)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"wildcard": model + ":countTokens"})
+	return r.client.Call(ctx, "v1beta.models.create", options)
+}
+
+func (r *GeminiModelsResource) StreamGenerateContent(ctx context.Context, model string, body any, opts ...StreamOptions) (*Stream, error) {
+	return r.client.Stream(ctx, http.MethodPost, "/v1beta/models/"+url.PathEscape(model)+":streamGenerateContent", body, firstStreamOptions(opts))
+}
+
+type InteractionsResource struct{ client *Client }
+
+func (r *InteractionsResource) Create(ctx context.Context, body any, opts ...CallOptions) (*Response, error) {
+	return r.client.Call(ctx, "interactions.create", withBody(opts, body))
+}
+
+func (r *InteractionsResource) Get(ctx context.Context, interactionID string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"id": interactionID})
+	return r.client.Call(ctx, "interactions.byId.get", options)
+}
+
+func (r *InteractionsResource) Cancel(ctx context.Context, interactionID string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"id": interactionID})
+	return r.client.Call(ctx, "interactions.byId.cancel", options)
+}
+
+func (r *InteractionsResource) Delete(ctx context.Context, interactionID string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"id": interactionID})
+	return r.client.Call(ctx, "interactions.byId.delete", options)
+}
+
+func (r *InteractionsResource) CreateBeta(ctx context.Context, body any, opts ...CallOptions) (*Response, error) {
+	return r.client.Call(ctx, "v1beta.interactions.create", withBody(opts, body))
+}
+
+func (r *InteractionsResource) GetBeta(ctx context.Context, interactionID string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"id": interactionID})
+	return r.client.Call(ctx, "v1beta.interactions.byId.get", options)
+}
+
+func (r *InteractionsResource) CancelBeta(ctx context.Context, interactionID string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"id": interactionID})
+	return r.client.Call(ctx, "v1beta.interactions.byId.cancel", options)
+}
+
+func (r *InteractionsResource) DeleteBeta(ctx context.Context, interactionID string, opts ...CallOptions) (*Response, error) {
+	options := firstCallOptions(opts)
+	options.PathParams = mergeAny(options.PathParams, map[string]any{"id": interactionID})
+	return r.client.Call(ctx, "v1beta.interactions.byId.delete", options)
+}
+
 func newGatewayResource(client *Client) *GatewayResource {
 	return &GatewayResource{
-		Chat:      &ChatResource{Completions: &ChatCompletionsResource{client: client}},
-		Messages:  &MessagesResource{client: client},
-		Responses: &ResponsesResource{client: client},
-		Models:    &GatewayModelsResource{client: client},
+		Chat:         &ChatResource{Completions: &ChatCompletionsResource{client: client}},
+		Messages:     &MessagesResource{client: client},
+		Responses:    &ResponsesResource{client: client},
+		Models:       &GatewayModelsResource{client: client},
+		Gemini:       &GeminiResource{Models: &GeminiModelsResource{client: client}},
+		Interactions: &InteractionsResource{client: client},
 	}
+}
+
+func mergeAny(base, extra map[string]any) map[string]any {
+	merged := make(map[string]any, len(base)+len(extra))
+	for key, value := range base {
+		merged[key] = value
+	}
+	for key, value := range extra {
+		merged[key] = value
+	}
+	return merged
 }
 
 // KeysResource manages API keys.

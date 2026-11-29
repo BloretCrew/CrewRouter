@@ -113,6 +113,40 @@ class SyncClientTests(unittest.TestCase):
 
         self.assertEqual(seen["path"], "/v1beta/models/gemini test:generateContent")
 
+    def test_gemini_resource_builds_action_paths(self) -> None:
+        seen = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request.url.raw_path.decode("ascii"))
+            return httpx.Response(200, json={"ok": True})
+
+        with make_client(handler) as client:
+            client.gemini.models.generate_content("gemini test", {"contents": []})
+            client.gemini.models.count_tokens("gemini test", {"contents": []})
+
+        self.assertEqual(seen, [
+            "/v1beta/models/gemini%20test:generateContent",
+            "/v1beta/models/gemini%20test:countTokens",
+        ])
+
+    def test_interactions_resource_uses_stable_and_beta_routes(self) -> None:
+        seen = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append((request.method, request.url.path))
+            return httpx.Response(200, json={"id": "int-1"})
+
+        with make_client(handler) as client:
+            client.interactions.create({"input": "hello"})
+            client.interactions.get("int-1")
+            client.interactions.create_beta({"input": "hello"})
+
+        self.assertEqual(seen, [
+            ("POST", "/v1/interactions"),
+            ("GET", "/v1/interactions/int-1"),
+            ("POST", "/v1beta/interactions"),
+        ])
+
     def test_management_error_exposes_code_and_permission(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(

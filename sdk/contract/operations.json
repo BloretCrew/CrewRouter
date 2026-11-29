@@ -24,6 +24,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -59,6 +60,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -94,6 +96,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -127,6 +130,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -160,6 +164,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -195,6 +200,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -229,6 +235,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -265,6 +272,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -301,6 +309,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -335,6 +344,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -369,6 +379,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -403,6 +414,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -420,10 +432,11 @@
       "module": "server/routes/admin/users.js",
       "mount": "/api/admin",
       "feature": "management",
-      "permission": null,
-      "permissionGroup": null,
-      "adminOnly": false,
+      "permission": "admin.database.read",
+      "permissionGroup": "admin",
+      "adminOnly": true,
       "authModes": [
+        "api_key",
         "session"
       ],
       "streaming": false,
@@ -435,14 +448,17 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/DatabaseStatsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/DatabaseStatsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
       },
-      "sdkStatus": "excluded",
-      "exclusion": "permission_not_configured",
+      "sdkStatus": "generated",
+      "exclusion": null,
       "contractVersion": 1
     },
     {
@@ -470,6 +486,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -504,6 +521,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -538,6 +556,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -574,6 +593,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -610,6 +630,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -644,6 +665,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -680,6 +702,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -714,6 +737,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -748,6 +772,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -784,6 +809,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -820,6 +846,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -854,6 +881,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -888,6 +916,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -924,6 +953,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -960,6 +990,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -996,6 +1027,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1030,6 +1062,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1064,6 +1097,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1098,6 +1132,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1134,6 +1169,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1168,6 +1204,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1204,6 +1241,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1237,8 +1275,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelUptimeDetailResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelUptimeDetailResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1274,6 +1315,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1310,6 +1352,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1346,6 +1389,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1382,6 +1426,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1418,6 +1463,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1454,6 +1500,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1490,6 +1537,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1526,6 +1574,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1562,6 +1611,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1598,6 +1648,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1634,6 +1685,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1670,6 +1722,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1706,6 +1759,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1739,8 +1793,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelUptimeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelUptimeResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1774,6 +1831,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1810,6 +1868,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1844,6 +1903,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1880,6 +1940,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1916,6 +1977,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1950,6 +2012,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -1986,6 +2049,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2020,6 +2084,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2054,6 +2119,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2090,6 +2156,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2126,6 +2193,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2160,6 +2228,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2196,6 +2265,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2232,6 +2302,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2268,6 +2339,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2304,6 +2376,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2338,6 +2411,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2372,6 +2446,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2408,6 +2483,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2442,6 +2518,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2476,6 +2553,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2510,6 +2588,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2546,6 +2625,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2580,6 +2660,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2616,6 +2697,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2650,6 +2732,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2686,6 +2769,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2720,6 +2804,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2756,6 +2841,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2790,6 +2876,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2824,6 +2911,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2860,6 +2948,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2894,6 +2983,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2928,6 +3018,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2964,6 +3055,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -2998,6 +3090,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3034,6 +3127,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3068,6 +3162,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3104,6 +3199,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3138,6 +3234,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3174,6 +3271,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3208,6 +3306,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3244,6 +3343,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3278,6 +3378,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3314,6 +3415,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3350,6 +3452,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3384,6 +3487,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3418,6 +3522,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3454,6 +3559,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3488,6 +3594,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3524,6 +3631,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3558,6 +3666,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3594,6 +3703,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3628,6 +3738,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3664,6 +3775,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3698,6 +3810,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3732,6 +3845,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3766,6 +3880,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3800,6 +3915,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3834,6 +3950,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3870,6 +3987,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3906,6 +4024,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3942,6 +4061,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -3978,6 +4098,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4014,6 +4135,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4050,6 +4172,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4084,6 +4207,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4120,6 +4244,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4156,6 +4281,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4190,6 +4316,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4224,6 +4351,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4258,6 +4386,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4292,6 +4421,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4328,6 +4458,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4362,6 +4493,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4398,6 +4530,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4434,6 +4567,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4470,6 +4604,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4504,7 +4639,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminProduct"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4539,8 +4680,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminProduct",
+        "schema": {
+          "$ref": "#/components/schemas/AdminProduct"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4573,8 +4717,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4609,8 +4756,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminProduct",
+        "schema": {
+          "$ref": "#/components/schemas/AdminProduct"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4646,6 +4796,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4680,7 +4831,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminProviderTag"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4715,8 +4872,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminProviderTagUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminProviderTagUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4749,8 +4909,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4785,8 +4948,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminProviderTagUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminProviderTagUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4821,8 +4987,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -4856,6 +5025,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4892,6 +5062,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4926,6 +5097,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4960,6 +5132,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -4996,6 +5169,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5030,6 +5204,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5066,6 +5241,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5100,6 +5276,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5134,6 +5311,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5170,6 +5348,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5204,6 +5383,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5240,6 +5420,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5274,6 +5455,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5310,6 +5492,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5346,6 +5529,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5382,6 +5566,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5418,6 +5603,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5454,6 +5640,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5490,6 +5677,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5526,6 +5714,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5562,6 +5751,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5598,6 +5788,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5634,6 +5825,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5668,6 +5860,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5704,6 +5897,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5738,6 +5932,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5772,6 +5967,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5808,6 +6004,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5842,6 +6039,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5878,6 +6076,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5914,6 +6113,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5950,6 +6150,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -5986,6 +6187,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6020,6 +6222,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6056,6 +6259,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6089,8 +6293,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminRetentionConfig",
+        "schema": {
+          "$ref": "#/components/schemas/AdminRetentionConfig"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6125,8 +6332,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminRetentionConfigUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminRetentionConfigUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6162,6 +6372,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6198,6 +6409,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6232,6 +6444,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6266,7 +6479,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminSeriesIcon"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6301,8 +6520,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6336,6 +6558,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6370,6 +6593,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6406,6 +6630,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6440,6 +6665,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6474,6 +6700,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6508,6 +6735,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6542,6 +6770,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6575,8 +6804,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminStatsFiltersResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminStatsFiltersResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6610,6 +6842,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6644,6 +6877,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6678,6 +6912,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6714,6 +6949,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6748,6 +6984,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6784,6 +7021,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6818,7 +7056,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/TeamMember"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6854,6 +7098,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6888,6 +7133,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6922,7 +7168,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/TeamModelListItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -6958,6 +7210,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -6992,6 +7245,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7028,6 +7282,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7064,6 +7319,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7098,7 +7354,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/TeamQuotaRule"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7133,8 +7395,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/TeamQuotaRuleCreated",
+        "schema": {
+          "$ref": "#/components/schemas/TeamQuotaRuleCreated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7167,8 +7432,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/TeamRuleDeleteResponse",
+        "schema": {
+          "$ref": "#/components/schemas/TeamRuleDeleteResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7204,6 +7472,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7239,6 +7508,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7272,6 +7542,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7305,6 +7576,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7338,6 +7610,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7371,8 +7644,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminUsageLogsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminUsageLogsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7406,6 +7682,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7440,6 +7717,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7474,6 +7752,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7510,6 +7789,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7544,6 +7824,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7580,6 +7861,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7614,6 +7896,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7650,6 +7933,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7684,6 +7968,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7720,6 +8005,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7756,6 +8042,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7790,7 +8077,20 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminUser"
+              }
+            },
+            {
+              "$ref": "#/components/schemas/AdminUsersPage"
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7826,6 +8126,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7860,7 +8161,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminUserCodeBalanceItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -7896,6 +8203,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7930,6 +8238,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -7966,6 +8275,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8000,6 +8310,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8036,6 +8347,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8072,6 +8384,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8106,6 +8419,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8140,6 +8454,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8174,6 +8489,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8210,6 +8526,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8246,6 +8563,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8280,6 +8598,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8314,6 +8633,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8348,6 +8668,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8384,6 +8705,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8420,6 +8742,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8457,8 +8780,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CacheResetResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CacheResetResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -8493,8 +8819,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CacheStatusResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CacheStatusResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -8530,6 +8859,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8566,6 +8896,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8600,6 +8931,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8634,6 +8966,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8668,6 +9001,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8702,6 +9036,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8738,6 +9073,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8772,6 +9108,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8806,6 +9143,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8842,6 +9180,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8878,6 +9217,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8914,6 +9254,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8950,6 +9291,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -8984,6 +9326,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9015,6 +9358,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9051,6 +9395,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9085,6 +9430,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9118,6 +9464,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9151,6 +9498,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9186,6 +9534,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9221,6 +9570,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9254,6 +9604,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9289,6 +9640,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9325,6 +9677,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9359,6 +9712,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9393,6 +9747,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9427,6 +9782,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9461,6 +9817,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9495,6 +9852,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9531,6 +9889,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9566,6 +9925,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9601,6 +9961,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9636,6 +9997,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9669,6 +10031,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9703,6 +10066,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9737,6 +10101,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9773,6 +10138,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9809,6 +10175,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9843,7 +10210,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ApiKeyListItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -9879,6 +10252,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9913,6 +10287,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9949,6 +10324,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -9982,8 +10358,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyClaudeConfig",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyClaudeConfig"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10018,8 +10397,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyCommandsUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyCommandsUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10054,8 +10436,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyEnabledUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyEnabledUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10088,8 +10473,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyFusionConfig",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyFusionConfig"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10124,8 +10512,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10158,8 +10549,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyHarnessModelsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyHarnessModelsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10195,6 +10589,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10228,8 +10623,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyMembersResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyMembersResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10265,6 +10663,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10299,6 +10698,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10333,6 +10733,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10366,8 +10767,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyModelsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyModelsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10402,8 +10806,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyModelsUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyModelsUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10436,8 +10843,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyQuotaWarning",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyQuotaWarning"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10472,8 +10882,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyQuotaWarning",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyQuotaWarning"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10506,8 +10919,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyRequestModelBindingsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyRequestModelBindingsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10542,8 +10958,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyRequestModelBindingsUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyRequestModelBindingsUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10576,8 +10995,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeySchedule",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeySchedule"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10613,6 +11035,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10647,6 +11070,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10683,6 +11107,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10718,8 +11143,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeySwallowImagesUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeySwallowImagesUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10754,8 +11182,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyTagsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyTagsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10789,7 +11220,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ApiKeyDailyUsageItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10825,6 +11262,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10859,6 +11297,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10895,6 +11334,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -10928,8 +11368,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserBalance",
+        "schema": {
+          "$ref": "#/components/schemas/UserBalance"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10963,7 +11406,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserCodeBalanceItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10997,6 +11446,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11030,8 +11480,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CurrentModelResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CurrentModelResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11067,6 +11520,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11101,6 +11555,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11135,6 +11590,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11166,6 +11622,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11200,6 +11657,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11236,6 +11694,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11272,6 +11731,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11306,6 +11766,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11342,6 +11803,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11376,6 +11838,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11412,6 +11875,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11448,6 +11912,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11484,6 +11949,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11518,6 +11984,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11552,7 +12019,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserKeyTag"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11587,8 +12060,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserKeyTag",
+        "schema": {
+          "$ref": "#/components/schemas/UserKeyTag"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11622,6 +12098,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11657,8 +12134,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserKeyTag",
+        "schema": {
+          "$ref": "#/components/schemas/UserKeyTag"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11694,6 +12174,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11728,6 +12209,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11762,6 +12244,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11796,6 +12279,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11830,6 +12314,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11866,6 +12351,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11900,6 +12386,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11936,6 +12423,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -11972,6 +12460,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12006,6 +12495,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12042,6 +12532,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12075,6 +12566,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12108,6 +12600,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12143,6 +12636,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12176,6 +12670,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12211,6 +12706,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12244,6 +12740,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12278,7 +12775,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserModelListItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12314,6 +12817,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12348,6 +12852,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12384,6 +12889,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12417,8 +12923,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelInfo",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelInfo"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12454,6 +12963,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12490,6 +13000,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12523,8 +13034,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelUptimeDetailResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelUptimeDetailResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12560,6 +13074,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12593,8 +13108,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelUptimeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ModelUptimeResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12628,6 +13146,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12662,6 +13181,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12698,6 +13218,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12734,6 +13255,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12768,6 +13290,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12804,6 +13327,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12840,6 +13364,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12874,6 +13399,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12908,6 +13434,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12942,6 +13469,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -12978,6 +13506,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13012,6 +13541,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13048,6 +13578,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13082,6 +13613,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13116,6 +13648,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13150,6 +13683,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13186,6 +13720,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13220,6 +13755,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13254,6 +13790,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13288,6 +13825,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13324,6 +13862,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13358,7 +13897,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserProduct"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13392,6 +13937,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13426,7 +13972,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ProviderTag"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13460,7 +14012,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserProviderListItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13496,6 +14054,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13530,6 +14089,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13566,6 +14126,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13600,6 +14161,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13634,6 +14196,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13670,6 +14233,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13704,6 +14268,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13740,6 +14305,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13776,6 +14342,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13810,6 +14377,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13844,6 +14412,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13877,8 +14446,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserProviderQuotaResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserProviderQuotaResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13914,6 +14486,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13950,6 +14523,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -13984,6 +14558,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14018,6 +14593,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14052,6 +14628,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14088,6 +14665,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14122,6 +14700,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14158,6 +14737,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14192,6 +14772,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14228,6 +14809,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14262,6 +14844,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14295,8 +14878,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserStatsFiltersResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserStatsFiltersResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14330,6 +14916,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14364,6 +14951,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14398,6 +14986,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14432,6 +15021,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14466,6 +15056,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14500,6 +15091,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14534,6 +15126,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14568,6 +15161,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14602,6 +15196,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14636,6 +15231,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14670,6 +15266,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14704,7 +15301,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/DailyUsageItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14740,6 +15343,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14773,8 +15377,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserUsageLogsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserUsageLogsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14807,8 +15414,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserUsageLogDetailResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserUsageLogDetailResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -14842,6 +15452,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14877,6 +15488,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14910,6 +15522,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14945,6 +15558,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -14978,6 +15592,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15011,6 +15626,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15044,6 +15660,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15079,6 +15696,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15114,6 +15732,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15147,6 +15766,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15180,6 +15800,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15213,6 +15834,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15246,6 +15868,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15279,6 +15902,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15312,6 +15936,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15347,6 +15972,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15380,6 +16006,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15413,6 +16040,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15448,6 +16076,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15481,6 +16110,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15516,6 +16146,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15549,6 +16180,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15582,6 +16214,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15615,6 +16248,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15650,6 +16284,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15685,6 +16320,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15720,6 +16356,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15753,6 +16390,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15786,6 +16424,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15821,8 +16460,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CacheResetResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CacheResetResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -15855,8 +16497,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CacheStatusResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CacheStatusResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "50mb"
@@ -15894,6 +16539,7 @@
       "response": {
         "kind": "sse",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15930,6 +16576,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15964,6 +16611,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -15998,6 +16646,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16034,6 +16683,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16072,6 +16722,7 @@
       "response": {
         "kind": "sse",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16108,6 +16759,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16142,6 +16794,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16178,6 +16831,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16216,6 +16870,7 @@
       "response": {
         "kind": "sse",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16252,6 +16907,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16286,6 +16942,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16320,6 +16977,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16356,6 +17014,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16390,6 +17049,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16424,6 +17084,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {
@@ -16460,6 +17121,7 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
+        "schema": null,
         "schemaStatus": "untyped"
       },
       "limits": {

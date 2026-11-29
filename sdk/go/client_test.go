@@ -166,6 +166,49 @@ func TestCallSubstitutesGeminiWildcardPreservingAction(t *testing.T) {
 	}
 }
 
+func TestGeminiResourceBuildsActionPaths(t *testing.T) {
+	client, requests, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}, Options{APIKey: "sk-test"})
+	_, err := client.Gateway.Gemini.Models.GenerateContent(context.Background(), "gemini test", map[string]any{"contents": []any{}})
+	if err != nil {
+		t.Fatalf("GenerateContent() error = %v", err)
+	}
+	if got := (*requests)[0].Path; got != "/v1beta/models/gemini test:generateContent" {
+		t.Fatalf("path = %q", got)
+	}
+	_, err = client.Gateway.Gemini.Models.CountTokens(context.Background(), "gemini test", map[string]any{"contents": []any{}})
+	if err != nil {
+		t.Fatalf("CountTokens() error = %v", err)
+	}
+	if got := (*requests)[1].Path; got != "/v1beta/models/gemini test:countTokens" {
+		t.Fatalf("path = %q", got)
+	}
+}
+
+func TestInteractionsResourceRoutes(t *testing.T) {
+	client, requests, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"int-1"}`))
+	}, Options{APIKey: "sk-test"})
+	if _, err := client.Gateway.Interactions.Create(context.Background(), map[string]any{"input": "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Gateway.Interactions.Get(context.Background(), "int-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Gateway.Interactions.CreateBeta(context.Background(), map[string]any{"input": "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/v1/interactions", "/v1/interactions/int-1", "/v1beta/interactions"}
+	for index, expected := range want {
+		if got := (*requests)[index].Path; got != expected {
+			t.Fatalf("request %d path = %q, want %q", index, got, expected)
+		}
+	}
+}
+
 func TestManagementErrorExposesCodeAndPermission(t *testing.T) {
 	client, _, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -34,6 +34,12 @@ response = client.gateway.chat.completions.create({
     "messages": [{"role": "user", "content": "Hello!"}],
 })
 print(response.data)
+
+gemini = client.gemini.models.generate_content(
+    "gemini-2.5-flash",
+    {"contents": [{"parts": [{"text": "Hello!"}]}]},
+)
+print(gemini.data)
 ```
 
 Use the client as a context manager to close the HTTP connection:

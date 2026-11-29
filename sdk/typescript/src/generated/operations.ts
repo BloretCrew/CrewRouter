@@ -11,6 +11,8 @@ export interface CrewRouterOperation {
   readonly authModes: readonly string[];
   readonly streaming: boolean;
   readonly dynamic: boolean;
+  readonly responseSchemaStatus: 'typed' | 'untyped';
+  readonly responseSchemaRef: string | null;
   readonly sdkStatus: 'generated' | 'manual' | 'excluded';
   readonly exclusion: string | null;
   readonly bodyLimit: string;
@@ -30,6 +32,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "authModes": [],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -47,6 +51,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -64,6 +70,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -81,6 +89,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -98,6 +108,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -115,6 +127,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -133,6 +147,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -151,6 +167,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -169,6 +187,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -187,6 +207,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -205,6 +227,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -223,6 +247,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -232,16 +258,19 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/database-stats",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.database.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/DatabaseStatsResponse",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.errorLogs.list": {
@@ -258,6 +287,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -276,6 +307,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -294,6 +327,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -312,6 +347,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -330,6 +367,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -348,6 +387,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -366,6 +407,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -384,6 +427,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -402,6 +447,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -420,6 +467,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -438,6 +487,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -456,6 +507,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -474,6 +527,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -492,6 +547,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -510,6 +567,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -528,6 +587,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -546,6 +607,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -564,6 +627,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -582,6 +647,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -600,6 +667,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -618,6 +687,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -636,6 +707,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -654,6 +727,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ModelUptimeDetailResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -672,6 +747,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -690,6 +767,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -708,6 +787,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -726,6 +807,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -744,6 +827,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -762,6 +847,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -780,6 +867,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -798,6 +887,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -816,6 +907,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -834,6 +927,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -852,6 +947,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -870,6 +967,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -888,6 +987,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -906,6 +1007,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ModelUptimeResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -924,6 +1027,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -942,6 +1047,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -960,6 +1067,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -978,6 +1087,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -996,6 +1107,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1014,6 +1127,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1032,6 +1147,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1050,6 +1167,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1068,6 +1187,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1086,6 +1207,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1104,6 +1227,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1122,6 +1247,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1140,6 +1267,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1158,6 +1287,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1176,6 +1307,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1194,6 +1327,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1212,6 +1347,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1230,6 +1367,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1248,6 +1387,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1266,6 +1407,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1284,6 +1427,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1302,6 +1447,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1320,6 +1467,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1338,6 +1487,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1356,6 +1507,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1374,6 +1527,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1392,6 +1547,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1410,6 +1567,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1428,6 +1587,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1446,6 +1607,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1464,6 +1627,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1482,6 +1647,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1500,6 +1667,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1518,6 +1687,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1536,6 +1707,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1554,6 +1727,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1572,6 +1747,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1590,6 +1767,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1608,6 +1787,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1626,6 +1807,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1644,6 +1827,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1662,6 +1847,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1680,6 +1867,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1698,6 +1887,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1716,6 +1907,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1734,6 +1927,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1752,6 +1947,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1770,6 +1967,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1788,6 +1987,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1806,6 +2007,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1824,6 +2027,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1842,6 +2047,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1860,6 +2067,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1878,6 +2087,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1896,6 +2107,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1914,6 +2127,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1932,6 +2147,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1950,6 +2167,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1968,6 +2187,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -1986,6 +2207,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2004,6 +2227,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2022,6 +2247,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2040,6 +2267,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2058,6 +2287,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2076,6 +2307,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2094,6 +2327,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2112,6 +2347,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2130,6 +2367,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2148,6 +2387,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2166,6 +2407,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2184,6 +2427,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2202,6 +2447,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2220,6 +2467,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2238,6 +2487,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2256,6 +2507,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2274,6 +2527,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2292,6 +2547,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2310,6 +2567,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2328,6 +2587,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2346,6 +2607,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminProduct",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2364,6 +2627,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2382,6 +2647,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminProduct",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2400,6 +2667,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2418,6 +2687,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2436,6 +2707,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminProviderTagUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2454,6 +2727,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2472,6 +2747,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminProviderTagUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2490,6 +2767,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2508,6 +2787,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2526,6 +2807,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2544,6 +2827,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2562,6 +2847,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2580,6 +2867,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2598,6 +2887,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2616,6 +2907,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2634,6 +2927,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2652,6 +2947,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2670,6 +2967,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2688,6 +2987,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2706,6 +3007,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2724,6 +3027,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2742,6 +3047,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2760,6 +3067,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2778,6 +3087,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2796,6 +3107,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2814,6 +3127,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2832,6 +3147,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2850,6 +3167,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2868,6 +3187,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2886,6 +3207,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2904,6 +3227,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2922,6 +3247,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2940,6 +3267,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2958,6 +3287,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2976,6 +3307,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -2994,6 +3327,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3012,6 +3347,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3030,6 +3367,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3048,6 +3387,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3066,6 +3407,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3084,6 +3427,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3102,6 +3447,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3120,6 +3467,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3138,6 +3487,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminRetentionConfig",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3156,6 +3507,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminRetentionConfigUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3174,6 +3527,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3192,6 +3547,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3210,6 +3567,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3228,6 +3587,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3246,6 +3607,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3264,6 +3627,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3282,6 +3647,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3300,6 +3667,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3318,6 +3687,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3336,6 +3707,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3354,6 +3727,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3372,6 +3747,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3390,6 +3767,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminStatsFiltersResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3408,6 +3787,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3426,6 +3807,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3444,6 +3827,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3462,6 +3847,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3480,6 +3867,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3498,6 +3887,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3516,6 +3907,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3534,6 +3927,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3552,6 +3947,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3570,6 +3967,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3588,6 +3987,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3606,6 +4007,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3624,6 +4027,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3642,6 +4047,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3660,6 +4067,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3678,6 +4087,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/TeamQuotaRuleCreated",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3696,6 +4107,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/TeamRuleDeleteResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3714,6 +4127,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3731,6 +4146,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -3748,6 +4165,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -3765,6 +4184,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -3782,6 +4203,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -3800,6 +4223,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/AdminUsageLogsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3818,6 +4243,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3836,6 +4263,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3854,6 +4283,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3872,6 +4303,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3890,6 +4323,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3908,6 +4343,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3926,6 +4363,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3944,6 +4383,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3962,6 +4403,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3980,6 +4423,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3998,6 +4443,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4016,6 +4463,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4034,6 +4483,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4052,6 +4503,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4070,6 +4523,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4088,6 +4543,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4106,6 +4563,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4124,6 +4583,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4142,6 +4603,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4160,6 +4623,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4178,6 +4643,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4196,6 +4663,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4214,6 +4683,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4232,6 +4703,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4250,6 +4723,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4268,6 +4743,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4286,6 +4763,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4304,6 +4783,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4322,6 +4803,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4340,6 +4823,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4360,6 +4845,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/CacheResetResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -4380,6 +4867,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/CacheStatusResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -4398,6 +4887,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "alias",
     "bodyLimit": "50mb"
@@ -4416,6 +4907,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4434,6 +4927,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4452,6 +4947,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4470,6 +4967,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4488,6 +4987,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4506,6 +5007,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4524,6 +5027,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4542,6 +5047,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4560,6 +5067,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4578,6 +5087,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4596,6 +5107,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4614,6 +5127,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4632,6 +5147,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4647,6 +5164,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "authModes": [],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4665,6 +5184,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "alias",
     "bodyLimit": "50mb"
@@ -4683,6 +5204,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "alias",
     "bodyLimit": "50mb"
@@ -4700,6 +5223,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4717,6 +5242,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4734,6 +5261,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4751,6 +5280,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4768,6 +5299,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4785,6 +5318,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4803,6 +5338,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4821,6 +5358,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4839,6 +5378,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4857,6 +5398,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4875,6 +5418,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4893,6 +5438,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -4911,6 +5458,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "alias",
     "bodyLimit": "50mb"
@@ -4928,6 +5477,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4945,6 +5496,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4962,6 +5515,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4979,6 +5534,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -4997,6 +5554,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5015,6 +5574,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5033,6 +5594,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5051,6 +5614,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5069,6 +5634,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5087,6 +5654,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5105,6 +5674,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5123,6 +5694,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5141,6 +5714,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyClaudeConfig",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5159,6 +5734,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyCommandsUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5177,6 +5754,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyEnabledUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5195,6 +5774,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyFusionConfig",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5213,6 +5794,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5231,6 +5814,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyHarnessModelsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5249,6 +5834,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5267,6 +5854,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyMembersResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5285,6 +5874,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5303,6 +5894,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5321,6 +5914,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5339,6 +5934,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyModelsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5357,6 +5954,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyModelsUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5375,6 +5974,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyQuotaWarning",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5393,6 +5994,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyQuotaWarning",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5411,6 +6014,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyRequestModelBindingsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5429,6 +6034,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyRequestModelBindingsUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5447,6 +6054,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeySchedule",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5465,6 +6074,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5483,6 +6094,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5501,6 +6114,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5519,6 +6134,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeySwallowImagesUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5537,6 +6154,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyTagsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5555,6 +6174,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5573,6 +6194,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5591,6 +6214,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5609,6 +6234,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5627,6 +6254,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserBalance",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5645,6 +6274,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5663,6 +6294,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5681,6 +6314,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/CurrentModelResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5699,6 +6334,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5717,6 +6354,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5735,6 +6374,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5750,6 +6391,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "authModes": [],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5768,6 +6411,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5786,6 +6431,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5804,6 +6451,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5822,6 +6471,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5840,6 +6491,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5858,6 +6511,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5876,6 +6531,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5894,6 +6551,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5912,6 +6571,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5930,6 +6591,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5948,6 +6611,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5966,6 +6631,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserKeyTag",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -5984,6 +6651,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6002,6 +6671,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserKeyTag",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6020,6 +6691,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6038,6 +6711,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6056,6 +6731,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6074,6 +6751,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6092,6 +6771,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6110,6 +6791,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6128,6 +6811,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6146,6 +6831,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6164,6 +6851,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6182,6 +6871,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6200,6 +6891,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6217,6 +6910,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -6234,6 +6929,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -6251,6 +6948,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -6268,6 +6967,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -6285,6 +6986,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -6302,6 +7005,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -6320,6 +7025,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6338,6 +7045,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6356,6 +7065,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6374,6 +7085,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6392,6 +7105,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserModelInfo",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6410,6 +7125,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6428,6 +7145,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6446,6 +7165,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ModelUptimeDetailResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6464,6 +7185,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6482,6 +7205,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ModelUptimeResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6500,6 +7225,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6518,6 +7245,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6536,6 +7265,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6554,6 +7285,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6572,6 +7305,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6590,6 +7325,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6608,6 +7345,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6626,6 +7365,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6644,6 +7385,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6662,6 +7405,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6680,6 +7425,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6698,6 +7445,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6716,6 +7465,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6734,6 +7485,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6752,6 +7505,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6770,6 +7525,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6788,6 +7545,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6806,6 +7565,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6824,6 +7585,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6842,6 +7605,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6860,6 +7625,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6878,6 +7645,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6896,6 +7665,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6914,6 +7685,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6932,6 +7705,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6950,6 +7725,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6968,6 +7745,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -6986,6 +7765,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7004,6 +7785,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7022,6 +7805,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7040,6 +7825,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7058,6 +7845,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7076,6 +7865,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7094,6 +7885,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7112,6 +7905,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7130,6 +7925,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7148,6 +7945,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserProviderQuotaResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7166,6 +7965,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7184,6 +7985,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7202,6 +8005,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7220,6 +8025,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7238,6 +8045,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7256,6 +8065,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7274,6 +8085,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7292,6 +8105,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7310,6 +8125,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7328,6 +8145,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7346,6 +8165,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7364,6 +8185,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserStatsFiltersResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7382,6 +8205,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7400,6 +8225,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7418,6 +8245,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7436,6 +8265,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7454,6 +8285,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7472,6 +8305,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7490,6 +8325,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7508,6 +8345,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7526,6 +8365,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7544,6 +8385,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7562,6 +8405,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7580,6 +8425,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7598,6 +8445,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7616,6 +8465,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserUsageLogsResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7634,6 +8485,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserUsageLogDetailResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7652,6 +8505,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -7669,6 +8524,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7686,6 +8543,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7703,6 +8562,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7720,6 +8581,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7737,6 +8600,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7754,6 +8619,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7771,6 +8638,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7788,6 +8657,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7805,6 +8676,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7822,6 +8695,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7839,6 +8714,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7856,6 +8733,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7873,6 +8752,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7890,6 +8771,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7907,6 +8790,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7924,6 +8809,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7941,6 +8828,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7958,6 +8847,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7975,6 +8866,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -7992,6 +8885,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -8009,6 +8904,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -8024,6 +8921,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "authModes": [],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8041,6 +8940,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -8058,6 +8959,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -8075,6 +8978,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -8092,6 +8997,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "excluded",
     "exclusion": "session_only",
     "bodyLimit": "2mb"
@@ -8107,6 +9014,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "authModes": [],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8122,6 +9031,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "authModes": [],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8140,6 +9051,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/CacheResetResponse",
     "sdkStatus": "excluded",
     "exclusion": "alias",
     "bodyLimit": "50mb"
@@ -8158,6 +9071,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/CacheStatusResponse",
     "sdkStatus": "excluded",
     "exclusion": "alias",
     "bodyLimit": "50mb"
@@ -8178,6 +9093,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": true,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8196,6 +9113,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8214,6 +9133,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8232,6 +9153,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8250,6 +9173,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8270,6 +9195,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": true,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8290,6 +9217,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8308,6 +9237,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": true,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8326,6 +9257,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": true,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8346,6 +9279,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": true,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8364,6 +9299,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8382,6 +9319,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8400,6 +9339,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8418,6 +9359,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8436,6 +9379,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8454,6 +9399,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": true,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"
@@ -8472,6 +9419,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": true,
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
     "sdkStatus": "manual",
     "exclusion": null,
     "bodyLimit": "50mb"

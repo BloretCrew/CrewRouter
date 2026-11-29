@@ -31,6 +31,11 @@ const response = await client.gateway.chat.completions.create({
 });
 
 console.log(response.data);
+
+const gemini = await client.gateway.gemini.models.generateContent('gemini-2.5-flash', {
+  contents: [{ parts: [{ text: 'Hello!' }] }],
+});
+console.log(gemini.data);
 ```
 
 ### Streaming

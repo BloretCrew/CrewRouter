@@ -1196,6 +1196,20 @@
       "description": "管理员接口；仅 Key owner 是管理员时可用。",
       "permissions": [
         {
+          "id": "admin.database.read",
+          "name": "读取数据库统计",
+          "description": "查看数据库容量、表规模和连接数",
+          "adminOnly": true,
+          "routes": [
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/database-stats"
+            }
+          ]
+        },
+        {
           "id": "admin.users.read",
           "name": "读取用户",
           "description": "用户列表和兑换余额",

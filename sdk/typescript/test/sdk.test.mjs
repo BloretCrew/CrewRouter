@@ -102,6 +102,28 @@ test('call() substitutes wildcard Gemini model paths while preserving action suf
   assert.equal(requests[0].url, '/v1beta/models/gemini%20test:generateContent');
 });
 
+test('Gemini convenience methods call model and action endpoints', async () => {
+  reset((req, res) => json(res, 200, { ok: true }));
+  const client = new CrewRouter({ baseUrl, apiKey: 'sk-test' });
+  await client.gateway.gemini.models.generateContent('gemini test', { contents: [] });
+  assert.equal(requests[0].url, '/v1beta/models/gemini%20test:generateContent');
+  await client.gateway.gemini.models.countTokens('gemini test', { contents: [] });
+  assert.equal(requests[1].url, '/v1beta/models/gemini%20test:countTokens');
+});
+
+test('Interactions convenience methods call stable and beta operations', async () => {
+  reset((req, res) => json(res, 200, { id: 'int-1' }));
+  const client = new CrewRouter({ baseUrl, apiKey: 'sk-test' });
+  await client.gateway.interactions.create({ input: 'hello' });
+  await client.gateway.interactions.get('int-1');
+  await client.gateway.interactions.beta.create({ input: 'hello' });
+  assert.deepEqual(requests.map((request) => request.url), [
+    '/v1/interactions',
+    '/v1/interactions/int-1',
+    '/v1beta/interactions',
+  ]);
+});
+
 test('management wrappers preserve their documented response payload shapes', async () => {
   reset((req, res) => {
     if (req.url === '/api/user/api-keys') {
