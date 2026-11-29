@@ -4898,6 +4898,285 @@
         ],
         "additionalProperties": true
       },
+      "SessionDetailEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "role": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "attachments": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "required": [
+              "type",
+              "role",
+              "text"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "thinking"
+              },
+              "preview": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "preview"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tool_call"
+              },
+              "name": {
+                "type": "string"
+              },
+              "argsPreview": {
+                "type": "string"
+              },
+              "argsObj": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "array",
+                    "items": {}
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "argsPreview"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tool_result"
+              },
+              "toolCallId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "content": {
+                "type": "string"
+              },
+              "isError": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "content"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "SessionDetailRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelIdentities": {
+            "type": "array",
+            "items": {}
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "cachedTokens": {
+            "type": "integer"
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "harness": {
+            "type": "string"
+          },
+          "eventsCount": {
+            "type": "integer"
+          },
+          "userFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionDetailEvent"
+            }
+          },
+          "eventsTruncated": {
+            "type": "boolean"
+          },
+          "origCtxMsgs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "origCtxBytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "repeatCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "ts",
+          "model",
+          "tokens",
+          "cachedTokens",
+          "latencyMs",
+          "harness",
+          "eventsCount",
+          "userFingerprint",
+          "events",
+          "eventsTruncated"
+        ],
+        "additionalProperties": true
+      },
+      "UserSessionDetailCursor": {
+        "type": "object",
+        "properties": {
+          "beforeCreatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "beforeId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "beforeCreatedAt",
+          "beforeId"
+        ],
+        "additionalProperties": true
+      },
+      "UserSessionDetailResponse": {
+        "type": "object",
+        "properties": {
+          "sessionKey": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionDetailRecord"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserSessionDetailCursor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sessionKey",
+          "page",
+          "pageSize",
+          "total",
+          "records"
+        ],
+        "additionalProperties": true
+      },
       "AdminModelReferencePricePreviewItem": {
         "type": "object",
         "properties": {
@@ -24865,7 +25144,89 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "log": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/UserUsageLogDetail"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "message_analysis": {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            "username": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key_prefix": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "series": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "upstream_model_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "requested_model": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "resolved_model": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "response_model": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "provider_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "additionalProperties": true
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "log"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -33011,8 +33372,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserSessionDetailResponse"
                 }
               }
             }

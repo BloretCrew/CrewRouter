@@ -9131,8 +9131,93 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "log": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/UserUsageLogDetail"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "message_analysis": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "username": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key_prefix": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "key_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "series": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "model_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "upstream_model_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "requested_model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "resolved_model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "response_model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "provider_name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "required": [
+            "log"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16386,9 +16471,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserSessionDetailResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserSessionDetailResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

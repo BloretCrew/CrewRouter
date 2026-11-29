@@ -310,6 +310,8 @@ for (const operation of operations) {
     'admin.users.byId.refund.create': ['admin.users.write', '#/components/schemas/AdminUserRefundResponse'],
     'user.traceSessions.list': ['usage.read', null],
     'user.traceSessions.byPublicId.get': ['usage.read', '#/components/schemas/UserTraceSessionDetailResponse'],
+    'user.sessions.bySessionKey.messages.list': ['usage.read', '#/components/schemas/UserSessionDetailResponse'],
+    'admin.usageLogs.byId.get': ['admin.audit.read', null],
     'admin.feishuLogin.list': ['admin.settings.read', '#/components/schemas/FeishuAdminConfig'],
     'admin.feishuLogin.update': ['admin.settings.write', null],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
@@ -330,6 +332,7 @@ for (const operation of operations) {
     if (operation.operationId === 'admin.teams.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/AdminTeam');
     if (operation.operationId === 'oauth.token.create') assert.ok(Array.isArray(operation.response.schema.oneOf));
     if (operation.operationId === 'user.traceSessions.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/UserTraceSession');
+    if (operation.operationId === 'admin.usageLogs.byId.get') assert.equal(operation.response.schema.properties.log.allOf[0].$ref, '#/components/schemas/UserUsageLogDetail');
   }
   if (operation.operationId === 'oauth.device.code.create') {
     assert.equal(operation.sdkStatus, 'generated');
