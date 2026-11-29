@@ -8475,6 +8475,61 @@
           }
         ]
       },
+      "PlaygroundDiagnoseResponse": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "totalRecords": {
+            "type": "integer"
+          },
+          "recentRecords": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "user_id": {
+                  "type": "integer"
+                },
+                "model_id": {
+                  "type": "string"
+                },
+                "tokens_used": {
+                  "type": "integer"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "user_id",
+                "model_id",
+                "tokens_used",
+                "created_at"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "columns",
+          "totalRecords",
+          "recentRecords"
+        ],
+        "additionalProperties": true
+      },
       "OAuthAccessTokenResponse": {
         "type": "object",
         "properties": {
@@ -23950,10 +24005,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
@@ -29787,10 +29841,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
@@ -29801,7 +29854,7 @@
           "api_key",
           "session"
         ],
-        "x-crewrouter-streaming": false,
+        "x-crewrouter-streaming": true,
         "x-crewrouter-body-limit": "2mb",
         "requestBody": {
           "required": false,
@@ -30051,10 +30104,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
@@ -30065,7 +30117,7 @@
           "api_key",
           "session"
         ],
-        "x-crewrouter-streaming": false,
+        "x-crewrouter-streaming": true,
         "x-crewrouter-body-limit": "2mb",
         "requestBody": {
           "required": false,
@@ -31337,8 +31389,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PlaygroundDiagnoseResponse"
                 }
               }
             }

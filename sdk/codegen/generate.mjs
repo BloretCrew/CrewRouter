@@ -246,7 +246,7 @@ function classify(mount, entry) {
   const permission = sessionOnly ? null : matchPermission(entry.method, fullPath);
   const dynamic = fullPath.includes('*');
   const streaming = (entry.method === 'POST' && /\/v1\/(?:chat\/completions|messages|responses)$/.test(fullPath))
-    || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script'].includes(fullPath);
+    || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script', '/api/agent/manage/runs', '/api/agent/manage/approvals/:id'].includes(fullPath);
 
   let authModes;
   if (sessionOnly) authModes = ['session'];
@@ -338,6 +338,7 @@ function collectOperations() {
           ...(operationId === 'admin.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'oauth.device.authorize.create' ? { mediaType: 'text/plain; charset=utf-8' } : {}),
           ...(operationId === 'admin.policyHits.stream.list' ? { mediaType: 'text/event-stream; charset=utf-8' } : {}),
+          ...(['agent.manage.runs.create', 'agent.manage.approvals.byId.create'].includes(operationId) ? { mediaType: 'text/event-stream' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -757,6 +758,10 @@ function managementSchemas() {
       series: { type: 'array', items: { type: 'string' } },
     }, ['items', 'total', 'page', 'limit', 'stats', 'providers', 'series']),
     AdminModelsResponse: { oneOf: [{ type: 'array', items: { $ref: '#/components/schemas/AdminModelRow' } }, { $ref: '#/components/schemas/AdminModelsPage' }] },
+    PlaygroundDiagnoseResponse: object({
+      columns: { type: 'array', items: { type: 'string' } }, totalRecords: { type: 'integer' },
+      recentRecords: { type: 'array', items: object({ id: { type: 'integer' }, user_id: { type: 'integer' }, model_id: { type: 'string' }, tokens_used: { type: 'integer' }, cost: { type: 'number' }, created_at: { type: 'string', format: 'date-time' } }, ['id', 'user_id', 'model_id', 'tokens_used', 'created_at']) },
+    }, ['columns', 'totalRecords', 'recentRecords']),
     OAuthAccessTokenResponse: object({
       access_token: { type: 'string' }, token_type: { const: 'Bearer' }, expires_in: { type: 'integer' },
       scope: { type: 'string' },
@@ -1512,6 +1517,7 @@ function managementResponseSchema(operationId) {
     'admin.importGrok': { $ref: '#/components/schemas/ProviderImportResponse' },
     'admin.importOpencode': { $ref: '#/components/schemas/ProviderImportResponse' },
     'playground.thinkingCapabilities.list': { $ref: '#/components/schemas/ThinkingCapabilitiesResponse' },
+    'playground.diagnose.list': { $ref: '#/components/schemas/PlaygroundDiagnoseResponse' },
     'user.docsContent.list': { type: 'object', additionalProperties: true, description: 'User-configurable documentation content; keys and values are dynamic.' },
     'oauth.token.create': { oneOf: [
       { $ref: '#/components/schemas/OAuthAccessTokenResponse' },
@@ -2009,7 +2015,7 @@ function buildOpenApi(operations) {
       responses: {
         [successStatus]: {
           description: 'Successful response',
-          content: op.streaming
+          content: op.response.kind === 'sse'
             ? { 'text/event-stream': { schema: { type: 'string' } } }
             : op.response.kind === 'text'
               ? { [op.response.mediaType || 'text/plain']: { schema: { type: 'string' } } }

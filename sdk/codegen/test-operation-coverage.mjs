@@ -432,6 +432,16 @@ for (const operation of operations) {
   if (operation.operationId === 'admin.policyHits.stream.list') {
     assert.equal(operation.response.kind, 'sse');
     assert.equal(operation.response.mediaType, 'text/event-stream; charset=utf-8');
+    const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    assert.ok(openapi.paths[openApiPath].get.responses['200'].content['text/event-stream']);
+  }
+  if (['agent.manage.runs.create', 'agent.manage.approvals.byId.create'].includes(operation.operationId)) {
+    assert.equal(operation.response.kind, 'sse');
+    assert.equal(operation.sdkStatus, 'manual');
+  }
+  if (operation.operationId === 'playground.diagnose.list') {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/PlaygroundDiagnoseResponse');
+    assert.equal(openapi.components.schemas.PlaygroundDiagnoseResponse.properties.recentRecords.items.properties.id.type, 'integer');
   }
   if (operation.operationId === 'admin.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/AdminModelsResponse');

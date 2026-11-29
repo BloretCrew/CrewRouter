@@ -9951,7 +9951,7 @@
         "api_key",
         "session"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -9961,15 +9961,16 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/event-stream"
       },
       "limits": {
         "body": "2mb"
       },
-      "sdkStatus": "generated",
+      "sdkStatus": "manual",
       "exclusion": null,
       "contractVersion": 1
     },
@@ -10176,7 +10177,7 @@
         "api_key",
         "session"
       ],
-      "streaming": false,
+      "streaming": true,
       "dynamic": false,
       "request": {
         "body": "json",
@@ -10186,15 +10187,16 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "sse",
         "schemaRef": null,
         "schema": null,
-        "schemaStatus": "untyped"
+        "schemaStatus": "untyped",
+        "mediaType": "text/event-stream"
       },
       "limits": {
         "body": "2mb"
       },
-      "sdkStatus": "generated",
+      "sdkStatus": "manual",
       "exclusion": null,
       "contractVersion": 1
     },
@@ -11465,9 +11467,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/PlaygroundDiagnoseResponse",
+        "schema": {
+          "$ref": "#/components/schemas/PlaygroundDiagnoseResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

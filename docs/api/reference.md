@@ -513,13 +513,13 @@
 | `agent.images.list` | GET | `/api/agent/images` | `agent.use` | api_key, session | no |
 | `agent.images.create` | POST | `/api/agent/images` | `agent.use` | api_key, session | no |
 | `agent.images.byId.content.list` | GET | `/api/agent/images/:id/content` | `agent.use` | api_key, session | no |
-| `agent.manage.approvals.byId.create` | POST | `/api/agent/manage/approvals/:id` | `agent.manage` | api_key, session | no |
+| `agent.manage.approvals.byId.create` | POST | `/api/agent/manage/approvals/:id` | `agent.manage` | api_key, session | yes |
 | `agent.manage.attachments.create` | POST | `/api/agent/manage/attachments` | `agent.manage` | api_key, session | no |
 | `agent.manage.attachments.byId.delete` | DELETE | `/api/agent/manage/attachments/:id` | `agent.manage` | api_key, session | no |
 | `agent.manage.attachments.byId.get` | GET | `/api/agent/manage/attachments/:id` | `agent.manage` | api_key, session | no |
 | `agent.manage.attachments.byId.content.list` | GET | `/api/agent/manage/attachments/:id/content` | `agent.manage` | api_key, session | no |
 | `agent.manage.attachments.url.create` | POST | `/api/agent/manage/attachments/url` | `agent.manage` | api_key, session | no |
-| `agent.manage.runs.create` | POST | `/api/agent/manage/runs` | `agent.manage` | api_key, session | no |
+| `agent.manage.runs.create` | POST | `/api/agent/manage/runs` | `agent.manage` | api_key, session | yes |
 | `agent.manage.threads.list` | GET | `/api/agent/manage/threads` | `agent.manage` | api_key, session | no |
 | `agent.manage.threads.byId.get` | GET | `/api/agent/manage/threads/:id` | `agent.manage` | api_key, session | no |
 | `playground.chat.create` | POST | `/api/playground/chat` | `playground.use` | api_key, session | no |
