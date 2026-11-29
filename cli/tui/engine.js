@@ -447,7 +447,7 @@ async function runPagedTui({
                 cardSpans.push({ text: '│  ', fg: item.borderFg }, ...clipped.spans);
                 cardSpans.push({ text: ' '.repeat(Math.max(0, innerCardW - clipped.used)), fg: 'fg' }, { text: '  │', fg: item.borderFg });
               });
-              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 0, cardHits.length ? { cardHits } : null);
+              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 2, cardHits.length ? { cardHits } : null);
             }
             const bottomSpans = [];
             details.forEach((item, index) => {
@@ -734,7 +734,7 @@ async function runPagedTui({
           const spans = [{ text: prefix, fg: row.action ? 'rose' : 'fg' }, ...rowSpans(row)];
           const painted = paintSpans(spans, innerW, ui, chosen ? 'select' : 'bg', chosen ? 'select' : null);
           content = painted.text;
-          if (row.action) hit.rows.push({
+          if (row.action || row.cardHits) hit.rows.push({
             y: contentStart + i + 1, type: 'action', index: start + i, start: innerX + 1, end: innerX + innerW,
             cardHits: row.cardHits, chipHits: row.chipHits, prefixWidth: width(prefix),
           });

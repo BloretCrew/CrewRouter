@@ -91,17 +91,25 @@ function usagePage(runtime) {
       ] });
       const topModelMax = Math.max(1, ...topModels.map(row => Number(row.requests || 0)));
       sections.push({ title: '最常用模型', rows: topModels.length ? topModels.map((row, index) => ({ label: `${['🥇', '🥈', '🥉'][index]} ${row.model_name || '未知模型'}`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatCost(row.cost)} 积分`, hideDetail: true, spans: [{ text: `${['🥇', '🥈', '🥉'][index]} ${row.model_name || '未知模型'}  `, fg: 'fg', bold: true }, ...barSpans(row.requests, topModelMax, 12, 'rose'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatCost(row.cost)} 积分`, fg: 'mute' }] })) : [{ label: '暂无模型用量数据。' }] });
-      sections.push({ title: '高峰时段', rows: topHours.length ? topHours.map((row, index) => ({ label: `${['🔥', '⚡', '📊'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token` })) : [{ label: '暂无时段用量数据。' }] });
-      sections.push({ title: '积分消耗趋势', description: `最近 7 天 ${formatCost(recentWeek)} 积分 · 前 7 天 ${formatCost(previousWeek)} 积分 · 环比 ${weekDelta}`, tableMinWidth: 92, columns: [{ key: 'date', label: '日期', ratio: 0.25 }, { key: 'requests', label: '请求数', ratio: 0.2 }, { key: 'requests_bar', label: '请求趋势', ratio: 0.25 }, { key: 'cost', label: '积分', ratio: 0.15 }, { key: 'cost_bar', label: '积分趋势', ratio: 0.15 }], rows: summary.daily.slice(-14).map(row => { const requestRatio = Number(row.requests || 0) / dailyMaxRequests; const costRatio = Number(row.cost || 0) / dailyMaxCost; return { label: row.date || '未知日期', cells: { date: row.date || '未知日期', requests: Number(row.requests || 0).toLocaleString(), requests_bar: `[${'█'.repeat(Math.round(requestRatio * 10))}${'░'.repeat(10 - Math.round(requestRatio * 10))}]`, cost: formatCost(row.cost), cost_bar: `[${'█'.repeat(Math.round(costRatio * 10))}${'░'.repeat(10 - Math.round(costRatio * 10))}]` } }; }) });
-      sections.push({ title: '关键指标', rows: [
+      const topHourMax = Math.max(1, ...topHours.map(row => Number(row.requests || 0)));
+      sections.push({ title: '高峰时段', rows: topHours.length ? topHours.map((row, index) => ({ label: `${['🔥', '⚡', '📊'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token`, hideDetail: true, spans: [{ text: `${['🔥', '⚡', '📊'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00  `, fg: 'fg', bold: true }, ...barSpans(row.requests, topHourMax, 12, 'amber'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatBigNumber(row.tokens)} Token`, fg: 'mute' }] })) : [{ label: '暂无时段用量数据。' }] });
+      sections.push({ title: '积分消耗趋势', description: `最近 7 天 ${formatCost(recentWeek)} 积分 · 前 7 天 ${formatCost(previousWeek)} 积分 · 环比 ${weekDelta}`, tableMinWidth: 64, columns: [{ key: 'date', label: '日期', ratio: 0.25 }, { key: 'requests', label: '请求数', ratio: 0.17 }, { key: 'requests_bar', label: '请求趋势', ratio: 0.24 }, { key: 'cost', label: '积分', ratio: 0.14 }, { key: 'cost_bar', label: '积分趋势', ratio: 0.2 }], rows: summary.daily.slice(-14).map(row => { const requestRatio = Number(row.requests || 0) / dailyMaxRequests; const costRatio = Number(row.cost || 0) / dailyMaxCost; return { label: row.date || '未知日期', cellColors: { date: 'fg', requests: 'rose', requests_bar: 'rose', cost: 'amber', cost_bar: 'amber' }, cells: { date: row.date || '未知日期', requests: Number(row.requests || 0).toLocaleString(), requests_bar: `[${'█'.repeat(Math.round(requestRatio * 10))}${'░'.repeat(10 - Math.round(requestRatio * 10))}]`, cost: formatCost(row.cost), cost_bar: `[${'█'.repeat(Math.round(costRatio * 10))}${'░'.repeat(10 - Math.round(costRatio * 10))}]` } }; }) });
+      sections.push({ title: '关键指标', cards: [
+        kpiCard({ label: '平均 Token/请求', value: `${summary.requests ? formatBigNumber(Math.round(summary.tokens / summary.requests)) : '0'} Token`, borderFg: 'line', valueFg: 'fg' }),
+        kpiCard({ label: '日均请求数', value: `${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose' }),
+        kpiCard({ label: '日均积分消耗', value: `${formatCost(summary.cost / Math.max(summary.daily.length, 1))} 积分`, borderFg: 'amber', valueFg: 'amber' }),
+        kpiCard({ label: '平均响应延迟', value: `${Math.round(summary.avgLatency)} 毫秒`, borderFg: 'sage', valueFg: 'sage' }),
+      ], rows: [
         { label: '积分走势', spans: [{ text: '近 14 天积分走势 ', fg: 'dim' }, ...sparklineSpans(summary.daily.slice(-14).map(row => row.cost), 'amber')] },
-        { label: '平均 Token/请求', detail: `${summary.requests ? formatBigNumber(Math.round(summary.tokens / summary.requests)) : '0'} Token` },
-        { label: '日均请求数', detail: `${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次` },
-        { label: '日均积分消耗', detail: `${formatCost(summary.cost / Math.max(summary.daily.length, 1))} 积分` },
-        { label: '平均响应延迟', detail: `${Math.round(summary.avgLatency)} 毫秒` },
+        { label: '平均 Token/请求', hidden: true, detail: `${summary.requests ? formatBigNumber(Math.round(summary.tokens / summary.requests)) : '0'} Token` },
+        { label: '日均请求数', hidden: true, detail: `${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次` },
+        { label: '日均积分消耗', hidden: true, detail: `${formatCost(summary.cost / Math.max(summary.daily.length, 1))} 积分` },
+        { label: '平均响应延迟', hidden: true, detail: `${Math.round(summary.avgLatency)} 毫秒` },
       ] });
       sections.push({ title: '客户端来源', rows: sourceRows.length ? sourceRows.map(row => { const requests = Number(row.requests || 0); const ratio = requests / sourceMax; return { label: `${clientDisplay(row.request_source)} · ${requests.toLocaleString()} 次 · ${(requests / Math.max(summary.requests, 1) * 100).toFixed(1)}%`, detail: `[${'█'.repeat(Math.round(ratio * 20))}${'░'.repeat(20 - Math.round(ratio * 20))}]`, hideDetail: true, spans: [{ text: `${clientDisplay(row.request_source)}  `, fg: 'fg', bold: true }, ...barSpans(requests, sourceMax, 18, 'sage'), { text: `  ${requests.toLocaleString()} 次 (${(requests / Math.max(summary.requests, 1) * 100).toFixed(1)}%)`, fg: 'mute' }] }; }) : [{ label: '暂无可识别客户端来源。' }] });
-      const pluginRows = (Array.isArray(stats.byPlugin) ? stats.byPlugin : []).filter(row => Number(row.requests || 0) > 0).slice(0, 10).map(row => ({ label: row.plugin_dim || '未知插件', detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分` }));
+      const pluginItems = (Array.isArray(stats.byPlugin) ? stats.byPlugin : []).filter(row => Number(row.requests || 0) > 0).slice(0, 10);
+      const pluginMax = Math.max(1, ...pluginItems.map(row => Number(row.requests || 0)));
+      const pluginRows = pluginItems.map(row => ({ label: row.plugin_dim || '未知插件', detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分`, hideDetail: true, spans: [{ text: `${row.plugin_dim || '未知插件'}  `, fg: 'fg', bold: true }, ...barSpans(row.requests, pluginMax, 12, 'rose'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分`, fg: 'mute' }] }));
       sections.push({ title: '插件维度', rows: pluginRows.length ? pluginRows : [{ label: '暂无插件维度用量数据。' }] });
       if (runtime.usageTab === 'multi') {
         const query = runtime.usageMultiQuery || null;
@@ -113,7 +121,7 @@ function usagePage(runtime) {
           const dimensionLabels = { provider: '供应商', account: '额度账户', kind: '额度类型', unit: '单位', window: '窗口', date: '日期' };
           const formatQuotaDimension = (dimension, value) => dimension === 'kind' ? ({ balance: '余额额度', window: '周期额度', status: '查询状态' })[value] || value || '未知' : dimension === 'window' ? ({ primary: '主窗口', secondary: '次窗口', daily: '每日', weekly: '每周', monthly: '每月', five_hour: '5 小时', seven_day: '7 天', '5h': '5 小时', '7d': '7 天' })[value] || value || '无窗口' : value || '未知';
           const quotaRows = arrayOrEmpty(result.rows).map(row => ({ label: arrayOrEmpty(row.labels).map((value, index) => formatQuotaDimension(query.dimensions[index], value)).join(' / ') || '未分类', cells: { dimensions: arrayOrEmpty(row.labels).map((value, index) => formatQuotaDimension(query.dimensions[index], value)).join(' / ') || '未分类', metric: `${row.value == null ? '未知' : Number(row.value).toLocaleString(undefined, { maximumFractionDigits: ['used_percent', 'percent_change'].includes(query.metric) ? 1 : 2 })}${['used_percent', 'percent_change'].includes(query.metric) ? (query.metric === 'used_percent' ? '%' : ' 个百分点') : row.unit && row.unit !== 'unknown' ? ` ${row.unit}` : ''}`, quality: ({ reset: '周期重置', gap: '采样缺口', backfill: '历史回补', adjustment: '额度调整', initial: '首次观测', window_change: '周期窗口变更', success: '正常', partial: '部分成功', failed: '查询失败' })[row.quality?.last_event || row.quality?.event || row.status] || '—' } }));
-          sections.push({ title: '供应商额度多维分析', tab: 'multi', description: `维度：${query.dimensions.map(value => dimensionLabels[value] || value).join('、')} · 指标：${quotaMetricLabels[query.metric] || query.metric} · ${periodLabel}`, tableMinWidth: 100, columns: [{ key: 'dimensions', label: query.dimensions.map(value => dimensionLabels[value] || value).join(' / '), ratio: 0.52 }, { key: 'metric', label: quotaMetricLabels[query.metric] || '额度指标', ratio: 0.28 }, { key: 'quality', label: '数据质量', ratio: 0.2 }], rows: quotaRows.length ? quotaRows : [{ label: '当前范围没有额度数据。' }] });
+          sections.push({ title: '供应商额度多维分析', tab: 'multi', description: `维度：${query.dimensions.map(value => dimensionLabels[value] || value).join('、')} · 指标：${quotaMetricLabels[query.metric] || query.metric} · ${periodLabel}`, tableMinWidth: 64, columns: [{ key: 'dimensions', label: query.dimensions.map(value => dimensionLabels[value] || value).join(' / '), ratio: 0.52 }, { key: 'metric', label: quotaMetricLabels[query.metric] || '额度指标', ratio: 0.28 }, { key: 'quality', label: '数据质量', ratio: 0.2 }], rows: quotaRows.length ? quotaRows : [{ label: '当前范围没有额度数据。' }] });
         } else {
           const metricLabels = { requests: '请求数', tokens: 'Token', cost: '积分', remaining: '剩余额度', used: '已用额度', total: '总额度', used_percent: '使用率', observed_consumption: '观测消耗', percent_change: '变化率' };
           const dimensionLabels = { key: '密钥', project: '项目', source: '客户端', model: '模型', provider: '供应商', account: '额度账户', kind: '额度类型', unit: '单位', window: '窗口', date: '日期' };
@@ -121,11 +129,11 @@ function usagePage(runtime) {
           const dataQuality = row => ({ reset: '周期重置', gap: '采样缺口', backfill: '历史回补', adjustment: '额度调整', initial: '首次观测', window_change: '周期窗口变更', observed_consumption: '观测消耗', success: '正常', partial: '部分成功', failed: '查询失败' })[row.quality?.last_event || row.quality?.event || row.status] || '—';
           const metricValue = row => query.metric === 'requests' ? `${Number(row.requests || 0).toLocaleString()} 次` : query.metric === 'tokens' ? `${formatBigNumber(row.tokens)} Token` : query.metric === 'cost' ? `${formatCost(row.cost)} 积分` : row.value == null ? '未知' : `${Number(row.value).toLocaleString(undefined, { maximumFractionDigits: ['used_percent', 'percent_change'].includes(query.metric) ? 1 : 2 })}${['used_percent', 'percent_change'].includes(query.metric) ? (query.metric === 'used_percent' ? '%' : ' 个百分点') : row.unit && row.unit !== 'unknown' ? ` ${row.unit}` : ''}`;
           const multiRows = arrayOrEmpty(result.rows).map(row => ({ label: arrayOrEmpty(row.labels).map((value, index) => formatDimension(query.dimensions[index], value)).join(' / ') || '未分类', cells: { dimensions: arrayOrEmpty(row.labels).map((value, index) => formatDimension(query.dimensions[index], value)).join(' / ') || '未分类', metric: metricValue(row), quality: dataQuality(row) } }));
-          sections.push({ title: query.data_source === 'association' ? '多维关联分析' : '自选维度分析', tab: 'multi', description: `维度：${query.dimensions.map(value => dimensionLabels[value] || value).join('、')} · 指标：${metricLabels[query.metric] || query.metric} · ${periodLabel}`, tableMinWidth: 100, columns: [{ key: 'dimensions', label: query.dimensions.map(value => dimensionLabels[value] || value).join(' / '), ratio: 0.52 }, { key: 'metric', label: metricLabels[query.metric] || '统计指标', ratio: 0.28 }, { key: 'quality', label: '数据质量', ratio: 0.2 }], rows: multiRows.length ? multiRows : [{ label: '当前范围没有符合条件的数据。' }] });
+          sections.push({ title: query.data_source === 'association' ? '多维关联分析' : '自选维度分析', tab: 'multi', description: `维度：${query.dimensions.map(value => dimensionLabels[value] || value).join('、')} · 指标：${metricLabels[query.metric] || query.metric} · ${periodLabel}`, tableMinWidth: 64, columns: [{ key: 'dimensions', label: query.dimensions.map(value => dimensionLabels[value] || value).join(' / '), ratio: 0.52 }, { key: 'metric', label: metricLabels[query.metric] || '统计指标', ratio: 0.28 }, { key: 'quality', label: '数据质量', ratio: 0.2 }], rows: multiRows.length ? multiRows : [{ label: '当前范围没有符合条件的数据。' }] });
           if (query.include_quota && result.provider_quota) sections.push({ title: '供应商额度参照', tab: 'multi', description: '额度是独立上游账户观测值，不应与请求消费金额直接相加。', rows: arrayOrEmpty(result.provider_quota.accounts).slice(0, 30).map(account => ({ label: `${account.provider_name || account.provider_id || '未知供应商'} · ${account.label || account.account_id || '额度账户'}`, detail: `${account.used ?? '未知'} / ${account.total ?? '未知'}${account.unit ? ` ${account.unit}` : ''} · ${account.used_percent == null ? '使用率未知' : `${Number(account.used_percent).toFixed(1)}%`}` })) });
         }
       }
-      if (runtime.usageTab === 'daily') sections.push({ title: '每日详细数据', tab: 'daily', toolbar: true, tableMinWidth: 128, columns: [
+      if (runtime.usageTab === 'daily') sections.push({ title: '每日详细数据', tab: 'daily', toolbar: true, tableMinWidth: 68, columns: [
         { key: 'date', label: '日期', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.13 }, { key: 'input', label: 'Prompt Token', ratio: 0.15 },
         { key: 'output', label: 'Completion Token', ratio: 0.15 }, { key: 'cached', label: '缓存命中', ratio: 0.14 }, { key: 'cost', label: '积分', ratio: 0.12 }, { key: 'latency', label: '平均延迟', ratio: 0.13 },
       ], description: `每日请求、Token、缓存命中、积分与平均延迟 · ${periodLabel}`, rows: summary.daily.slice(-30).map(row => ({ label: row.date || '未知日期', cells: {
@@ -166,7 +174,7 @@ function usagePage(runtime) {
             latency: `${Math.round(Number(row.avg_latency || 0))} 毫秒`,
           } };
         });
-        sections.push({ title: '模型详细数据', tab: 'models', toolbar: true, tableMinWidth: 126, columns: [
+        sections.push({ title: '模型详细数据', tab: 'models', toolbar: true, tableMinWidth: 68, columns: [
           { key: 'model', label: '模型', ratio: 0.22 }, { key: 'requests', label: '请求数', ratio: 0.12 },
           { key: 'prompt', label: 'Prompt Token', ratio: 0.14 }, { key: 'completion', label: 'Completion Token', ratio: 0.16 },
           { key: 'cached', label: '缓存命中', ratio: 0.14 }, { key: 'cost', label: '积分', ratio: 0.1 }, { key: 'latency', label: '平均延迟', ratio: 0.12 },
@@ -179,7 +187,7 @@ function usagePage(runtime) {
           const prefix = String(row.key_prefix || '').trim();
           return { label: row.key_name || 'API Key', cells: { name: row.key_name || 'API Key', prefix: prefix ? `${prefix}****` : '—', requests: Number(row.requests || 0).toLocaleString(), tokens: formatBigNumber(tokens), cached: cached > 0 ? formatBigNumber(cached) : '—', cost: Number(row.cost || 0).toFixed(4) } };
         });
-        sections.push({ title: 'API Key 详细数据', tab: 'keys', toolbar: true, tableMinWidth: 108, columns: [
+        sections.push({ title: 'API Key 详细数据', tab: 'keys', toolbar: true, tableMinWidth: 64, columns: [
           { key: 'name', label: '密钥名称', ratio: 0.22 }, { key: 'prefix', label: '前缀', ratio: 0.16 }, { key: 'requests', label: '请求数', ratio: 0.16 },
           { key: 'tokens', label: 'Token', ratio: 0.16 }, { key: 'cached', label: '缓存命中', ratio: 0.16 }, { key: 'cost', label: '积分', ratio: 0.14 },
         ], description: `${keyRows.length} 个 API Key · ${periodLabel}`, rows: keyRows.length ? keyRows : [{ label: '当前范围没有 API Key 用量。' }] });
@@ -208,8 +216,8 @@ function usagePage(runtime) {
         const distributionRows = rows.map(row => { const requests = Number(row.requests || 0); const cost = Number(row.cost || 0); const requestLength = Math.round(requests / maxRequests * 20); const costLength = Math.round(cost / maxCost * 20); return { label: clientDisplay(row.request_source), detail: `请求 ${requests.toLocaleString()} 次 [${'█'.repeat(requestLength)}${'░'.repeat(20 - requestLength)}] · 积分 ${formatCost(cost)} [${'█'.repeat(costLength)}${'░'.repeat(20 - costLength)}]` }; });
         sections.push({ title: '客户端分析说明', tab: 'sources', description: '按 harness 客户端汇总用量。识别依赖 User-Agent、专用请求头和提示词指纹。', rows: [{ label: '自定义 system 提示词或历史请求数据可能显示为“未知/其他”。' }] });
         sections.push({ title: '请求数 / 积分分布', tab: 'sources', rows: distributionRows.length ? distributionRows : [{ label: '暂无客户端数据。' }] });
-        sections.push({ title: '客户端详细数据', tab: 'sources', toolbar: true, tableMinWidth: 150, columns: sourceColumns, rows: sourceRows.length ? sourceRows : [{ label: '暂无客户端数据。' }] });
-        sections.push({ title: '客户端 × 模型', tab: 'sources', toolbar: true, tableMinWidth: 112, columns: [
+        sections.push({ title: '客户端详细数据', tab: 'sources', toolbar: true, tableMinWidth: 68, columns: sourceColumns, rows: sourceRows.length ? sourceRows : [{ label: '暂无客户端数据。' }] });
+        sections.push({ title: '客户端 × 模型', tab: 'sources', toolbar: true, tableMinWidth: 64, columns: [
           { key: 'client', label: '客户端', ratio: 0.18 }, { key: 'model', label: '模型', ratio: 0.28 }, { key: 'requests', label: '请求数', ratio: 0.16 }, { key: 'requests_bar', label: '请求分布', ratio: 0.18 }, { key: 'tokens', label: 'Token', ratio: 0.1 }, { key: 'cost', label: '积分', ratio: 0.1 },
         ], rows: sourceModelRows.length ? sourceModelRows : [{ label: '暂无客户端与模型交叉数据。' }] });
       }
@@ -243,7 +251,7 @@ function usagePage(runtime) {
             { label: '吞吐达标率', value: ['ge50', 'ge80', 'ge90', 'ge100'].map((key, index) => `≥${[50, 80, 90, 100][index]}：${latencySummary.tpsThresholds?.[key] == null ? '—' : `${(Number(latencySummary.tpsThresholds[key]) * 100).toFixed(1)}%`}`).join(' · '), detail: '输出速度达对应 Token/秒阈值的请求比例' },
           ] },
           { title: '每日首字延迟与输出速度', tab: 'latency', rows: dailyLatencyRows.length ? dailyLatencyRows.map(row => ({ label: `${row.cells.date} · ${row.cells.requests} 次请求 · 已采集 ${row.cells.measured}`, detail: `TTFT P50 ${row.cells.ttft50} · P95 ${row.cells.ttft95} · 输出速度 P50 ${row.cells.tps50} · E2E P95 ${row.cells.e2e95}` })) : [{ label: '当前范围没有每日延迟数据。' }] },
-          { title: '模型延迟与吞吐', tab: 'latency', tableMinWidth: 150, columns: [
+          { title: '模型延迟与吞吐', tab: 'latency', tableMinWidth: 72, columns: [
             { key: 'model', label: '模型', ratio: 0.15 }, { key: 'requests', label: '请求数', ratio: 0.08 }, { key: 'measured', label: '已采集', ratio: 0.1 },
             { key: 'ttft50', label: 'TTFT P50', ratio: 0.09 }, { key: 'ttft75', label: 'TTFT P75', ratio: 0.09 }, { key: 'ttft95', label: 'TTFT P95', ratio: 0.09 },
             { key: 'ttft99', label: 'TTFT P99', ratio: 0.09 }, { key: 'tpot50', label: 'TPOT P50', ratio: 0.08 }, { key: 'tps50', label: '输出 TPS P50', ratio: 0.09 },
@@ -286,8 +294,8 @@ function usagePage(runtime) {
         sections.push(
           { title: '项目活跃趋势', tab: 'messages', description: `按日展示请求数与 Token · ${periodLabel}`, rows: dailyTrendRows.length ? dailyTrendRows : [{ label: '当前范围暂无项目活跃趋势。' }] },
           { title: '消息读取概要', tab: 'messages', description: `${analysisNote}${analysisStatus.enabled === false ? '' : ' · 请求消息由后台异步扫描'}`, rows: summaryRows },
-          { title: '项目结构区块', tab: 'messages', tableMinWidth: 88, columns: [{ key: 'block', label: '区块', ratio: 0.48 }, { key: 'requests', label: '请求数', ratio: 0.26 }, { key: 'occurrences', label: '出现次数', ratio: 0.26 }], rows: blockRows.length ? blockRows : [{ label: '暂无项目结构区块。' }] },
-          { title: 'Harness 消息结构', tab: 'messages', tableMinWidth: 96, columns: [{ key: 'source', label: 'Harness', ratio: 0.24 }, { key: 'requests', label: '请求数', ratio: 0.18 }, { key: 'avg_messages', label: '平均消息', ratio: 0.18 }, { key: 'avg_characters', label: '平均字符', ratio: 0.2 }, { key: 'tokens', label: 'Token', ratio: 0.2 }], rows: messageSourceRows.length ? messageSourceRows : [{ label: '暂无 Harness 消息结构数据。' }] },
+          { title: '项目结构区块', tab: 'messages', tableMinWidth: 60, columns: [{ key: 'block', label: '区块', ratio: 0.48 }, { key: 'requests', label: '请求数', ratio: 0.26 }, { key: 'occurrences', label: '出现次数', ratio: 0.26 }], rows: blockRows.length ? blockRows : [{ label: '暂无项目结构区块。' }] },
+          { title: 'Harness 消息结构', tab: 'messages', tableMinWidth: 64, columns: [{ key: 'source', label: 'Harness', ratio: 0.24 }, { key: 'requests', label: '请求数', ratio: 0.18 }, { key: 'avg_messages', label: '平均消息', ratio: 0.18 }, { key: 'avg_characters', label: '平均字符', ratio: 0.2 }, { key: 'tokens', label: 'Token', ratio: 0.2 }], rows: messageSourceRows.length ? messageSourceRows : [{ label: '暂无 Harness 消息结构数据。' }] },
           ...(workspaceRows.length ? [{ title: '工作区明细', tab: 'messages', description: `${workspaceRows.length} 个工作区（最多显示 50 个）`, rows: workspaceRows }] : []),
         );
       }
@@ -297,7 +305,7 @@ function usagePage(runtime) {
         const items = Array.isArray(logs.logs) ? logs.logs : Array.isArray(logs.items) ? logs.items : [];
         const logPage = Number(logs.page || runtime.usageLogPage || 1);
         const logPages = Math.max(1, Math.ceil(Number(logs.total || 0) / 50));
-        sections.push({ title: '调用记录', tab: 'logs', toolbar: true, toolbarLabel: '筛选、导出与分页', tableMinWidth: 124, columns: [
+        sections.push({ title: '调用记录', tab: 'logs', toolbar: true, toolbarLabel: '筛选、导出与分页', tableMinWidth: 68, columns: [
           { key: 'time', label: '时间', ratio: 0.17 }, { key: 'model', label: '模型', ratio: 0.17 }, { key: 'series', label: '系列', ratio: 0.09 },
           { key: 'source', label: '客户端', ratio: 0.13 }, { key: 'key', label: 'API Key', ratio: 0.14 }, { key: 'tokens', label: 'Token', ratio: 0.1 },
           { key: 'cached', label: '缓存命中', ratio: 0.1 }, { key: 'cost', label: '积分', ratio: 0.1 },

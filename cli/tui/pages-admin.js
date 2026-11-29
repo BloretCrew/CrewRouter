@@ -143,6 +143,39 @@ function createAdminPages(runtime) {
         const formatClients = sources => Object.keys(sources || {}).map(client => clientLabels[client] || client).join('、') || '未标记客户端';
         const syncDescription = analysisStatus.enabled === false ? '后台项目整理功能未启用' : analysisStatus.last_error ? `最近一次整理失败：${analysisStatus.last_error}` : Number(analysisStatus.pending_requests || 0) ? `后台还有 ${Number(analysisStatus.pending_requests).toLocaleString()} 条记录待整理` : `已同步 · 最近更新 ${analysisStatus.last_scanned_at ? formatTime(analysisStatus.last_scanned_at) : '时间未知'}`;
         const dailyReqSpark = sparklineSpans(array(data.daily).slice(-14).map(item => item.requests), 'sage');
+        const recentProjectRows = projects.slice(0, 4).map((item, index) => {
+          const runProject = async ctx => {
+            const workspace = String(item.workspace_path || '');
+            if (!workspace) { await ctx.show('工作区路径不可用', '此项目没有记录工作区路径。'); return; }
+            const shellPath = `'${workspace.replace(/'/g, `'\\''`)}'`;
+            await ctx.show('工作区路径', `项目：${workspace}\n切换目录命令：cd -- ${shellPath}\n\n请使用终端的复制快捷键复制命令或路径；CLI 不会调用系统剪贴板。`);
+          };
+          return {
+            label: display(`#${index + 1}`, item.workspace_path),
+            detail: display(`${Number(item.requests || 0).toLocaleString()} 次请求`, `${formatBigNumber(item.tokens)} Token`, item.last_activity && formatTime(item.last_activity)),
+            card: {
+              label: item.workspace_path || `#${index + 1}`,
+              borderFg: index === 0 ? 'rose' : 'sage',
+              titleSpans: [
+                { text: `#${index + 1} `, fg: index === 0 ? 'rose' : 'amber', bold: true },
+                { text: item.workspace_path || '未知工作区', fg: 'fg', bold: true },
+              ],
+              lines: [
+                { spans: [
+                  { text: `${Number(item.requests || 0).toLocaleString()} 次`, fg: 'rose' },
+                  { text: ` · ${formatBigNumber(item.tokens)} Token`, fg: 'fg' },
+                  ...(item.cost ? [{ text: ` · ${formatCost(item.cost)} 积分`, fg: 'amber' }] : []),
+                ] },
+                { spans: [
+                  { text: item.last_activity ? `最近 ${formatTime(item.last_activity)}` : '最近未知', fg: 'dim' },
+                  { text: '  [ Enter 查看路径 ]', fg: 'rose' },
+                ] },
+              ],
+              run: runProject,
+            },
+            run: runProject,
+          };
+        });
         return { sections: [
           { title: '项目工作摘要', toolbar: true, actionLayout: 'chips', description: `时间范围：${rangeLabel}${selectedClient ? ` · 客户端 ${selectedClient}` : ''}`, cards: [
             kpiCard({ label: '活跃项目', value: text(summary.projects, '0'), borderFg: 'sage', valueFg: 'sage' }),
@@ -150,18 +183,13 @@ function createAdminPages(runtime) {
             kpiCard({ label: 'AI 请求次数', value: text(summary.requests, '0'), borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: dailyReqSpark }] }),
             kpiCard({ label: 'Token 用量', value: formatBigNumber(summary.tokens), borderFg: 'amber', valueFg: 'amber' }),
             kpiCard({ label: '最近活动', value: summary.last_activity ? formatTime(summary.last_activity) : '—', borderFg: 'line', valueFg: 'fg' }),
-          ], rows: [{ label: syncDescription }] },
-          { title: '每日活动', description: '按日期查看 AI 请求和活跃工作区数量。', tableMinWidth: 84, columns: [{ key: 'date', label: '日期', ratio: 0.45 }, { key: 'requests', label: '请求数', ratio: 0.3 }, { key: 'projects', label: '活跃项目数', ratio: 0.25 }], rows: array(data.daily).slice(-30).map(item => ({ label: item.date || '未知日期', cells: { date: item.date || '未知日期', requests: `${Number(item.requests || 0).toLocaleString()} 次`, projects: `${Number(item.projects || 0)} 个` } })) },
-          { title: '最近活跃项目', description: '按最近活动排序。选择项目可查看安全引用的切换目录命令。', rows: projects.slice(0, 4).map((item, index) => ({ label: display(`#${index + 1}`, item.workspace_path), detail: display(`${Number(item.requests || 0).toLocaleString()} 次请求`, `${formatBigNumber(item.tokens)} Token`, item.last_activity && formatTime(item.last_activity)), run: async ctx => {
-            const workspace = String(item.workspace_path || '');
-            if (!workspace) { await ctx.show('工作区路径不可用', '此项目没有记录工作区路径。'); return; }
-            const shellPath = `'${workspace.replace(/'/g, `'\\''`)}'`;
-            await ctx.show('工作区路径', `项目：${workspace}\n切换目录命令：cd -- ${shellPath}\n\n请使用终端的复制快捷键复制命令或路径；CLI 不会调用系统剪贴板。`);
-          } })) },
-          { title: '项目工作台', tableMinWidth: 150, columns: [
-            { key: 'workspace', label: '工作区', ratio: 0.3 }, { key: 'requests', label: '请求', ratio: 0.13 }, { key: 'tokens', label: 'Token', ratio: 0.14 },
-            { key: 'active_days', label: '活跃天数', ratio: 0.12 }, { key: 'last_activity', label: '最近活动', ratio: 0.13 }, { key: 'sources', label: '客户端', ratio: 0.1 }, { key: 'cost', label: '费用（积分）', ratio: 0.08 },
-          ], rows: projects.length ? projects.map(item => ({ label: item.workspace_path || '未知工作区', cells: {
+          ], rows: [{ label: syncDescription, spans: [{ text: '● ', fg: analysisStatus.last_error ? 'danger' : 'sage' }, { text: syncDescription, fg: 'dim' }] }] },
+          { title: '每日活动', description: '按日期查看 AI 请求和活跃工作区数量。', tableMinWidth: 60, columns: [{ key: 'date', label: '日期', ratio: 0.45 }, { key: 'requests', label: '请求数', ratio: 0.3 }, { key: 'projects', label: '活跃项目数', ratio: 0.25 }], rows: array(data.daily).slice(-30).map(item => ({ label: item.date || '未知日期', cellColors: { date: 'fg', requests: 'rose', projects: 'sage' }, cells: { date: item.date || '未知日期', requests: `${Number(item.requests || 0).toLocaleString()} 次`, projects: `${Number(item.projects || 0)} 个` } })) },
+          { title: '最近活跃项目', description: '按最近活动排序，选择卡片查看切换目录命令。', hideRows: true, cardPickTitle: '选择工作区', cards: recentProjectRows.length ? recentProjectRows.map(row => row.card) : [{ label: '暂无活跃项目', detail: '当前筛选条件下没有记录。', borderFg: 'line' }], rows: recentProjectRows },
+          { title: '项目工作台', tableMinWidth: 68, columns: [
+            { key: 'workspace', label: '工作区', ratio: 0.28 }, { key: 'requests', label: '请求', ratio: 0.12 }, { key: 'tokens', label: 'Token', ratio: 0.13 },
+            { key: 'active_days', label: '活跃天数', ratio: 0.11 }, { key: 'last_activity', label: '最近活动', ratio: 0.14 }, { key: 'sources', label: '客户端', ratio: 0.12 }, { key: 'cost', label: '费用（积分）', ratio: 0.1 },
+          ], rows: projects.length ? projects.map(item => ({ label: item.workspace_path || '未知工作区', cellColors: { workspace: 'fg', requests: 'rose', tokens: 'fg', active_days: 'sage', last_activity: 'dim', sources: 'dim', cost: 'amber' }, cells: {
             workspace: item.workspace_path || '未知工作区', requests: `${Number(item.requests || 0).toLocaleString()} 次`, tokens: `${formatBigNumber(item.tokens)} Token`,
             active_days: `${Number(item.active_days || 0)} 天`, last_activity: item.last_activity ? formatTime(item.last_activity) : '—', sources: formatClients(item.sources), cost: `${formatCost(item.cost)} 积分`,
           } })) : [{ label: '暂无项目活动。' }] },
@@ -195,19 +223,31 @@ function createAdminPages(runtime) {
           });
         });
         return { sections: [
-          { title: '排行榜', toolbar: true, actionLayout: 'chips', tableMinWidth: 114, cards: podiumCards.length ? podiumCards : undefined, columns: [
+          { title: '排行榜', toolbar: true, toolbarBeforeCards: true, actionLayout: 'chips', tableMinWidth: 64, cards: podiumCards.length ? podiumCards : undefined, columns: [
             { key: 'rank', label: '排名', ratio: 0.1 }, { key: 'username', label: '用户', ratio: 0.21 }, { key: 'requests', label: '请求数', ratio: 0.16 },
             { key: 'tokens', label: 'Token 数', ratio: 0.18 }, { key: 'points', label: '消耗积分', ratio: 0.14 }, { key: 'cache', label: '缓存命中率', ratio: 0.11 }, { key: 'balance', label: '当前余额', ratio: 0.1 },
           ], description: `最近 ${days} 天 · 按 ${sortLabels[sort] || sortLabels.tokens} 排序`, rows: items.length ? items.map((item, index) => {
             const rank = Number(item.rank) > 0 ? Number(item.rank) : index + 1;
-            return { label: item.username || '未知用户', cells: {
-              rank: `#${rank}`, username: `${item.username || '未知用户'}${item.isCurrentUser ? ' · 我' : ''}`, requests: Number(item.totalRequests || 0).toLocaleString(),
-              tokens: formatBigNumber(item.totalTokens), points: Number(item.totalPoints || 0).toFixed(2), cache: `${Number(item.cacheHitRate || 0).toFixed(1)}%`, balance: Number(item.balance || 0).toFixed(2),
-            } };
+            return {
+              label: item.username || '未知用户',
+              cellColors: {
+                rank: rank <= 3 ? 'amber' : item.isCurrentUser ? 'rose' : 'dim',
+                username: item.isCurrentUser ? 'sage' : 'fg',
+                requests: 'fg',
+                tokens: 'fg',
+                points: 'amber',
+                cache: 'sage',
+                balance: 'dim',
+              },
+              cells: {
+                rank: `#${rank}`, username: `${item.username || '未知用户'}${item.isCurrentUser ? ' · 我' : ''}`, requests: Number(item.totalRequests || 0).toLocaleString(),
+                tokens: formatBigNumber(item.totalTokens), points: Number(item.totalPoints || 0).toFixed(2), cache: `${Number(item.cacheHitRate || 0).toFixed(1)}%`, balance: Number(item.balance || 0).toFixed(2),
+              },
+            };
           }) : [{ label: '暂无排行数据。' }] },
           { title: '排行榜汇总', rows: [
-            { label: `共 ${totalUsers.toLocaleString()} 名活跃用户` },
-            ...(currentUserRank > 0 ? [{ label: `您的排名：第 ${currentUserRank} 名` }] : []),
+            { label: `共 ${totalUsers.toLocaleString()} 名活跃用户`, spans: [{ text: '共 ', fg: 'dim' }, { text: totalUsers.toLocaleString(), fg: 'fg', bold: true }, { text: ' 名活跃用户', fg: 'dim' }] },
+            ...(currentUserRank > 0 ? [{ label: `您的排名：第 ${currentUserRank} 名`, spans: [{ text: '您的排名：', fg: 'dim' }, { text: `第 ${currentUserRank} 名`, fg: 'rose', bold: true }] }] : []),
           ] },
         ], actions: [
           ...[7, 30, 90, 365].map(value => ({ label: value === 365 ? '最近 1 年' : `最近 ${value} 天`, toolbar: true, run: async ctx => { runtime.leaderboardDays = value; await ctx.refresh(); } })),
@@ -237,10 +277,46 @@ function createAdminPages(runtime) {
             item.ip_address && `IP 地址：${item.ip_address}`,
             item.details && `详细信息：${typeof item.details === 'string' ? item.details : Object.entries(item.details).map(([key, value]) => `${key.replace(/_/g, ' ')}=${typeof value === 'object' ? JSON.stringify(value) : value}`).join(' · ')}`,
           ].filter(Boolean);
-          return { label: display(formatTime(item.created_at), actionLabel(item.action)), detail: detailLines.join('\n') || '没有额外说明。' };
+          const detailText = detailLines.join('\n') || '没有额外说明。';
+          const statusCode = Number(item.status);
+          const statusFg = statusCode >= 400 ? 'danger' : statusCode >= 300 ? 'amber' : 'sage';
+          return {
+            label: display(formatTime(item.created_at), actionLabel(item.action)),
+            detail: detailText,
+            hideDetail: true,
+            cellColors: {
+              time: 'dim',
+              action: 'fg',
+              target: 'rose',
+              status: item.status != null ? statusFg : 'dim',
+              duration: 'dim',
+            },
+            cells: {
+              time: formatTime(item.created_at),
+              action: actionLabel(item.action),
+              target: item.resource_type ? `${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}` : '—',
+              status: item.status != null ? `HTTP ${item.status}` : '—',
+              duration: item.duration_ms != null ? `${item.duration_ms}ms` : '—',
+            },
+            run: async ctx => { await ctx.show(`操作日志 · ${actionLabel(item.action)}`, detailText); },
+          };
         });
         const filters = `操作：${resourceLabel(resourceType)}`;
-        return { sections: [{ title: '操作日志', actionLayout: 'chips', description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · ${filters}`, rows: rows.length ? rows : [{ label: '暂无操作日志。' }] }], actions: [
+        return { sections: [{
+          title: '操作日志',
+          toolbar: true,
+          actionLayout: 'chips',
+          tableMinWidth: 64,
+          columns: [
+            { key: 'time', label: '时间', ratio: 0.22 },
+            { key: 'action', label: '操作', ratio: 0.28 },
+            { key: 'target', label: '目标', ratio: 0.24 },
+            { key: 'status', label: '结果', ratio: 0.14 },
+            { key: 'duration', label: '耗时', ratio: 0.12 },
+          ],
+          description: `第 ${currentPage}/${totalPages} 页 · 共 ${total} 条 · ${filters}`,
+          rows: rows.length ? rows : [{ label: '暂无操作日志。' }],
+        }], actions: [
           { label: '筛选操作', toolbar: true, run: async ctx => { const options = [['', '全部操作'], ['api_key', 'API Key'], ['cokey', 'Co-Key'], ['user', '用户'], ['auth', '认证'], ['provider', '供应商'], ['model', '模型']]; const value = await ctx.choose('操作类型', options.map(([id, label]) => ({ label, value: id })), { description: `当前：${resourceLabel(resourceType)}` }); if (value !== null) { runtime.userAuditResourceType = value; runtime.userAuditPage = 1; await ctx.refresh(); } } },
           { label: '上一页', toolbar: true, disabled: currentPage <= 1, run: async ctx => { runtime.userAuditPage = Math.max(1, currentPage - 1); await ctx.refresh(); } },
           { label: '下一页', toolbar: true, disabled: currentPage >= totalPages, run: async ctx => { runtime.userAuditPage = Math.min(totalPages, currentPage + 1); await ctx.refresh(); } },
@@ -416,8 +492,11 @@ function createAdminPages(runtime) {
         const historyPageSize = Number(historyData.pageSize || historyData.page_size || 20);
         const historyTotal = Number(historyData.total || 0);
         const historyPages = Math.max(1, Math.ceil(historyTotal / historyPageSize));
-        return { sections: [
-          { title: '注入提示词', description: '启用的条目会追加到匹配 API Key 的 system 提示词末尾。', rows: injectedItems.length ? injectedItems.map(item => ({ label: display(item.name, item.enabled === false ? '停用' : '启用', item.bound_key_ids?.length ? `绑定 ${item.bound_key_ids.length} 个 API Key` : '对所有 API Key 生效'), detail: display(item.content && `${String(item.content).length} 字符`, item.content && String(item.content).replace(/\s+/g, ' ').slice(0, 100)), run: async ctx => {
+        const injectedRows = injectedItems.map(item => {
+          const enabled = item.enabled !== false;
+          const scopeText = item.bound_key_ids?.length ? `绑定 ${item.bound_key_ids.length} 个 API Key` : '全局生效';
+          const previewText = item.content ? String(item.content).replace(/\s+/g, ' ').slice(0, 60) : '（空内容）';
+          const runInjected = async ctx => {
             const choice = await ctx.choose(`注入提示词 · ${item.name || item.id}`, [{ label: '查看详情', value: 'detail' }, { label: '编辑名称和内容', value: 'edit' }, { label: item.enabled === false ? '启用条目' : '停用条目', value: 'toggle' }, { label: '绑定 Key', value: 'keys' }, { label: '删除条目', value: 'delete' }]);
             if (choice === 'detail') { const keys = array(item.bound_keys); const details = [
               `名称：${item.name || '未命名'}`, `状态：${item.enabled === false ? '已停用' : '已启用'}`,
@@ -426,13 +505,85 @@ function createAdminPages(runtime) {
               keys.length ? `绑定的 API Key：${keys.map(key => `${key.name || '未命名'}${key.key_prefix ? ` (${key.key_prefix}••••)` : ''}`).join('、')}` : '', '', '注入内容：', String(item.content || '（内容为空）'),
             ].filter(Boolean).join('\n'); await ctx.show(`注入提示词 · ${item.name || item.id}`, details); }
             if (choice === 'edit') { const values = await ctx.form('编辑注入提示词', [{ name: 'name', label: '名称', value: item.name || '' }, { name: 'content', label: '内容（UTF-8 不超过 32KB）', value: item.content || '' }]); if (!values) return; const name = String(values.name || '').trim(); const content = String(values.content || ''); if (!name || !content.trim()) { await ctx.show('内容无效', '名称和内容均不能为空。'); return; } if (Buffer.byteLength(content, 'utf8') > 32 * 1024) { await ctx.show('内容超出限制', '注入提示词内容不能超过 32KB（UTF-8 字节）。'); return; } if (!await ctx.confirm('保存注入提示词', `名称：${name}\n内容：${content.length} 字符\n现有 Key 绑定保持不变。`)) return; await api(`/api/user/inject-prompts/${item.id}`, { method: 'PUT', body: { name, content } }); ctx.notify('注入提示词已更新。'); await ctx.refresh(); }
-            if (choice === 'toggle') { const enabled = item.enabled === false; if (!await ctx.confirm(enabled ? '启用提示词条目' : '停用提示词条目', `${item.name}\n${enabled ? '此内容将加入匹配 API Key 的系统提示词。' : '此内容将不再注入转发请求。'}`)) return; await api(`/api/user/inject-prompts/${item.id}/toggle`, { method: 'PUT', body: { enabled } }); ctx.notify(`提示词条目已${enabled ? '启用' : '停用'}。`); await ctx.refresh(); }
+            if (choice === 'toggle') { const nextEnabled = item.enabled === false; if (!await ctx.confirm(nextEnabled ? '启用提示词条目' : '停用提示词条目', `${item.name}\n${nextEnabled ? '此内容将加入匹配 API Key 的系统提示词。' : '此内容将不再注入转发请求。'}`)) return; await api(`/api/user/inject-prompts/${item.id}/toggle`, { method: 'PUT', body: { enabled: nextEnabled } }); ctx.notify(`提示词条目已${nextEnabled ? '启用' : '停用'}。`); await ctx.refresh(); }
             if (choice === 'keys') { const keys = itemsOf(await api('/api/user/inject-prompts/my-keys')); const current = array(item.bound_key_ids).map(Number); const input = await ctx.ask('绑定的 Key ID（逗号分隔；留空表示全局生效）', { defaultValue: current.join(','), description: keys.map(key => `${key.id}: ${key.name}${key.key_prefix ? ` (${key.key_prefix})` : ''}`).join(' · ') || '暂无 API Key' }); if (input === null) return; const ids = String(input).split(',').map(value => value.trim()).filter(Boolean).map(Number).filter(id => Number.isInteger(id) && id > 0); if (!ids.length && !await ctx.confirm('设为全局生效', '空 Key 列表意味着该注入提示词对所有 API Key 生效，确认继续？')) return; if (!await ctx.confirm('保存 Key 绑定', `${item.name}\nKey ID：${ids.join(', ') || '全局生效'}`)) return; await api(`/api/user/inject-prompts/${item.id}/keys`, { method: 'PUT', body: { keyIds: ids } }); ctx.notify('提示词 Key 绑定已更新。'); await ctx.refresh(); }
             if (choice === 'delete') { if (!await ctx.confirm('删除提示词条目', `删除「${item.name}」？匹配请求将不再注入此内容。`)) return; await api(`/api/user/inject-prompts/${item.id}`, { method: 'DELETE' }); ctx.notify('提示词条目已删除。'); await ctx.refresh(); }
-          } })) : [{ label: injected.status === 'rejected' ? injected.reason.message : '暂无注入提示词。' }], actionLayout: 'chips', actions: [
-            { label: '新建注入条目', run: async ctx => { const values = await ctx.form('新建注入提示词', [{ name: 'name', label: '名称（最多 200 字符）' }, { name: 'content', label: '内容（UTF-8 不超过 32KB）' }], { description: '创建后默认停用；可在条目操作中启用并设置 Key 范围。' }); if (!values) return; const name = String(values.name || '').trim(); const content = String(values.content || ''); if (!name || [...name].length > 200 || !content.trim()) { await ctx.show('内容无效', '名称需为 1–200 个字符，且内容不能为空。'); return; } if (Buffer.byteLength(content, 'utf8') > 32 * 1024) { await ctx.show('内容超出限制', '提示词内容不能超过 32KB（UTF-8 字节）。'); return; } if (!await ctx.confirm('创建注入提示词', `名称：${name}\n内容：${content.length} 字符\n创建后默认停用，不会立即影响请求。`)) return; await api('/api/user/inject-prompts', { method: 'POST', body: { name, content } }); ctx.notify('注入提示词已创建。'); await ctx.refresh(); } },
-          ] },
-          { title: '提示词', toolbar: true, actionLayout: 'chips', description: `历史收集到的自定义提示词文件；相同内容自动合并显示。第 ${historyPage}/${historyPages} 页 · 共 ${historyTotal} 条`, rows: promptItems.length ? promptItems.map(item => ({ label: display(item.file, clientSourceLabel(item.source), `${item.chars || 0} 字符`, `${item.occurrence_count || 0} 次`), detail: display(item.preview, formatTime(item.first_seen), formatTime(item.last_seen)), run: async ctx => { const detail = await api(`/api/user/custom-instructions/${encodeURIComponent(item.fingerprint)}`); const source = clientSourceLabel; const lines = [`文件名：${detail.file || '未知文件'}`, `客户端：${source(detail.source)}`, `字符数：${Number(detail.chars || 0).toLocaleString()}${detail.truncated ? '（内容已截断存储）' : ''}`, `出现次数：${Number(detail.occurrence_count || 0).toLocaleString()} 次`, `注入位置：${array(detail.positions).join('、') || '未提供'}`, `首次出现：${detail.first_seen ? formatTime(detail.first_seen) : '未知'}`, `最近出现：${detail.last_seen ? formatTime(detail.last_seen) : '未知'}`, '', '提示词完整内容：', String(detail.content || '（没有可显示的内容）'), '', `最近引用记录（${array(detail.recent_refs).length} 条）：`, ...array(detail.recent_refs).map(ref => `记录 ${ref.record_id ?? '未知'} · ${formatTime(ref.created_at)} · ${ref.model_id || '未知模型'} · ${source(ref.request_source)}`)]; await ctx.show(`提示词 · ${detail.file || '未知文件'}`, lines.join('\\n')); } })) : [{ label: history.status === 'rejected' ? history.reason.message : '暂无历史提示词。' }] },
+          };
+          return {
+            label: display(item.name, enabled ? '启用' : '停用', item.bound_key_ids?.length ? `绑定 ${item.bound_key_ids.length} 个 API Key` : '对所有 API Key 生效'),
+            detail: display(item.content && `${String(item.content).length} 字符`, item.content && String(item.content).replace(/\s+/g, ' ').slice(0, 100)),
+            card: {
+              label: item.name || `条目 ${item.id}`,
+              borderFg: enabled ? 'sage' : 'line',
+              titleSpans: [
+                { text: enabled ? '● ' : '○ ', fg: enabled ? 'sage' : 'danger' },
+                { text: item.name || '未命名', fg: enabled ? 'fg' : 'dim', bold: true },
+                { text: enabled ? '  已启用' : '  已停用', fg: enabled ? 'sage' : 'danger' },
+              ],
+              lines: [
+                { spans: [
+                  { text: scopeText, fg: 'amber' },
+                  { text: ` · ${String(item.content || '').length} 字符`, fg: 'dim' },
+                ] },
+                { spans: [
+                  { text: previewText, fg: 'mute' },
+                  { text: '  [ Enter 管理 ]', fg: 'rose' },
+                ] },
+              ],
+              run: runInjected,
+            },
+            run: runInjected,
+          };
+        });
+        const historyRows = promptItems.map(item => ({
+          label: display(item.file, clientSourceLabel(item.source), `${item.chars || 0} 字符`, `${item.occurrence_count || 0} 次`),
+          detail: display(item.preview, formatTime(item.first_seen), formatTime(item.last_seen)),
+          hideDetail: true,
+          cellColors: {
+            file: 'fg',
+            source: 'rose',
+            chars: 'amber',
+            count: 'sage',
+            last_seen: 'dim',
+          },
+          cells: {
+            file: item.file || '未知文件',
+            source: clientSourceLabel(item.source),
+            chars: `${Number(item.chars || 0).toLocaleString()} 字`,
+            count: `${Number(item.occurrence_count || 0).toLocaleString()} 次`,
+            last_seen: formatTime(item.last_seen),
+          },
+          run: async ctx => { const detail = await api(`/api/user/custom-instructions/${encodeURIComponent(item.fingerprint)}`); const sourceFn = clientSourceLabel; const lines = [`文件名：${detail.file || '未知文件'}`, `客户端：${sourceFn(detail.source)}`, `字符数：${Number(detail.chars || 0).toLocaleString()}${detail.truncated ? '（内容已截断存储）' : ''}`, `出现次数：${Number(detail.occurrence_count || 0).toLocaleString()} 次`, `注入位置：${array(detail.positions).join('、') || '未提供'}`, `首次出现：${detail.first_seen ? formatTime(detail.first_seen) : '未知'}`, `最近出现：${detail.last_seen ? formatTime(detail.last_seen) : '未知'}`, '', '提示词完整内容：', String(detail.content || '（没有可显示的内容）'), '', `最近引用记录（${array(detail.recent_refs).length} 条）：`, ...array(detail.recent_refs).map(ref => `记录 ${ref.record_id ?? '未知'} · ${formatTime(ref.created_at)} · ${ref.model_id || '未知模型'} · ${sourceFn(ref.request_source)}`)]; await ctx.show(`提示词 · ${detail.file || '未知文件'}`, lines.join('\n')); },
+        }));
+        return { sections: [
+          {
+            title: '注入提示词',
+            toolbarBeforeCards: true,
+            hideRows: true,
+            cardPickTitle: '选择注入提示词',
+            description: '启用的条目会追加到匹配 API Key 的 system 提示词末尾。',
+            cards: injectedRows.length ? injectedRows.map(row => row.card) : [{ label: injected.status === 'rejected' ? '读取失败' : '暂无注入提示词', detail: injected.status === 'rejected' ? injected.reason.message : '点击上方「新建注入条目」添加。', borderFg: 'line' }],
+            rows: injectedRows.length ? injectedRows : [{ label: injected.status === 'rejected' ? injected.reason.message : '暂无注入提示词。' }],
+            actionLayout: 'chips',
+            actions: [
+              { label: '新建注入条目', run: async ctx => { const values = await ctx.form('新建注入提示词', [{ name: 'name', label: '名称（最多 200 字符）' }, { name: 'content', label: '内容（UTF-8 不超过 32KB）' }], { description: '创建后默认停用；可在条目操作中启用并设置 Key 范围。' }); if (!values) return; const name = String(values.name || '').trim(); const content = String(values.content || ''); if (!name || [...name].length > 200 || !content.trim()) { await ctx.show('内容无效', '名称需为 1–200 个字符，且内容不能为空。'); return; } if (Buffer.byteLength(content, 'utf8') > 32 * 1024) { await ctx.show('内容超出限制', '提示词内容不能超过 32KB（UTF-8 字节）。'); return; } if (!await ctx.confirm('创建注入提示词', `名称：${name}\n内容：${content.length} 字符\n创建后默认停用，不会立即影响请求。`)) return; await api('/api/user/inject-prompts', { method: 'POST', body: { name, content } }); ctx.notify('注入提示词已创建。'); await ctx.refresh(); } },
+            ],
+          },
+          {
+            title: '提示词',
+            toolbar: true,
+            actionLayout: 'chips',
+            tableMinWidth: 64,
+            columns: [
+              { key: 'file', label: '文件名', ratio: 0.32 },
+              { key: 'source', label: '客户端', ratio: 0.18 },
+              { key: 'chars', label: '字符数', ratio: 0.14 },
+              { key: 'count', label: '出现次数', ratio: 0.14 },
+              { key: 'last_seen', label: '最近出现', ratio: 0.22 },
+            ],
+            description: `历史收集到的自定义提示词文件；相同内容自动合并显示。第 ${historyPage}/${historyPages} 页 · 共 ${historyTotal} 条`,
+            rows: historyRows.length ? historyRows : [{ label: history.status === 'rejected' ? history.reason.message : '暂无历史提示词。' }],
+          },
         ], actions: [
           { label: '搜索历史提示词', toolbar: true, run: async ctx => { runtime.promptSearch = String(await ctx.ask('搜索文件名或内容', { defaultValue: runtime.promptSearch || '' }) || '').trim(); runtime.promptPage = 1; await ctx.refresh(); } },
           { label: '筛选客户端来源', toolbar: true, run: async ctx => { const value = await ctx.choose('客户端来源', [{ label: '全部客户端', value: '' }, ...[['claude_code', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['grok', 'Grok'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'], ['deepseek_harness', 'DeepSeek Harness'], ['unknown', '未知/其他']].map(([id, name]) => ({ label: name, value: id }))]); if (value !== null) { runtime.promptSource = value; runtime.promptPage = 1; await ctx.refresh(); } } },
