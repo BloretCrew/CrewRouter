@@ -37,6 +37,8 @@ CrewRouter/
 │   │   ├── user.js             # User entry: middleware + sub-router mounts; implementation in user/*
 │   │   ├── user/library.js     # User model-library entry: ordered domain module mounts
 │   │   ├── user/library/       # Model listing, taxonomy, ordering, preferences and shared access helpers
+│   │   ├── user/providers.js   # User provider entry: ordered domain module mounts
+│   │   ├── user/providers/    # Quota, current model, provider management and model sync
 │   │   ├── sessions-view.js    # Session routes and summary generation
 │   │   ├── sessions-view-data.js # Session parsing, pagination and display helpers
 │   │   ├── sessions-view-records.js # Session detail record mapping

@@ -129,7 +129,7 @@
 ### 后端
 
 - [x] `server/routes/user/library.js`（1262 行，12 路由；已拆为模型列表/详情、标签、排序、偏好 4 个模块及共享校验辅助层）
-- [ ] `server/routes/user/providers.js`（1012 行，17 路由）→ 供应商 CRUD / 配额 / 模型同步 / 当前模型
+- [x] `server/routes/user/providers.js`（1012 行，17 路由；已拆为配额、当前模型、供应商管理、模型同步 4 个模块及共享依赖层）
 - [ ] `server/routes/gateway/handler-responses.js`（1007 行，无路由）→ 按「透传 / 转换 / 回退」三段拆
 - [ ] `server/routes/sessions-view.js`（1120 行，5 路由 + 30 顶层函数）→ 会话列表与搜索 / 消息详情 / 总结生成。测试引用 1 处
 - [ ] `server/store/store.js`（包信息已抽至 `package-info.js`，评分/评论已抽至 `ratings.js`；核心 CRUD / 商品 / 安装目标仍待进一步拆分）

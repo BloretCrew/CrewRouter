@@ -56,7 +56,7 @@ function build(area) {
     let cursor = 0;
     for (const node of ast.body) {
       const source = text.slice(node.start, node.end).trim();
-      const localDep = isEntry && /^router\.use\(require\('\.\/[^/]+\/[^'\/]+'\)\);?$/.test(source);
+      const localDep = isEntry && source.startsWith("router.use(require('./");
       if (localDep) continue;
       if (node.type === 'ExpressionStatement' && /^module\.exports\s*=/.test(source)) continue;
       if (/^const router = express\.Router\(\);?$/.test(source)) continue;
@@ -66,6 +66,14 @@ function build(area) {
           if (target && !target[1].startsWith('./') && !requireLines.includes(source)) requireLines.push(source);
         }
         continue;
+      }
+      if (area === 'user' && ['library', 'providers'].includes(name)) {
+        const nested = name === 'library' ? buildUserLibrary() : buildUserProviders();
+        if (nested !== null) {
+          const [line, lead] = lines[cursor++];
+          chunks.push({ line, text: lead ? `${lead}\n${nested}` : nested });
+          continue;
+        }
       }
       const [line, lead] = lines[cursor++];
       chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
@@ -141,6 +149,37 @@ function buildUserLibrary() {
     .replace(/require\('\.\.\/\.\.\//g, "require('../");
 }
 
+function buildUserProviders() {
+  const entryPath = path.join(routesDir, 'user/providers.js');
+  const dir = path.join(routesDir, 'user/providers');
+  if (!fs.existsSync(path.join(dir, '_split.json'))) return null;
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, '_split.json'), 'utf8'));
+  const entry = fs.readFileSync(entryPath, 'utf8');
+  const files = [['entry', entryPath, true], ['shared', path.join(dir, 'shared.js'), false]];
+  for (const [, name] of entry.matchAll(/router\.use\(require\('\.\/providers\/([^')]+)'\)\)/g)) {
+    files.push([name, path.join(dir, `${name}.js`), false]);
+  }
+  const chunks = [];
+  for (const [name, file, isEntry] of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    const ast = acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'script' });
+    let cursor = 0;
+    for (const node of ast.body) {
+      const source = text.slice(node.start, node.end).trim();
+      if ((isEntry && /^router\.use\(require\('\.\/providers\/[^']+'\)\);?$/.test(source))
+        || /^module\.exports\s*=/.test(source)
+        || /^const router = express\.Router\(\);?$/.test(source)
+        || /^const \{ [\s\S]* \} = require\('\.\/shared'\);?$/.test(source)
+        || isScaffolding(node)) continue;
+      const [line, lead] = manifest.files[name][cursor++];
+      chunks.push({ line, text: lead ? `${lead}\n${source}` : source });
+    }
+  }
+  return chunks.sort((a, b) => a.line - b.line).map(chunk => chunk.text).join('\n\n')
+    .replace(/require\('\.\.\/\.\.\//g, "require('../")
+    .replace(/require\('\.\.\/shared'\)/g, "require('./shared')");
+}
+
 const cache = new Map();
 function source(area) {
   if (!cache.has(area)) cache.set(area, build(area));
@@ -180,6 +219,10 @@ function read(relativePath) {
   }
   if (/^(?:server\/)?routes\/user\/library\.js$/.test(normalized)) {
     const combined = buildUserLibrary();
+    if (combined !== null) return combined;
+  }
+  if (/^(?:server\/)?routes\/user\/providers\.js$/.test(normalized)) {
+    const combined = buildUserProviders();
     if (combined !== null) return combined;
   }
   if (/^(?:server\/)?routes\/user\/library\.js$/.test(normalized)) {
