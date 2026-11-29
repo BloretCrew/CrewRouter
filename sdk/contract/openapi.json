@@ -2544,6 +2544,146 @@
         ],
         "additionalProperties": true
       },
+      "AdminRedemptionCode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "amount": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "max_uses": {
+            "type": "integer"
+          },
+          "used_count": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "batch_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "refundable": {
+            "type": "boolean"
+          },
+          "fee_rate": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_uses": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "amount",
+          "max_uses",
+          "used_count",
+          "refundable",
+          "fee_rate",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminRedemptionCodesBatchCreated": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "count"
+        ],
+        "additionalProperties": true
+      },
+      "AdminRedemptionCodesGenerated": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRedemptionCode"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "codes"
+        ],
+        "additionalProperties": true
+      },
+      "AdminRedemptionCodeRefundableBatch": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "updatedCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "updatedCount"
+        ],
+        "additionalProperties": true
+      },
       "UpdateStatus": {
         "type": "object",
         "properties": {
@@ -21707,8 +21847,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminRedemptionCode"
+                  }
                 }
               }
             }
@@ -21740,8 +21882,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminRedemptionCode"
                 }
               }
             }
@@ -21795,8 +21936,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -21830,8 +21970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminRedemptionCodesBatchCreated"
                 }
               }
             }
@@ -21876,8 +22015,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -21922,8 +22060,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminRedemptionCodeRefundableBatch"
                 }
               }
             }
@@ -21968,8 +22105,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminRedemptionCodesGenerated"
                 }
               }
             }
