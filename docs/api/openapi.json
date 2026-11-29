@@ -922,6 +922,284 @@
         ],
         "additionalProperties": true
       },
+      "OAuthAuthorizationServerMetadata": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "format": "uri"
+          },
+          "authorization_endpoint": {
+            "type": "string",
+            "format": "uri"
+          },
+          "token_endpoint": {
+            "type": "string",
+            "format": "uri"
+          },
+          "device_authorization_endpoint": {
+            "type": "string",
+            "format": "uri"
+          },
+          "response_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grant_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code_challenge_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint_auth_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "device_authorization_endpoint",
+          "response_types_supported",
+          "grant_types_supported",
+          "code_challenge_methods_supported",
+          "token_endpoint_auth_methods_supported",
+          "scopes_supported"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthDeviceCodeResponse": {
+        "type": "object",
+        "properties": {
+          "device_code": {
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string"
+          },
+          "verification_uri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "verification_uri_complete": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "interval": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "expires_in",
+          "interval"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthAccessTokenResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "const": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "scope"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthTokenPairResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "const": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "scope"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthTokenErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": true
+      },
+      "UserBalanceGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamQuotaRuleWithUsage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rules"
+        ],
+        "additionalProperties": true
+      },
+      "TeamQuotaRuleWithUsage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rule_type": {
+            "type": "string",
+            "enum": [
+              "requests",
+              "tokens"
+            ]
+          },
+          "rule_value": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "duration_hours": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "current": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rule_type",
+          "current"
+        ],
+        "additionalProperties": true
+      },
+      "DailyUsageResponseItem": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "total_tokens": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "total_cost": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "total_requests": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "total_tokens",
+          "total_cost",
+          "total_requests"
+        ],
+        "additionalProperties": true
+      },
       "CacheStatusResponse": {
         "type": "object",
         "properties": {
@@ -1173,6 +1451,39 @@
         },
         "required": [
           "currentModel"
+        ],
+        "additionalProperties": true
+      },
+      "CurrentModelUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "model": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "provider_enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "provider_enabled"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "success",
+          "model"
         ],
         "additionalProperties": true
       },
@@ -2590,7 +2901,11 @@
             ]
           },
           "output_kind": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "chat",
+              "image"
+            ]
           }
         },
         "required": [
@@ -2838,6 +3153,332 @@
           "upstream_model_id",
           "provider_id",
           "provider_name"
+        ],
+        "additionalProperties": true
+      },
+      "UserOwnedModelListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "input_price_per_1k_tokens": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "output_price_per_1k_tokens": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "cached_output_price_per_1k_tokens": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "reference_input_price_per_1k_tokens": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "reference_output_price_per_1k_tokens": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "rate_limit_rpm": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rate_limit_tpm": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "billing_mode": {
+            "type": "string"
+          },
+          "model_multiplier": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "completion_multiplier": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "upstream_model_id": {
+            "type": "string"
+          },
+          "thinking_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "non_thinking_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "display_upstream_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "enabled",
+          "upstream_model_id",
+          "provider_name",
+          "display_upstream_id"
+        ],
+        "additionalProperties": true
+      },
+      "UserModelCreated": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "model_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "model_id"
+        ],
+        "additionalProperties": true
+      },
+      "UserModelMutationResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "additionalProperties": true
+      },
+      "UserModelBatchDeleteResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "deleted": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "deleted"
+        ],
+        "additionalProperties": true
+      },
+      "UserModelBatchUpdateResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "updated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "updated"
+        ],
+        "additionalProperties": true
+      },
+      "ModelLibraryHiddenResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "team",
+              "provider",
+              "model"
+            ]
+          },
+          "teamId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "scope",
+          "teamId",
+          "providerId",
+          "modelId",
+          "hidden"
+        ],
+        "additionalProperties": true
+      },
+      "ModelLibraryStarResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "teamId": {
+            "type": "integer"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "starred": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "teamId",
+          "providerId",
+          "modelId",
+          "starred"
+        ],
+        "additionalProperties": true
+      },
+      "ModelLibraryOrderByTestResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "sort": {
+            "type": "string"
+          },
+          "teams": {
+            "type": "integer"
+          },
+          "providers": {
+            "type": "integer"
+          },
+          "models": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "sort",
+          "teams",
+          "providers",
+          "models"
         ],
         "additionalProperties": true
       },
@@ -3441,7 +4082,7 @@
           "group": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/BalanceGroup"
+                "$ref": "#/components/schemas/UserBalanceGroup"
               },
               {
                 "type": "null"
@@ -4020,8 +4661,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthAuthorizationServerMetadata"
                 }
               }
             }
@@ -17199,8 +17839,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -17770,8 +18409,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/CurrentModelUpdateResponse"
                 }
               }
             }
@@ -18460,8 +19098,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18547,8 +19184,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18698,8 +19334,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18731,8 +19366,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelLibraryHiddenResult"
                 }
               }
             }
@@ -18777,8 +19411,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18810,8 +19443,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -18856,8 +19488,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelLibraryOrderByTestResult"
                 }
               }
             }
@@ -18937,8 +19568,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ModelLibraryStarResult"
                 }
               }
             }
@@ -19242,8 +19872,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserModelCreated"
                 }
               }
             }
@@ -19297,8 +19926,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserModelMutationResult"
                 }
               }
             }
@@ -19339,8 +19967,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserModelMutationResult"
                 }
               }
             }
@@ -19437,8 +20064,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserModelMutationResult"
                 }
               }
             }
@@ -19696,8 +20322,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserOwnedModelListItem"
+                  }
                 }
               }
             }
@@ -19731,8 +20359,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserModelBatchDeleteResult"
                 }
               }
             }
@@ -19777,8 +20404,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserModelBatchUpdateResult"
                 }
               }
             }
@@ -23164,20 +23790,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthDeviceCodeResponse"
                 }
               }
             }
           }
         },
         "x-crewrouter-permission": null,
-        "x-crewrouter-auth-modes": [
-          "session"
-        ],
+        "x-crewrouter-auth-modes": [],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "session_only",
         "requestBody": {
           "required": false,
           "content": {
@@ -23287,8 +23909,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OAuthAccessTokenResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthTokenPairResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OAuthTokenErrorResponse"
+                    }
+                  ]
                 }
               }
             }

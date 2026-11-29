@@ -23,9 +23,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthAuthorizationServerMetadata",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthAuthorizationServerMetadata"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11034,9 +11036,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11069,9 +11073,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/KeySignature",
+        "schema": {
+          "$ref": "#/components/schemas/KeySignature"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11106,9 +11112,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/KeySignatureUpdated",
+        "schema": {
+          "$ref": "#/components/schemas/KeySignatureUpdated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11519,9 +11527,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/CurrentModelUpdateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/CurrentModelUpdateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12097,9 +12107,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12173,9 +12185,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12313,9 +12327,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12350,9 +12366,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelLibraryHiddenResult",
+        "schema": {
+          "$ref": "#/components/schemas/ModelLibraryHiddenResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12385,9 +12403,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12422,9 +12442,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12459,9 +12481,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelLibraryOrderByTestResult",
+        "schema": {
+          "$ref": "#/components/schemas/ModelLibraryOrderByTestResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12531,9 +12555,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ModelLibraryStarResult",
+        "schema": {
+          "$ref": "#/components/schemas/ModelLibraryStarResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12816,9 +12842,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelCreated",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelCreated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12851,9 +12879,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelMutationResult",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelMutationResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12888,9 +12918,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelMutationResult",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelMutationResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -12962,9 +12994,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelMutationResult",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelMutationResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13181,8 +13215,13 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/UserOwnedModelListItem"
+          }
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13217,9 +13256,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelBatchDeleteResult",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelBatchDeleteResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13254,9 +13295,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserModelBatchUpdateResult",
+        "schema": {
+          "$ref": "#/components/schemas/UserModelBatchUpdateResult"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16305,9 +16348,7 @@
       "permission": null,
       "permissionGroup": null,
       "adminOnly": false,
-      "authModes": [
-        "session"
-      ],
+      "authModes": [],
       "streaming": false,
       "dynamic": false,
       "request": {
@@ -16319,15 +16360,17 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthDeviceCodeResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthDeviceCodeResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
       },
-      "sdkStatus": "excluded",
-      "exclusion": "session_only",
+      "sdkStatus": "generated",
+      "exclusion": null,
       "contractVersion": 1
     },
     {
@@ -16424,8 +16467,20 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/OAuthAccessTokenResponse"
+            },
+            {
+              "$ref": "#/components/schemas/OAuthTokenPairResponse"
+            },
+            {
+              "$ref": "#/components/schemas/OAuthTokenErrorResponse"
+            }
+          ]
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const contract = JSON.parse(fs.readFileSync(path.join(root, 'sdk/contract/operations.json'), 'utf8'));
+const openapi = JSON.parse(fs.readFileSync(path.join(root, 'sdk/contract/openapi.json'), 'utf8'));
 const generatedCatalogs = [
   ['TypeScript', fs.readFileSync(path.join(root, 'sdk/typescript/src/generated/operations.ts'), 'utf8')],
   ['Python', fs.readFileSync(path.join(root, 'sdk/python/src/crewrouter/generated/operations.py'), 'utf8')],
@@ -12,6 +13,7 @@ const generatedCatalogs = [
 ];
 const operations = contract.operations;
 const ids = new Set();
+let typedResponses = 0;
 
 for (const operation of operations) {
   assert.ok(!ids.has(operation.operationId), `Duplicate operation id: ${operation.operationId}`);
@@ -19,17 +21,62 @@ for (const operation of operations) {
   assert.ok(['generated', 'manual', 'excluded'].includes(operation.sdkStatus), `${operation.operationId} has no SDK status`);
   assert.ok(['typed', 'untyped'].includes(operation.response.schemaStatus), `${operation.operationId} has no response schema status`);
   assert.equal(operation.response.schemaStatus === 'typed', Boolean(operation.response.schema), `${operation.operationId} schema status/body mismatch`);
+  if (operation.response.schemaStatus === 'typed') typedResponses += 1;
   if (operation.response.schemaRef) assert.equal(operation.response.schema.$ref, operation.response.schemaRef, `${operation.operationId} schema reference mismatch`);
+  const refs = JSON.stringify(operation.response.schema).match(/#\/components\/schemas\/[A-Za-z0-9_]+/g) || [];
+  for (const ref of refs) {
+    const name = ref.split('/').pop();
+    assert.ok(openapi.components.schemas[name], `${operation.operationId} references missing response schema ${name}`);
+  }
   if (operation.sdkStatus === 'excluded') {
     assert.ok(['session_only', 'alias'].includes(operation.exclusion), `${operation.operationId} is excluded without a supported reason`);
   }
   if (operation.exclusion === 'permission_not_configured') {
     assert.fail(`${operation.operationId} is a functional route without a permission mapping`);
   }
-  if (operation.operationId === 'admin.databaseStats.list') {
-    assert.equal(operation.permission, 'admin.database.read');
+  const expectedSchemas = {
+    'admin.databaseStats.list': ['admin.database.read', '#/components/schemas/DatabaseStatsResponse'],
+    'wellKnown.oauthAuthorizationServer.list': [null, '#/components/schemas/OAuthAuthorizationServerMetadata'],
+    'oauth.device.code.create': [null, '#/components/schemas/OAuthDeviceCodeResponse'],
+    'oauth.token.create': [null, null],
+    'user.balance.list': ['account.profile.read', '#/components/schemas/UserBalance'],
+    'user.models.list': ['models.read', null],
+    'user.myTeamModels.list': ['models.read', null],
+    'user.models.create': ['models.write', '#/components/schemas/UserModelCreated'],
+    'user.models.byId.update': ['models.write', '#/components/schemas/UserModelMutationResult'],
+    'user.models.byId.delete': ['models.write', '#/components/schemas/UserModelMutationResult'],
+    'user.models.byId.publish': ['models.write', '#/components/schemas/UserModelMutationResult'],
+    'user.myTeamModels.batchDelete': ['models.write', '#/components/schemas/UserModelBatchDeleteResult'],
+    'user.myTeamModels.batchUpdate': ['models.write', '#/components/schemas/UserModelBatchUpdateResult'],
+    'user.apiKeys.byId.schedule.list': ['keys.read', '#/components/schemas/ApiKeySchedule'],
+    'user.apiKeys.byId.schedule.update': ['keys.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.apiKeys.byId.signature.list': ['keys.read', null],
+    'user.apiKeys.byId.signature.update': ['keys.write', null],
+    'user.currentModel.list': ['account.profile.read', '#/components/schemas/CurrentModelResponse'],
+    'user.currentModel.update': ['account.profile.write', '#/components/schemas/CurrentModelUpdateResponse'],
+    'user.keyTags.byId.delete': ['keys.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.keyTags.reorder': ['keys.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.modelLibrary.hidden.update': ['models.write', '#/components/schemas/ModelLibraryHiddenResult'],
+    'user.modelLibrary.hidden.delete': ['models.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.modelLibrary.star': ['models.write', '#/components/schemas/ModelLibraryStarResult'],
+    'user.modelLibrary.order': ['models.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.modelLibrary.order2': ['models.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'user.modelLibrary.order.byTest.update': ['models.write', '#/components/schemas/ModelLibraryOrderByTestResult'],
+    'user.usage.list': ['usage.read', null],
+  };
+  if (expectedSchemas[operation.operationId]) {
+    assert.equal(operation.permission, expectedSchemas[operation.operationId][0]);
     assert.equal(operation.response.schemaStatus, 'typed');
-    assert.equal(operation.response.schemaRef, '#/components/schemas/DatabaseStatsResponse');
+    if (expectedSchemas[operation.operationId][1]) assert.equal(operation.response.schemaRef, expectedSchemas[operation.operationId][1]);
+    if (operation.operationId === 'oauth.token.create') assert.ok(Array.isArray(operation.response.schema.oneOf));
+  }
+  if (operation.operationId === 'oauth.device.code.create') {
+    assert.equal(operation.sdkStatus, 'generated');
+    assert.deepEqual(operation.authModes, []);
+  }
+  if (operation.operationId === 'oauth.device.list' || operation.operationId === 'oauth.device.authorize.create') {
+    assert.equal(operation.sdkStatus, 'excluded');
+    assert.equal(operation.exclusion, 'session_only');
   }
   if (operation.sdkStatus !== 'excluded' || operation.exclusion !== 'alias') {
     for (const [language, catalog] of generatedCatalogs) {
@@ -44,4 +91,4 @@ const summary = operations.reduce((result, operation) => {
   result[key] = (result[key] || 0) + 1;
   return result;
 }, {});
-console.log(`Operation coverage: ${operations.length} routes; ${JSON.stringify(summary)}`);
+console.log(`Operation coverage: ${operations.length} routes, ${typedResponses} typed responses; ${JSON.stringify(summary)}`);
