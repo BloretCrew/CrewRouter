@@ -11586,9 +11586,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/SetupAdminResponse",
+        "schema": {
+          "$ref": "#/components/schemas/SetupAdminResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11622,9 +11624,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/SetupEditionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/SetupEditionResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11659,8 +11663,27 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "authMode": {
+              "type": "string",
+              "enum": [
+                "feishu",
+                "passport"
+              ]
+            }
+          },
+          "required": [
+            "success",
+            "authMode"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11692,9 +11715,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/SetupStatusResponse",
+        "schema": {
+          "$ref": "#/components/schemas/SetupStatusResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

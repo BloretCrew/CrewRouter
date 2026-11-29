@@ -10461,6 +10461,316 @@
         ],
         "additionalProperties": true
       },
+      "InstanceCapabilities": {
+        "type": "object",
+        "properties": {
+          "ai": {
+            "type": "boolean"
+          },
+          "modelLibrary": {
+            "type": "boolean"
+          },
+          "models": {
+            "type": "boolean"
+          },
+          "providers": {
+            "type": "boolean"
+          },
+          "personalProviders": {
+            "type": "boolean"
+          },
+          "playground": {
+            "type": "boolean"
+          },
+          "apiKeys": {
+            "type": "boolean"
+          },
+          "usage": {
+            "type": "boolean"
+          },
+          "adminStats": {
+            "type": "boolean"
+          },
+          "multiUser": {
+            "type": "boolean"
+          },
+          "teamMembers": {
+            "type": "boolean"
+          },
+          "teamAdmin": {
+            "type": "boolean"
+          },
+          "sharedApiKeys": {
+            "type": "boolean"
+          },
+          "projects": {
+            "type": "boolean"
+          },
+          "auditLogs": {
+            "type": "boolean"
+          },
+          "teamProjects": {
+            "type": "boolean"
+          },
+          "teamAuditLogs": {
+            "type": "boolean"
+          },
+          "teamPolicies": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ai",
+          "modelLibrary",
+          "models",
+          "providers",
+          "personalProviders",
+          "playground",
+          "apiKeys",
+          "usage",
+          "adminStats",
+          "multiUser",
+          "teamMembers",
+          "teamAdmin",
+          "sharedApiKeys",
+          "projects",
+          "auditLogs",
+          "teamProjects",
+          "teamAuditLogs",
+          "teamPolicies"
+        ],
+        "additionalProperties": true
+      },
+      "InstanceEditionMetadata": {
+        "type": "object",
+        "properties": {
+          "runtime": {
+            "type": "string",
+            "enum": [
+              "server",
+              "desktop-local"
+            ]
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "team"
+            ]
+          },
+          "auth": {
+            "type": "object",
+            "properties": {
+              "required": {
+                "type": "boolean"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "password",
+                    "feishu",
+                    "passport"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "required",
+              "methods"
+            ],
+            "additionalProperties": true
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/InstanceCapabilities"
+          }
+        },
+        "required": [
+          "runtime",
+          "edition",
+          "auth",
+          "capabilities"
+        ],
+        "additionalProperties": true
+      },
+      "SetupStatusResponse": {
+        "type": "object",
+        "properties": {
+          "needsSetup": {
+            "type": "boolean"
+          },
+          "needsEdition": {
+            "type": "boolean"
+          },
+          "dbReady": {
+            "type": "boolean"
+          },
+          "authMode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "feishu",
+              "passport",
+              null
+            ]
+          },
+          "edition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "personal",
+              "team",
+              null
+            ]
+          },
+          "runtime": {
+            "type": "string",
+            "enum": [
+              "server",
+              "desktop-local"
+            ]
+          },
+          "auth": {
+            "type": "object",
+            "properties": {
+              "required": {
+                "type": "boolean"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "required",
+              "methods"
+            ],
+            "additionalProperties": true
+          },
+          "capabilities": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstanceCapabilities"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "needsSetup",
+          "dbReady"
+        ],
+        "additionalProperties": true
+      },
+      "SetupEditionResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "existingInstallation": {
+            "type": "boolean"
+          },
+          "setupComplete": {
+            "type": "boolean"
+          },
+          "runtime": {
+            "type": "string",
+            "enum": [
+              "server",
+              "desktop-local"
+            ]
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "team"
+            ]
+          },
+          "auth": {
+            "$ref": "#/components/schemas/InstanceEditionMetadata/properties/auth"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/InstanceCapabilities"
+          }
+        },
+        "required": [
+          "success",
+          "existingInstallation",
+          "setupComplete",
+          "runtime",
+          "edition",
+          "auth",
+          "capabilities"
+        ],
+        "additionalProperties": true
+      },
+      "SetupAdminResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "username": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "is_admin": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "username",
+              "email",
+              "is_admin"
+            ],
+            "additionalProperties": true
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "team"
+            ]
+          },
+          "auth": {
+            "$ref": "#/components/schemas/InstanceEditionMetadata/properties/auth"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/InstanceCapabilities"
+          }
+        },
+        "required": [
+          "success",
+          "user"
+        ],
+        "additionalProperties": true
+      },
       "AdminRetentionConfig": {
         "type": "object",
         "properties": {
@@ -29806,8 +30116,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/SetupAdminResponse"
                 }
               }
             }
@@ -29848,8 +30157,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/SetupEditionResponse"
                 }
               }
             }
@@ -29891,7 +30199,23 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "authMode": {
+                      "type": "string",
+                      "enum": [
+                        "feishu",
+                        "passport"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "authMode"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -29932,8 +30256,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/SetupStatusResponse"
                 }
               }
             }
