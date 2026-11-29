@@ -10022,6 +10022,445 @@
         ],
         "additionalProperties": true
       },
+      "AdminCustomInstructionItem": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "occurrence_count": {
+            "type": "integer"
+          },
+          "user_count": {
+            "type": "integer"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sample_record_id": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "file",
+          "source",
+          "chars",
+          "occurrence_count",
+          "user_count",
+          "first_seen",
+          "last_seen",
+          "truncated",
+          "positions",
+          "sample_record_id",
+          "preview"
+        ],
+        "additionalProperties": true
+      },
+      "AdminCustomInstructionsResponse": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "scan_window_days": {
+            "type": "integer"
+          },
+          "scan_max_records": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCustomInstructionItem"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "scan_window_days",
+          "scan_max_records",
+          "items"
+        ],
+        "additionalProperties": true
+      },
+      "AdminCustomInstructionDetail": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "occurrence_count": {
+            "type": "integer"
+          },
+          "user_count": {
+            "type": "integer"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sample_record_id": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "recent_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "record_id": {
+                  "type": "integer"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "user_id": {
+                  "type": "integer"
+                },
+                "username": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "request_source": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "record_id",
+                "created_at",
+                "user_id",
+                "request_source"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "required": [
+          "fingerprint",
+          "file",
+          "source",
+          "content",
+          "chars",
+          "truncated",
+          "positions",
+          "occurrence_count",
+          "user_count",
+          "first_seen",
+          "last_seen",
+          "sample_record_id",
+          "recent_refs"
+        ],
+        "additionalProperties": true
+      },
+      "UserAuditLogItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ip_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "resource_type",
+          "resource_id",
+          "description",
+          "details",
+          "ip_address",
+          "status",
+          "duration_ms",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "UserAuditLogsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserAuditLogItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ],
+        "additionalProperties": true
+      },
+      "UserAvatarUploadResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "success",
+          "url"
+        ],
+        "additionalProperties": true
+      },
+      "UserProviderEndpoint": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "enabled"
+        ],
+        "additionalProperties": true
+      },
+      "UserOwnedProvider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserProviderEndpoint"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "models_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test_user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forward_headers": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "model_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "base_url",
+          "format",
+          "endpoints",
+          "enabled",
+          "created_at",
+          "model_count"
+        ],
+        "additionalProperties": true
+      },
       "AdminRetentionConfig": {
         "type": "object",
         "properties": {
@@ -16939,8 +17378,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminCustomInstructionsResponse"
                 }
               }
             }
@@ -16983,8 +17421,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminCustomInstructionDetail"
                 }
               }
             }
@@ -31124,8 +31561,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserAuditLogsResponse"
                 }
               }
             }
@@ -31159,8 +31595,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserAvatarUploadResponse"
                 }
               }
             }
@@ -33240,8 +33675,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserOwnedProvider"
+                  }
                 }
               }
             }
