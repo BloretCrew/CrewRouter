@@ -770,6 +770,12 @@ function managementSchemas() {
       id: { type: 'integer' }, username: { type: 'string' }, email: nullableString,
       avatar: nullableString, created_at: { type: 'string', format: 'date-time' },
     }, ['id', 'username', 'created_at']),
+    AdminTeam: object({
+      id: { type: 'integer' }, name: { type: 'string' }, description: nullableString,
+      created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
+      is_default: { type: 'boolean' }, is_frontier: { type: 'boolean' }, hide_provider_quota: { type: 'boolean' },
+      is_personal: { type: 'boolean' }, member_count: { type: 'integer' }, rule_count: { type: 'integer' },
+    }, ['id', 'name']),
     TeamModelListItem: object({
       mapping_id: { type: ['integer', 'null'] }, enabled: { type: 'boolean' },
       model_id: { type: 'string' }, name: { type: 'string' }, provider: nullableString,
@@ -1171,6 +1177,9 @@ function managementResponseSchema(operationId) {
     'admin.seriesIcons.create': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
     'admin.usageLogs.list': { $ref: '#/components/schemas/AdminUsageLogsResponse' },
     'admin.stats.multi.filters.list': { $ref: '#/components/schemas/AdminStatsFiltersResponse' },
+    'admin.teams.list': { type: 'array', items: { $ref: '#/components/schemas/AdminTeam' } },
+    'admin.teams.create': { $ref: '#/components/schemas/AdminTeam' },
+    'admin.teams.byId.update': { $ref: '#/components/schemas/AdminTeam' },
     'admin.providerTags.list': { type: 'array', items: { $ref: '#/components/schemas/AdminProviderTag' } },
     'admin.providerTags.create': { $ref: '#/components/schemas/AdminProviderTagUpdateResponse' },
     'admin.providerTags.byId.update': { $ref: '#/components/schemas/AdminProviderTagUpdateResponse' },

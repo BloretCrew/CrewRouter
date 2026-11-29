@@ -36,6 +36,9 @@ for (const operation of operations) {
   }
   const expectedSchemas = {
     'admin.databaseStats.list': ['admin.database.read', '#/components/schemas/DatabaseStatsResponse'],
+    'admin.teams.list': ['admin.teams.read', null],
+    'admin.teams.create': ['admin.teams.write', '#/components/schemas/AdminTeam'],
+    'admin.teams.byId.update': ['admin.teams.write', '#/components/schemas/AdminTeam'],
     'wellKnown.oauthAuthorizationServer.list': [null, '#/components/schemas/OAuthAuthorizationServerMetadata'],
     'oauth.device.code.create': [null, '#/components/schemas/OAuthDeviceCodeResponse'],
     'oauth.token.create': [null, null],
@@ -238,6 +241,7 @@ for (const operation of operations) {
     assert.equal(operation.permission, expectedSchemas[operation.operationId][0]);
     assert.equal(operation.response.schemaStatus, 'typed', `${operation.operationId} expected typed response`);
     if (expectedSchemas[operation.operationId][1]) assert.equal(operation.response.schemaRef, expectedSchemas[operation.operationId][1]);
+    if (operation.operationId === 'admin.teams.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/AdminTeam');
     if (operation.operationId === 'oauth.token.create') assert.ok(Array.isArray(operation.response.schema.oneOf));
   }
   if (operation.operationId === 'oauth.device.code.create') {

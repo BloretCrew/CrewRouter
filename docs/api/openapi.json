@@ -5703,6 +5703,54 @@
         ],
         "additionalProperties": true
       },
+      "AdminTeam": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "is_frontier": {
+            "type": "boolean"
+          },
+          "hide_provider_quota": {
+            "type": "boolean"
+          },
+          "is_personal": {
+            "type": "boolean"
+          },
+          "member_count": {
+            "type": "integer"
+          },
+          "rule_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": true
+      },
       "TeamModelListItem": {
         "type": "object",
         "properties": {
@@ -18586,8 +18634,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminTeam"
+                  }
                 }
               }
             }
@@ -18619,8 +18669,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeam"
                 }
               }
             }
@@ -18716,8 +18765,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeam"
                 }
               }
             }
