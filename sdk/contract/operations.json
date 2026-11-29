@@ -17727,8 +17727,31 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "needsPasswordSetup": {
+              "type": "boolean"
+            },
+            "redirect": {
+              "type": "string",
+              "enum": [
+                "/set-password",
+                "/console"
+              ]
+            }
+          },
+          "required": [
+            "success",
+            "needsPasswordSetup",
+            "redirect"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -17912,9 +17935,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/SessionLoginUser",
+        "schema": {
+          "$ref": "#/components/schemas/SessionLoginUser"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

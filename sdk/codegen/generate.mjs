@@ -1304,6 +1304,7 @@ function managementSchemas() {
     PasskeyPublic: object({ credentialID: { type: 'string' }, deviceType: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } }, ['credentialID', 'deviceType', 'createdAt']),
     PasskeyRegistrationResponse: object({ success: { const: true }, passkey: { $ref: '#/components/schemas/PasskeyPublic' } }, ['success', 'passkey']),
     PasskeyLoginUser: object({ id: { type: 'integer' }, username: { type: 'string' }, email: { type: ['string', 'null'] }, avatar: { type: ['string', 'null'] }, isAdmin: { type: 'boolean' }, balance: { type: 'number' }, refund_balance: { type: 'number' } }, ['id', 'username', 'email', 'avatar', 'isAdmin', 'balance', 'refund_balance']),
+    SessionLoginUser: object({ id: { type: 'integer' }, username: { type: 'string' }, email: { type: ['string', 'null'] }, avatar: { type: ['string', 'null'] }, isAdmin: { type: 'boolean' }, balance: { type: 'number' }, refund_balance: { type: 'number' }, needsPasswordSetup: { type: 'boolean' } }, ['id', 'username', 'email', 'avatar', 'isAdmin', 'balance', 'refund_balance']),
     PasskeyLoginResponse: { oneOf: [
       object({ success: { const: true }, require2FA: { const: true }, userId: { type: 'integer' } }, ['success', 'require2FA', 'userId']),
       object({ success: { const: true }, user: { $ref: '#/components/schemas/PasskeyLoginUser' } }, ['success', 'user']),
@@ -1574,6 +1575,8 @@ function managementResponseSchema(operationId) {
     'oauth.revoke': { $ref: '#/components/schemas/OAuthRevokeResponse' },
     'oauth.device.authorize.create': { type: 'string', description: 'Returns a short plain-text authorization result for the device-code approval page.' },
     'admin.exportUsage': { $ref: '#/components/schemas/AdminUsageExportResponse' },
+    'auth.login.2fa.create': { $ref: '#/components/schemas/SessionLoginUser' },
+    'auth.feishu.bind.create': { type: 'object', properties: { success: { const: true }, needsPasswordSetup: { type: 'boolean' }, redirect: { type: 'string', enum: ['/set-password', '/console'] } }, required: ['success', 'needsPasswordSetup', 'redirect'], additionalProperties: false },
     'admin.fetchProxiesUrl': { $ref: '#/components/schemas/ProxyUrlImportResponse' },
     'admin.models.list': { $ref: '#/components/schemas/AdminModelsResponse' },
     'admin.importCodex': { $ref: '#/components/schemas/ProviderImportResponse' },

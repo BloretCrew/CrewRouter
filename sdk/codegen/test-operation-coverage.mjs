@@ -497,6 +497,8 @@ for (const operation of operations) {
     assert.equal(operation.response.kind, 'mixed');
     assert.deepEqual(operation.response.mediaTypes, ['application/json', 'text/html']);
   }
+  if (operation.operationId === 'auth.login.2fa.create') assert.equal(operation.response.schemaRef, '#/components/schemas/SessionLoginUser');
+  if (operation.operationId === 'auth.feishu.bind.create') assert.equal(operation.response.schema.properties.redirect.enum.length, 2);
   if (operation.operationId === 'admin.models.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/AdminModelsResponse');
     assert.equal(openapi.components.schemas.AdminModelsResponse.oneOf.length, 2);

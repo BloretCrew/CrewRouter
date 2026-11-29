@@ -14779,6 +14779,51 @@
         ],
         "additionalProperties": true
       },
+      "SessionLoginUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "refund_balance": {
+            "type": "number"
+          },
+          "needsPasswordSetup": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "email",
+          "avatar",
+          "isAdmin",
+          "balance",
+          "refund_balance"
+        ],
+        "additionalProperties": true
+      },
       "PasskeyLoginResponse": {
         "oneOf": [
           {
@@ -38597,7 +38642,27 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "needsPasswordSetup": {
+                      "type": "boolean"
+                    },
+                    "redirect": {
+                      "type": "string",
+                      "enum": [
+                        "/set-password",
+                        "/console"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "needsPasswordSetup",
+                    "redirect"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -38797,8 +38862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/SessionLoginUser"
                 }
               }
             }
