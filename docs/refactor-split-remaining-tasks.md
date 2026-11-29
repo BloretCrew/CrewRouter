@@ -31,7 +31,7 @@
 
 ## P1 · ≥2000 行（6 个 / 17,731 行）
 
-### [ ] P1-1 `public/js/admin-policies.js`（2114 行，73 方法）
+### [x] P1-1 `public/js/admin-policies.js`（已拆为基础入口与 5 个领域部件）
 
 现有分区已可直接作为拆分轴：
 
@@ -71,7 +71,7 @@
 建议 5–6 个文件：`policies.js`、`members.js`、`channels.js`、`exceptions.js`（含审批/申诉）、`groups.js`（含 groups/alert-rules）、`shared.js`。
 必须配套：`_split.json` 清单 + `router-source.js` 还原支持（否则 `test-policy-routes-static.js` 失败）。
 
-### [ ] P1-3 `public/js/app/model-library.js`（4040 行，150 方法）
+### [x] P1-3 `public/js/app/model-library.js`（已拆为 6 个顺序部件）
 
 按方法名业务词根拆分（模型 36 / 供应商 32 / Key 28 / 筛选 13 / 可用率 12）：
 
