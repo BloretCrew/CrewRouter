@@ -2253,6 +2253,160 @@
         ],
         "additionalProperties": true
       },
+      "UserInjectPromptItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sort_order": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bound_key_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "bound_keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "content",
+          "enabled",
+          "sort_order",
+          "created_at",
+          "updated_at",
+          "bound_key_ids"
+        ],
+        "additionalProperties": true
+      },
+      "UserInjectPromptsListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserInjectPromptItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": true
+      },
+      "UserInjectPromptResponse": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/UserInjectPromptItem"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "additionalProperties": true
+      },
+      "UserInjectPromptDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "UserInjectPromptBindingsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "bound_key_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "bound_key_ids"
+        ],
+        "additionalProperties": true
+      },
+      "UserInjectPromptKeysResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "key_prefix": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "key_prefix"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -27311,8 +27465,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptsListResponse"
                 }
               }
             }
@@ -27344,8 +27497,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptResponse"
                 }
               }
             }
@@ -27399,8 +27551,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptDeleteResponse"
                 }
               }
             }
@@ -27441,8 +27592,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptResponse"
                 }
               }
             }
@@ -27496,8 +27646,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptBindingsResponse"
                 }
               }
             }
@@ -27551,8 +27700,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptResponse"
                 }
               }
             }
@@ -27597,8 +27745,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserInjectPromptKeysResponse"
                 }
               }
             }

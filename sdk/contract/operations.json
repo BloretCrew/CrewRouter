@@ -13205,9 +13205,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptsListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptsListResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13242,9 +13244,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13277,9 +13281,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptDeleteResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptDeleteResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13314,9 +13320,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13351,9 +13359,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptBindingsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptBindingsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13388,9 +13398,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13423,9 +13435,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserInjectPromptKeysResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserInjectPromptKeysResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
