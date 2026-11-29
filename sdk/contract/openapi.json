@@ -39528,8 +39528,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthAccessTokenResponse"
                 }
               }
             }

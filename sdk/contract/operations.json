@@ -18593,9 +18593,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthAccessTokenResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthAccessTokenResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

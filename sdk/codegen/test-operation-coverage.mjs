@@ -480,6 +480,7 @@ for (const operation of operations) {
     assert.equal(operation.response.schemaRef, '#/components/schemas/InteractionMutationResponse');
   }
   if (operation.operationId === 'oauth.desktopSession.create') assert.equal(operation.response.schemaRef, '#/components/schemas/OAuthDesktopSessionResponse');
+  if (operation.operationId === 'oauth.githubActions.create') assert.equal(operation.response.schemaRef, '#/components/schemas/OAuthAccessTokenResponse');
   if (operation.operationId === 'oauth.revoke') assert.equal(openapi.components.schemas.OAuthRevokeResponse.oneOf.length, 2);
   if (['oauth.authorize.list', 'oauth.device.list'].includes(operation.operationId)) {
     assert.equal(operation.response.kind, 'html');

@@ -1568,6 +1568,7 @@ function managementResponseSchema(operationId) {
     'admin.databaseStats.list': { $ref: '#/components/schemas/DatabaseStatsResponse' },
     'wellKnown.oauthAuthorizationServer.list': { $ref: '#/components/schemas/OAuthAuthorizationServerMetadata' },
     'oauth.device.code.create': { $ref: '#/components/schemas/OAuthDeviceCodeResponse' },
+    'oauth.githubActions.create': { $ref: '#/components/schemas/OAuthAccessTokenResponse' },
     'oauth.authorizations.list': { $ref: '#/components/schemas/OAuthAuthorizationsResponse' },
     'oauth.authorize.info.list': { $ref: '#/components/schemas/OAuthAuthorizeInfo' },
     'oauth.authorizations.revoke': { $ref: '#/components/schemas/OAuthActionResponse' },
