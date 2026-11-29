@@ -8434,9 +8434,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminTeamMembersAdded",
+        "schema": {
+          "$ref": "#/components/schemas/AdminTeamMembersAdded"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8469,9 +8471,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8546,9 +8550,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminTeamModelsAdded",
+        "schema": {
+          "$ref": "#/components/schemas/AdminTeamModelsAdded"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8581,9 +8587,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminTeamModelRemoved",
+        "schema": {
+          "$ref": "#/components/schemas/AdminTeamModelRemoved"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8618,9 +8626,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminTeamModelUpdated",
+        "schema": {
+          "$ref": "#/components/schemas/AdminTeamModelUpdated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8655,9 +8665,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminTeamModelsBatchUpdated",
+        "schema": {
+          "$ref": "#/components/schemas/AdminTeamModelsBatchUpdated"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8808,9 +8820,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminTeam",
+        "schema": {
+          "$ref": "#/components/schemas/AdminTeam"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

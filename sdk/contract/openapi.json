@@ -8783,6 +8783,108 @@
         "required": [],
         "additionalProperties": true
       },
+      "AdminTeamMembersAdded": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "added": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "added"
+        ],
+        "additionalProperties": true
+      },
+      "AdminTeamModelsAdded": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "added": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "added"
+        ],
+        "additionalProperties": true
+      },
+      "AdminTeamModelUpdated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "team_id": {
+            "type": "integer"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "cleared_keys": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "team_id",
+          "model_id",
+          "enabled",
+          "cleared_keys"
+        ],
+        "additionalProperties": true
+      },
+      "AdminTeamModelsBatchUpdated": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "cleared_keys": {
+            "type": "integer"
+          },
+          "modelIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "updated",
+          "cleared_keys",
+          "modelIds"
+        ],
+        "additionalProperties": true
+      },
+      "AdminTeamModelRemoved": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "cleared_keys": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "cleared_keys"
+        ],
+        "additionalProperties": true
+      },
       "BalanceGroup": {
         "type": "object",
         "properties": {
@@ -18863,8 +18965,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeamMembersAdded"
                 }
               }
             }
@@ -18926,8 +19027,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -19014,8 +19114,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeamModelsAdded"
                 }
               }
             }
@@ -19077,8 +19176,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeamModelRemoved"
                 }
               }
             }
@@ -19127,8 +19225,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeamModelUpdated"
                 }
               }
             }
@@ -19182,8 +19279,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeamModelsBatchUpdated"
                 }
               }
             }
@@ -19385,8 +19481,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminTeam"
                 }
               }
             }
