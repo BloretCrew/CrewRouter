@@ -1164,6 +1164,7 @@ function managementResponseSchema(operationId) {
     'admin.products.create': { $ref: '#/components/schemas/AdminProduct' },
     'admin.products.byId.update': { $ref: '#/components/schemas/AdminProduct' },
     'admin.products.byId.delete': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
+    'admin.products.batchDelete': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
     'admin.seriesIcons.list': { type: 'array', items: { $ref: '#/components/schemas/AdminSeriesIcon' } },
     'cache.status.list': { $ref: '#/components/schemas/CacheStatusResponse' },
     'cache.reset': { $ref: '#/components/schemas/CacheResetResponse' },

@@ -220,6 +220,7 @@ for (const operation of operations) {
     'admin.policies.import': ['admin.policies.write', null],
     'admin.auditLogs.list': ['admin.audit.read', null],
     'admin.errorLogs.list': ['admin.audit.read', null],
+    'admin.products.batchDelete': ['admin.billing.write', '#/components/schemas/ApiKeyActionSuccess'],
     'admin.feishuLogin.list': ['admin.settings.read', '#/components/schemas/FeishuAdminConfig'],
     'admin.feishuLogin.update': ['admin.settings.write', null],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
