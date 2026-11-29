@@ -1,0 +1,322 @@
+// public/js/app/stats-02-trends-leaderboard.js — extracted console statistics methods.
+(function (parts) {
+  'use strict';
+  Object.assign(parts, {
+    _latencyTps(value) {
+      if (value == null || !Number.isFinite(Number(value))) return '-';
+      return Number(value).toFixed(1);
+    },
+
+    _latencyPercent(value) {
+      if (value == null || !Number.isFinite(Number(value))) return '-';
+      return `${(Number(value) * 100).toFixed(1)}%`;
+    },
+
+    _latencyRateLimitParts(rateLimit) {
+      const headers = rateLimit?.headers || {};
+      const entries = Object.entries(headers);
+      const find = (fragments) => entries.find(([key, value]) => {
+        const k = key.toLowerCase();
+        return fragments.every(fragment => k.includes(fragment)) && value != null;
+      });
+      const read = (fragments) => find(fragments)?.[1] || null;
+      const requestRemaining = read(['requests', 'remaining']);
+      const requestLimit = read(['requests', 'limit']);
+      const requestReset = read(['requests', 'reset']);
+      const tokenRemaining = (() => {
+        const entry = entries.find(([key, value]) => {
+          const k = key.toLowerCase();
+          return k.includes('token') && k.includes('remaining') && !k.includes('input') && !k.includes('output') && value != null;
+        });
+        return entry?.[1] || null;
+      })();
+      const tokenLimit = (() => {
+        const entry = entries.find(([key, value]) => {
+          const k = key.toLowerCase();
+          return k.includes('token') && k.includes('limit') && !k.includes('input') && !k.includes('output') && value != null;
+        });
+        return entry?.[1] || null;
+      })();
+      const tokenReset = (() => {
+        const entry = entries.find(([key, value]) => {
+          const k = key.toLowerCase();
+          return k.includes('token') && k.includes('reset') && !k.includes('input') && !k.includes('output') && value != null;
+        });
+        return entry?.[1] || null;
+      })();
+      const pair = (remaining, limit, reset) => {
+        if (remaining == null && limit == null) return '-';
+        const head = `${remaining != null ? remaining : '-'} / ${limit != null ? limit : '-'}`;
+        return reset ? `${head}（${reset}）` : head;
+      };
+      return {
+        requests: pair(requestRemaining, requestLimit, requestReset),
+        tokens: pair(tokenRemaining, tokenLimit, tokenReset),
+        reset: requestReset || tokenReset || '-',
+        retryAfter: rateLimit?.retry_after || null,
+      };
+    },
+
+    _formatRateLimitSummary(rateLimit) {
+      if (!rateLimit) return '-';
+      if (typeof rateLimit === 'string') {
+        try { rateLimit = JSON.parse(rateLimit); } catch { return '-'; }
+      }
+      const parts = this._latencyRateLimitParts(rateLimit);
+      const out = [];
+      if (parts.requests !== '-') out.push(`${t('请求')} ${parts.requests}`);
+      if (parts.tokens !== '-') out.push(`Token ${parts.tokens}`);
+      if (rateLimit.retry_after) out.push(`Retry-After ${rateLimit.retry_after}`);
+      if (!out.length) out.push(t('已采集响应头（无标准限流字段）'));
+      return out.join(' · ');
+    },
+
+    async loadLatencyStats() {
+      const summaryEl = document.getElementById('latencySummaryCards');
+      const modelBody = document.getElementById('latencyModelTableBody');
+      const rateLimitBody = document.getElementById('latencyRateLimitTableBody');
+      const notice = document.getElementById('latencyStatsNotice');
+      if (!summaryEl) return;
+      const seq = (this._latencyLoadSeq = (this._latencyLoadSeq || 0) + 1);
+      this._latencyLoading = true;
+      setHTML(summaryEl, pageLoadingHtml(t('加载延迟统计...'), { compact: true }));
+      try {
+        const response = await fetch(`/api/user/stats/latency?${this._latencyQueryParams().toString()}`);
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.error || t('延迟统计加载失败'));
+        }
+        const data = await response.json();
+        if (seq !== this._latencyLoadSeq) return;
+        this._renderLatencyStats(data);
+        if (notice) {
+          const coverage = data.coverage || {};
+          const windowInfo = data.window || {};
+          const parts = [];
+          parts.push(t('已采集 {measured} / {total} 次请求（{rate}）', {
+            measured: Number(coverage.measuredRequests || 0).toLocaleString('zh-CN'),
+            total: Number(coverage.totalRequests || 0).toLocaleString('zh-CN'),
+            rate: `${((Number(coverage.rate) || 0) * 100).toFixed(1)}%`
+          }));
+          if (windowInfo.clipped) parts.push(t('查询范围已裁剪为最近 {days} 天', { days: windowInfo.maxDays || 90 }));
+          if (!Number(coverage.measuredRequests || 0)) {
+            parts.push(t('所选范围的记录尚未包含延迟指标；新请求产生后会显示 TTFT、TPOT、输出速度等数据。'));
+          }
+          notice.textContent = parts.join(' ');
+        }
+      } catch (error) {
+        if (seq !== this._latencyLoadSeq) return;
+        console.error(t('延迟统计加载失败:'), error);
+        if (notice) notice.textContent = error.message || t('延迟统计加载失败');
+        if (modelBody) setHTML(modelBody, `<tr><td colspan="11" style="text-align:center;padding:18px;color:var(--destructive);">${escapeHtml(error.message || t('加载失败'))}</td></tr>`);
+        if (rateLimitBody) setHTML(rateLimitBody, '');
+        setHTML(summaryEl, '');
+      } finally {
+        if (seq === this._latencyLoadSeq) this._latencyLoading = false;
+      }
+    },
+
+    _renderLatencyStats(data) {
+      const summary = data.summary || {};
+      const card = (label, value) => `<div class="stats-overview-card" style="background:var(--muted);color:var(--foreground);"><div class="stats-overview-content"><span class="stats-overview-label">${escapeHtml(label)}</span><span class="stats-overview-value">${escapeHtml(String(value))}</span></div></div>`;
+      const thresholds = summary.tpsThresholds || {};
+      const thresholdText = thresholds.ge50 == null
+        ? '-'
+        : [50, 80, 90, 100].map(v => `≥${v}: ${this._latencyPercent(thresholds[`ge${v}`])}`).join(' · ');
+      const cards = [
+        card(t('TTFT P50'), this._latencyMs(summary.ttft?.p50)),
+        card(t('TTFT P95'), this._latencyMs(summary.ttft?.p95)),
+        card(t('输出速度 P50'), `${this._latencyTps(summary.outputTps?.p50)} t/s`),
+        card(t('TPOT P50'), `${summary.tpot?.p50 == null ? '-' : Number(summary.tpot.p50).toFixed(1)}ms`),
+        card(t('E2E P95'), this._latencyMs(summary.e2e?.p95)),
+        card(t('缓存命中率'), this._latencyPercent(summary.cacheHitRate)),
+        card(t('上游处理时间均值'), this._latencyMs(summary.upstreamProcessingAvg)),
+        card(t('吞吐达标率'), thresholdText)
+      ];
+      setHTML(document.getElementById('latencySummaryCards'), cards.join(''));
+
+      const modelRows = (data.byModel || []).map(row => `<tr>
+        <td>${escapeHtml(row.name || row.id || '-')}</td>
+        <td style="text-align:right;">${Number(row.requests || 0).toLocaleString('zh-CN')}</td>
+        <td style="text-align:right;">${Number(row.measuredRequests || 0).toLocaleString('zh-CN')}</td>
+        <td style="text-align:right;">${this._latencyMs(row.ttft?.p50)}</td>
+        <td style="text-align:right;">${this._latencyMs(row.ttft?.p75)}</td>
+        <td style="text-align:right;">${this._latencyMs(row.ttft?.p95)}</td>
+        <td style="text-align:right;">${this._latencyMs(row.ttft?.p99)}</td>
+        <td style="text-align:right;">${row.tpot?.p50 == null ? '-' : `${Number(row.tpot.p50).toFixed(1)}ms`}</td>
+        <td style="text-align:right;">${this._latencyTps(row.outputTps?.p50)}</td>
+        <td style="text-align:right;">${this._latencyMs(row.e2e?.p95)}</td>
+        <td style="text-align:right;">${this._latencyPercent(row.cacheHitRate)}</td>
+      </tr>`).join('');
+      setHTML(document.getElementById('latencyModelTableBody'), modelRows || `<tr><td colspan="11" style="text-align:center;padding:18px;color:var(--muted-foreground);">${t('暂无数据')}</td></tr>`);
+
+      const rateRows = (data.rateLimits || []).map(row => {
+        const parts = this._latencyRateLimitParts(row.rateLimit);
+        return `<tr>
+          <td>${renderProviderNameTag(row.providerName || row.providerId) || escapeHtml(row.providerName || row.providerId || '-')}</td>
+          <td>${row.observedAt ? escapeHtml(CRTime.formatTime(row.observedAt)) : '-'}</td>
+          <td>${escapeHtml(parts.requests)}</td>
+          <td>${escapeHtml(parts.tokens)}</td>
+          <td>${escapeHtml(parts.reset)}</td>
+          <td>${escapeHtml(row.serviceTier || '-')}</td>
+        </tr>`;
+      }).join('');
+      setHTML(document.getElementById('latencyRateLimitTableBody'), rateRows || `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--muted-foreground);">${t('暂无数据')}</td></tr>`);
+
+      if (typeof Chart !== 'undefined') {
+        const daily = data.daily || [];
+        this._upsertChart('_userLatencyTtftChart', document.getElementById('userLatencyTtftChart'), 'line', {
+          labels: daily.map(row => row.date),
+          datasets: [
+            { label: 'TTFT P50', data: daily.map(row => row.ttft?.p50), borderColor: 'var(--info)', backgroundColor: 'rgba(59,130,246,.12)', fill: true, tension: .25 },
+            { label: 'TTFT P95', data: daily.map(row => row.ttft?.p95), borderColor: 'var(--warning)', backgroundColor: 'transparent', fill: false, tension: .25 }
+          ]
+        }, { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } });
+        this._upsertChart('_userLatencyTpsChart', document.getElementById('userLatencyTpsChart'), 'line', {
+          labels: daily.map(row => row.date),
+          datasets: [{ label: t('输出 TPS P50'), data: daily.map(row => row.outputTps?.p50), borderColor: 'var(--success)', backgroundColor: 'rgba(34,197,94,.12)', fill: true, tension: .25 }]
+        }, { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } });
+      }
+    },
+
+    async _loadStatsFilters() {
+      try {
+        const res = await fetch('/api/user/stats/filters');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const modelSelect = document.getElementById('statsModelFilter');
+        const providerSelect = document.getElementById('statsProviderFilter');
+        const teamSelect = document.getElementById('statsTeamFilter');
+
+        if (modelSelect && data.models) {
+          setHTML(modelSelect, '<blora-option value="">' + t('全部模型') + '</blora-option>' +
+            data.models.map(m => `<blora-option value="${escapeHtml(m.model_id)}">${escapeHtml(m.name)}</blora-option>`).join(''));
+        }
+        if (providerSelect && data.providers) {
+          setHTML(providerSelect, '<blora-option value="">' + t('全部供应商') + '</blora-option>' +
+            data.providers.map(p => `<blora-option value="${escapeHtml(p.provider_id)}">${escapeHtml(p.name)}</blora-option>`).join(''));
+        }
+        if (teamSelect && data.teams) {
+          setHTML(teamSelect, '<blora-option value="">' + t('全部 Team') + '</blora-option>' +
+            data.teams.map(t => `<blora-option value="${t.id}">${escapeHtml(t.name)}</blora-option>`).join(''));
+        }
+
+        this._statsFiltersLoaded = true;
+      } catch (e) {
+        console.error(t('加载统计筛选选项失败:'), e);
+      }
+    },
+
+    resetStatsFilters() {
+      document.getElementById('statsTimeRange').value = '30';
+      document.getElementById('statsModelFilter').value = '';
+      document.getElementById('statsProviderFilter').value = '';
+      document.getElementById('statsTeamFilter').value = '';
+      const sourceEl = document.getElementById('statsSourceFilter');
+      if (sourceEl) sourceEl.value = '';
+      document.getElementById('statsCustomDateRange').style.display = 'none';
+      this.loadStats();
+    },
+
+    filterStatsBySource(sourceId) {
+      const el = document.getElementById('statsSourceFilter');
+      if (el) el.value = sourceId || '';
+      this.loadStats();
+    },
+
+    jumpToUsageLogsBySource(sourceId) {
+      const statsSource = document.getElementById('statsSourceFilter');
+      if (statsSource) statsSource.value = sourceId || '';
+      const logSource = document.getElementById('usageLogRequestSourceFilter');
+      if (logSource) logSource.value = sourceId || '';
+      this.switchStatsTab('logs');
+      this.loadUsageLogs(1);
+    },
+
+    async loadLeaderboard() {
+      const seq = this._leaderboardLoadSeq = (this._leaderboardLoadSeq || 0) + 1;
+      const container = document.getElementById('leaderboardContent');
+      if (container) setHTML(container, pageLoadingHtml(t('正在加载排行榜...'), { compact: true }));
+      try {
+        const days = document.getElementById('leaderboardTimeRange').value;
+        const sort = document.getElementById('leaderboardSort').value;
+        const res = await fetch(`/api/user/leaderboard?days=${days}&sort=${sort}`);
+        if (!res.ok) throw new Error(t('加载排行榜失败'));
+        const data = await res.json();
+        if (seq !== this._leaderboardLoadSeq) return;
+        this._renderLeaderboard(data);
+      } catch (error) {
+        if (seq !== this._leaderboardLoadSeq) return;
+        console.error(t('加载排行榜失败:'), error);
+        if (container) setHTML(container, `<div class="empty-state"><p style="color:var(--destructive);">${escapeHtml(error.message || t('加载失败，请稍后重试'))}</p><button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.loadLeaderboard()">${t('重试')}</button></div>`);
+      }
+    },
+
+    _renderLeaderboard(data) {
+      const container = document.getElementById('leaderboardContent');
+      if (!container) return;
+
+      if (!data.leaderboard || data.leaderboard.length === 0) {
+        setHTML(container, '<div class="empty-state"><p>' + t('暂无排行数据') + '</p></div>');
+        return;
+      }
+
+      const rows = data.leaderboard.map(u => {
+        const rank = u.rank;
+        const isCurrent = u.isCurrentUser;
+        const cacheRate = u.cacheHitRate !== undefined && u.cacheHitRate !== null
+          ? u.cacheHitRate.toFixed(1) : '0.0';
+
+        // 生成排名徽章
+        const rankHtml = rank <= 3
+          ? `<span class="rank-badge rank-${rank}" aria-label="${t('第 {n} 名', { n: rank })}">${rank}</span>`
+          : `<span class="rank-num">${rank}</span>`;
+
+        // 用户头像
+        const avatarHtml = u.avatar
+          ? `<img src="${escapeHtml(u.avatar)}" class="leaderboard-avatar" onerror="this.style.display='none'">`
+          : `<div class="leaderboard-avatar-placeholder">${escapeHtml((u.username || '?').charAt(0).toUpperCase())}</div>`;
+
+        return `<tr class="${isCurrent ? 'leaderboard-current-row' : ''}">
+          <td class="leaderboard-rank-cell">${rankHtml}</td>
+          <td>
+            <div class="leaderboard-user-cell">
+              ${avatarHtml}
+              <span class="leaderboard-username">${escapeHtml(u.username)}</span>
+              ${isCurrent ? '<span class="blora-badge" data-variant="info">' + t('我') + '</span>' : ''}
+            </div>
+          </td>
+          <td class="leaderboard-stat-cell">${u.totalRequests.toLocaleString()}</td>
+          <td class="leaderboard-stat-cell">${this._formatBigNumber(u.totalTokens)}</td>
+          <td class="leaderboard-stat-cell">${u.totalPoints.toFixed(2)}</td>
+          <td class="leaderboard-stat-cell">${cacheRate}%</td>
+          <td class="leaderboard-stat-cell">${u.balance.toFixed(2)}</td>
+        </tr>`;
+      }).join('');
+
+      setHTML(container, `
+        <div class="table-wrapper">
+          <table class="table leaderboard-table">
+            <thead>
+              <tr>
+                <th style="width:60px;text-align:center;">排名</th>
+                <th>用户</th>
+                <th style="text-align:right;">请求数</th>
+                <th style="text-align:right;">Token 数</th>
+                <th style="text-align:right;">消耗积分</th>
+                <th style="text-align:right;">缓存命中率</th>
+                <th style="text-align:right;">当前余额</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <div class="leaderboard-footer">
+          共 ${data.totalUsers} 名活跃用户
+          ${data.currentUserRank > 0 ? `${t('· 您的排名：第 ')}<strong>${data.currentUserRank}${'</strong>' + t('名')}` : ''}
+        </div>
+      `);
+    },
+  });
+})(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

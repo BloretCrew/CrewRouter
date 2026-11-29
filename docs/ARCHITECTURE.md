@@ -106,7 +106,12 @@ CrewRouter/
 │   │       ├── model-library-03-quota.js
 │   │       ├── model-library-04-render.js
 │   │       ├── model-library-05-key-picker.js
-│   │       └── api-keys-05-inline-rename.js
+│   │       ├── api-keys-05-inline-rename.js
+│   │       ├── stats-00-project-work.js
+│   │       ├── stats-01-overview.js
+│   │       ├── stats-02-trends-leaderboard.js
+│   │       ├── stats-03-chart-engine.js
+│   │       └── stats-04-charts-tables.js
 │   └── css/                    # Stylesheets
 ├── docs/                       # Documentation
 ├── log/                        # Runtime logs
