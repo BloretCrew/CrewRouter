@@ -546,32 +546,72 @@ function sessionsPage(runtime) {
       const items = search
         ? (Array.isArray(data.results) ? data.results : [])
         : (Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []));
-      const rows = items.map(item => ({
-        label: search
-          ? `${clientDisplay(item.harness)} · ${item.sessionKey || '未知会话'} · ${Number(item.matchCount || 0).toLocaleString()} 条匹配消息`
-          : `${clientDisplay(item.harness)} · ${item.sessionKey || '未知会话'}`,
-        detail: search
-          ? [`命中时间：${item.firstSeen ? formatTime(item.firstSeen) : '未知'} 至 ${item.lastSeen ? formatTime(item.lastSeen) : '未知'} · 最多展示 3 条命中摘录`, ...arrayOrEmpty(item.previews).slice(0, 3).map(preview => `${formatTime(preview.ts)} · ${String(preview.excerpt || '').replace(/<<<MARK>>>(.*?)<<<END>>>/g, '【命中：$1】')}`)].join('\\n')
-          : [
-            item.cwd && `工作区：${item.cwd}`,
-            item.summary ? `会话摘要：${String(item.summary).split(/[。.!！？?\\n]/)[0].slice(0, 60)}` : item.lastMessagePreview ? `最近消息：${String(item.lastMessagePreview).split(/[。.!！？?\\n]/)[0].slice(0, 60)}` : '',
-            `活动时间：${item.firstSeen ? formatTime(item.firstSeen) : '未知'} 至 ${item.lastSeen ? formatTime(item.lastSeen) : '未知'}`,
-            `${Number(item.requestCount || 0).toLocaleString()} 次请求 · ${Number(item.toolCallCount || 0).toLocaleString()} 次工具调用${item.lastToolName ? ` · 最近工具 ${item.lastToolName}` : ''}`,
-            `总 Token：${formatBigNumber(item.totalTokens)} · 缓存命中：${formatBigNumber(item.totalCachedTokens)}`,
-            item.models?.length ? `模型：${item.models.slice(0, 3).join('、')}` : '',
-            item.summaryCreatedAt && `摘要更新：${formatTime(item.summaryCreatedAt)}`,
-            item.pressureLevel === 'critical' ? '上下文压力：高（接近容量上限）' : item.pressureLevel === 'warning' ? '上下文压力：注意' : '',
-          ].filter(Boolean).join('\\n'),
-        run: async ctx => {
+      const rows = items.map(item => {
+        const pressureFg = item.pressureLevel === 'critical' ? 'danger' : item.pressureLevel === 'warning' ? 'amber' : 'sage';
+        const runSession = async ctx => {
           const choice = await ctx.choose(`会话 · ${item.sessionKey}`, [{ label: '查看消息', value: 'messages' }, { label: '查看已缓存摘要', value: 'summary' }]);
           if (choice === 'messages') await showSessionMessages(ctx, runtime, item);
           if (choice === 'summary') { const cached = await runtime.client.get(`/api/user/sessions/${encodeURIComponent(item.sessionKey)}/summary`); if (cached.summary) await ctx.show('会话摘要', `${cached.summary}\n\n更新时间：${formatTime(cached.createdAt)}`); else await ctx.show('暂无会话摘要', '摘要生成需要流式 SSE 和模型调用。请在网页会话详情中生成摘要后回到此处查看。'); }
-        },
-      }));
+        };
+        const previewSnippet = search
+          ? (arrayOrEmpty(item.previews)[0]?.excerpt ? String(arrayOrEmpty(item.previews)[0].excerpt).replace(/<<<MARK>>>(.*?)<<<END>>>/g, '【$1】').slice(0, 72) : '暂无摘录')
+          : (item.summary ? String(item.summary).split(/[。.!！？?\n]/)[0].slice(0, 56) : item.lastMessagePreview ? String(item.lastMessagePreview).split(/[。.!！？?\n]/)[0].slice(0, 56) : '');
+        return {
+          label: search
+            ? `${clientDisplay(item.harness)} · ${item.sessionKey || '未知会话'} · ${Number(item.matchCount || 0).toLocaleString()} 条匹配消息`
+            : `${clientDisplay(item.harness)} · ${item.sessionKey || '未知会话'}`,
+          detail: search
+            ? [`命中时间：${item.firstSeen ? formatTime(item.firstSeen) : '未知'} 至 ${item.lastSeen ? formatTime(item.lastSeen) : '未知'} · 最多展示 3 条命中摘录`, ...arrayOrEmpty(item.previews).slice(0, 3).map(preview => `${formatTime(preview.ts)} · ${String(preview.excerpt || '').replace(/<<<MARK>>>(.*?)<<<END>>>/g, '【命中：$1】')}`)].join('\\n')
+            : [
+              item.cwd && `工作区：${item.cwd}`,
+              item.summary ? `会话摘要：${String(item.summary).split(/[。.!！？?\\n]/)[0].slice(0, 60)}` : item.lastMessagePreview ? `最近消息：${String(item.lastMessagePreview).split(/[。.!！？?\\n]/)[0].slice(0, 60)}` : '',
+              `活动时间：${item.firstSeen ? formatTime(item.firstSeen) : '未知'} 至 ${item.lastSeen ? formatTime(item.lastSeen) : '未知'}`,
+              `${Number(item.requestCount || 0).toLocaleString()} 次请求 · ${Number(item.toolCallCount || 0).toLocaleString()} 次工具调用${item.lastToolName ? ` · 最近工具 ${item.lastToolName}` : ''}`,
+              `总 Token：${formatBigNumber(item.totalTokens)} · 缓存命中：${formatBigNumber(item.totalCachedTokens)}`,
+              item.models?.length ? `模型：${item.models.slice(0, 3).join('、')}` : '',
+              item.summaryCreatedAt && `摘要更新：${formatTime(item.summaryCreatedAt)}`,
+              item.pressureLevel === 'critical' ? '上下文压力：高（接近容量上限）' : item.pressureLevel === 'warning' ? '上下文压力：注意' : '',
+            ].filter(Boolean).join('\\n'),
+          card: {
+            label: `${clientDisplay(item.harness)} · ${item.sessionKey || '未知会话'}`,
+            borderFg: search ? 'rose' : pressureFg,
+            titleSpans: [
+              { text: '● ', fg: search ? 'rose' : pressureFg },
+              { text: clientDisplay(item.harness), fg: 'rose', bold: true },
+              { text: ` · ${item.sessionKey || '未知会话'}`, fg: 'fg', bold: true },
+              ...(search ? [{ text: `  ${Number(item.matchCount || 0).toLocaleString()} 条匹配`, fg: 'amber' }] : []),
+              ...(!search && item.pressureLevel === 'critical' ? [{ text: '  压力高', fg: 'danger' }] : !search && item.pressureLevel === 'warning' ? [{ text: '  注意', fg: 'amber' }] : []),
+            ],
+            lines: [
+              ...(item.cwd || previewSnippet ? [{ spans: [
+                ...(item.cwd ? [{ text: item.cwd, fg: 'dim' }] : []),
+                ...(item.cwd && previewSnippet ? [{ text: ' · ', fg: 'line' }] : []),
+                ...(previewSnippet ? [{ text: previewSnippet, fg: 'mute' }] : []),
+              ] }] : []),
+              ...(!search ? [{ spans: [
+                { text: `${Number(item.requestCount || 0).toLocaleString()} 次请求`, fg: 'rose' },
+                { text: ` · ${Number(item.toolCallCount || 0).toLocaleString()} 次工具`, fg: 'fg' },
+                { text: ` · ${formatBigNumber(item.totalTokens)} Token`, fg: 'fg' },
+                { text: ` · 缓存 ${formatBigNumber(item.totalCachedTokens)}`, fg: 'sage' },
+              ] }] : []),
+              { spans: [
+                { text: `最近 ${item.lastSeen ? formatTime(item.lastSeen) : '未知'}`, fg: 'dim' },
+                ...(item.models?.length ? [{ text: ` · [ ${item.models[0]} ]`, fg: 'rose' }] : []),
+                { text: '  [ Enter 查看 ]', fg: 'rose' },
+              ] },
+            ],
+            run: runSession,
+          },
+          run: runSession,
+        };
+      });
       return {
         sections: [{
           title: '会话',
+          hideRows: true,
+          cardPickTitle: '选择会话',
           description: search ? `最近 7 天 · 搜索“${search}” · 共 ${data.totalSessions ?? items.length} 个匹配会话（最多显示 20 个）` : `最近 ${days} 天 · 第 ${data.page || runtime.sessionsPageNumber} / ${Math.ceil(Number(data.total || items.length) / Number(data.pageSize || 20)) || 1} 页 · 共 ${data.total || items.length} 个会话`,
+          cards: rows.length ? rows.map(row => row.card) : [{ label: '暂无会话记录', detail: '当前时间范围或筛选条件下没有经过网关的会话记录。', borderFg: 'line' }],
           rows: rows.length ? rows : [{ label: '暂无会话记录。' }],
         }],
         pageToolbar: true,
