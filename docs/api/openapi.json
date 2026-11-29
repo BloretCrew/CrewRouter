@@ -4306,6 +4306,154 @@
         ],
         "additionalProperties": true
       },
+      "UserSessionListItem": {
+        "type": "object",
+        "properties": {
+          "sessionKey": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "firstSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestCount": {
+            "type": "integer"
+          },
+          "totalTokens": {
+            "type": "integer"
+          },
+          "totalCachedTokens": {
+            "type": "integer"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "toolCallCount": {
+            "type": "integer"
+          },
+          "lastToolName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastMessagePreview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pressureLevel": {
+            "type": "string"
+          },
+          "summaryCreatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "sessionKey",
+          "harness",
+          "firstSeen",
+          "lastSeen",
+          "requestCount",
+          "totalTokens",
+          "totalCachedTokens",
+          "models",
+          "toolCallCount",
+          "lastToolName",
+          "cwd",
+          "summary",
+          "lastMessagePreview",
+          "pressureLevel",
+          "summaryCreatedAt"
+        ],
+        "additionalProperties": true
+      },
+      "UserSessionListResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSessionListItem"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "page",
+          "pageSize",
+          "total",
+          "items"
+        ],
+        "additionalProperties": true
+      },
+      "UserRedeemResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "amount": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "refund_balance": {
+            "type": "number"
+          },
+          "refundable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "amount",
+          "balance",
+          "refund_balance",
+          "refundable"
+        ],
+        "additionalProperties": true
+      },
       "AdminModelReferencePricePreviewItem": {
         "type": "object",
         "properties": {
@@ -32334,8 +32482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserRedeemResponse"
                 }
               }
             }
@@ -32380,8 +32527,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserSessionListResponse"
                 }
               }
             }

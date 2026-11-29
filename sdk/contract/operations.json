@@ -16306,9 +16306,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserRedeemResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserRedeemResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16341,9 +16343,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/UserSessionListResponse",
+        "schema": {
+          "$ref": "#/components/schemas/UserSessionListResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
