@@ -2617,6 +2617,180 @@
         "required": [],
         "additionalProperties": true
       },
+      "FusionConfig": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "panel_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "judge_model_id": {
+            "type": "string"
+          },
+          "outer_model_id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "max_panel_count": {
+            "type": "integer"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "panel_models",
+          "judge_model_id",
+          "outer_model_id"
+        ],
+        "additionalProperties": true
+      },
+      "FusionUsageRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "api_key_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "config_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "panel_results": {
+            "type": "array",
+            "items": {}
+          },
+          "judge_result": {},
+          "final_content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_tokens": {
+            "type": "integer"
+          },
+          "total_cost": {
+            "type": "number"
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "panel_results",
+          "total_tokens",
+          "total_cost",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "FusionUsageStats": {
+        "type": "object",
+        "properties": {
+          "total_requests": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "total_tokens": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "total_cost": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "avg_latency": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "unique_users": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "total_requests",
+          "total_tokens",
+          "total_cost",
+          "avg_latency",
+          "unique_users"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -8324,8 +8498,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FusionConfig"
+                  }
                 }
               }
             }
@@ -8357,8 +8533,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FusionConfig"
                 }
               }
             }
@@ -8413,7 +8588,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8454,8 +8641,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FusionConfig"
                 }
               }
             }
@@ -8496,8 +8682,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FusionConfig"
                 }
               }
             }
@@ -8543,7 +8728,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8589,7 +8786,30 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FusionUsageRecord"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "limit",
+                    "offset"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8623,8 +8843,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FusionUsageStats"
                 }
               }
             }
