@@ -1184,9 +1184,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ApiKeyActionSuccess",
+        "schema": {
+          "$ref": "#/components/schemas/ApiKeyActionSuccess"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1220,8 +1222,23 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "deleted": {
+              "const": 1
+            }
+          },
+          "required": [
+            "success",
+            "deleted"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1331,8 +1348,23 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "added": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "success",
+            "added"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1367,9 +1399,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelBatchCountResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelBatchCountResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1405,8 +1439,22 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "preview": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminModelReferencePricePreviewItem"
+              }
+            }
+          },
+          "required": [
+            "preview"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1442,8 +1490,23 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "deleted": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "success",
+            "deleted"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1478,9 +1541,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelPriceBatchResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelPriceBatchResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1515,9 +1580,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelPriceBatchResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelPriceBatchResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1552,9 +1619,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelBatchCountResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelBatchCountResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1590,8 +1659,27 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "updated": {
+              "type": "integer"
+            },
+            "cleared_keys": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "success",
+            "updated",
+            "cleared_keys"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1626,9 +1714,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelBatchCountResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelBatchCountResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1663,9 +1753,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelBatchCountResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelBatchCountResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1700,9 +1792,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelBatchCountResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelBatchCountResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -1737,9 +1831,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelBatchCountResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelBatchCountResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

@@ -2114,6 +2114,106 @@
         ],
         "additionalProperties": true
       },
+      "AdminModelBatchCountResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "updated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "success",
+          "updated"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelPriceBatchResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "notFound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "updated",
+          "notFound"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelReferencePricePreviewItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "current_input": {
+            "type": "number"
+          },
+          "current_output": {
+            "type": "number"
+          },
+          "current_cached_output": {
+            "type": "number"
+          },
+          "ref_input": {
+            "type": "number"
+          },
+          "ref_output": {
+            "type": "number"
+          },
+          "ref_cached_output": {
+            "type": "number"
+          },
+          "new_input": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "new_output": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "new_cached_output": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "current_input",
+          "current_output",
+          "current_cached_output",
+          "ref_input",
+          "ref_output",
+          "ref_cached_output",
+          "new_input",
+          "new_output",
+          "new_cached_output"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -8396,8 +8496,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -8452,7 +8551,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "deleted": {
+                      "const": 1
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "deleted"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8585,7 +8696,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "added": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "added"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8630,8 +8753,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelBatchCountResponse"
                 }
               }
             }
@@ -8677,7 +8799,18 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "preview": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminModelReferencePricePreviewItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "preview"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8723,7 +8856,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "deleted": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "deleted"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8768,8 +8913,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelPriceBatchResponse"
                 }
               }
             }
@@ -8814,8 +8958,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelPriceBatchResponse"
                 }
               }
             }
@@ -8860,8 +9003,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelBatchCountResponse"
                 }
               }
             }
@@ -8907,7 +9049,23 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "updated": {
+                      "type": "integer"
+                    },
+                    "cleared_keys": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "updated",
+                    "cleared_keys"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8952,8 +9110,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelBatchCountResponse"
                 }
               }
             }
@@ -8998,8 +9155,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelBatchCountResponse"
                 }
               }
             }
@@ -9044,8 +9200,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelBatchCountResponse"
                 }
               }
             }
@@ -9090,8 +9245,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelBatchCountResponse"
                 }
               }
             }
