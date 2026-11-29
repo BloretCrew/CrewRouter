@@ -522,7 +522,7 @@ function createAdminPages(runtime) {
           if (choice === 'refs') await ctx.show(`最近引用（${refs.length} 条）`, refsText);
         } }));
         const sortLabels = { count: '按出现次数', last_seen: '按最近出现', first_seen: '按首次出现' };
-        return { sections: [{ title: '管理员提示词', description: `共 ${total} 条去重结果 · 第 ${currentPage}/${totalPages} 页 · 每页 ${pageSize} 条${source ? ` · 客户端 ${clientSourceLabel(source)}` : ''}${search ? ` · 搜索“${search}”` : ''} · ${sortLabels[sort] || sort}`, columns: [{ key: 'file', label: '文件名', ratio: 0.27 }, { key: 'source', label: '客户端', ratio: 0.11 }, { key: 'chars', label: '字符数', ratio: 0.09 }, { key: 'count', label: '出现次数', ratio: 0.1 }, { key: 'users', label: '关联用户', ratio: 0.1 }, { key: 'first', label: '首次出现', ratio: 0.12 }, { key: 'last', label: '最近出现', ratio: 0.12 }, { key: 'detail', label: '操作', ratio: 0.09 }], rows: rows.length ? rows : [{ label: '暂无提示词记录。' }] }], actions: [
+        return { sections: [{ title: '管理员提示词', actionLayout: 'chips', description: `共 ${total} 条去重结果 · 第 ${currentPage}/${totalPages} 页 · 每页 ${pageSize} 条${source ? ` · 客户端 ${clientSourceLabel(source)}` : ''}${search ? ` · 搜索“${search}”` : ''} · ${sortLabels[sort] || sort}`, columns: [{ key: 'file', label: '文件名', ratio: 0.27 }, { key: 'source', label: '客户端', ratio: 0.11 }, { key: 'chars', label: '字符数', ratio: 0.09 }, { key: 'count', label: '出现次数', ratio: 0.1 }, { key: 'users', label: '关联用户', ratio: 0.1 }, { key: 'first', label: '首次出现', ratio: 0.12 }, { key: 'last', label: '最近出现', ratio: 0.12 }, { key: 'detail', label: '操作', ratio: 0.09 }], rows: rows.length ? rows : [{ label: '暂无提示词记录。' }] }], actions: [
           { label: search ? '清除提示词搜索' : '搜索文件名或内容', toolbar: true, run: async ctx => { runtime.adminPromptSearch = search ? '' : String(await ctx.ask('搜索文件名或提示词内容', { defaultValue: search }) || '').trim(); runtime.adminPromptPage = 1; await ctx.refresh(); } },
           { label: '筛选客户端', toolbar: true, run: async ctx => { const choices = [['', '全部客户端'], ['grok', 'Grok'], ['codex', 'Codex'], ['claude_code', 'Claude Code'], ['opencode', 'OpenCode'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'], ['deepseek_harness', 'DeepSeek Harness'], ['unknown', '未知/其他']]; const value = await ctx.choose('客户端来源', choices.map(([id, label]) => ({ label, value: id })), { description: `当前：${source ? clientSourceLabel(source) : '全部客户端'}` }); if (value !== null) { runtime.adminPromptSource = value; runtime.adminPromptPage = 1; await ctx.refresh(); } } },
           { label: '排序方式', toolbar: true, run: async ctx => { const choices = [['count', '按出现次数排序'], ['last_seen', '按最近出现排序'], ['first_seen', '按首次出现排序']]; const value = await ctx.choose('排序方式', choices.map(([id, label]) => ({ label, value: id })), { description: `当前：${sortLabels[sort] || sort}` }); if (value !== null) { runtime.adminPromptSort = value; runtime.adminPromptPage = 1; await ctx.refresh(); } } },
@@ -601,16 +601,16 @@ function createAdminPages(runtime) {
         });
         const stats = data.stats || {};
         const sections = [{ title: '模型管理', description: `第 ${data.page || page} 页 · 共 ${data.total || items.length} 个模型`, cards: [
-          { label: '当前筛选模型', value: `${data.total || items.length} 个` },
-          { label: '已启用', value: `${stats.enabledCount ?? items.filter(item => item.enabled !== false).length} 个` },
-          { label: '供应商数', value: `${stats.providerCount ?? new Set(items.map(item => item.provider)).size} 个` },
-          { label: '平均输入价', value: `${Number(stats.avgInputPrice || 0).toFixed(4)} 元/千 Token` },
+          kpiCard({ label: '当前筛选模型', value: `${data.total || items.length} 个`, borderFg: 'rose', valueFg: 'rose' }),
+          kpiCard({ label: '已启用', value: `${stats.enabledCount ?? items.filter(item => item.enabled !== false).length} 个`, borderFg: 'sage', valueFg: 'sage' }),
+          kpiCard({ label: '供应商数', value: `${stats.providerCount ?? new Set(items.map(item => item.provider)).size} 个`, borderFg: 'line', valueFg: 'fg' }),
+          kpiCard({ label: '平均输入价', value: `${Number(stats.avgInputPrice || 0).toFixed(4)} 元/千 Token`, borderFg: 'amber', valueFg: 'amber' }),
         ], tableMinWidth: 170, columns: [
           { key: 'name', label: '模型名称', ratio: 0.16 }, { key: 'provider', label: '供应商', ratio: 0.11 }, { key: 'series', label: '系列', ratio: 0.07 },
           { key: 'input', label: '输入价/千Token', ratio: 0.1 }, { key: 'output', label: '输出价/千Token', ratio: 0.1 }, { key: 'multiplier', label: '倍率', ratio: 0.06 },
           { key: 'cached', label: '缓存输出价', ratio: 0.09 }, { key: 'limits', label: '请求/Token限额', ratio: 0.13 }, { key: 'state', label: '状态/测试', ratio: 0.18 },
         ], rows: modelRows.length ? modelRows : [{ label: '没有符合条件的模型。' }] }];
-        return { sections, pageToolbar: true, actions: [
+        return { sections, pageToolbar: true, pageToolbarLayout: 'chips', actions: [
           { label: '添加模型', toolbar: 'page', run: async ctx => {
             const values = await ctx.form('添加模型', [
               { name: 'upstream_model_id', label: '上游模型 ID（必填）' }, { name: 'alias', label: '显示名称（可空）' },
@@ -1308,7 +1308,7 @@ function createAdminPages(runtime) {
       async load(api) {
         const threads = await api('/api/agent/manage/threads');
         const items = array(threads);
-        return { sections: [{ title: '管理对话', rows: items.length ? items.map(item => ({ label: display(item.title || `对话 #${item.id}`, item.model_id), detail: display(formatTime(item.updated_at), formatTime(item.created_at)), run: async ctx => { const detail = await api(`/api/agent/manage/threads/${encodeURIComponent(item.id)}`); const messages = array(detail.messages).map(message => `${message.role}: ${typeof message.content === 'string' ? message.content : JSON.stringify(message.content)}`).join('\\n\\n'); await ctx.show(`Blora Agent · ${item.title || item.id}`, messages || '暂无消息。'); } })) : [{ label: '暂无管理对话。' }] }], actions: [{ label: '刷新', run: ctx => ctx.refresh() }] };
+        return { sections: [{ title: '管理对话', cards: [kpiCard({ label: '对话总数', value: String(items.length), borderFg: 'rose', valueFg: 'rose' })], actionLayout: 'chips', rows: items.length ? items.map(item => ({ label: display(item.title || `对话 #${item.id}`, item.model_id), detail: display(formatTime(item.updated_at), formatTime(item.created_at)), run: async ctx => { const detail = await api(`/api/agent/manage/threads/${encodeURIComponent(item.id)}`); const messages = array(detail.messages).map(message => `${message.role}: ${typeof message.content === 'string' ? message.content : JSON.stringify(message.content)}`).join('\\n\\n'); await ctx.show(`Blora Agent · ${item.title || item.id}`, messages || '暂无消息。'); } })) : [{ label: '暂无管理对话。' }] }], actions: [{ label: '刷新', run: ctx => ctx.refresh() }] };
       },
     }),
     adminOnly({

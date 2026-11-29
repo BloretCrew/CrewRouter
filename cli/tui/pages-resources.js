@@ -429,7 +429,7 @@ function providerTagsPage(runtime) {
     id: 'provider-tags', label: '供应商标签', description: '管理供应商目录筛选标签。',
     async load(api) {
       const tags = await api('/api/admin/provider-tags');
-      return { sections: [{ title: '供应商标签', rows: tags.length ? tags.map(tag => ({ label: `${tag.name} · #${tag.id}`, detail: `颜色 ${tag.color || '默认'} · 顺序 ${tag.sort_order || 0}`, run: async ctx => {
+      return { sections: [{ title: '供应商标签', actionLayout: 'chips', rows: tags.length ? tags.map(tag => ({ label: `${tag.name} · #${tag.id}`, detail: `颜色 ${tag.color || '默认'} · 顺序 ${tag.sort_order || 0}`, run: async ctx => {
         const choice = await ctx.choose(`标签 · ${tag.name}`, [{ label: '编辑名称/颜色', value: 'edit' }, { label: '删除标签', value: 'delete' }]);
         if (choice === 'edit') {
           const values = await ctx.form('编辑供应商标签', [{ name: 'name', label: '名称', value: tag.name }, { name: 'color', label: '颜色', value: tag.color || '#3b82f6' }]);
