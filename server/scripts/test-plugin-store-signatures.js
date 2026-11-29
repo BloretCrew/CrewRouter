@@ -32,6 +32,10 @@ const pool = { async query(sql, params = []) {
 } };
 const filename = path.resolve(__dirname, '../store/store.js');
 const fixtureModule = { exports: {} };
+const submissionModule = { exports: {} };
+vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../store/submissions.js'), 'utf8'), {
+  module: submissionModule, exports: submissionModule.exports,
+});
 vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
   module: fixtureModule, exports: fixtureModule.exports, __dirname: path.dirname(filename), Buffer, URL, AbortController,
   setTimeout, clearTimeout, console,
@@ -47,6 +51,9 @@ vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     if (id === '../plugins/zip') return { readZipManifest: async () => null, extractZipSafe() {}, findZipManifest() {}, zipPayloadDir() {} };
     if (id === './package-info') return { createPackageInfo: () => async () => null };
     if (id === './ratings') return { createRatings: () => ({}) };
+    if (id === './catalog') return { createCatalog: ({ rowToPlugin }) => ({ listPlugins: async () => [], getPlugin: async () => rowToPlugin(dbRow), listRelated: async () => [] }) };
+    if (id === './install-targets') return { createInstallTargets: () => async () => [] };
+    if (id === './submissions') return submissionModule.exports;
     throw new Error(`Unexpected dependency: ${id}`);
   },
 });

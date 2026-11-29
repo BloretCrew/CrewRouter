@@ -84,7 +84,10 @@ CrewRouter/
 │   ├── provider-lookup.js      # Provider auto-discovery from models.dev
 │   ├── store/
 │   │   ├── store.js            # Plugin store API facade
+│   │   ├── catalog.js          # Plugin catalog listing and related-plugin queries
+│   │   ├── install-targets.js  # Recently logged-in instance lookup
 │   │   ├── package-info.js     # Verified package download and manifest cache
+│   │   ├── submissions.js      # Plugin create, update and review workflows
 │   │   └── ratings.js          # Store ratings and replies
 │   └── scripts/
 │       └── init-db.js          # Database initialization

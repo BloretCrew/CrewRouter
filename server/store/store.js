@@ -360,6 +360,9 @@ CREATE INDEX IF NOT EXISTS idx_ps_replies_rating ON plugin_store_rating_replies 
 CREATE INDEX IF NOT EXISTS idx_ps_replies_plugin ON plugin_store_rating_replies (plugin_id, created_at DESC);
 `;
 
+const { listPlugins, getPlugin, listRelated } = require('./catalog').createCatalog({ q, rowToPlugin, publicView });
+const { createPlugin, updatePlugin, reviewPlugin, incrementInstall } = require('./submissions').createSubmissions({ q, getPlugin, validatePluginId, isHttpsUrl, normalizeScreenshots, normalizePermissions, normalizeTags, normalizeSha256, storeError, canSeePending, editableFieldsFromPlugin, rowToPlugin, publicView, Logger });
+
 async function ensureSchema() {
   await q(SCHEMA_SQL);
   await q(SCHEMA_EXTRA_SQL);
@@ -460,67 +463,9 @@ async function seedDemoIfEmpty() {
   Logger.info('[store] 已填充演示数据', DEMO_PLUGINS.length, '条');
 }
 
-async function listPlugins(opts = {}) {
-  const isAdmin = !!opts.admin;
-  const username = opts.username || null;
-  const params = [];
-  const where = [];
 
-  if (opts.scope === 'mine' && username) {
-    params.push(username);
-    where.push(`author_username = $${params.length}`);
-  } else if (opts.scope === 'admin' && isAdmin) {
-    // 管理员看全部
-  } else if (isAdmin) {
-    // 管理员默认不过滤状态
-  } else if (username) {
-    params.push(username);
-    where.push(`(status = 'approved' OR author_username = $${params.length})`);
-  } else {
-    where.push(`status = 'approved'`);
-  }
 
-  if (opts.status) {
-    if (opts.status === 'pending') {
-      where.push(`(status = 'pending' OR pending_update IS NOT NULL)`);
-    } else {
-      params.push(opts.status);
-      where.push(`status = $${params.length}`);
-    }
-  }
 
-  if (opts.tag) {
-    params.push(opts.tag.toLowerCase());
-    where.push(
-      `EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) AS t(val) WHERE lower(t.val) = $${params.length})`
-    );
-  }
-
-  if (opts.q) {
-    params.push(`%${opts.q.toLowerCase()}%`);
-    const i = params.length;
-    where.push(
-      `(lower(id) LIKE $${i} OR lower(name) LIKE $${i} OR lower(COALESCE(author,'')) LIKE $${i} OR lower(COALESCE(description,'')) LIKE $${i} OR lower(tags::text) LIKE $${i})`
-    );
-  }
-
-  let orderBy = 'updated_at DESC';
-  if (opts.sort === 'rating') {
-    orderBy = 'rating_avg DESC NULLS LAST, rating_count DESC, updated_at DESC';
-  } else if (opts.sort === 'installs') {
-    orderBy = 'install_count DESC, updated_at DESC';
-  }
-
-  const sql = `SELECT * FROM plugin_store_plugins ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${orderBy}`;
-  const res = await q(sql, params);
-  const includePending = opts.scope === 'mine' || opts.scope === 'admin';
-  return res.rows.map((row) => publicView(rowToPlugin(row), { includePending }));
-}
-
-async function getPlugin(id) {
-  const res = await q('SELECT * FROM plugin_store_plugins WHERE id = $1', [id]);
-  return rowToPlugin(res.rows[0]);
-}
 
 function canViewPlugin(plugin, user) {
   if (!plugin) return false;
@@ -531,280 +476,17 @@ function canViewPlugin(plugin, user) {
   return false;
 }
 
-async function createPlugin(input, authorUsername) {
-  const idErr = validatePluginId(input.id);
-  if (idErr) throw storeError(idErr, 'VALIDATION');
-  if (!input.name || !String(input.name).trim()) throw storeError('插件名称必填', 'VALIDATION');
-  if (!input.version || !String(input.version).trim()) throw storeError('版本号必填', 'VALIDATION');
-  if (!input.download || !isHttpsUrl(input.download)) throw storeError('download 必须是 https:// 外链', 'VALIDATION');
-  if (input.url && !isHttpsUrl(input.url)) throw storeError('主页 url 必须是 https://', 'VALIDATION');
-  if (input.icon && !(isHttpsUrl(input.icon) || String(input.icon).startsWith('/'))) {
-    throw storeError('icon 必须是 https:// 或站内路径', 'VALIDATION');
-  }
 
-  const screenshots = normalizeScreenshots(input.screenshots);
-  const sha256 = normalizeSha256(input.sha256);
-  const signature = String(input.signature || '').trim();
-  const signatureKeyId = String(input.signatureKeyId || input.signature_key_id || '').trim();
-  const signatureAlgorithm = String(input.signatureAlgorithm || input.signature_algorithm || '').trim();
-  if (signature && (!signatureKeyId || signatureAlgorithm !== 'Ed25519')) throw storeError('签名必须提供 signatureKeyId 且 signatureAlgorithm=Ed25519', 'VALIDATION');
-  const plugin = {
-    id: String(input.id).trim(),
-    name: String(input.name).trim(),
-    version: String(input.version).trim(),
-    author: String(input.author || authorUsername || '').trim() || authorUsername,
-    authorUsername,
-    description: String(input.description || '').trim(),
-    longDescription: String(input.longDescription || input.long_description || '').trim(),
-    url: input.url ? String(input.url).trim() : '',
-    icon: input.icon ? String(input.icon).trim() : '',
-    download: String(input.download).trim(),
-    sha256,
-    signature,
-    signatureKeyId,
-    signatureAlgorithm,
-    permissions: normalizePermissions(input.permissions),
-    tags: normalizeTags(input.tags),
-    screenshots,
-  };
 
-  try {
-    const res = await q(
-      `INSERT INTO plugin_store_plugins (
-        id, name, version, author, author_username, description, long_description,
-        url, icon, download, sha256, signature, signature_key_id, signature_algorithm, permissions, tags, screenshots, status, reject_reason, install_count
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,'pending','',0)
-      RETURNING *`,
-      [
-        plugin.id, plugin.name, plugin.version, plugin.author, plugin.authorUsername,
-        plugin.description, plugin.longDescription, plugin.url, plugin.icon, plugin.download,
-        plugin.sha256, plugin.signature, plugin.signatureKeyId, plugin.signatureAlgorithm,
-        JSON.stringify(plugin.permissions), JSON.stringify(plugin.tags),
-        JSON.stringify(plugin.screenshots),
-      ]
-    );
-    Logger.info('[store] 创建插件', plugin.id, 'by', authorUsername);
-    return publicView(rowToPlugin(res.rows[0]));
-  } catch (e) {
-    if (e && e.code === '23505') throw storeError('插件 id 已存在', 'DUPLICATE');
-    Logger.error('[store] 创建失败', e.message);
-    throw e;
-  }
-}
 
-async function updatePlugin(id, input, user) {
-  const existing = await getPlugin(id);
-  if (!existing) throw storeError('插件不存在', 'NOT_FOUND');
 
-  const isOwner = user && user.username === existing.authorUsername;
-  const isAdmin = user && user.admin;
-  if (!isOwner && !isAdmin) throw storeError('无权修改此插件', 'FORBIDDEN');
 
-  let baseFields = editableFieldsFromPlugin(existing);
-  if (isOwner && !isAdmin && existing.status === 'approved' && existing.pendingUpdate) {
-    baseFields = {
-      ...baseFields,
-      ...editableFieldsFromPlugin({
-        name: existing.pendingUpdate.name,
-        version: existing.pendingUpdate.version,
-        author: existing.pendingUpdate.author,
-        description: existing.pendingUpdate.description,
-        longDescription: existing.pendingUpdate.longDescription,
-        url: existing.pendingUpdate.url,
-        icon: existing.pendingUpdate.icon,
-        download: existing.pendingUpdate.download,
-        sha256: existing.pendingUpdate.sha256,
-        signature: existing.pendingUpdate.signature,
-        signatureKeyId: existing.pendingUpdate.signatureKeyId,
-        signatureAlgorithm: existing.pendingUpdate.signatureAlgorithm,
-        permissions: existing.pendingUpdate.permissions,
-        tags: existing.pendingUpdate.tags,
-        screenshots: existing.pendingUpdate.screenshots,
-      }),
-    };
-  }
 
-  const next = { ...baseFields };
-  if (input.name !== undefined) next.name = String(input.name ?? '').trim();
-  if (input.version !== undefined) next.version = String(input.version ?? '').trim();
-  if (input.author !== undefined) next.author = String(input.author ?? '').trim();
-  if (input.description !== undefined) next.description = String(input.description ?? '').trim();
-  if (input.download !== undefined) {
-    if (!isHttpsUrl(input.download)) throw storeError('download 必须是 https:// 外链', 'VALIDATION');
-    next.download = String(input.download).trim();
-  }
-  if (input.sha256 !== undefined) next.sha256 = normalizeSha256(input.sha256);
-  if (input.signature !== undefined) next.signature = String(input.signature || '').trim();
-  if (input.signatureKeyId !== undefined || input.signature_key_id !== undefined) next.signatureKeyId = String(input.signatureKeyId ?? input.signature_key_id ?? '').trim();
-  if (input.signatureAlgorithm !== undefined || input.signature_algorithm !== undefined) next.signatureAlgorithm = String(input.signatureAlgorithm ?? input.signature_algorithm ?? '').trim();
-  if (input.url !== undefined) {
-    if (input.url && !isHttpsUrl(input.url)) throw storeError('主页 url 必须是 https://', 'VALIDATION');
-    next.url = input.url ? String(input.url).trim() : '';
-  }
-  if (input.icon !== undefined) next.icon = input.icon ? String(input.icon).trim() : '';
-  if (input.permissions !== undefined) next.permissions = normalizePermissions(input.permissions);
-  if (input.tags !== undefined) next.tags = normalizeTags(input.tags);
-  if (input.screenshots !== undefined) next.screenshots = normalizeScreenshots(input.screenshots);
-  if (input.longDescription !== undefined || input.long_description !== undefined) {
-    next.longDescription = String(input.longDescription ?? input.long_description ?? '').trim();
-  }
-  const packageIdentityChanged = next.version !== existing.version || next.sha256 !== existing.sha256
-    || JSON.stringify([...next.permissions].sort()) !== JSON.stringify([...existing.permissions].sort());
-  if (packageIdentityChanged && input.signature === undefined) {
-    next.signature = '';
-    next.signatureKeyId = '';
-    next.signatureAlgorithm = '';
-  }
-  if (next.signature && (!next.signatureKeyId || next.signatureAlgorithm !== 'Ed25519')) {
-    throw storeError('签名必须提供 signatureKeyId 且 signatureAlgorithm=Ed25519', 'VALIDATION');
-  }
-  if (!next.name) throw storeError('插件名称必填', 'VALIDATION');
-  if (!next.version) throw storeError('版本号必填', 'VALIDATION');
-  if (!next.download || !isHttpsUrl(next.download)) throw storeError('download 必须是 https:// 外链', 'VALIDATION');
 
-  let featured = existing.featured;
-  if (input.featured !== undefined && isAdmin) featured = !!input.featured;
-
-  let status = existing.status;
-  let rejectReason = existing.rejectReason || '';
-  let reviewedAt = existing.reviewedAt;
-  let reviewedBy = existing.reviewedBy;
-  let pendingUpdate = existing.pendingUpdate;
-  let applyToMain = true;
-
-  if (isAdmin) {
-    applyToMain = true;
-    if (input.clearPendingUpdate || input.clearDraft) pendingUpdate = null;
-  } else if (existing.status === 'pending' || existing.status === 'rejected') {
-    applyToMain = true;
-    if (existing.status === 'rejected') {
-      status = 'pending';
-      rejectReason = '';
-      reviewedAt = null;
-      reviewedBy = null;
-    }
-    pendingUpdate = null;
-  } else if (existing.status === 'approved' && isOwner) {
-    applyToMain = false;
-    pendingUpdate = { ...next, submittedAt: new Date().toISOString() };
-    rejectReason = '';
-  }
-
-  let res;
-  if (applyToMain) {
-    res = await q(
-      `UPDATE plugin_store_plugins SET
-        name=$2, version=$3, author=$4, description=$5, long_description=$6, url=$7, icon=$8,
-        download=$9, sha256=$10, signature=$11, signature_key_id=$12, signature_algorithm=$13, permissions=$14::jsonb, tags=$15::jsonb, screenshots=$16::jsonb,
-        status=$17, reject_reason=$18, reviewed_at=$19::timestamptz, reviewed_by=$20, featured=$21,
-        pending_update=$22::jsonb, updated_at=NOW()
-      WHERE id=$1 RETURNING *`,
-      [
-        id, next.name, next.version, next.author, next.description, next.longDescription || '',
-        next.url, next.icon, next.download, next.sha256 || '', next.signature || '', next.signatureKeyId || '', next.signatureAlgorithm || '',
-        JSON.stringify(next.permissions || []), JSON.stringify(next.tags || []), JSON.stringify(next.screenshots || []), status, rejectReason,
-        reviewedAt, reviewedBy, !!featured, pendingUpdate ? JSON.stringify(pendingUpdate) : null,
-      ]
-    );
-  } else {
-    res = await q(
-      `UPDATE plugin_store_plugins SET pending_update=$2::jsonb, reject_reason=$3, updated_at=NOW() WHERE id=$1 RETURNING *`,
-      [id, pendingUpdate ? JSON.stringify(pendingUpdate) : null, rejectReason]
-    );
-  }
-
-  Logger.info('[store] 更新插件', id, 'by', user && user.username, applyToMain ? 'main' : 'pending_update');
-  return publicView(rowToPlugin(res.rows[0]), { includePending: true });
-}
-
-async function reviewPlugin(id, action, reason, reviewerUsername) {
-  if (action !== 'approve' && action !== 'reject') {
-    throw storeError('action 必须是 approve 或 reject', 'VALIDATION');
-  }
-  const existing = await getPlugin(id);
-  if (!existing) throw storeError('插件不存在', 'NOT_FOUND');
-
-  const draft = existing.pendingUpdate;
-  const rejectReason = action === 'approve' ? '' : String(reason || '').trim() || '未通过审核';
-
-  let res;
-  if (draft) {
-    if (action === 'approve') {
-      res = await q(
-        `UPDATE plugin_store_plugins SET
-          name=$2, version=$3, author=$4, description=$5, long_description=$6, url=$7, icon=$8,
-          download=$9, sha256=$10, signature=$11, signature_key_id=$12, signature_algorithm=$13, permissions=$14::jsonb, tags=$15::jsonb, screenshots=$16::jsonb,
-          status='approved', reject_reason='', pending_update=NULL, reviewed_at=NOW(), reviewed_by=$17, updated_at=NOW()
-        WHERE id=$1 RETURNING *`,
-        [
-          id,
-          draft.name || existing.name,
-          draft.version || existing.version,
-          draft.author != null ? draft.author : existing.author,
-          draft.description != null ? draft.description : existing.description,
-          draft.longDescription != null ? draft.longDescription : existing.longDescription || '',
-          draft.url != null ? draft.url : existing.url || '',
-          draft.icon != null ? draft.icon : existing.icon || '',
-          draft.download || existing.download,
-          draft.sha256 != null ? draft.sha256 : existing.sha256 || '',
-          draft.signature != null ? draft.signature : existing.signature || '',
-          draft.signatureKeyId != null ? draft.signatureKeyId : existing.signatureKeyId || '',
-          draft.signatureAlgorithm != null ? draft.signatureAlgorithm : existing.signatureAlgorithm || '',
-          JSON.stringify(draft.permissions || existing.permissions || []),
-          JSON.stringify(draft.tags || existing.tags || []),
-          JSON.stringify(draft.screenshots || existing.screenshots || []),
-          reviewerUsername,
-        ]
-      );
-    } else {
-      res = await q(
-        `UPDATE plugin_store_plugins SET pending_update=NULL, reject_reason=$2, reviewed_at=NOW(), reviewed_by=$3, updated_at=NOW() WHERE id=$1 RETURNING *`,
-        [id, rejectReason, reviewerUsername]
-      );
-    }
-  } else {
-    const status = action === 'approve' ? 'approved' : 'rejected';
-    res = await q(
-      `UPDATE plugin_store_plugins SET status=$2, reject_reason=$3, reviewed_at=NOW(), reviewed_by=$4, pending_update=NULL, updated_at=NOW() WHERE id=$1 RETURNING *`,
-      [id, status, rejectReason, reviewerUsername]
-    );
-  }
-
-  if (!res.rows[0]) throw storeError('插件不存在', 'NOT_FOUND');
-  Logger.info('[store] 审核', action, id, 'by', reviewerUsername, draft ? 'draft' : 'plugin');
-  return publicView(rowToPlugin(res.rows[0]), { includePending: true });
-}
-
-async function incrementInstall(id) {
-  const res = await q(
-    `UPDATE plugin_store_plugins SET install_count = install_count + 1 WHERE id = $1 AND status = 'approved' RETURNING id, install_count`,
-    [id]
-  );
-  if (!res.rows[0]) {
-    const exists = await getPlugin(id);
-    if (!exists) throw storeError('插件不存在', 'NOT_FOUND');
-    throw storeError('仅已上架插件可统计安装', 'FORBIDDEN');
-  }
-  return { id: res.rows[0].id, installCount: Number(res.rows[0].install_count) };
-}
 
 const { recomputeRatingStats, ratingRowToPublic, replyRowToPublic, listRepliesForRatings, listRatings, getUserRating, upsertRating, deleteRating, createRatingReply, deleteRatingReply } = require('./ratings').createRatings({ q, withClient, getPlugin, storeError, iso });
 
-async function listRelated(plugin, opts = {}) {
-  if (!plugin || !plugin.id) return [];
-  const limit = Math.min(Math.max(Number(opts.limit) || 6, 1), 12);
-  const tags = Array.isArray(plugin.tags) ? plugin.tags : [];
-  const res = await q(
-    `SELECT p.*,
-      (SELECT COUNT(*)::int FROM jsonb_array_elements_text(p.tags) AS t(val) WHERE lower(t.val) = ANY($2::text[])) AS tag_overlap
-     FROM plugin_store_plugins p
-     WHERE p.status = 'approved' AND p.id <> $1
-     ORDER BY tag_overlap DESC, p.rating_count DESC, p.install_count DESC, p.updated_at DESC
-     LIMIT $3`,
-    [plugin.id, tags.map((t) => String(t).toLowerCase()), limit]
-  );
-  return res.rows.map((row) => publicView(rowToPlugin(row)));
-}
+
 
 /** 清理验证期间写入的测试数据（仅操作 plugin_store_* 表；按传入条件或全表清空） */
 async function clearAllData() {
@@ -815,30 +497,7 @@ async function clearAllData() {
 }
 
 // ---------- 插件包信息（供实例拉取 / 商店详情「行为」展示） ----------
-/** 按访问者终端 IP 查询其登录过的实例（弱关联：IP + 设备码 + 域名） */
-async function listInstallTargets(clientIp) {
-  if (!clientIp) return [];
-  const res = await q(
-    `SELECT domain, device_id,
-            bool_or(is_admin) AS is_admin,
-            max(event_time) AS last_login,
-            count(*)::int AS logins
-     FROM login_reports
-     WHERE event = 'login' AND client_ip = $1
-       AND event_time > now() - interval '90 days'
-       AND domain IS NOT NULL AND domain <> ''
-     GROUP BY domain, device_id
-     ORDER BY last_login DESC`,
-    [clientIp]
-  );
-  return res.rows.map((r) => ({
-    domain: r.domain,
-    deviceId: r.device_id || '',
-    isAdmin: r.is_admin === true,
-    lastLogin: iso(r.last_login),
-    logins: Number(r.logins || 0),
-  }));
-}
+const listInstallTargets = require('./install-targets').createInstallTargets({ q, iso });
 
 const getPluginPackageInfo = require('./package-info').createPackageInfo({ getPlugin, normalizeSha256, storeError });
 
