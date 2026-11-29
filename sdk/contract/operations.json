@@ -8139,9 +8139,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminMultiStatsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminMultiStatsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

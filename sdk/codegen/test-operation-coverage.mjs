@@ -310,6 +310,7 @@ for (const operation of operations) {
     'admin.users.byId.refund.create': ['admin.users.write', '#/components/schemas/AdminUserRefundResponse'],
     'admin.users.byId.update': ['admin.users.write', '#/components/schemas/ApiKeyActionSuccess'],
     'admin.teams.byId.delete': ['admin.teams.write', '#/components/schemas/ApiKeyActionSuccess'],
+    'admin.stats.multi.list': ['admin.stats.read', '#/components/schemas/AdminMultiStatsResponse'],
     'user.traceSessions.list': ['usage.read', null],
     'user.traceSessions.byPublicId.get': ['usage.read', '#/components/schemas/UserTraceSessionDetailResponse'],
     'user.sessions.bySessionKey.messages.list': ['usage.read', '#/components/schemas/UserSessionDetailResponse'],
@@ -341,6 +342,12 @@ for (const operation of operations) {
     if (operation.operationId === 'oauth.token.create') assert.ok(Array.isArray(operation.response.schema.oneOf));
     if (operation.operationId === 'user.traceSessions.list') assert.equal(operation.response.schema.items.$ref, '#/components/schemas/UserTraceSession');
     if (operation.operationId === 'admin.usageLogs.byId.get') assert.equal(operation.response.schema.properties.log.allOf[0].$ref, '#/components/schemas/UserUsageLogDetail');
+    if (operation.operationId === 'admin.stats.multi.list') {
+      const schema = openapi.components.schemas.AdminMultiStatsResponse;
+      assert.ok(schema.required.includes('combinations'));
+      assert.ok(schema.properties.dimensions.required.includes('plugins'));
+      assert.ok(openapi.components.schemas.AdminMultiStatsCombination.properties.quota_account_ids);
+    }
   }
   if (operation.operationId === 'oauth.device.code.create') {
     assert.equal(operation.sdkStatus, 'generated');

@@ -8856,6 +8856,405 @@
         ],
         "additionalProperties": true
       },
+      "AdminMultiStatsAggregate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "tokens": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "requests",
+          "tokens",
+          "cost"
+        ],
+        "additionalProperties": true
+      },
+      "AdminMultiStatsCombination": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "workspace_path": {
+            "type": "string"
+          },
+          "request_source": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "plugin_dim": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "tokens": {
+            "type": "number"
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "avg_latency": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "last_activity": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quota_account_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "user_id",
+          "user_name",
+          "team_id",
+          "team_name",
+          "workspace_path",
+          "request_source",
+          "model_id",
+          "model_name",
+          "provider_id",
+          "provider_name",
+          "plugin_dim",
+          "requests",
+          "tokens",
+          "cost",
+          "avg_latency",
+          "last_activity"
+        ],
+        "additionalProperties": true
+      },
+      "AdminMultiStatsRelation": {
+        "type": "object",
+        "properties": {
+          "left": {
+            "type": "string"
+          },
+          "right": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "tokens": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "left",
+          "right",
+          "requests",
+          "tokens",
+          "cost"
+        ],
+        "additionalProperties": true
+      },
+      "AdminMultiStatsSummary": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "avg_latency": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "active_users": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "active_teams": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "active_projects": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "active_models": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "active_providers": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "active_sources": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": true
+      },
+      "AdminMultiStatsResponse": {
+        "type": "object",
+        "properties": {
+          "unavailable_dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provider_quota": {
+            "$ref": "#/components/schemas/ProviderQuotaOverviewResponse"
+          },
+          "quota_context": {
+            "const": "independent_provider_accounts_not_additive"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AdminMultiStatsSummary"
+          },
+          "combinations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminMultiStatsCombination"
+            }
+          },
+          "dimensions": {
+            "type": "object",
+            "properties": {
+              "users": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              },
+              "teams": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              },
+              "projects": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              },
+              "models": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              },
+              "providers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              },
+              "plugins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsAggregate"
+                }
+              }
+            },
+            "required": [
+              "users",
+              "teams",
+              "projects",
+              "models",
+              "providers",
+              "sources",
+              "plugins"
+            ],
+            "additionalProperties": true
+          },
+          "relationships": {
+            "type": "object",
+            "properties": {
+              "user_model": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsRelation"
+                }
+              },
+              "team_model": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsRelation"
+                }
+              },
+              "project_source": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsRelation"
+                }
+              },
+              "model_provider": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsRelation"
+                }
+              },
+              "user_project": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AdminMultiStatsRelation"
+                }
+              }
+            },
+            "required": [
+              "user_model",
+              "team_model",
+              "project_source",
+              "model_provider",
+              "user_project"
+            ],
+            "additionalProperties": true
+          },
+          "caveats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dimensions_list": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "metric": {
+            "type": "string"
+          },
+          "data_source": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {}
+          },
+          "coverage": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "summary",
+          "combinations",
+          "dimensions",
+          "relationships",
+          "caveats"
+        ],
+        "additionalProperties": true
+      },
       "AdminRetentionConfig": {
         "type": "object",
         "properties": {
@@ -24419,8 +24818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminMultiStatsResponse"
                 }
               }
             }
