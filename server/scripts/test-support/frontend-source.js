@@ -44,4 +44,20 @@ function adminSource() {
   return adminCache;
 }
 
-module.exports = { appSource, adminSource };
+function playgroundSource() {
+  const entry = fs.readFileSync(path.join(ROOT, 'public/js/playground.js'), 'utf8');
+  const body = fs.readdirSync(path.join(ROOT, 'public/js')).filter((name) => /^playground-\d.*\.js$/.test(name)).sort()
+    .map((name) => {
+      const text = fs.readFileSync(path.join(ROOT, 'public/js', name), 'utf8');
+      const start = text.indexOf('Object.assign(PlaygroundApp.prototype, {\n');
+      const end = text.lastIndexOf('\n  });');
+      if (start < 0 || end < 0) throw new Error(`无法解析 ${name}`);
+      return text.slice(start + 'Object.assign(PlaygroundApp.prototype, {\n'.length, end).replace(/},\s*$/, '}');
+    }).join('\n\n').replace(/},(?=\s*\n\s*(?:async )?[\w$]+\()/g, '}');
+  const start = entry.indexOf('class PlaygroundApp {\n');
+  const end = entry.indexOf('\n}\n\nlet pgApp;', start);
+  if (start < 0 || end < 0) throw new Error('playground.js 中找不到类入口');
+  return `${entry.slice(0, end)}\n${body}\n${entry.slice(end)}`;
+}
+
+module.exports = { appSource, adminSource, playgroundSource };

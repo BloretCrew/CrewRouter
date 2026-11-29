@@ -79,6 +79,8 @@ CrewRouter/
 │   ├── js/                     # Client-side JavaScript
 │   │   ├── admin-policies.js   # Policy admin controller bootstrap
 │   │   ├── admin-policies-*.js # Policy admin domains (data, editor, members, exceptions, notify)
+│   │   ├── playground.js       # Playground controller bootstrap
+│   │   ├── playground-*.js     # Playground session, chat, rendering, markdown, history domains
 │   │   ├── admin/              # Admin console domains
 │   │   │   ├── providers-00-sticky.js
 │   │   │   ├── providers-01-form-keys.js

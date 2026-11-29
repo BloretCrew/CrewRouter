@@ -122,7 +122,7 @@
 
 - [x] `public/js/admin/stats.js`（已拆为多维统计 / 概览与趋势 / 消息延迟 / 图表引擎 / 图表表格 5 个文件）
 - [x] `public/js/app/stats.js`（已拆为项目工作 / 概览 / 趋势排行榜 / 图表引擎 / 图表表格 5 个文件）
-- [ ] `public/js/playground.js`（1400 行，80 成员，11 个已有分区）→ 会话 / 对话 / 渲染 / Markdown / 右键菜单 / 历史。**测试引用 3 处**，拆分后需同步 `scripts/test-playground-markdown*.js` 的源码读取路径
+- [x] `public/js/playground.js`（已拆为 5 个顺序部件；Markdown 和源码读取测试已同步）
 - [ ] `public/js/admin/teams.js`（1179 行，49 方法）→ 团队列表 / 成员 / 模型授权
 - [ ] `public/js/admin/logs.js`（1018 行，29 方法）→ 调用错误 / 操作日志 / 审计
 

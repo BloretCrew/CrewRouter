@@ -31,7 +31,8 @@ const fenced = '```txt\n[fenced-code](https://example.invalid/code)\n<svg onload
 const corpus = cases.map(item => item.markdown).concat(inline, fenced).join('\n\n');
 function main() {
   const context = vm.createContext({ document: { addEventListener() {} }, t: value => value });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/playground.js'), 'utf8') + '\nthis.app = Object.create(PlaygroundApp.prototype);', context);
+  const source = require('../server/scripts/test-support/frontend-source').playgroundSource();
+  vm.runInContext(source + '\nthis.app = Object.create(PlaygroundApp.prototype);', context);
   const app = context.app, failures = [];
   let checks = 0;
   const check = (name, fn) => {
