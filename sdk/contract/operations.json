@@ -8029,9 +8029,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/LatencyStatsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/LatencyStatsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -8206,9 +8208,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderQuotaHistoryResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderQuotaHistoryResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16460,9 +16464,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/LatencyStatsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/LatencyStatsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -16565,9 +16571,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ProviderQuotaHistoryResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ProviderQuotaHistoryResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

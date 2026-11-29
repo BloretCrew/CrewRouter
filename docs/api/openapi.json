@@ -9177,6 +9177,500 @@
         ],
         "additionalProperties": true
       },
+      "LatencyPercentiles": {
+        "type": "object",
+        "properties": {
+          "p50": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "p75": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "p95": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "p99": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "p50",
+          "p75",
+          "p95",
+          "p99"
+        ],
+        "additionalProperties": true
+      },
+      "LatencySummary": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "integer"
+          },
+          "measuredRequests": {
+            "type": "integer"
+          },
+          "coverage": {
+            "type": "number"
+          },
+          "ttft": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "e2e": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "tpot": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "outputTps": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "upstreamProcessing": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "upstreamProcessingAvg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cacheHitRate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tpsThresholds": {
+            "type": "object",
+            "properties": {
+              "ge50": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ge80": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ge90": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ge100": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "ge50",
+              "ge80",
+              "ge90",
+              "ge100"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "requests",
+          "measuredRequests",
+          "coverage",
+          "ttft",
+          "e2e",
+          "tpot",
+          "outputTps",
+          "upstreamProcessing",
+          "upstreamProcessingAvg",
+          "cacheHitRate",
+          "tpsThresholds"
+        ],
+        "additionalProperties": true
+      },
+      "LatencyGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "measuredRequests": {
+            "type": "integer"
+          },
+          "coverage": {
+            "type": "number"
+          },
+          "ttft": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "e2e": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "tpot": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "outputTps": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "cacheHitRate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "requests",
+          "measuredRequests",
+          "coverage",
+          "ttft",
+          "e2e",
+          "tpot",
+          "outputTps",
+          "cacheHitRate"
+        ],
+        "additionalProperties": true
+      },
+      "LatencyDaily": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "measuredRequests": {
+            "type": "integer"
+          },
+          "ttft": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "e2e": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          },
+          "outputTps": {
+            "$ref": "#/components/schemas/LatencyPercentiles"
+          }
+        },
+        "required": [
+          "date",
+          "requests",
+          "measuredRequests",
+          "ttft",
+          "e2e",
+          "outputTps"
+        ],
+        "additionalProperties": true
+      },
+      "LatencyRateLimit": {
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rateLimit": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "serviceTier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "providerId",
+          "providerName",
+          "rateLimit",
+          "serviceTier",
+          "observedAt"
+        ],
+        "additionalProperties": true
+      },
+      "LatencyStatsResponse": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date"
+              },
+              "end": {
+                "type": "string",
+                "format": "date"
+              },
+              "days": {
+                "type": "integer"
+              },
+              "requestedDays": {
+                "type": "integer"
+              },
+              "clipped": {
+                "type": "boolean"
+              },
+              "maxDays": {
+                "type": "integer"
+              },
+              "timezone": {
+                "const": "Asia/Shanghai"
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "days",
+              "requestedDays",
+              "clipped",
+              "maxDays",
+              "timezone"
+            ],
+            "additionalProperties": true
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "totalRequests": {
+                "type": "integer"
+              },
+              "measuredRequests": {
+                "type": "integer"
+              },
+              "rate": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "totalRequests",
+              "measuredRequests",
+              "rate"
+            ],
+            "additionalProperties": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/LatencySummary"
+          },
+          "byModel": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatencyGroup"
+            }
+          },
+          "byProvider": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatencyGroup"
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatencyDaily"
+            }
+          },
+          "rateLimits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatencyRateLimit"
+            }
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rateLimitNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "window",
+          "coverage",
+          "summary",
+          "byModel",
+          "byProvider",
+          "daily",
+          "rateLimits",
+          "generatedAt",
+          "rateLimitNote"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderQuotaHistoryItem": {
+        "type": "object",
+        "properties": {
+          "observation_id": {
+            "type": "integer"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account_id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resets_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "used": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "remaining": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "used_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "observation_id",
+          "provider_id",
+          "account_id",
+          "total",
+          "used",
+          "remaining",
+          "used_percent"
+        ],
+        "additionalProperties": true
+      },
+      "ProviderQuotaHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderQuotaHistoryItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "page",
+          "limit"
+        ],
+        "additionalProperties": true
+      },
       "BalanceGroup": {
         "type": "object",
         "properties": {
@@ -18818,8 +19312,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/LatencyStatsResponse"
                 }
               }
             }
@@ -18992,8 +19485,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderQuotaHistoryResponse"
                 }
               }
             }
@@ -28478,8 +28970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/LatencyStatsResponse"
                 }
               }
             }
@@ -28583,8 +29074,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ProviderQuotaHistoryResponse"
                 }
               }
             }
