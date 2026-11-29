@@ -8312,6 +8312,169 @@
           }
         ]
       },
+      "AdminModelRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_test_user_agent": {
+            "type": "string"
+          },
+          "test_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "test_latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_tokens_per_second": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_total_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "test_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test_tested_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "provider_test_user_agent"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminModelRow"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "enabledCount": {
+                "type": "integer"
+              },
+              "providerCount": {
+                "type": "integer"
+              },
+              "avgInputPrice": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabledCount",
+              "providerCount",
+              "avgInputPrice"
+            ],
+            "additionalProperties": true
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "model_count": {
+                  "type": "integer"
+                },
+                "enabled_count": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "model_count",
+                "enabled_count"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "stats",
+          "providers",
+          "series"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelsResponse": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminModelRow"
+            }
+          },
+          {
+            "$ref": "#/components/schemas/AdminModelsPage"
+          }
+        ]
+      },
       "OAuthAccessTokenResponse": {
         "type": "object",
         "properties": {
@@ -19940,8 +20103,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminModelsResponse"
                 }
               }
             }
@@ -33460,7 +33622,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "User-configurable documentation content; keys and values are dynamic."
                 }
               }
             }

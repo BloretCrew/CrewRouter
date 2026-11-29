@@ -433,6 +433,12 @@ for (const operation of operations) {
     assert.equal(operation.response.kind, 'sse');
     assert.equal(operation.response.mediaType, 'text/event-stream; charset=utf-8');
   }
+  if (operation.operationId === 'admin.models.list') {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/AdminModelsResponse');
+    assert.equal(openapi.components.schemas.AdminModelsResponse.oneOf.length, 2);
+    assert.equal(openapi.components.schemas.AdminModelRow.additionalProperties, true);
+  }
+  if (operation.operationId === 'user.docsContent.list') assert.equal(operation.response.schema.additionalProperties, true);
   if (operation.operationId === 'playground.thinkingCapabilities.list') {
     assert.equal(operation.response.schemaRef, '#/components/schemas/ThinkingCapabilitiesResponse');
     assert.equal(openapi.components.schemas.ThinkingCapabilitiesResponse.additionalProperties.$ref, '#/components/schemas/ThinkingCapability');

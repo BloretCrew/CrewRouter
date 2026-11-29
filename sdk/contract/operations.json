@@ -1417,9 +1417,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminModelsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminModelsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -13452,8 +13454,12 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "User-configurable documentation content; keys and values are dynamic."
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

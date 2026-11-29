@@ -744,6 +744,19 @@ function managementSchemas() {
       object({ success: { const: true }, providerId: { type: 'string' }, updated: { const: true } }, ['success', 'providerId', 'updated']),
       object({ id: { type: 'string' }, imported: object({ created: { type: 'integer' }, updated: { type: 'integer' }, models: { type: 'integer' } }, ['created', 'updated', 'models']) }, ['id', 'imported']),
     ] },
+    AdminModelRow: { type: 'object', properties: {
+      id: { type: 'string' }, name: { type: 'string' }, provider: { type: 'string' }, provider_name: { type: ['string', 'null'] },
+      provider_test_user_agent: { type: 'string' }, test_ok: { type: ['boolean', 'null'] }, test_latency_ms: { type: ['number', 'null'] },
+      test_tokens_per_second: { type: ['number', 'null'] }, test_total_tokens: { type: ['integer', 'null'] }, test_error: { type: ['string', 'null'] },
+      test_tested_at: { type: ['string', 'null'], format: 'date-time' },
+    }, required: ['id', 'name', 'provider', 'provider_test_user_agent'], additionalProperties: true },
+    AdminModelsPage: object({
+      items: { type: 'array', items: { $ref: '#/components/schemas/AdminModelRow' } }, total: { type: 'integer' }, page: { type: 'integer' }, limit: { type: 'integer' },
+      stats: object({ enabledCount: { type: 'integer' }, providerCount: { type: 'integer' }, avgInputPrice: { type: 'number' } }, ['enabledCount', 'providerCount', 'avgInputPrice']),
+      providers: { type: 'array', items: object({ id: { type: 'string' }, name: { type: 'string' }, model_count: { type: 'integer' }, enabled_count: { type: 'integer' } }, ['id', 'name', 'model_count', 'enabled_count']) },
+      series: { type: 'array', items: { type: 'string' } },
+    }, ['items', 'total', 'page', 'limit', 'stats', 'providers', 'series']),
+    AdminModelsResponse: { oneOf: [{ type: 'array', items: { $ref: '#/components/schemas/AdminModelRow' } }, { $ref: '#/components/schemas/AdminModelsPage' }] },
     OAuthAccessTokenResponse: object({
       access_token: { type: 'string' }, token_type: { const: 'Bearer' }, expires_in: { type: 'integer' },
       scope: { type: 'string' },
@@ -1494,10 +1507,12 @@ function managementResponseSchema(operationId) {
     'oauth.device.authorize.create': { type: 'string', description: 'Returns a short plain-text authorization result for the device-code approval page.' },
     'admin.exportUsage': { $ref: '#/components/schemas/AdminUsageExportResponse' },
     'admin.fetchProxiesUrl': { $ref: '#/components/schemas/ProxyUrlImportResponse' },
+    'admin.models.list': { $ref: '#/components/schemas/AdminModelsResponse' },
     'admin.importCodex': { $ref: '#/components/schemas/ProviderImportResponse' },
     'admin.importGrok': { $ref: '#/components/schemas/ProviderImportResponse' },
     'admin.importOpencode': { $ref: '#/components/schemas/ProviderImportResponse' },
     'playground.thinkingCapabilities.list': { $ref: '#/components/schemas/ThinkingCapabilitiesResponse' },
+    'user.docsContent.list': { type: 'object', additionalProperties: true, description: 'User-configurable documentation content; keys and values are dynamic.' },
     'oauth.token.create': { oneOf: [
       { $ref: '#/components/schemas/OAuthAccessTokenResponse' },
       { $ref: '#/components/schemas/OAuthTokenPairResponse' },
