@@ -40,6 +40,7 @@ for (const operation of operations) {
     'agent.manage.threads.list': ['agent.manage', null],
     'agent.manage.threads.byId.get': ['agent.manage', '#/components/schemas/AgentManageThreadDetail'],
     'user.providers.byId.refreshModels': ['providers.write', '#/components/schemas/UserProviderModelsRefreshResponse'],
+    'user.apiKeys.byId.update': ['keys.write', '#/components/schemas/ApiKeyUpdated'],
     'user.taskTree.list': ['usage.read', '#/components/schemas/TaskTreeResponse'],
     'admin.teams.create': ['admin.teams.write', '#/components/schemas/AdminTeam'],
     'admin.teams.byId.update': ['admin.teams.write', '#/components/schemas/AdminTeam'],
@@ -418,10 +419,19 @@ for (const operation of operations) {
     'clientEvents.live.list': '#/components/schemas/ClientEventLiveResponse',
     'clientEvents.recentEvents.list': '#/components/schemas/ClientEventRecentResponse',
     'i18n.catalog.list': '#/components/schemas/I18nCatalogResponse',
+    'passkey.register.verify': '#/components/schemas/PasskeyRegistrationResponse',
+    'passkey.login.verify': '#/components/schemas/PasskeyLoginResponse',
+    'passkey.byCredentialID.delete': '#/components/schemas/ApiKeyActionSuccess',
   };
   if (typedResponseRefs[operation.operationId]) {
     assert.equal(operation.response.schemaStatus, 'typed');
     assert.equal(operation.response.schemaRef, typedResponseRefs[operation.operationId]);
+  }
+  if (operation.operationId === 'passkey.list.list') {
+    assert.equal(operation.response.schema.items.$ref, '#/components/schemas/PasskeyListItem');
+  }
+  if (['passkey.register.options.list', 'passkey.login.options.create'].includes(operation.operationId)) {
+    assert.equal(operation.response.schema.additionalProperties, true);
   }
   if (operation.operationId === 'admin.policies.metrics.list') {
     assert.equal(operation.response.kind, 'text');

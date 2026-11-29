@@ -13776,6 +13776,166 @@
         ],
         "additionalProperties": true
       },
+      "PasskeyPublic": {
+        "type": "object",
+        "properties": {
+          "credentialID": {
+            "type": "string"
+          },
+          "deviceType": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "credentialID",
+          "deviceType",
+          "createdAt"
+        ],
+        "additionalProperties": true
+      },
+      "PasskeyRegistrationResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "passkey": {
+            "$ref": "#/components/schemas/PasskeyPublic"
+          }
+        },
+        "required": [
+          "success",
+          "passkey"
+        ],
+        "additionalProperties": true
+      },
+      "PasskeyLoginUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "refund_balance": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "email",
+          "avatar",
+          "isAdmin",
+          "balance",
+          "refund_balance"
+        ],
+        "additionalProperties": true
+      },
+      "PasskeyLoginResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "success": {
+                "const": true
+              },
+              "require2FA": {
+                "const": true
+              },
+              "userId": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "success",
+              "require2FA",
+              "userId"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "success": {
+                "const": true
+              },
+              "user": {
+                "$ref": "#/components/schemas/PasskeyLoginUser"
+              }
+            },
+            "required": [
+              "success",
+              "user"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "PasskeyListItem": {
+        "$ref": "#/components/schemas/PasskeyPublic"
+      },
+      "ApiKeyUpdated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "key_prefix": {
+            "type": "string"
+          },
+          "custom_model_name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "custom_model_name",
+          "permissions",
+          "key_group"
+        ],
+        "additionalProperties": true
+      },
       "ProviderLookupItem": {
         "type": "object",
         "properties": {
@@ -30375,8 +30535,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -30406,8 +30565,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PasskeyListItem"
+                  }
                 }
               }
             }
@@ -30438,7 +30599,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "WebAuthn authentication options; challenge and allowCredentials depend on the selected account."
                 }
               }
             }
@@ -30479,8 +30641,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PasskeyLoginResponse"
                 }
               }
             }
@@ -30522,7 +30683,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "description": "WebAuthn registration options; challenge and credential parameters depend on server configuration."
                 }
               }
             }
@@ -30552,8 +30714,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PasskeyRegistrationResponse"
                 }
               }
             }
@@ -31291,8 +31452,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyUpdated"
                 }
               }
             }
