@@ -547,7 +547,7 @@ var Operations = map[string]Operation{
 		AuthModes:       []string{"api_key", "session"},
 		Streaming:       false,
 		Dynamic:         false,
-		ResponseSchemaStatus: "untyped",
+		ResponseSchemaStatus: "typed",
 		ResponseSchemaRef:    "",
 		SDKStatus:       "generated",
 		Exclusion:       "",

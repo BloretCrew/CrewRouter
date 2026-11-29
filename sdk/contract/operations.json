@@ -1113,8 +1113,73 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "view": {
+              "enum": [
+                "providers",
+                "models"
+              ]
+            },
+            "team_id": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminModelLibraryProvider"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AdminModelLibraryModel"
+                  }
+                ]
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "page": {
+              "type": "integer"
+            },
+            "limit": {
+              "type": "integer"
+            },
+            "stats": {
+              "$ref": "#/components/schemas/AdminModelLibraryStats"
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminModelLibraryProvider"
+              }
+            },
+            "series": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "view",
+            "team_id",
+            "items",
+            "total",
+            "page",
+            "limit",
+            "stats",
+            "providers",
+            "series"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

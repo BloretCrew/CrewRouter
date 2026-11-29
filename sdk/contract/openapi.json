@@ -2214,6 +2214,242 @@
         ],
         "additionalProperties": true
       },
+      "AdminModelLibraryTag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelLibraryProvider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminModelLibraryTag"
+            }
+          },
+          "provider_enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "model_count": {
+            "type": "integer"
+          },
+          "system_enabled_count": {
+            "type": "integer"
+          },
+          "team_enabled_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "available_count": {
+            "type": "integer"
+          },
+          "test_pass_count": {
+            "type": "integer"
+          },
+          "test_fail_count": {
+            "type": "integer"
+          },
+          "test_untested_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tags",
+          "provider_enabled",
+          "model_count",
+          "system_enabled_count",
+          "team_enabled_count",
+          "available_count",
+          "test_pass_count",
+          "test_fail_count",
+          "test_untested_count"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelLibraryModel": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "provider_name": {
+            "type": "string"
+          },
+          "upstream_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input_price_per_1k_tokens": {},
+          "output_price_per_1k_tokens": {},
+          "model_multiplier": {},
+          "rate_limit_rpm": {
+            "type": "integer"
+          },
+          "rate_limit_tpm": {
+            "type": "integer"
+          },
+          "effective_available": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "system_enabled": {
+            "type": "boolean"
+          },
+          "provider_enabled": {
+            "type": "boolean"
+          },
+          "team_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "test_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "test_latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_tokens_per_second": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test_tested_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "model_id",
+          "name",
+          "provider_id",
+          "provider_name",
+          "effective_available",
+          "system_enabled",
+          "provider_enabled",
+          "team_enabled",
+          "test_ok"
+        ],
+        "additionalProperties": true
+      },
+      "AdminModelLibraryStats": {
+        "type": "object",
+        "properties": {
+          "model_count": {
+            "type": "integer"
+          },
+          "system_enabled_count": {
+            "type": "integer"
+          },
+          "team_enabled_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "available_count": {
+            "type": "integer"
+          },
+          "provider_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_count",
+          "system_enabled_count",
+          "team_enabled_count",
+          "available_count",
+          "provider_count"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -8429,7 +8665,69 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "view": {
+                      "enum": [
+                        "providers",
+                        "models"
+                      ]
+                    },
+                    "team_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/AdminModelLibraryProvider"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AdminModelLibraryModel"
+                          }
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "stats": {
+                      "$ref": "#/components/schemas/AdminModelLibraryStats"
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminModelLibraryProvider"
+                      }
+                    },
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "view",
+                    "team_id",
+                    "items",
+                    "total",
+                    "page",
+                    "limit",
+                    "stats",
+                    "providers",
+                    "series"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

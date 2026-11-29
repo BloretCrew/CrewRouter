@@ -164,6 +164,7 @@ for (const operation of operations) {
     'admin.models.batchSyncCachedPrice': ['admin.models.write', '#/components/schemas/AdminModelBatchCountResponse'],
     'admin.models.batchAdjustByReferencePreview': ['admin.models.write', null],
     'admin.models.batchAdjustByReference': ['admin.models.write', '#/components/schemas/AdminModelBatchCountResponse'],
+    'admin.modelLibrary.list': ['admin.models.read', null],
     'user.providers.byId.update': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.delete': ['providers.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.providers.byId.ping': ['providers.read', '#/components/schemas/UserProviderPingResponse'],

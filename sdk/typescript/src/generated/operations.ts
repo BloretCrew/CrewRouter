@@ -627,7 +627,7 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     ],
     "streaming": false,
     "dynamic": false,
-    "responseSchemaStatus": "untyped",
+    "responseSchemaStatus": "typed",
     "responseSchemaRef": null,
     "sdkStatus": "generated",
     "exclusion": null,
