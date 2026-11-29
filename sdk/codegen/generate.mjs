@@ -327,7 +327,7 @@ function collectOperations() {
           schemaRef: null,
         },
         response: {
-          kind: responseKind,
+          kind: operationId === 'oauth.device.authorize.create' ? 'text' : responseKind,
           schemaRef: responseSchema?.$ref ? responseSchema.$ref : null,
           schema: responseSchema,
           schemaStatus: responseSchema ? 'typed' : 'untyped',
@@ -336,6 +336,7 @@ function collectOperations() {
           ...(operationId === 'user.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'user.traceSessions.byPublicId.export' ? { mediaTypes: ['application/json', 'text/csv; charset=utf-8'] } : {}),
           ...(operationId === 'admin.usageLogs.export' ? { mediaType: 'text/csv; charset=utf-8', mediaTypes: ['text/csv; charset=utf-8'] } : {}),
+          ...(operationId === 'oauth.device.authorize.create' ? { mediaType: 'text/plain; charset=utf-8' } : {}),
         },
         limits: { body: mount.feature === 'gateway' ? '50mb' : '2mb' },
         sdkStatus: info.sdkStatus,
@@ -716,6 +717,25 @@ function managementSchemas() {
       device_code: { type: 'string' }, user_code: { type: 'string' }, verification_uri: { type: 'string', format: 'uri' },
       verification_uri_complete: { type: 'string', format: 'uri' }, expires_in: { type: 'integer' }, interval: { type: 'integer' },
     }, ['device_code', 'user_code', 'verification_uri', 'verification_uri_complete', 'expires_in', 'interval']),
+    OAuthAuthorization: object({
+      id: { type: 'integer' }, client_id: { type: 'string' }, client_name: { type: 'string' }, scope: { type: 'string' },
+      api_key_id: { type: ['integer', 'null'] }, api_key_name: { type: 'string' }, authorized_at: { type: 'string', format: 'date-time' },
+      last_used_at: { type: ['string', 'null'], format: 'date-time' }, expires_at: { type: ['string', 'null'], format: 'date-time' }, expired: { type: 'boolean' },
+    }, ['id', 'client_id', 'client_name', 'scope', 'api_key_id', 'api_key_name', 'authorized_at', 'last_used_at', 'expires_at', 'expired']),
+    OAuthAuthorizationsResponse: object({ ok: { const: true }, authorizations: { type: 'array', items: { $ref: '#/components/schemas/OAuthAuthorization' } } }, ['ok', 'authorizations']),
+    OAuthActionResponse: { oneOf: [
+      object({ ok: { const: true } }, ['ok']),
+      object({ ok: { const: false }, error: { type: 'string' } }, ['ok', 'error']),
+    ] },
+    AdminUsageExportResponse: object({
+      exportedAt: { type: 'string', format: 'date-time' }, days: { type: 'integer' }, groupBy: { type: 'string', enum: ['model_id', 'day'] },
+      rows: { type: 'array', items: { type: 'object', properties: {
+        group_key: { type: 'string' }, request_count: { type: 'integer' }, tokens_used: { type: 'integer' }, cached_tokens: { type: 'integer' },
+        weighted_tokens: { type: 'integer' }, cost: { type: 'number' },
+      }, required: ['request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost'], additionalProperties: false } },
+      summary: { anyOf: [{ type: 'object', properties: { request_count: { type: 'integer' }, tokens_used: { type: 'integer' }, cached_tokens: { type: 'integer' }, weighted_tokens: { type: 'integer' }, cost: { type: 'number' } }, required: ['request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost'], additionalProperties: false }, { type: 'null' }] },
+      whitelist: object({ aggregate: { type: 'array', items: { type: 'string' } }, group: { type: 'array', items: { type: 'string' } } }, ['aggregate', 'group']),
+    }, ['exportedAt', 'days', 'groupBy', 'rows', 'summary', 'whitelist']),
     OAuthAccessTokenResponse: object({
       access_token: { type: 'string' }, token_type: { const: 'Bearer' }, expires_in: { type: 'integer' },
       scope: { type: 'string' },
@@ -1461,6 +1481,10 @@ function managementResponseSchema(operationId) {
     'admin.databaseStats.list': { $ref: '#/components/schemas/DatabaseStatsResponse' },
     'wellKnown.oauthAuthorizationServer.list': { $ref: '#/components/schemas/OAuthAuthorizationServerMetadata' },
     'oauth.device.code.create': { $ref: '#/components/schemas/OAuthDeviceCodeResponse' },
+    'oauth.authorizations.list': { $ref: '#/components/schemas/OAuthAuthorizationsResponse' },
+    'oauth.authorizations.revoke': { $ref: '#/components/schemas/OAuthActionResponse' },
+    'oauth.device.authorize.create': { type: 'string', description: 'Returns a short plain-text authorization result for the device-code approval page.' },
+    'admin.exportUsage': { $ref: '#/components/schemas/AdminUsageExportResponse' },
     'oauth.token.create': { oneOf: [
       { $ref: '#/components/schemas/OAuthAccessTokenResponse' },
       { $ref: '#/components/schemas/OAuthTokenPairResponse' },

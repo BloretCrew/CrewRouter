@@ -619,9 +619,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/AdminUsageExportResponse",
+        "schema": {
+          "$ref": "#/components/schemas/AdminUsageExportResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -18187,9 +18189,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthAuthorizationsResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthAuthorizationsResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -18223,9 +18227,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/OAuthActionResponse",
+        "schema": {
+          "$ref": "#/components/schemas/OAuthActionResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -18430,10 +18436,14 @@
         "schemaRef": null
       },
       "response": {
-        "kind": "json",
+        "kind": "text",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "string",
+          "description": "Returns a short plain-text authorization result for the device-code approval page."
+        },
+        "schemaStatus": "typed",
+        "mediaType": "text/plain; charset=utf-8"
       },
       "limits": {
         "body": "2mb"

@@ -415,6 +415,20 @@ for (const operation of operations) {
     const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
     assert.ok(openapi.paths[openApiPath].get.responses['200'].content['text/csv; charset=utf-8']);
   }
+  if (operation.operationId === 'admin.exportUsage') {
+    assert.equal(operation.response.schemaRef, '#/components/schemas/AdminUsageExportResponse');
+    const schema = openapi.components.schemas.AdminUsageExportResponse;
+    assert.equal(schema.properties.whitelist.$ref, undefined);
+    assert.equal(schema.properties.rows.items.properties.request_count.type, 'integer');
+  }
+  if (operation.operationId === 'oauth.authorizations.list') {
+    assert.equal(openapi.components.schemas.OAuthAuthorizationsResponse.properties.authorizations.items.$ref, '#/components/schemas/OAuthAuthorization');
+  }
+  if (operation.operationId === 'oauth.authorizations.revoke') assert.equal(openapi.components.schemas.OAuthActionResponse.oneOf.length, 2);
+  if (operation.operationId === 'oauth.device.authorize.create') {
+    assert.equal(operation.response.kind, 'text');
+    assert.equal(operation.response.mediaType, 'text/plain; charset=utf-8');
+  }
   if (operation.operationId.startsWith('admin.userGroups.') || operation.operationId.startsWith('admin.userGroupRules.')) {
     assert.equal(operation.response.schemaRef, '#/components/schemas/DeprecatedRouteError');
     const openApiPath = operation.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');

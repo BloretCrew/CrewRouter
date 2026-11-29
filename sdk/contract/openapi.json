@@ -7979,6 +7979,236 @@
         ],
         "additionalProperties": true
       },
+      "OAuthAuthorization": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "api_key_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "api_key_name": {
+            "type": "string"
+          },
+          "authorized_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "client_name",
+          "scope",
+          "api_key_id",
+          "api_key_name",
+          "authorized_at",
+          "last_used_at",
+          "expires_at",
+          "expired"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthAuthorizationsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "authorizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OAuthAuthorization"
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "authorizations"
+        ],
+        "additionalProperties": true
+      },
+      "OAuthActionResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": false
+              },
+              "error": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ok",
+              "error"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "AdminUsageExportResponse": {
+        "type": "object",
+        "properties": {
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "groupBy": {
+            "type": "string",
+            "enum": [
+              "model_id",
+              "day"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group_key": {
+                  "type": "string"
+                },
+                "request_count": {
+                  "type": "integer"
+                },
+                "tokens_used": {
+                  "type": "integer"
+                },
+                "cached_tokens": {
+                  "type": "integer"
+                },
+                "weighted_tokens": {
+                  "type": "integer"
+                },
+                "cost": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "request_count",
+                "tokens_used",
+                "cached_tokens",
+                "weighted_tokens",
+                "cost"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "request_count": {
+                    "type": "integer"
+                  },
+                  "tokens_used": {
+                    "type": "integer"
+                  },
+                  "cached_tokens": {
+                    "type": "integer"
+                  },
+                  "weighted_tokens": {
+                    "type": "integer"
+                  },
+                  "cost": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "request_count",
+                  "tokens_used",
+                  "cached_tokens",
+                  "weighted_tokens",
+                  "cost"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "whitelist": {
+            "type": "object",
+            "properties": {
+              "aggregate": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "group": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "aggregate",
+              "group"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "exportedAt",
+          "days",
+          "groupBy",
+          "rows",
+          "summary",
+          "whitelist"
+        ],
+        "additionalProperties": true
+      },
       "OAuthAccessTokenResponse": {
         "type": "object",
         "properties": {
@@ -18769,8 +18999,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminUsageExportResponse"
                 }
               }
             }
@@ -38152,8 +38381,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthAuthorizationsResponse"
                 }
               }
             }
@@ -38183,8 +38411,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/OAuthActionResponse"
                 }
               }
             }
@@ -38397,10 +38624,9 @@
           "200": {
             "description": "Successful response",
             "content": {
-              "application/json": {
+              "text/plain; charset=utf-8": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "string"
                 }
               }
             }
