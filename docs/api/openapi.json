@@ -1839,6 +1839,325 @@
         ],
         "additionalProperties": true
       },
+      "PolicyApproval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requested_by": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "approver_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "preview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "note": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approver_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "payload",
+          "preview",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyApprovalListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyApproval"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyApprovalDecisionResponse": {
+        "type": "object",
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/PolicyApproval"
+          },
+          "applied": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "approval",
+          "applied"
+        ],
+        "additionalProperties": true
+      },
+      "PolicySuspensionState": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "suspended": {
+                "const": false
+              },
+              "expired": {
+                "type": "boolean"
+              },
+              "until": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "suspended"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "suspended": {
+                "const": true
+              },
+              "until": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "api"
+                ]
+              },
+              "suspendedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "suspended",
+              "until",
+              "reason",
+              "scope",
+              "suspendedAt"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "PolicyMemberSuspendResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicySuspensionState"
+          }
+        },
+        "required": [
+          "success",
+          "state"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyMemberBulkResult": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyMemberBulkResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyMemberBulkResult"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "results"
+        ],
+        "additionalProperties": true
+      },
+      "PolicyChannelTestResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": true
+              },
+              "latency_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ok",
+              "latency_ms"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": false
+              },
+              "error": {
+                "type": "string"
+              },
+              "latency_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ok",
+              "error",
+              "latency_ms"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "PolicyTagCount": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tag",
+          "count"
+        ],
+        "additionalProperties": true
+      },
       "PolicyPage": {
         "type": "object",
         "properties": {
@@ -16364,8 +16683,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyApprovalListResponse"
                 }
               }
             }
@@ -16408,8 +16726,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyApprovalDecisionResponse"
                 }
               }
             }
@@ -16638,8 +16955,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyChannelTestResponse"
                 }
               }
             }
@@ -17343,8 +17659,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -17399,7 +17714,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "disabled_keys": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "disabled_keys"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -17453,8 +17780,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -17508,8 +17834,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -17563,8 +17888,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyMemberSuspendResponse"
                 }
               }
             }
@@ -17609,8 +17933,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/PolicyMemberBulkResponse"
                 }
               }
             }
@@ -17811,8 +18134,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyTagCount"
+                  }
                 }
               }
             }
