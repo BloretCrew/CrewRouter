@@ -3342,6 +3342,34 @@
         ],
         "additionalProperties": true
       },
+      "UserPluginPrefOptin": {
+        "type": "object",
+        "properties": {
+          "optedIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "optedIn"
+        ],
+        "additionalProperties": true
+      },
+      "UserPluginPrefOptinUpdate": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "optedIn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "optedIn"
+        ],
+        "additionalProperties": true
+      },
       "AgentImage": {
         "type": "object",
         "properties": {
@@ -22592,8 +22620,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -30707,8 +30734,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserPluginPrefOptin"
                 }
               }
             }
@@ -30740,8 +30766,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/UserPluginPrefOptinUpdate"
                 }
               }
             }

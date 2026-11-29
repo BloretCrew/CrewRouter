@@ -4035,8 +4035,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/ApiKeyActionSuccess",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8193,8 +8193,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserPluginPrefOptin",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -8215,8 +8215,8 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "dynamic": false,
     "responseKind": "json",
     "responseMediaType": "application/json",
-    "responseSchemaStatus": "untyped",
-    "responseSchemaRef": null,
+    "responseSchemaStatus": "typed",
+    "responseSchemaRef": "#/components/schemas/UserPluginPrefOptinUpdate",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
