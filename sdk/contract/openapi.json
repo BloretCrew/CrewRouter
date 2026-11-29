@@ -840,6 +840,151 @@
         "required": [],
         "additionalProperties": true
       },
+      "NotificationSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "barkEnabled": {
+            "type": "boolean"
+          },
+          "barkServerKey": {
+            "type": "string"
+          },
+          "barkEndpoint": {
+            "type": "string"
+          },
+          "notifyQuota": {
+            "type": "boolean"
+          },
+          "notifyErrors": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "barkEnabled",
+          "barkServerKey",
+          "barkEndpoint",
+          "notifyQuota",
+          "notifyErrors"
+        ],
+        "additionalProperties": true
+      },
+      "NotificationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "metadata": {},
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "body",
+          "metadata",
+          "read_at",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "PopupNoticeItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "closeText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "closeText"
+        ],
+        "additionalProperties": true
+      },
+      "TwoFactorGenerateResponse": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "qrcode": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "secret",
+          "qrcode"
+        ],
+        "additionalProperties": true
+      },
+      "TwoFactorVerifyResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "userId": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "userId",
+          "username"
+        ],
+        "additionalProperties": true
+      },
+      "TwoFactorStatusResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": true
+      },
       "CacheResetResponse": {
         "type": "object",
         "properties": {
@@ -5894,8 +6039,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -5936,8 +6080,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -5978,8 +6121,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/TwoFactorGenerateResponse"
                 }
               }
             }
@@ -6009,8 +6151,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/TwoFactorStatusResponse"
                 }
               }
             }
@@ -6040,8 +6181,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/TwoFactorVerifyResponse"
                 }
               }
             }
@@ -21633,8 +21773,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/NotificationSettingsResponse"
                 }
               }
             }
@@ -21666,8 +21805,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -21712,8 +21850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -21758,8 +21895,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ApiKeyActionSuccess"
                 }
               }
             }
@@ -21791,8 +21927,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationItem"
+                  }
                 }
               }
             }
@@ -21836,7 +21974,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -21880,7 +22026,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -22232,8 +22386,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PopupNoticeItem"
+                  }
                 }
               }
             }
@@ -22268,7 +22424,19 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": true
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "marked": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "marked"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
