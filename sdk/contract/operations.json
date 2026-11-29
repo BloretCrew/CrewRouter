@@ -360,8 +360,34 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditLog"
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "page": {
+              "type": "integer"
+            },
+            "limit": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "items",
+            "total",
+            "page",
+            "limit"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -502,8 +528,38 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "logs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminErrorLog"
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "page": {
+              "type": "integer"
+            },
+            "limit": {
+              "type": "integer"
+            },
+            "retention_days": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "logs",
+            "total",
+            "page",
+            "limit",
+            "retention_days"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -571,9 +627,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/FeishuAdminConfig",
+        "schema": {
+          "$ref": "#/components/schemas/FeishuAdminConfig"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -609,8 +667,47 @@
       "response": {
         "kind": "json",
         "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schema": {
+          "type": "object",
+          "properties": {
+            "success": {
+              "const": true
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "appId": {
+              "type": "string"
+            },
+            "appSecret": {
+              "type": "string"
+            },
+            "hasAppSecret": {
+              "type": "boolean"
+            },
+            "tenantKey": {
+              "type": "string"
+            },
+            "redirectUri": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "success",
+            "enabled",
+            "appId",
+            "appSecret",
+            "hasAppSecret",
+            "tenantKey",
+            "redirectUri",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
