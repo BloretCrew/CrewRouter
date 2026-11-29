@@ -10474,9 +10474,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ClientEventCreateResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ClientEventCreateResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10509,9 +10511,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ClientEventCapabilitiesResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ClientEventCapabilitiesResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10544,9 +10548,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ClientEventLiveResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ClientEventLiveResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -10579,9 +10585,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/ClientEventRecentResponse",
+        "schema": {
+          "$ref": "#/components/schemas/ClientEventRecentResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"
@@ -11020,9 +11028,11 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": null,
-        "schema": null,
-        "schemaStatus": "untyped"
+        "schemaRef": "#/components/schemas/I18nCatalogResponse",
+        "schema": {
+          "$ref": "#/components/schemas/I18nCatalogResponse"
+        },
+        "schemaStatus": "typed"
       },
       "limits": {
         "body": "2mb"

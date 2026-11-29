@@ -13235,6 +13235,295 @@
         ],
         "additionalProperties": true
       },
+      "ClientEventSource": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "active_sessions": {
+            "type": "integer"
+          },
+          "tool_calls": {
+            "type": "integer"
+          },
+          "failure_count": {
+            "type": "integer"
+          },
+          "total_events": {
+            "type": "integer"
+          },
+          "last_event_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "avg_latency_ms": {
+            "type": "number"
+          },
+          "suspected_offline": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "harness",
+          "active_sessions",
+          "tool_calls",
+          "failure_count",
+          "total_events",
+          "last_event_at",
+          "avg_latency_ms",
+          "suspected_offline"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventMachine": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "harness": {
+            "type": "string"
+          },
+          "last_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_count": {
+            "type": "integer"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "suspected_offline": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "harness",
+          "last_event_at",
+          "last_session",
+          "failure_count",
+          "latency_ms",
+          "suspected_offline"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventSession": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logical_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "machine_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "machine_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "harness",
+          "session_id",
+          "logical_session_id",
+          "cwd",
+          "tool_name",
+          "ts",
+          "machine_id",
+          "machine_name"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventLiveResponse": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "integer"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientEventSource"
+            }
+          },
+          "machines": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClientEventMachine"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientEventSession"
+            }
+          }
+        },
+        "required": [
+          "window",
+          "sources",
+          "machines",
+          "sessions"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventRecentItem": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "harness",
+          "event",
+          "session",
+          "time"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventRecentResponse": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientEventRecentItem"
+            }
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventCapabilitiesResponse": {
+        "type": "object",
+        "properties": {
+          "helper": {
+            "type": "object",
+            "properties": {
+              "event_schema": {
+                "const": 1
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "event_schema",
+              "events"
+            ],
+            "additionalProperties": true
+          },
+          "server": {
+            "type": "object",
+            "properties": {
+              "event_schema": {
+                "const": 1
+              },
+              "remote_tests": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "event_schema",
+              "remote_tests"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "helper",
+          "server"
+        ],
+        "additionalProperties": true
+      },
+      "ClientEventCreateResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "duplicate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "I18nCatalogResponse": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
       "ProviderLookupItem": {
         "type": "object",
         "properties": {
@@ -29165,8 +29454,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ClientEventCreateResponse"
                 }
               }
             }
@@ -29211,8 +29499,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ClientEventCapabilitiesResponse"
                 }
               }
             }
@@ -29246,8 +29533,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ClientEventLiveResponse"
                 }
               }
             }
@@ -29281,8 +29567,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/ClientEventRecentResponse"
                 }
               }
             }
@@ -29802,8 +30087,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/I18nCatalogResponse"
                 }
               }
             }

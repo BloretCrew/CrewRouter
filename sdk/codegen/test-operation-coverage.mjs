@@ -381,10 +381,27 @@ for (const operation of operations) {
       assert.equal(schema.properties.messages.items.$ref, '#/components/schemas/AgentManageMessage');
       assert.equal(schema.properties.attachments.items.additionalProperties, true);
     }
+    if (operation.operationId === 'clientEvents.live.list') {
+      const schema = openapi.components.schemas.ClientEventLiveResponse;
+      assert.equal(schema.properties.machines.additionalProperties.$ref, '#/components/schemas/ClientEventMachine');
+      assert.equal(schema.properties.sessions.items.$ref, '#/components/schemas/ClientEventSession');
+    }
+    if (operation.operationId === 'i18n.catalog.list') assert.equal(operation.response.schema.additionalProperties.type, 'string');
   }
   if (operation.operationId === 'oauth.device.code.create') {
     assert.equal(operation.sdkStatus, 'generated');
     assert.deepEqual(operation.authModes, []);
+  }
+  const typedResponseRefs = {
+    'clientEvents.create': '#/components/schemas/ClientEventCreateResponse',
+    'clientEvents.capabilities.list': '#/components/schemas/ClientEventCapabilitiesResponse',
+    'clientEvents.live.list': '#/components/schemas/ClientEventLiveResponse',
+    'clientEvents.recentEvents.list': '#/components/schemas/ClientEventRecentResponse',
+    'i18n.catalog.list': '#/components/schemas/I18nCatalogResponse',
+  };
+  if (typedResponseRefs[operation.operationId]) {
+    assert.equal(operation.response.schemaStatus, 'typed');
+    assert.equal(operation.response.schemaRef, typedResponseRefs[operation.operationId]);
   }
   if (operation.operationId === 'admin.policies.metrics.list') {
     assert.equal(operation.response.kind, 'text');
