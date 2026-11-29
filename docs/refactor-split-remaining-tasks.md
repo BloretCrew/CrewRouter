@@ -124,7 +124,7 @@
 - [x] `public/js/app/stats.js`（已拆为项目工作 / 概览 / 趋势排行榜 / 图表引擎 / 图表表格 5 个文件）
 - [x] `public/js/playground.js`（已拆为 5 个顺序部件；Markdown 和源码读取测试已同步）
 - [x] `public/js/admin/teams.js`（已拆为团队列表 / 成员 / 模型授权 3 个部件）
-- [ ] `public/js/admin/logs.js`（1018 行，29 方法）→ 调用错误 / 操作日志 / 审计
+- [x] `public/js/admin/logs.js`（已拆为错误日志 / 使用日志 / 审计 / 自定义提示词 4 个部件）
 
 ### 后端
 

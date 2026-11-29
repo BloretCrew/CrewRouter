@@ -86,16 +86,23 @@ CrewRouter/
 │   │   │   ├── providers-01-form-keys.js
 │   │   │   ├── providers-02-batch.js
 │   │   │   ├── providers-03-proxy.js
-│   │   │   └── providers-04-quota-import.js
+│   │   │   ├── providers-04-quota-import.js
 │   │   │   ├── models-00-list.js
 │   │   │   ├── models-01-editor.js
 │   │   │   ├── models-02-batch.js
-│   │   │   └── models-03-sticky-series.js
+│   │   │   ├── models-03-sticky-series.js
 │   │   │   ├── stats-00-multidimension.js
 │   │   │   ├── stats-01-overview.js
 │   │   │   ├── stats-02-message-latency.js
 │   │   │   ├── stats-03-chart-engine.js
-│   │   │   └── stats-04-chart-tables.js
+│   │   │   ├── stats-04-chart-tables.js
+│   │   │   ├── teams-00-list.js
+│   │   │   ├── teams-01-members.js
+│   │   │   ├── teams-02-models.js
+│   │   │   ├── logs-00-error-logs.js
+│   │   │   ├── logs-01-usage-logs.js
+│   │   │   ├── logs-02-audit.js
+│   │   │   └── logs-03-custom-prompts.js
 │   │   └── app/                # User console domains
 │   │       ├── api-keys-00-oauth-cards.js
 │   │       ├── api-keys-01-tags.js
