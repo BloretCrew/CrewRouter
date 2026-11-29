@@ -17,9 +17,11 @@ const MOUNTS = {
   'admin-oauth-clients.js': ['/api/admin/oauth-clients'],
   'admin-popup-notices.js': ['/api/admin'],
   'admin-custom-instructions.js': ['/api/admin'],
+  'admin-policies.js': ['/api/admin'],
   'teams.js': ['/api/admin'],
   'auth-invites.js': ['/api'],
   'user.js': ['/api/user'],
+  'user-policies.js': ['/api/user'],
   'user-custom-instructions.js': ['/api/user'],
   'attribution-view.js': ['/api/user'],
   'sessions-view.js': ['/api/user'],
@@ -60,7 +62,10 @@ function skipped(fullPath) {
 
 const missing = [];
 for (const [file, prefixes] of Object.entries(MOUNTS)) {
-  const source = fs.readFileSync(path.join(ROUTES_DIR, file), 'utf8');
+  const sourceFiles = file === 'admin-policies.js'
+    ? fs.readdirSync(path.join(ROUTES_DIR, 'admin-policies')).filter((name) => name.endsWith('.js')).map((name) => path.join(ROUTES_DIR, 'admin-policies', name))
+    : [path.join(ROUTES_DIR, file)];
+  const source = sourceFiles.map((sourceFile) => fs.readFileSync(sourceFile, 'utf8')).join('\n');
   for (const { method, route } of routePatterns(source)) {
     for (const prefix of prefixes) {
       const fullPath = normalizedPath(prefix, route);

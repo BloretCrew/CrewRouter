@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var pathParamPattern = regexp.MustCompile(`:([A-Za-z0-9_]+)`)
+var pathParamPattern = regexp.MustCompile(`:([A-Za-z0-9_]+)|\*`)
 
 var retryableStatuses = map[int]bool{
 	408: true,
@@ -373,6 +373,25 @@ func (c *Client) Call(ctx context.Context, operationID string, opts CallOptions)
 func substitutePath(path string, params map[string]any) (string, error) {
 	var missing string
 	result := pathParamPattern.ReplaceAllStringFunc(path, func(match string) string {
+		if match == "*" {
+			value, ok := params["wildcard"]
+			if !ok {
+				value, ok = params["path"]
+			}
+			if !ok || value == nil {
+				missing = "wildcard"
+				return match
+			}
+			segments := strings.Split(fmt.Sprint(value), "/")
+			for index, segment := range segments {
+				parts := strings.Split(segment, ":")
+				for partIndex, part := range parts {
+					parts[partIndex] = url.PathEscape(part)
+				}
+				segments[index] = strings.Join(parts, ":")
+			}
+			return strings.Join(segments, "/")
+		}
 		name := match[1:]
 		value, ok := params[name]
 		if !ok || value == nil {

@@ -11,7 +11,7 @@ from ._sse import AsyncStream, AsyncStreamRequest, Stream
 from .errors import CrewRouterError
 from .generated.operations import CONTRACT_VERSION, OPERATIONS
 
-_PATH_PARAM = re.compile(r":([A-Za-z0-9_]+)")
+_PATH_PARAM = re.compile(r":([A-Za-z0-9_]+)|\*")
 
 
 class AdminUser(TypedDict, total=False):
@@ -806,6 +806,11 @@ def _operation(operation_id: str) -> dict[str, Any]:
 def _path(operation: dict[str, Any], path_params: Optional[Mapping[str, Any]]) -> str:
     def replace(match: re.Match[str]) -> str:
         name = match.group(1)
+        if name is None:
+            value = (path_params or {}).get("wildcard", (path_params or {}).get("path"))
+            if value is None:
+                raise CrewRouterError(f'Missing path parameter "wildcard" for operation "{operation["operationId"]}"')
+            return "/".join(":".join(quote(part, safe="") for part in segment.split(":")) for segment in str(value).split("/"))
         value = (path_params or {}).get(name)
         if value is None:
             raise CrewRouterError(f'Missing path parameter "{name}" for operation "{operation["operationId"]}"')

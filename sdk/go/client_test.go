@@ -149,6 +149,23 @@ func TestCallSubstitutesPathAndQuery(t *testing.T) {
 	}
 }
 
+func TestCallSubstitutesGeminiWildcardPreservingAction(t *testing.T) {
+	client, requests, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"candidates":[]}`))
+	}, Options{APIKey: "sk-test"})
+	_, err := client.Call(context.Background(), "v1beta.models.create", CallOptions{
+		PathParams: map[string]any{"wildcard": "gemini test:generateContent"},
+		Body:       map[string]any{"contents": []any{}},
+	})
+	if err != nil {
+		t.Fatalf("Call() error = %v", err)
+	}
+	if got := (*requests)[0].Path; got != "/v1beta/models/gemini test:generateContent" {
+		t.Fatalf("path = %q", got)
+	}
+}
+
 func TestManagementErrorExposesCodeAndPermission(t *testing.T) {
 	client, _, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

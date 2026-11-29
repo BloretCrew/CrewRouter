@@ -227,6 +227,23 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": null,
     "bodyLimit": "2mb"
   },
+  "admin.databaseStats.list": {
+    "operationId": "admin.databaseStats.list",
+    "method": "GET",
+    "path": "/api/admin/database-stats",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
   "admin.errorLogs.list": {
     "operationId": "admin.errorLogs.list",
     "method": "GET",
@@ -988,16 +1005,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.create": {
@@ -1005,16 +1023,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.delete": {
@@ -1022,16 +1041,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "DELETE",
     "path": "/api/admin/policies/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.get": {
@@ -1039,16 +1059,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.update": {
@@ -1056,16 +1077,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "PUT",
     "path": "/api/admin/policies/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.archive.create": {
@@ -1073,16 +1095,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/:id/archive",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.diff.list": {
@@ -1090,16 +1113,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/:id/diff",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.duplicate.create": {
@@ -1107,16 +1131,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/:id/duplicate",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.publish": {
@@ -1124,16 +1149,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/:id/publish",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.rollback.byVersion.create": {
@@ -1141,16 +1167,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/:id/rollback/:version",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.unpublish.create": {
@@ -1158,16 +1185,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/:id/unpublish",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.byId.versions.list": {
@@ -1175,16 +1203,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/:id/versions",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.analytics.list": {
@@ -1192,16 +1221,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/analytics",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.bulk.create": {
@@ -1209,16 +1239,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/bulk",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.conflicts.list": {
@@ -1226,16 +1257,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/conflicts",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.effective.list": {
@@ -1243,16 +1275,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/effective",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.export": {
@@ -1260,16 +1293,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/export",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.fromTemplate.create": {
@@ -1277,16 +1311,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/from-template",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.health.list": {
@@ -1294,16 +1329,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/health",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.import": {
@@ -1311,16 +1347,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/import",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.metrics.list": {
@@ -1328,16 +1365,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/metrics",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.outputScan.create": {
@@ -1345,16 +1383,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/output-scan",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.overview.list": {
@@ -1362,16 +1401,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/overview",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.preview.create": {
@@ -1379,16 +1419,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/preview",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.report.list": {
@@ -1396,16 +1437,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/report",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.schema.list": {
@@ -1413,16 +1455,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/schema",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.simulate.create": {
@@ -1430,16 +1473,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policies/simulate",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policies.templates.list": {
@@ -1447,16 +1491,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policies/templates",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyAlertRules.list": {
@@ -1464,16 +1509,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-alert-rules",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyAlertRules.create": {
@@ -1481,16 +1527,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-alert-rules",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyAlertRules.byId.delete": {
@@ -1498,16 +1545,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "DELETE",
     "path": "/api/admin/policy-alert-rules/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyAlertRules.byId.update": {
@@ -1515,16 +1563,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "PUT",
     "path": "/api/admin/policy-alert-rules/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyAppeals.list": {
@@ -1532,16 +1581,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-appeals",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyAppeals.byId.decide.create": {
@@ -1549,16 +1599,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-appeals/:id/decide",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyApprovals.list": {
@@ -1566,16 +1617,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-approvals",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyApprovals.byId.decide.create": {
@@ -1583,16 +1635,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-approvals/:id/decide",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyChannels.list": {
@@ -1600,16 +1653,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-channels",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyChannels.create": {
@@ -1617,16 +1671,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-channels",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyChannels.byId.delete": {
@@ -1634,16 +1689,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "DELETE",
     "path": "/api/admin/policy-channels/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyChannels.byId.update": {
@@ -1651,16 +1707,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "PUT",
     "path": "/api/admin/policy-channels/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyChannels.byId.test": {
@@ -1668,16 +1725,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-channels/:id/test",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyClients.list": {
@@ -1685,16 +1743,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-clients",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyExemptions.list": {
@@ -1702,16 +1761,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-exemptions",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyExemptions.create": {
@@ -1719,16 +1779,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-exemptions",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyExemptions.byId.delete": {
@@ -1736,16 +1797,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "DELETE",
     "path": "/api/admin/policy-exemptions/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyExemptions.fromHit.byHitId.create": {
@@ -1753,16 +1815,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-exemptions/from-hit/:hitId",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyGroups.list": {
@@ -1770,16 +1833,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-groups",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyGroups.create": {
@@ -1787,16 +1851,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-groups",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyGroups.byId.delete": {
@@ -1804,16 +1869,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "DELETE",
     "path": "/api/admin/policy-groups/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyGroups.byId.update": {
@@ -1821,16 +1887,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "PUT",
     "path": "/api/admin/policy-groups/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyHits.list": {
@@ -1838,16 +1905,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-hits",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyHits.byId.get": {
@@ -1855,16 +1923,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-hits/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyHits.stream.list": {
@@ -1872,16 +1941,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-hits/stream",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyLoginEvents.list": {
@@ -1889,16 +1959,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-login-events",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.list": {
@@ -1906,16 +1977,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-members",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.byUserId.bypass.create": {
@@ -1923,16 +1995,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-members/:userId/bypass",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.byUserId.offboard.create": {
@@ -1940,16 +2013,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-members/:userId/offboard",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.byUserId.resume.create": {
@@ -1957,16 +2031,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-members/:userId/resume",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.byUserId.role.create": {
@@ -1974,16 +2049,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-members/:userId/role",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.byUserId.suspend.create": {
@@ -1991,16 +2067,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-members/:userId/suspend",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyMembers.bulk.create": {
@@ -2008,16 +2085,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-members/bulk",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policySettings.list": {
@@ -2025,16 +2103,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-settings",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policySettings.update": {
@@ -2042,16 +2121,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "PUT",
     "path": "/api/admin/policy-settings",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policySettings.killSwitch.create": {
@@ -2059,16 +2139,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/admin/policy-settings/kill-switch",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.write",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyTags.list": {
@@ -2076,16 +2157,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-tags",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyTeams.list": {
@@ -2093,16 +2175,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-teams",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.policyUsers.list": {
@@ -2110,16 +2193,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/admin/policy-users",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
-    "adminOnly": false,
+    "permission": "admin.policies.read",
+    "permissionGroup": "admin",
+    "adminOnly": true,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "admin.popupNotices.list": {
@@ -6641,16 +6725,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/user/policies/blocks",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.read",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.policies.mine.list": {
@@ -6658,16 +6743,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/user/policies/mine",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.read",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.policyAppeals.list": {
@@ -6675,16 +6761,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/user/policy-appeals",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.read",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.policyAppeals.create": {
@@ -6692,16 +6779,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "POST",
     "path": "/api/user/policy-appeals",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.appeal",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.policyApprovals.byId.get": {
@@ -6709,16 +6797,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/user/policy-approvals/:id",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.read",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.policyRole.list": {
@@ -6726,16 +6815,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/user/policy-role",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.read",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.popupNotices.list": {
@@ -7355,16 +7445,17 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "method": "GET",
     "path": "/api/user/suspension",
     "aliases": [],
-    "permission": null,
-    "permissionGroup": null,
+    "permission": "account.policies.read",
+    "permissionGroup": "account",
     "adminOnly": false,
     "authModes": [
+      "api_key",
       "session"
     ],
     "streaming": false,
     "dynamic": false,
-    "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "sdkStatus": "generated",
+    "exclusion": null,
     "bodyLimit": "2mb"
   },
   "user.taskGroups.list": {
@@ -7951,7 +8042,7 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "streaming": false,
     "dynamic": false,
     "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "exclusion": "session_only",
     "bodyLimit": "2mb"
   },
   "oauth.device.authorize.create": {
@@ -7968,7 +8059,7 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "streaming": false,
     "dynamic": false,
     "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "exclusion": "session_only",
     "bodyLimit": "2mb"
   },
   "oauth.device.code.create": {
@@ -7985,7 +8076,7 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "streaming": false,
     "dynamic": false,
     "sdkStatus": "excluded",
-    "exclusion": "permission_not_configured",
+    "exclusion": "session_only",
     "bodyLimit": "2mb"
   },
   "oauth.githubActions.create": {

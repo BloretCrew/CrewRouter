@@ -97,6 +97,22 @@ class SyncClientTests(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/user/api-keys/42/models")
         self.assertEqual(seen["query"], "days=7&tag=a&tag=b")
 
+    def test_call_substitutes_gemini_wildcard_preserving_action(self) -> None:
+        seen = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["path"] = request.url.path
+            return httpx.Response(200, json={"candidates": []})
+
+        with make_client(handler) as client:
+            client.call(
+                "v1beta.models.create",
+                path_params={"wildcard": "gemini test:generateContent"},
+                body={"contents": []},
+            )
+
+        self.assertEqual(seen["path"], "/v1beta/models/gemini test:generateContent")
+
     def test_management_error_exposes_code_and_permission(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(

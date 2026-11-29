@@ -138,7 +138,14 @@ export class CrewRouter {
       throw new CrewRouterError(`Operation "${id}" is an alias; use its canonical operation instead.`);
     }
 
-    const path = operation.path.replace(/:([A-Za-z0-9_]+)/g, (_, name: string) => {
+    const path = operation.path.replace(/:([A-Za-z0-9_]+)|\*/g, (match, name: string | undefined) => {
+      if (!name) {
+        const wildcard = options.pathParams?.wildcard ?? options.pathParams?.path;
+        if (wildcard === undefined || wildcard === null) {
+          throw new CrewRouterError(`Missing path parameter "wildcard" for operation "${id}"`);
+        }
+        return String(wildcard).split('/').map((segment) => segment.split(':').map(encodeURIComponent).join(':')).join('/');
+      }
       const value = options.pathParams?.[name];
       if (value === undefined || value === null) {
         throw new CrewRouterError(`Missing path parameter "${name}" for operation "${id}"`);

@@ -4391,6 +4391,37 @@
         "x-crewrouter-body-limit": "2mb"
       }
     },
+    "/api/admin/database-stats": {
+      "get": {
+        "operationId": "admin.databaseStats.list",
+        "summary": "GET /api/admin/database-stats",
+        "tags": [
+          "management"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "permission_not_configured"
+      }
+    },
     "/api/admin/error-logs": {
       "get": {
         "operationId": "admin.errorLogs.list",
@@ -6217,9 +6248,13 @@
         "operationId": "admin.policies.list",
         "summary": "GET /api/admin/policies",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6234,21 +6269,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "post": {
         "operationId": "admin.policies.create",
         "summary": "POST /api/admin/policies",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6263,13 +6302,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6288,9 +6327,13 @@
         "operationId": "admin.policies.byId.delete",
         "summary": "DELETE /api/admin/policies/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6314,21 +6357,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "get": {
         "operationId": "admin.policies.byId.get",
         "summary": "GET /api/admin/policies/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6352,21 +6399,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "put": {
         "operationId": "admin.policies.byId.update",
         "summary": "PUT /api/admin/policies/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6390,13 +6441,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6415,9 +6466,13 @@
         "operationId": "admin.policies.byId.archive.create",
         "summary": "POST /api/admin/policies/:id/archive",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6441,13 +6496,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6466,9 +6521,13 @@
         "operationId": "admin.policies.byId.diff.list",
         "summary": "GET /api/admin/policies/:id/diff",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6492,13 +6551,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/{id}/duplicate": {
@@ -6506,9 +6565,13 @@
         "operationId": "admin.policies.byId.duplicate.create",
         "summary": "POST /api/admin/policies/:id/duplicate",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6532,13 +6595,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6557,9 +6620,13 @@
         "operationId": "admin.policies.byId.publish",
         "summary": "POST /api/admin/policies/:id/publish",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6583,13 +6650,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6608,9 +6675,13 @@
         "operationId": "admin.policies.byId.rollback.byVersion.create",
         "summary": "POST /api/admin/policies/:id/rollback/:version",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6642,13 +6713,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6667,9 +6738,13 @@
         "operationId": "admin.policies.byId.unpublish.create",
         "summary": "POST /api/admin/policies/:id/unpublish",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6693,13 +6768,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6718,9 +6793,13 @@
         "operationId": "admin.policies.byId.versions.list",
         "summary": "GET /api/admin/policies/:id/versions",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -6744,13 +6823,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/analytics": {
@@ -6758,9 +6837,13 @@
         "operationId": "admin.policies.analytics.list",
         "summary": "GET /api/admin/policies/analytics",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6775,13 +6858,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/bulk": {
@@ -6789,9 +6872,13 @@
         "operationId": "admin.policies.bulk.create",
         "summary": "POST /api/admin/policies/bulk",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6806,13 +6893,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6831,9 +6918,13 @@
         "operationId": "admin.policies.conflicts.list",
         "summary": "GET /api/admin/policies/conflicts",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6848,13 +6939,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/effective": {
@@ -6862,9 +6953,13 @@
         "operationId": "admin.policies.effective.list",
         "summary": "GET /api/admin/policies/effective",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6879,13 +6974,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/export": {
@@ -6893,9 +6988,13 @@
         "operationId": "admin.policies.export",
         "summary": "GET /api/admin/policies/export",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6910,13 +7009,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/from-template": {
@@ -6924,9 +7023,13 @@
         "operationId": "admin.policies.fromTemplate.create",
         "summary": "POST /api/admin/policies/from-template",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6941,13 +7044,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -6966,9 +7069,13 @@
         "operationId": "admin.policies.health.list",
         "summary": "GET /api/admin/policies/health",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6983,13 +7090,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/import": {
@@ -6997,9 +7104,13 @@
         "operationId": "admin.policies.import",
         "summary": "POST /api/admin/policies/import",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7014,13 +7125,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7039,9 +7150,13 @@
         "operationId": "admin.policies.metrics.list",
         "summary": "GET /api/admin/policies/metrics",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7056,13 +7171,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/output-scan": {
@@ -7070,9 +7185,13 @@
         "operationId": "admin.policies.outputScan.create",
         "summary": "POST /api/admin/policies/output-scan",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7087,13 +7206,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7112,9 +7231,13 @@
         "operationId": "admin.policies.overview.list",
         "summary": "GET /api/admin/policies/overview",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7129,13 +7252,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/preview": {
@@ -7143,9 +7266,13 @@
         "operationId": "admin.policies.preview.create",
         "summary": "POST /api/admin/policies/preview",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7160,13 +7287,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7185,9 +7312,13 @@
         "operationId": "admin.policies.report.list",
         "summary": "GET /api/admin/policies/report",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7202,13 +7333,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/schema": {
@@ -7216,9 +7347,13 @@
         "operationId": "admin.policies.schema.list",
         "summary": "GET /api/admin/policies/schema",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7233,13 +7368,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policies/simulate": {
@@ -7247,9 +7382,13 @@
         "operationId": "admin.policies.simulate.create",
         "summary": "POST /api/admin/policies/simulate",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7264,13 +7403,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7289,9 +7428,13 @@
         "operationId": "admin.policies.templates.list",
         "summary": "GET /api/admin/policies/templates",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7306,13 +7449,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-alert-rules": {
@@ -7320,9 +7463,13 @@
         "operationId": "admin.policyAlertRules.list",
         "summary": "GET /api/admin/policy-alert-rules",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7337,21 +7484,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "post": {
         "operationId": "admin.policyAlertRules.create",
         "summary": "POST /api/admin/policy-alert-rules",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7366,13 +7517,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7391,9 +7542,13 @@
         "operationId": "admin.policyAlertRules.byId.delete",
         "summary": "DELETE /api/admin/policy-alert-rules/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7417,21 +7572,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "put": {
         "operationId": "admin.policyAlertRules.byId.update",
         "summary": "PUT /api/admin/policy-alert-rules/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7455,13 +7614,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7480,9 +7639,13 @@
         "operationId": "admin.policyAppeals.list",
         "summary": "GET /api/admin/policy-appeals",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7497,13 +7660,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-appeals/{id}/decide": {
@@ -7511,9 +7674,13 @@
         "operationId": "admin.policyAppeals.byId.decide.create",
         "summary": "POST /api/admin/policy-appeals/:id/decide",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7537,13 +7704,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7562,9 +7729,13 @@
         "operationId": "admin.policyApprovals.list",
         "summary": "GET /api/admin/policy-approvals",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7579,13 +7750,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-approvals/{id}/decide": {
@@ -7593,9 +7764,13 @@
         "operationId": "admin.policyApprovals.byId.decide.create",
         "summary": "POST /api/admin/policy-approvals/:id/decide",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7619,13 +7794,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7644,9 +7819,13 @@
         "operationId": "admin.policyChannels.list",
         "summary": "GET /api/admin/policy-channels",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7661,21 +7840,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "post": {
         "operationId": "admin.policyChannels.create",
         "summary": "POST /api/admin/policy-channels",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7690,13 +7873,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7715,9 +7898,13 @@
         "operationId": "admin.policyChannels.byId.delete",
         "summary": "DELETE /api/admin/policy-channels/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7741,21 +7928,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "put": {
         "operationId": "admin.policyChannels.byId.update",
         "summary": "PUT /api/admin/policy-channels/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7779,13 +7970,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7804,9 +7995,13 @@
         "operationId": "admin.policyChannels.byId.test",
         "summary": "POST /api/admin/policy-channels/:id/test",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7830,13 +8025,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7855,9 +8050,13 @@
         "operationId": "admin.policyClients.list",
         "summary": "GET /api/admin/policy-clients",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7872,13 +8071,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-exemptions": {
@@ -7886,9 +8085,13 @@
         "operationId": "admin.policyExemptions.list",
         "summary": "GET /api/admin/policy-exemptions",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7903,21 +8106,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "post": {
         "operationId": "admin.policyExemptions.create",
         "summary": "POST /api/admin/policy-exemptions",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7932,13 +8139,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -7957,9 +8164,13 @@
         "operationId": "admin.policyExemptions.byId.delete",
         "summary": "DELETE /api/admin/policy-exemptions/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -7983,13 +8194,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-exemptions/from-hit/{hitId}": {
@@ -7997,9 +8208,13 @@
         "operationId": "admin.policyExemptions.fromHit.byHitId.create",
         "summary": "POST /api/admin/policy-exemptions/from-hit/:hitId",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "hitId",
@@ -8023,13 +8238,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8048,9 +8263,13 @@
         "operationId": "admin.policyGroups.list",
         "summary": "GET /api/admin/policy-groups",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8065,21 +8284,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "post": {
         "operationId": "admin.policyGroups.create",
         "summary": "POST /api/admin/policy-groups",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8094,13 +8317,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8119,9 +8342,13 @@
         "operationId": "admin.policyGroups.byId.delete",
         "summary": "DELETE /api/admin/policy-groups/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -8145,21 +8372,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "put": {
         "operationId": "admin.policyGroups.byId.update",
         "summary": "PUT /api/admin/policy-groups/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -8183,13 +8414,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8208,9 +8439,13 @@
         "operationId": "admin.policyHits.list",
         "summary": "GET /api/admin/policy-hits",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8225,13 +8460,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-hits/{id}": {
@@ -8239,9 +8474,13 @@
         "operationId": "admin.policyHits.byId.get",
         "summary": "GET /api/admin/policy-hits/:id",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -8265,13 +8504,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-hits/stream": {
@@ -8279,9 +8518,13 @@
         "operationId": "admin.policyHits.stream.list",
         "summary": "GET /api/admin/policy-hits/stream",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8296,13 +8539,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-login-events": {
@@ -8310,9 +8553,13 @@
         "operationId": "admin.policyLoginEvents.list",
         "summary": "GET /api/admin/policy-login-events",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8327,13 +8574,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-members": {
@@ -8341,9 +8588,13 @@
         "operationId": "admin.policyMembers.list",
         "summary": "GET /api/admin/policy-members",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8358,13 +8609,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-members/{userId}/bypass": {
@@ -8372,9 +8623,13 @@
         "operationId": "admin.policyMembers.byUserId.bypass.create",
         "summary": "POST /api/admin/policy-members/:userId/bypass",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -8398,13 +8653,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8423,9 +8678,13 @@
         "operationId": "admin.policyMembers.byUserId.offboard.create",
         "summary": "POST /api/admin/policy-members/:userId/offboard",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -8449,13 +8708,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8474,9 +8733,13 @@
         "operationId": "admin.policyMembers.byUserId.resume.create",
         "summary": "POST /api/admin/policy-members/:userId/resume",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -8500,13 +8763,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8525,9 +8788,13 @@
         "operationId": "admin.policyMembers.byUserId.role.create",
         "summary": "POST /api/admin/policy-members/:userId/role",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -8551,13 +8818,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8576,9 +8843,13 @@
         "operationId": "admin.policyMembers.byUserId.suspend.create",
         "summary": "POST /api/admin/policy-members/:userId/suspend",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "userId",
@@ -8602,13 +8873,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8627,9 +8898,13 @@
         "operationId": "admin.policyMembers.bulk.create",
         "summary": "POST /api/admin/policy-members/bulk",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8644,13 +8919,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8669,9 +8944,13 @@
         "operationId": "admin.policySettings.list",
         "summary": "GET /api/admin/policy-settings",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8686,21 +8965,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "put": {
         "operationId": "admin.policySettings.update",
         "summary": "PUT /api/admin/policy-settings",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8715,13 +8998,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8740,9 +9023,13 @@
         "operationId": "admin.policySettings.killSwitch.create",
         "summary": "POST /api/admin/policy-settings/kill-switch",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8757,13 +9044,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.write",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -8782,9 +9069,13 @@
         "operationId": "admin.policyTags.list",
         "summary": "GET /api/admin/policy-tags",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8799,13 +9090,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-teams": {
@@ -8813,9 +9104,13 @@
         "operationId": "admin.policyTeams.list",
         "summary": "GET /api/admin/policy-teams",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8830,13 +9125,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/policy-users": {
@@ -8844,9 +9139,13 @@
         "operationId": "admin.policyUsers.list",
         "summary": "GET /api/admin/policy-users",
         "tags": [
-          "management"
+          "admin"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -8861,13 +9160,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "admin.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/admin/popup-notices": {
@@ -19809,9 +20108,13 @@
         "operationId": "user.policies.blocks.list",
         "summary": "GET /api/user/policies/blocks",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -19826,13 +20129,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/user/policies/mine": {
@@ -19840,9 +20143,13 @@
         "operationId": "user.policies.mine.list",
         "summary": "GET /api/user/policies/mine",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -19857,13 +20164,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/user/policy-appeals": {
@@ -19871,9 +20178,13 @@
         "operationId": "user.policyAppeals.list",
         "summary": "GET /api/user/policy-appeals",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -19888,21 +20199,25 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       },
       "post": {
         "operationId": "user.policyAppeals.create",
         "summary": "POST /api/user/policy-appeals",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -19917,13 +20232,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.appeal",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
         "requestBody": {
           "required": false,
           "content": {
@@ -19942,9 +20257,13 @@
         "operationId": "user.policyApprovals.byId.get",
         "summary": "GET /api/user/policy-approvals/:id",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -19968,13 +20287,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/user/policy-role": {
@@ -19982,9 +20301,13 @@
         "operationId": "user.policyRole.list",
         "summary": "GET /api/user/policy-role",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -19999,13 +20322,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/user/popup-notices": {
@@ -21445,9 +21768,13 @@
         "operationId": "user.suspension.list",
         "summary": "GET /api/user/suspension",
         "tags": [
-          "management"
+          "account"
         ],
-        "security": [],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -21462,13 +21789,13 @@
             }
           }
         },
-        "x-crewrouter-permission": null,
+        "x-crewrouter-permission": "account.policies.read",
         "x-crewrouter-auth-modes": [
+          "api_key",
           "session"
         ],
         "x-crewrouter-streaming": false,
-        "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-body-limit": "2mb"
       }
     },
     "/api/user/task-groups": {
@@ -22705,7 +23032,7 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured"
+        "x-crewrouter-excluded": "session_only"
       }
     },
     "/oauth/device/authorize": {
@@ -22736,7 +23063,7 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
+        "x-crewrouter-excluded": "session_only",
         "requestBody": {
           "required": false,
           "content": {
@@ -22778,7 +23105,7 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
-        "x-crewrouter-excluded": "permission_not_configured",
+        "x-crewrouter-excluded": "session_only",
         "requestBody": {
           "required": false,
           "content": {

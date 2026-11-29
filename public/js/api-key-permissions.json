@@ -391,6 +391,56 @@
               "path": "/api/user/sessions/*/summary"
             }
           ]
+        },
+        {
+          "id": "account.policies.read",
+          "name": "读取个人策略",
+          "description": "读取个人策略状态、封禁信息和申诉",
+          "routes": [
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/policy-role"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/policies/*"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/policy-appeals"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/policy-approvals/*"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/user/suspension"
+            }
+          ]
+        },
+        {
+          "id": "account.policies.appeal",
+          "name": "提交策略申诉",
+          "description": "提交个人策略申诉",
+          "routes": [
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/user/policy-appeals"
+            }
+          ]
         }
       ]
     },
@@ -1880,6 +1930,82 @@
                 "POST"
               ],
               "path": "/v1/cache/reset"
+            }
+          ]
+        },
+        {
+          "id": "admin.policies.read",
+          "name": "读取策略管理",
+          "description": "读取策略、审批、申诉和团队策略信息",
+          "adminOnly": true,
+          "routes": [
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/policies*"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/policy-*"
+            }
+          ]
+        },
+        {
+          "id": "admin.policies.write",
+          "name": "管理策略",
+          "description": "创建、修改、删除策略并处理审批和申诉",
+          "adminOnly": true,
+          "routes": [
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/admin/policies*"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/policies*"
+            },
+            {
+              "methods": [
+                "PATCH"
+              ],
+              "path": "/api/admin/policies*"
+            },
+            {
+              "methods": [
+                "DELETE"
+              ],
+              "path": "/api/admin/policies*"
+            },
+            {
+              "methods": [
+                "POST"
+              ],
+              "path": "/api/admin/policy-*"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/policy-*"
+            },
+            {
+              "methods": [
+                "PATCH"
+              ],
+              "path": "/api/admin/policy-*"
+            },
+            {
+              "methods": [
+                "DELETE"
+              ],
+              "path": "/api/admin/policy-*"
             }
           ]
         }

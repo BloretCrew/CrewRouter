@@ -91,6 +91,17 @@ test('call() substitutes path params and serializes query arrays', async () => {
   assert.equal(requests[0].url, '/api/user/api-keys/42/models?days=7&tag=a&tag=b');
 });
 
+test('call() substitutes wildcard Gemini model paths while preserving action suffixes', async () => {
+  reset((req, res) => json(res, 200, { candidates: [] }));
+  const client = new CrewRouter({ baseUrl, apiKey: 'sk-test' });
+  await client.call('v1beta.models.create', {
+    pathParams: { wildcard: 'gemini test:generateContent' },
+    body: { contents: [] },
+  });
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].url, '/v1beta/models/gemini%20test:generateContent');
+});
+
 test('management wrappers preserve their documented response payload shapes', async () => {
   reset((req, res) => {
     if (req.url === '/api/user/api-keys') {
