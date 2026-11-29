@@ -98,7 +98,7 @@
 
 建议：`admin/providers-form`、`admin/providers-keys`、`admin/providers-batch`、`admin/providers-proxy`、`admin/providers-sticky`。测试引用 0 处，改动面小。
 
-### [ ] P1-5 `public/js/app/api-keys.js`（3509 行，153 方法）
+### [x] P1-5 `public/js/app/api-keys.js`（已拆为 6 个顺序部件）
 
 | 分区 | 行范围 | 行数 |
 |---|---|---|
