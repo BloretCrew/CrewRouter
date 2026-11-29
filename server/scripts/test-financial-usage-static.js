@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 const fs = require('fs');
-const source = require('./test-support/gateway-source').source;
-const calls = [...source.matchAll(/const usageResult = await recordUsageAndDeduct\(\{([\s\S]*?)\n\s*\}\);/g)];
-if (calls.length !== 8) throw new Error(`expected 8 usage calls, got ${calls.length}`);
-if ((source.match(/if \(err\.billingFailure\)/g) || []).length < 8) {
-  throw new Error('not all usage catches handle billingFailure');
-}
+const gatewaySource = require('./test-support/gateway-source');
+const source = gatewaySource.source;
+const handlerResponses = gatewaySource.modules.get('handler-responses');
+const calls = [...handlerResponses.matchAll(/const usageResult = await recordUsageAndDeduct\(\{([\s\S]*?)\}\);/g)];
+if (calls.length !== 3) throw new Error(`expected 3 handler Responses usage calls, got ${calls.length}`);
 for (const [index, match] of calls.entries()) {
   const block = match[1];
   if (!/userId:\s*req\.apiUser\.userId/.test(block)) throw new Error(`call ${index + 1} missing userId`);
@@ -25,9 +24,17 @@ for (const [index, match] of calls.entries()) {
     .replace(/\.\.\.usageMetricValues\([^)]*\)/g, 'spread');
   const valueCount = withoutSpreads.split(',').length + identitySpreads * 2 + metricSpreads * 9;
   if (Math.max(...placeholders) !== valueCount) throw new Error(`call ${index + 1} SQL/value count mismatch`);
-  const next = calls[index + 1]?.index ?? source.length;
-  const region = source.slice(match.index, next);
+  const next = calls[index + 1]?.index ?? handlerResponses.length;
+  const region = handlerResponses.slice(match.index, next);
   if (!/if \(!usageResult\.ok\)[\s\S]*?throw new Error/.test(region)) throw new Error(`call ${index + 1} does not stop on usage failure`);
   if (!/if \(err\.billingFailure\)[\s\S]*?(?:res\.status\(500\)|res\.destroy\(err\))/.test(region)) throw new Error(`call ${index + 1} catch swallows billing failure`);
 }
-console.log('Financial usage static assertions passed (8 calls, parameter counts, failure propagation).');
+const nativeResponses = gatewaySource.modules.get('native-responses');
+const nativeCalls = [...nativeResponses.matchAll(/const usageResult = await recordUsageAndDeduct\(\{([\s\S]*?)\}\);/g)];
+if (nativeCalls.length !== 1) throw new Error(`expected 1 native Responses usage call, got ${nativeCalls.length}`);
+const nativeBlock = nativeCalls[0][1];
+if (!/userId:\s*req\.apiUser\.userId/.test(nativeBlock)) throw new Error('native Responses usage call missing userId');
+if (!/pointsToDeduct:\s*realDeduct/.test(nativeBlock)) throw new Error('native Responses usage call missing pre-decided realDeduct');
+if (!/if \(!usageResult\.ok\)[\s\S]*?throw new Error/.test(nativeResponses)) throw new Error('native Responses does not stop on usage failure');
+if (!/if \(err\.billingFailure\)[\s\S]*?(?:res\.status\(500\)|res\.destroy\(err\))/.test(nativeResponses)) throw new Error('native Responses catch swallows billing failure');
+console.log(`Financial usage static assertions passed (${calls.length} handler calls, ${nativeCalls.length} native Responses call, parameter counts and failure propagation).`);
