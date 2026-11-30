@@ -40,6 +40,7 @@
 - [x] 修复 Agent Chat 移动 composer 中 Blora 选择器最小宽度溢出；为 Admin Blora 2.0.8 动态图标增加 hydration；浏览器检查器改为真实页面 DOM、图标版本和领域表面断言，并支持从已保存结果续跑及清理错误容忍。
 - [x] 插件主题 CSS/令牌及真实运行时校准通过：独立 Chrome/CDP 加载生产 `plugin-runtime.js`、官方 Blora 基础/调色板 tokens 和 7 种现有插件主题，通过 `CrewThemes.apply()` 验证 CSS 规则实际命中、限定 class、计算主色/画布色及零运行时异常；当前报告 `/tmp/cr-theme-runtime-final/results.json` 为 7 主题、29 项通过、0 失败、0 异常、无源文件变化。校准发现并修复 `plugin-runtime.js` 的 class 转换次序错误，该问题此前使 `<pluginId>/<themeId>` 主题 class 与主题 CSS 的 `pluginId__themeId` 选择器不匹配。此门仅证明主题运行时 CSS/token 应用，不能替代 Console/Admin 全路由视觉验收。
 - [ ] 最新全路由复核未完成：`/tmp/cr-multiedit-audit-current/results.json` 已覆盖 34 路由中的 101/136 组合，742 项断言通过、0 项断言失败，但有 26 个组合因 CDP timeout 记为错误。运行期间宿主机另有独立高负载 Chrome（非本任务启动，未终止）并占用约 3.8GB 内存中的大部分；当前复核不能作为全绿证据。需在没有并发 Chrome 负载的环境重跑/续跑。
+- [x] 修复浏览器续跑筛选：只跳过没有运行时/清理错误且全部断言通过的组合；失败及中断行会重新调度。`test-blora-plugin-bootstrap.js` 覆盖此续跑不变量。
 - [x] 修复 Console 模型额度长小数显示；移动端额度数字允许换行。`node --check public/js/app/model-library-04-render-1.js`、SDK 生成检查及策略路由静态检查通过。
 - [x] 完整 `npm run build` release 构建通过；最近一次完整构建耗时约 3075 秒，产物约 19 MB。构建性能 profiling/提速可单独立项，不能未经测量降低混淆或安全设置。
 

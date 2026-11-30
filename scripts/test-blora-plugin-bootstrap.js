@@ -30,5 +30,6 @@ context.result.then(value => {
   assert.match(source, /hashPage === 'adminPlugins'/);
   assert.match(source, /renderPluginsAdmin\(document\.getElementById\('adminPluginsContent'\)\)/);
   assert.match(source, /const initialPage = cur === 'adminPlugins'/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'verify-blora-correction-browser.js'), 'utf8'), /filter\(row=>!row\.error&&!row\.cleanupError&&row\.assertions\?\.every\(assertion=>assertion\.status==='passed'\)\)/);
   console.log('Plugin bootstrap resolves adminApp and applies/removes qualified theme scope classes.');
 }).catch(error => { console.error(error); process.exitCode = 1; });

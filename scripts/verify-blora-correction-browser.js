@@ -226,7 +226,7 @@ async function main() {
   const resumeFileArg=process.argv.find(arg=>arg.startsWith('--resume-from='));
   if(resumeFileArg&&fs.existsSync(resumeFileArg.slice('--resume-from='.length))){
     const previous=JSON.parse(fs.readFileSync(resumeFileArg.slice('--resume-from='.length),'utf8'));
-    const completed=new Set((previous.results||[]).map(row=>`${row.route}|${row.width}|${row.theme}|${row.skin||'default'}`));
+    const completed=new Set((previous.results||[]).filter(row=>!row.error&&!row.cleanupError&&row.assertions?.every(assertion=>assertion.status==='passed')).map(row=>`${row.route}|${row.width}|${row.theme}|${row.skin||'default'}`));
     runs.splice(0,runs.length,...runs.filter(run=>!completed.has(`${run.route}|${run.width}|${run.theme}|${run.skin.id}`)));
   }
   if (process.argv.includes('--ui-sweep')) {
