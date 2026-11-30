@@ -34,8 +34,10 @@
 - [x] `frontend-source.js` 按同名前缀编号部件排序还原；已逐方法比较 4 组拆分前后的方法数量、内容与顺序。
 - [x] 更新 Console/Admin 页面脚本装配与 `docs/ARCHITECTURE.md` 目录树。
 - [x] 新增部件 `node --check`、`test-instance-edition.js`、`test-policy-routes-static.js`、SDK 生成检查通过；服务端 esbuild bundle 成功。
-- [ ] 全量 `/console`、`/admin` 所有导航项的浏览器巡检尚未完成；已启动隔离 demo/Chrome，正在运行相关组件回归。
-- [ ] 完整发布构建未完成：发布脚本的混淆步骤会清理并覆盖大量跟踪文件，执行后已中止并恢复其意外暂存删除。不得直接重跑该发布流程，需先修复或隔离该脚本行为。
+- [x] `/console`、`/admin` 真实页面路由全量无头浏览器巡检完成：34 个页面路由 × 2 主题 × 桌面/移动，共 136 组合；报告 `/tmp/cr-all-console-admin-verified/results.json`。
+- [x] 浏览器报告确认 0 个未捕获运行时异常、0 个源文件变化，所有桌面导航激活状态断言通过。测试器已改为读取实际渲染的 Blora SidebarNav 链接、排除无效 hash 路由，并修复动态 DOM 样式取证竞态。
+- [ ] 浏览器验收尚未全绿：移动 Console 390px 有 7 个组合文档宽度为 414px；Admin Providers 移动抽屉打开有 2 个组合失败；Sessions 卡片层级与 Agent chat composer 断言各有 4 个组合失败。导航图标、quota 和 API Key fixture 检查还存在外部素材/模拟数据相关失败，详见临时 JSON 报告。
+- [x] 完整 `npm run build` release 构建通过，耗时 210 秒；将服务端 bundle 的控制流扁平化关闭后，保留字符串数组与标识符混淆，构建从超过 38 分钟仍无产物降至完整通过。
 
 ---
 

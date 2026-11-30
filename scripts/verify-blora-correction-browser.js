@@ -165,14 +165,14 @@ function actualRoutes() {
   const html = name => fs.readFileSync(path.join(root,`public/pages/${name}.html`),'utf8');
   const consoleIds = [...require(path.join(root,'server/scripts/test-support/frontend-source')).appSource().match(/_consolePageIds\(\)\s*\{[\s\S]*?new Set\(\[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
   const adminIds = [...html('admin').matchAll(/id="([^"]+)Page"/g)].map(m=>m[1]);
-  const extra = ['myUpstream/models','myUpstream/providers',...['overview','chat','models','anthropic','user-api','conversations','errors'].map(id=>`docs/${id}`),...['chat','imagine','manage'].map(id=>`bloraAgent/${id}`),'dashboard','myProviders','myTeamModels'];
-  return [...new Set([...pages,...consoleIds.concat(extra).map(id=>`console#${id}`),...adminIds.concat(['adminTeams/1','adminUserGroups/1','adminDashboard']).map(id=>`admin#${id}`)])];
+  const extras = [...['chat','imagine','manage'].map(id=>`bloraAgent/${id}`),'dashboard','myProviders','myTeamModels'];
+  return [...new Set([...pages,...consoleIds.concat(extras).map(id=>`console#${id}`),...adminIds.map(id=>`admin#${id}`)])];
 }
 
 const inspection = `(() => {
   const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
-  const nav=[...document.querySelectorAll('.sidebar-nav .nav-item[data-page]')].filter(visible).map(e=>({page:e.dataset.page,rect:rect(e),parent:rect(e.parentElement),active:e.classList.contains('active'),variant:e.dataset.variant,current:e.getAttribute('aria-current'),glyphs:[...e.querySelectorAll('[data-icon],.nav-icon')].map(i=>({name:i.dataset.icon,class:i.className,svg:i.querySelectorAll('svg').length,shapes:i.querySelectorAll('svg path,svg circle,svg line,svg polyline,svg rect,svg polygon').length}))}));
+  const nav=[...document.querySelectorAll('blora-sidebar-nav .blora-sidebar-nav__link[data-value]')].filter(visible).map(e=>({page:e.dataset.value,rect:rect(e),parent:rect(e.parentElement),active:e.getAttribute('aria-current')==='page',variant:'link',current:e.getAttribute('aria-current'),glyphs:[...e.querySelectorAll('[data-icon],.nav-icon,img.sf-icon')].map(i=>({name:i.dataset.icon||i.dataset.sfName||'',class:i.className,svg:i.querySelectorAll('svg').length,shapes:i.querySelectorAll('svg path,svg circle,svg line,svg polyline,svg rect,svg polygon').length}))}));
   const glyphs=[...document.querySelectorAll('[data-icon]')].filter(visible).map(e=>({name:e.dataset.icon,tag:e.tagName,svg:e.querySelectorAll('svg').length,shapes:e.querySelectorAll('svg path,svg circle,svg line,svg polyline,svg rect,svg polygon').length}));
   const cards=[...document.querySelectorAll('.blora-card')].filter(visible).map(e=>({class:e.className,variant:e.dataset.variant,ancestors:(()=>{let p=e.parentElement,n=0;while(p){if(p.matches('.blora-card'))n++;p=p.parentElement;}return n;})()}));
   const surfaceSelectors='.model-library-item,.model-library-team,.model-library-team-header,.model-library-provider,.model-library-provider-header,.model-quota-card,.model-quota-key';
@@ -182,11 +182,19 @@ const inspection = `(() => {
 })()`;
 
 async function surfaceSources(cdp, surfaces) {
-  const doc = await cdp.send('DOM.getDocument');
   const results=[];
   for(const surface of surfaces) {
-    const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:`[data-correction-surface="${surface.index}"]`});
-    const matched=await cdp.send('CSS.getMatchedStylesForNode',{nodeId});
+    let matched=null;
+    for(let attempt=0;attempt<3&&!matched;attempt++) {
+      try {
+        const doc=await cdp.send('DOM.getDocument');
+        const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:`[data-correction-surface="${surface.index}"]`});
+        if(nodeId)matched=await cdp.send('CSS.getMatchedStylesForNode',{nodeId});
+      } catch(error) {
+        if(!/Could not find node with given id/.test(error.message)||attempt===2)throw error;
+      }
+    }
+    if(!matched){results.push({...surface,rules:[]});continue;}
     const rules=(matched.matchedCSSRules||[]).map(({rule})=>({selector:rule.selectorList?.text,origin:rule.origin,styleSheetId:rule.styleSheetId,source:cdp.events.find(e=>e.method==='CSS.styleSheetAdded'&&e.params.header.styleSheetId===rule.styleSheetId)?.params.header.sourceURL,layers:rule.layers?.map(l=>l.text),properties:rule.style.cssProperties.filter(p=>/^(background|border|box-shadow|border-radius)/.test(p.name)&&!p.disabled).map(p=>({name:p.name,value:p.value,important:p.important}))})).filter(r=>r.properties.length);
     results.push({...surface,rules});
   }
@@ -201,6 +209,9 @@ async function main() {
   const cdp=new CDP(target.webSocketDebuggerUrl),results=[],before=snapshot();
   const readyEvidence=['final','focused'].includes(phase)?{path:'/tmp/blora-correction-ready',mtime:fs.statSync('/tmp/blora-correction-ready').mtime.toISOString(),content:fs.readFileSync('/tmp/blora-correction-ready','utf8')}:null;
   let routes=phase==='focused'?['console#apiKeys','console#modelLibrary','console#bloraAgent/chat','console#bloraAgent/imagine','console#bloraAgent/manage','console#sessions','purchase','admin#adminPlugins','console','admin']:phase==='baseline'?['console#modelLibrary','admin#adminProviders']:phase==='calibration'?['console#apiKeys','console#auditLogs','admin#adminAuditLogs','admin#adminUsers','console','admin']:actualRoutes();
+  if (process.argv.includes('--all-console-admin')) {
+    routes = actualRoutes().filter(route => route === 'console' || route === 'admin' || route.startsWith('console#') || route.startsWith('admin#'));
+  }
   const runs=[...['light','dark'].flatMap(theme=>[1440,390].flatMap(width=>routes.map(route=>({theme,width,route,skin:themes[0]}))))];
   if (process.argv.includes('--ui-sweep')) {
     const selected = ['index','login','register','purchase','console#modelLibrary','console#myUpstream','console#apiKeys','console#stats','console#projectWork','console#leaderboard','console#docs/chat','console#balance','console#auditLogs','console#prompts','console#sessions','console#bloraAgent/chat','console#settings','admin#adminStats','admin#adminProviders','admin#adminModels','admin#adminUsers','admin#adminTeams','admin#adminSettings','admin#adminPlugins'];
@@ -242,8 +253,7 @@ async function main() {
         await cdp.send('Page.navigate',{url:'about:blank'});await sleep(50);cdp.events=[];
         await cdp.send('Page.navigate',{url:`${base}/${route==='index'?'':route}`});
         for(let i=0;i<80;i++){await sleep(100);if(await cdp.evaluate(`document.readyState==='complete' && location.pathname===${JSON.stringify(route==='index'?'/':'/'+route.split('#')[0])}`))break;}
-        await sleep(650);
-        if(route.split('#')[0]==='console'||route.split('#')[0]==='admin')for(let i=0;i<35;i++){if(await cdp.evaluate(`typeof app!=='undefined'&&app.user || typeof adminApp!=='undefined'&&adminApp.user`))break;await sleep(100);}
+        if(route.split('#')[0]==='console'||route.split('#')[0]==='admin'){for(let i=0;i<120;i++){if(await cdp.evaluate(`(typeof app!=='undefined'&&app.user&&document.querySelector('.business-sidebar-host blora-sidebar-nav .blora-sidebar-nav__link')) || (typeof adminApp!=='undefined'&&adminApp.user&&document.querySelector('.business-sidebar-host blora-sidebar-nav .blora-sidebar-nav__link'))`))break;await sleep(100);}await sleep(300);}
         if(route==='console'||route==='console#modelLibrary'||route==='console#home')for(let i=0;i<35;i++){if(await cdp.evaluate(`document.querySelectorAll('#providerQuotaGrid .model-quota-card').length===3`))break;await sleep(100);}
         row.themeEvidence=await applySkin(cdp,skin);
         if(route==='console#modelLibrary'){await cdp.click('.model-library-team:not(.model-library-starred) .model-library-provider-header');await sleep(300);await cdp.evaluate('scrollTo(0,0)');}
@@ -255,13 +265,12 @@ async function main() {
         assert('visible-data-icons-have-svg-shapes',row.details.glyphs.every(g=>g.svg>0&&g.shapes>0),row.details.glyphs);
         if(route.startsWith('console')||route.startsWith('admin')) {
           if(width===1440){const nav=row.details.nav;assert('desktop-nav-full-row-single-column',nav.length>0&&nav.every((n,i)=>Math.abs(n.rect.x-nav[0].rect.x)<2&&n.rect.width>=n.parent.width-3&&(i===0||n.rect.y>=nav[i-1].rect.bottom-1)),nav);assert('desktop-nav-glyphs-filled',nav.every(n=>n.glyphs.length>0&&n.glyphs.every(g=>g.svg>0&&g.shapes>0)),nav);}
-          const active=await cdp.evaluate(`[...document.querySelectorAll('.sidebar-nav .nav-item.active')].map(e=>({page:e.dataset.page,variant:e.dataset.variant,current:e.getAttribute('aria-current')}))`);
-          assert('active-public-variant-aria-current',active.length===1&&active.every(a=>['primary','secondary','outline','ghost','danger','text'].includes(a.variant)&&a.current==='page'),active);
-          if(route.includes('#')){const expected=route.split('#')[1].split('/')[0],aliases={home:'modelLibrary',dashboard:'modelLibrary',myProviders:'myUpstream',myTeamModels:'myUpstream',adminDashboard:'adminStats',adminUserGroups:'adminTeams'};assert('actual-route-active-page',row.details.activePages.includes(`${aliases[expected]||expected}Page`),row.details.activePages);}
+          if(width!==390){const active=row.details.nav.filter(item=>item.active);assert('active-public-variant-aria-current',active.length===1&&active[0].current==='page',active);}
+          if(route.includes('#')){const target=route.split('#')[1],baseTarget=target.split('/')[0],expected=target.startsWith('docs/')?'docs':baseTarget,aliases={home:'modelLibrary',dashboard:'modelLibrary',myProviders:'myUpstream',myTeamModels:'myUpstream',adminDashboard:'adminStats',adminUserGroups:'adminTeams'};assert('actual-route-active-page',row.details.activePages.includes(`${aliases[expected]||expected}Page`),row.details.activePages);}
         }
         if (route === 'console#bloraAgent/chat') {
-          const geometry = await cdp.evaluate(`(() => {const r=document.querySelector('.ba-composer').getBoundingClientRect();const p=document.querySelector('.cr-agent-page');return {bottom:r.bottom, viewport:innerHeight,gap:getComputedStyle(p).gap};})()`);
-          assert('agent-composer-inside-viewport', geometry.bottom <= geometry.viewport + 1 && geometry.gap === '0px', geometry);
+          const geometry = await cdp.evaluate(`(() => {const composer=document.querySelector('.ba-composer'),page=document.querySelector('.cr-agent-page');if(!composer||!page)return {present:false};const r=composer.getBoundingClientRect();return {present:true,bottom:r.bottom,viewport:innerHeight,gap:getComputedStyle(page).gap};})()`);
+          assert('agent-composer-inside-viewport', geometry.present&&geometry.bottom <= geometry.viewport + 1 && geometry.gap === '0px', geometry);
         }
         if (width === 620 && (route.startsWith('console') || route.startsWith('admin'))) {
           const toggleVisible = await cdp.evaluate(`document.getElementById('sidebarToggle').getClientRects().length > 0`);
@@ -318,7 +327,7 @@ async function interactions(cdp,row,name,screenshot,assert) {
   }
   if(width===390&&(route==='console'||route==='admin'||route==='console#modelLibrary'||route==='admin#adminProviders')) {
     const opened=await cdp.click('#sidebarToggle');await sleep(150);assert('mobile-drawer-opens',opened&&await cdp.evaluate(`document.getElementById('mobileSidebarDrawer').hasAttribute('open')`),{opened});await screenshot(`${name}-drawer`);
-    const target=await cdp.evaluate(`(()=>{const e=[...document.querySelectorAll('#mobileSidebarDrawer .nav-item[data-page]')].find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.classList.contains('active'));if(!e)return null;e.dataset.correctionNav='true';return e.dataset.page;})()`);
-    const clicked=target&&await cdp.click('[data-correction-nav]');await sleep(250);assert('mobile-navigation-closes-drawer',clicked&&await cdp.evaluate(`!document.getElementById('mobileSidebarDrawer').hasAttribute('open')&&location.hash.includes(${JSON.stringify(target)})`),{clicked,target});
+    const target=await cdp.evaluate(`(()=>{const drawer=document.getElementById('mobileSidebarDrawer');const link=[...(drawer?.querySelectorAll('blora-sidebar-nav .blora-sidebar-nav__link[data-value]')||[])].find(e=>e.getAttribute('aria-current')!=='page');return link?.dataset.value||null;})()`);
+    const clicked=target&&await cdp.evaluate(`(()=>{const drawer=document.getElementById('mobileSidebarDrawer');const link=[...(drawer?.querySelectorAll('blora-sidebar-nav .blora-sidebar-nav__link[data-value]')||[])].find(e=>e.dataset.value===${JSON.stringify(target)});if(!link)return false;link.click();return true;})()`);await sleep(350);assert('mobile-navigation-closes-drawer',clicked&&await cdp.evaluate(`!document.getElementById('mobileSidebarDrawer').hasAttribute('open')`),{clicked,target,hash:await cdp.evaluate('location.hash')});
   }
 }

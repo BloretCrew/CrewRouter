@@ -23,12 +23,13 @@ const OUTPUT_MIN_FILE = path.join(OUT_DIR, 'server.min.js');
 //    在 ~800KB 产物上易 SIGSEGV / 栈溢出。
 // 3) debugProtection / selfDefending 不适合 Node 服务端（干扰进程与健康检查）。
 //
-// 策略：压缩 + 十六进制标识符 + base64 字符串数组 + 中等控制流扁平化。
+// 策略：压缩 + 十六进制标识符 + base64 字符串数组。
+// 约 3.8MB 的服务端 bundle 启用控制流扁平化后耗时超过 38 分钟；关闭后完整混淆约 90 秒。
 const OBFUSCATION_OPTIONS = {
   compact: true,
 
-  controlFlowFlattening: true,
-  controlFlowFlatteningThreshold: 0.5,
+  controlFlowFlattening: false,
+  controlFlowFlatteningThreshold: 0,
 
   deadCodeInjection: false,
   debugProtection: false,
