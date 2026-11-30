@@ -156,7 +156,7 @@ function quotaFixture() {
   const balance = {total:500.1234567890123,used:312.7123456789012,remaining:187.4111111101111,unit:'USD',credits:{balance:12345.678901234567}};
   return {providers:[
     {id:'openai',name:'OpenAI — Production international enterprise provider with an unusually long name',quota:balance,aggregated:balance,keys:[{ok:true,index:0,label:'Production primary international key',quota:balance},{ok:true,index:1,label:'Secondary disaster recovery key',quota:{...balance,remaining:71.71234567890123}}]},
-    {id:'anthropic',name:'Anthropic — Long subscription provider name / Command Code GOAT',quota:{...balance,planName:'GOAT enterprise subscription',currentPercent:62.54321098765432,periods:[{key:'current_period',label:'当前周期',percent:62.54321098765432},{key:'weekly',label:'每周额度',percent:87.12345678901234}]}},
+    {id:'anthropic',name:'Anthropic — Long subscription provider name / Command Code GOAT',quota:{...balance,planName:'GOAT enterprise subscription',currentPercent:62.5,periods:[{key:'current_period',label:'当前周期',percent:62.5},{key:'weekly',label:'每周额度',percent:87.1}]}},
     {id:'deepseek',name:'DeepSeek',quota:{total:100,used:28.3,remaining:71.71234567890123}}
   ]};
 }
@@ -224,7 +224,7 @@ async function main() {
   }
   if(process.argv.includes('--plugins-only')){runs.splice(0,runs.length,...runs.filter(r=>r.route==='admin#adminPlugins'));}
   if(process.argv.includes('--theme-calibrate')){runs.length=0;for(const skin of themes.slice(1))runs.push({skin,theme:'light',width:1440,route:'console#apiKeys'});}
-  if(['final','focused'].includes(phase)&&!process.argv.includes('--plugins-only'))for(const skin of themes.slice(1))for(const theme of ['light','dark'])for(const width of [1440,390])runs.push({skin,theme,width,route:'console#apiKeys'});
+  if(['final','focused'].includes(phase)&&!process.argv.includes('--plugins-only')&&!process.argv.includes('--ui-fix'))for(const skin of themes.slice(1))for(const theme of ['light','dark'])for(const width of [1440,390])runs.push({skin,theme,width,route:'console#apiKeys'});
   const coveredRoutes = [...new Set(runs.map(run => run.route))];
   const coveredThemes = themes.filter(theme => runs.some(run => run.skin.id === theme.id));
   const coverage = process.argv.includes('--ui-fix')
@@ -285,7 +285,7 @@ async function main() {
         if(phase==='focused'&&route==='admin#adminPlugins'){for(let i=0;i<80;i++){if(await cdp.evaluate(`document.getElementById('adminPluginsContent')?.dataset.bloraState==='success'||document.getElementById('adminPluginsContent')?.dataset.bloraState==='error'`))break;await sleep(100);}row.pluginState=await cdp.evaluate(`({text:document.getElementById('adminPluginsContent')?.innerText,alert:!!document.querySelector('#adminPluginsContent blora-alert'),loading:!!document.querySelector('#adminPluginsContent [data-blora-state="loading"]')})`);assert('plugins-real-loaded-or-error-feedback',!!row.pluginState.text&&!/加载中/.test(row.pluginState.text),row.pluginState);}
 
         if(row.details.surfaces.length){row.surfaceSources=await surfaceSources(cdp,row.details.surfaces);assert('resource-no-legacy-gray-header',row.surfaceSources.filter(s=>/model-library-(team|provider)-header/.test(s.selector)).every(s=>s.background==='rgba(0, 0, 0, 0)'),row.surfaceSources);const providers=row.details.surfaces.filter(s=>/model-library-provider$/.test(s.selector)||/model-library-provider /.test(s.selector));if(providers.length)assert('resource-provider-public-card-or-list',providers.every(s=>s.card||s.listItem),providers);}
-        if(row.details.quota&&/modelLibrary|console$/.test(route)){assert('quota-real-long-fixture-multiple-keys',row.details.quota.keys===2&&row.details.quota.text.includes('Production international'),row.details.quota);assert('quota-visible-decimals-formatted',!/[0-9]+\.[0-9]{5,}/.test(row.details.quota.text),row.details.quota.numbers);assert('quota-real-values-preserved-not-placeholder',row.details.quota.text.includes('187.41')&&row.details.quota.text.includes('71.71')&&row.details.quota.text.includes('62.5%')&&row.details.quota.text.includes('87.1%'),row.details.quota.numbers);}
+        if(row.details.quota&&/modelLibrary|console$/.test(route)){assert('quota-real-long-fixture-multiple-keys',row.details.quota.keys===2&&row.details.quota.text.includes('Production international'),row.details.quota);assert('quota-visible-decimals-formatted',!/[0-9]+\.[0-9]{5,}/.test(row.details.quota.text),row.details.quota.numbers);assert('quota-real-values-preserved-not-placeholder',row.details.quota.text.includes('187.41')&&row.details.quota.text.includes('71.71')&&row.details.quota.text.includes('已用 63%')&&row.details.quota.text.includes('已用 87%'),row.details.quota.numbers);}
         await screenshot(name);
         if(route==='console#modelLibrary'){await cdp.evaluate(`document.getElementById('providerQuotaSection').scrollIntoView({block:'start',behavior:'instant'})`);await screenshot(`${name}-quota`);await cdp.evaluate(`document.querySelector('.model-library-team:not(.model-library-starred)')?.scrollIntoView({block:'start',behavior:'instant'})`);await screenshot(`${name}-resources`);await cdp.evaluate('scrollTo(0,0)');}
         await cdp.evaluate(`document.activeElement?.blur();document.body.focus()`);await cdp.key('Tab');

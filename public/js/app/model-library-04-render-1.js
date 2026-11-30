@@ -137,10 +137,15 @@ async loadProviderQuota() {
           : (total > 0 && q.used != null ? Math.round(used / total * 100) : null);
 
         const credits = q.credits || {};
+        const formatQuotaNumber = (value) => {
+          if (value == null || value === '') return t('未知');
+          const number = Number(value);
+          return Number.isFinite(number) ? number.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : String(value);
+        };
         const resetCredits = q.rateLimitResetCredits?.available_count;
         const creditsHtml = (credits.hasCredits || credits.unlimited || credits.balance !== undefined || resetCredits !== undefined) ? `
           <div class="model-quota-credits">
-            <span>Credits：${escapeHtml(credits.unlimited ? t('无限') : String(credits.balance ?? '0'))}</span>
+            <span>Credits：${escapeHtml(credits.unlimited ? t('无限') : formatQuotaNumber(credits.balance ?? '0'))}</span>
             ${resetCredits !== undefined ? `${'<span>' + t('可手动重置：')}${escapeHtml(String(resetCredits))}${t('次')}</span>` : ''}
           </div>` : '';
 
@@ -157,7 +162,7 @@ async loadProviderQuota() {
                 <div class="model-quota-period">
                   <div class="ml-model-quota-period-header">
                     <span>${escapeHtml(periodLabel)}</span>
-                    ${periodPct == null ? t('未知') : usageBadge(periodPct)}
+                    ${periodPct == null ? t('未知') : usageBadge(Math.round(periodPct))}
                   </div>
                   ${periodPct == null ? '' : progressBar(periodPct, periodLabel)}
                   ${periodRange ? `<div class="model-quota-period-reset" title="${escapeHtml(resetTitle)}">${t('周期：')}${escapeHtml(periodRange)}</div>` : ''}
@@ -200,7 +205,7 @@ async loadProviderQuota() {
                     ${!key.ok ? `<span>${t('最近查询失败，保留上次有效值')}</span>` : ''}${kCurrent == null ? t('未知') : usageBadge(Math.max(0, Math.min(100, kCurrent)))}
                   </div>
                   ${kCurrent == null ? '' : progressBar(Math.max(0, Math.min(100, kCurrent)), keyLabel)}
-                  ${kTotal > 0 ? `<div style="font-size:11px;color:var(--muted-foreground);">${escapeHtml(String(kq.remaining ?? t('未知')))} / ${escapeHtml(String(kTotal))}</div>` : ''}
+                  ${kTotal > 0 ? `<div style="font-size:11px;color:var(--muted-foreground);">${escapeHtml(formatQuotaNumber(kq.remaining))} / ${escapeHtml(formatQuotaNumber(kTotal))}</div>` : ''}
                 </div>`;
             }).join('')}
           </div>` : '';
@@ -214,8 +219,8 @@ async loadProviderQuota() {
             </div>
             ${periods.length ? periodHtml : `
             <div class="ml-model-quota-numbers">
-              <span class="ml-model-quota-remaining">${escapeHtml(String((agg || q).remaining ?? t('未知')))}</span>
-              <span class="ml-model-quota-total">/ ${escapeHtml(String((agg || q).total ?? t('未知')))}</span>
+              <span class="ml-model-quota-remaining">${escapeHtml(formatQuotaNumber((agg || q).remaining))}</span>
+              <span class="ml-model-quota-total">/ ${escapeHtml(formatQuotaNumber((agg || q).total))}</span>
             </div>
             ${periodHtml}`}
             ${keysHtml}

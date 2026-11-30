@@ -261,6 +261,9 @@
   display: flex;
   align-items: baseline;
   gap: var(--blora-space-1);
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   color: var(--blora-color-text-primary);
   font-variant-numeric: tabular-nums;
 }
