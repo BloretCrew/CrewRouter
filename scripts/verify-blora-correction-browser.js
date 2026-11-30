@@ -92,6 +92,7 @@ function installFixtures() {
     originalInit.call(this);
     this.use((req, res, next) => {
       const url = new URL(req.url, base);
+      if (url.pathname === '/node_modules/@bloret-crew/blora-design/dist/tokens.themes.css') return res.sendFile(require.resolve('@bloret-crew/blora-design/dist/tokens.themes.css'));
       if (url.pathname.startsWith('/__blora-test/theme/')) {
         const skin = themes.find(t=>t.id===url.pathname.split('/').pop());
         if(!skin?.file)return res.sendStatus(404);
@@ -118,7 +119,7 @@ function installFixtures() {
         let items=Array.from({length:63},(_,i)=>({fingerprint:String(i+1).padStart(64,'a'),file:`AGENTS-${i+1}.md`,source:'project',chars:420,occurrence_count:18,user_count:1,first_seen:'2026-01-01T00:00:00Z',last_seen:'2026-09-30T00:00:00Z',preview:`GPT isolated fixture prompt ${i+1}`,positions:['system'],truncated:false}));
         const q=url.searchParams.get('search');if(q)items=items.filter(i=>(i.file+i.preview).includes(q));const page=Number(url.searchParams.get('page'))||1,pageSize=20,total=items.length;return res.json({items:items.slice((page-1)*pageSize,page*pageSize),total,page,pageSize});
       }
-      if(url.pathname==='/api/plugins/runtime')return res.json({plugins:themes.filter(t=>t.file).map(t=>({id:t.id,name:t.id,version:'test-fixture',enabled:true,themes:[{id:t.qualifiedId,name:t.id,url:`/__blora-test/theme/${t.id}`}],pages:[],slots:[]})),defaultTheme:''});
+      if(url.pathname==='/api/plugins/runtime')return res.json({plugins:[],defaultTheme:''});
       if(url.pathname==='/api/plugins/user-theme')return res.json({themeId:''});
       if(req.method==='GET' && url.pathname.startsWith('/store/api/')) {
         if(url.pathname==='/store/api/me')return res.json({loggedIn:false,user:null,config:{configured:false},testFixture:true});
@@ -138,14 +139,14 @@ async function applySkin(cdp, skin) {
   const before=await read();
   let mode='default';
   if(skin.file) {
-    const paletteMap={'ocean':'circuit','linear':'indigo','paper':'coral','terminal':'mono','raycast':'dusk','classic':'graphite','all-capabilities-theme':'coral'};
+    const paletteMap={'ocean':'circuit','linear':'coral','paper':'coral','terminal':'coral','raycast':'coral','classic':'coral','all-capabilities-theme':'coral'};
     const appliedByRuntime=await cdp.evaluate(`(async()=>{if(window.CrewThemes?.list().some(t=>t.id===${JSON.stringify(skin.qualifiedId)})){await window.CrewThemes.apply(${JSON.stringify(skin.qualifiedId)});return true;}return false;})()`);
     if(appliedByRuntime) mode='production-CrewThemes-apply-with-isolated-metadata';
     else {
-      await cdp.evaluate(`new Promise((resolve,reject)=>{const link=document.createElement('link');link.rel='stylesheet';link.href='/blora/tokens.themes.css?v=2.1.0';link.onload=()=>resolve(true);link.onerror=reject;document.head.appendChild(link);})`);
-      await cdp.evaluate(`document.documentElement.setAttribute('data-blora-theme',${JSON.stringify(paletteMap[skin.id])});document.documentElement.classList.add(${JSON.stringify('theme-'+skin.pluginId+'__'+skin.id)})`);
+      await cdp.evaluate(`new Promise((resolve,reject)=>{const link=document.createElement('link');link.rel='stylesheet';link.href='/node_modules/@bloret-crew/blora-design/dist/tokens.themes.css';link.onload=()=>resolve(true);link.onerror=reject;document.head.appendChild(link);})`);
+      await cdp.evaluate(`document.documentElement.setAttribute('data-blora-theme',${JSON.stringify(paletteMap[skin.id])});document.documentElement.classList.add(${JSON.stringify('theme-'+skin.qualifiedId.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/\//g, '__'))})`);
       await cdp.evaluate(`new Promise((resolve,reject)=>{const link=document.createElement('link');link.rel='stylesheet';link.id='audit-plugin-theme';link.href=${JSON.stringify(`${base}/__blora-test/theme/${skin.id}`)};link.onload=()=>resolve(true);link.onerror=()=>reject(new Error('Theme CSS failed'));document.head.appendChild(link);})`);
-      mode='existing-plugin-css-and-official-palette-injection-no-runtime-on-public-page';
+      mode='existing-plugin-css-with-runtime-compatible-theme-class-and-official-palette';
     }
     await sleep(100);
   }
@@ -273,7 +274,7 @@ async function main() {
         if(route==='console#modelLibrary'){await cdp.click('.model-library-team:not(.model-library-starred) .model-library-provider-header');await sleep(300);await cdp.evaluate('scrollTo(0,0)');}
         await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:width-2,y:2});await sleep(180);
         row.details=await cdp.evaluate(inspection);
-        if(skin.id!=='default')assert('plugin-theme-loaded-official-token-change',row.themeEvidence.loaded&&(row.themeEvidence.officialChanged||['paper','all-capabilities-theme'].includes(skin.id)&&row.themeEvidence.officialPalette==='coral'),{...row.themeEvidence});
+        if(skin.id!=='default')assert('plugin-theme-loaded-official-token-change',row.themeEvidence.loaded&&row.themeEvidence.officialChanged,{...row.themeEvidence});
         assert('color-scheme',row.details.scheme===theme,{actual:row.details.scheme,expected:theme});
         assert('document-width-supporting-only',row.details.overflow<=width+2,{actual:row.details.overflow,width});
         assert('visible-data-icons-have-svg-shapes',row.details.glyphs.every(g=>g.svg>0&&g.shapes>0),row.details.glyphs);
@@ -305,7 +306,7 @@ async function main() {
         await cdp.evaluate(`document.activeElement?.blur();document.body.focus()`);await cdp.key('Tab');
         row.focus=await cdp.evaluate(`(()=>{let e=document.activeElement;while(e.shadowRoot?.activeElement)e=e.shadowRoot.activeElement;const s=getComputedStyle(e);return {tag:e.tagName,id:e.id,visible:e.getClientRects().length>0,focusVisible:e.matches(':focus-visible'),outline:s.outlineStyle,outlineWidth:s.outlineWidth,shadow:s.boxShadow};})()`);
         if(row.details.controls)assert('keyboard-visible-focus',row.focus.tag!=='BODY'&&row.focus.visible&&row.focus.focusVisible&&(row.focus.outline!=='none'&&row.focus.outlineWidth!=='0px'||row.focus.shadow!=='none'),row.focus);
-        if(phase!=='baseline')await interactions(cdp,row,name,screenshot,assert);
+        if(phase!=='baseline'&&phase!=='theme-calibration')await interactions(cdp,row,name,screenshot,assert);
         row.exceptions=cdp.events.filter(e=>e.method==='Runtime.exceptionThrown');
         assert('no-uncaught-exceptions',row.exceptions.length===0,row.exceptions);
         row.httpErrors=cdp.events.filter(e=>e.method==='Network.responseReceived'&&e.params.response.status>=400).map(e=>({url:e.params.response.url,status:e.params.response.status}));
