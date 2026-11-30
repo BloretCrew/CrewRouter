@@ -20,6 +20,11 @@ assert.strictEqual(result.observed_fields.project_layout, false);
 assert.strictEqual(result.block_counts.user_info, 1);
 assert.strictEqual(result.block_counts.git_status, 1);
 assert.strictEqual(result.messages[2].has_user_query, true);
+assert.deepStrictEqual(analyzeMessages(JSON.stringify([
+  { role: 'system', content: 'You are a helpful coding assistant.' },
+  { role: 'user', content: `<user_info>\nOS Version: linux\nShell: /bin/bash\nWorkspace Path: /data/demo\nToday's date: 2026-08-11\nNote: Prefer using relative paths over absolute paths as tool call args when possible.\n</user_info>\n\n<git_status>\nThis is the git status at the start of the conversation.\n## main\n M src/app.js\n</git_status>` },
+  { role: 'user', content: '<user_query>\n请分析\n</user_query>' },
+])), result);
 
 const reordered = analyzeMessages([
   { role: 'system', content: '<user_info>Workspace Path: /prompt/path</user_info>' },

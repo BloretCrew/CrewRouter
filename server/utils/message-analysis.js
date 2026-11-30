@@ -63,8 +63,9 @@ function analyzeMessages(rawMessages) {
   }
   if (!Array.isArray(messages)) messages = messages ? [messages] : [];
 
+  const messageTexts = messages.map(messageContent);
   const perMessage = messages.map((message, index) => {
-    const text = messageContent(message);
+    const text = messageTexts[index];
     const blocks = extractBlocks(text);
     const userInfo = parseKeyValueBlock(text, 'user_info');
     const hasQuery = /<user_query\b[\s>]/i.test(text);
@@ -92,12 +93,12 @@ function analyzeMessages(rawMessages) {
     };
   });
 
-  const allText = perMessage.map((m, i) => `${i}:${messageContent(messages[i])}`).join('\n');
+  const allText = perMessage.map((m, i) => `${i}:${messageTexts[i]}`).join('\n');
   const blockCounts = {};
   for (const item of perMessage) for (const block of item.blocks) blockCounts[block] = (blockCounts[block] || 0) + 1;
   const info = perMessage.find(m => m.user_info)?.user_info || null;
   const git = perMessage.find(m => m.git_status)?.git_status || null;
-  const allMessageText = messages.map(messageContent).join('\n');
+  const allMessageText = messageTexts.join('\n');
   const workspacePath = info?.workspace_path
     || allMessageText.match(/(?:Working directory|Primary working directory|Current working directory|Workspace root folder):\s*([^\n<]+)/i)?.[1]?.trim()
     || allMessageText.match(/(?:currently working in the directory|cwd)[:：]\s*([^\n<]+)/i)?.[1]?.trim()
