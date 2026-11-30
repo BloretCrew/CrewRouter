@@ -7,6 +7,7 @@ const { analyzeMessages } = require('./message-analysis');
 let workerTimer = null;
 let workerRunPromise = null;
 let scanRunning = false;
+let messageAnalysisSchemaReady = false;
 
 async function ensureWorkspacePathIndex(db = pool) {
   const index = await db.query(`
@@ -21,6 +22,7 @@ async function ensureWorkspacePathIndex(db = pool) {
 }
 
 async function ensureMessageAnalysisTable() {
+  if (messageAnalysisSchemaReady) return;
   await pool.query(`
     CREATE TABLE IF NOT EXISTS usage_message_analysis (
       id SERIAL PRIMARY KEY,
@@ -49,6 +51,7 @@ async function ensureMessageAnalysisTable() {
   await pool.query('CREATE INDEX IF NOT EXISTS idx_uma_user_created ON usage_message_analysis(user_id, created_at)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_uma_source_created ON usage_message_analysis(request_source, created_at)');
   await ensureWorkspacePathIndex(pool);
+  messageAnalysisSchemaReady = true;
 }
 
 async function scanPendingMessageAnalysis(options = {}) {

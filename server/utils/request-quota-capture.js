@@ -388,7 +388,10 @@ async function runWorker(options = {}) {
       })]);
       if (result === 'timeout') await finishJob(db,job,'failed','quota_capture_timeout',null);
     }
-    catch {
+    catch (error) {
+      const errorName = String(error?.name || 'Error').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'Error';
+      const errorCode = /^[0-9A-Z]{5}$/.test(String(error?.code || '')) ? String(error.code) : 'unknown';
+      Logger.warn(`[请求额度] worker job failed phase=${job.phase} try=${job.tries} error=${errorName} code=${errorCode}`);
       if (options.strict || job.tries >= (options.maxTries || options.config?.max_tries || 5)) await finishJob(db, job, 'failed', 'capture_worker_failed', null);
       else await db.query(`UPDATE quota_capture_jobs SET status='pending',error='capture_worker_failed',available_at=NOW()+INTERVAL '30 seconds',
         lease_token=NULL,lease_until=NULL WHERE id=$1 AND lease_token=$2`, [job.id, job.lease_token]);

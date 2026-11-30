@@ -23,5 +23,7 @@ assert(!/FOR UPDATE OF ur/.test(source), 'scanPendingMessageAnalysis 不应再�
 assert(!/await client\.query\('BEGIN'\)/.test(source), 'scanPendingMessageAnalysis 不应再开启长事务 BEGIN');
 assert(/ON CONFLICT \(usage_id\) DO NOTHING/.test(source), '仍应使用 ON CONFLICT 消化并发写入');
 assert(/analyzeMessages\(row\.messages\)/.test(source), '仍应调用 analyzeMessages');
+assert(/if \(messageAnalysisSchemaReady\) return;/.test(source), '表结构成功校验后应跳过周期扫描中的重复 DDL');
+assert(/messageAnalysisSchemaReady = true;/.test(source), '仅在表与索引检查成功后缓存就绪状态');
 
 console.log('All message-analysis-store static assertions passed.');
