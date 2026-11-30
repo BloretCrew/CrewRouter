@@ -22,7 +22,7 @@ function snapshot() {
   return Object.fromEntries(files.sort().map(file=>[file,crypto.createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex')]));
 }
 const themes = [{id:'default',file:null}, ...['example-theme','theme-linear','theme-paper','theme-terminal','theme-raycast','crewrouter-classic','all-capabilities'].flatMap(id=>{const dir=path.join(root,'plugins',id);const manifest=JSON.parse(fs.readFileSync(path.join(dir,'plugin.json'),'utf8'));return manifest.themes.map(theme=>({id:theme.id,pluginId:id,qualifiedId:`${id}/${theme.id}`,file:path.relative(root,path.join(dir,theme.entry))}));})];
-const fixtureDescription = ['Test-wrapper only: demo API keys receive normal key_type; audit logs use items/logs and 123 rows with real query pagination; admin users get 123 searchable rows.', 'Store public listing/detail uses existing plugin manifests; protected store routes remain unauthenticated, with no mocked permissions.', 'Plugin runtime/theme endpoints are isolated metadata fixtures; CSS is served from existing plugins and injected as-is, without synthesized token overrides; existing production palette mapping and official tokens.themes.css are used on pages without plugin runtime.'];
+const fixtureDescription = ['Test-wrapper only: demo API keys receive normal key_type; audit logs use items/logs and 123 rows with real query pagination; admin users get 123 searchable rows; read-only 2FA/passkey/image/thread-list endpoints return empty demo state.', 'Store public listing/detail uses existing plugin manifests; protected store routes remain unauthenticated, with no mocked permissions.', 'Plugin runtime/theme endpoints are isolated metadata fixtures; CSS is served from existing plugins and injected as-is, without synthesized token overrides; existing production palette mapping and official tokens.themes.css are used on pages without plugin runtime.'];
 const packageVersion = JSON.parse(fs.readFileSync(require.resolve('@bloret-crew/blora-design/package.json'), 'utf8')).version;
 
 if (process.argv.includes('--server')) {
@@ -102,6 +102,10 @@ function installFixtures() {
       }
       const data = require('../server/demo/data');
       if (/^\/api\/user\/providers\/quota(?:\/refresh)?$/.test(url.pathname)) return res.json(quotaFixture());
+      if (req.method === 'GET' && url.pathname === '/api/2fa/status') return res.json({ enabled: false });
+      if (req.method === 'GET' && url.pathname === '/api/passkey/list') return res.json([]);
+      if (req.method === 'GET' && url.pathname === '/api/agent/images') return res.json([]);
+      if (req.method === 'GET' && url.pathname === '/api/agent/manage/threads') return res.json([]);
       if (req.method === 'GET' && url.pathname === '/api/user/api-keys') return res.json(data.apiKeys().map(key=>({...key,key_type:key.key_type||'normal',is_owner:true})));
       if (req.method === 'POST' && url.pathname === '/api/user/api-keys') return res.json({id:999,name:req.body?.name||'API Key',key:'sk-demo-created-by-browser-fixture',testFixture:true});
       if (req.method === 'DELETE' && /^\/api\/user\/api-keys\/\d+$/.test(url.pathname)) return res.json({success:true,testFixture:true});
@@ -217,6 +221,11 @@ async function main() {
   let routes=phase==='focused'?['console#apiKeys','console#modelLibrary','console#bloraAgent/chat','console#bloraAgent/imagine','console#bloraAgent/manage','console#sessions','purchase','admin#adminPlugins','console','admin']:phase==='baseline'?['console#modelLibrary','admin#adminProviders']:phase==='calibration'?['console#apiKeys','console#auditLogs','admin#adminAuditLogs','admin#adminUsers','console','admin']:actualRoutes();
   if (process.argv.includes('--all-console-admin')) {
     routes = actualRoutes().filter(route => route === 'console' || route === 'admin' || route.startsWith('console#') || route.startsWith('admin#'));
+  }
+  const routeFilterArg = process.argv.find(arg => arg.startsWith('--routes='));
+  if (routeFilterArg) {
+    const selectedRoutes = routeFilterArg.slice('--routes='.length).split(',').filter(Boolean);
+    routes = routes.filter(route => selectedRoutes.includes(route));
   }
   const runs=[...['light','dark'].flatMap(theme=>[1440,390].flatMap(width=>routes.map(route=>({theme,width,route,skin:themes[0]}))))];
   if (process.argv.includes('--api-keys-only')) {
