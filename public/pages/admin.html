@@ -22,6 +22,25 @@
   <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.css?v=console-design-20261018b">
   <link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css?v=console-design-20261018b">
   <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
+  <script type="module">
+    import { createBloraIcon, isBloraIconName } from '/vendor/blora-2.0.8/index.js?v=restore-0930-20261003';
+    import '/vendor/blora-2.0.8/icons-full.js?v=restore-0930-20261003';
+    const hydrateAdminIcons = (root) => {
+      root.querySelectorAll('[data-icon]').forEach((element) => {
+        const name = element.getAttribute('data-icon');
+        if (name && isBloraIconName(name) && !element.querySelector(':scope > svg')) {
+          element.append(createBloraIcon(name));
+        }
+      });
+    };
+    hydrateAdminIcons(document);
+    new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach((node) => {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (node.matches('[data-icon]')) hydrateAdminIcons(node.parentElement || node);
+        else hydrateAdminIcons(node);
+      }
+    }))).observe(document.documentElement, { childList: true, subtree: true });
+  </script>
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <script src="/js/blora-dialog.js?v=lg-4"></script>
   <link rel="stylesheet" href="/css/themes.css?v=restore-0930-20261003">

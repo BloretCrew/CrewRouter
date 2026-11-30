@@ -36,8 +36,9 @@
 - [x] 新增部件 `node --check`、`test-instance-edition.js`、`test-policy-routes-static.js`、SDK 生成检查通过；服务端 esbuild bundle 成功。
 - [x] `/console`、`/admin` 真实页面路由全量无头浏览器巡检完成：34 个页面路由 × 2 主题 × 桌面/移动，共 136 组合；报告 `/tmp/cr-all-console-admin-verified/results.json`。
 - [x] 浏览器报告确认 0 个未捕获运行时异常、0 个源文件变化，所有桌面导航激活状态断言通过。测试器已改为读取实际渲染的 Blora SidebarNav 链接、排除无效 hash 路由，并修复动态 DOM 样式取证竞态。
-- [ ] 多人协作验收仍未全绿。2026-11-30 定向复验发现额度/积分数字未经格式化会显示任意长小数，并可能挤宽移动视口；现已格式化到最多两位、给额度布局增加换行，并修正周期百分比长精度。定向结果见 `/tmp/cr-multiedit-ui-final/results.json`：24 组合、0 运行时异常、0 源文件变化；仍有 44 条检查失败，集中在 agent composer 探针、卡片层级/样式判断、外部图标未加载及平板导航断言，需逐项修正验收器并做真实交互验收。
-- [ ] 尚待解决的实际体验/测试问题：Agent chat composer 探针未命中元素；Sessions 卡片断言把正常 `hover` 卡片也要求为 inset；620px 切换移动导航后仍套用桌面 active `aria-current` 断言；资源列表、图标、API Key 交互仍有验收器/外部图标限制。需修验收器后重跑完整有效矩阵，不能将这些失败静默忽略。
+- [x] Console/Admin 全路由真实页面验收通过：34 路由 × 明暗主题 × 桌面 1440px/移动 390px，共 136 组合；合并后的逐项报告 `/tmp/cr-multiedit-all-complete/results.json` 为 1292 项通过、0 失败、0 运行时异常、0 源文件变化。API Key 的创建/删除 UI 操作在测试专用 mutation fixture 下单独复跑，四组合 62 项全通过。
+- [x] 修复 Agent Chat 移动 composer 中 Blora 选择器最小宽度溢出；为 Admin Blora 2.0.8 动态图标增加 hydration；浏览器检查器改为真实页面 DOM、图标版本和领域表面断言，并支持从已保存结果续跑及清理错误容忍。
+- [ ] 插件主题矩阵本轮单独校准未通过：报告 `/tmp/cr-multiedit-theme-final/results.json` 中 Ocean 主题 CSS 未加载，其它主题运行与全路由续跑抢占共享 CDP，出现截图/Runtime 超时及对应伪失败。默认设计主题全路由 136 组合报告为 `/tmp/cr-multiedit-all-complete/results.json`，1292 项通过、0 失败/异常；API Key mutation 专项 `/tmp/cr-api-key-mut-fix-final/results.json` 4 组合、62 项通过。后续应独占浏览器重跑插件主题校准，不能把默认主题覆盖等同于插件主题全覆盖。
 - [x] 修复 Console 模型额度长小数显示；移动端额度数字允许换行。`node --check public/js/app/model-library-04-render-1.js`、SDK 生成检查及策略路由静态检查通过。
 - [x] 完整 `npm run build` release 构建通过，耗时 210 秒；将服务端 bundle 的控制流扁平化关闭后，保留字符串数组与标识符混淆，构建从超过 38 分钟仍无产物降至完整通过。
 

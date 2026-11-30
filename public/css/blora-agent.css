@@ -501,7 +501,8 @@
   .lg-page.blora-agent-page .ba-bubble { max-inline-size: 92%; }
   .lg-page.blora-agent-page .ba-options { padding: 14px; }
   .lg-page.blora-agent-page .ba-composer { padding: 12px 14px 14px; }
-  .lg-page.blora-agent-page .ba-composer textarea { min-inline-size: 0; }
+  .lg-page.blora-agent-page .ba-composer textarea,
+  .lg-page.blora-agent-page .ba-composer blora-select { min-inline-size: 0; }
 }
 /* 移动顶栏可见时，抽屉从顶栏下方展开（否则历史标题被顶栏盖住）。
    分段控件的选项带 z-index 100，抽屉与遮罩需高于它 */
