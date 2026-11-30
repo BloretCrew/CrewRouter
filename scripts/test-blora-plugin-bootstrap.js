@@ -4,6 +4,20 @@ const vm = require('vm');
 const assert = require('assert');
 const path = require('path');
 const source = fs.readFileSync(path.join(__dirname, '../public/js/plugin-runtime.js'), 'utf8');
+const classStart = source.indexOf('  let activeThemeClass');
+const classEnd = source.indexOf('\n  function applyThemeStyle', classStart);
+const classes = new Set();
+const classContext = vm.createContext({
+  document: { documentElement: { classList: { add: value => classes.add(value), remove: value => classes.delete(value) } } },
+});
+vm.runInContext(source.slice(classStart, classEnd) + '\nthis.applyThemeClass = applyThemeClass;', classContext);
+classContext.applyThemeClass('example-theme/ocean');
+assert.ok(classes.has('theme-example-theme__ocean'));
+classContext.applyThemeClass('theme-linear/linear');
+assert.ok(classes.has('theme-theme-linear__linear'));
+assert.ok(!classes.has('theme-example-theme__ocean'));
+classContext.applyThemeClass('');
+assert.equal(classes.size, 0);
 const start = source.indexOf('  async function waitForApp');
 const end = source.indexOf('\n  async function init()', start);
 const context = vm.createContext({ window: {}, adminApp: { ready: true }, setTimeout });
@@ -16,6 +30,5 @@ context.result.then(value => {
   assert.match(source, /hashPage === 'adminPlugins'/);
   assert.match(source, /renderPluginsAdmin\(document\.getElementById\('adminPluginsContent'\)\)/);
   assert.match(source, /const initialPage = cur === 'adminPlugins'/);
-  assert.match(source, /String\(themeId\)\.replace\(\/\\\/\/g, '__'\)\.replace\(\/\[\^a-zA-Z0-9_-\]\/g, '-'\)/);
-  console.log('Plugin bootstrap resolves lexical adminApp and renders direct adminPlugins links.');
+  console.log('Plugin bootstrap resolves adminApp and applies/removes qualified theme scope classes.');
 }).catch(error => { console.error(error); process.exitCode = 1; });
