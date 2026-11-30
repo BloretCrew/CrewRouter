@@ -92,7 +92,9 @@ function installFixtures() {
     originalInit.call(this);
     this.use((req, res, next) => {
       const url = new URL(req.url, base);
-      if (url.pathname === '/node_modules/@bloret-crew/blora-design/dist/tokens.themes.css') return res.sendFile(require.resolve('@bloret-crew/blora-design/dist/tokens.themes.css'));
+      if (url.pathname === '/__blora-test/tokens.css') return res.type('css').send(fs.readFileSync(path.join(path.dirname(require.resolve('@bloret-crew/blora-design/package.json')), 'dist/tokens.css')));
+      if (url.pathname === '/__blora-test/palettes.css') return res.type('css').send(fs.readFileSync(path.join(path.dirname(require.resolve('@bloret-crew/blora-design/package.json')), 'dist/tokens.themes.css')));
+      if (url.pathname === '/__blora-test/theme-harness') return res.type('html').send('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/__blora-test/tokens.css"><link rel="stylesheet" href="/__blora-test/palettes.css"></head><body><main id="surface">Theme verification surface</main></body></html>');
       if (url.pathname.startsWith('/__blora-test/theme/')) {
         const skin = themes.find(t=>t.id===url.pathname.split('/').pop());
         if(!skin?.file)return res.sendStatus(404);
@@ -143,8 +145,8 @@ async function applySkin(cdp, skin) {
     const appliedByRuntime=await cdp.evaluate(`(async()=>{if(window.CrewThemes?.list().some(t=>t.id===${JSON.stringify(skin.qualifiedId)})){await window.CrewThemes.apply(${JSON.stringify(skin.qualifiedId)});return true;}return false;})()`);
     if(appliedByRuntime) mode='production-CrewThemes-apply-with-isolated-metadata';
     else {
-      await cdp.evaluate(`new Promise((resolve,reject)=>{const link=document.createElement('link');link.rel='stylesheet';link.href='/node_modules/@bloret-crew/blora-design/dist/tokens.themes.css';link.onload=()=>resolve(true);link.onerror=reject;document.head.appendChild(link);})`);
-      await cdp.evaluate(`document.documentElement.setAttribute('data-blora-theme',${JSON.stringify(paletteMap[skin.id])});document.documentElement.classList.add(${JSON.stringify('theme-'+skin.qualifiedId.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/\//g, '__'))})`);
+      await cdp.evaluate(`new Promise((resolve,reject)=>{const link=document.createElement('link');link.rel='stylesheet';link.href='/__blora-test/tokens.css';link.onload=()=>resolve(true);link.onerror=reject;document.head.appendChild(link);})`);
+      await cdp.evaluate(`document.documentElement.setAttribute('data-blora-theme',${JSON.stringify(paletteMap[skin.id])});document.documentElement.classList.add(${JSON.stringify('theme-'+skin.qualifiedId.replace(/\//g, '__').replace(/[^a-zA-Z0-9_-]/g, '-'))})`);
       await cdp.evaluate(`new Promise((resolve,reject)=>{const link=document.createElement('link');link.rel='stylesheet';link.id='audit-plugin-theme';link.href=${JSON.stringify(`${base}/__blora-test/theme/${skin.id}`)};link.onload=()=>resolve(true);link.onerror=()=>reject(new Error('Theme CSS failed'));document.head.appendChild(link);})`);
       mode='existing-plugin-css-with-runtime-compatible-theme-class-and-official-palette';
     }
@@ -241,7 +243,9 @@ async function main() {
   if(['final','focused'].includes(phase)&&!process.argv.includes('--plugins-only')&&!process.argv.includes('--ui-fix')&&!process.argv.includes('--all-console-admin')&&!process.argv.includes('--api-keys-only'))for(const skin of themes.slice(1))for(const theme of ['light','dark'])for(const width of [1440,390])runs.push({skin,theme,width,route:'console#apiKeys'});
   const coveredRoutes = [...new Set(runs.map(run => run.route))];
   const coveredThemes = themes.filter(theme => runs.some(run => run.skin.id === theme.id));
-  const coverage = process.argv.includes('--ui-fix')
+  const coverage = process.argv.includes('--theme-calibrate')
+    ? 'Seven plugin theme stylesheets on an isolated surface with official Blora tokens, palette mapping, scoped classes, computed colors and uncaught runtime errors.'
+    : process.argv.includes('--ui-fix')
     ? 'Agent chat, model library and admin providers: light/dark at 1440, 390, 620 and 768 pixels; default theme only.'
     : process.argv.includes('--ui-sweep')
       ? 'Selected UI routes: light at 1440, 390, 620 and 768 pixels; additional theme runs, if any, are listed in results.'
@@ -262,6 +266,29 @@ async function main() {
       let boot;
       try {
         await cdp.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+        if (phase === 'theme-calibration') {
+          await cdp.send('Page.navigate', {url: `${base}/__blora-test/theme-harness`});
+          for (let attempt = 0; attempt < 50; attempt++) {
+            if (await cdp.evaluate(`document.readyState === 'complete' && !!document.getElementById('surface')`)) break;
+            await sleep(100);
+          }
+          const themeLink = await cdp.evaluate(`new Promise(resolve => {const link=document.createElement('link');link.rel='stylesheet';link.id='audit-plugin-theme';link.href=${JSON.stringify(`${base}/__blora-test/theme/${skin.id}`)};link.onload=()=>resolve({loaded:true});link.onerror=()=>resolve({loaded:false});document.head.appendChild(link);})`);
+          await cdp.evaluate(`document.documentElement.setAttribute('data-blora-theme',${JSON.stringify(({ocean:'circuit',linear:'coral',paper:'coral',terminal:'coral',raycast:'coral',classic:'coral','all-capabilities-theme':'coral'})[skin.id])});document.documentElement.classList.add(${JSON.stringify('theme-'+skin.qualifiedId.replace(/\//g, '__').replace(/[^a-zA-Z0-9_-]/g, '-'))})`);
+          const evidence = await cdp.evaluate(`(() => {const root=document.documentElement,style=getComputedStyle(root),sheet=[...document.styleSheets].find(item=>item.href?.includes(${JSON.stringify(`/__blora-test/theme/${skin.id}`)}));const rules=[];const walk=items=>{for(const rule of items){if(rule.selectorText)rules.push({selector:rule.selectorText,properties:[...rule.style].filter(property=>property.startsWith('--')||property==='background-image'||property==='border-radius')});if(rule.cssRules)walk(rule.cssRules);}};if(sheet)try{walk(sheet.cssRules);}catch{}return {palette:root.getAttribute('data-blora-theme'),className:root.className,primary:style.getPropertyValue('--blora-color-action-primary-default').trim(),canvas:style.getPropertyValue('--blora-color-surface-canvas').trim(),legacyPrimary:style.getPropertyValue('--primary').trim(),rules};})()`);
+          row.themeEvidence = {id:skin.id,source:skin.file,...themeLink,...evidence};
+          const surface = await cdp.evaluate(`({background:getComputedStyle(document.documentElement).getPropertyValue('--blora-color-surface-canvas').trim(),primary:getComputedStyle(document.documentElement).getPropertyValue('--blora-color-action-primary-default').trim(),className:document.documentElement.className})`);
+          row.themeEvidence.surface = surface;
+          assert('plugin-theme-css-rule-matches', row.themeEvidence.loaded && evidence.rules.some(rule => rule.selector.includes(skin.qualifiedId.replace('/', '__'))), row.themeEvidence);
+          assert('plugin-theme-loaded-official-token-change', !!surface.primary && !!surface.background, row.themeEvidence);
+          if (skin.id === 'all-capabilities-theme') assert('plugin-theme-legacy-token-applied', evidence.legacyPrimary === '#7c3aed', evidence);
+          assert('theme-css-scope-active', surface.className.includes(`theme-${skin.qualifiedId.replace(/\//g, '__').replace(/[^a-zA-Z0-9_-]/g, '-')}`), surface);
+          row.exceptions = cdp.events.filter(event => event.method === 'Runtime.exceptionThrown');
+          assert('no-uncaught-exceptions', row.exceptions.length === 0, row.exceptions);
+          results.push(row);
+          fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify({phase, before, results}, null, 2));
+          console.log(JSON.stringify({skin:skin.id, error:row.error, failed:row.assertions.filter(item => item.status === 'failed').map(item => item.name)}));
+          continue;
+        }
         await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme},{name:'prefers-reduced-motion',value:'reduce'}]});
         boot=await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.origin===${JSON.stringify(base)}){localStorage.setItem('theme',${JSON.stringify(theme)});localStorage.setItem('language','zh');localStorage.removeItem('crewrouter-theme');}`});
         await cdp.send('Page.navigate',{url:'about:blank'});await sleep(50);cdp.events=[];

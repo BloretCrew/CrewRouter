@@ -213,7 +213,7 @@
       activeThemeClass = '';
     }
     if (themeId) {
-      const cls = `theme-${String(themeId).replace(/[^a-zA-Z0-9_-]/g, '-').replace(/\//g, '__')}`;
+      const cls = `theme-${String(themeId).replace(/\//g, '__').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
       document.documentElement.classList.add(cls);
       activeThemeClass = cls;
     }

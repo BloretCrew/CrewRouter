@@ -16,5 +16,6 @@ context.result.then(value => {
   assert.match(source, /hashPage === 'adminPlugins'/);
   assert.match(source, /renderPluginsAdmin\(document\.getElementById\('adminPluginsContent'\)\)/);
   assert.match(source, /const initialPage = cur === 'adminPlugins'/);
+  assert.match(source, /String\(themeId\)\.replace\(\/\\\/\/g, '__'\)\.replace\(\/\[\^a-zA-Z0-9_-\]\/g, '-'\)/);
   console.log('Plugin bootstrap resolves lexical adminApp and renders direct adminPlugins links.');
 }).catch(error => { console.error(error); process.exitCode = 1; });

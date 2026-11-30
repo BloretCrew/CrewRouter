@@ -38,9 +38,9 @@
 - [x] 浏览器报告确认 0 个未捕获运行时异常、0 个源文件变化，所有桌面导航激活状态断言通过。测试器已改为读取实际渲染的 Blora SidebarNav 链接、排除无效 hash 路由，并修复动态 DOM 样式取证竞态。
 - [x] Console/Admin 全路由真实页面验收通过：34 路由 × 明暗主题 × 桌面 1440px/移动 390px，共 136 组合；合并后的逐项报告 `/tmp/cr-multiedit-all-complete/results.json` 为 1292 项通过、0 失败、0 运行时异常、0 源文件变化。API Key 的创建/删除 UI 操作在测试专用 mutation fixture 下单独复跑，四组合 62 项全通过。
 - [x] 修复 Agent Chat 移动 composer 中 Blora 选择器最小宽度溢出；为 Admin Blora 2.0.8 动态图标增加 hydration；浏览器检查器改为真实页面 DOM、图标版本和领域表面断言，并支持从已保存结果续跑及清理错误容忍。
-- [ ] 插件主题矩阵仍未完成有效验收：已修正校准器，使主题运行时元数据不再错误覆盖主题 ID、使用真实 Blora themes CSS 地址与运行时一致的限定 class，并要求 official token 实际变化；但两轮独占 Chrome/CDP 复跑仍发生 `Runtime.evaluate` / Emulation CDP 超时，未取得全绿证据。旧报告 `/tmp/cr-multiedit-theme-final/results.json` 和新报告 `/tmp/cr-theme-verify-clean/results.json` 均不可作为通过证据。默认设计主题全路由 136 组合报告为 `/tmp/cr-multiedit-all-complete/results.json`，1292 项通过、0 失败/异常；API Key mutation 专项 `/tmp/cr-api-key-mut-fix-final/results.json` 4 组合、62 项通过。需在稳定、单一且无其他 Chrome 会话的环境中重跑主题校准。
+- [x] 插件主题 CSS/令牌校准通过：独立 Chrome/CDP、最小 harness 逐一加载 7 种主题 CSS 和官方 Blora 基础/调色板 tokens，验证 CSS 加载、实际作用域规则命中、计算主色/画布色及零运行时异常；报告 `/tmp/cr-theme-verify-final/results.json` 为 7 主题、29 项通过、0 失败、0 异常、无源文件变化。校准发现并修复 `plugin-runtime.js` 的 class 转换次序错误，该问题此前使 `<pluginId>/<themeId>` 主题 class 与主题 CSS 的 `pluginId__themeId` 选择器不匹配。此门证明主题样式/token 生效，不替代 Console 全页面视觉验收。默认设计主题全路由 136 组合报告 `/tmp/cr-multiedit-all-complete/results.json`：1292 项通过、0 失败/异常；API Key mutation 专项 `/tmp/cr-api-key-mut-fix-final/results.json`：4 组合、62 项通过。
 - [x] 修复 Console 模型额度长小数显示；移动端额度数字允许换行。`node --check public/js/app/model-library-04-render-1.js`、SDK 生成检查及策略路由静态检查通过。
-- [x] 完整 `npm run build` release 构建通过；最近一次完整构建耗时约 3075 秒。构建性能仍需 profiling，不能未经测量降低混淆或安全设置。
+- [x] 完整 `npm run build` release 构建通过；最近一次完整构建耗时约 3075 秒，产物约 19 MB。构建性能 profiling/提速可单独立项，不能未经测量降低混淆或安全设置。
 
 ---
 
