@@ -538,6 +538,9 @@ async function handleResponses(req, res) {
           : (isAnthropic
             ? protocolBridge.encodeRequest('anthropic', protocolBridge.decodeRequest('openai', chatBody), { quirks: protocolBridge.getDialectCapability('anthropic').quirks })
             : chatBody);
+        if (!isGemini && !isAnthropic && upstreamModel === 'gpt-6-luna' && upstreamPayload.tools?.length) {
+          delete upstreamPayload.reasoning_effort;
+        }
         streamAttempt = getRequestMetrics(req).beginAttempt({
           stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format
         });

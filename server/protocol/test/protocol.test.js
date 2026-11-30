@@ -393,6 +393,8 @@ test('actual proxy request builders preserve system/tools caches and opaque assi
 
 test('gpt-6-luna omits reasoning_effort only when tools are present', () => {
   assert.match(routeSource, /body\.reasoning_effort !== undefined && !\(model === 'gpt-6-luna' && body\.tools\?\.length\)/);
+  assert.match(routeSource, /model === 'gpt-6-luna' && chatBody\.tools\?\.length\)[\s\S]{0,80}delete chatBody\.reasoning_effort/);
+  assert.match(routeSource, /upstreamModel === 'gpt-6-luna' && upstreamPayload\.tools\?\.length\)[\s\S]{0,80}delete upstreamPayload\.reasoning_effort/);
 });
 
 // ---- 图片 source 跨方言归一化 ----

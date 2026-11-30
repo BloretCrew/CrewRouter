@@ -577,6 +577,9 @@ async function proxyOpenAIForResponses(provider, model, chatBody, res, req, resp
   if (provider.api_key) headers['Authorization'] = `Bearer ${provider.api_key}`;
 
   const startTime = Date.now();
+  if (model === 'gpt-6-luna' && chatBody.tools?.length) {
+    delete chatBody.reasoning_effort;
+  }
   const attempt = getRequestMetrics(req).beginAttempt({
     stream: false, model, providerId: provider.id, format: 'openai'
   });
