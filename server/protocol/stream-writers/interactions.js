@@ -82,12 +82,7 @@ function createInteractionsWriter(options = {}) {
   }
 
   async function pushTool(block) {
-    const index = tools.resolve(block);
-    let state = tools.states.get(index);
-    if (!state) {
-      state = { index, argumentsText: '' };
-      tools.states.set(index, state);
-    }
+    const state = tools.getOrCreate(block);
     if (state.done) return;
     if (block.type === 'tool_call') {
       tools.assignId(state, block.id);
@@ -143,13 +138,13 @@ function createInteractionsWriter(options = {}) {
         }
       }
       for (const { index, argumentsText } of event.completedTools || []) {
-        const state = tools.states.get(index);
+        const state = tools.atIndex(index);
         if (state) await finishTool(state, argumentsText);
       }
     },
     async end(finalEvent = {}) {
       await stopStep();
-      for (const state of tools.states.values()) await finishTool(state);
+      for (const state of tools.states) await finishTool(state);
       const finalFinish = finalEvent.finishReason || finishReason || 'stop';
       if (finalEvent.usage) usage = finalEvent.usage;
       let status = 'completed';

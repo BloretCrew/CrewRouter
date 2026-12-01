@@ -82,12 +82,7 @@ function createResponsesWriter(options = {}) {
   }
 
   function updateTool(block) {
-    const index = tools.resolve(block);
-    let state = tools.states.get(index);
-    if (!state) {
-      state = { index, id: undefined, itemId: undefined, name: '', argumentsText: '', emittedLength: 0, done: false };
-      tools.states.set(index, state);
-    }
+    const state = tools.getOrCreate(block, () => ({ name: '', argumentsText: '', emittedLength: 0 }));
     if (state.done) return state;
     if (block.type === 'tool_call') {
       tools.assignId(state, block.id);
@@ -163,13 +158,13 @@ function createResponsesWriter(options = {}) {
         }
       }
       for (const { index, argumentsText } of event.completedTools || []) {
-        const state = tools.states.get(index);
+        const state = tools.atIndex(index);
         if (state) await finishTool(state, argumentsText);
       }
     },
     async end(finalEvent = {}) {
       await closeCurrent();
-      for (const state of tools.states.values()) await finishTool(state);
+      for (const state of tools.states) await finishTool(state);
       const response = responsesCodec.encodeResponse({
         id,
         model,

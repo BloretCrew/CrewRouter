@@ -30,21 +30,42 @@ function wireUsageFromIr(usage) {
 }
 
 function createToolStateIndex() {
-  const states = new Map();
+  const states = new Set();
+  const byIndex = new Map();
   const byId = new Map();
-  let nextIndex = 0;
+  const provisional = new Map();
+  let nextProvisionalIndex = 0;
   return {
     states,
-    resolve(block) {
-      if (block.index != null) return block.index;
-      if (block.id && byId.has(block.id)) return byId.get(block.id);
-      while (states.has(nextIndex)) nextIndex++;
-      return nextIndex++;
+    atIndex(index) {
+      return byIndex.get(index) ?? provisional.get(index);
+    },
+    getOrCreate(block, create = () => ({ argumentsText: '' })) {
+      const { index, id } = block;
+      const matchingId = id && byId.get(id);
+      let state = byIndex.get(index);
+      if (!state && matchingId && (index == null || matchingId.index == null)) state = matchingId;
+      if (!state && index != null && !id && !block.name) state = provisional.get(index);
+      if (!state) {
+        state = create();
+        states.add(state);
+        if (index == null) {
+          while (byIndex.has(nextProvisionalIndex)) nextProvisionalIndex++;
+          state.provisionalIndex = nextProvisionalIndex++;
+          provisional.set(state.provisionalIndex, state);
+        }
+      }
+      if (index != null && state.index == null) {
+        provisional.delete(state.provisionalIndex);
+        state.index = index;
+        byIndex.set(index, state);
+      }
+      return state;
     },
     assignId(state, id) {
       if (!id || state.id) return;
       state.id = id;
-      if (!byId.has(id)) byId.set(id, state.index);
+      if (!byId.has(id)) byId.set(id, state);
     },
   };
 }

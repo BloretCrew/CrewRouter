@@ -13,7 +13,6 @@ function createAnthropicWriter(options = {}) {
   let blockIndex = -1;
   let current = null;
   const tools = createToolStateIndex();
-  const toolStates = tools.states;
   const pendingBlocks = [];
 
   async function emit(type, payload) {
@@ -45,12 +44,7 @@ function createAnthropicWriter(options = {}) {
   }
 
   function toolState(block) {
-    const index = tools.resolve(block);
-    let state = toolStates.get(index);
-    if (!state) {
-      state = { index, id: undefined, name: '', argumentsText: '', opened: false, queued: false };
-      toolStates.set(index, state);
-    }
+    const state = tools.getOrCreate(block);
     tools.assignId(state, block.id);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call') {
@@ -151,7 +145,7 @@ function createAnthropicWriter(options = {}) {
         }
       }
       for (const { index, argumentsText } of event.completedTools || []) {
-        const state = toolStates.get(index);
+        const state = tools.atIndex(index);
         if (!state || state.opened || state.ready) continue;
         if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
         state.ready = true;
@@ -162,7 +156,7 @@ function createAnthropicWriter(options = {}) {
       await flushPending(true);
       await closeBlock();
       const finalUsage = finalEvent.usage || usage;
-      const mapped = wireShapes.anthropicStopReason(finalEvent.finishReason || finishReason || (toolStates.size ? 'tool_calls' : 'stop'));
+      const mapped = wireShapes.anthropicStopReason(finalEvent.finishReason || finishReason || (tools.states.size ? 'tool_calls' : 'stop'));
       await emit('message_delta', {
         delta: { stop_reason: mapped, stop_sequence: finalEvent.stopSequence ?? null },
         ...(finalUsage ? { usage: wireShapes.anthropicUsage(wireUsageFromIr(finalUsage)) } : {})

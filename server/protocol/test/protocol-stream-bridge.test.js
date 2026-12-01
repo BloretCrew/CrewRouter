@@ -521,6 +521,21 @@ test('OpenAI and Anthropic writers keep an unindexed tool distinct from an expli
     .map(event => event.delta.partial_json).join('')), ['{"first":true}', '{"second":true}']);
 });
 
+test('OpenAI writer separates earlier unindexed tools from later explicit indices', async () => {
+  const blocks = [
+    { type: 'tool_call', id: 'first', name: 'one', argumentsText: '{"first":', streamDelta: true },
+    { type: 'tool_call', index: 0, id: 'second', name: 'two', argumentsText: '{"second":', streamDelta: true },
+    { type: 'tool_call_delta', id: 'first', index: 4, argumentsText: '1' },
+    { type: 'tool_call_delta', index: 0, argumentsText: '2}' },
+  ];
+  const { output } = await collect('openai', [{ delta: { blocks }, completedTools: [{ index: 4, argumentsText: '{"first":1}' }] }]);
+  const calls = frames(output).filter(frame => !frame.done)
+    .flatMap(frame => JSON.parse(frame.data).choices?.[0]?.delta?.tool_calls || []);
+  assert.deepEqual(calls.filter(call => call.id).map(call => call.id), ['first', 'second']);
+  assert.deepEqual([0, 1].map(index => calls.filter(call => call.index === index).map(call => call.function.arguments).join('')),
+    ['{"first":1}', '{"second":2}']);
+});
+
 test('Anthropic writer serializes interleaved tool fragments into the original tool blocks', async () => {
   const upstream = await readBridgeFrames('responses',
     { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },

@@ -26,13 +26,11 @@ function createGeminiWriter(options = {}) {
   }
 
   function accumulateTool(block) {
-    const index = tools.resolve(block);
-    let state = tools.states.get(index);
-    if (!state) {
-      state = { index, argumentsText: '', ready: false };
-      tools.states.set(index, state);
-      pending.push({ tool: state });
-    }
+    const state = tools.getOrCreate(block, () => {
+      const tool = { argumentsText: '' };
+      pending.push({ tool });
+      return tool;
+    });
     if (state.ready) return;
     if (block.type === 'tool_call') {
       tools.assignId(state, block.id);
@@ -82,7 +80,7 @@ function createGeminiWriter(options = {}) {
         else pending.push({ block });
       }
       for (const { index, argumentsText } of event.completedTools || []) {
-        const state = tools.states.get(index);
+        const state = tools.atIndex(index);
         if (!state || state.ready) continue;
         if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
         state.ready = true;
