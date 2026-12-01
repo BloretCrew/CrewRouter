@@ -34,12 +34,15 @@ function isolatedPoints(state) {
       throw new Error(`Unexpected isolated dependency: ${name}`);
     },
   });
-  return args => module.exports.canConsumePoints(args, { checkQuotaRules: async () => state.rules });
+  return args => module.exports.canConsumePoints(args, { checkQuotaRules: async () => {
+    state.quotaReads++;
+    return state.rules;
+  } });
 }
 
 function fixture() {
   const state = { enabled: true, expires_at: null, exists: true, ownerExists: true,
-    cache: null, writes: 0, refreshes: 0, cacheSets: 0, invalidations: 0, downstream: 0,
+    cache: null, writes: 0, refreshes: 0, cacheSets: 0, invalidations: 0, downstream: 0, quotaReads: 0,
     transportError: false, disableDuringColdLoad: false, optIn: undefined, balance: 10, refund: 0, teamId: null, rules: null };
   const user = () => ({ keyId: 17, userId: 29, username: 'synthetic-owner', enabled: true, teamId: null, balance: 10 });
   const sandbox = {
@@ -186,6 +189,7 @@ async function main() {
       if (mode === 'cached') f.state.cache = { ...f.user(), balance: allowed ? -100 : 100 };
       const result = await f.request('/chat/completions', 'validateApiKey', mode === 'oauth' ? { keyId: 17, userId: 29 } : null);
       assert.equal(result.next, allowed, JSON.stringify({ mode, teamId, rules, balance, refund }));
+      assert.equal(f.state.quotaReads, teamId && Number(balance) <= 0 ? 1 : 0, mode);
       if (allowed) assert.equal(String(result.req.apiUser.balance), String(balance));
       else assert.equal(result.res.statusCode, 429);
       if (mode === 'oauth') assert.equal(f.state.cacheSets, 0);

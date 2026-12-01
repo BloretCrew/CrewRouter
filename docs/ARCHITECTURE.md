@@ -380,6 +380,11 @@ Transactional deduction with `FOR UPDATE` row locking:
 - Priority: regular balance → refundable code balances (by fee_rate descending)
 - Pre-consume/settle pattern for request-level billing
 
+Gateway and Playground points admission use team quota only when the regular
+balance is non-positive. Positive balance skips quota reads at admission, not
+at settlement: the billing transaction still checks the locked account's
+current team quota before deciding whether and how much to debit.
+
 ### Token Normalization (`server/utils/token-normalize.js`)
 Normalizes usage from OpenAI, Anthropic, and Gemini formats into:
 ```javascript

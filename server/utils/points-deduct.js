@@ -87,9 +87,10 @@ function hasAvailableQuota(rules) {
 
 /** 网关倍率模式只消费普通余额，退款余额不作为积分使用。 */
 async function canConsumePoints({ userId, teamId, balance }, deps = {}) {
+  if (compareMoney(balance || 0, 0) > 0) return true;
+  if (!teamId) return false;
   const check = deps.checkQuotaRules || checkQuotaRules;
-  const rules = teamId ? await check(userId, teamId, deps.client) : null;
-  return hasAvailableQuota(rules) || compareMoney(balance || 0, 0) > 0;
+  return hasAvailableQuota(await check(userId, teamId, deps.client));
 }
 
 /**

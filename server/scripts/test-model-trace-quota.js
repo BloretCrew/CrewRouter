@@ -199,6 +199,14 @@ async function main() {
   reset({ rules: [] });
   assert.equal(await points(), 99);
 
+  reset({ teamError });
+  const fundedAccount = { userId: 1, teamId: 2, balance: '0.000001', weightedTokens: 2000000, pointsCost: 99 };
+  assert.equal(await canConsumePoints(fundedAccount), true);
+  assert.equal(calls.length, 0, 'positive regular balance does not need a quota lookup for admission');
+  await assert.rejects(canConsumePoints({ ...fundedAccount, balance: '0.000000' }), error => error === teamError);
+  await assert.rejects(calculatePointsToDeduct(fundedAccount), error => error === teamError);
+  assert.equal(calls.length, 2, 'quota-dependent admission and actual settlement still read team rules');
+
   for (const rules of [null, [], [{ exceeded: true }], [{ exceeded: true }, { exceeded: false }]]) {
     for (const balance of [-1, 0, '0.000001']) {
       const deps = { checkQuotaRules: async () => rules };
