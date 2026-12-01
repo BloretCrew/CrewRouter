@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createSSEParser } = require('../sse');
+const { createSSEParser, createSSEDataReader } = require('../sse');
 
 test('SSE frames are identical across every two-chunk boundary', () => {
   const wire = ': ping\r\nid: packet\rretry: 500\nevent: delta\r\ndata: 第一行\r\ndata: second\n\r\ndata: [DONE]\rdata: tail';
@@ -34,4 +34,14 @@ test('an unfinished line can arrive in many chunks and is flushed at EOF', () =>
   for (const character of `data: ${payload}`) assert.equal(parser.push(character).length, 0);
   assert.equal(parser.end()[0].data, payload);
   assert.deepEqual(parser.end(), []);
+});
+
+test('byte reader handles split UTF-8 and mixed line breaks without waiting for blank lines', () => {
+  const input = Buffer.from('event: delta\r\ndata: 汉字\rdata:next\n: ping\r\ndata:[DONE]');
+  const dataReader = createSSEDataReader();
+  const payloads = [];
+  for (const byte of input) payloads.push(...dataReader.push(Uint8Array.of(byte)));
+  assert.deepEqual(payloads, ['汉字', 'next']);
+  assert.deepEqual(dataReader.end(), ['[DONE]']);
+  assert.deepEqual(dataReader.end(), []);
 });

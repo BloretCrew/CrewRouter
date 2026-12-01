@@ -219,6 +219,7 @@ function loadProxyMatrix(wire) {
     normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
     ResponsesUpstream: require('../utils/responses-upstream'), protocolBridge: bridge,
     wireShapes: require('../protocol/wire-shapes'),
+    createSSEDataReader: require('../protocol/sse').createSSEDataReader,
     normalizeMessageRole: role => role,
     convertOpenAIContentToAnthropic: value => value,
     isOpenCodeUpstream: () => false,

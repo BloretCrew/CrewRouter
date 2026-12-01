@@ -243,6 +243,7 @@ async function main() {
   ];
   for (const [name, protocol] of cases) {
     const modes = ['success', 'error', 'error-residual', 'error-then-terminal', 'missing-terminal', 'drain-cancel', 'read-cancel'];
+    if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     for (const mode of modes) {
       total++;
@@ -250,18 +251,19 @@ async function main() {
       const readerStart = readers.length;
       const res = new Response(mode === 'drain-cancel');
       try {
-        const frames = protocol.start + (mode === 'success' || mode === 'success-zstd' ? protocol.stop + protocol.terminal
+        let frames = protocol.start + (mode === 'success' || mode === 'success-zstd' || mode === 'success-mixed-lines' ? protocol.stop + protocol.terminal
           : mode === 'success-no-space-terminal' ? protocol.stop + protocol.terminalNoSpace
           : mode === 'error' ? protocol.error
           : mode === 'error-residual' ? protocol.error.trimEnd()
           : mode === 'error-then-terminal' ? protocol.error + protocol.terminal
           : mode === 'missing-terminal' ? protocol.stop : '');
+        if (mode === 'success-mixed-lines') frames = frames.trimEnd().replaceAll('data: ', 'data:').replaceAll('\n\n', '\r\r\n');
         f = await fixture(frames, mode.endsWith('-cancel'), mode === 'success-zstd' ? 'zstd' : null);
         let error;
         if (mode === 'read-cancel') onReaderRead = () => { res.destroyed = true; res.emit('close'); };
         try { await bounded(invoke(name, f, res)); } catch (caught) { error = caught; }
         finally { onReaderRead = undefined; }
-        if (mode === 'success' || mode === 'success-no-space-terminal' || mode === 'success-zstd') {
+        if (mode.startsWith('success')) {
           assert.equal(error, undefined, error?.stack);
           assert.ok(res.text.includes(name.startsWith('stream') ? 'response.completed' : name.includes('ToAnthropic') ? '"type":"message_stop"' : 'data: [DONE]'), 'Normal terminal must produce success');
         } else {

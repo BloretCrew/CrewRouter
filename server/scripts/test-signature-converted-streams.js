@@ -22,6 +22,7 @@ function load(name) {
     finalizeStreamSignature: core.exports.finalizeStreamSignature,
     normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
     wireShapes: require('../protocol/wire-shapes'),
+    createSSEDataReader: require('../protocol/sse').createSSEDataReader,
     pluginHooks: { hasSubscribers() { return false; } },
     markActiveToken() {}, markActiveFirstByte() {},
     mediaPlaceholder() { return '[image]'; }

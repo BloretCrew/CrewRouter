@@ -3,6 +3,7 @@
 // 网关实现：proxyOpenAI, proxyChatToResponses
 
 const Logger = require('../../logger');
+const { createSSEDataReader } = require('../../protocol/sse');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const { buildInjectedPrompt, openaiAppend, anthropicAppend, anthropicMessageAppend, responsesAppend } = require('../../utils/inject-prompt');
 const {
@@ -177,8 +178,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     Logger.stream(`[proxyOpenAI] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
     const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
+    const dataReader = createSSEDataReader();
     let totalContent = '';
     let lastUsage = null;
     let hasToolCalls = false;
@@ -276,52 +276,27 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
         if (clientDisconnected) {
           Logger.stream(`[proxyOpenAI] 客户端已断开, 停止读取上游: provider=${provider.id}, model=${model}`);
           break;
         }
 
-        if (!firstChunkTime) {
+        if (!done && !firstChunkTime) {
           firstChunkTime = Date.now();
           attempt.markFirstByte();
           Logger.stream(`[proxyOpenAI] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
         }
-        chunkCount++;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (line.startsWith('data:')) {
-            sseLineCount++;
-            const data = line.slice(5).replace(/^ /, '').trim();
-            if (data === '[DONE]') {
-              Logger.stream(`[proxyOpenAI] 收到上游 [DONE] 事件`);
-              gotDone = true;
-              continue;
-            }
-            await writeNormalizedChunk(data);
+        if (!done) chunkCount++;
+        for (const data of done ? dataReader.end() : dataReader.push(value)) {
+          sseLineCount++;
+          if (data === '[DONE]') {
+            Logger.stream(`[proxyOpenAI] 收到上游 [DONE] 事件`);
+            gotDone = true;
+            continue;
           }
+          await writeNormalizedChunk(data);
         }
-      }
-
-      // Process any residual data left in the buffer
-      if (buffer.trim() && !clientDisconnected) {
-        Logger.stream(`[proxyOpenAI] 处理残余缓冲区: ${buffer.length} bytes`);
-        const lines = buffer.split('\n');
-        for (const line of lines) {
-          if (line.startsWith('data:')) {
-            sseLineCount++;
-            const data = line.slice(5).replace(/^ /, '').trim();
-            if (data === '[DONE]') {
-              gotDone = true;
-              continue;
-            }
-            await writeNormalizedChunk(data);
-          }
-        }
+        if (done) break;
       }
       if (!gotDone && !clientDisconnected) {
         const failure = new Error('Upstream stream ended without a completion event');

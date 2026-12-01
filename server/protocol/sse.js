@@ -11,10 +11,57 @@
  * This module only handles framing; protocol semantics stay in the codecs.
  */
 
-function createSSEParser() {
+function createSSELineParser(onLine) {
   let buffer = '';
   let skipLeadingLf = false;
   const lineBreak = /\r\n?|\n/g;
+
+  return {
+    push(text) {
+      if (!text) return;
+      let start = skipLeadingLf && text[0] === '\n' ? 1 : 0;
+      skipLeadingLf = text.endsWith('\r');
+      lineBreak.lastIndex = start;
+      let match;
+      while ((match = lineBreak.exec(text)) !== null) {
+        onLine(buffer + text.slice(start, match.index));
+        buffer = '';
+        start = lineBreak.lastIndex;
+      }
+      buffer += text.slice(start);
+    },
+    end() {
+      if (buffer) onLine(buffer);
+      buffer = '';
+      skipLeadingLf = false;
+    },
+  };
+}
+
+function createSSEDataReader(decoder = new TextDecoder()) {
+  let data = [];
+  const lines = createSSELineParser(line => {
+    if (line.startsWith('data:')) data.push(line.slice(5).trim());
+  });
+  const collect = () => {
+    const result = data;
+    data = [];
+    return result;
+  };
+  return {
+    push(chunk) {
+      lines.push(decoder.decode(chunk, { stream: true }));
+      return collect();
+    },
+    end() {
+      lines.push(decoder.decode());
+      lines.end();
+      return collect();
+    },
+  };
+}
+
+function createSSEParser() {
   let eventName = '';
   let dataLines = [];
   let lastEventId;
@@ -70,35 +117,27 @@ function createSSEParser() {
     return null;
   }
 
+  let frames = [];
+  const lines = createSSELineParser(line => {
+    const frame = processLine(line);
+    if (frame) frames.push(frame);
+  });
+  const collect = () => {
+    const result = frames;
+    frames = [];
+    return result;
+  };
+
   return {
     push(chunk) {
-      const frames = [];
-      const text = String(chunk ?? '');
-      if (!text) return frames;
-      let start = skipLeadingLf && text[0] === '\n' ? 1 : 0;
-      skipLeadingLf = text.endsWith('\r');
-      lineBreak.lastIndex = start;
-      let match;
-      while ((match = lineBreak.exec(text)) !== null) {
-        const frame = processLine(buffer + text.slice(start, match.index));
-        buffer = '';
-        start = lineBreak.lastIndex;
-        if (frame) frames.push(frame);
-      }
-      buffer += text.slice(start);
-      return frames;
+      lines.push(String(chunk ?? ''));
+      return collect();
     },
     end() {
-      const frames = [];
-      if (buffer) {
-        const frame = processLine(buffer);
-        if (frame) frames.push(frame);
-        buffer = '';
-      }
-      skipLeadingLf = false;
+      lines.end();
       const frame = flushFrame();
       if (frame) frames.push(frame);
-      return frames;
+      return collect();
     }
   };
 }
@@ -117,4 +156,4 @@ function formatDone() {
   return 'data: [DONE]\n\n';
 }
 
-module.exports = { createSSEParser, formatSSE, formatDone };
+module.exports = { createSSEParser, createSSEDataReader, formatSSE, formatDone };

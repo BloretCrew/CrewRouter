@@ -3,6 +3,7 @@
 // 网关实现：streamOpenAIAsResponses, streamAnthropicAsResponses, proxyOpenAIForResponses, proxyAnthropicForResponses
 
 const Logger = require('../../logger');
+const { createSSEDataReader } = require('../../protocol/sse');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
@@ -40,7 +41,7 @@ const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUps
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
 async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, waitForDrain, signatureMeta = {}) {
-  let buffer = '';
+  const dataReader = createSSEDataReader(decoder);
   let totalContent = '';
   let lastUsage = null;
   let chunkCount = 0;
@@ -177,19 +178,15 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   };
 
   try {
-    while (true) {
+    while (!clientDisconnected) {
       const { done, value } = await reader.read();
-      if (done || clientDisconnected) break;
-      if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
-      chunkCount++;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
+      if (clientDisconnected) break;
+      if (!done) {
+        if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
+        chunkCount++;
+      }
+      for (const data of done ? dataReader.end() : dataReader.push(value)) {
         sseLineCount++;
-        const data = line.slice(6).trim();
         if (data === '[DONE]') { gotDone = true; continue; }
         try {
           await handleParsed(JSON.parse(data));
@@ -198,21 +195,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
           jsonParseErrors++;
         }
       }
-    }
-
-    if (buffer.trim() && !clientDisconnected) {
-      const lines = buffer.split('\n');
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6).trim();
-        if (data === '[DONE]') { gotDone = true; continue; }
-        try {
-          await handleParsed(JSON.parse(data));
-        } catch (e) {
-          if (e?.name !== 'SyntaxError') throw e;
-          jsonParseErrors++;
-        }
-      }
+      if (done) break;
     }
     if (!gotDone && !clientDisconnected) {
       const failure = new Error('Upstream stream ended without a completion event');
@@ -298,7 +281,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
 async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, waitForDrain, signatureMeta = {}) {
-  let buffer = '';
+  const dataReader = createSSEDataReader(decoder);
   let totalContent = '';
   let anthropicUsage = { input_tokens: 0 };
   let completionTokens = 0;
@@ -441,19 +424,15 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   };
 
   try {
-    while (true) {
+    while (!clientDisconnected) {
       const { done, value } = await reader.read();
-      if (done || clientDisconnected) break;
-      if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
-      chunkCount++;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
+      if (clientDisconnected) break;
+      if (!done) {
+        if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
+        chunkCount++;
+      }
+      for (const data of done ? dataReader.end() : dataReader.push(value)) {
         sseLineCount++;
-        const data = line.slice(6).trim();
         try {
           await handleParsed(JSON.parse(data));
         } catch (e) {
@@ -461,20 +440,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
           jsonParseErrors++;
         }
       }
-    }
-
-    if (buffer.trim() && !clientDisconnected) {
-      const lines = buffer.split('\n');
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6).trim();
-        try {
-          await handleParsed(JSON.parse(data));
-        } catch (e) {
-          if (e?.name !== 'SyntaxError') throw e;
-          jsonParseErrors++;
-        }
-      }
+      if (done) break;
     }
     if (!gotDone && !clientDisconnected) {
       const failure = new Error('Upstream stream ended without a completion event');

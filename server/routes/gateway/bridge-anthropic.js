@@ -3,6 +3,7 @@
 // 网关实现：proxyAnthropicToAnthropic, proxyOpenAIToAnthropic, proxyOpenAIStreamToAnthropic, proxyOpenAINonStreamToAnthropic
 
 const Logger = require('../../logger');
+const { createSSEDataReader } = require('../../protocol/sse');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
@@ -349,8 +350,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   if (!ok0) await waitForDrain();
 
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
+  const dataReader = createSSEDataReader();
   let totalContent = '';
   let lastUsage = null;
   let textBlockStarted = false;
@@ -441,27 +441,19 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
       if (clientDisconnected) {
         Logger.stream(`[proxyOpenAIToAnthropic] 客户端已断开, 停止读取上游: provider=${provider.id}, model=${model}`);
         break;
       }
 
-      if (!firstChunkTime) {
+      if (!done && !firstChunkTime) {
         firstChunkTime = Date.now();
         attempt.markFirstByte();
         Logger.stream(`[proxyOpenAIToAnthropic] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
       }
-      chunkCount++;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
+      if (!done) chunkCount++;
+      for (const data of done ? dataReader.end() : dataReader.push(value)) {
         sseLineCount++;
-        const data = line.slice(6).trim();
         if (data === '[DONE]') {
           gotDone = true;
           Logger.stream(`[proxyOpenAIToAnthropic] 收到上游 [DONE] 事件`);
@@ -476,27 +468,9 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
           Logger.warn(`[proxyOpenAIToAnthropic] JSON解析失败: data=${data.substring(0, 200)}, error=${e.message}`);
         }
       }
+      if (done) break;
     }
-
-    // Process any residual data left in the buffer
-    if (buffer.trim() && !clientDisconnected) {
-      Logger.stream(`[proxyOpenAIToAnthropic] 处理残余缓冲区: ${buffer.length} bytes`);
-      const lines = buffer.split('\n');
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        sseLineCount++;
-        const data = line.slice(6).trim();
-        if (data === '[DONE]') { gotDone = true; continue; }
-        try {
-          await handleOpenAIChunk(JSON.parse(data));
-        } catch (e) {
-          if (e?.name !== 'SyntaxError') throw e;
-          jsonParseErrors++;
-          Logger.warn(`[proxyOpenAIToAnthropic] 残余缓冲区JSON解析失败: data=${data.substring(0, 200)}, error=${e.message}`);
-        }
-      }
-    }
-  if (!gotDone && !clientDisconnected) {
+    if (!gotDone && !clientDisconnected) {
       const failure = new Error('Upstream stream ended without a completion event');
       failure.code = 'upstream_stream_incomplete';
       throw failure;

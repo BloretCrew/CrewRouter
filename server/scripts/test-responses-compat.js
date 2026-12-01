@@ -39,6 +39,7 @@ const context = vm.createContext({
   pluginHooks: { hasSubscribers: () => false },
   normalizeUsageTokens: () => ({ promptTokens: 0, completionTokens: 0, cachedTokens: 0 }),
   wireShapes: require('../protocol/wire-shapes'),
+  createSSEDataReader: require('../protocol/sse').createSSEDataReader,
   ...require('../utils/request-metrics'),
   isOpenCodeUpstream: () => false,
   openCodeSessionValue: () => "test",

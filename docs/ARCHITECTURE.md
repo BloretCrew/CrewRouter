@@ -301,6 +301,15 @@ The shared authorization refresh reads key lifecycle, signature policy, queue,
 Harness and request-name bindings in one PostgreSQL snapshot, then authorizes
 the configured model inputs as one batch.
 
+## Gateway Streaming
+
+`server/protocol/sse.js` shares incremental line scanning between the full SSE
+frame parser and legacy upstream adapters that consume individual `data:` lines.
+Both accept LF, CRLF and CR across chunk boundaries. The byte reader also
+preserves split UTF-8 sequences and passes EOF fragments to the same handler as
+complete lines. Protocol adapters still own completion checks and downstream
+backpressure.
+
 ## Gateway Rate Limits
 
 `server/routes/gateway/rate-limit.js` applies the strictest positive model, user,
