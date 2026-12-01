@@ -231,7 +231,10 @@ for (const name of names) {
       assert.equal(events[sig + 1].index, 0);
       assert.equal(events[sig + 2].usage.output_tokens, 3);
     } else {
-      assert(sig < events.findIndex(e => e.choices?.[0]?.finish_reason != null));
+      assert.notEqual(events[sig + 1].choices[0].finish_reason, null);
+      assert.deepEqual(events[sig + 1].choices[0].delta, {});
+      assert.deepEqual(events[sig + 2].choices, []);
+      assert.equal(events[sig + 3], '[DONE]');
       assert(sig < events.indexOf('[DONE]'));
       assert.equal(events.at(-1), '[DONE]');
       assert.equal(events.filter(e => e === '[DONE]').length, 1);
@@ -303,9 +306,9 @@ for (const name of names) {
   });
   test(`${name}: 背压暂停正文、签名和终态直到 drain`, { timeout: 2000 }, async () => {
     const { blockedWrites, res } = await run(name, {
-      backpressure: /正文|SIG |event: (content_block_stop|message_delta|message_stop)|data: \[DONE\]/
+      backpressure: /正文|SIG |event: (content_block_stop|message_delta|message_stop)|"finish_reason":"stop"|"usage":|data: \[DONE\]/
     });
-    assert.deepEqual(blockedWrites, Array.from({ length: outputAnthropic ? 5 : 3 }, () => ({ extraWrites: 0, extraReads: 0, ended: false })));
+    assert.deepEqual(blockedWrites, Array.from({ length: 5 }, () => ({ extraWrites: 0, extraReads: 0, ended: false })));
     assert.equal(res.writableEnded, true);
   });
   test(`${name}: 等待签名 drain 时请求断开，不再发送终态`, { timeout: 2000 }, async () => {
@@ -376,6 +379,29 @@ test('OpenAI 两路径仅 finish_reason 正常 EOF 也签名，但 finish 后错
     assert((await run(name, { raw })).output.includes('SIG 10 tokens 2'));
     assert(!(await run(name, { raw: raw + frame({ error: { message: 'failed' } }) })).output.includes('SIG '));
   }
+});
+
+test('OpenAI native output preserves finish metadata and does not invent a finish chunk for DONE alone', async () => {
+  const done = 'data: [DONE]\n\n';
+  const usage = { prompt_tokens: 7, completion_tokens: 3, cached_tokens: 2, custom_tokens: 4 };
+  const nativeChunk = {
+    ...oaChoice({ content: '正文' }, 'stop'),
+    id: 'upstream-id', model: 'upstream-model', created: 42, system_fingerprint: 'fp_custom', usage
+  };
+  const normal = await run('streamOpenAISynthesis', { raw: frame(nativeChunk) + done });
+  const terminal = normal.events.at(-3);
+  assert.deepEqual(terminal, {
+    id: 'upstream-id', object: 'chat.completion.chunk', model: 'upstream-model', created: 42,
+    system_fingerprint: 'fp_custom', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }]
+  });
+  assert.deepEqual(normal.events.at(-2).usage, usage);
+  assert.match(normal.output, /SIG 10 tokens 2/);
+  assert.equal(normal.result.usage.cachedTokens, 0);
+
+  const doneOnly = await run('streamOpenAISynthesis', { raw: frame(oaChoice({ content: '正文' })) + done });
+  assert.equal(doneOnly.calls, 1);
+  assert(!doneOnly.events.some(event => event.choices?.[0]?.finish_reason != null));
+  assert.equal(doneOnly.events.at(-1), '[DONE]');
 });
 
 test('OpenAI 两路径接收 finish 后的用量，但拒绝重复 DONE 和 DONE 后的用量', async () => {

@@ -460,79 +460,94 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
 }
 
 async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
+  return streamSynthesisAsOpenAI('openai', baseUrl, provider, model, messages, res, options);
+}
+
+async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, messages, res, options) {
   const startTime = Date.now();
-  const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
+  const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, res, options);
   let terminalChunk = null;
   const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
   const streamNormLog = { logged: false };
   const client = watchFusionClient(res, options);
   const { isClosed, write, dispose } = client;
-  const writeChunk = chunk => {
-    return write(`data: ${JSON.stringify(chunk)}\n\n`);
+  const writeChunk = chunk => write(`data: ${JSON.stringify(chunk)}\n\n`);
+  const buildChunk = fields => buildChatCompletionChunk({ ...streamMeta, ...fields });
+  const emitText = text => writeChunk(buildChunk({ delta: { content: text } }));
+
+  const emitOpenAIChunk = async (parsed, choice, afterFinish) => {
+    if (afterFinish || (!choice && parsed.usage)) return;
+    const normalized = ensureChatCompletionChunk(parsed, {
+      id: streamMeta.id,
+      created: streamMeta.created,
+      model: streamMeta.model,
+      logPrefix: 'Synthesizer/OpenAI',
+      logOnceRef: streamNormLog
+    });
+    // 只在最终发送一次上游 usage；正文/finish 同帧 usage 也不能被重复统计。
+    delete normalized.usage;
+    if (choice?.finish_reason != null) {
+      // 正文与 finish 可在同一帧，拆开后只暂存结束标记，签名须先于它。
+      if (choice.delta && Object.keys(choice.delta).length) {
+        await writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
+      }
+      terminalChunk = { ...normalized, choices: [{ ...normalized.choices[0], delta: {} }] };
+    } else {
+      await writeChunk(normalized);
+    }
   };
 
-  const { totalContent, lastUsage, hasToolCalls, finishReason, completed, usage } = await consumeOpenAISynthesis(
-    reader, res, client, async (parsed, choice, afterFinish) => {
-      if (afterFinish || (!choice && parsed.usage)) return;
-      const normalized = ensureChatCompletionChunk(parsed, {
-        id: streamMeta.id,
-        created: streamMeta.created,
-        model: streamMeta.model,
-        logPrefix: 'Synthesizer/OpenAI',
-        logOnceRef: streamNormLog
-      });
-      // 只在最终发送一次上游 usage；正文/finish 同帧 usage 也不能被重复统计。
-      delete normalized.usage;
-      if (choice?.finish_reason != null) {
-        // 正文与 finish 可在同一帧，拆开后只暂存结束标记，签名须先于它。
-        if (choice.delta && Object.keys(choice.delta).length) {
-          await writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
-        }
-        terminalChunk = { ...normalized, choices: [{ ...normalized.choices[0], delta: {} }] };
-      } else {
-        await writeChunk(normalized);
-      }
-    }
-  );
-
   try {
+    const native = format === 'openai';
+    const summary = native
+      ? await consumeOpenAISynthesis(reader, res, client, emitOpenAIChunk)
+      : await consumeAnthropicSynthesis(reader, res, client, {
+        emitText,
+        emitThinking: text => writeChunk(buildChunk({ delta: { reasoning_content: text } }))
+      });
+    const { totalContent, hasToolCalls, completed, usage } = summary;
     if (completed && !isClosed()) {
+      let { finishReason, lastUsage } = summary;
+      if (!native) {
+        finishReason = openAIFinishReason(summary.stopReason);
+        terminalChunk = buildChunk({ finish_reason: finishReason });
+        lastUsage = {
+          prompt_tokens: usage.promptTokens,
+          completion_tokens: usage.completionTokens,
+          total_tokens: usage.promptTokens + usage.completionTokens
+        };
+      }
       await injectFusionSignature(res, {
         format: 'openai',
-        model: streamMeta.model,
-        usage: {
+        model: native ? streamMeta.model : model,
+        usage: native ? {
           ...usage,
           cachedTokens: usage.cachedTokens || lastUsage?.cached_tokens || 0
-        },
+        } : usage,
         hasTextContent: totalContent.length > 0,
         hasToolCalls,
         finishReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
         isActive: () => !isClosed(),
-        emitText: text => writeChunk(buildChatCompletionChunk({
-          id: streamMeta.id, created: streamMeta.created, model: streamMeta.model, delta: { content: text }
-        }))
+        emitText
       });
       if (terminalChunk) await writeChunk(terminalChunk);
-      if (lastUsage) await writeChunk(buildChatCompletionChunk({
-        id: streamMeta.id, created: streamMeta.created, model: streamMeta.model, choices: [], usage: lastUsage
-      }));
+      if (lastUsage) await writeChunk(buildChunk({ choices: [], usage: lastUsage }));
       await write('data: [DONE]\n\n');
     }
     if (!isClosed()) res.end();
+    const latency = Date.now() - startTime;
+    Logger.info(`[Synthesizer] ${format}->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}, stream_id=${streamMeta.id}`);
+    return { content: totalContent, usage, model_id: model, latency };
   } finally {
     dispose();
   }
+}
 
-  const latency = Date.now() - startTime;
-  Logger.info(`[Synthesizer] OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}, stream_id=${streamMeta.id}`);
-
-  return {
-    content: totalContent,
-    usage,
-    model_id: model,
-    latency
-  };
+function openAIFinishReason(stopReason) {
+  if (stopReason === 'tool_use') return 'tool_calls';
+  if (stopReason === 'max_tokens') return 'length';
+  return 'stop';
 }
 
 // OpenAI -> Anthropic 格式流式合成（客户端期望 Anthropic，供应商是 OpenAI）
@@ -673,86 +688,7 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
 
 // Anthropic -> OpenAI 格式流式合成（客户端期望 OpenAI，供应商是 Anthropic）
 async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const startTime = Date.now();
-  const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
-  const client = watchFusionClient(res, options);
-  const { isClosed, write, dispose } = client;
-
-  const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
-
-  const writeOpenAIEvent = (partial) => {
-    if (isClosed()) return false;
-    // 始终输出完整 chat.completion.chunk envelope
-    let chunk;
-    if (partial.usage && (!partial.choices || partial.choices.length === 0)) {
-      chunk = buildChatCompletionChunk({
-        id: streamMeta.id,
-        created: streamMeta.created,
-        model: streamMeta.model,
-        choices: [],
-        usage: partial.usage
-      });
-    } else {
-      const choice = partial.choices?.[0] || {};
-      chunk = buildChatCompletionChunk({
-        id: streamMeta.id,
-        created: streamMeta.created,
-        model: streamMeta.model,
-        delta: choice.delta || {},
-        index: choice.index ?? 0,
-        finish_reason: choice.finish_reason != null ? choice.finish_reason : null,
-        usage: partial.usage
-      });
-    }
-    return write(`data: ${JSON.stringify(chunk)}\n\n`);
-  };
-
-  const emitText = text => writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
-  const { totalContent, usage, hasToolCalls, completed, stopReason } =
-    await consumeAnthropicSynthesis(reader, res, client, {
-      emitText,
-      emitThinking: text => writeOpenAIEvent({ choices: [{ delta: { reasoning_content: text }, index: 0 }] })
-    });
-
-  try {
-    if (completed && !isClosed()) {
-      const finishReason = stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop';
-      await injectFusionSignature(res, {
-        format: 'openai',
-        model,
-        usage,
-        hasTextContent: totalContent.length > 0,
-        hasToolCalls,
-        finishReason,
-        requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !isClosed(),
-        emitText
-      });
-      await writeOpenAIEvent({ choices: [{ delta: {}, index: 0, finish_reason: finishReason }] });
-      await writeOpenAIEvent({
-        choices: [],
-        usage: {
-          prompt_tokens: usage.promptTokens,
-          completion_tokens: usage.completionTokens,
-          total_tokens: usage.promptTokens + usage.completionTokens
-        }
-      });
-      await write('data: [DONE]\n\n');
-    }
-    if (!isClosed()) res.end();
-  } finally {
-    dispose();
-  }
-
-  const latency = Date.now() - startTime;
-  Logger.info(`[Synthesizer] Anthropic->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}`);
-
-  return {
-    content: totalContent,
-    usage,
-    model_id: model,
-    latency
-  };
+  return streamSynthesisAsOpenAI('anthropic', baseUrl, provider, model, messages, res, options);
 }
 
 // 主合成函数（根据 stream 参数选择模式）
