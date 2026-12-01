@@ -27,7 +27,7 @@ const pool = {
     if (sql.startsWith('SELECT model.*')) {
       assert.equal(values[1], 1, 'the final resolved model is checked for the same owner');
       assert.equal(values[2], false, 'ordinary gateway execution only accepts IDs and aliases');
-      return { rows: values[0].filter(id => state.authorizedModels.includes(id)).map(id => ({ id, enabled: true, provider: 'local-provider', upstream_model_id: `upstream-${id}` })) };
+      return { rows: values[0].filter(id => state.authorizedModels.includes(id)).map(id => ({ id, enabled: true, provider: 'local-provider', upstream_model_id: `upstream-${id}`, ...state.modelOverrides })) };
     }
     if (/SELECT DISTINCT p\.format/.test(sql)) return { rows: [{ format: state.provider.format }] };
     if (/SELECT ak\.current_model_id/.test(sql)) {
@@ -152,7 +152,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -163,7 +163,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       const entry = { path: req.url, body: JSON.parse(body), bodyText: body, headers: req.headers, auth: req.headers.authorization || req.headers['x-api-key'], closed: false, completed: false };
       received.push(entry);
       res.on('close', () => { entry.closed = true; });
-      if (mode === 'native-endpoint-fallback' && req.url === '/v1/responses') {
+      if ((mode === 'native-endpoint-fallback' && req.url === '/v1/responses') ||
+          (mode === 'compat-endpoint-fallback' && !req.url.startsWith('/backup/'))) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end('{"error":{"message":"fixture primary unavailable"}}');
         return;
@@ -189,7 +190,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         return;
       }
       if (entry.body.stream) {
-        const frames = streamFrames(format, safeguards);
+        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
         const interval = setInterval(() => res.write(frames.delta), 25);
@@ -220,10 +221,17 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.queue = queue || (fallback ? ['route-primary', 'route-backup'] : ['route-primary']);
   state.authorizedModels = [...new Set([...state.queue, 'route-primary', 'route-alpha', 'route-beta'])];
   state.requestModelBindings = [];
+  state.modelOverrides = modelOverrides;
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
   if (mode === 'native-endpoint-fallback') {
     state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'responses' }];
+  } else if (mode === 'compat-endpoint-fallback') {
+    state.provider.endpoints = [
+      { url: `http://127.0.0.1:${upstreamPort}/second/v1`, format: 'anthropic' },
+      { url: `http://127.0.0.1:${upstreamPort}/third/v1beta`, format: 'gemini' },
+      { url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'openai' },
+    ];
   }
   const requestCloses = [];
   const app = express();
@@ -314,6 +322,40 @@ async function main() {
       assert.equal(encoded, 1);
     });
   }
+  test('Streaming Responses reuses format payloads and decodes once across mixed endpoint fallback', {
+    format: 'anthropic', mode: 'compat-endpoint-fallback',
+  }, async f => {
+    const bridge = require('../protocol/bridge');
+    const { decodeRequest, encodeRequest } = bridge;
+    let decoded = 0;
+    const formats = [];
+    let result;
+    bridge.decodeRequest = function (dialect, body) {
+      if (dialect === 'openai' && body.model === 'upstream-route-primary') decoded++;
+      return decodeRequest(dialect, body);
+    };
+    bridge.encodeRequest = function (dialect, request, options) {
+      if (request.model === 'upstream-route-primary') formats.push(dialect);
+      return encodeRequest(dialect, request, options);
+    };
+    try { result = await post(f, '/responses', responsesBody); }
+    finally { Object.assign(bridge, { decodeRequest, encodeRequest }); }
+    assert.equal(result.status, 200, result.text);
+    assert.match(result.text, /response\.completed/);
+    assert.match(result.text, /local-text/);
+    assert.deepEqual(f.received.map(entry => entry.path), [
+      '/v1/messages', '/second/v1/messages', '/third/v1beta/models/upstream-route-primary:streamGenerateContent?alt=sse', '/backup/v1/chat/completions',
+    ]);
+    const [first, second, gemini, openai] = f.received;
+    assert.equal(first.bodyText, second.bodyText);
+    assert.equal(second.headers['x-api-key'], 'local-key-primary');
+    assert.equal(gemini.headers['x-goog-api-key'], 'local-key-primary');
+    assert.equal(gemini.body.stream, undefined);
+    assert.equal(openai.headers.authorization, 'Bearer local-key-primary');
+    assert.deepEqual(openai.body.stream_options, { include_usage: true });
+    assert.equal(decoded, 1);
+    assert.deepEqual(formats, ['anthropic', 'gemini']);
+  });
   test('SDK chat create reaches the real gateway route and mock upstream', {}, async f => {
     const response = await f.client.gateway.chat.completions.create(chatBody);
     assert.equal(response.status, 200);
@@ -321,6 +363,18 @@ async function main() {
     assert.equal(f.received.length, 1);
     assert.equal(f.received[0].path, '/v1/chat/completions');
     assert.equal(f.received[0].body.model, 'upstream-route-primary');
+  });
+  test('Streaming Responses to Luna preserves reasoning effort only without tools', {
+    modelOverrides: { upstream_model_id: 'gpt-6-luna', forward_reasoning_effort: true },
+  }, async f => {
+    const request = { ...responsesBody, reasoning: { effort: 'low' } };
+    assert.equal((await post(f, '/responses', request)).status, 200);
+    const tools = [{ type: 'function', name: 'lookup', parameters: { type: 'object', properties: {} } }];
+    assert.equal((await post(f, '/responses', { ...request, tools })).status, 200);
+    assert.equal(f.received.length, 2);
+    assert.equal(f.received[0].body.reasoning_effort, 'low');
+    assert.equal(f.received[1].body.reasoning_effort, undefined);
+    assert.equal(f.received[1].body.tools[0].function.name, 'lookup');
   });
   const upstreamJson = JSON.stringify({
     id: 'chatcmpl-parse-once', object: 'chat.completion', model: 'raw-upstream',

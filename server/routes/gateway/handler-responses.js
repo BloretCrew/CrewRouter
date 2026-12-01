@@ -506,6 +506,8 @@ async function handleResponses(req, res) {
       let streamEndpoint = null;
       let lastStreamError = null;
       let streamErrText = null;
+      const bodyTextByFormat = new Map();
+      let decodedChatBody;
       for (let ei = 0; ei < streamCandidates.length; ei++) {
         const endpoint = streamCandidates[ei];
         const endpointProvider = makeEndpointProvider(provider, endpoint);
@@ -524,13 +526,14 @@ async function handleResponses(req, res) {
           else if (isGemini) headers['x-goog-api-key'] = endpointProvider.api_key;
           else headers['Authorization'] = `Bearer ${endpointProvider.api_key}`;
         }
-        const upstreamPayload = isGemini
-          ? bridgeProxy.buildUpstreamPayload(endpointProvider, protocolBridge.decodeRequest('openai', chatBody), { stream: true })
-          : (isAnthropic
-            ? protocolBridge.encodeRequest('anthropic', protocolBridge.decodeRequest('openai', chatBody), { quirks: protocolBridge.getDialectCapability('anthropic').quirks })
-            : chatBody);
-        if (!isGemini && !isAnthropic && upstreamModel === 'gpt-6-luna' && upstreamPayload.tools?.length) {
-          delete upstreamPayload.reasoning_effort;
+        const payloadFormat = isGemini ? 'gemini' : isAnthropic ? 'anthropic' : 'openai';
+        if (!bodyTextByFormat.has(payloadFormat)) {
+          let payload = chatBody;
+          if (payloadFormat !== 'openai') {
+            decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
+            payload = bridgeProxy.buildUpstreamPayload({ format: payloadFormat }, decodedChatBody, { stream: true });
+          }
+          bodyTextByFormat.set(payloadFormat, JSON.stringify(payload));
         }
         streamAttempt = getRequestMetrics(req).beginAttempt({
           stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format
@@ -538,7 +541,7 @@ async function handleResponses(req, res) {
         try {
           response = await fetchWithModelIdentity(url, {
             quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
-            method: 'POST', headers, body: JSON.stringify(upstreamPayload),
+            method: 'POST', headers, body: bodyTextByFormat.get(payloadFormat),
             signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
             agent: currentProxyInfo?.agent,
             requestContext: req._upstreamAttemptContext
