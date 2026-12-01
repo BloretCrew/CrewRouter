@@ -45,7 +45,7 @@ const { addFourthCacheBreakpoint, affinityKeyForRequest } = require('./cache-con
 const { safeParseJson } = require('./errors');
 const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./formats-messages');
 const { discardEndpointErrorForFallback } = require('./key-fallback');
-const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
+const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 转发到上游 Anthropic 格式
 async function proxyAnthropic(provider, model, body, stream, res, req, options = {}) {
@@ -62,9 +62,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
   // anthropic-beta 等协议级头由 buildUpstreamHeaders 统一透传
 
   // 代理池支持：获取代理 agent 和重试次数
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyInfo;
 
 
@@ -179,7 +177,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
       currentProxyInfo,
-      maxRetries,
+      maxAttempts,
       'proxyAnthropic',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -464,7 +462,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
       currentProxyInfo,
-      maxRetries,
+      maxAttempts,
       'proxyAnthropic',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
     );

@@ -40,7 +40,7 @@ const { addFourthCacheBreakpoint, affinityKeyForRequest, cloneMessagesForCacheAn
 const { convertAnthropicToOpenAI, convertOpenAIToAnthropicResponse } = require('./formats-messages');
 const { bridgeRequest } = require('./identity');
 const { discardEndpointErrorForFallback } = require('./key-fallback');
-const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
+const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // Anthropic -> Anthropic 直接代理
 async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req, options = {}) {
@@ -65,9 +65,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
   Object.assign(upstreamBody, bridgeRequest('anthropic', upstreamBody, { quirks: protocolBridge.getDialectCapability('anthropic').quirks }));
 
   // 代理池支持
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyInfo;
 
   const msgCount = body.messages?.length || 0;
@@ -83,7 +81,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
       currentProxyInfo,
-      maxRetries,
+      maxAttempts,
       'proxyAnthropicToAnthropic',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyAnthropicToAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -157,7 +155,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
       currentProxyInfo,
-      maxRetries,
+      maxAttempts,
       'proxyAnthropicToAnthropic',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyAnthropicToAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -253,9 +251,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   });
 
   // 代理池支持
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyInfo;
 
 
@@ -263,7 +259,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
     { url, headers, body: { ...openaiBody, stream: true, stream_options: { include_usage: true } }, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
     provider,
     currentProxyInfo,
-    maxRetries,
+    maxAttempts,
     'proxyOpenAIToAnthropic',
     { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyOpenAIToAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
   );
@@ -547,9 +543,7 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
   });
 
   // 代理池支持
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyInfo;
 
 
@@ -557,7 +551,7 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
     { url, headers, body: { ...openaiBody, stream: false }, timeoutMs: UPSTREAM_TIMEOUT },
     provider,
     currentProxyInfo,
-    maxRetries,
+    maxAttempts,
     'proxyOpenAIToAnthropic',
     { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyOpenAIToAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
   );

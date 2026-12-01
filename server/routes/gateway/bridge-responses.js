@@ -20,7 +20,7 @@ const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./for
 const { convertChatCompletionToResponse, convertAnthropicToResponses } = require('./formats-responses');
 const { discardEndpointErrorForFallback } = require('./key-fallback');
 const { createResponsesBridgeStream } = require('./responses-bridge-stream');
-const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
+const { UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
 async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, { beforeSuccess, ...signatureMeta } = {}) {
@@ -511,13 +511,11 @@ async function proxyJsonForResponses({ provider, model, res, req, startTime, for
   const requestType = isAnthropic ? 'Responses/Anthropic' : 'Responses/OpenAI';
   const attempt = getRequestMetrics(req).beginAttempt({ stream: false, model, providerId: provider.id, format, serviceTier });
   const affinityKey = affinityKeyForRequest(req, req.body);
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKey);
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, proxyList.length || 1);
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKey);
   Logger.info(`[${requestType}] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${proxyInfo?.proxyUrl || 'none'}`);
 
   const { response, currentProxyInfo } = await fetchWithProxyRetry(
-    upstreamRequest, provider, proxyInfo, maxRetries, requestType,
+    upstreamRequest, provider, proxyInfo, maxAttempts, requestType,
     { requestContext: req._upstreamAttemptContext, model, requestType, affinityKey }
   );
   const latency = Date.now() - startTime;

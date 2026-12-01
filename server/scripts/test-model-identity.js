@@ -334,7 +334,7 @@ function loadProxyMatrix(wire) {
     pluginHooks: { hasSubscribers: () => false, applyFinalResponseHeaders: async () => {} },
     proxyPool: {
       proxyFetch: async () => new Response(wire), getProxyAgent: async () => null,
-      getProxies: async () => [], markProxySuccess() {},
+      getProxyRoute: async () => ({ proxyInfo: null, maxAttempts: 1 }), markProxySuccess() {},
     },
     ...require('../utils/openai-response-normalize'),
   });

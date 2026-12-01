@@ -45,7 +45,7 @@ const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 const { buildUpstreamHeaders, isOpenCodeUpstream, sanitizeOpenAIMessages } = require('./auth');
 const { affinityKeyForRequest } = require('./cache-control');
 const { discardEndpointErrorForFallback } = require('./key-fallback');
-const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, parseUpstreamErrorText, readUpstreamErrorBody, respondProxyError } = require('./upstream');
+const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, parseUpstreamErrorText, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 转发到上游 OpenAI 格式
 async function proxyOpenAI(provider, model, body, stream, res, req, options = {}) {
@@ -64,9 +64,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   }
 
   // 代理池支持：获取代理 agent 和重试次数
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyInfo;
 
 
@@ -137,7 +135,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
       currentProxyInfo,
-      maxRetries,
+      maxAttempts,
       'proxyOpenAI',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyOpenAI', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -354,7 +352,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
       currentProxyInfo,
-      maxRetries,
+      maxAttempts,
       'proxyOpenAI',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyOpenAI', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -459,9 +457,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
     headers['Authorization'] = `Bearer ${provider.api_key}`;
   }
 
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
+  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyInfo;
 
   const upstreamBody = protocolBridge.encodeRequest('responses', protocolBridge.decodeRequest('openai', { ...body, model, stream: !!stream }), { quirks: protocolBridge.getDialectCapability('responses').quirks });
@@ -476,7 +472,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
     { url, headers, body: upstreamBody, timeoutMs: stream ? UPSTREAM_STREAM_TIMEOUT : UPSTREAM_TIMEOUT },
     provider,
     currentProxyInfo,
-    maxRetries,
+    maxAttempts,
     'proxyChatToResponses',
     { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyChatToResponses', affinityKey: affinityKeyForRequest(req, req.body) }
   );

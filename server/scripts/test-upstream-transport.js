@@ -11,15 +11,19 @@ const { EventEmitter, getEventListeners } = require('node:events');
 const { Writable } = require('node:stream');
 const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
 const { createStreamReaderCleanup, watchClientStreamReader } = require('../utils/stream-reader-cleanup');
-const { canRetryUpstreamError, isTerminalUpstreamError } = require('../utils/upstream-retry-policy');
+const { MAX_UPSTREAM_ATTEMPTS, canRetryUpstreamError, isTerminalUpstreamError } = require('../utils/upstream-retry-policy');
 
 const filename = path.resolve(__dirname, '../proxy-pool.js');
 const localRequire = createRequire(filename);
 const logs = [];
+let queryProxySettings;
 const sandbox = {
   module: { exports: {} },
   require(name) {
-    if (name === './models/database') return { pool: { query() { assert.fail('Database access is forbidden'); } } };
+    if (name === './models/database') return { pool: { query(sql) {
+      if (!queryProxySettings) assert.fail('Database access is forbidden');
+      return queryProxySettings(sql);
+    } } };
     if (name === './logger') return { info: line => logs.push(line), warn: line => logs.push(line) };
     if (name === './utils/quota-request-context') return { quotaFetch: (url, options, transport) => transport(url, options) };
     return localRequire(name);
@@ -27,7 +31,58 @@ const sandbox = {
   process, Buffer, URL, URLSearchParams, AbortController, AbortSignal, Response, Headers, ReadableStream, setTimeout, clearTimeout
 };
 vm.runInNewContext(fs.readFileSync(filename, 'utf8'), sandbox, { filename });
-const { proxyFetch } = sandbox.module.exports;
+const { getProxyAgent, getProxyRoute, proxyFetch } = sandbox.module.exports;
+
+test('proxy route resolves system settings once and keeps the selected agent contract', async () => {
+  const url = 'http://proxy.example:8080';
+  let reads = 0;
+  let applyAll = true;
+  queryProxySettings = async sql => {
+    assert.match(sql, /system_proxy_enabled/);
+    reads++;
+    return { rows: [
+      { key: 'system_proxy_enabled', value: JSON.stringify(applyAll) },
+      { key: 'system_proxy_url', value: JSON.stringify(url) },
+    ] };
+  };
+  try {
+    const global = await getProxyRoute({ id: 'provider' });
+    assert.equal(reads, 1);
+    assert.equal(global.maxAttempts, 1);
+    assert.equal(global.proxyInfo.proxyId, 'system:global');
+    assert.equal(global.proxyInfo.proxyUrl, url);
+    global.proxyInfo.agent.destroy();
+
+    applyAll = false;
+    const single = await getProxyAgent({ id: 'provider', proxy_enabled: true, proxy_mode: 'single', proxy_use_system: true });
+    assert.equal(reads, 2);
+    assert.equal(single.proxyId, 'single:provider');
+    assert.equal(single.proxyUrl, url);
+    single.agent.destroy();
+
+    const direct = await getProxyRoute({ id: 'provider' });
+    assert.equal(reads, 3);
+    assert.equal(direct.proxyInfo, null);
+    assert.equal(direct.maxAttempts, 1);
+  } finally { queryProxySettings = undefined; }
+});
+
+test('proxy pool keeps affinity and caps attempts from the resolved list', async () => {
+  const proxies = Array.from({ length: MAX_UPSTREAM_ATTEMPTS + 1 }, (_, index) => ({
+    id: `proxy-${index}`, url: `http://proxy.example:${8000 + index}`, enabled: index !== 0,
+  }));
+  const provider = { id: 'pool-provider', proxy_enabled: true, proxy_pool: proxies };
+  const first = await getProxyRoute(provider, 'test-affinity');
+  const second = await getProxyRoute(provider, 'test-affinity');
+  try {
+    assert.equal(first.maxAttempts, MAX_UPSTREAM_ATTEMPTS);
+    assert.notEqual(first.proxyInfo.proxyId, proxies[0].id);
+    assert.equal(second.proxyInfo.proxyId, first.proxyInfo.proxyId);
+  } finally {
+    first.proxyInfo?.agent.destroy();
+    second.proxyInfo?.agent.destroy();
+  }
+});
 
 async function withServer(run) {
   let count = 0;

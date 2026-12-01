@@ -283,7 +283,7 @@ async function getGlobalProxies() {
  * - 供应商启用 + pool：供应商级列表/订阅，否则全局代理池
  * - 供应商未启用：若系统开启「为所有连接使用代理」，返回系统代理
  */
-async function getProxies(provider) {
+async function getProxies(provider, { logInvalidSingleProxy = false } = {}) {
   if (provider?.proxy_enabled) {
     const mode = (provider.proxy_mode || 'pool').toLowerCase();
 
@@ -295,10 +295,15 @@ async function getProxies(provider) {
       if (useSystem) {
         const sys = await getSystemProxyConfig();
         // 使用系统地址不要求「为所有连接使用代理」开启，只要配置了地址即可
-        if (!sys.url) return [];
         url = sys.url;
       }
-      if (!url || !isValidProxyUrl(url)) return [];
+      if (!isValidProxyUrl(url)) {
+        if (logInvalidSingleProxy) {
+          const reason = url ? '代理地址无效' : (useSystem ? '选择系统代理，但系统代理地址未配置' : '单代理模式未配置地址');
+          Logger.warn(`[ProxyPool] 供应商 ${provider.id} ${reason}`);
+        }
+        return [];
+      }
       return [{ id: `single:${provider.id}`, url, enabled: true }];
     }
 
@@ -712,72 +717,23 @@ async function proxyFetchTransport(url, options = {}) {
  *    - single + 自定义 proxy_url
  * 2. 系统开启「为所有连接使用代理」时，所有供应商走系统代理地址
  *
- * 返回 { agent, proxyId, proxyUrl } 或 null
+ * 返回首次选路与基于同一代理列表的尝试上限
  */
+async function getProxyRoute(provider, affinityKey = null) {
+  const proxies = await getProxies(provider, { logInvalidSingleProxy: true });
+  const usesPool = provider?.proxy_enabled && (provider.proxy_mode || 'pool').toLowerCase() !== 'single';
+  const selected = usesPool ? selectBestProxy(proxies, provider.id, affinityKey) : proxies[0];
+  const proxyInfo = selected ? {
+    agent: createProxyAgent(selected.url),
+    proxyId: selected.id,
+    proxyUrl: selected.url,
+  } : null;
+  return { proxyInfo, maxAttempts: Math.max(1, Math.min(MAX_UPSTREAM_ATTEMPTS, proxies.length)) };
+}
+
 async function getProxyAgent(provider, affinityKey = null) {
-  // 供应商单独配置优先
-  if (provider?.proxy_enabled) {
-    const mode = (provider.proxy_mode || 'pool').toLowerCase();
-
-    if (mode === 'single') {
-      const useSystem = provider.proxy_use_system === true
-        || provider.proxy_use_system === 'true'
-        || provider.proxy_use_system === 1;
-      let proxyUrl = (provider.proxy_url || '').trim();
-
-      if (useSystem) {
-        const sys = await getSystemProxyConfig();
-        if (!sys.url) {
-          Logger.warn(`[ProxyPool] 供应商 ${provider.id} 选择系统代理，但系统代理地址未配置`);
-          return null;
-        }
-        proxyUrl = sys.url;
-      }
-
-      if (!proxyUrl) {
-        Logger.warn(`[ProxyPool] 供应商 ${provider.id} 单代理模式未配置地址`);
-        return null;
-      }
-
-      if (!isValidProxyUrl(proxyUrl)) {
-        Logger.warn(`[ProxyPool] 供应商 ${provider.id} 代理地址无效: ${proxyUrl}`);
-        return null;
-      }
-
-      const agent = createProxyAgent(proxyUrl);
-      return {
-        agent,
-        proxyId: `single:${provider.id}`,
-        proxyUrl
-      };
-    }
-
-    // 代理池模式
-    const proxies = await getProxies(provider);
-    if (proxies.length === 0) return null;
-
-    const selected = selectBestProxy(proxies, provider.id, affinityKey);
-    if (!selected) return null;
-
-    const agent = createProxyAgent(selected.url);
-    return {
-      agent,
-      proxyId: selected.id,
-      proxyUrl: selected.url
-    };
-  }
-
-  // 全局：为所有连接使用系统代理
-  const sys = await getSystemProxyConfig();
-  if (sys.applyAll && isValidProxyUrl(sys.url)) {
-    return {
-      agent: createProxyAgent(sys.url),
-      proxyId: 'system:global',
-      proxyUrl: sys.url
-    };
-  }
-
-  return null;
+  const { proxyInfo } = await getProxyRoute(provider, affinityKey);
+  return proxyInfo;
 }
 
 /**
@@ -812,6 +768,7 @@ function createProxyEntry(url) {
 
 module.exports = {
   getProxyAgent,
+  getProxyRoute,
   getProxies,
   proxyFetch,
   pinnedFetch,
