@@ -284,6 +284,27 @@ test('stream writers flush partial tool argument deltas', async () => {
   assert.equal(args, '{"a":1}');
 });
 
+test('OpenAI and Anthropic writers keep an unindexed tool distinct from an explicit index and resolve later fragments by ID', async () => {
+  const deltas = [
+    { type: 'tool_call', index: 0, id: 'first', name: 'one', argumentsText: '{"first":true}' },
+    { type: 'tool_call', id: 'second', name: 'two', argumentsText: '{"second":', streamDelta: true },
+    { type: 'tool_call_delta', id: 'second', argumentsText: 'true}' },
+  ].map(block => ({ delta: { blocks: [block] } }));
+  const openai = await collect('openai', deltas);
+  const calls = frames(openai.output).filter(frame => !frame.done)
+    .flatMap(frame => JSON.parse(frame.data).choices?.[0]?.delta?.tool_calls || []);
+  assert.deepEqual(calls.filter(call => call.id).map(call => [call.index, call.id]), [[0, 'first'], [1, 'second']]);
+  assert.deepEqual([0, 1].map(index => calls.filter(call => call.index === index).map(call => call.function.arguments).join('')),
+    ['{"first":true}', '{"second":true}']);
+
+  const anthropic = await collect('anthropic', deltas);
+  const events = frames(anthropic.output).map(frame => JSON.parse(frame.data));
+  const starts = events.filter(event => event.content_block?.type === 'tool_use');
+  assert.deepEqual(starts.map(event => event.content_block.id), ['first', 'second']);
+  assert.deepEqual(starts.map(start => events.filter(event => event.index === start.index && event.delta?.type === 'input_json_delta')
+    .map(event => event.delta.partial_json).join('')), ['{"first":true}', '{"second":true}']);
+});
+
 test('OpenAI writer renders model media as a text placeholder', async () => {
   const { output } = await collect('openai', [
     { delta: { blocks: [{ type: 'media', mediaType: 'image', mimeType: 'image/png', data: 'AAAA' }] } }

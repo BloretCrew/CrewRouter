@@ -53,6 +53,26 @@ function chunkText(event) {
   return (event.delta?.blocks || []).map(block => block.type === 'text' ? block.text || '' : '').join('');
 }
 
+function createToolStateIndex() {
+  const states = new Map();
+  const byId = new Map();
+  let nextIndex = 0;
+  return {
+    states,
+    resolve(block) {
+      if (block.index != null) return block.index;
+      if (block.id && byId.has(block.id)) return byId.get(block.id);
+      while (states.has(nextIndex)) nextIndex++;
+      return nextIndex++;
+    },
+    assignId(state, id) {
+      if (!id || state.id) return;
+      state.id = id;
+      if (!byId.has(id)) byId.set(id, state.index);
+    },
+  };
+}
+
 function createOpenAIWriter(options = {}) {
   const id = options.id || genId('chatcmpl');
   const created = options.created || nowSeconds();
@@ -61,8 +81,8 @@ function createOpenAIWriter(options = {}) {
   let usage;
   let finishReason;
   let emittedRole = false;
-  const toolStates = new Map();
-  let nextFallbackToolIndex = 0;
+  const tools = createToolStateIndex();
+  const toolStates = tools.states;
 
   function chunk(delta, finish = null, extra = {}) {
     return {
@@ -80,13 +100,13 @@ function createOpenAIWriter(options = {}) {
   }
 
   function toolState(block) {
-    const index = block.index ?? (block.id && [...toolStates.values()].find(state => state.id === block.id)?.index) ?? nextFallbackToolIndex++;
+    const index = tools.resolve(block);
     let state = toolStates.get(index);
     if (!state) {
       state = { index, id: undefined, name: '', argumentsText: '', started: false, complete: false };
       toolStates.set(index, state);
     }
-    if (block.id && !state.id) state.id = block.id;
+    tools.assignId(state, block.id);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call') {
       if (block.streamDelta) state.argumentsText += block.argumentsText || '';
@@ -183,8 +203,8 @@ function createAnthropicWriter(options = {}) {
   let finishReason;
   let blockIndex = -1;
   let current = null;
-  const toolStates = new Map();
-  let nextToolIndex = 0;
+  const tools = createToolStateIndex();
+  const toolStates = tools.states;
 
   async function emit(type, payload) {
     const data = { type, ...payload };
@@ -215,19 +235,13 @@ function createAnthropicWriter(options = {}) {
   }
 
   function toolState(block) {
-    let index = block.index;
-    if (index === undefined && block.id) {
-      for (const [key, state] of toolStates) {
-        if (state.id === block.id) { index = key; break; }
-      }
-    }
-    if (index === undefined) index = nextToolIndex++;
+    const index = tools.resolve(block);
     let state = toolStates.get(index);
     if (!state) {
       state = { index, id: undefined, name: '', argumentsText: '', opened: false };
       toolStates.set(index, state);
     }
-    if (block.id && !state.id) state.id = block.id;
+    tools.assignId(state, block.id);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call') {
       if (block.streamDelta) state.argumentsText += block.argumentsText || '';
@@ -242,7 +256,7 @@ function createAnthropicWriter(options = {}) {
     if (state.opened) return;
     if (!state.id && !state.name) return;
     state.opened = true;
-    state.id = state.id || genId('toolu');
+    if (!state.id) tools.assignId(state, genId('toolu'));
     state.name = state.name || 'tool';
     await openBlock('tool_use', { type: 'tool_use', id: state.id, name: state.name, input: {} }, 'tool');
     if (state.argumentsText) {
