@@ -322,8 +322,7 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       AVG(CASE WHEN output_tps >= 80 THEN 1.0 ELSE 0 END) FILTER (WHERE output_tps IS NOT NULL) AS tps_ge_80,
       AVG(CASE WHEN output_tps >= 90 THEN 1.0 ELSE 0 END) FILTER (WHERE output_tps IS NOT NULL) AS tps_ge_90,
       AVG(CASE WHEN output_tps >= 100 THEN 1.0 ELSE 0 END) FILTER (WHERE output_tps IS NOT NULL) AS tps_ge_100
-    FROM usage_records ur
-    WHERE ${where}
+    FROM measured_usage ur
   `;
 
   const groupSql = (labelField, joinSql, nameField) => `
@@ -338,9 +337,8 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       ${percentileSelect('ur.output_tps', 'output_tps')},
       SUM(ur.prompt_tokens) AS prompt_tokens,
       SUM(ur.cached_tokens) AS cached_tokens
-    FROM usage_records ur
+    FROM measured_usage ur
     ${joinSql}
-    WHERE ${where}
     GROUP BY ur.${labelField}, ${nameField}
     ORDER BY requests DESC
     LIMIT 50
@@ -354,8 +352,7 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       ${percentileSelect('ur.ttft_ms', 'ttft_ms')},
       ${percentileSelect('ur.e2e_ms', 'e2e_ms')},
       ${percentileSelect('ur.output_tps', 'output_tps')}
-    FROM usage_records ur
-    WHERE ${where}
+    FROM measured_usage ur
     GROUP BY to_char(ur.created_at, 'YYYY-MM-DD')
     ORDER BY date ASC
   `;
@@ -375,30 +372,31 @@ async function loadLatencyStats(db, parsed, scope, userId) {
     LIMIT 50
   `;
 
-  let result;
+  const reportSql = `
+    WITH measured_usage AS MATERIALIZED (
+      SELECT ur.created_at, ur.model_id, ur.provider_id, ur.ttft_ms, ur.e2e_ms,
+             ur.tpot_ms, ur.output_tps, ur.upstream_processing_ms, ur.prompt_tokens, ur.cached_tokens
+      FROM usage_records ur
+      WHERE ${where}
+    ),
+    summary AS (${summarySql}),
+    by_model AS (${groupSql('model_id', 'LEFT JOIN models m ON m.id = ur.model_id', 'COALESCE(m.name, ur.model_id)')}),
+    by_provider AS (${groupSql('provider_id', 'LEFT JOIN providers p ON p.id = ur.provider_id', 'COALESCE(p.name, ur.provider_id)')}),
+    daily AS (${dailySql}),
+    rate_limits AS (${rateLimitSql})
+    SELECT
+      (SELECT row_to_json(summary) FROM summary) AS summary,
+      ARRAY(SELECT row_to_json(by_model) FROM by_model ORDER BY requests DESC) AS by_model,
+      ARRAY(SELECT row_to_json(by_provider) FROM by_provider ORDER BY requests DESC) AS by_provider,
+      ARRAY(SELECT row_to_json(daily) FROM daily ORDER BY date) AS daily,
+      ARRAY(SELECT row_to_json(rate_limits) FROM rate_limits ORDER BY provider_id) AS rate_limits,
+      ARRAY(SELECT created_at FROM rate_limits ORDER BY provider_id) AS rate_observed_at
+  `;
+
+  let report;
   try {
-    result = await withTimeoutTransaction(db, async (client) => {
-      const summary = await client.query(summarySql, params);
-      const byModel = await client.query(groupSql(
-        'model_id',
-        'LEFT JOIN models m ON m.id = ur.model_id',
-        'COALESCE(m.name, ur.model_id)'
-      ), params);
-      const byProvider = await client.query(groupSql(
-        'provider_id',
-        'LEFT JOIN providers p ON p.id = ur.provider_id',
-        'COALESCE(p.name, ur.provider_id)'
-      ), params);
-      const daily = await client.query(dailySql, params);
-      const rateLimits = await client.query(rateLimitSql, params);
-      return {
-        summary: summary.rows[0] || {},
-        byModel: byModel.rows,
-        byProvider: byProvider.rows,
-        daily: daily.rows,
-        rateLimits: rateLimits.rows,
-      };
-    });
+    const result = await withTimeoutTransaction(db, client => client.query(reportSql, params));
+    [report] = result.rows;
   } catch (error) {
     if (error && (error.code === '57014' || /statement timeout/i.test(error.message || ''))) {
       const timeout = new Error('延迟统计查询超时，请缩小时间范围');
@@ -408,7 +406,7 @@ async function loadLatencyStats(db, parsed, scope, userId) {
     throw error;
   }
 
-  const summary = mapSummary(result.summary);
+  const summary = mapSummary(report.summary);
   const payload = {
     window: {
       start: parsed.start,
@@ -425,10 +423,10 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       rate: summary.coverage,
     },
     summary,
-    byModel: result.byModel.map(row => mapGroupRow(row, 'model_id')),
-    byProvider: result.byProvider.map(row => mapGroupRow(row, 'provider_id')),
-    daily: result.daily.map(mapDailyRow),
-    rateLimits: result.rateLimits.map(mapRateLimitRow),
+    byModel: report.by_model.map(row => mapGroupRow(row, 'model_id')),
+    byProvider: report.by_provider.map(row => mapGroupRow(row, 'provider_id')),
+    daily: report.daily.map(mapDailyRow),
+    rateLimits: report.rate_limits.map((row, index) => mapRateLimitRow({ ...row, created_at: report.rate_observed_at[index] })),
     generatedAt: new Date().toISOString(),
   };
 

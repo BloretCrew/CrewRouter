@@ -46,22 +46,15 @@ function fakeDb(queryLog = []) {
   return {
     async query(sql, params) {
       queryLog.push({ sql, params });
-      if (sql.includes('DISTINCT ON')) {
-        return { rows: [{ provider_id: 'p1', provider_name: 'Provider', rate_limit: { headers: {} }, service_tier: 'default', created_at: '2026-10-21T10:00:00Z' }] };
-      }
-      if (sql.includes('GROUP BY to_char')) {
-        return { rows: [{ date: '2026-10-21', requests: '100', measured: '90', ttft_ms_p50: '400', ttft_ms_p75: '500', ttft_ms_p95: '800', ttft_ms_p99: '1000', e2e_ms_p50: '2400', e2e_ms_p75: '3000', e2e_ms_p95: '5000', e2e_ms_p99: '7000', output_tps_p50: '70', output_tps_p75: '80', output_tps_p95: '100', output_tps_p99: '120' }] };
-      }
-      if (sql.includes('GROUP BY ur.model_id')) {
-        return { rows: [{ model_id: 'm1', model_name: 'Model 1', requests: '60', measured: '58', ttft_ms_p50: '350', ttft_ms_p75: '450', ttft_ms_p95: '700', ttft_ms_p99: '900', e2e_ms_p50: '2000', e2e_ms_p75: '2500', e2e_ms_p95: '4000', e2e_ms_p99: '6000', tpot_ms_p50: '11', tpot_ms_p75: '13', tpot_ms_p95: '18', tpot_ms_p99: '22', output_tps_p50: '72', output_tps_p75: '82', output_tps_p95: '102', output_tps_p99: '122', prompt_tokens: '60000', cached_tokens: '30000' }] };
-      }
-      if (sql.includes('GROUP BY ur.provider_id')) {
-        return { rows: [{ provider_id: 'p1', provider_name: 'Provider', requests: '60', measured: '58', ttft_ms_p50: '350', ttft_ms_p75: '450', ttft_ms_p95: '700', ttft_ms_p99: '900', e2e_ms_p50: '2000', e2e_ms_p75: '2500', e2e_ms_p95: '4000', e2e_ms_p99: '6000', output_tps_p50: '72', output_tps_p75: '82', output_tps_p95: '102', output_tps_p99: '122', prompt_tokens: '60000', cached_tokens: '30000' }] };
-      }
-      if (sql.includes('AS requests')) {
-        return { rows: [summaryRow()] };
-      }
-      throw new Error(`unexpected query: ${sql.slice(0, 80)}`);
+      assert.match(sql, /WITH measured_usage/);
+      return { rows: [{
+        summary: summaryRow(),
+        by_model: [{ ...summaryRow(), model_id: 'm1', model_name: 'Model 1' }],
+        by_provider: [{ ...summaryRow(), provider_id: 'p1', provider_name: 'Provider' }],
+        daily: [{ ...summaryRow(), date: '2026-10-21' }],
+        rate_limits: [{ provider_id: 'p1', provider_name: 'Provider', rate_limit: { headers: {} }, service_tier: 'default' }],
+        rate_observed_at: [new Date('2026-10-21T10:00:00Z')],
+      }] };
     },
   };
 }
@@ -118,7 +111,7 @@ test('admin scope omits user_id and results are cached', async () => {
   const db = fakeDb(log);
   await queryLatencyStats(db, { days: '7' }, 'admin', null);
   const afterFirst = log.length;
-  assert.equal(afterFirst, 5);
+  assert.equal(afterFirst, 1);
   assert.equal(log[0].params.length, 2, 'admin query has no user filter');
 
   await queryLatencyStats(db, { days: '7' }, 'admin', null);
@@ -127,17 +120,23 @@ test('admin scope omits user_id and results are cached', async () => {
 
 test('query timeout maps to a 503 error', async () => {
   clearLatencyStatsCache();
+  const commands = [];
   const db = {
-    async query() {
-      const error = new Error('canceling statement due to statement timeout');
-      error.code = '57014';
-      throw error;
-    },
+    query() { assert.fail('pool queries must use the timeout-bound client'); },
+    async connect() { return {
+      async query(sql) {
+        if (!sql.includes('WITH measured_usage')) { commands.push(sql); return; }
+        commands.push('report');
+        throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+      },
+      release() { commands.push('release'); },
+    }; },
   };
   await assert.rejects(
     () => queryLatencyStats(db, { days: '7' }, 'admin', null),
     error => error.status === 503 && /缩小时间范围/.test(error.message)
   );
+  assert.deepEqual(commands, ['BEGIN', 'SET LOCAL statement_timeout = 20000', 'report', 'ROLLBACK', 'release']);
 });
 
 test('concurrent requests share one read per database, scope and user', async () => {
@@ -152,8 +151,8 @@ test('concurrent requests share one read per database, scope and user', async ()
     queryLatencyStats(firstDb, {}, 'admin'),
     queryLatencyStats(secondDb, {}, 'user', 42),
   ]);
-  assert.equal(firstLog.length, 15);
-  assert.equal(secondLog.length, 5);
+  assert.equal(firstLog.length, 3);
+  assert.equal(secondLog.length, 1);
   assert.equal(results[0], results[1]);
   assert.ok(results.slice(2).every(result => result !== results[0]));
 });
@@ -179,7 +178,7 @@ test('a failed shared read is not cached and the next request retries', async ()
   assert.ok(results.every(result => result.status === 'rejected' && result.reason.status === 503));
   assert.equal(reads, 1);
   assert.equal((await queryLatencyStats(db)).summary.requests, 100);
-  assert.equal(reads, 6);
+  assert.equal(reads, 2);
 });
 
 test('clearing the cache prevents an older in-flight response from repopulating it', async () => {
@@ -201,5 +200,5 @@ test('clearing the cache prevents an older in-flight response from repopulating 
   release();
   assert.notEqual(await older, newer);
   assert.equal(await queryLatencyStats(db), newer);
-  assert.equal(log.length, 10);
+  assert.equal(log.length, 2);
 });

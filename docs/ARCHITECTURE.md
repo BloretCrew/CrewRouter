@@ -324,8 +324,10 @@ persistence only receives completion, error and cancellation notifications.
 
 User and admin latency reports share concurrent reads only for the same
 database, caller scope and normalized filters, including the requested window
-length. Successful results are cached for 60 seconds; failed reads can be
-retried immediately.
+length. Each report reads totals, breakdowns, and rate-limit observations in
+one PostgreSQL statement so concurrent writes cannot split their snapshots.
+Successful results are cached for 60 seconds; failed reads can be retried
+immediately.
 
 ## Gateway Rate Limits
 

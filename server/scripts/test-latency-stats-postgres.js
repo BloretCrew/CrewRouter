@@ -48,7 +48,11 @@ test('隔离 PostgreSQL：延迟百分位、限流快照与用户范围', async 
         (2, 'm1', 'p1', 'claude_code', true, 900, 2000, 90, 10, 80, 'default', NULL, 1000, 100, 10, '2026-10-21 12:00:00');
     `);
     clearLatencyStatsCache();
-    const queryable = { query: (sql, params) => db.query(sql, params) };
+    let reportQueries = 0;
+    const queryable = { query(sql, params) {
+      reportQueries++;
+      return db.query(sql, params);
+    } };
 
     const user = await queryLatencyStats(queryable, { start: '2026-10-20', end: '2026-10-21', is_stream: '1' }, 'user', 1);
     assert.equal(user.summary.requests, 2);
@@ -59,12 +63,24 @@ test('隔离 PostgreSQL：延迟百分位、限流快照与用户范围', async 
     assert.equal(user.byModel[0].name, 'Model 1');
     assert.equal(user.byProvider[0].name, 'Provider 1');
     assert.equal(user.rateLimits[0].providerName, 'Provider 1');
+    const observed = (await db.query('SELECT created_at FROM usage_records WHERE rate_limit IS NOT NULL')).rows[0].created_at;
+    assert.deepEqual(user.rateLimits[0].observedAt, observed);
     assert.equal(user.coverage.measuredRequests, 2);
+    assert.deepEqual(user.daily.map(row => row.requests), [1, 1]);
+    assert.equal(reportQueries, 1);
 
     const admin = await queryLatencyStats(queryable, { start: '2026-10-20', end: '2026-10-21' }, 'admin', null);
     assert.equal(admin.summary.requests, 4);
     assert.equal(admin.summary.measuredRequests, 4);
     assert.equal(admin.byModel[0].requests, 4);
+    assert.equal(admin.byProvider[0].requests, 4);
+    assert.deepEqual(admin.daily.map(row => row.requests), [1, 3]);
+    assert.equal(reportQueries, 2);
+
+    const empty = await queryLatencyStats(queryable, { start: '2026-10-20', end: '2026-10-21' }, 'user', 99);
+    assert.equal(empty.summary.requests, 0);
+    assert.deepEqual([empty.byModel, empty.byProvider, empty.daily, empty.rateLimits], [[], [], [], []]);
+    assert.equal(reportQueries, 3);
   } finally {
     clearLatencyStatsCache();
     await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
