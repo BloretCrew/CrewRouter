@@ -12,32 +12,68 @@
  */
 
 const MAX_UPSTREAM_FRAME_LENGTH = 40 * 1024 * 1024;
+const LINE_FRAGMENT_BATCH = 64;
 
 function rejectOversizedFrame() {
   throw Object.assign(new Error('Upstream SSE frame exceeds the length limit'), { code: 'upstream_sse_frame_too_large' });
 }
 
 function createSSELineParser(onLine, maxLineLength = Infinity, onOverflow) {
-  let buffer = '';
+  let bufferedLength = 0;
+  let fragments = [];
+  let batches = [];
   let oversized = false;
   let skipLeadingLf = false;
   const lineBreak = /\r\n?|\n/g;
 
-  function append(text, start, end) {
-    if (oversized) return;
-    if (buffer.length + end - start > maxLineLength) {
-      buffer = '';
+  function fits(length) {
+    if (oversized) return false;
+    if (bufferedLength + length > maxLineLength) {
+      clearBuffer();
       oversized = true;
       onOverflow?.();
-    } else {
-      buffer += text.slice(start, end);
+      return false;
+    }
+    return true;
+  }
+
+  function clearBuffer() {
+    bufferedLength = 0;
+    fragments.length = 0;
+    batches.length = 0;
+  }
+
+  function append(text, start) {
+    const length = text.length - start;
+    if (!length || !fits(length)) return;
+    bufferedLength += length;
+    fragments.push(text.slice(start));
+    if (fragments.length === LINE_FRAGMENT_BATCH) {
+      batches.push(fragments.join(''));
+      fragments.length = 0;
     }
   }
 
-  function emitLine() {
-    onLine(oversized ? null : buffer);
-    buffer = '';
+  function emitLine(text = '', start = 0, end = 0) {
+    if (!fits(end - start)) {
+      oversized = false;
+      onLine(null);
+      return;
+    }
+    const tail = text.slice(start, end);
+    let line = tail;
+    if (bufferedLength) {
+      fragments.push(tail);
+      if (batches.length) {
+        batches.push(fragments.join(''));
+        line = batches.join('');
+      } else {
+        line = fragments.join('');
+      }
+      clearBuffer();
+    }
     oversized = false;
+    onLine(line);
   }
 
   return {
@@ -48,14 +84,13 @@ function createSSELineParser(onLine, maxLineLength = Infinity, onOverflow) {
       lineBreak.lastIndex = start;
       let match;
       while ((match = lineBreak.exec(text)) !== null) {
-        append(text, start, match.index);
-        emitLine();
+        emitLine(text, start, match.index);
         start = lineBreak.lastIndex;
       }
-      append(text, start, text.length);
+      append(text, start);
     },
     end() {
-      if (buffer || oversized) emitLine();
+      if (bufferedLength || oversized) emitLine();
       skipLeadingLf = false;
     },
   };

@@ -36,6 +36,20 @@ test('an unfinished line can arrive in many chunks and is flushed at EOF', () =>
   assert.deepEqual(parser.end(), []);
 });
 
+test('bounded framing clears batched fragments on overflow and accepts the next exact-limit line', () => {
+  const parser = createSSEParser({ maxFrameLength: 512, includeFrameLength: true });
+  for (const fragment of `data: ${'x'.repeat(506)}`) assert.deepEqual(parser.push(fragment), []);
+  assert.deepEqual(parser.push('overflow\r'), []);
+  assert.deepEqual(parser.push('\n\r'), []);
+  const payload = '0123456789'.repeat(50) + '终点测试文本';
+  for (const fragment of `\ndata: ${payload}`) assert.deepEqual(parser.push(fragment), []);
+  const frames = parser.push('\r\n\n');
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].data, payload);
+  assert.equal(frames[0].length, 512);
+  assert.deepEqual(parser.end(), []);
+});
+
 test('byte reader handles split UTF-8 and mixed line breaks without waiting for blank lines', () => {
   const input = Buffer.from('event: delta\r\ndata: 汉字\rdata:next\n: ping\r\ndata:[DONE]');
   const dataReader = createSSEDataReader();
