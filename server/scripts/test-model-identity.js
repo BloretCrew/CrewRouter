@@ -14,6 +14,7 @@ const source = require('./test-support/gateway-source').source;
 function routeFunctions(overrides = {}) {
   const context = {
     createModelIdentity, observeModelResponse, JSON, AbortSignal,
+    ...require('../utils/upstream-body-metadata'),
     ...require('../utils/request-lifecycle'),
     ...require('../utils/upstream-retry-policy'),
     ...require('../utils/request-metrics'),
@@ -151,11 +152,15 @@ test('text parser observes before response rewrite, malformed JSON and HTTP erro
 
 test('actual fetch helper snapshots encoded/plugin body and isolates overlapping attempts', async () => {
   const pending = [];
-  const context = routeFunctions({ proxyPool: { proxyFetch: (url, options) => new Promise(resolve => pending.push({ url, options, resolve })) } });
+  const context = routeFunctions({ proxyPool: { proxyFetch: (url, options, metadata) => new Promise(resolve => pending.push({ metadata, resolve })) } });
   const requestContext = { requestedModel: 'client' };
   const first = context.fetchWithModelIdentity('http://mock', { body: '{"model":"route-a"}', requestContext });
   const firstIdentity = requestContext.modelIdentity;
-  const second = context.fetchWithModelIdentity('http://mock', { body: '{"model":"route-b-thinking"}', requestContext });
+  const second = context.fetchWithModelIdentity('http://mock', { body: '{"model":"route-b-thinking","stream":true}', requestContext });
+  assert.deepEqual(pending.map(attempt => attempt.metadata), [
+    { model: 'route-a', streaming: false },
+    { model: 'route-b-thinking', streaming: true },
+  ]);
   pending[1].resolve(new Response('{"model":"upstream-b"}'));
   await (await second).json();
   pending[0].resolve(new Response('{"model":"upstream-a"}'));
@@ -166,18 +171,28 @@ test('actual fetch helper snapshots encoded/plugin body and isolates overlapping
 
 test('actual retry helper discards failed attempt and records final encoded body after plugin', async () => {
   const requestContext = { requestedModel: 'client', upstreamAttempts: 0 };
-  let calls = 0;
+  const pluginBody = '{"model":"plugin-route","stream":true}';
+  const attempts = [];
   const context = routeFunctions({
-    pluginHooks: { hasSubscribers: () => true, apply: async () => ({ bodyText: '{"model":"plugin-route"}' }) },
+    pluginHooks: { hasSubscribers: () => true, apply: async () => ({ bodyText: pluginBody }) },
     validateBeforeUpstreamRewrite: async (original, out) => ({ override: out }),
     proxyPool: {
-      proxyFetch: async () => { if (calls++ === 0) throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }); return new Response('{"model":"final-upstream"}'); },
+      proxyFetch: async (url, options, metadata) => {
+        attempts.push({ body: options.body, metadata });
+        if (attempts.length === 1) throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
+        return new Response('{"model":"final-upstream"}');
+      },
       getProxyAgent: async () => null,
     },
   });
   const { response } = await context.fetchWithProxyRetry(() => ({ url: 'http://mock', body: '{"model":"route"}' }), {}, null, 2, 'test', { model: 'route', requestContext });
   await response.text();
-  assert.equal(calls, 2);
+  assert.equal(attempts.length, 2);
+  for (const attempt of attempts) {
+    assert.equal(attempt.body, pluginBody);
+    assert.deepEqual(attempt.metadata, { model: 'plugin-route', streaming: true });
+  }
+  assert.notEqual(attempts[0].metadata, attempts[1].metadata);
   assert.deepEqual(requestContext.modelIdentity.snapshot(), { requested_model: 'client', resolved_model: 'plugin-route', response_model: 'final-upstream' });
 });
 
@@ -487,7 +502,10 @@ test('real transport and retry helper count each network attempt once', async ()
   assert.ok(begin >= 0 && end > begin && transportBegin >= 0 && transportEnd > transportBegin);
   let networkCalls = 0;
   const transportRequire = id => id === './utils/quota-request-context'
-    ? { quotaFetch: async (url, options, fn) => fn(url, options) }
+    ? { quotaFetch: async (url, options, fn, metadata) => {
+      assert.deepEqual(metadata, { model: 'route', streaming: false });
+      return fn(url, options);
+    } }
     : require(id);
   const transport = { ...require('../utils/request-lifecycle'), Logger: { info() {} }, require: transportRequire, axios: async () => { networkCalls++; throw Object.assign(new Error('mock refused'), { code: 'ECONNREFUSED' }); } };
   vm.createContext(transport);

@@ -6,6 +6,7 @@ const { captureCallError: captureRawCallError, clientIp } = require('../../utils
 const proxyPool = require('../../proxy-pool');
 const protocolBridge = require('../../protocol/bridge');
 const { createModelIdentity, observeModelResponse } = require('../../utils/model-identity');
+const { readUpstreamBodyMetadata } = require('../../utils/upstream-body-metadata');
 
 function modelIdentityValues(req, fusion = false) {
   const identity = fusion
@@ -25,11 +26,10 @@ function captureCallError(req, context = {}) {
 
 async function fetchWithModelIdentity(url, options) {
   const context = options.requestContext;
-  let sentBody = null;
-  try { sentBody = JSON.parse(options.body); } catch { /* ignore non-JSON requests */ }
-  const identity = createModelIdentity(context?.requestedModel, sentBody?.model);
+  const bodyMetadata = readUpstreamBodyMetadata(options.body);
+  const identity = createModelIdentity(context?.requestedModel, bodyMetadata.model);
   if (context) context.modelIdentity = identity;
-  const response = await proxyPool.proxyFetch(url, options);
+  const response = await proxyPool.proxyFetch(url, options, bodyMetadata);
   if (context) {
     context.retryAfter = response.status === 429
       ? (response.headers?.get?.('retry-after') ?? response.headers?.['retry-after']) : null;

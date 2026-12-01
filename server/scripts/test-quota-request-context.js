@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+const { readUpstreamBodyMetadata } = require('../utils/upstream-body-metadata');
 
 function harness({ realIdentity = false } = {}) {
   const begins = [];
@@ -29,6 +30,7 @@ function harness({ realIdentity = false } = {}) {
       if (name === './billing') return require('../utils/billing');
       if (name === './request-lifecycle') return require('../utils/request-lifecycle');
       if (name === './response-observation') return require('../utils/response-observation');
+      if (name === './upstream-body-metadata') return require('../utils/upstream-body-metadata');
       if (name === './url-validator') return { validateUrl: async value => {
         try { return { ok: true, url: new URL(value), addresses: [] }; }
         catch { return { ok: true, url: { toString: () => String(value) }, addresses: [] }; }
@@ -47,6 +49,29 @@ const provider = { id: 'provider', quota_enabled: true, api_key: 'default' };
 function options(key, extra = {}) {
   return { quotaProvider: provider, quotaKey: key, body: JSON.stringify({ model: 'actual-model', stream: true }), ...extra };
 }
+
+test('quota capture reuses attempt body metadata or parses standalone bodies once', async () => {
+  const h = harness();
+  for (const { text, shared, expected } of [
+    { text: '{"model":"gateway-model","stream":true}', shared: true, expected: ['gateway-model', true] },
+    { text: 'not JSON', shared: true, expected: [null, false] },
+    { text: '{"model":"direct-model","stream":"true"}', shared: false, expected: ['direct-model', false] },
+    { text: '{"model":42,"stream":true}', shared: false, expected: [null, true] },
+    { text: 'not JSON', shared: false, expected: [null, false] },
+  ]) {
+    let reads = 0;
+    const body = { toString() { reads++; return text; } };
+    const metadata = shared ? readUpstreamBodyMetadata(body) : undefined;
+    const transport = async (url, requestOptions) => {
+      assert.equal(requestOptions.body, body);
+      return new Response(null);
+    };
+    await h.quotaFetch('https://upstream.example/', options('key', { body }), transport, metadata);
+    const { model, streaming } = h.begins.at(-1).context;
+    assert.deepEqual([model, streaming], expected);
+    assert.equal(reads, 1);
+  }
+});
 
 async function mockServer(t) {
   const server = http.createServer((req, res) => {

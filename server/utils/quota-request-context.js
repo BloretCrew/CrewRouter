@@ -4,6 +4,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomUUID, createHash } = require('node:crypto');
 const { createResponseObservation, wrapObservedResponse } = require('./response-observation');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
+const { readUpstreamBodyMetadata } = require('./upstream-body-metadata');
 const { validateUrl } = require('./url-validator');
 const storage = new AsyncLocalStorage();
 
@@ -110,14 +111,12 @@ function requestMiddleware(req, res, next) {
   storage.run(state, next);
 }
 
-function contextFor(state, options) {
+function contextFor(state, options, bodyMetadata = readUpstreamBodyMetadata(options.body)) {
   const req = state?.req || {};
   const user = req.apiUser || req.authUser || req.session?.user || {};
   const { clientMetaFromReq } = require('./request-source');
   const source = clientMetaFromReq(req).requestSource;
   const identity = require('./session-identity').extractRequestIdentity(req, { requestSource: source });
-  let body;
-  try { body = JSON.parse(options.body); } catch (_) { body = {}; }
   return {
     logical_request_id: state?.id || options.requestContext?.requestId || randomUUID(),
     user_id: user.userId ?? user.id ?? null,
@@ -128,8 +127,8 @@ function contextFor(state, options) {
     source: safeText(source, 64) || 'unknown',
     platform: safeText(req.headers?.['x-crewrouter-platform'], 64),
     requested_model: safeText(req._requestedModel || req.body?.model, 256),
-    model: safeText(body?.model, 256),
-    streaming: body?.stream === true,
+    model: safeText(bodyMetadata.model, 256),
+    streaming: bodyMetadata.streaming,
     started_at: new Date()
   };
 }
@@ -156,7 +155,7 @@ function failureStatus(error, signal) {
 }
 
 // Wrap only explicit LLM calls; never tee or pre-read the upstream body.
-async function quotaFetch(url, options = {}, transport = globalThis.fetch) {
+async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyMetadata) {
   // Central SSRF boundary for every provider request, including fusion and
   // proxy-pool callers that do not pass through a provider adapter.
   const urlCheck = await validateUrl(String(url), { allowPrivate: false });
@@ -183,7 +182,7 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch) {
   const config = await safely(() => capture().getCaptureConfig?.(), 'read_config');
   attempt.deadline = config?.mode === 'strict' ? STRICT_DEADLINE_MS : ASYNC_DEADLINE_MS;
   attempt.persistence = tracked(async () => {
-    attempt.id = await capture().beginAttempt(contextFor(state, options), provider, options.quotaKey ?? provider.api_key ?? '');
+    attempt.id = await capture().beginAttempt(contextFor(state, options, bodyMetadata), provider, options.quotaKey ?? provider.api_key ?? '');
     return attempt.id;
   }, 'begin_attempt');
   await bounded(attempt.persistence, 'begin_attempt', attempt.deadline);

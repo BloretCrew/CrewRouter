@@ -437,14 +437,15 @@ function createPinnedProxyAgent(agent, validation, attempt = 0) {
  *
  * @param {string} url - 目标 URL
  * @param {object} options - 与 fetch 类似的选项 { method, headers, body, signal, agent }
+ * @param {object} [bodyMetadata] - 从本次发送的请求体提取的模型和流式标记
  * @returns {object} 兼容 Response 的对象 { ok, status, statusText, headers, url, text, json, body }
  */
-async function proxyFetch(url, options = {}) {
+async function proxyFetch(url, options = {}, bodyMetadata) {
   if ((options.requestContext?.upstreamAttempts || 0) >= 12 || options.signal?.aborted || options.requestContext?.signal?.aborted) {
     return proxyFetchTransport(url, options);
   }
   const { quotaFetch } = require('./utils/quota-request-context');
-  return quotaFetch(url, options, proxyFetchTransport);
+  return quotaFetch(url, options, proxyFetchTransport, bodyMetadata);
 }
 
 /**
