@@ -12,6 +12,7 @@ const sse = require('../protocol/sse');
 const lifecycle = require('../utils/request-lifecycle');
 const clientStreamModule = require('../fusion/client-stream');
 const requestBodyModule = require('../fusion/request-body');
+const fusionBilling = require('../fusion/billing');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
@@ -40,6 +41,18 @@ const frame = obj => `data: ${JSON.stringify(obj)}\n\n`;
 const oaChoice = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
 const oaUsage = { prompt_tokens: 7, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 2 } };
 
+test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模型配置不序列化', () => {
+  const { billingModel, summarizeFusionUsage } = fusionBilling;
+  const panel = { success: true, model_id: 'alias', usage: { promptTokens: 12, cachedTokens: 10, completionTokens: 2 }, [billingModel]: { model_multiplier: 2 } };
+  const failure = { ...panel, success: false };
+  const judge = { usage: { promptTokens: 4 }, [billingModel]: { model_multiplier: 3 } };
+  const outer = { model_id: 'upstream', usage: { completionTokens: 3 }, [billingModel]: { model_multiplier: 7 } };
+  assert.deepEqual(summarizeFusionUsage([panel, failure], judge, outer), {
+    promptTokens: 16, completionTokens: 5, weightedTokens: 43, totalTokens: 21
+  });
+  assert.doesNotMatch(JSON.stringify([panel, judge, outer]), /model_multiplier/);
+});
+
 test('合成编排使用独立的供应商快照，上游格式不受客户端格式影响', async () => {
   const provider = Object.freeze({ format: 'anthropic', base_url: 'https://mock.invalid' });
   const model = { id: 'outer', upstream_model_id: 'upstream-outer', provider: 'provider' };
@@ -47,6 +60,7 @@ test('合成编排使用独立的供应商快照，上游格式不受客户端�
   const synthesisResult = { content: '最终回答' };
   const { synthesize } = loadActual('fusion/synthesizer.js', {
     '../logger': logger,
+    './billing': fusionBilling,
     './upstream-transport': fusionTransport({}),
     './synthesis-prompt': require('../fusion/synthesis-prompt'),
     './synthesis-relay': { async streamSynthesis(clientFormat, upstreamFormat, url, selectedProvider, upstreamModel, messages, res) {
@@ -66,7 +80,8 @@ test('合成编排使用独立的供应商快照，上游格式不受客户端�
     async getModelConfig(modelId) { assert.equal(modelId, model.id); return model; },
     async getProviderForRequest(providerId) { assert.equal(providerId, model.provider); return provider; }
   });
-  assert.equal(result, synthesisResult);
+  assert.equal(result.content, synthesisResult.content);
+  assert.equal(result[fusionBilling.billingModel], model);
   assert.equal(Object.hasOwn(provider, '_quotaModel'), false);
 });
 
@@ -74,6 +89,7 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
   const stages = [];
   let trackedClient;
   const { processFusion, callModel } = loadActual('fusion/index.js', {
+    './billing': fusionBilling,
     './panel-runner': { async runPanels() { stages.push('panel'); return []; } },
     './judge-analyzer': { async runJudge() { stages.push('judge'); return {}; } },
     './synthesizer': { async synthesize(_config, _messages, _judge, _panels, options) {
@@ -135,6 +151,7 @@ for (const outcome of ['success', 'malformed', 'non-text', 'deadline', 'client']
     const requestContext = { upstreamAttempts: 0 };
     const judge = loadActual('fusion/judge-analyzer.js', {
       '../logger': logger, '../utils/request-lifecycle': lifecycle,
+      './billing': fusionBilling,
       './judge-result': require('../fusion/judge-result')
     }, { AbortSignal: { timeout(milliseconds) {
       assert.equal(milliseconds, 90000);
@@ -206,6 +223,7 @@ for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint'
     let sends = 0;
     const synthesizer = loadActual('fusion/synthesizer.js', {
       '../logger': logger,
+      './billing': fusionBilling,
       './upstream-transport': fusionTransport({}),
       './synthesis-prompt': require('../fusion/synthesis-prompt'),
       './synthesis-relay': { async streamSynthesis(_clientFormat, format, url, selected, upstreamModel) {

@@ -9,6 +9,7 @@
 const Logger = require('../logger');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 const { emptyJudgeAnalysis, parseJudgeAnalysis } = require('./judge-result');
+const { billingModel } = require('./billing');
 
 // Judge 分析 Prompt 模板
 const JUDGE_PROMPT_TEMPLATE = `你是一个专业的 AI 输出分析专家。请分析以下多个 AI 模型对同一问题的回答，找出：
@@ -98,6 +99,7 @@ async function runJudge(fusionConfig, originalMessages, panelResults, options = 
     return {
       ...analysis,
       usage: result.usage,
+      [billingModel]: result[billingModel],
       model_id: judgeModelId
     };
   } catch (err) {

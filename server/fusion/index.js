@@ -11,6 +11,7 @@ const { runPanels } = require('./panel-runner');
 const { runJudge } = require('./judge-analyzer');
 const { synthesize } = require('./synthesizer');
 const { createFusionClientStream } = require('./client-stream');
+const { billingModel, summarizeFusionUsage } = require('./billing');
 const { callBufferedModel } = require('./model-upstream');
 const Logger = require('../logger');
 const { decryptSecret } = require('../utils/secret-crypto');
@@ -133,7 +134,8 @@ async function callModel(modelId, messages, options = {}) {
   if (tool_choice) requestBody.tool_choice = tool_choice;
   if (response_format) requestBody.response_format = response_format;
 
-  return callBufferedModel({ ...provider, _quotaModel: modelConfig }, requestBody, requestContext, signal);
+  const result = await callBufferedModel({ ...provider, _quotaModel: modelConfig }, requestBody, requestContext, signal);
+  return { ...result, [billingModel]: modelConfig };
 }
 
 // 发送 Anthropic 流式响应头：发送 message_start 并开启 index 0 的 text block
@@ -393,13 +395,8 @@ async function runFusion(body, req, options, clientStream, signal) {
   const totalLatency = Date.now() - startTime;
 
   // 计算总 token 和成本
-  const totalTokens = panelResults.reduce((sum, r) => {
-    if (r.success && r.usage) {
-      return sum + r.usage.promptTokens + r.usage.completionTokens;
-    }
-    return sum;
-  }, 0) + (judgeResult.usage?.promptTokens || 0) + (judgeResult.usage?.completionTokens || 0) +
-    (finalResult.usage?.promptTokens || 0) + (finalResult.usage?.completionTokens || 0);
+  const billing = summarizeFusionUsage(panelResults, judgeResult, finalResult);
+  const { totalTokens } = billing;
 
   Logger.info(`[Fusion] 完成: latency=${totalLatency}ms, totalTokens=${totalTokens}`);
 
@@ -414,6 +411,7 @@ async function runFusion(body, req, options, clientStream, signal) {
       total_latency: totalLatency
     },
     totalTokens,
+    billing,
     panelResults,
     judgeResult
   };

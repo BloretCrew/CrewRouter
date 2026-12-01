@@ -8,6 +8,7 @@
  */
 
 const Logger = require('../logger');
+const { billingModel } = require('./billing');
 
 // 并行执行 Panel 模型
 async function runPanels(fusionConfig, messages, options = {}) {
@@ -45,6 +46,7 @@ async function runPanels(fusionConfig, messages, options = {}) {
         success: true,
         content: result.content,
         usage: result.usage,
+        [billingModel]: result[billingModel],
         latency
       };
     } catch (err) {

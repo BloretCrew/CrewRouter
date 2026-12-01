@@ -138,7 +138,9 @@ async function main() {
 
   // Fusion 分项汇总
   assert.ok(apiSrc.includes('fusionPromptTokens'));
-  assert.ok(apiSrc.includes('accumulateUsage'));
+  const fusionBillingSrc = fs.readFileSync(path.join(__dirname, '../fusion/billing.js'), 'utf8');
+  assert.match(fusionBillingSrc, /promptTokens \+= usage\.promptTokens/);
+  assert.match(fusionBillingSrc, /completionTokens \+= usage\.completionTokens/);
   ok('fusion accumulates prompt/completion separately');
 
   const adminSrc = require('./test-support/router-source').read('routes/admin.js');

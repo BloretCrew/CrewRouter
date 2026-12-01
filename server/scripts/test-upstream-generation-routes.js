@@ -9,6 +9,7 @@ const Module = require('node:module');
 const express = require('express');
 const axios = require('axios');
 const realUrlValidator = require('../utils/url-validator');
+const realBilling = require('../utils/billing');
 
 const noop = () => {};
 const asyncNoop = async () => {};
@@ -41,6 +42,7 @@ const pool = {
       return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0], upstream_model_id: `upstream-${values[0]}`, provider: 'local-provider', enabled: true }] : [] };
     }
     if (/SELECT \* FROM providers WHERE id/.test(sql)) return { rows: [{ ...state.provider }] };
+    if (/INSERT INTO fusion_usage_records/.test(sql)) return { rows: [] };
     if (/FROM settings/.test(sql)) return { rows: [] };
     throw new Error(`Unexpected database query in isolated route test: ${sql}`);
   },
@@ -57,7 +59,8 @@ mock('middleware/oauth-bearer.js', {
   },
 });
 mock('utils/trace-session.js', { recordEvent: asyncNoop });
-mock('utils/billing.js', { calculateCost: () => ({ weightedTokens: 0, pointsCost: 0 }) });
+mock('utils/billing.js', { calculateCost: (model, usage) => model.id === 'local-outer'
+  ? realBilling.calculateCost(model, usage) : { weightedTokens: 0, pointsCost: 0 } });
 mock('utils/quota-data.js', { recordQuotaData: noop });
 mock('utils/model-uptime.js', { recordModelCall: (_model, ok) => state.modelCalls.push(ok) });
 mock('utils/model-test.js', { recordLiveCallTest: noop });
@@ -67,8 +70,9 @@ mock('utils/error-records.js', { captureCallError: (_req, context) => {
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
 mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
 mock('utils/balance.js', {
-  async recordUsageAndDeduct() {
+  async recordUsageAndDeduct(options) {
     state.billingAttempts++;
+    state.lastBilling = options;
     if (state.billingFailure) throw Object.assign(new Error('fixture billing rollback'), { billingFailure: true });
     return { ok: true, id: 1 };
   },
@@ -90,8 +94,13 @@ mock('fusion/index.js', {
       const { synthesizeStream } = require('../fusion/synthesizer');
       return synthesizeStream({ outer_model_id: 'outer' }, body.messages, {}, [], res, {
         format, signal, requestContext,
-        getModelConfig: async () => ({ id: 'outer', provider: state.provider.id }),
+        getModelConfig: async () => ({ id: 'local-outer', upstream_model_id: 'outer', provider: state.provider.id, model_multiplier: 7 }),
         getProviderForRequest: async () => ({ ...state.provider })
+      }).then(result => {
+        const { billingModel, summarizeFusionUsage } = require('../fusion/billing');
+        const model = result[billingModel];
+        assert.equal(model.id, 'local-outer');
+        return { ...result, billing: summarizeFusionUsage([], null, result) };
       }).finally(() => {
         assert.equal(requestContext.upstreamAttempts, mode === 'synthesis-exhausted' ? 12 : 1);
       });
@@ -259,6 +268,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.modelOverrides = modelOverrides;
   state.billingFailure = billingFailure;
   state.billingAttempts = 0;
+  state.lastBilling = null;
   state.fusionFailures = 0;
   state.modelCalls = [];
   state.userRateLimitRpm = userRateLimitRpm;
@@ -357,6 +367,15 @@ async function main() {
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
+    test(`Fusion bills the executed local model without looking up its upstream name on ${route}`, {
+      format: route === '/messages' ? 'anthropic' : 'openai'
+    }, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' });
+      assert.match(result.text, /local-text/);
+      await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
+      assert.equal(state.lastBilling.weightedTokens, 7);
+      assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [1, 0, 1, 7]);
+    });
     test(`Fusion exhausted attempt budget prevents any synthesis upstream on ${route}`, {}, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis-exhausted' });
       assert.equal(result.status, 200);

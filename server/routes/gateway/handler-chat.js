@@ -560,58 +560,8 @@ async function handleFusionRequest(req, res, format = 'openai') {
       }
     }
 
-    // 汇总各阶段 prompt / completion token（勿把 total 塞进 prompt_tokens）
-    let fusionPromptTokens = 0;
-    let fusionCompletionTokens = 0;
-    const accumulateUsage = (usage) => {
-      if (!usage) return;
-      fusionPromptTokens += usage.promptTokens || 0;
-      fusionCompletionTokens += usage.completionTokens || 0;
-    };
-    if (result.panelResults) {
-      for (const panel of result.panelResults) {
-        if (panel.success) accumulateUsage(panel.usage);
-      }
-    }
-    accumulateUsage(result.judgeResult?.usage);
-    accumulateUsage(result.usage);
-    const totalTokens = result.totalTokens
-      || (fusionPromptTokens + fusionCompletionTokens);
-
-    // 计算 Fusion 总成本（加权 token 口径）
-    let totalWeightedTokens = 0;
-    if (result.panelResults) {
-      for (const panel of result.panelResults) {
-        if (panel.success && panel.usage) {
-          const modelConfig = await getModelConfig(panel.model_id);
-          if (modelConfig) {
-            const { calculateCost } = require('../../utils/billing');
-            const panelCalc = calculateCost(modelConfig, panel.usage);
-            totalWeightedTokens += panelCalc.weightedTokens;
-          }
-        }
-      }
-    }
-
-    // Judge 模型成本
-    if (result.judgeResult?.usage && result.judgeResult?.model_id) {
-      const judgeModelConfig = await getModelConfig(result.judgeResult.model_id);
-      if (judgeModelConfig) {
-        const { calculateCost } = require('../../utils/billing');
-        const judgeCalc = calculateCost(judgeModelConfig, result.judgeResult.usage);
-        totalWeightedTokens += judgeCalc.weightedTokens;
-      }
-    }
-
-    // 外层模型成本
-    if (result.usage && (result.usage.promptTokens || result.usage.completionTokens) && result.model_id) {
-      const outerModelConfig = await getModelConfig(result.model_id);
-      if (outerModelConfig) {
-        const { calculateCost } = require('../../utils/billing');
-        const outerCalc = calculateCost(outerModelConfig, result.usage);
-        totalWeightedTokens += outerCalc.weightedTokens;
-      }
-    }
+    const { promptTokens: fusionPromptTokens, completionTokens: fusionCompletionTokens,
+      weightedTokens: totalWeightedTokens, totalTokens } = result.billing;
 
     const fusionPointsCost = totalWeightedTokens / 1000000;
 
