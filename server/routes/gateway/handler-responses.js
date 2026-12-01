@@ -302,7 +302,7 @@ async function handleResponses(req, res) {
                pwk?.id || null, 'responses',
                typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), responseData.output_text || null, 0,
                null, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(passthroughMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
+               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(passthroughMetrics)], userId: req.apiUser.userId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
             if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
             req._usageRecordId = usageResult.id || null;
             recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, usageResult.pointsToDeduct);
@@ -428,7 +428,7 @@ async function handleResponses(req, res) {
                provider?.id || null, 'responses',
                typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, 0,
                latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: adjustedPointsCost });
+               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
             recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
@@ -681,7 +681,7 @@ async function handleResponses(req, res) {
            provider?.id || null, 'responses',
            typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, 0,
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: adjustedPointsCost });
+           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
         recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);

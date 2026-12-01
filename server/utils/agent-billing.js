@@ -31,14 +31,11 @@ async function recordAgentUsage({
   let pointsToDeduct;
   try {
     await client.query('BEGIN');
-    const user = await client.query('SELECT team_id FROM users WHERE id = $1 FOR UPDATE', [userId]);
-    if (!user.rows[0]) throw new Error('用户不存在');
     const { deductPoints } = require('./balance');
     const deducted = await deductPoints(userId, billing.pointsCost, client, {
-      teamId: user.rows[0].team_id,
-      weightedTokens: billing.weightedTokens,
-      pointsCost: billing.pointsCost
+      weightedTokens: billing.weightedTokens
     });
+    if (deducted.code === 'USER_NOT_FOUND') throw new Error(deducted.error);
     if (!deducted.ok) throw Object.assign(new Error('积分扣除失败，请检查余额后重试'), { status: 402, billingFailure: true });
     pointsToDeduct = deducted.pointsToDeduct ?? 0;
     inserted = await client.query(

@@ -527,9 +527,9 @@ async function deductLockedPoints(client, userId, account, requestedPoints, quot
     const { calculatePointsToDeduct } = require('./points-deduct');
     normalizedPoints = moneyToString(await calculatePointsToDeduct({
       userId,
-      teamId: quota.teamId ?? account.team_id,
+      teamId: account.team_id,
       weightedTokens: quota.weightedTokens || 0,
-      pointsCost: quota.pointsCost ?? requestedPoints,
+      pointsCost: requestedPoints,
     }, { client }));
   }
   if (compareMoney(normalizedPoints, 0) <= 0) return { ok: true, pointsToDeduct: 0 };
@@ -550,19 +550,20 @@ async function deductLockedPoints(client, userId, account, requestedPoints, quot
  *
  * @param {number} userId
  * @param {number} points - 需扣除的积分
- * @returns {Promise<{ok: boolean, remaining?: number, error?: string}>}
+ * @param {?object} existingClient - 调用方持有的事务客户端
+ * @param {?{weightedTokens: number}} quota - 非空时按账户当前团队的配额结算
+ * @returns {Promise<{ok: boolean, pointsToDeduct?: number, remaining?: number, code?: string, error?: string}>}
  */
-async function deductPoints(userId, points, existingClient = null, quota = {}) {
+async function deductPoints(userId, points, existingClient = null, quota = null) {
   const requestedPoints = moneyToString(points);
-  const hasQuotaDecision = quota.teamId != null || quota.weightedTokens != null || quota.pointsCost != null;
-  if (compareMoney(requestedPoints, 0) <= 0 && !hasQuotaDecision) return { ok: true, pointsToDeduct: 0 };
+  if (compareMoney(requestedPoints, 0) <= 0 && !quota) return { ok: true, pointsToDeduct: 0 };
   const client = existingClient || await pool.connect();
   try {
     if (!existingClient) await client.query('BEGIN');
     const account = await lockPointsAccount(client, userId);
     const result = account
-      ? await deductLockedPoints(client, userId, account, requestedPoints, hasQuotaDecision ? quota : null)
-      : { ok: false, error: '用户不存在' };
+      ? await deductLockedPoints(client, userId, account, requestedPoints, quota)
+      : { ok: false, code: 'USER_NOT_FOUND', error: '用户不存在' };
     if (!existingClient) await client.query(result.ok ? 'COMMIT' : 'ROLLBACK');
     return result;
   } catch (err) {
@@ -601,7 +602,7 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, linkAl
 }
 
 async function recordUsageAndDeduct({
-  pool: dbPool = pool, usageQuery, usageValues, userId, teamId = null,
+  pool: dbPool = pool, usageQuery, usageValues, userId,
   weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, linkAllSuccessfulAttempts = false,
 }) {
   let client;
@@ -621,7 +622,7 @@ async function recordUsageAndDeduct({
     signal?.throwIfAborted();
     const id = inserted.rows[0]?.id;
     if (id == null) throw new Error('用量记录未返回 ID');
-    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { teamId, weightedTokens } : null);
+    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { weightedTokens } : null);
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
     if (result.pointsToDeduct > 0) {

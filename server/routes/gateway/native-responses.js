@@ -169,7 +169,7 @@ async function handleNativeResponses(context) {
              typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), totalContent || null, 0,
              Date.now() - liveCallStart, clientIp(req), JSON.stringify(requestParams),
              clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-             pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metricsSnapshot)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
+             pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metricsSnapshot)], userId: req.apiUser.userId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
             if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
             req._usageRecordId = usageResult.id || null;
             recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, usageResult.pointsToDeduct);

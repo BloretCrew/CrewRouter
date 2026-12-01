@@ -848,6 +848,22 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
   assert.deepEqual(reporting, [[1, 'Test Model', 5, 2000000, 2]]);
   assert.equal((await quotaModule.exports.checkQuotaRules(1, 7))[0].used, 1, 'failed test settlement leaves no usage');
   assert.equal((await db.query('SELECT balance FROM users WHERE id = 1')).rows[0].balance, '1.000000');
+
+  await context.test('settlement uses the locked team after a transfer or removal', async () => {
+    await db.query(`UPDATE teams SET quota_rules = '[{"rule_type":"requests","rule_value":1,"duration_hours":24}]' WHERE id = 7;
+      INSERT INTO teams VALUES (8, '[{"rule_type":"requests","rule_value":10,"duration_hours":24}]');
+      INSERT INTO users(id, balance, team_id) VALUES (2, 5, 7)`);
+    const settling = { ...args, userId: 2, usageValues: [2, 0], pointsCost: 1.5 };
+
+    await db.query('UPDATE users SET team_id = 8 WHERE id = 2');
+    assert.equal((await within(bill({ ...settling, teamId: 7 }))).pointsToDeduct, 0);
+
+    await db.query('UPDATE users SET team_id = NULL WHERE id = 2');
+    assert.equal((await within(bill({ ...settling, teamId: 8 }))).pointsToDeduct, 1.5);
+    assert.deepEqual((await db.query('SELECT cost FROM usage_records WHERE user_id = 2 ORDER BY id')).rows,
+      [{ cost: '0.000000' }, { cost: '1.500000' }]);
+    assert.equal((await db.query('SELECT balance FROM users WHERE id = 2')).rows[0].balance, '3.500000');
+  });
 });
 
 test('slow begin does not delay forwarding and late id receives terminal and billing updates in order', async () => {

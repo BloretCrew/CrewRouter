@@ -68,7 +68,7 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
        totalWeightedTokens, null, 'fusion',
        JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
        Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: adjustedPointsCost });
+       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, weightedTokens: totalWeightedTokens, pointsCost: adjustedPointsCost });
     if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
   } catch (error) {
     signal?.throwIfAborted();
