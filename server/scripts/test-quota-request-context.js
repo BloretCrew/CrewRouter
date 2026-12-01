@@ -28,6 +28,7 @@ function harness({ realIdentity = false } = {}) {
       if (name === '../models/database') return { pool: { async query() {} } };
       if (name === './billing') return require('../utils/billing');
       if (name === './request-lifecycle') return require('../utils/request-lifecycle');
+      if (name === './response-observation') return require('../utils/response-observation');
       if (name === './url-validator') return { validateUrl: async value => {
         try { return { ok: true, url: new URL(value), addresses: [] }; }
         catch { return { ok: true, url: { toString: () => String(value) }, addresses: [] }; }
@@ -269,6 +270,66 @@ test('quota observation passes through every byte and recovers after an oversize
   assert.equal(h.ends.at(-1).input_tokens, 2);
   assert.equal(h.ends.at(-1).output_tokens, 4);
   assert.equal(h.ends.at(-1).total_tokens, 6);
+});
+
+test('quota and identity share a response while preserving their distinct frame limits', async () => {
+  const h = harness();
+  const { createModelIdentity, observeModelResponse } = require('../utils/model-identity');
+  const body = 'data: {"model":"small","usage":{"input_tokens":2}}\r\n\r\n'
+    + 'data: ' + ' '.repeat(256 * 1024) + '{"model":"large","usage":{"input_tokens":999}}';
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(body));
+  const identity = createModelIdentity();
+  assert.equal(observeModelResponse(response, identity), response, 'no second reader wrapper');
+  const reader = response.body.getReader();
+  assert.equal(new TextDecoder().decode((await reader.read()).value), body);
+  assert.equal((await reader.read()).done, true);
+  reader.releaseLock();
+  assert.equal(identity.snapshot().response_model, 'large');
+  assert.equal(h.ends.at(-1).input_tokens, 2);
+});
+
+test('shared SSE frames are parsed once even with two telemetry consumers', context => {
+  const { createResponseObservation } = require('../utils/response-observation');
+  const values = [];
+  const observer = { maxFrameLength: 128, observe: value => values.push(value) };
+  const observation = createResponseObservation(observer);
+  observation.add({ ...observer });
+  const parse = context.mock.method(JSON, 'parse');
+  observation.push(Buffer.from('data: {"model":"raw"}\n\n'));
+  observation.finish(true);
+  assert.equal(parse.mock.callCount(), 1);
+  assert.equal(values.length, 2);
+  assert.equal(values[0], values[1]);
+});
+
+test('shared observation collects buffered identity before caller rewrites JSON', async () => {
+  const h = harness();
+  const { createModelIdentity, observeModelResponse } = require('../utils/model-identity');
+  for (const method of ['json', 'text']) {
+    const response = await h.quotaFetch('mock', options('key'), async () => new Response('{"model":"raw","usage":{"input_tokens":7}}'));
+    const identity = createModelIdentity();
+    assert.equal(observeModelResponse(response, identity), response);
+    await response[method]();
+    identity.observe({ model: 'rewritten' });
+    assert.equal(identity.snapshot().response_model, 'raw');
+    assert.equal(h.ends.at(-1).input_tokens, 7);
+  }
+});
+
+test('cancelled shared observation lets only identity consume the residual frame', async () => {
+  const h = harness();
+  const { createModelIdentity, observeModelResponse } = require('../utils/model-identity');
+  const bytes = new TextEncoder().encode('data: {"model":"partial","usage":{"input_tokens":999}}');
+  const body = new ReadableStream({ start(controller) { controller.enqueue(bytes); } });
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(body));
+  const identity = createModelIdentity();
+  const reader = observeModelResponse(response, identity).body.getReader();
+  assert.equal((await reader.read()).value, bytes);
+  await reader.cancel();
+  reader.releaseLock();
+  assert.equal(identity.snapshot().response_model, 'partial');
+  assert.equal(h.ends.at(-1).status, 'cancelled');
+  assert.equal(h.ends.at(-1).input_tokens, undefined);
 });
 
 test('unknown usage receives estimated residual billing with exact cost conservation', async () => {

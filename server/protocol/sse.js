@@ -77,7 +77,7 @@ function createSSEDataReader(decoder = new TextDecoder()) {
   };
 }
 
-function createSSEParser({ maxFrameLength = Infinity } = {}) {
+function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false } = {}) {
   let eventName = '';
   let dataLines = [];
   let lastEventId;
@@ -93,6 +93,7 @@ function createSSEParser({ maxFrameLength = Infinity } = {}) {
   }
 
   function flushFrame() {
+    const length = frameLength;
     frameLength = 0;
     if (dropping) {
       dropping = false;
@@ -107,6 +108,7 @@ function createSSEParser({ maxFrameLength = Infinity } = {}) {
       retry,
       done: data.trim() === '[DONE]'
     };
+    if (includeFrameLength) frame.length = length;
     resetFrame();
     return frame;
   }
@@ -114,7 +116,7 @@ function createSSEParser({ maxFrameLength = Infinity } = {}) {
   function processLine(line) {
     if (line === '') return flushFrame();
     if (dropping) return null;
-    if (maxFrameLength !== Infinity) {
+    if (maxFrameLength !== Infinity || includeFrameLength) {
       frameLength += line === null ? Infinity : line.length + (frameLength ? 1 : 0);
       if (frameLength > maxFrameLength) {
         resetFrame();

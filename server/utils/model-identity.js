@@ -1,6 +1,7 @@
 'use strict';
 
 const { createSSEParser } = require('../protocol/sse');
+const { observations } = require('./response-observation');
 
 const MAX_MODEL_LENGTH = 1024;
 const MAX_FRAME_LENGTH = 1024 * 1024;
@@ -66,7 +67,18 @@ function createModelIdentityStream(identity) {
 // 观察代理实际读取的字节，不分流或提前读取上游。
 function observeModelResponse(response, identity) {
   if (!response) return response;
-  if (!response.ok) identity.finish();
+  if (!response.ok) {
+    identity.finish();
+    return response;
+  }
+  if (observations.get(response)?.add({
+    maxFrameLength: MAX_FRAME_LENGTH,
+    observePartial: true,
+    bufferMethods: ['json', 'text'],
+    observe: (value, event = '') => identity.observe(value, event.trim()),
+    onDone: () => identity.finish(),
+    finish: () => identity.finish(),
+  })) return response;
   const stream = createModelIdentityStream(identity);
   const body = response.body && new Proxy(response.body, {
     get(target, property) {

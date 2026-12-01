@@ -313,6 +313,9 @@ backpressure.
 Model identity and quota telemetry use the same frame parser with separate
 size caps. They discard oversized frames through the next blank line, without
 dropping or rewriting bytes delivered to the downstream consumer.
+For quota-wrapped gateway responses, model identity registers with the same
+observer so each frame is decoded and its JSON parsed only once for telemetry.
+Each observer retains its own frame limit and cancellation behavior.
 
 ## Gateway Rate Limits
 
