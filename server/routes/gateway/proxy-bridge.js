@@ -198,7 +198,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
 
   if (!response.ok) {
     if (options.hasMoreEndpoints) {
-      const fallback = await discardEndpointErrorForFallback(response, req, res, true);
+      const fallback = await discardEndpointErrorForFallback(response, req, res, true, clientDialect);
       if (fallback) return fallback;
     }
     const text = await response.text().catch(() => '');

@@ -16,6 +16,7 @@ const {
   normalizeProviderEndpoints
 } = require('../../utils/provider-endpoints');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
+const { toAnthropicError } = require('../../utils/error-mapper');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { MAX_UPSTREAM_ATTEMPTS, isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
@@ -133,12 +134,13 @@ function shouldFallbackEndpoint({ error, result, req, res, hasMore, isOnlyEndpoi
   return isProxyErrorResult(result) && isEndpointRetryableStatus(result.status);
 }
 
-async function discardEndpointErrorForFallback(response, req, res, hasMore) {
+async function discardEndpointErrorForFallback(response, req, res, hasMore, clientDialect) {
   const { status } = response;
   const result = { __proxyError: true, status, retryable: false };
   if (!shouldFallbackEndpoint({ result, req, res, hasMore })) return null;
   await response.body?.cancel().catch(() => {});
-  return { ...result, body: parseUpstreamErrorText('', status) };
+  const body = parseUpstreamErrorText('', status);
+  return { ...result, body: clientDialect === 'anthropic' ? toAnthropicError(body, status) : body };
 }
 
 /** 每次端点尝试前重置模型身份与限流头，避免失败端点污染成功端点的记录 */

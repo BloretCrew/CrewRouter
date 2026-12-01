@@ -39,6 +39,7 @@ const { buildUpstreamHeaders } = require('./auth');
 const { addFourthCacheBreakpoint, affinityKeyForRequest, cloneMessagesForCacheAnnotation } = require('./cache-control');
 const { convertAnthropicToOpenAI, convertOpenAIToAnthropicResponse } = require('./formats-messages');
 const { bridgeRequest } = require('./identity');
+const { discardEndpointErrorForFallback } = require('./key-fallback');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // Anthropic -> Anthropic 直接代理
@@ -89,6 +90,8 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     currentProxyInfo = finalProxyInfo;
 
     if (!response.ok) {
+      const fallback = options.hasMoreEndpoints && await discardEndpointErrorForFallback(response, req, res, true, 'anthropic');
+      if (fallback) return fallback;
       forwardUpstreamRetryAfter(res, response.status, response);
       const errText = await response.text();
       const latency = Date.now() - startTime;
@@ -163,6 +166,8 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     const latency = Date.now() - startTime;
 
     if (!response.ok) {
+      const fallback = options.hasMoreEndpoints && await discardEndpointErrorForFallback(response, req, res, true, 'anthropic');
+      if (fallback) return fallback;
       forwardUpstreamRetryAfter(res, response.status, response);
       const data = await readUpstreamErrorBody(response);
       Logger.error(`[proxyAnthropicToAnthropic] 上游错误: provider=${provider.id}(${provider.name}), status=${response.status}, latency=${latency}ms, body=${JSON.stringify(data).substring(0, 500)}`);
@@ -265,6 +270,8 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   currentProxyInfo = finalProxyInfo;
 
   if (!response.ok) {
+    const fallback = options.hasMoreEndpoints && await discardEndpointErrorForFallback(response, req, res, true, 'anthropic');
+    if (fallback) return fallback;
     forwardUpstreamRetryAfter(res, response.status, response);
     const err = await response.text();
     const latency = Date.now() - startTime;
@@ -558,6 +565,8 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
 
   const latency = Date.now() - startTime;
   if (!response.ok) {
+    const fallback = options.hasMoreEndpoints && await discardEndpointErrorForFallback(response, req, res, true, 'anthropic');
+    if (fallback) return fallback;
     forwardUpstreamRetryAfter(res, response.status, response);
     const data = await readUpstreamErrorBody(response);
     Logger.error(`[proxyOpenAIToAnthropic] 上游错误: provider=${provider.id}(${provider.name}), status=${response.status}, latency=${latency}ms, body=${JSON.stringify(data).substring(0, 500)}`);

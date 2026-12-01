@@ -327,7 +327,7 @@ async function handleAnthropicMessage(req, res) {
         provider, req, res, suppressErrorResponse, 'anthropic',
         async (pwk, keyOpts) => {
           providerWithKey = pwk;
-          const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse };
+          const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };
           if (pwk.format === 'gemini') {
             return proxyViaBridge({
               provider: pwk,
@@ -338,7 +338,7 @@ async function handleAnthropicMessage(req, res) {
               stream: !!stream,
               res,
               req,
-              options: { suppressErrorResponse: keyOpts.suppressErrorResponse, requestType: 'anthropic', scrubPrompt: req.apiUser?.injectPrompt || '' }
+              options: { ...proxyOpts, requestType: 'anthropic', scrubPrompt: req.apiUser?.injectPrompt || '' }
             });
           }
           if (pwk.format === 'responses') {

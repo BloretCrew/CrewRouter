@@ -44,6 +44,7 @@ const { buildUpstreamHeaders } = require('./auth');
 const { addFourthCacheBreakpoint, affinityKeyForRequest } = require('./cache-control');
 const { safeParseJson } = require('./errors');
 const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./formats-messages');
+const { discardEndpointErrorForFallback } = require('./key-fallback');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 转发到上游 Anthropic 格式
@@ -185,6 +186,8 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     currentProxyInfo = finalProxyInfo;
 
     if (!response.ok) {
+      const fallback = options.hasMoreEndpoints && await discardEndpointErrorForFallback(response, req, res, true);
+      if (fallback) return fallback;
       forwardUpstreamRetryAfter(res, response.status, response);
       const errText = await response.text();
       const latency = Date.now() - startTime;
@@ -470,6 +473,8 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     const latency = Date.now() - startTime;
 
     if (!response.ok) {
+      const fallback = options.hasMoreEndpoints && await discardEndpointErrorForFallback(response, req, res, true);
+      if (fallback) return fallback;
       forwardUpstreamRetryAfter(res, response.status, response);
       const data = await readUpstreamErrorBody(response);
       Logger.error(`[proxyAnthropic] 上游响应错误: provider=${provider.id}(${provider.name}), url=${url}, status=${response.status}, latency=${latency}ms, body=${JSON.stringify(data).substring(0, 500)}`);
