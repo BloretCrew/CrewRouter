@@ -346,11 +346,29 @@ test('Anthropic 两路径拒绝未闭合或错 index 的 block，即使收到 me
       upstream(true).replace(frame({ type: 'content_block_stop', index: 1 }), ''),
       upstream(true).replace('"type":"content_block_stop","index":1', '"type":"content_block_stop","index":2')
     ]) {
-      const { output, calls } = await run(name, { raw });
+      const { output, calls, result } = await run(name, { raw });
       assert(!output.includes('SIG '));
       assert.equal(calls, 0);
+      assert.equal(result.content, '正文');
+      assert.equal(result.usage.promptTokens, 7);
     }
   }
+});
+
+test('Anthropic thinking only reaches OpenAI output and never becomes recorded answer text', async () => {
+  const thinking = [
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'reasoning' } },
+    { type: 'content_block_stop', index: 0 }
+  ].map(frame).join('');
+  const raw = upstream(true).replace('data: {"type":"content_block_start"', `${thinking}data: {"type":"content_block_start"`);
+  const native = await run('streamAnthropicSynthesis', { raw });
+  const converted = await run('streamAnthropicToOpenAISynthesis', { raw });
+  assert.doesNotMatch(native.output, /reasoning/);
+  assert.equal(converted.events.find(event => event.choices?.[0]?.delta?.reasoning_content).choices[0].delta.reasoning_content, 'reasoning');
+  assert.equal(native.result.content, '正文');
+  assert.deepEqual(converted.result.usage, native.result.usage);
+  assert.equal(converted.result.content, '正文');
 });
 
 test('OpenAI 两路径仅 finish_reason 正常 EOF 也签名，但 finish 后错误不得签名', async () => {

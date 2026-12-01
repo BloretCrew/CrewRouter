@@ -626,10 +626,7 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
   };
 }
 
-// Anthropic 格式流式合成（客户端和供应商都是 Anthropic 格式）
-async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const startTime = Date.now();
-  const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
+async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitThinking }) {
   let totalContent = '';
   let inputTokens = 0;
   let outputTokens = 0;
@@ -641,14 +638,6 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
   let stopReason = null;
   let currentBlockType = null;
   let currentBlockIndex = null;
-  const client = watchFusionClient(res, options);
-  const { isClosed, write, dispose } = client;
-  const writeEvent = obj => {
-    if (isClosed()) return false;
-    return write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
-  };
-
-  // 下游 index 0 已由 Fusion 的状态头开启。上游 block 只用于验证顺序，绝不另开签名块。
   try {
     for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
       chunkCount++;
@@ -668,14 +657,16 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
         const text = parsed.content_block?.text;
         if (currentBlockType === 'text' && typeof text === 'string' && text.length) {
           totalContent += text;
-          await writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+          await emitText(text);
         }
       } else if (parsed.type === 'content_block_delta') {
         if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic delta 无对应 block');
         if (currentBlockType === 'text' && parsed.delta?.type === 'text_delta') {
           const text = parsed.delta.text || '';
           totalContent += text;
-          await writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+          await emitText(text);
+        } else if (currentBlockType === 'thinking' && parsed.delta?.type === 'thinking_delta' && emitThinking) {
+          await emitThinking(parsed.delta.thinking);
         }
       } else if (parsed.type === 'content_block_stop') {
         if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic stop 无对应 block');
@@ -695,25 +686,46 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
     Logger.error(`[Synthesizer] 流式读取错误: ${err.message}`);
   }
 
+  return {
+    totalContent,
+    usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
+    chunkCount,
+    hasToolCalls,
+    completed: !streamFailed && sawStop && Boolean(stopReason),
+    stopReason
+  };
+}
+
+// Anthropic 格式流式合成（客户端和供应商都是 Anthropic 格式）
+async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res, options = {}) {
+  const startTime = Date.now();
+  const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
+  const client = watchFusionClient(res, options);
+  const { isClosed, write, dispose } = client;
+  const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
+  const emitText = text => writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+  const { totalContent, usage, chunkCount, hasToolCalls, completed, stopReason } =
+    await consumeAnthropicSynthesis(reader, res, client, { emitText });
+
   // 统一发送结束事件：关闭 index 0 的 text block + message 终止事件
   try {
-    if (!streamFailed && !isClosed() && sawStop && stopReason) {
+    if (completed && !isClosed()) {
       await injectFusionSignature(res, {
         format: 'anthropic',
         model,
-        usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
+        usage,
         hasTextContent: totalContent.length > 0,
         hasToolCalls,
         finishReason: stopReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !streamFailed && !isClosed(),
-        emitText: text => writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+        isActive: () => !isClosed(),
+        emitText
       });
       await writeEvent({ type: 'content_block_stop', index: 0 });
       await writeEvent({
         type: 'message_delta',
         delta: { stop_reason: stopReason, stop_sequence: null },
-        usage: { output_tokens: outputTokens }
+        usage: { output_tokens: usage.completionTokens }
       });
       await writeEvent({ type: 'message_stop' });
     }
@@ -727,11 +739,7 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
 
   return {
     content: totalContent,
-    usage: {
-      promptTokens: inputTokens,
-      completionTokens: outputTokens,
-      cachedTokens
-    },
+    usage,
     model_id: model,
     latency
   };
@@ -741,17 +749,6 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
 async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
   const startTime = Date.now();
   const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
-  let totalContent = '';
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cachedTokens = 0;
-  let chunkCount = 0;
-  let hasToolCalls = false;
-  let currentBlockType = null;
-  let currentBlockIndex = null;
-  let streamFailed = false;
-  let sawStop = false;
-  let stopReason = null;
   const client = watchFusionClient(res, options);
   const { isClosed, write, dispose } = client;
 
@@ -784,75 +781,34 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
     return write(`data: ${JSON.stringify(chunk)}\n\n`);
   };
 
-  try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
-      chunkCount++;
-      const parsed = JSON.parse(data);
-      if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
-      if (parsed.type === 'ping') continue;
-      if (sawStop) throw new Error('Anthropic message_stop 后仍有数据');
-      if (stopReason && parsed.type !== 'message_stop' && parsed.type !== 'message_delta') throw new Error('Anthropic message_delta 后仍有正文');
-      if (parsed.type === 'message_start') {
-        inputTokens = parsed.message?.usage?.input_tokens || 0;
-        cachedTokens = parsed.message?.usage?.cache_read_input_tokens || 0;
-      } else if (parsed.type === 'content_block_start') {
-        if (currentBlockType !== null) throw new Error('Anthropic block 尚未关闭');
-        currentBlockType = parsed.content_block?.type || null;
-        currentBlockIndex = parsed.index;
-        if (currentBlockType === 'tool_use') hasToolCalls = true;
-        const text = parsed.content_block?.text;
-        if (currentBlockType === 'text' && typeof text === 'string' && text.length) {
-          totalContent += text;
-          await writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
-        }
-      } else if (parsed.type === 'content_block_delta') {
-        if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic delta 无对应 block');
-        const deltaType = parsed.delta?.type;
-        if (currentBlockType === 'text' && deltaType === 'text_delta') {
-          const text = parsed.delta.text || '';
-          totalContent += text;
-          await writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
-        } else if (currentBlockType === 'thinking' && deltaType === 'thinking_delta') {
-          await writeOpenAIEvent({ choices: [{ delta: { reasoning_content: parsed.delta.thinking }, index: 0 }] });
-        }
-      } else if (parsed.type === 'content_block_stop') {
-        if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic stop 无对应 block');
-        currentBlockType = null;
-        currentBlockIndex = null;
-      } else if (parsed.type === 'message_delta') {
-        if (currentBlockType) throw new Error('Anthropic message_delta 时 block 尚未关闭');
-        if (parsed.usage?.output_tokens != null) outputTokens = parsed.usage.output_tokens;
-        if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
-      } else if (parsed.type === 'message_stop') {
-        if (currentBlockType) throw new Error('Anthropic message_stop 时 block 尚未关闭');
-        sawStop = true;
-      }
-    }
-  } catch (err) {
-    streamFailed = true;
-    Logger.error(`[Synthesizer] Anthropic->OpenAI 流式读取错误: ${err.message}`);
-  }
+  const emitText = text => writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
+  const { totalContent, usage, hasToolCalls, completed, stopReason } =
+    await consumeAnthropicSynthesis(reader, res, client, {
+      emitText,
+      emitThinking: text => writeOpenAIEvent({ choices: [{ delta: { reasoning_content: text }, index: 0 }] })
+    });
 
   try {
-    if (!streamFailed && !isClosed() && sawStop && stopReason) {
+    if (completed && !isClosed()) {
+      const finishReason = stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop';
       await injectFusionSignature(res, {
         format: 'openai',
         model,
-        usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
+        usage,
         hasTextContent: totalContent.length > 0,
         hasToolCalls,
-        finishReason: stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop',
+        finishReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !streamFailed && !isClosed(),
-        emitText: text => writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] })
+        isActive: () => !isClosed(),
+        emitText
       });
-      await writeOpenAIEvent({ choices: [{ delta: {}, index: 0, finish_reason: stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop' }] });
+      await writeOpenAIEvent({ choices: [{ delta: {}, index: 0, finish_reason: finishReason }] });
       await writeOpenAIEvent({
         choices: [],
         usage: {
-          prompt_tokens: inputTokens,
-          completion_tokens: outputTokens,
-          total_tokens: inputTokens + outputTokens
+          prompt_tokens: usage.promptTokens,
+          completion_tokens: usage.completionTokens,
+          total_tokens: usage.promptTokens + usage.completionTokens
         }
       });
       await write('data: [DONE]\n\n');
@@ -867,11 +823,7 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
 
   return {
     content: totalContent,
-    usage: {
-      promptTokens: inputTokens,
-      completionTokens: outputTokens,
-      cachedTokens
-    },
+    usage,
     model_id: model,
     latency
   };
