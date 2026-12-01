@@ -1,11 +1,36 @@
 'use strict';
 
-async function ensureUsageLogIndexes(db) {
-  await db.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_user_created_id
-    ON usage_records (user_id, created_at DESC, id DESC)`);
-  await db.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_created_id
-    ON usage_records (created_at DESC, id DESC)`);
-  await db.query('DROP INDEX IF EXISTS idx_usage_records_user_created, idx_usage_records_created');
+const INDEXES = [
+  ['idx_usage_records_user_created_id', 'user_id, created_at DESC, id DESC'],
+  ['idx_usage_records_created_id', 'created_at DESC, id DESC'],
+];
+const LEGACY_INDEXES = ['idx_usage_records_user_created', 'idx_usage_records_created'];
+const LOCK = 'usage_records_pagination_indexes';
+
+async function ensureUsageLogIndexes(client) {
+  await client.query('SELECT pg_advisory_lock(hashtext($1))', [LOCK]);
+  try {
+    const { rows } = await client.query(`
+      SELECT index_class.relname, index_state.indisvalid,
+             format('%I.%I', index_schema.nspname, index_class.relname) AS qualified_name
+      FROM pg_index index_state JOIN pg_class index_class ON index_class.oid = index_state.indexrelid
+      JOIN pg_namespace index_schema ON index_schema.oid = index_class.relnamespace
+      WHERE index_state.indrelid = 'usage_records'::regclass AND index_class.relname = ANY($1::text[])
+    `, [[...INDEXES.map(([name]) => name), ...LEGACY_INDEXES]]);
+    const existing = new Map(rows.map(row => [row.relname, row]));
+    for (const [name, columns] of INDEXES) {
+      const index = existing.get(name);
+      if (index?.indisvalid) continue;
+      if (index) await client.query(`DROP INDEX CONCURRENTLY ${index.qualified_name}`);
+      await client.query(`CREATE INDEX CONCURRENTLY ${name} ON usage_records (${columns})`);
+    }
+    for (const name of LEGACY_INDEXES) {
+      const legacy = existing.get(name);
+      if (legacy) await client.query(`DROP INDEX CONCURRENTLY ${legacy.qualified_name}`);
+    }
+  } finally {
+    await client.query('SELECT pg_advisory_unlock(hashtext($1))', [LOCK]);
+  }
 }
 
 module.exports = { ensureUsageLogIndexes };

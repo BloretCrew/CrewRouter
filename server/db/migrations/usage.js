@@ -234,7 +234,9 @@ async function ensureUsageRecordsFields() {
       Logger.info('[迁移] 已为 usage_records 表添加 user_agent 字段');
     }
     // 常用查询索引
-    await ensureUsageLogIndexes(pool);
+    const indexClient = await pool.connect();
+    try { await ensureUsageLogIndexes(indexClient); }
+    finally { indexClient.release(true); }
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_type_created ON usage_records (request_type, created_at DESC)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_source_created ON usage_records (request_source, created_at DESC)`);
   } catch (err) {

@@ -679,7 +679,6 @@ async function initDatabase() {
     await client.query(`ALTER TABLE trace_events ADD COLUMN IF NOT EXISTS session_confidence TEXT`);
     await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS request_source VARCHAR(32) DEFAULT 'unknown'`);
     await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS user_agent VARCHAR(500)`);
-    await ensureUsageLogIndexes(client);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_type_created ON usage_records (request_type, created_at DESC)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_source_created ON usage_records (request_source, created_at DESC)`);
     await ensureUsageModelIdentityColumns(client);
@@ -920,6 +919,7 @@ async function initDatabase() {
     await require('../utils/provider-usage-history').ensureProviderUsageHistory(client);
     await require('../utils/model-trace-migration').ensureModelTraceTables(client);
     await client.query('COMMIT');
+    await ensureUsageLogIndexes(client);
     Logger.success('[数据库初始化] 完成!');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

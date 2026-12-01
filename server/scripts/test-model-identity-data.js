@@ -325,7 +325,7 @@ async function testIsolatedDatabase() {
 
 async function testUsagePagination(client) {
   await client.query(`
-    CREATE TEMP TABLE usage_records (
+    CREATE TABLE usage_records (
       id INT PRIMARY KEY, user_id INT, model_id TEXT, provider_id TEXT, api_key_id INT,
       tokens_used INT, prompt_tokens INT, completion_tokens INT, cached_tokens INT, request_type TEXT,
       request_source TEXT, user_agent TEXT, latency_ms INT, ip_address TEXT, plugin_meta JSONB,
@@ -384,7 +384,7 @@ async function runUsagePagination() {
     await cluster.assertIsolation(client);
     await testUsagePagination(client);
     await testHistoricalModelLookup(client);
-    await testUsagePageIndexes(client);
+    await testUsagePageIndexes(client, cluster.connection);
     console.log('PASS usage-log pagination, catalog filters, scope, stable ordering and empty pages');
   } finally {
     try { await client.end(); }
@@ -392,7 +392,7 @@ async function runUsagePagination() {
   }
 }
 
-async function testUsagePageIndexes(client) {
+async function testUsagePageIndexes(client, connection) {
   await client.query(`
     CREATE INDEX idx_usage_records_user_created ON usage_records (user_id, created_at DESC);
     CREATE INDEX idx_usage_records_created ON usage_records (created_at DESC);
@@ -400,13 +400,42 @@ async function testUsagePageIndexes(client) {
       SELECT number, 40 + number % 10, '2026-10-22 12:00'::timestamp
       FROM generate_series(10, 20009) AS number;
   `);
+  await assert.rejects(client.query(`CREATE UNIQUE INDEX CONCURRENTLY idx_usage_records_created_id
+    ON usage_records (created_at DESC)`), error => error.code === '23505');
+  assert.equal((await client.query(`SELECT indisvalid FROM pg_index
+    WHERE indexrelid = 'idx_usage_records_created_id'::regclass`)).rows[0].indisvalid, false);
+  const { Client } = require('pg');
+  const blocker = new Client(connection);
+  const writer = new Client(connection);
+  let migration;
+  try {
+    await blocker.connect();
+    await writer.connect();
+    await blocker.query('BEGIN');
+    await blocker.query('LOCK TABLE usage_records IN ROW EXCLUSIVE MODE');
+    const pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+    migration = ensureUsageLogIndexes(client);
+    migration.catch(() => {});
+    let waiting = false;
+    for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
+      const { rows } = await writer.query(`SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1`, [pid]);
+      waiting = rows[0]?.wait_event_type === 'Lock';
+      if (!waiting) await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.ok(waiting, 'index creation waits for the existing writer');
+    await writer.query('SET lock_timeout = 500');
+    await writer.query(`INSERT INTO usage_records (id, user_id, created_at) VALUES (20010, 41, '2026-10-22 12:00')`);
+  } finally {
+    try { await Promise.all([writer.end(), blocker.end()]); }
+    finally { await migration; }
+  }
   await ensureUsageLogIndexes(client);
-  await ensureUsageLogIndexes(client);
-  const { rows: indexes } = await client.query(`SELECT indexrelid::regclass::text AS indexname FROM pg_index
+  const { rows: indexes } = await client.query(`SELECT indexrelid::regclass::text AS indexname, indisvalid FROM pg_index
     WHERE indrelid = 'usage_records'::regclass ORDER BY indexname`);
   assert.deepStrictEqual(indexes.map(row => row.indexname), [
     'idx_usage_records_created_id', 'idx_usage_records_user_created_id', 'usage_records_pkey',
   ]);
+  assert.ok(indexes.every(row => row.indisvalid));
   await client.query('ANALYZE usage_records');
   for (const [filter, index] of [
     [filters.buildUsageLogsFilter({}), 'idx_usage_records_created_id'],

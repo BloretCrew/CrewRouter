@@ -338,6 +338,8 @@ immediately.
 Usage-log pagination orders by creation time and then record ID. The global
 and per-user indexes include both fields so tied timestamps do not require a
 separate sort before pagination.
+These indexes are built concurrently outside the schema transaction. An
+interrupted build is repaired before the legacy indexes are removed.
 
 ## Gateway Rate Limits
 
