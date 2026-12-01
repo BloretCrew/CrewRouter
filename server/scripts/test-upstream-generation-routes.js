@@ -262,6 +262,11 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         res.end(JSON.stringify({ error: { message: `endpoint ${received.length} is limited`, type: 'rate_limit_error' } }));
         return;
       }
+      if (mode === 'responses-json-compat-fallback' && !req.url.startsWith('/backup/')) {
+        res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '777' });
+        res.write('{"error":');
+        return;
+      }
       if ((['native-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) && req.url === '/v1/responses') ||
           (mode === 'compat-endpoint-fallback' && !req.url.startsWith('/backup/'))) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
@@ -351,7 +356,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
     state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'responses' }];
   } else if (mode === 'native-to-chat-fallback') {
     state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'openai' }];
-  } else if (mode === 'compat-endpoint-fallback') {
+  } else if (['compat-endpoint-fallback', 'responses-json-compat-fallback'].includes(mode)) {
     state.provider.endpoints = [
       { url: `http://127.0.0.1:${upstreamPort}/second/v1`, format: 'anthropic' },
       { url: `http://127.0.0.1:${upstreamPort}/third/v1beta`, format: 'gemini' },
@@ -704,6 +709,21 @@ async function main() {
       assert.equal(f.received[0].headers[header], forwardReasoning ? 'true' : undefined);
     });
   }
+  test('Responses JSON discards unfinished Chat, Anthropic and Gemini errors before fallback', {
+    format: 'openai', mode: 'responses-json-compat-fallback',
+    responseBody: JSON.stringify({ id: 'chat-fallback', choices: [{ message: { content: 'local-text' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5 } }),
+  }, async f => {
+    const result = await post(f, '/responses', { ...responsesBody, stream: false });
+    assert.equal(result.status, 200, result.text);
+    assert.equal(result.headers['retry-after'], undefined);
+    assert.match(result.text, /local-text/);
+    assert.deepEqual(f.received.map(entry => entry.path), [
+      '/v1/chat/completions', '/second/v1/messages', '/third/v1beta/models/upstream-route-primary:generateContent', '/backup/v1/chat/completions',
+    ]);
+    await eventually(() => f.received.slice(0, -1).every(entry => entry.closed), 'Fallback must close each discarded response');
+    assert.equal(state.billingAttempts, 1);
+    assert.equal(state.lastBilling.usageValues[3], 5);
+  });
   test('Native Responses bills and completes without waiting for upstream EOF', {
     format: 'responses', mode: 'responses-open-after-terminal',
   }, async f => {

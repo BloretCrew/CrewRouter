@@ -10,7 +10,7 @@ const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata'
 const { buildUpstreamHeaders } = require('./auth');
 const { buildNativeResponsesBody } = require('./formats-responses');
 const { fetchWithModelIdentity } = require('./identity');
-const { beginEndpointAttempt, getEffectiveApiKey, shouldFallbackEndpoint } = require('./key-fallback');
+const { beginEndpointAttempt, discardEndpointErrorForFallback, getEffectiveApiKey, shouldFallbackEndpoint } = require('./key-fallback');
 const { UPSTREAM_STREAM_TIMEOUT } = require('./upstream');
 
 async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, modelConfig, body, chatBody, agent }) {
@@ -64,10 +64,8 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
       throw error;
     }
     if (response.ok) return { response, selectedProvider: endpointProvider, streamAttempt };
-    const result = { __proxyError: true, status: response.status };
-    if (shouldFallbackEndpoint({ result, req, res, hasMore: hasMoreEndpoints })) {
+    if (await discardEndpointErrorForFallback(response, req, res, hasMoreEndpoints)) {
       Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} status=${response.status}，切换下一端点`);
-      await response.body?.cancel().catch(() => {});
       continue;
     }
     const streamErrText = await response.text().catch(() => '');

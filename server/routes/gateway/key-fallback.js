@@ -18,7 +18,7 @@ const {
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
-const { MAX_UPSTREAM_ATTEMPTS, isProxyErrorResult } = require('./upstream');
+const { MAX_UPSTREAM_ATTEMPTS, isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
 
 // 获取供应商有效的 API Key（支持动态密钥脚本模式；固定模式返回主 Key）
 async function getEffectiveApiKey(provider) {
@@ -133,6 +133,14 @@ function shouldFallbackEndpoint({ error, result, req, res, hasMore, isOnlyEndpoi
   return isProxyErrorResult(result) && isEndpointRetryableStatus(result.status);
 }
 
+async function discardEndpointErrorForFallback(response, req, res, hasMore) {
+  const { status } = response;
+  const result = { __proxyError: true, status, retryable: false };
+  if (!shouldFallbackEndpoint({ result, req, res, hasMore })) return null;
+  await response.body?.cancel().catch(() => {});
+  return { ...result, body: parseUpstreamErrorText('', status) };
+}
+
 /** 每次端点尝试前重置模型身份与限流头，避免失败端点污染成功端点的记录 */
 function beginEndpointAttempt(req, provider, endpoint, index, total, clientProtocol) {
   const ctx = req?._upstreamAttemptContext;
@@ -222,6 +230,7 @@ module.exports = {
   runWithProviderKeyFallback,
   endpointBudgetExhausted,
   shouldFallbackEndpoint,
+  discardEndpointErrorForFallback,
   beginEndpointAttempt,
   runWithEndpointFallback,
 };

@@ -18,6 +18,7 @@ const { affinityKeyForRequest } = require('./cache-control');
 const { safeParseJson } = require('./errors');
 const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./formats-messages');
 const { convertChatCompletionToResponse, convertAnthropicToResponses } = require('./formats-responses');
+const { discardEndpointErrorForFallback } = require('./key-fallback');
 const { createResponsesBridgeStream } = require('./responses-bridge-stream');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
@@ -522,6 +523,10 @@ async function proxyJsonForResponses({ provider, model, res, req, startTime, for
   const latency = Date.now() - startTime;
 
   if (!response.ok) {
+    if (options.hasMoreEndpoints) {
+      const fallback = await discardEndpointErrorForFallback(response, req, res, true);
+      if (fallback) return fallback;
+    }
     forwardUpstreamRetryAfter(res, response.status, response);
     const data = await readUpstreamErrorBody(response);
     Logger.error(`[${requestType}] 上游错误: provider=${provider.id}, status=${response.status}, latency=${latency}ms`);

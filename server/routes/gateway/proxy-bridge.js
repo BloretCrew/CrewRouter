@@ -31,6 +31,7 @@ const { buildUpstreamHeaders } = require('./auth');
 const { affinityKeyForRequest } = require('./cache-control');
 const { clientErrorBody, injectPromptIntoIr, irText, scrubPromptFromBlocks } = require('./formats-ir');
 const { fetchWithModelIdentity } = require('./identity');
+const { discardEndpointErrorForFallback } = require('./key-fallback');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
 async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, beforeSuccess, signal = req._requestLifecycle?.signal }) {
@@ -196,6 +197,10 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
   }
 
   if (!response.ok) {
+    if (options.hasMoreEndpoints) {
+      const fallback = await discardEndpointErrorForFallback(response, req, res, true);
+      if (fallback) return fallback;
+    }
     const text = await response.text().catch(() => '');
     let upstreamError = null;
     try { upstreamError = JSON.parse(text); } catch { /* keep text */ }

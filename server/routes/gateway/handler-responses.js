@@ -185,8 +185,12 @@ async function handleResponses(req, res) {
 
       try {
         const result = await runWithEndpointFallback(provider, req, res, hasMore, 'responses', async (pwk, keyOpts) => {
-          const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse, beforeSuccess: usage => beforeSuccess(pwk, usage) };
           if (pwk.format === 'responses') return runNativeResponses(pwk, keyOpts);
+          const proxyOpts = {
+            suppressErrorResponse: keyOpts.suppressErrorResponse,
+            hasMoreEndpoints: keyOpts.hasMoreEndpoints,
+            beforeSuccess: usage => beforeSuccess(pwk, usage),
+          };
           if (pwk.format === 'gemini') {
             return proxyViaBridge({
               provider: pwk,

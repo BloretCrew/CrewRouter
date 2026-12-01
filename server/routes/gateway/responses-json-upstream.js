@@ -12,8 +12,8 @@ const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 const { buildUpstreamHeaders } = require('./auth');
 const { buildNativeResponsesBody } = require('./formats-responses');
 const { captureCallError, fetchWithModelIdentity } = require('./identity');
-const { endpointBudgetExhausted, shouldFallbackEndpoint } = require('./key-fallback');
-const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, parseUpstreamErrorText, readUpstreamErrorBody } = require('./upstream');
+const { discardEndpointErrorForFallback, endpointBudgetExhausted } = require('./key-fallback');
+const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, readUpstreamErrorBody } = require('./upstream');
 
 function createNativeResponsesJsonProxy({ req, res, body, modelId, upstreamModel, forwardReasoning, agent, beforeSuccess }) {
   let upstreamBody;
@@ -42,17 +42,14 @@ function createNativeResponsesJsonProxy({ req, res, body, modelId, upstreamModel
     }, bodyMetadata);
     if (!response.ok) {
       const { status } = response;
-      const result = { __proxyError: true, status, retryable: false };
-      if (shouldFallbackEndpoint({ result, req, res, hasMore: hasMoreEndpoints })) {
-        await response.body?.cancel().catch(() => {});
-        return { ...result, body: parseUpstreamErrorText('', status) };
-      }
+      const fallback = await discardEndpointErrorForFallback(response, req, res, hasMoreEndpoints);
+      if (fallback) return fallback;
 
       const responseData = await readUpstreamErrorBody(response);
       if (!suppressErrorResponse || !hasMoreEndpoints || endpointBudgetExhausted(req)) {
         forwardUpstreamRetryAfter(res, status, response);
       }
-      if (suppressErrorResponse) return { ...result, body: responseData };
+      if (suppressErrorResponse) return { __proxyError: true, status, body: responseData, retryable: false };
       recordModelCall(modelId, false);
       recordLiveCallTest(modelId, { ok: false, error: `HTTP ${status}` });
       captureCallError(req, { modelId, providerId: provider.id, requestType: 'responses', status, body: responseData, isFinal: true });
