@@ -1,0 +1,112 @@
+'use strict';
+
+const geminiCodec = require('../gemini');
+const { safeParseJson } = require('../helpers');
+const { genId, snapshotUsage, createToolStateIndex } = require('./shared');
+
+function createGeminiWriter(options = {}) {
+  const write = options.write;
+  const alt = options.alt === 'sse' ? 'sse' : 'json';
+  const model = options.model;
+  const id = options.id || genId('resp');
+  let usage;
+  let finishReason;
+  let firstJson = true;
+  const tools = createToolStateIndex();
+  const pending = [];
+
+  async function emitChunk(chunk) {
+    if (alt === 'sse') {
+      await write(`data: ${JSON.stringify(chunk)}\n\n`);
+      return;
+    }
+    const prefix = firstJson ? '[' : ',';
+    firstJson = false;
+    await write(prefix + JSON.stringify(chunk));
+  }
+
+  function accumulateTool(block) {
+    const index = tools.resolve(block);
+    let state = tools.states.get(index);
+    if (!state) {
+      state = { index, argumentsText: '', ready: false };
+      tools.states.set(index, state);
+      pending.push({ tool: state });
+    }
+    if (state.ready) return;
+    if (block.type === 'tool_call') {
+      tools.assignId(state, block.id);
+      state.name ||= block.name;
+      state.input ||= block.input;
+      state.signature ||= block.signature;
+      state.passthrough ||= block.passthrough;
+    }
+    state.argumentsText += block.argumentsText || '';
+  }
+
+  function convert(event) {
+    return geminiCodec.encodeStreamEvent({
+      ...event,
+      id,
+      model,
+      index: 0
+    });
+  }
+
+  async function flushPending(force = false) {
+    const blocks = [];
+    let consumed = 0;
+    for (const entry of pending) {
+      const state = entry.tool;
+      if (state) {
+        if (!force && !state.ready) break;
+        const { id, name, argumentsText, signature, passthrough } = state;
+        if (id || name) {
+          blocks.push({ type: 'tool_call', id, name, signature, passthrough, input: safeParseJson(argumentsText || undefined, state.input || {}) });
+        }
+      } else blocks.push(entry.block);
+      consumed++;
+    }
+    if (consumed) pending.splice(0, consumed);
+    if (blocks.length) await emitChunk(convert({ delta: { role: 'assistant', blocks } }));
+  }
+
+  return {
+    async start() {},
+    async push(event) {
+      if (!event) return;
+      if (event.usage) usage = snapshotUsage(event.usage);
+      if (event.finishReason) finishReason = event.finishReason;
+      for (const block of event.delta?.blocks || []) {
+        if (block.type === 'tool_call_delta' || (block.type === 'tool_call' && block.streamDelta)) accumulateTool(block);
+        else pending.push({ block });
+      }
+      await flushPending();
+    },
+    async completeTool(completion) {
+      const state = tools.states.get(completion.index);
+      if (!state || state.ready) return;
+      if (typeof completion.argumentsText === 'string') state.argumentsText = completion.argumentsText;
+      state.ready = true;
+      await flushPending();
+    },
+    async end(finalEvent = {}) {
+      await flushPending(true);
+      const finalUsage = finalEvent.usage || usage;
+      const finalFinish = finalEvent.finishReason || finishReason || 'stop';
+      const chunk = convert({ finishReason: finalFinish, usage: finalUsage });
+      await emitChunk(chunk);
+      if (alt === 'json') await write(']');
+    },
+    async error(error) {
+      const payload = { error: { code: 502, message: error?.message || String(error), status: 'UNAVAILABLE' } };
+      if (alt === 'sse') await write(`data: ${JSON.stringify(payload)}\n\n`);
+      else await write(JSON.stringify(payload));
+    },
+    getUsage() {
+      return usage;
+    }
+  };
+}
+
+module.exports = { createGeminiWriter };
