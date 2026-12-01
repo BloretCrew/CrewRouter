@@ -8,7 +8,7 @@ const setup = fs.readFileSync(path.join(root, 'routes/setup.js'), 'utf8');
 const admin = require('./test-support/router-source').read('routes/admin.js');
 const passport = fs.readFileSync(path.join(root, 'routes/passport-auth.js'), 'utf8');
 const feishu = fs.readFileSync(path.join(root, 'routes/feishu.js'), 'utf8');
-const synth = fs.readFileSync(path.join(root, 'fusion/synthesizer.js'), 'utf8');
+const synth = fs.readFileSync(path.join(root, 'fusion/synthesis-prompt.js'), 'utf8');
 const policy = fs.readFileSync(path.join(root, 'utils/before-upstream-policy.js'), 'utf8');
 assert.match(api, /validateBeforeUpstreamRewrite/);
 assert.match(api, /consumeAttempt\(\)/);

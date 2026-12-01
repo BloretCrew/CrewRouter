@@ -14,7 +14,7 @@ const clientStreamModule = require('../fusion/client-stream');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
-function loadActual(file, mocks, extra = '') {
+function loadActual(file, mocks) {
   const context = {
     module: { exports: {} }, console, Buffer, TextDecoder, AbortController, AbortSignal,
     require(name) {
@@ -22,7 +22,7 @@ function loadActual(file, mocks, extra = '') {
       return mocks[name];
     }
   };
-  vm.runInNewContext(fs.readFileSync(path.join(root, file), 'utf8') + extra, context, { filename: file });
+  vm.runInNewContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
   return context.module.exports;
 }
 
@@ -38,6 +38,35 @@ const names = [
 const frame = obj => `data: ${JSON.stringify(obj)}\n\n`;
 const oaChoice = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
 const oaUsage = { prompt_tokens: 7, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 2 } };
+
+test('合成编排使用独立的供应商快照，上游格式不受客户端格式影响', async () => {
+  const provider = Object.freeze({ format: 'anthropic', base_url: 'https://mock.invalid' });
+  const model = { id: 'outer', upstream_model_id: 'upstream-outer', provider: 'provider' };
+  const response = new EventEmitter();
+  const synthesisResult = { content: '最终回答' };
+  const { synthesize } = loadActual('fusion/synthesizer.js', {
+    '../logger': logger,
+    './synthesis-prompt': require('../fusion/synthesis-prompt'),
+    './synthesis-relay': { async streamSynthesis(clientFormat, upstreamFormat, url, selectedProvider, upstreamModel, messages, res) {
+      assert.equal(clientFormat, 'openai');
+      assert.equal(upstreamFormat, provider.format);
+      assert.equal(url, provider.base_url);
+      assert.equal(upstreamModel, model.upstream_model_id);
+      assert.notEqual(selectedProvider, provider);
+      assert.equal(selectedProvider._quotaModel, model);
+      assert.equal(res, response);
+      assert.match(messages[1].content, /原始问题/);
+      return synthesisResult;
+    } }
+  });
+  const result = await synthesize({ outer_model_id: model.id }, [{ role: 'user', content: '原始问题' }], {}, [], {
+    stream: true, res: response, format: 'openai',
+    async getModelConfig(modelId) { assert.equal(modelId, model.id); return model; },
+    async getProviderForRequest(providerId) { assert.equal(providerId, model.provider); return provider; }
+  });
+  assert.equal(result, synthesisResult);
+  assert.equal(Object.hasOwn(provider, '_quotaModel'), false);
+});
 
 function fusionStages() {
   const stages = [];
@@ -192,7 +221,7 @@ async function run(name, settings = {}) {
   const borrowedClient = settings.borrowClient ? clientStreamModule.createFusionClientStream(res) : null;
   let finishRead;
   const blockedRead = new Promise(resolve => { finishRead = resolve; });
-  const fn = loadActual('fusion/synthesizer.js', {
+  const synthesisUpstream = loadActual('fusion/synthesis-upstream.js', {
     '../logger': logger,
     '../utils/quota-request-context': { quotaFetch: async (url, options) => {
       const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
@@ -240,6 +269,12 @@ async function run(name, settings = {}) {
     } },
     '../utils/request-lifecycle': lifecycle,
     './client-stream': borrowedClient ? { createFusionClientStream() { assert.fail('不得重复创建连接监听'); } } : clientStreamModule,
+    '../utils/request-policy': { buildAuthHeaders: (format, key) => ({ Authorization: `${format} ${key}` }) },
+    '../utils/url-validator': { upstreamUrl: (base, suffix) => base + suffix }
+  });
+  const { streamSynthesis } = loadActual('fusion/synthesis-relay.js', {
+    '../logger': logger,
+    './synthesis-upstream': synthesisUpstream,
     '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     '../protocol/sse': settings.maxFrameLength ? {
       ...sse,
@@ -247,8 +282,6 @@ async function run(name, settings = {}) {
         ...options, maxFrameLength: settings.maxFrameLength
       })
     } : sse,
-    '../utils/request-policy': { buildAuthHeaders: (format, key) => ({ Authorization: `${format} ${key}` }) },
-    '../utils/url-validator': { upstreamUrl: (base, suffix) => base + suffix },
     '../utils/api-signature': { finalizeStreamSignature: async (...args) => {
       calls++;
       if (settings.disconnectDuringSignature || settings.abortDuringSignature) {
@@ -261,11 +294,14 @@ async function run(name, settings = {}) {
       return signatures.finalizeStreamSignature(...args);
     } },
     '../utils/openai-response-normalize': normalize
-  }, `\nmodule.exports = { ${names.join(', ')} };`)[name];
+  });
   const options = { ...settings.options };
   if (borrowedClient) options.clientStream = borrowedClient;
   if (options.signalController) options.signal = options.signalController.signal;
-  const invoke = () => fn('https://mock.invalid', { api_key: 'test', _quotaModel: { id: 'quota-model' } }, 'fusion-test', settings.messages || [], res, options);
+  const clientFormat = name === 'streamAnthropicSynthesis' || name === 'streamOpenAIToAnthropicSynthesis' ? 'anthropic' : 'openai';
+  const upstreamFormat = anthropic ? 'anthropic' : 'openai';
+  const provider = { api_key: 'test', _quotaModel: { id: 'quota-model' } };
+  const invoke = () => streamSynthesis(clientFormat, upstreamFormat, 'https://mock.invalid', provider, 'fusion-test', settings.messages || [], res, options);
   if (settings.httpError || settings.disconnectBeforeHeaders || options.signal?.aborted) {
     const expected = settings.httpError ? /上游调用失败/ : { name: 'AbortError' };
     await assert.rejects(invoke(), expected);

@@ -232,7 +232,7 @@ test('all API transport calls explicitly bind the selected provider and key', ()
   const fusion = fs.readFileSync(require.resolve('../fusion/index'), 'utf8');
   assert.equal((fusion.match(/quotaProvider: provider,/g) || []).length, 2);
   assert.equal((fusion.match(/quotaKey: provider.api_key/g) || []).length, 2);
-  for (const file of ['../routes/agent', '../routes/playground', '../fusion/synthesizer']) {
+  for (const file of ['../routes/agent', '../routes/playground', '../fusion/synthesis-upstream']) {
     const code = fs.readFileSync(require.resolve(file), 'utf8');
     assert.equal(/await fetch\(url/.test(code), false);
     assert.match(code, /quotaFetch\(url/);
