@@ -1,7 +1,6 @@
 'use strict';
 
-const AUTHORIZED_MODEL_RESOLUTION = `
-  FROM unnest($1::text[]) WITH ORDINALITY AS requested(input, position)
+const modelResolutionJoins = allowUpstreamParameter => `
   LEFT JOIN models exact ON exact.id = requested.input AND exact.enabled = TRUE
   LEFT JOIN LATERAL (
     SELECT candidate.id FROM models candidate
@@ -11,11 +10,15 @@ const AUTHORIZED_MODEL_RESOLUTION = `
   ) alias_match ON TRUE
   LEFT JOIN LATERAL (
     SELECT candidate.id FROM models candidate
-     WHERE $3::boolean AND exact.id IS NULL AND alias_match.id IS NULL
+     WHERE ${allowUpstreamParameter}::boolean AND exact.id IS NULL AND alias_match.id IS NULL
        AND candidate.upstream_model_id = requested.input AND candidate.enabled = TRUE
      ORDER BY candidate.id LIMIT 1
   ) upstream_match ON TRUE
-  JOIN models model ON model.id = COALESCE(exact.id, alias_match.id, upstream_match.id)
+  JOIN models model ON model.id = COALESCE(exact.id, alias_match.id, upstream_match.id)`;
+
+const AUTHORIZED_MODEL_RESOLUTION = `
+  FROM unnest($1::text[]) WITH ORDINALITY AS requested(input, position)
+  ${modelResolutionJoins('$3')}
   JOIN providers p ON p.id = model.provider AND p.enabled = TRUE
   WHERE EXISTS (
     SELECT 1 FROM team_models tm
@@ -24,18 +27,14 @@ const AUTHORIZED_MODEL_RESOLUTION = `
   )
   ORDER BY requested.position`;
 
-// Resolve globally first, then authorize that exact local row. Searching only
-// authorized aliases can borrow access from a different model with the same name.
 async function resolveModelConfig(db, input, { allowUpstream = false } = {}) {
   const id = String(input || '').trim();
   if (!id) return null;
-  const exact = await db.query('SELECT * FROM models WHERE id = $1 AND enabled = TRUE', [id]);
-  if (exact.rows[0]) return exact.rows[0];
-  const alias = await db.query("SELECT * FROM models WHERE alias = $1 AND alias != '' AND enabled = TRUE ORDER BY id LIMIT 1", [id]);
-  if (alias.rows[0]) return alias.rows[0];
-  if (!allowUpstream) return null;
-  const upstream = await db.query('SELECT * FROM models WHERE upstream_model_id = $1 AND enabled = TRUE ORDER BY id LIMIT 1', [id]);
-  return upstream.rows[0] || null;
+  const result = await db.query(
+    `SELECT model.* FROM (VALUES ($1::text)) AS requested(input) ${modelResolutionJoins('$2')}`,
+    [id, allowUpstream]
+  );
+  return result.rows[0] || null;
 }
 
 async function getAuthorizedModelMatches(db, userId, modelIds, { allowUpstream = false } = {}) {

@@ -293,10 +293,12 @@ Transforms:
 one PostgreSQL statement per authorization preflight. Each input selects an
 enabled exact ID, then the first enabled alias by model ID, then an upstream
 name where supported. Provider and team checks apply to the selected local row,
-never to an alternative match. Request-name bindings only accept ID or alias
-matches. Execution resolves and authorizes the selected model again in a
-separate statement, so it does not reuse a stale preflight result. Partial
-indexes support enabled alias and upstream lookups in model-ID order.
+never to an alternative match. Catalog-only lookups share this precedence and
+resolve in one statement without applying provider or team authorization.
+Request-name bindings only accept ID or alias matches. Execution resolves and
+authorizes the selected model again in a separate statement rather than reusing
+the preflight result. Partial indexes support enabled alias and upstream lookups
+in model-ID order.
 The shared authorization refresh reads key lifecycle, signature policy, queue,
 Harness and request-name bindings in one PostgreSQL snapshot, then authorizes
 the configured model inputs as one batch.

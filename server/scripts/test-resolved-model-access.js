@@ -116,7 +116,22 @@ async function main() {
     assert.equal(await access.resolveAuthorizedModelConfig(measured, null, 'legal'), null);
     assert.equal(queries.length, 2, 'missing owner must not query the catalog');
 
+    for (const [input, allowUpstream, expected] of [
+      ['blocked', true, 'blocked'], ['legal-alias', false, 'legal'],
+      ['duplicate-alias', true, 'a-restricted'], ['duplicate-upstream', true, 'a-restricted'],
+      ['also-upstream', true, 'a-alias-restricted'], ['legal-upstream', false, null],
+      ['offline-alias', true, 'offline'], ['missing', true, null],
+    ]) {
+      queries.length = 0;
+      const model = await access.resolveModelConfig(measured, input, { allowUpstream });
+      assert.equal(model?.id ?? null, expected, input);
+      assert.equal(queries.length, 1, `catalog lookup uses one SQL statement: ${input}`);
+    }
+    const catalogQuery = queries[0];
     queries.length = 0;
+    assert.equal(await access.resolveModelConfig(measured, ' '), null);
+    assert.equal(queries.length, 0, 'blank input must not query the catalog');
+
     const { api } = loadAccessFunctions(measured);
     const refreshed = await api.refresh({ keyId: 5, userId: 7 });
     assert.deepEqual(Array.from(refreshed.modelAuthorization.deniedModelIds), []);
@@ -153,11 +168,15 @@ async function main() {
         FROM generate_series(1, 20000) AS number;
       ANALYZE models;
     `);
-    const plan = (await pool.query(`EXPLAIN (ANALYZE, COSTS OFF) ${authorizationQuery}`,
-      [['legal-alias', 'legal-upstream', 'missing'], 7, true])).rows.map(row => row['QUERY PLAN']).join('\n');
-    assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_alias_id/);
-    assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_upstream_id/);
-    console.log('PASS PostgreSQL uses both lookup indexes with 20,000 additional catalog rows');
+    for (const [sql, values] of [
+      [authorizationQuery, [['legal-alias', 'legal-upstream', 'missing'], 7, true]],
+      [catalogQuery, ['legal-upstream', true]],
+    ]) {
+      const plan = (await pool.query(`EXPLAIN (ANALYZE, COSTS OFF) ${sql}`, values)).rows.map(row => row['QUERY PLAN']).join('\n');
+      assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_alias_id/);
+      assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_upstream_id/);
+    }
+    console.log('PASS authorized and catalog lookups use both indexes with 20,000 additional catalog rows');
 
     // Verify every actual gateway model execution and Fusion streaming synthesis
     // uses the scoped resolver; metadata-only billing lookups are intentionally separate.
