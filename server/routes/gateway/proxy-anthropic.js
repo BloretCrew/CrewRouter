@@ -27,7 +27,6 @@ const {
   buildChatCompletionChunk
 } = require('../../utils/openai-response-normalize');
 const { createStreamScrubber } = require('../../utils/inject-prompt-stream');
-const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const { watchClientStreamReader } = require('../../utils/stream-reader-cleanup');
 const wireShapes = require('../../protocol/wire-shapes');
 const {
@@ -211,7 +210,9 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     Logger.stream(`[proxyAnthropic] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
     const reader = response.body.getReader();
-    const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
+    const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal, count => {
+      Logger.warn(`[proxyAnthropic] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${count}次`);
+    });
     const dataReader = createSSEDataReader();
     let totalContent = '';
     let anthropicUsage = { input_tokens: 0 };
@@ -226,7 +227,6 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     let sseLineCount = 0;
     let jsonParseErrors = 0;
     let firstChunkTime = null;
-    let backpressureCount = 0;
     let gotDone = false;
     let roleEmitted = false;
     let streamFinishReason = 'stop'; // OpenAI finish_reason
@@ -234,21 +234,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     let hasToolCalls = false;
     const streamScrubber = createStreamScrubber(req.apiUser?.injectPrompt);
 
-    // 背压处理
-    const writeWithDrain = (data) => {
-      upstream.assertConnected();
-      const ok = res.write(data);
-      if (!ok) {
-        backpressureCount++;
-        if (backpressureCount <= 3 || backpressureCount % 10 === 0) {
-          Logger.warn(`[proxyAnthropic] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${backpressureCount}次`);
-        }
-      }
-      return ok;
-    };
-
-    const waitForDrain = () => waitForResponseDrain(res, req._requestLifecycle?.signal);
-    const assertClientConnected = upstream.assertConnected;
+    const { write, assertConnected: assertClientConnected } = upstream;
 
     // 标准 OpenAI 流式：首包携带 role: assistant
     const ensureRoleEmitted = async () => {
@@ -261,8 +247,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
         model: model,
         choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }]
       });
-      const ok = writeWithDrain(`data: ${roleChunk}\n\n`);
-      if (!ok) await waitForDrain();
+      await write(`data: ${roleChunk}\n\n`);
     };
 
     const emitOpenAIChunk = async (delta, finishReason = null) => {
@@ -287,8 +272,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
           payloadText = JSON.stringify(payload);
         }
       }
-      const ok = writeWithDrain(`data: ${payloadText}\n\n`);
-      if (!ok) await waitForDrain();
+      await write(`data: ${payloadText}\n\n`);
     };
 
     try {
@@ -412,8 +396,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     assertClientConnected();
     const residualScrubbed = streamScrubber.flush();
     if (residualScrubbed) {
-      const ok = writeWithDrain(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
-      if (!ok) await waitForDrain();
+      await write(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
       totalContent += residualScrubbed;
     }
     const latency = Date.now() - startTime;
@@ -444,8 +427,6 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
       }
       assertClientConnected();
       if (suffix) await emitOpenAIChunk({ content: suffix });
-      assertClientConnected();
-
       // 标准 OpenAI 流式：结束 chunk 带 finish_reason，并附带 usage（若有）
       const finishPayload = {
         id: streamChunkId,
@@ -455,15 +436,13 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
         choices: [{ index: 0, delta: {}, finish_reason: streamFinishReason }],
         usage: wireShapes.chatUsage(syntheticUsage)
       };
-      const ok = writeWithDrain(`data: ${JSON.stringify(finishPayload)}\n\n`);
-      if (!ok) await waitForDrain();
-      assertClientConnected();
-      if (!writeWithDrain('data: [DONE]\n\n')) await waitForDrain();
+      await write(`data: ${JSON.stringify(finishPayload)}\n\n`);
+      await write('data: [DONE]\n\n');
     }
 
     assertClientConnected();
     res.end();
-    Logger.stream(`[proxyAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, finish_reason=${streamFinishReason}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, toolUseBlocks=${toolUseBlocks.length}, 背压次数=${backpressureCount}`);
+    Logger.stream(`[proxyAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, finish_reason=${streamFinishReason}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, toolUseBlocks=${toolUseBlocks.length}, 背压次数=${upstream.backpressureCount}`);
     const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;
     Logger.info(`[proxyAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${normalized.promptTokens || 0}, completion_tokens=${normalized.completionTokens || 0}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
     const metricsSnapshot = attempt.finish({

@@ -1,5 +1,7 @@
 'use strict';
 
+const { waitForResponseDrain } = require('./request-lifecycle');
+
 function createStreamReaderCleanup(reader) {
   let cancellation;
   let interrupted = false;
@@ -31,22 +33,36 @@ function createStreamReaderCleanup(reader) {
   };
 }
 
-function watchClientStreamReader(reader, res, signal) {
+function watchClientStreamReader(reader, res, signal, onBackpressure) {
   const cleanup = createStreamReaderCleanup(reader);
+  let backpressureCount = 0;
   let closed = false;
   const onClose = () => {
     closed = true;
     cleanup.interrupt(signal?.reason);
   };
   const isDisconnected = () => closed || res.destroyed || res.writableEnded || signal?.aborted;
+  const assertConnected = () => {
+    signal?.throwIfAborted();
+    if (isDisconnected()) {
+      throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
+    }
+  };
   res.once?.('close', onClose);
   signal?.addEventListener('abort', onClose, { once: true });
   return {
     isDisconnected,
-    assertConnected() {
-      signal?.throwIfAborted();
-      if (isDisconnected()) {
-        throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
+    assertConnected,
+    get backpressureCount() { return backpressureCount; },
+    async write(data) {
+      assertConnected();
+      const ready = res.write(data);
+      assertConnected();
+      if (ready === false) {
+        backpressureCount++;
+        if (backpressureCount <= 3 || backpressureCount % 10 === 0) onBackpressure?.(backpressureCount);
+        await waitForResponseDrain(res, signal);
+        assertConnected();
       }
     },
     async close() {

@@ -290,23 +290,9 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   Logger.stream(`[proxyOpenAIToAnthropic] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
   const reader = response.body.getReader();
-  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
-  let backpressureCount = 0;
-
-  // 背压处理
-  const writeWithDrain = (data) => {
-    upstream.assertConnected();
-    const ok = res.write(data);
-    if (!ok) {
-      backpressureCount++;
-      if (backpressureCount <= 3 || backpressureCount % 10 === 0) {
-        Logger.warn(`[proxyOpenAIToAnthropic] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${backpressureCount}次`);
-      }
-    }
-    return ok;
-  };
-
-  const waitForDrain = () => waitForResponseDrain(res, req._requestLifecycle?.signal);
+  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal, count => {
+    Logger.warn(`[proxyOpenAIToAnthropic] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${count}次`);
+  });
 
   const responseId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const anthropicModel = openaiBody.model || model;
@@ -350,10 +336,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
         obj = { ...obj, delta: { ...obj.delta, text: out } };
       }
     }
-    const data = JSON.stringify(obj);
-    const eventType = obj.type;
-    const ok = writeWithDrain(`event: ${eventType}\ndata: ${data}\n\n`);
-    if (!ok) await waitForDrain();
+    await upstream.write(formatSSE({ event: obj.type, data: obj }));
   };
 
   const ensureTextBlockStarted = async () => {
@@ -530,7 +513,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   if (currentProxyInfo?.proxyId) {
     proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
   }
-  Logger.stream(`[proxyOpenAIToAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, toolCalls=${toolAssembler.entries.size}, 背压次数=${backpressureCount}`);
+  Logger.stream(`[proxyOpenAIToAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, toolCalls=${toolAssembler.entries.size}, 背压次数=${upstream.backpressureCount}`);
   const cacheHitRate = promptTokens > 0 ? ((normalized.cachedTokens || 0) / promptTokens * 100).toFixed(1) : 0;
   Logger.info(`[proxyOpenAIToAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${promptTokens || 0}, completion_tokens=${completionTokens}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
   const metricsSnapshot = attempt.finish({

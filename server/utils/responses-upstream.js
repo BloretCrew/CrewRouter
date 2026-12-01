@@ -12,7 +12,6 @@
 const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
 const { createUpstreamSSEParser } = require('../protocol/sse');
-const { waitForResponseDrain } = require('./request-lifecycle');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 
 /**
@@ -332,10 +331,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   let sawReasoningDelta = false;
   let sawToolCall = false;
 
-  const write = async data => {
-    upstream.assertConnected();
-    if (res.write(data) === false) await waitForResponseDrain(res, opts.signal);
-  };
+  const { write } = upstream;
 
   const sendChunk = (delta, extra = {}) => {
     const chunk = {

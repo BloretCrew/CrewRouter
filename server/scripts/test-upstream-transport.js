@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { EventEmitter, getEventListeners } = require('node:events');
 const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
+const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { canRetryUpstreamError, isTerminalUpstreamError } = require('../utils/upstream-retry-policy');
 
 const filename = path.resolve(__dirname, '../proxy-pool.js');
@@ -270,6 +271,43 @@ test('drain wait resolves or rejects and cleans all listeners', async () => {
     for (const name of ['drain', 'close', 'error']) assert.equal(res.listenerCount(name), 0);
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
   }
+});
+
+test('stream writer waits for drain and samples backpressure without counting accepted writes', async () => {
+  const res = new EventEmitter();
+  const samples = [];
+  const upstream = watchClientStreamReader({}, res, undefined, count => samples.push(count));
+  res.write = () => true;
+  await upstream.write('accepted');
+  assert.equal(upstream.backpressureCount, 0);
+  res.write = () => false;
+  try {
+    for (let count = 1; count <= 11; count++) {
+      const pending = upstream.write('blocked');
+      assert.equal(res.listenerCount('drain'), 1);
+      res.emit('drain');
+      await pending;
+    }
+    assert.equal(upstream.backpressureCount, 11);
+    assert.deepEqual(samples, [1, 2, 3, 10]);
+  } finally {
+    await upstream.close();
+  }
+  assert.equal(res.listenerCount('close'), 0);
+});
+
+test('stream writer detects a synchronous close before registering for drain', { timeout: 1500 }, async () => {
+  const res = new EventEmitter();
+  let canceled = false;
+  const upstream = watchClientStreamReader({ cancel() { canceled = true; } }, res);
+  res.write = () => { res.emit('close'); return false; };
+  try {
+    await assert.rejects(upstream.write('frame'), { code: 'ERR_CANCELED' });
+    assert.equal(res.listenerCount('drain'), 0);
+  } finally {
+    await upstream.close();
+  }
+  assert.equal(canceled, true);
 });
 
 test('fallback combined signals retain abort reason and release listeners', () => {

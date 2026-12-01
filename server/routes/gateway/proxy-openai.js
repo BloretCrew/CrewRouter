@@ -28,7 +28,6 @@ const {
 } = require('../../utils/openai-response-normalize');
 const ResponsesUpstream = require('../../utils/responses-upstream');
 const { createStreamScrubber } = require('../../utils/inject-prompt-stream');
-const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const { watchClientStreamReader } = require('../../utils/stream-reader-cleanup');
 const protocolBridge = require('../../protocol/bridge');
 const {
@@ -172,7 +171,9 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     Logger.stream(`[proxyOpenAI] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
     const reader = response.body.getReader();
-    const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
+    const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal, count => {
+      Logger.warn(`[proxyOpenAI] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${count}次`);
+    });
     const dataReader = createSSEDataReader();
     let totalContent = '';
     let lastUsage = null;
@@ -186,25 +187,10 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     let sseLineCount = 0;
     let jsonParseErrors = 0;
     let firstChunkTime = null;
-    let backpressureCount = 0;
     let gotDone = false;
     const streamScrubber = createStreamScrubber(req.apiUser?.injectPrompt);
 
-    // 背压处理：等待 drain 事件后再继续，支持客户端断开中断
-    const writeWithDrain = (data) => {
-      upstream.assertConnected();
-      const ok = res.write(data);
-      if (!ok) {
-        backpressureCount++;
-        if (backpressureCount <= 3 || backpressureCount % 10 === 0) {
-          Logger.warn(`[proxyOpenAI] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${backpressureCount}次`);
-        }
-      }
-      return ok;
-    };
-
-    const waitForDrain = () => waitForResponseDrain(res, req._requestLifecycle?.signal);
-    const assertClientConnected = upstream.assertConnected;
+    const { write, assertConnected: assertClientConnected } = upstream;
 
     // 归一化并写出流式 chunk（补全 id/object/created/model，兼容严格 SDK）
     const writeNormalizedChunk = async (dataStr) => {
@@ -251,14 +237,12 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
           pendingFinishChunks.push(normalizedChunk);
           return;
         }
-        const ok = writeWithDrain(`data: ${JSON.stringify(normalizedChunk)}\n\n`);
-        if (!ok) await waitForDrain();
+        await write(`data: ${JSON.stringify(normalizedChunk)}\n\n`);
       } catch (e) {
         if (e?.name !== 'SyntaxError') throw e;
           jsonParseErrors++;
         Logger.warn(`[proxyOpenAI] JSON解析失败: data=${dataStr.substring(0, 200)}, error=${e.message}`);
-        const ok = writeWithDrain(`data: ${dataStr}\n\n`);
-        if (!ok) await waitForDrain();
+        await write(`data: ${dataStr}\n\n`);
       }
     };
 
@@ -312,8 +296,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     assertClientConnected();
     const residualScrubbed = streamScrubber.flush();
     if (residualScrubbed) {
-      const ok = writeWithDrain(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
-      if (!ok) await waitForDrain();
+      await write(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
       totalContent += residualScrubbed;
     }
     const latency = Date.now() - startTime;
@@ -339,20 +322,17 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
         const sigChunk = JSON.stringify(buildChatCompletionChunk({
           id: streamChunkId, created: streamCreated, model, delta: { content: suffix }
         }));
-        if (!writeWithDrain(`data: ${sigChunk}\n\n`)) await waitForDrain();
+        await write(`data: ${sigChunk}\n\n`);
       }
       for (const chunk of pendingFinishChunks) {
-        assertClientConnected();
-        const ok = writeWithDrain(`data: ${JSON.stringify(chunk)}\n\n`);
-        if (!ok) await waitForDrain();
+        await write(`data: ${JSON.stringify(chunk)}\n\n`);
       }
-      assertClientConnected();
-      if (!writeWithDrain('data: [DONE]\n\n')) await waitForDrain();
+      await write('data: [DONE]\n\n');
     }
 
     assertClientConnected();
     res.end();
-    Logger.stream(`[proxyOpenAI] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, 背压次数=${backpressureCount}`);
+    Logger.stream(`[proxyOpenAI] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, 背压次数=${upstream.backpressureCount}`);
     const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;
     Logger.info(`[proxyOpenAI] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${normalized.promptTokens || 0}, completion_tokens=${normalized.completionTokens || 0}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
     const metricsSnapshot = attempt.finish({
