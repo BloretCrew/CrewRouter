@@ -149,13 +149,20 @@ function usageMetadata(usage) {
 }
 
 const GEMINI_USAGE_KEYS = ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'cachedContentTokenCount', 'toolUsePromptTokenCount', 'totalTokenCount'];
+const ANTHROPIC_USAGE_KEYS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+const MAX_USAGE_TOKEN_COUNT = 2147483647;
+
+function observedTokenCount(value) {
+  const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return Number.isSafeInteger(count) && count >= 0 && count <= MAX_USAGE_TOKEN_COUNT ? count : null;
+}
 
 function mergeGeminiUsage(counts, usage) {
   let updated = false;
   let total;
   for (const key of GEMINI_USAGE_KEYS) {
-    const count = usage[key];
-    if (!Number.isSafeInteger(count) || count < 0 || count > 2147483647) continue;
+    const count = observedTokenCount(usage[key]);
+    if (count == null) continue;
     updated = true;
     if (key === 'totalTokenCount') total = count;
     else counts[key] = count;
@@ -164,13 +171,25 @@ function mergeGeminiUsage(counts, usage) {
   const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
   const output = candidatesTokenCount == null && thoughtsTokenCount == null ? undefined : (candidatesTokenCount ?? 0) + (thoughtsTokenCount ?? 0);
   total ??= (promptTokenCount ?? 0) + (output ?? 0) + (toolUsePromptTokenCount ?? 0);
-  if (output > 2147483647 || total > 2147483647) return null;
+  if (output > MAX_USAGE_TOKEN_COUNT || total > MAX_USAGE_TOKEN_COUNT) return null;
   return {
     input_tokens: promptTokenCount,
     output_tokens: output,
     cache_read_input_tokens: cachedContentTokenCount,
     total_tokens: total,
   };
+}
+
+function mergeAnthropicUsage(counts, usage) {
+  for (const key of ANTHROPIC_USAGE_KEYS) {
+    const count = observedTokenCount(usage[key]);
+    if (count != null) counts[key] = count;
+  }
+  const { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens } = counts;
+  const input = input_tokens == null && cache_read_input_tokens == null && cache_creation_input_tokens == null
+    ? undefined : (input_tokens ?? 0) + (cache_read_input_tokens ?? 0) + (cache_creation_input_tokens ?? 0);
+  if (input > MAX_USAGE_TOKEN_COUNT || (input ?? 0) + (output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT) return null;
+  return { input_tokens: input, output_tokens, cache_read_input_tokens, cache_creation_input_tokens };
 }
 
 function failureStatus(error, signal) {
@@ -250,9 +269,12 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   catch (error) { await end(failureStatus(error, signal), error); throw error; }
   attempt.responseOk = response.ok;
   let geminiCounts;
+  const anthropicCounts = provider.format === 'anthropic' ? {} : null;
   const observe = value => {
     let usage = value?.usage || value?.response?.usage || value?.message?.usage;
-    if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
+    if (usage && anthropicCounts) {
+      usage = mergeAnthropicUsage(anthropicCounts, usage);
+    } else if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
       geminiCounts ??= {};
       usage = mergeGeminiUsage(geminiCounts, value.usageMetadata);
     }

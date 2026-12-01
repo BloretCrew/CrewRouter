@@ -453,6 +453,28 @@ test('Gemini buffered usage records reasoning, cached tokens and upstream total'
   });
 });
 
+test('Anthropic quota usage counts cache reads and writes once across snapshots and billing links', async () => {
+  const h = harness();
+  const init = options('key', { quotaProvider: { ...provider, format: 'anthropic' } });
+  const start = { input_tokens: 2, cache_read_input_tokens: 10, cache_creation_input_tokens: 3, output_tokens: 1 };
+  const frames = [
+    { type: 'message_start', message: { usage: start } },
+    { type: 'message_delta', usage: { output_tokens: 4 } },
+    { type: 'message_delta', usage: { cache_creation_input_tokens: 5 } },
+    { type: 'message_delta', usage: { input_tokens: -1 } },
+  ].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('');
+  const stream = await h.quotaFetch('mock', init, async () => new Response(frames));
+  for await (const chunk of stream.body) assert.ok(chunk.length);
+  const buffered = await h.quotaFetch('mock', init, async () => Response.json({ usage: start }));
+  await buffered.json();
+
+  const summarize = ({ input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens, weighted_tokens }) =>
+    [input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens, weighted_tokens];
+  await h.linkUsage({ id: 78, attempts: [stream.quotaAttempt, buffered.quotaAttempt], weightedTokens: 19 });
+  const linked = h.ends.filter(row => row.usage_record_id === 78);
+  assert.deepEqual(linked.map(summarize), [[17, 4, 10, 5, 21, 12], [15, 1, 10, 3, 16, 7]]);
+});
+
 test('Gemini streamed usage merges partial counts and ignores empty snapshots', async () => {
   const h = harness();
   const frames = [
