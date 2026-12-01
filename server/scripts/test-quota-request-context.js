@@ -302,6 +302,7 @@ test('response adapter preserves the reader lock and releases it after a pending
   assert.throws(() => response.body.values(), TypeError);
   await assert.rejects(response.body.pipeTo(new WritableStream()), TypeError);
   await assert.rejects(response.body.cancel('locked'), TypeError);
+  await assert.rejects(response.json(), TypeError);
   assert.equal(h.ends.length, 0);
   direct.releaseLock();
   await assert.rejects(direct.read(), TypeError);
@@ -311,6 +312,7 @@ test('response adapter preserves the reader lock and releases it after a pending
   const controller = new AbortController();
   const pipe = response.body.pipeTo(new WritableStream(), { signal: controller.signal });
   assert.equal(response.body.locked, true);
+  await assert.rejects(response.text(), TypeError);
   await started;
   await assert.rejects(response.body.cancel('also locked'), TypeError);
   assert.equal(h.ends.length, 0);
@@ -320,6 +322,23 @@ test('response adapter preserves the reader lock and releases it after a pending
   assert.equal(raw.locked, false);
   assert.equal(response.body.locked, false);
   assert.equal(h.ends.at(-1).status, 'cancelled');
+});
+
+test('a competing buffered body read does not settle quota before the original read', async () => {
+  const h = harness();
+  let source;
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(new ReadableStream({
+    start(controller) { source = controller; },
+  }, { highWaterMark: 0 })));
+  const original = response.json();
+  await assert.rejects(response.text(), TypeError);
+  assert.equal(h.ends.length, 0);
+  source.enqueue(new TextEncoder().encode('{"usage":{"prompt_tokens":2,"completion_tokens":3}}'));
+  source.close();
+  await original;
+  assert.equal(h.ends.length, 1);
+  assert.equal(h.ends[0].status, 'success');
+  assert.equal(h.ends[0].total_tokens, 5);
 });
 
 test('response adapter reports one terminal event even when a reader is cancelled during cleanup', async () => {

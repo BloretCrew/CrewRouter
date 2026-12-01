@@ -204,6 +204,8 @@ function wrapObservedResponse(response, observation, { onEnd, onError, onCancel,
       if (metadata && Object.hasOwn(metadata, property)) return metadata[property];
       if (property === 'body') return body;
       if (bufferedMethods.has(property) && typeof target[property] === 'function') return async (...args) => {
+        if (target.bodyUsed || rawBody?.locked) return target[property](...args);
+        if (adaptedBody?.locked) throw new TypeError('Response body is locked');
         try {
           const value = await target[property](...args);
           if (property !== 'formData' && observation.observesBuffered(property)) {
