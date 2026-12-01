@@ -303,7 +303,28 @@ function createAnthropicWriter(options = {}) {
     }
   }
 
+  async function flushPending(force = false) {
+    let emitted = 0;
+    for (const entry of pendingBlocks) {
+      if (entry.tool) {
+        if (!force && !entry.tool.ready) break;
+        await openTool(entry.tool);
+        await closeBlock();
+      } else await emitBlock(entry.block);
+      emitted++;
+    }
+    if (emitted) pendingBlocks.splice(0, emitted);
+  }
+
   return {
+    async completeTool(completion) {
+      if (!completion) return;
+      const state = toolStates.get(completion.index);
+      if (!state || state.opened || state.ready) return;
+      if (typeof completion.argumentsText === 'string') state.argumentsText = completion.argumentsText;
+      state.ready = true;
+      await flushPending();
+    },
     async push(event) {
       if (!event) return;
       if (event.usage) usage = snapshotUsage(event.usage);
@@ -317,6 +338,7 @@ function createAnthropicWriter(options = {}) {
             continue;
           } else if (pendingBlocks.length || block.streamDelta || block.type === 'tool_call_delta' || (!state.id && !state.name)) {
             state.queued = true;
+            state.ready = block.type === 'tool_call' && !block.streamDelta && Boolean(state.id || state.name);
             pendingBlocks.push({ tool: state });
           } else {
             await openTool(state);
@@ -329,11 +351,7 @@ function createAnthropicWriter(options = {}) {
       }
     },
     async end(finalEvent = {}) {
-      for (const entry of pendingBlocks) {
-        if (entry.tool) await openTool(entry.tool);
-        else await emitBlock(entry.block);
-      }
-      pendingBlocks.length = 0;
+      await flushPending(true);
       await closeBlock();
       const finalUsage = finalEvent.usage || usage;
       const mapped = wireShapes.anthropicStopReason(finalEvent.finishReason || finishReason || (toolStates.size ? 'tool_calls' : 'stop'));

@@ -336,6 +336,30 @@ test('Anthropic stream codec keeps tool start indexes and does not prefix partia
   ]);
 });
 
+test('Anthropic writer drains completed tools in queue order before message completion', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', call_id: 'first', name: 'one' } },
+    { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', call_id: 'second', name: 'two' } },
+    { type: 'response.output_text.delta', delta: 'tail' },
+    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
+    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.completed' });
+  let wire = '';
+  const writer = createStreamWriter('anthropic', { write: async chunk => { wire += chunk; } });
+  for (const event of upstream.slice(0, 4)) {
+    await writer.push(event);
+    await writer.completeTool(event.completedTool);
+  }
+  assert.equal(wire, '');
+  await writer.completeTool(upstream[4].completedTool);
+  assert.match(wire, /"id":"first"[\s\S]+"id":"second"[\s\S]+"text":"tail"/);
+  assert.doesNotMatch(wire, /message_stop/);
+  const args = frames(wire).map(frame => JSON.parse(frame.data).delta?.partial_json).filter(Boolean);
+  assert.deepEqual(args, ['{"first":1}', '{"second":2}']);
+  await writer.end();
+  assert.equal(frames(wire).filter(frame => frame.event === 'content_block_start').length, 3);
+});
+
 test('OpenAI writer renders model media as a text placeholder', async () => {
   const { output } = await collect('openai', [
     { delta: { blocks: [{ type: 'media', mediaType: 'image', mimeType: 'image/png', data: 'AAAA' }] } }

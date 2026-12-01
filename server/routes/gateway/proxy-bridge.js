@@ -35,15 +35,18 @@ const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, re
 
 async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, signal = req._requestLifecycle?.signal }) {
   const mayAppendSignature = canAppendStreamSignature(req, body);
-  const trailingBlocks = [];
+  const trailingEvents = [];
   let usage;
   let finishReason;
   let content = '';
   let hasToolCalls = false;
   const pushBlock = block => writer.push({ delta: { blocks: [block] } });
-  const flushTrailingBlocks = async () => {
-    for (const block of trailingBlocks) await pushBlock(block);
-    trailingBlocks.length = 0;
+  const flushTrailingEvents = async () => {
+    for (const entry of trailingEvents) {
+      if (entry.block) await pushBlock(entry.block);
+      else await writer.completeTool(entry.completion);
+    }
+    trailingEvents.length = 0;
   };
 
   const onStart = async () => {
@@ -60,14 +63,18 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     if (event.finishReason) finishReason = event.finishReason;
     for (const block of blocks || []) {
       if (block.type === 'text' && block.text) {
-        if (trailingBlocks.length) await flushTrailingBlocks();
+        if (trailingEvents.length) await flushTrailingEvents();
         content += block.text;
         await pushBlock(block);
       } else {
         if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
-        if (mayAppendSignature && content.length > 0) trailingBlocks.push(block);
+        if (mayAppendSignature && content.length > 0) trailingEvents.push({ block });
         else await pushBlock(block);
       }
+    }
+    if (writer.completeTool && event.completedTool) {
+      if (trailingEvents.length) trailingEvents.push({ completion: event.completedTool });
+      else await writer.completeTool(event.completedTool);
     }
   }
 
@@ -90,7 +97,7 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     }
     if (suffix) await pushBlock({ type: 'text', text: suffix });
   }
-  if (trailingBlocks.length) await flushTrailingBlocks();
+  if (trailingEvents.length) await flushTrailingEvents();
   signal?.throwIfAborted();
   await writer.end(terminal);
   signal?.throwIfAborted();

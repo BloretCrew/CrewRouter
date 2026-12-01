@@ -209,7 +209,8 @@ function decodeStreamEvent(event) {
   const deltaExtra = event.delta && typeof event.delta === 'object'
     ? omitKnown(event.delta, new Set(['type', 'text', 'thinking', 'partial_json', 'signature', 'stop_reason', 'stop_sequence']))
     : null;
-  return { kind: 'stream_event', sourceDialect: 'anthropic', id: event.message?.id, model: event.message?.model, eventType: event.type, index: event.index, delta, finishReason: ({ end_turn: 'stop', max_tokens: 'length', tool_use: 'tool_calls', stop_sequence: 'stop', refusal: 'content_filter' }[event.delta?.stop_reason] || event.delta?.stop_reason), usage: decodeUsage(event.usage || event.message?.usage), deltaExtra, passthrough: { anthropic: omitKnown(event, EVENT_KEYS) } };
+  return { kind: 'stream_event', sourceDialect: 'anthropic', id: event.message?.id, model: event.message?.model, eventType: event.type, index: event.index, delta, finishReason: ({ end_turn: 'stop', max_tokens: 'length', tool_use: 'tool_calls', stop_sequence: 'stop', refusal: 'content_filter' }[event.delta?.stop_reason] || event.delta?.stop_reason), usage: decodeUsage(event.usage || event.message?.usage), deltaExtra, passthrough: { anthropic: omitKnown(event, EVENT_KEYS) },
+    ...(event.type === 'content_block_stop' ? { completedTool: { index: event.index } } : {}) };
 }
 
 function encodeStreamEvent(ir) {

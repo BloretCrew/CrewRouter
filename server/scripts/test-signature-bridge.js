@@ -215,6 +215,21 @@ for (const blockErrorFrame of [false, true]) {
   });
 }
 
+test('Anthropic bridge forwards tool completion early only when signature ordering permits it', async () => {
+  const events = [irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '' }]),
+    { completedTool: { index: 0, argumentsText: JSON.stringify(args) } }];
+  for (const enabled of [false, true]) {
+    let toolBeforeTerminal;
+    const { data } = await run('anthropic', {
+      events, enabled,
+      onBeforeTerminal(raw) { toolBeforeTerminal = raw.includes('call_weather'); },
+    });
+    assert.equal(toolBeforeTerminal, !enabled);
+    assert.deepEqual(wireOrder('anthropic', data), enabled ? ['ANSWER', '\n\nSIG 10 tokens', 'TOOL'] : ['ANSWER', 'TOOL']);
+    assert.deepEqual(toolArguments('anthropic', data), args);
+  }
+});
+
 function textSegments(dialect, data) {
   if (dialect === 'openai') return data.flatMap(e => typeof e.choices?.[0]?.delta?.content === 'string' ? [e.choices[0].delta.content] : []);
   if (dialect === 'anthropic') return data.filter(e => e.type === 'content_block_delta' && e.delta?.type === 'text_delta').map(e => e.delta.text);

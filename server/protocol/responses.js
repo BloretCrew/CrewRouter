@@ -264,6 +264,8 @@ function decodeStreamEvent(event) {
     model: response.model,
     eventType: type,
     index: event.output_index,
+    ...(type === 'response.output_item.done' && event.item?.type === 'function_call'
+      ? { completedTool: { index: event.output_index ?? 0, argumentsText: event.item.arguments } } : {}),
     delta,
     finishReason,
     usage: decodeUsage(response.usage),
