@@ -102,6 +102,28 @@ test('upstream bridge rejects a pre-aborted signal before acquiring a reader', a
   assert.deepEqual(reasons, [signal.reason]);
 });
 
+test('upstream bridge aborts while waiting for cleanup after a terminal marker', { timeout: 3000 }, async () => {
+  const controller = new AbortController();
+  let startCleanup;
+  const cleaning = new Promise(resolve => { startCleanup = resolve; });
+  let finishCleanup;
+  const cleanup = new Promise(resolve => { finishCleanup = resolve; });
+  const body = new ReadableStream({
+    start(stream) { stream.enqueue(Buffer.from('data: [DONE]\n\n')); },
+    cancel() { startCleanup(); return cleanup; },
+  });
+  try {
+    const pending = readUpstreamEvents({ body }, 'openai', { signal: controller.signal }).next();
+    await cleaning;
+    controller.abort();
+    await assert.rejects(pending, error => error === controller.signal.reason);
+    assert.equal(body.locked, false);
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+  } finally {
+    finishCleanup();
+  }
+});
+
 async function collect(dialect, events, options = {}) {
   let output = '';
   const writer = createStreamWriter(dialect, {

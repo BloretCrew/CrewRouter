@@ -2,6 +2,7 @@
 
 const protocolBridge = require('../protocol/bridge');
 const { createUpstreamSSEParser } = require('../protocol/sse');
+const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { parseDataUri, mediaTypeFromMime } = require('../protocol/gemini-schema');
@@ -112,11 +113,8 @@ async function* readUpstreamEvents(response, format, options = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const parser = createUpstreamSSEParser();
-  let cancellation;
-  const cancelReader = async reason => {
-    try { await reader.cancel(reason); } catch { /* ignore */ }
-  };
-  const onAbort = () => { cancellation ||= cancelReader(signal.reason); };
+  const cleanup = createStreamReaderCleanup(reader);
+  const onAbort = () => cleanup.interrupt(signal.reason);
   let terminal = false;
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
@@ -140,14 +138,14 @@ async function* readUpstreamEvents(response, format, options = {}) {
     }
     signal?.throwIfAborted();
     if (!terminal) throw incompleteStream();
-  } catch (error) {
-    signal?.throwIfAborted();
-    throw error;
   } finally {
-    signal?.removeEventListener('abort', onAbort);
-    cancellation ||= cancelReader(signal?.reason);
-    if (!signal?.aborted) await cancellation;
-    try { reader.releaseLock(); } catch { /* ignore */ }
+    if (signal?.aborted) onAbort();
+    try {
+      await cleanup.close();
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+    signal?.throwIfAborted();
   }
 }
 

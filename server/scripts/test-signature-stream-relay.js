@@ -11,6 +11,7 @@ const { createSSEParser, formatSSE } = sse;
 const normalize = require('../utils/token-normalize');
 const scrub = require('../utils/inject-prompt-stream');
 const logger = { info() {}, warn() {}, error() {} };
+const readerCleanup = require('../utils/stream-reader-cleanup');
 function loadModule(name, mocks) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils', name), 'utf8'), {
@@ -26,9 +27,36 @@ const signature = loadModule('api-signature.js', {
   './quota-data': {}, '../logger': logger, '../proxy-pool': {}
 });
 const { relaySignatureStream } = loadModule('signature-stream-relay.js', {
+  './stream-reader-cleanup': readerCleanup,
   '../protocol/sse': sse, './api-signature': signature,
   './inject-prompt-stream': scrub, './token-normalize': normalize,
   './inject-prompt-scrub': require('../utils/inject-prompt-scrub'), '../logger': logger
+});
+
+test('signature relay rejects a disconnect during reader cleanup before handing off to billing', { timeout: 3000 }, async () => {
+  const req = new EventEmitter();
+  const res = new EventEmitter();
+  let startCleanup;
+  const cleaning = new Promise(resolve => { startCleanup = resolve; });
+  let finishCleanup;
+  const cleanup = new Promise(resolve => { finishCleanup = resolve; });
+  let released = false;
+  const chunks = [Buffer.from('data: {"type":"response.completed","response":{"output":[]}}\n\n')];
+  const reader = {
+    async read() { return chunks.length ? { value: chunks.shift(), done: false } : { done: true }; },
+    cancel() { startCleanup(); return cleanup; },
+    releaseLock() { released = true; },
+  };
+  try {
+    const pending = relaySignatureStream({ response: { body: { getReader: () => reader } }, req, res, format: 'responses', write: () => assert.fail('must not write the terminal') });
+    await cleaning;
+    res.emit('close');
+    await assert.rejects(pending, { code: 'ERR_CANCELED' });
+    assert.equal(released, true);
+    assert.equal(res.listenerCount('close'), 0);
+  } finally {
+    finishCleanup();
+  }
 });
 
 for (const source of ['request', 'response', 'signal']) {
@@ -67,6 +95,7 @@ for (const source of ['request', 'response', 'signal']) {
 
 test('signature relay cancels and releases upstream after an oversized event', async () => {
   const { relaySignatureStream: boundedRelay } = loadModule('signature-stream-relay.js', {
+    './stream-reader-cleanup': readerCleanup,
     '../protocol/sse': { ...sse, createUpstreamSSEParser: () => sse.createUpstreamSSEParser({ maxFrameLength: 32 }) },
     './api-signature': signature, './inject-prompt-stream': scrub, './token-normalize': normalize,
     './inject-prompt-scrub': require('../utils/inject-prompt-scrub'), '../logger': logger,

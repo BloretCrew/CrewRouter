@@ -1,6 +1,7 @@
 'use strict';
 
 const { createUpstreamSSEParser, formatSSE } = require('../protocol/sse');
+const { createStreamReaderCleanup } = require('./stream-reader-cleanup');
 const { finalizeStreamSignature } = require('./api-signature');
 const { createStreamScrubber } = require('./inject-prompt-stream');
 const { normalizeUsageTokens } = require('./token-normalize');
@@ -38,17 +39,10 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   let sequenced = false;
   let buffering = false;
   const tail = [];
-  let readerActive = true;
-  let cancellation;
-  const cancelReader = async () => {
-    try { await reader.cancel?.(); } catch { /* 已中断的 reader */ }
-  };
+  let readerCleanup = createStreamReaderCleanup(reader);
   const onClose = () => {
     disconnected = true;
-    if (readerActive) {
-      readerActive = false;
-      cancellation = cancelReader();
-    }
+    readerCleanup?.interrupt(signal?.reason);
   };
   const onRequestClose = () => { if (!req.complete) onClose(); };
   req.on?.('close', onRequestClose);
@@ -381,15 +375,14 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         }
       }
     };
-  } catch (error) {
-    assertConnected();
-    throw error;
   } finally {
-    readerActive = false;
+    if (isDisconnected()) readerCleanup.interrupt(signal?.reason);
+    await readerCleanup.close();
+    readerCleanup = null;
+    if (isDisconnected()) {
+      try { assertConnected(); } finally { release(); }
+    }
     if (!returned) release();
-    cancellation ||= cancelReader();
-    if (!isDisconnected()) await cancellation;
-    reader.releaseLock?.();
   }
 }
 
