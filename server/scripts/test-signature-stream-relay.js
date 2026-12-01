@@ -370,6 +370,22 @@ test('relay regression responses: 前一 message 的 done 不得被后一 messag
   assert.equal(done[1].item.content[0].text, 'second\n\nSIG');
 });
 
+test('relay matches snapshots by item ID or output position without changing the signature target', async () => {
+  const events = [];
+  const snapshots = [];
+  for (let index = 0; index < 128; index++) {
+    const id = `msg_${index}`;
+    const item = textItem(index % 2 === 0 ? id : undefined, ['upstream snapshot']);
+    events.push(...responsePart(id, index, 0, `正文${index}`));
+    events.push({ type: 'response.output_item.done', output_index: index, item });
+    snapshots.push(item);
+  }
+  const fixture = await relayCase('responses', { events: [...events, completed(snapshots)] });
+  await fixture.relay.finish();
+  const output = fixture.data().at(-1).response.output;
+  assert.deepEqual(output.map(item => item.content[0].text), snapshots.map((_, index) => `正文${index}${index === snapshots.length - 1 ? '\n\nSIG' : ''}`));
+});
+
 test('relay regression responses: content_part.added 不得越过前一 part 的 pending done', async () => {
   const item = textItem('msg_1', ['first', 'second']);
   const f = await relayCase('responses', { events: [

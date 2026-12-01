@@ -15,6 +15,9 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const reader = response.body.getReader();
   const injectPrompt = req.apiUser?.injectPrompt;
   const parts = new Map();
+  const partsByItem = new Map();
+  const partsByOutput = new Map();
+  const unboundOutputs = new Set();
   const responseItems = new Set();
   const responseParts = new Set();
   const responseDoneItems = new Set();
@@ -65,11 +68,21 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   };
   const keyFor = data => JSON.stringify([data.item_id || '', data.output_index ?? 0, data.content_index ?? 0]);
   const makePart = meta => ({ ...meta, text: '', scrubber: createStreamScrubber(injectPrompt), fed: false, observedText: false, closed: false });
+  const indexPart = (index, key, part) => {
+    let group = index.get(key);
+    if (!group) index.set(key, group = { ordered: [], byContent: new Map() });
+    group.ordered.push(part);
+    if (!group.byContent.has(part.content_index)) group.byContent.set(part.content_index, part);
+  };
   const responsePart = data => {
     const key = keyFor(data);
-    if (!parts.has(key)) parts.set(key, makePart({
-      item_id: data.item_id, output_index: data.output_index ?? 0, content_index: data.content_index ?? 0
-    }));
+    if (!parts.has(key)) {
+      const part = makePart({ item_id: data.item_id, output_index: data.output_index ?? 0, content_index: data.content_index ?? 0 });
+      parts.set(key, part);
+      indexPart(partsByItem, part.item_id, part);
+      indexPart(partsByOutput, part.output_index, part);
+      if (!part.item_id) unboundOutputs.add(part.output_index);
+    }
     return parts.get(key);
   };
   const deltaFor = (part, text) => format === 'anthropic'
@@ -102,17 +115,17 @@ async function relaySignatureStream({ response, req, res, format, model, provide
     if (candidate === part) buffering = true;
   };
   const cleanSnapshot = text => injectPrompt ? scrubInjectedEcho(text, { exactText: injectPrompt }) : text;
-  const findPart = (item, outputIndex, contentIndex) => [...parts.values()].find(part =>
-    part.content_index === contentIndex && (item?.id ? part.item_id === item.id : part.output_index === outputIndex));
+  const findPart = (item, outputIndex, contentIndex) => (item?.id ? partsByItem.get(item.id) : partsByOutput.get(outputIndex))?.byContent.get(contentIndex);
   // 某些兼容上游只在 item.done / terminal 中给出正文快照。
   // 补全既有 message/part 的生命周期，再把快照送入同一净化/历史正文路径。
   const restoreItem = async (item, outputIndex, close = false) => {
     if (item?.type !== 'message' || !Array.isArray(item.content)) return;
     const missing = item.content.map((part, contentIndex) => ({ part, contentIndex }))
-      .filter(({ part, contentIndex }) => part?.type === 'output_text'
-        && typeof part.text === 'string' && part.text.length > 0
-        && !findPart(item, outputIndex, contentIndex)?.observedText
-        && !findPart(item, outputIndex, contentIndex)?.closed);
+      .filter(({ part, contentIndex }) => {
+        if (part?.type !== 'output_text' || typeof part.text !== 'string' || !part.text.length) return false;
+        const state = findPart(item, outputIndex, contentIndex);
+        return !state?.observedText && !state?.closed;
+      });
     if (missing.length) {
       const itemKey = item.id || outputIndex;
       if (!responseItems.has(itemKey)) {
@@ -254,7 +267,10 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         if (data.type === 'response.output_item.done') {
           await restoreItem(data.item, data.output_index, true);
           responseDoneItems.add(data.item.id || data.output_index);
-          for (const part of parts.values()) {
+          const itemParts = unboundOutputs.has(data.output_index)
+            ? parts.values()
+            : (partsByItem.get(data.item.id)?.ordered || []);
+          for (const part of itemParts) {
             if (part.item_id === data.item.id || (!part.item_id && part.output_index === data.output_index)) await closePart(part);
           }
         }
