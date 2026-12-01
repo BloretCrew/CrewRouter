@@ -287,6 +287,17 @@ Transforms:
 
 ---
 
+## Gateway Rate Limits
+
+`server/routes/gateway/rate-limit.js` applies the strictest positive model, user,
+or policy limit independently for RPM and TPM. Chat Completions, Messages,
+Responses, Gemini generation, and Interactions share in-process counters by user
+and resolved upstream model. Each metric keeps its own one-minute window and is
+only counted when enabled. Token estimates remain protocol-specific and are
+computed at most once per request, only after the RPM check passes and if TPM is
+active. A local `429` uses the incoming protocol's error shape and stops model
+fallback.
+
 ## Provider Multi-Endpoint Fallback
 
 A provider row keeps `base_url` + `format` as its **primary endpoint**. The

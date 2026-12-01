@@ -58,14 +58,15 @@ const { applySwallowImagesIfEnabled } = swallowImages;
 const { redactMediaForStorage } = require('../../utils/media-redact');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { adjustBillingCost } = require('./billing-hook');
 const { bridgeRequest, captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { adjustBillingCost, checkRateLimit, effectiveRateLimit } = require('./limits');
 const { TEST_MODEL_TEXT, TEST_MODEL_THINKING, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyAnthropic } = require('./proxy-anthropic');
 const { proxyViaBridge } = require('./proxy-bridge');
 const { proxyChatToResponses, proxyOpenAI } = require('./proxy-openai');
+const { createModelRateLimitCheck } = require('./rate-limit');
 const { buildUpstreamExceptionError, isProxyErrorResult } = require('./upstream');
 
 async function handleChatCompletion(req, res) {
@@ -131,6 +132,8 @@ async function handleChatCompletion(req, res) {
   }
 
   let lastError = null;
+  const checkModelRateLimit = createModelRateLimitCheck(req, () =>
+    messages.reduce((sum, message) => sum + (message.content?.length || 0), 0) / 4 || 500);
 
   for (let i = 0; i < modelQueue.length; i++) {
     req._upstreamAttemptContext.modelIdentity = null;
@@ -248,34 +251,10 @@ async function handleChatCompletion(req, res) {
       return;
     }
 
-    // 速率限制检查（模型级别 + 用户级别，取较严格的值）
-    const modelRpm = modelConfig.rate_limit_rpm || 0;
-    const modelTpm = modelConfig.rate_limit_tpm || 0;
-    const policyRateLimits = req.policyRateLimits || {};
-    const userRpm = effectiveRateLimit(req.apiUser.userRateLimitRpm, policyRateLimits.rpm);
-    const userTpm = effectiveRateLimit(req.apiUser.userRateLimitTpm, policyRateLimits.tpm);
-
-    const effectiveRpm = (modelRpm > 0 && userRpm > 0) ? Math.min(modelRpm, userRpm) : (modelRpm || userRpm);
-    const effectiveTpm = (modelTpm > 0 && userTpm > 0) ? Math.min(modelTpm, userTpm) : (modelTpm || userTpm);
-
-    if (effectiveRpm > 0 || effectiveTpm > 0) {
-      const estimatedTokens = (messages.reduce((sum, m) => sum + (m.content?.length || 0), 0) / 4) || 500;
-      const rpmKey = `rpm:${req.apiUser.userId}:${model}`;
-      const rpmCheck = checkRateLimit(rpmKey, effectiveRpm, 0, 0);
-      if (rpmCheck.limited) {
-        Logger.warn(`[Chat] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${rpmCheck.reason}, user=${req.apiUser.username}, model=${model}`);
-        lastError = { status: 429, body: { error: { message: rpmCheck.reason, type: 'rate_limit_error' } }, retryable: false };
-        if (hasMore && lastError.retryable) continue;
-        return res.status(429).json(lastError.body);
-      }
-      const tpmKey = `tpm:${req.apiUser.userId}:${model}`;
-      const tpmCheck = checkRateLimit(tpmKey, 0, effectiveTpm, Math.ceil(estimatedTokens));
-      if (tpmCheck.limited) {
-        Logger.warn(`[Chat] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${tpmCheck.reason}, user=${req.apiUser.username}, model=${model}`);
-        lastError = { status: 429, body: { error: { message: tpmCheck.reason, type: 'rate_limit_error' } }, retryable: false };
-        if (hasMore && lastError.retryable) continue;
-        return res.status(429).json(lastError.body);
-      }
+    const rateLimitReason = checkModelRateLimit(modelConfig, model);
+    if (rateLimitReason) {
+      Logger.warn(`[Chat] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${rateLimitReason}, user=${req.apiUser.username}, model=${model}`);
+      return res.status(429).json({ error: { message: rateLimitReason, type: 'rate_limit_error' } });
     }
 
     const provider = await getProviderForRequest(modelConfig.provider);

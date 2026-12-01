@@ -1,6 +1,6 @@
 'use strict';
 
-// 网关实现：estimateBridgePromptTokens, sendBridgeError, checkBridgeRateLimits, recordBridgeUsage, runBridgeModelQueue
+// 网关实现：estimateBridgePromptTokens, sendBridgeError, recordBridgeUsage, runBridgeModelQueue
 
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
@@ -29,13 +29,14 @@ const {
 } = require('../../utils/request-metrics');
 const { redactMediaForStorage } = require('../../utils/media-redact');
 
+const { adjustBillingCost } = require('./billing-hook');
 const { clientErrorBody } = require('./formats-ir');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { adjustBillingCost, checkRateLimit, effectiveRateLimit } = require('./limits');
 const { getAuthorizedModelIds, resolveModelQueueForRequest } = require('./model-queue');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
+const { createModelRateLimitCheck } = require('./rate-limit');
 const { isProxyErrorResult, isUpstreamTimeoutError } = require('./upstream');
 
 // ========== Gemini / Interactions 入站协议 ==========
@@ -67,25 +68,6 @@ function sendBridgeError(res, clientDialect, status, message, options = {}) {
     });
   }
   return res.status(status).json(clientErrorBody(clientDialect, status, message, options));
-}
-
-function checkBridgeRateLimits(req, modelConfig, upstreamModel, estimatedTokens) {
-  const modelRpm = modelConfig.rate_limit_rpm || 0;
-  const modelTpm = modelConfig.rate_limit_tpm || 0;
-  const policyRateLimits = req.policyRateLimits || {};
-  const userRpm = effectiveRateLimit(req.apiUser.userRateLimitRpm, policyRateLimits.rpm);
-  const userTpm = effectiveRateLimit(req.apiUser.userRateLimitTpm, policyRateLimits.tpm);
-  const effectiveRpm = (modelRpm > 0 && userRpm > 0) ? Math.min(modelRpm, userRpm) : (modelRpm || userRpm);
-  const effectiveTpm = (modelTpm > 0 && userTpm > 0) ? Math.min(modelTpm, userTpm) : (modelTpm || userTpm);
-  if (effectiveRpm > 0) {
-    const check = checkRateLimit(`rpm:${req.apiUser.userId}:${upstreamModel}`, effectiveRpm, 0, 0);
-    if (check.limited) return check.reason;
-  }
-  if (effectiveTpm > 0) {
-    const check = checkRateLimit(`tpm:${req.apiUser.userId}:${upstreamModel}`, 0, effectiveTpm, Math.ceil(estimatedTokens));
-    if (check.limited) return check.reason;
-  }
-  return null;
 }
 
 async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, result, requestType, latencyMs, requestBody }) {
@@ -174,7 +156,7 @@ async function runBridgeModelQueue({
     });
     return null;
   }
-  const estimatedTokens = estimateBridgePromptTokens(body);
+  const checkModelRateLimit = createModelRateLimitCheck(req, () => estimateBridgePromptTokens(body));
   let lastError = null;
 
   for (let i = 0; i < modelQueue.length; i += 1) {
@@ -188,7 +170,7 @@ async function runBridgeModelQueue({
       break;
     }
     const upstreamModel = modelConfig.upstream_model_id || modelConfig.id;
-    const rateLimited = checkBridgeRateLimits(req, modelConfig, upstreamModel, estimatedTokens);
+    const rateLimited = checkModelRateLimit(modelConfig, upstreamModel);
     if (rateLimited) {
       sendBridgeError(res, clientDialect, 429, rateLimited, { reason: 'RESOURCE_EXHAUSTED' });
       return null;
@@ -298,7 +280,6 @@ async function runBridgeModelQueue({
 module.exports = {
   estimateBridgePromptTokens,
   sendBridgeError,
-  checkBridgeRateLimits,
   recordBridgeUsage,
   runBridgeModelQueue,
 };

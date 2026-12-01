@@ -61,7 +61,7 @@ mock('provider-lookup.js', { getCacheStatus: () => ({}), resetCacheStats: noop }
 mock('middleware/auth.js', { requireAuth: (_req, _res, next) => next(), requireAdmin: (_req, _res, next) => next() });
 mock('middleware/oauth-bearer.js', {
   oauthBearer(req, _res, next) {
-    req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: false };
+    req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: false, userRateLimitRpm: state.userRateLimitRpm };
     next();
   },
 });
@@ -161,7 +161,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0 } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -224,6 +224,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.queue = queue || (fallback ? ['route-primary', 'route-backup'] : ['route-primary']);
   state.authorizedModels = [...new Set([...state.queue, 'route-primary', 'route-alpha', 'route-beta'])];
   state.requestModelBindings = [];
+  state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
   const requestCloses = [];
   const app = express();
@@ -498,6 +499,20 @@ async function main() {
     assert.equal(result.status, 200, result.text);
     assert.equal(f.received.length, 1);
     assert.equal(Object.hasOwn(f.received[0].body, 'safeguards'), false);
+  });
+  test('Chat, Messages and Responses share RPM without falling back on a local 429', { userRateLimitRpm: 1, fallback: true }, async f => {
+    assert.equal((await post(f, '/chat/completions', chatBody)).status, 200);
+    const error = { type: 'rate_limit_error', message: 'Rate limit exceeded: 1 requests per minute' };
+    for (const [route, body, envelope] of [
+      ['/chat/completions', chatBody, { error }],
+      ['/messages', chatBody, { type: 'error', error }],
+      ['/responses', responsesBody, { error }],
+    ]) {
+      const result = await post(f, route, body);
+      assert.equal(result.status, 429, result.text);
+      assert.deepEqual(JSON.parse(result.text), envelope);
+    }
+    assert.equal(f.received.length, 1);
   });
   let failed = 0;
   for (const { name, options, run } of tests) {

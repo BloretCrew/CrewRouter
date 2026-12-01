@@ -17,7 +17,7 @@ const {
 } = require('../../utils/api-signature');
 
 const { buildApiErrorBody } = require('./errors');
-const { invalidateApiKeyCacheByKeyId } = require('./limits');
+const { invalidateApiKeyCacheByKeyId } = require('./api-key-cache');
 
 /** 解析 Key 的有序模型队列；无记录时回退 currentModelId */
 function resolveModelQueue(apiUser) {

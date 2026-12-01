@@ -26,6 +26,7 @@ const pool = {
       return { rows: state.queue.includes(values[0]) ? [{ id: values[0] }] : [] };
     }
     if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };
+    if (/FROM api_key_request_model_bindings/.test(sql)) return { rows: [] };
     if (/FROM api_key_models/.test(sql)) return { rows: state.queue.map(model_id => ({ model_id })) };
     if (/SELECT ak\.current_model_id/.test(sql)) {
       return { rows: [{ current_model_id: state.queue[0], enabled: true, expires_at: null }] };
@@ -45,7 +46,7 @@ mock('provider-lookup.js', { getCacheStatus: () => ({}), resetCacheStats: noop }
 mock('middleware/auth.js', { requireAuth: (_req, _res, next) => next(), requireAdmin: (_req, _res, next) => next() });
 mock('middleware/oauth-bearer.js', {
   oauthBearer(req, _res, next) {
-    req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: false };
+    req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: false, userRateLimitTpm: state.userRateLimitTpm };
     next();
   }
 });
@@ -276,6 +277,28 @@ test('Gemini generateContent to OpenAI upstream', async () => {
     assert.equal(upstream.body.messages[0].content, 'hello');
     assert.equal(upstream.body.max_tokens, 16);
   });
+});
+
+test('Gemini and Interactions keep their error envelopes on a local TPM rejection', async () => {
+  const upstreamCalls = state.received.length;
+  state.userRateLimitTpm = 1;
+  try {
+    await withGateway(async server => {
+      const gemini = await request(server, 'POST', '/v1beta/models/route-primary:generateContent', {
+        contents: [{ role: 'user', parts: [{ text: 'hello' }] }]
+      });
+      assert.equal(gemini.status, 429, gemini.text);
+      assert.equal(gemini.body.error.status, 'RESOURCE_EXHAUSTED');
+      assert.equal(gemini.body.error.message, 'Token limit exceeded: 1 tokens per minute');
+
+      const interaction = await request(server, 'POST', '/v1beta/interactions', { model: 'route-primary', input: 'hello' });
+      assert.equal(interaction.status, 429, interaction.text);
+      assert.deepEqual(interaction.body.error, { code: 'rate_limit', message: 'Token limit exceeded: 1 tokens per minute' });
+    });
+    assert.equal(state.received.length, upstreamCalls);
+  } finally {
+    state.userRateLimitTpm = 0;
+  }
 });
 
 test('Gemini streamGenerateContent emits data-only SSE', async () => {

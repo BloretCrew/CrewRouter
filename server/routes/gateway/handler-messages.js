@@ -45,14 +45,15 @@ const { applySwallowImagesIfEnabled } = swallowImages;
 const { redactMediaForStorage } = require('../../utils/media-redact');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { adjustBillingCost } = require('./billing-hook');
 const { proxyAnthropicToAnthropic, proxyOpenAIToAnthropic } = require('./bridge-anthropic');
 const { handleFusionRequest } = require('./handler-chat');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
-const { adjustBillingCost, checkRateLimit, effectiveRateLimit } = require('./limits');
 const { TEST_MODEL_TEXT, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
+const { createModelRateLimitCheck } = require('./rate-limit');
 const { buildUpstreamExceptionError, isProxyErrorResult } = require('./upstream');
 
 // Claude Code auto 模式服务端安全检查：请求携带 safeguards 字段与 dangerous-tool-use beta。
@@ -170,6 +171,8 @@ async function handleAnthropicMessage(req, res) {
   );
 
   let lastError = null;
+  const checkModelRateLimit = createModelRateLimitCheck(req, () =>
+    messages.reduce((sum, message) => sum + (typeof message.content === 'string' ? message.content.length : 0), 0) / 4 || 500);
   // 前向兼容：透传客户端所有顶层字段，仅覆盖网关自己拥有的字段（model/stream/response_format）。
   // 这样 Claude Code 新增的能力字段（如 safeguards、context_management、speed）不会被静默丢弃。
   const anthropicBody = { ...(req.body && typeof req.body === 'object' ? req.body : {}) };
@@ -283,33 +286,10 @@ async function handleAnthropicMessage(req, res) {
       return;
     }
 
-    const modelRpm = modelConfig.rate_limit_rpm || 0;
-    const modelTpm = modelConfig.rate_limit_tpm || 0;
-    const policyRateLimits = req.policyRateLimits || {};
-    const userRpm = effectiveRateLimit(req.apiUser.userRateLimitRpm, policyRateLimits.rpm);
-    const userTpm = effectiveRateLimit(req.apiUser.userRateLimitTpm, policyRateLimits.tpm);
-
-    const effectiveRpm = (modelRpm > 0 && userRpm > 0) ? Math.min(modelRpm, userRpm) : (modelRpm || userRpm);
-    const effectiveTpm = (modelTpm > 0 && userTpm > 0) ? Math.min(modelTpm, userTpm) : (modelTpm || userTpm);
-
-    if (effectiveRpm > 0 || effectiveTpm > 0) {
-      const estimatedTokens = (messages.reduce((sum, m) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0) / 4) || 500;
-      const rpmKey = `rpm:${req.apiUser.userId}:${model}`;
-      const rpmCheck = checkRateLimit(rpmKey, effectiveRpm, 0, 0);
-      if (rpmCheck.limited) {
-        Logger.warn(`[Anthropic] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${rpmCheck.reason}, model=${model}`);
-        lastError = { status: 429, body: { type: 'error', error: { type: 'rate_limit_error', message: rpmCheck.reason } }, retryable: false };
-        if (hasMore && lastError.retryable) continue;
-        return res.status(429).json(lastError.body);
-      }
-      const tpmKey = `tpm:${req.apiUser.userId}:${model}`;
-      const tpmCheck = checkRateLimit(tpmKey, 0, effectiveTpm, Math.ceil(estimatedTokens));
-      if (tpmCheck.limited) {
-        Logger.warn(`[Anthropic] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${tpmCheck.reason}, model=${model}`);
-        lastError = { status: 429, body: { type: 'error', error: { type: 'rate_limit_error', message: tpmCheck.reason } }, retryable: false };
-        if (hasMore && lastError.retryable) continue;
-        return res.status(429).json(lastError.body);
-      }
+    const rateLimitReason = checkModelRateLimit(modelConfig, model);
+    if (rateLimitReason) {
+      Logger.warn(`[Anthropic] 速率限制 attempt=${i + 1}/${modelQueue.length}: ${rateLimitReason}, model=${model}`);
+      return res.status(429).json({ type: 'error', error: { type: 'rate_limit_error', message: rateLimitReason } });
     }
 
     const provider = await getProviderForRequest(modelConfig.provider);

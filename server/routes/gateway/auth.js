@@ -22,7 +22,7 @@ const { extractRequestIdentity } = require('../../utils/session-identity');
 const crypto = require('crypto');
 
 const { buildApiErrorBody, isAnthropicApiPath, isGeminiApiPath } = require('./errors');
-const { getCachedApiKey, setCachedApiKey } = require('./limits');
+const { getCachedApiKey, setCachedApiKey } = require('./api-key-cache');
 const { ApiKeyLifecycleError, loadHarnessModelsForKey, loadModelQueueForKey, loadRequestModelBindingsForKey, refreshApiUserModelAuthorization } = require('./model-queue');
 
 // 验证API密钥中间件（带缓存优化；按路径返回 OpenAI/Anthropic 标准错误形）

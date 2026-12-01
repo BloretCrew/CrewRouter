@@ -21,14 +21,15 @@ const crypto = require('crypto');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../utils/request-lifecycle');
 
 const { validateApiKey } = require('./gateway/auth');
+const { invalidateApiKeyCacheByKeyId, invalidateUserApiKeyCache, startApiKeyCleanupTimer, stopApiKeyCleanupTimer } = require('./gateway/api-key-cache');
 const { addFourthCacheBreakpoint, affinityKeyForRequest } = require('./gateway/cache-control');
 const { handleGeminiCountTokens, handleGeminiGenerateContent, handleGeminiModelGet, handleGeminiModels } = require('./gateway/gemini');
 const { collectDiscoverableKeyModels, handleChatCompletion } = require('./gateway/handler-chat');
 const { handleAnthropicMessage } = require('./gateway/handler-messages');
 const { handleResponses } = require('./gateway/handler-responses');
 const { handleInteractionsCancel, handleInteractionsCreate, handleInteractionsDelete, handleInteractionsGet } = require('./gateway/interactions');
-const { invalidateApiKeyCacheByKeyId, invalidateUserApiKeyCache, startMaintenanceTimers, stopMaintenanceTimers } = require('./gateway/limits');
 const { resolveModelQueue, resolveModelQueueForRequest } = require('./gateway/model-queue');
+const { startRateLimitCleanupTimer, stopRateLimitCleanupTimer } = require('./gateway/rate-limit');
 
 const router = express.Router();
 
@@ -198,8 +199,14 @@ router.post('/cache/reset', requireAuth, requireAdmin, (req, res) => {
 
 // 对外导出面：server/routes/mounts.js、gemini.js、teams.js 等依赖这些名字。
 module.exports = router;
-module.exports.stopMaintenanceTimers = stopMaintenanceTimers;
-module.exports.startMaintenanceTimers = startMaintenanceTimers;
+module.exports.stopMaintenanceTimers = () => {
+  stopRateLimitCleanupTimer();
+  stopApiKeyCleanupTimer();
+};
+module.exports.startMaintenanceTimers = () => {
+  startRateLimitCleanupTimer();
+  startApiKeyCleanupTimer();
+};
 module.exports.handleGeminiModels = handleGeminiModels;
 module.exports.handleGeminiModelGet = handleGeminiModelGet;
 module.exports.handleGeminiGenerateContent = handleGeminiGenerateContent;

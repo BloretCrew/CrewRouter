@@ -60,6 +60,7 @@ const { redactMediaForStorage } = require('../../utils/media-redact');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { buildUpstreamHeaders } = require('./auth');
+const { adjustBillingCost } = require('./billing-hook');
 const { handleNativeResponses } = require('./native-responses');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
@@ -67,10 +68,10 @@ const { convertResponsesInputToMessages, convertTextFormatToResponseFormat, conv
 const { handleFusionRequest } = require('./handler-chat');
 const { captureCallError, fetchWithModelIdentity, modelIdentityValues } = require('./identity');
 const { beginEndpointAttempt, getEffectiveApiKey, runWithEndpointFallback } = require('./key-fallback');
-const { adjustBillingCost, checkRateLimit, effectiveRateLimit } = require('./limits');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
+const { createModelRateLimitCheck } = require('./rate-limit');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
 
 const nativeResponsesServices = { endpointCandidatesFor: endpointCandidatesFor, protocolBridge: protocolBridge, makeEndpointProvider: makeEndpointProvider, beginEndpointAttempt: beginEndpointAttempt, cleanBaseUrl: cleanBaseUrl, upstreamUrl: upstreamUrl, buildUpstreamHeaders: buildUpstreamHeaders, getRequestMetrics: getRequestMetrics, fetchWithModelIdentity: fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT: UPSTREAM_STREAM_TIMEOUT, canRetryUpstreamError: canRetryUpstreamError, Logger: Logger, isEndpointRetryableStatus: isEndpointRetryableStatus, recordModelCall: recordModelCall, recordLiveCallTest: recordLiveCallTest, captureCallError: captureCallError, forwardUpstreamRetryAfter: forwardUpstreamRetryAfter, sendGenerationFailure: sendGenerationFailure, buildUpstreamExceptionError: buildUpstreamExceptionError, relaySignatureStream: relaySignatureStream, waitForResponseDrain: waitForResponseDrain, forwardUpstreamHeaders: forwardUpstreamHeaders, recordQuotaData: recordQuotaData, calculateCost: calculateCost, adjustBillingCost: adjustBillingCost, calculatePointsToDeduct: calculatePointsToDeduct, buildUsagePluginMeta: buildUsagePluginMeta, redactMediaForStorage: redactMediaForStorage, recordUsageAndDeduct: recordUsageAndDeduct, pool: pool, USAGE_METRIC_COLUMNS: USAGE_METRIC_COLUMNS, usageMetricPlaceholders: usageMetricPlaceholders, clientIp: clientIp, clientMetaFromReq: clientMetaFromReq, modelIdentityValues: modelIdentityValues, usageMetricValues: usageMetricValues, finalizeJsonSignature: finalizeJsonSignature, UPSTREAM_TIMEOUT: UPSTREAM_TIMEOUT, readUpstreamErrorBody: readUpstreamErrorBody, filterResponsesLiteHeader: filterResponsesLiteHeader };
@@ -147,6 +148,7 @@ async function handleResponses(req, res) {
   let currentProxyInfo = null;
   let chatBody = null;
   let selectedQueueIndex = -1;
+  const checkModelRateLimit = createModelRateLimitCheck(req, () => typeof input === 'string' ? input.length / 4 : 500);
 
   for (let i = 0; i < modelQueue.length; i++) {
     req._upstreamAttemptContext.modelIdentity = null;
@@ -161,30 +163,9 @@ async function handleResponses(req, res) {
     }
 
     const upModel = cfg.upstream_model_id || cfg.id;
-    const modelRpm = cfg.rate_limit_rpm || 0;
-    const modelTpm = cfg.rate_limit_tpm || 0;
-    const policyRateLimits = req.policyRateLimits || {};
-    const userRpm = effectiveRateLimit(req.apiUser.userRateLimitRpm, policyRateLimits.rpm);
-    const userTpm = effectiveRateLimit(req.apiUser.userRateLimitTpm, policyRateLimits.tpm);
-    const effectiveRpm = (modelRpm > 0 && userRpm > 0) ? Math.min(modelRpm, userRpm) : (modelRpm || userRpm);
-    const effectiveTpm = (modelTpm > 0 && userTpm > 0) ? Math.min(modelTpm, userTpm) : (modelTpm || userTpm);
-
-    if (effectiveRpm > 0 || effectiveTpm > 0) {
-      const estimatedTokens = (typeof input === 'string' ? input.length / 4 : 500);
-      const rpmKey = `rpm:${req.apiUser.userId}:${upModel}`;
-      const rpmCheck = checkRateLimit(rpmKey, effectiveRpm, 0, 0);
-      if (rpmCheck.limited) {
-        lastError = { status: 429, body: { error: { message: rpmCheck.reason, type: 'rate_limit_error' } }, retryable: false };
-        if (hasMore && lastError.retryable) continue;
-        return res.status(429).json(lastError.body);
-      }
-      const tpmKey = `tpm:${req.apiUser.userId}:${upModel}`;
-      const tpmCheck = checkRateLimit(tpmKey, 0, effectiveTpm, Math.ceil(estimatedTokens));
-      if (tpmCheck.limited) {
-        lastError = { status: 429, body: { error: { message: tpmCheck.reason, type: 'rate_limit_error' } }, retryable: false };
-        if (hasMore && lastError.retryable) continue;
-        return res.status(429).json(lastError.body);
-      }
+    const rateLimitReason = checkModelRateLimit(cfg, upModel);
+    if (rateLimitReason) {
+      return res.status(429).json({ error: { message: rateLimitReason, type: 'rate_limit_error' } });
     }
 
     const prov = await getProviderForRequest(cfg.provider);
