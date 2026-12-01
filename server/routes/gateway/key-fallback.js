@@ -15,12 +15,12 @@ const {
   isEndpointRetryableStatus,
   normalizeProviderEndpoints
 } = require('../../utils/provider-endpoints');
-const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
+const { canRetryUpstreamError, upstreamBudgetExhausted } = require('../../utils/upstream-retry-policy');
 const { toAnthropicError } = require('../../utils/error-mapper');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { clientErrorBody } = require('./formats-ir');
-const { MAX_UPSTREAM_ATTEMPTS, isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
+const { isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
 
 // 获取供应商有效的 API Key（支持动态密钥脚本模式；固定模式返回主 Key）
 async function getEffectiveApiKey(provider) {
@@ -64,9 +64,11 @@ async function resolveApiKeyAttempts(provider) {
  */
 async function runWithProviderKeyFallback(provider, res, outerSuppress, runOnce) {
   const keys = await resolveApiKeyAttempts(provider);
+  const requestContext = provider._requestContext || res.req?._upstreamAttemptContext;
+  const responseContext = res.req?._upstreamAttemptContext;
   if (keys.length === 0) {
     // 无 Key 也尝试一次（部分上游可能不需鉴权）
-    return runOnce({ ...provider, api_key: '', _requestContext: res.req?._upstreamAttemptContext }, {
+    return runOnce({ ...provider, api_key: '', _requestContext: requestContext }, {
       suppressErrorResponse: !!outerSuppress,
       keyIndex: 0,
       keyTotal: 1,
@@ -77,11 +79,11 @@ async function runWithProviderKeyFallback(provider, res, outerSuppress, runOnce)
   let lastResult = null;
   let lastError = null;
   for (let i = 0; i < keys.length; i++) {
-    if (res.req?._upstreamAttemptContext) res.req._upstreamAttemptContext.modelIdentity = null;
+    if (responseContext) responseContext.modelIdentity = null;
     const hasMoreKeys = i < keys.length - 1;
     const suppressErrorResponse = !!outerSuppress || hasMoreKeys;
     const apiKey = keys[i];
-    const providerWithKey = { ...provider, api_key: apiKey, _requestContext: provider._requestContext || res.req?._upstreamAttemptContext };
+    const providerWithKey = { ...provider, api_key: apiKey, _requestContext: requestContext };
     try {
       lastResult = await runOnce(providerWithKey, {
         suppressErrorResponse,
@@ -104,7 +106,8 @@ async function runWithProviderKeyFallback(provider, res, outerSuppress, runOnce)
 
     if (res.headersSent) return lastResult;
 
-    if (isProxyErrorResult(lastResult) && lastResult.retryable && hasMoreKeys) {
+    if (isProxyErrorResult(lastResult) && lastResult.retryable && hasMoreKeys
+      && !requestContext?.signal?.aborted && !upstreamBudgetExhausted(requestContext)) {
       Logger.warn(
         `[KeyFallback] provider=${provider.id} key ${i + 1}/${keys.length} 失败 status=${lastResult.status}，切换下一 Key`
       );
@@ -119,7 +122,7 @@ async function runWithProviderKeyFallback(provider, res, outerSuppress, runOnce)
 
 /** 全局上游尝试预算（与 proxy-pool 的硬上限一致） */
 function endpointBudgetExhausted(req) {
-  return (req?._upstreamAttemptContext?.upstreamAttempts || 0) >= MAX_UPSTREAM_ATTEMPTS;
+  return upstreamBudgetExhausted(req?._upstreamAttemptContext);
 }
 
 /**

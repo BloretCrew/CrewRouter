@@ -20,6 +20,7 @@ const pool = require('./models/database').pool;
 const { validateUrl } = require('./utils/url-validator');
 const { createPinnedHttpAgents } = require('./utils/pinned-http-agents');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./utils/request-lifecycle');
+const { MAX_UPSTREAM_ATTEMPTS, upstreamBudgetExhausted } = require('./utils/upstream-retry-policy');
 
 // 代理状态缓存：providerId -> proxyId -> 运行时状态
 const runtimeState = new Map();
@@ -441,7 +442,7 @@ function createPinnedProxyAgent(agent, validation, attempt = 0) {
  * @returns {object} 兼容 Response 的对象 { ok, status, statusText, headers, url, text, json, body }
  */
 async function proxyFetch(url, options = {}, bodyMetadata) {
-  if ((options.requestContext?.upstreamAttempts || 0) >= 12 || options.signal?.aborted || options.requestContext?.signal?.aborted) {
+  if (upstreamBudgetExhausted(options.requestContext) || options.signal?.aborted || options.requestContext?.signal?.aborted) {
     return proxyFetchTransport(url, options);
   }
   const { quotaFetch } = require('./utils/quota-request-context');
@@ -567,9 +568,9 @@ async function proxyFetchTransport(url, options = {}) {
     cleanupSignal();
     throw normalizeError(new Error('The operation was aborted'));
   }
-  if ((context?.upstreamAttempts || 0) >= 12) {
+  if (upstreamBudgetExhausted(context)) {
     cleanupSignal();
-    const error = new Error('Upstream request attempt limit exceeded (12)');
+    const error = new Error(`Upstream request attempt limit exceeded (${MAX_UPSTREAM_ATTEMPTS})`);
     error.code = 'upstream_attempt_limit';
     throw error;
   }

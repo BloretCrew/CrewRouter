@@ -18,7 +18,6 @@ function routeFunctions(overrides = {}) {
     ...require('../utils/request-lifecycle'),
     ...require('../utils/upstream-retry-policy'),
     ...require('../utils/request-metrics'),
-    MAX_UPSTREAM_ATTEMPTS: 12,
     Logger: { warn() {} },
     pluginHooks: { hasSubscribers: () => false },
     proxyPool: { proxyFetch: async () => new Response('{}'), getProxyAgent: async () => null },
@@ -514,6 +513,28 @@ test('provider key fallback creates a fresh identity for the successful key', as
   assert.equal(req._upstreamAttemptContext.modelIdentity.snapshot().response_model, null);
 });
 
+for (const reason of ['exhausted', 'cancelled']) {
+  test(`provider key fallback preserves the last result when ${reason}`, async () => {
+    const controller = new AbortController();
+    const context = routeFunctions({
+      resolveApiKeyAttempts: async () => ['first', 'second'],
+      isProxyErrorResult: result => result?.__proxyError === true,
+    });
+    vm.runInContext(extract('runWithProviderKeyFallback'), context);
+    const requestContext = { signal: controller.signal, upstreamAttempts: context.MAX_UPSTREAM_ATTEMPTS - 1 };
+    const firstResult = { __proxyError: true, status: 503, retryable: true };
+    const keys = [];
+    const result = await context.runWithProviderKeyFallback({ _requestContext: requestContext }, {}, false, async provider => {
+      keys.push(provider.api_key);
+      if (reason === 'exhausted') requestContext.upstreamAttempts++;
+      else controller.abort();
+      return firstResult;
+    });
+    assert.equal(result, firstResult);
+    assert.deepEqual(keys, ['first']);
+  });
+}
+
 test('actual upstream response plugin rewrites the client model but not collected evidence', async () => {
   const context = loadProxyMatrix(JSON.stringify(rawFixtures.openai));
   context.pluginHooks = {
@@ -621,7 +642,7 @@ test('real transport and retry helper count each network attempt once', async ()
       return fn(url, options);
     } }
     : require(id);
-  const transport = { ...require('../utils/request-lifecycle'), Logger: { info() {} }, require: transportRequire, axios: async () => { networkCalls++; throw Object.assign(new Error('mock refused'), { code: 'ECONNREFUSED' }); } };
+  const transport = { ...require('../utils/request-lifecycle'), ...require('../utils/upstream-retry-policy'), Logger: { info() {} }, require: transportRequire, axios: async () => { networkCalls++; throw Object.assign(new Error('mock refused'), { code: 'ECONNREFUSED' }); } };
   vm.createContext(transport);
   vm.runInContext(`${transportSource.slice(begin, end)}\n${transportSource.slice(transportBegin, transportEnd)}`, transport);
   const context = routeFunctions({ proxyPool: { proxyFetch: transport.proxyFetch, getProxyAgent: async () => null } });

@@ -8,7 +8,7 @@ const pluginHooks = require('../../plugins/hooks');
 const { validateBeforeUpstreamRewrite } = require('../../utils/before-upstream-policy');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const { readUpstreamBodyMetadata } = require('../../utils/upstream-body-metadata');
-const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
+const { MAX_UPSTREAM_ATTEMPTS, canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
@@ -24,11 +24,8 @@ const { fetchWithModelIdentity } = require('./identity');
 // 非流式：上游整段响应（headers+body）超时。30s 对免费/慢模型过短，易误杀。
 const UPSTREAM_TIMEOUT = 180000;
 
-// 3 分钟
-const UPSTREAM_STREAM_TIMEOUT = 300000;
-
 // 流式请求超时 5 分钟
-const MAX_UPSTREAM_ATTEMPTS = 12;
+const UPSTREAM_STREAM_TIMEOUT = 300000;
 
 function isUpstreamTimeoutError(err) {
   if (!err) return false;
