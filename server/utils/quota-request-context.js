@@ -236,12 +236,12 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   });
 }
 
-async function linkUsage({ id, points, weightedTokens, attempt, attempts, req, modelConfig } = {}) {
+async function linkUsage({ id, points, weightedTokens, attempt, attempts, attemptWeights, req, modelConfig } = {}) {
   const state = req?._quotaRequestContext || storage.getStore();
   const latest = state?.attempts[state.attempts.length - 1];
-  const targets = attempts || (attempt ? [attempt] : [latest?.metadata.status === 'success' ? latest : null]);
-  const selected = targets.filter(Boolean);
-  const allocations = allocateUsage(selected, { id, points, weightedTokens, modelConfig });
+  const targets = attempts ?? (attempt ? [attempt] : [latest?.metadata.status === 'success' ? latest : null]);
+  const selected = attemptWeights ? [...attemptWeights.keys()] : targets.filter(Boolean);
+  const allocations = allocateUsage(selected, { id, points, weightedTokens, attemptWeights, modelConfig });
   const updates = [];
   for (const [index, target] of selected.entries()) {
     const allocation = allocations[index];

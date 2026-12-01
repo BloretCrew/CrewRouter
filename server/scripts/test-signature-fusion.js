@@ -46,15 +46,16 @@ const expectedOpenAIUsage = { promptTokens: 7, completionTokens: 3, totalTokens:
 const expectedAnthropicUsage = { promptTokens: 13, completionTokens: 3, totalTokens: 16, cachedTokens: 2, cacheCreationTokens: 4, imageTokens: 0 };
 
 test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模型配置不序列化', () => {
-  const { billingModel, billingAttempt, summarizeFusionUsage } = fusionBilling;
+  const { billingModel, billingAttempt, billingAttemptWeights, summarizeFusionUsage } = fusionBilling;
   const panelAttempt = { id: 'panel-capture', ended: true, metadata: { status: 'success' } };
   const outerAttempt = { id: 'outer-capture', ended: true, metadata: { status: 'success' } };
-  const panel = { success: true, model_id: 'alias', usage: { promptTokens: 12, cachedTokens: 10, completionTokens: 2 }, [billingModel]: { model_multiplier: 2 }, [billingAttempt]: panelAttempt };
+  const panel = { success: true, model_id: 'alias', usage: { promptTokens: 12, cachedTokens: 10, completionTokens: 2, imageTokens: 2 }, [billingModel]: { model_multiplier: 2, image_ratio: 3 }, [billingAttempt]: panelAttempt };
   const failure = { ...panel, success: false, [billingAttempt]: { ...panelAttempt, id: 'excluded-capture' } };
   const judge = { usage: { promptTokens: 4 }, [billingModel]: { model_multiplier: 3 }, [billingAttempt]: { ended: true, metadata: { status: 'failed' } } };
   const outer = { model_id: 'upstream', usage: { completionTokens: 3 }, [billingModel]: { model_multiplier: 7 }, [billingAttempt]: outerAttempt };
   assert.deepEqual(summarizeFusionUsage([panel, failure], judge, outer), {
-    promptTokens: 16, completionTokens: 5, weightedTokens: 43, totalTokens: 21, [billingAttempt]: [panelAttempt, outerAttempt]
+    promptTokens: 16, completionTokens: 5, weightedTokens: 51, totalTokens: 21,
+    [billingAttemptWeights]: new Map([[panelAttempt, 18], [outerAttempt, 21]])
   });
   assert.doesNotMatch(JSON.stringify([panel, judge, outer, summarizeFusionUsage([panel], judge, outer)]), /model_multiplier|-capture/);
 });
@@ -131,7 +132,7 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
 }
 
 test('非流式融合按计费阶段汇总调用，不包含失败 Panel', async () => {
-  const { billingAttempt } = fusionBilling;
+  const { billingAttempt, billingAttemptWeights } = fusionBilling;
   const attempts = Object.fromEntries(['panel', 'judge', 'outer'].map(model => [model, {
     id: `${model}-capture`, ended: true, metadata: { status: 'success' }
   }]));
@@ -160,7 +161,7 @@ test('非流式融合按计费阶段汇总调用，不包含失败 Panel', async
   });
   assert.equal(result.content, 'outer');
   assert.equal(result.billing.weightedTokens, 18);
-  assert.deepEqual(result.billing[billingAttempt], Object.values(attempts));
+  assert.deepEqual(result.billing[billingAttemptWeights], new Map(Object.values(attempts).map(attempt => [attempt, 6])));
   assert.doesNotMatch(JSON.stringify(result), /-capture/);
 });
 

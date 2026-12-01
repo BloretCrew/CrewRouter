@@ -13,20 +13,21 @@ function attemptWeight(attempt, modelConfig) {
   }).weightedTokens;
 }
 
-function allocateUsage(attempts, { id, points, weightedTokens, modelConfig }) {
+function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, modelConfig }) {
   if (!attempts.length) return [];
   if (attempts.length === 1) {
     const [attempt] = attempts;
+    const weight = attemptWeights?.get(attempt) ?? weightedTokens;
     const allocation = { usage_record_id: id };
     if (points != null) allocation.points = points;
-    if (weightedTokens != null) allocation.weighted_tokens = weightedTokens;
-    if (attempt.metadata.usage_quality !== 'actual' && (points != null || weightedTokens != null)) {
+    if (weight != null) allocation.weighted_tokens = weight;
+    if (attempt.metadata.usage_quality !== 'actual' && (points != null || weight != null)) {
       allocation.usage_quality = 'estimated';
     }
     return [allocation];
   }
 
-  const observed = attempts.map(attempt => attemptWeight(attempt, modelConfig));
+  const observed = attempts.map(attempt => attemptWeights?.get(attempt) ?? attemptWeight(attempt, modelConfig));
   let knownWeight = 0;
   let unknownCount = 0;
   for (const weight of observed) {
@@ -44,7 +45,7 @@ function allocateUsage(attempts, { id, points, weightedTokens, modelConfig }) {
   let assignedPoints = 0n;
   return weights.map((weight, index) => {
     const allocation = { usage_record_id: id, weighted_tokens: weight };
-    if (observed[index] == null || splitEvenly) allocation.usage_quality = 'estimated';
+    if (attempts[index].metadata.usage_quality !== 'actual' || splitEvenly) allocation.usage_quality = 'estimated';
     if (shares) {
       cumulativeShares += splitEvenly ? 1n : shares[index];
       const cumulativePoints = pointMicros * cumulativeShares / divisor;

@@ -631,6 +631,22 @@ test('single linked attempt uses committed billing without recalculating model c
   assert.deepEqual(h.ends, [{ id: '1', usage_record_id: 81, usage_quality: 'actual', input_tokens: 7, weighted_tokens: 9, points: '0.000009' }]);
 });
 
+test('explicit stage weights drive quota attribution without a second model-cost calculation', async () => {
+  const h = harness();
+  const captured = {
+    id: '1', metadata: { usage_quality: 'actual', input_tokens: 2 },
+    get modelConfig() { assert.fail('stage weight must not be recalculated'); },
+  };
+  const unknown = { id: '2', metadata: { usage_quality: 'unknown' } };
+  await h.linkUsage({ id: 82, attemptWeights: new Map([[captured, 10], [unknown, 2]]), weightedTokens: 12, points: '0.000012' });
+  assert.deepEqual(h.ends.map(row => [row.weighted_tokens, row.points, row.usage_quality]), [
+    [10, '0.000010', 'actual'], [2, '0.000002', 'estimated']
+  ]);
+  await h.linkUsage({ id: 83, attemptWeights: new Map([[captured, 10]]), weightedTokens: 12, points: '0.000012' });
+  assert.equal(h.ends.at(-1).weighted_tokens, 10);
+  assert.equal(h.ends.at(-1).points, '0.000012');
+});
+
 test('real identity project/cwd snapshot and no-upstream persistence read final auth user', async () => {
   const h = harness();
   const rows = [];
@@ -1042,6 +1058,7 @@ test('committed fusion billing returns while its selected attempt links are pend
   let rejectCapture;
   const capture = new Promise((_, reject) => { rejectCapture = reject; });
   const success = { ended: true, metadata: { status: 'success' } };
+  const attemptWeights = new Map([[success, 7]]);
   const attempts = [success, { ended: true, metadata: { status: 'success' } }];
   const warnings = [];
   const db = { async connect() {
@@ -1058,7 +1075,7 @@ test('committed fusion billing returns while its selected attempt links are pend
   }, { warn: message => warnings.push(message) });
   const nextTurn = () => new Promise(resolve => setImmediate(resolve));
   const result = await Promise.race([
-    storage.run({ attempts }, () => bill({ quotaAttempts: [success], weightedTokens: 7 })),
+    storage.run({ attempts }, () => bill({ quotaAttemptWeights: attemptWeights, weightedTokens: 7 })),
     nextTurn()
   ]);
   assert.ok(result, 'billing must return without waiting for capture');
@@ -1066,7 +1083,8 @@ test('committed fusion billing returns while its selected attempt links are pend
   const { usage, committed: captureAfterCommit, held: captureHeldClient } = linked;
   assert.equal(captureAfterCommit, true);
   assert.equal(captureHeldClient, false);
-  assert.deepEqual({ ...usage, attempts: Array.from(usage.attempts) }, { id: 1, points: 2, weightedTokens: 7, attempts: [success] });
+  assert.deepEqual({ ...usage }, { id: 1, points: 2, weightedTokens: 7, attemptWeights });
+  assert.equal(usage.attemptWeights, attemptWeights);
   rejectCapture(new Error('late capture failure'));
   await nextTurn();
   assert.deepEqual(warnings, ['[QuotaRequestDegraded] operation=link_usage reason=capture_unavailable']);
@@ -1084,7 +1102,7 @@ test('ordinary billing leaves attempt selection to quota capture even when an SQ
   const bill = balanceHarness(db, usage => captures.push(usage));
   await storage.run({ attempts }, () => bill({ usageValues: ['fusion'] }));
   assert.equal(captures.length, 1);
-  assert.equal(captures[0].attempts, undefined);
+  assert.equal(captures[0].attemptWeights, undefined);
 });
 
 test('real rejected logical request never persists credential text in project/session', async context => {

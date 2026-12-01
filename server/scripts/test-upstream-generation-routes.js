@@ -515,7 +515,7 @@ async function main() {
     assert.equal(result.status, 200);
     assert.match(result.text, /buffered-fusion/);
     assert.equal(state.billingAttempts, 1);
-    assert.deepEqual(state.lastBilling.quotaAttempts, []);
+    assert.equal(state.lastBilling.quotaAttemptWeights.size, 0);
     assert.deepEqual(JSON.parse(state.lastBilling.usageValues[8]), [{ role: 'user', content: 'hello' }]);
     assert.equal(state.lastBilling.usageValues[10], 0);
     assert.equal(state.fusionDetail[7], 0.000007);
@@ -543,8 +543,10 @@ async function main() {
       assert.match(result.text, /local-text/);
       await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
       assert.equal(state.lastBilling.weightedTokens, 7);
-      assert.equal(state.lastBilling.quotaAttempts.length, 1);
-      assert.equal(state.lastBilling.quotaAttempts[0].metadata.status, 'success');
+      const [[attempt, weight]] = state.lastBilling.quotaAttemptWeights;
+      assert.equal(state.lastBilling.quotaAttemptWeights.size, 1);
+      assert.equal(attempt.metadata.status, 'success');
+      assert.equal(weight, 7);
       assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [1, 0, 1, 7]);
     });
     test(`Fusion accounts for Anthropic cache reads and writes on ${route}`, { format: 'anthropic', mode: 'fusion-cached' }, async f => {
@@ -553,6 +555,7 @@ async function main() {
       if (route === '/chat/completions') assert.match(result.text, /"prompt_tokens":21/);
       await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
       assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [22, 21, 1, 91]);
+      assert.deepEqual([...state.lastBilling.quotaAttemptWeights.values()], [91]);
     });
     test(`Fusion exhausted attempt budget prevents any synthesis upstream on ${route}`, {}, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis-exhausted' });
