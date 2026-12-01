@@ -332,13 +332,7 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
 }
 
 // OpenAI 格式流式合成
-async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const url = `${upstreamUrl(baseUrl, '/chat/completions')}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeaders('openai', provider.api_key)
-  };
-
+function buildOpenAISynthesisBody(model, messages, options) {
   const body = {
     model,
     messages,
@@ -350,8 +344,61 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
   if (options.tools) body.tools = options.tools;
   if (options.tool_choice) body.tool_choice = options.tool_choice;
   if (options.response_format) body.response_format = options.response_format;
+  return body;
+}
 
-  const startTime = Date.now();
+function buildAnthropicSynthesisBody(model, messages, options) {
+  const systemMessage = messages.find(m => m.role === 'system');
+  const nonSystemMessages = messages.filter(m => m.role !== 'system');
+
+  const body = {
+    model,
+    max_tokens: options.max_tokens || 4096,
+    messages: nonSystemMessages.map(m => ({
+      role: m.role,
+      content: m.content
+    })),
+    stream: true
+  };
+
+  // 透传工具调用定义（OpenAI 格式 -> Anthropic 格式）
+  if (options.tools) {
+    body.tools = options.tools.map(t => ({
+      name: t.function?.name || t.name,
+      description: t.function?.description || t.description,
+      input_schema: t.function?.parameters || t.input_schema
+    }));
+  }
+  if (options.tool_choice) {
+    const tc = options.tool_choice;
+    if (tc === 'auto') body.tool_choice = { type: 'auto' };
+    else if (tc === 'required') body.tool_choice = { type: 'any' };
+    else if (tc === 'none') body.tool_choice = { type: 'none' };
+    else if (tc.type === 'function') body.tool_choice = { type: 'tool', name: tc.function?.name };
+    else body.tool_choice = tc;
+  }
+
+  if (systemMessage) {
+    body.system = systemMessage.content;
+  }
+
+  if (options.temperature !== undefined) {
+    body.temperature = options.temperature;
+  }
+
+  return body;
+}
+
+async function openSynthesisStream(format, baseUrl, provider, model, messages, res, options) {
+  const anthropic = format === 'anthropic';
+  const url = upstreamUrl(baseUrl, anthropic ? '/messages' : '/chat/completions');
+  const headers = anthropic
+    ? { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': provider.api_key || '' }
+    : { 'Content-Type': 'application/json', ...buildAuthHeaders('openai', provider.api_key) };
+  const body = anthropic
+    ? buildAnthropicSynthesisBody(model, messages, options)
+    : buildOpenAISynthesisBody(model, messages, options);
+  Logger.info(`[Synthesizer] 调用上游 ${format}: url=${url}, model=${model}`);
   const response = await quotaFetch(url, {
     quotaProvider: provider,
     quotaModel: provider._quotaModel,
@@ -366,8 +413,12 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
     const err = await response.text();
     throw new Error(`上游调用失败: ${response.status} - ${err}`);
   }
+  return response.body.getReader();
+}
 
-  const reader = response.body.getReader();
+async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
+  const startTime = Date.now();
+  const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
   let totalContent = '';
   let lastUsage = null;
   let hasToolCalls = false;
@@ -478,46 +529,9 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
 // 状态消息已在 processFusion 中写入 index 0 的 text block（由 sendAnthropicStreamHeader 开启），
 // 这里继续向 index 0 追加最终回答，不再新开 content block，与 OpenAI 格式行为一致。
 async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const url = `${upstreamUrl(baseUrl, '/chat/completions')}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeaders('openai', provider.api_key)
-  };
-
-  const body = {
-    model,
-    messages,
-    temperature: options.temperature || 0.7,
-    max_tokens: options.max_tokens || 4096,
-    stream: true,
-    stream_options: { include_usage: true }
-  };
-  if (options.tools) body.tools = options.tools;
-  if (options.tool_choice) body.tool_choice = options.tool_choice;
-  if (options.response_format) body.response_format = options.response_format;
-
-  // 始终使用 index 0，与状态消息共用同一个 text block
   const blockIndex = 0;
-
-  Logger.info(`[Synthesizer] OpenAI->Anthropic 流式合成: url=${url}, model=${model}, blockIndex=${blockIndex}`);
-
   const startTime = Date.now();
-  const response = await quotaFetch(url, {
-    quotaProvider: provider,
-    quotaModel: provider._quotaModel,
-    quotaKey: provider.api_key,
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: combineAbortSignals(options.signal, res.req?._requestLifecycle?.signal, AbortSignal.timeout(300000))
-  });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`上游调用失败: ${response.status} - ${err}`);
-  }
-
-  const reader = response.body.getReader();
+  const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
   let totalContent = '';
   let lastUsage = null;
   let chunkCount = 0;
@@ -614,72 +628,8 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
 
 // Anthropic 格式流式合成（客户端和供应商都是 Anthropic 格式）
 async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const url = `${upstreamUrl(baseUrl, '/messages')}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    'anthropic-version': '2023-06-01',
-    'x-api-key': provider.api_key || ''
-  };
-
-  const systemMessage = messages.find(m => m.role === 'system');
-  const nonSystemMessages = messages.filter(m => m.role !== 'system');
-
-  const body = {
-    model,
-    max_tokens: options.max_tokens || 4096,
-    messages: nonSystemMessages.map(m => ({
-      role: m.role,
-      content: m.content
-    })),
-    stream: true
-  };
-
-  // 透传工具调用定义（OpenAI 格式 -> Anthropic 格式）
-  if (options.tools) {
-    body.tools = options.tools.map(t => ({
-      name: t.function?.name || t.name,
-      description: t.function?.description || t.description,
-      input_schema: t.function?.parameters || t.input_schema
-    }));
-  }
-  if (options.tool_choice) {
-    const tc = options.tool_choice;
-    if (tc === 'auto') body.tool_choice = { type: 'auto' };
-    else if (tc === 'required') body.tool_choice = { type: 'any' };
-    else if (tc === 'none') body.tool_choice = { type: 'none' };
-    else if (tc.type === 'function') body.tool_choice = { type: 'tool', name: tc.function?.name };
-    else body.tool_choice = tc;
-  }
-
-  if (systemMessage) {
-    body.system = systemMessage.content;
-  }
-
-  if (options.temperature !== undefined) {
-    body.temperature = options.temperature;
-  }
-
   const startTime = Date.now();
-  Logger.info(`[Synthesizer] 调用上游 Anthropic: url=${url}, model=${model}`);
-
-  const response = await quotaFetch(url, {
-    quotaProvider: provider,
-    quotaModel: provider._quotaModel,
-    quotaKey: provider.api_key,
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: combineAbortSignals(options.signal, res.req?._requestLifecycle?.signal, AbortSignal.timeout(300000))
-  });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`上游调用失败: ${response.status} - ${err}`);
-  }
-
-  Logger.info(`[Synthesizer] 上游响应 OK, 开始读取流`);
-
-  const reader = response.body.getReader();
+  const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
   let totalContent = '';
   let inputTokens = 0;
   let outputTokens = 0;
@@ -789,70 +739,8 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
 
 // Anthropic -> OpenAI 格式流式合成（客户端期望 OpenAI，供应商是 Anthropic）
 async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const url = `${upstreamUrl(baseUrl, '/messages')}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    'anthropic-version': '2023-06-01',
-    'x-api-key': provider.api_key || ''
-  };
-
-  const systemMessage = messages.find(m => m.role === 'system');
-  const nonSystemMessages = messages.filter(m => m.role !== 'system');
-
-  const body = {
-    model,
-    max_tokens: options.max_tokens || 4096,
-    messages: nonSystemMessages.map(m => ({
-      role: m.role,
-      content: m.content
-    })),
-    stream: true
-  };
-
-  // 透传工具调用定义（OpenAI 格式 -> Anthropic 格式）
-  if (options.tools) {
-    body.tools = options.tools.map(t => ({
-      name: t.function?.name || t.name,
-      description: t.function?.description || t.description,
-      input_schema: t.function?.parameters || t.input_schema
-    }));
-  }
-  if (options.tool_choice) {
-    const tc = options.tool_choice;
-    if (tc === 'auto') body.tool_choice = { type: 'auto' };
-    else if (tc === 'required') body.tool_choice = { type: 'any' };
-    else if (tc === 'none') body.tool_choice = { type: 'none' };
-    else if (tc.type === 'function') body.tool_choice = { type: 'tool', name: tc.function?.name };
-    else body.tool_choice = tc;
-  }
-
-  if (systemMessage) {
-    body.system = systemMessage.content;
-  }
-
-  if (options.temperature !== undefined) {
-    body.temperature = options.temperature;
-  }
-
-  Logger.info(`[Synthesizer] Anthropic->OpenAI 流式合成: url=${url}, model=${model}`);
-
   const startTime = Date.now();
-  const response = await quotaFetch(url, {
-    quotaProvider: provider,
-    quotaModel: provider._quotaModel,
-    quotaKey: provider.api_key,
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: combineAbortSignals(options.signal, res.req?._requestLifecycle?.signal, AbortSignal.timeout(300000))
-  });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`上游调用失败: ${response.status} - ${err}`);
-  }
-
-  const reader = response.body.getReader();
+  const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
   let totalContent = '';
   let inputTokens = 0;
   let outputTokens = 0;

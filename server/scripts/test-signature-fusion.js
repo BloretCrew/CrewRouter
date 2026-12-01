@@ -94,38 +94,45 @@ async function run(name, settings = {}) {
   let cancelled = false;
   let released = false;
   let calls = 0;
+  const requests = [];
   let finishRead;
   const blockedRead = new Promise(resolve => { finishRead = resolve; });
   const fn = loadActual('fusion/synthesizer.js', {
     '../logger': logger,
-    '../utils/quota-request-context': { quotaFetch: async () => ({
-      ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
-      body: { getReader: () => ({
-        async read() {
-          if (reads < parts.length) return { done: false, value: parts[reads++] };
-          if (settings.disconnectDuringRead) {
-            queueMicrotask(() => {
-              if (settings.disconnectDuringRead === 'response') res.emit('close');
-              else settings.options.signalController.abort();
-            });
-            return blockedRead;
-          }
-          if (settings.completedRequestClose) {
-            req.complete = true;
-            req.emit('close');
-          }
-          if (settings.disconnectAtEOF) req.emit('close');
-          if (settings.readError) throw Object.assign(new Error('upstream interrupted'), { name: settings.readError });
-          return { done: true };
-        },
-        async cancel() {
-          cancelled = true;
-          finishRead({ done: true });
-          if (settings.disconnectDuringRead) await new Promise(() => {});
-        },
-        releaseLock() { released = true; }
-      }) }
-    }) },
+    '../utils/quota-request-context': { quotaFetch: async (url, options) => {
+      const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
+      const request = { url, method, headers, body: JSON.parse(body), quotaProvider, quotaModel, quotaKey };
+      requests.push(JSON.parse(JSON.stringify(request)));
+      assert(signal instanceof AbortSignal);
+      return {
+        ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
+        body: { getReader: () => ({
+          async read() {
+            if (reads < parts.length) return { done: false, value: parts[reads++] };
+            if (settings.disconnectDuringRead) {
+              queueMicrotask(() => {
+                if (settings.disconnectDuringRead === 'response') res.emit('close');
+                else settings.options.signalController.abort();
+              });
+              return blockedRead;
+            }
+            if (settings.completedRequestClose) {
+              req.complete = true;
+              req.emit('close');
+            }
+            if (settings.disconnectAtEOF) req.emit('close');
+            if (settings.readError) throw Object.assign(new Error('upstream interrupted'), { name: settings.readError });
+            return { done: true };
+          },
+          async cancel() {
+            cancelled = true;
+            finishRead({ done: true });
+            if (settings.disconnectDuringRead) await new Promise(() => {});
+          },
+          releaseLock() { released = true; }
+        }) }
+      };
+    } },
     '../utils/request-lifecycle': require('../utils/request-lifecycle'),
     '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     '../protocol/sse': settings.maxFrameLength ? {
@@ -134,7 +141,7 @@ async function run(name, settings = {}) {
         ...options, maxFrameLength: settings.maxFrameLength
       })
     } : sse,
-    '../utils/request-policy': { buildAuthHeaders: () => ({}) },
+    '../utils/request-policy': { buildAuthHeaders: (format, key) => ({ Authorization: `${format} ${key}` }) },
     '../utils/url-validator': { upstreamUrl: (base, suffix) => base + suffix },
     '../utils/api-signature': { finalizeStreamSignature: async (...args) => {
       calls++;
@@ -157,7 +164,7 @@ async function run(name, settings = {}) {
     assert.equal(calls, 0);
     return {};
   }
-  const result = await fn('https://mock.invalid', { api_key: 'test' }, 'fusion-test', [], res, options);
+  const result = await fn('https://mock.invalid', { api_key: 'test', _quotaModel: { id: 'quota-model' } }, 'fusion-test', settings.messages || [], res, options);
   assert(cancelled && released, 'reader 应取消并释放');
   assert.equal(req.listenerCount('close'), 0, '关闭监听器应清理');
   assert.equal(req.listenerCount('aborted'), 0);
@@ -170,8 +177,42 @@ async function run(name, settings = {}) {
     const data = line.slice(6);
     return data === '[DONE]' ? data : JSON.parse(data);
   });
-  return { output, events, result: JSON.parse(JSON.stringify(result)), calls, res, blockedWrites };
+  return { output, events, result: JSON.parse(JSON.stringify(result)), calls, res, blockedWrites, requests };
 }
+
+test('Fusion upstream request shape depends on the provider protocol, not the client protocol', async () => {
+  const messages = [{ role: 'system', content: 'system' }, { role: 'user', content: 'question' }];
+  const parameters = { type: 'object', properties: {} };
+  const tools = [{ type: 'function', function: { name: 'lookup', description: 'lookup', parameters } }];
+  const toolChoice = { type: 'function', function: { name: 'lookup' } };
+  const responseFormat = { type: 'json_object' };
+  const options = { temperature: 0.25, max_tokens: 123, tools, tool_choice: toolChoice, response_format: responseFormat };
+  for (const name of names) {
+    const anthropic = name.startsWith('streamAnthropic');
+    const { requests } = await run(name, { messages, options });
+    assert.deepEqual(requests, [{
+      url: `https://mock.invalid${anthropic ? '/messages' : '/chat/completions'}`,
+      method: 'POST',
+      headers: anthropic
+        ? { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': 'test' }
+        : { 'Content-Type': 'application/json', Authorization: 'openai test' },
+      quotaProvider: { api_key: 'test', _quotaModel: { id: 'quota-model' } },
+      quotaModel: { id: 'quota-model' },
+      quotaKey: 'test',
+      body: {
+        model: 'fusion-test', stream: true, temperature: 0.25, max_tokens: 123,
+        ...(anthropic ? {
+          messages: [messages[1]], system: 'system',
+          tools: [{ name: 'lookup', description: 'lookup', input_schema: parameters }],
+          tool_choice: { type: 'tool', name: 'lookup' }
+        } : {
+          messages, tools, tool_choice: toolChoice,
+          stream_options: { include_usage: true }, response_format: responseFormat
+        })
+      }
+    }]);
+  }
+});
 
 for (const name of names) {
   const anthropic = name.startsWith('streamAnthropic');
