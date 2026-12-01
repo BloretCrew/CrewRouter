@@ -136,6 +136,7 @@ async function* readUpstreamEvents(response, format, options = {}) {
         }
         terminal ||= parsed.terminal;
         if (parsed.event) yield parsed.event;
+        if (parsed.terminal && format !== 'gemini') return;
       }
       if (done) break;
     }
