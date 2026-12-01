@@ -187,6 +187,48 @@ test('fetch adapter does not copy buffered upstream bytes before a body read', a
   }
 });
 
+test('upstream response construction failure closes the source and reports failure once', async () => {
+  const upstream = new PassThrough();
+  dispatchAxios = async config => ({ config, data: upstream, status: 200, headers: { 'invalid header': 'value' } });
+  const context = {};
+  const terminals = [];
+  try {
+    await assert.rejects(proxyFetch('http://fixture.invalid', {
+      requestContext: context,
+      quotaOnTerminal: (status, error) => terminals.push({ status, error }),
+    }), error => {
+      assert.equal(error.name, 'TypeError');
+      assert.equal(terminals[0]?.error, error);
+      return true;
+    });
+    await nextTurn();
+    assert.equal(upstream.destroyed, true);
+    assert.equal(context.lastAttempt.responseStarted, true);
+    assert.equal(context.lastAttempt.phase, 'failed');
+    assert.deepEqual(terminals.map(event => event.status), ['failed']);
+  } finally {
+    dispatchAxios = undefined;
+    upstream.destroy();
+  }
+});
+
+test('bodyless responses drain without decoding representation headers', async () => {
+  const upstream = new PassThrough();
+  upstream.end();
+  dispatchAxios = async config => ({ config, data: upstream, status: 304, headers: { 'content-encoding': 'zstd' } });
+  const context = {};
+  try {
+    const response = await proxyFetch('http://fixture.invalid', { requestContext: context });
+    assert.equal(response.body, null);
+    assert.equal(response.headers.get('content-encoding'), 'zstd');
+    await nextTurn();
+    assert.equal(context.lastAttempt.phase, 'completed');
+  } finally {
+    dispatchAxios = undefined;
+    upstream.destroy();
+  }
+});
+
 test('pre-aborted options/context signals never send or consume budget', async () => {
   await withServer(async ({ base, agent, count }) => {
     for (const source of ['options', 'context']) {

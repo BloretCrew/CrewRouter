@@ -12,8 +12,6 @@ const { HttpsProxyAgent } = require('https-proxy-agent');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const { v4: uuidv4 } = require('uuid');
 const axios = require('axios');
-const { Readable, pipeline } = require('stream');
-const zlib = require('node:zlib');
 const net = require('node:net');
 const Logger = require('./logger');
 const pool = require('./models/database').pool;
@@ -21,6 +19,7 @@ const { validateUrl } = require('./utils/url-validator');
 const { createPinnedHttpAgents } = require('./utils/pinned-http-agents');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./utils/request-lifecycle');
 const { MAX_UPSTREAM_ATTEMPTS, upstreamBudgetExhausted } = require('./utils/upstream-retry-policy');
+const { adaptUpstreamResponse } = require('./utils/upstream-response');
 
 // 代理状态缓存：providerId -> proxyId -> 运行时状态
 const runtimeState = new Map();
@@ -643,69 +642,14 @@ async function proxyFetchTransport(url, options = {}) {
   attempt.responseStarted = true;
   attempt.phase = 'headers';
   logAttempt();
-  // axios 只内置解压 gzip/deflate/br；部分上游（如 DeepSeek 在收到
-  // accept-encoding: zstd 时）会返回 zstd，未解压的字节会被下游当成
-  // SSE/JSON 解析，表现为“流结束但没有完成事件”。这里补一层兜底解压。
-  const sourceStream = axiosResponse.data;
-  const contentEncoding = String(axiosResponse.headers?.['content-encoding'] || '').trim().toLowerCase();
-  const stream = contentEncoding === 'zstd' && typeof zlib.createZstdDecompress === 'function'
-    ? zlib.createZstdDecompress()
-    : sourceStream;
-  if (stream !== sourceStream) {
-    delete axiosResponse.headers['content-encoding'];
-    // 解压后长度不再等于压缩体长度，避免下游按 content-length 截断
-    delete axiosResponse.headers['content-length'];
-  }
-  const onEnd = () => {
-    attempt.phase = 'completed';
+  return adaptUpstreamResponse(axiosResponse, (completed, error) => {
+    attempt.phase = completed ? 'completed' : 'failed';
     logAttempt();
     cleanupSignal();
-  };
-  const onError = (error) => {
-    attempt.phase = 'failed';
-    logAttempt();
-    cleanupSignal();
-    options.quotaOnTerminal?.(signal?.aborted ? (signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled') : 'failed', error);
-  };
-  const onClose = () => {
-    stream.removeListener('end', onEnd);
-    stream.removeListener('error', onError);
-    if (attempt.phase === 'headers') {
-      attempt.phase = stream.readableEnded ? 'completed' : 'failed';
-      if (!stream.readableEnded) options.quotaOnTerminal?.(signal?.aborted ? (signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled') : 'failed');
-      logAttempt();
+    if (!completed) {
+      options.quotaOnTerminal?.(signal?.aborted ? (signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled') : 'failed', error);
     }
-    cleanupSignal();
-  };
-  stream.once('end', onEnd);
-  stream.once('error', onError);
-  stream.once('close', onClose);
-  if (stream !== sourceStream) pipeline(sourceStream, stream, () => {});
-
-  const responseHeaders = new Headers();
-  const rawHeaders = axiosResponse.headers.toJSON?.() || axiosResponse.headers;
-  for (const [name, rawValue] of Object.entries(rawHeaders)) {
-    if (rawValue == null) continue;
-    const values = Array.isArray(rawValue) ? rawValue : [rawValue];
-    for (const value of values) responseHeaders.append(name, String(value));
-  }
-  const bodyless = [204, 205, 304].includes(axiosResponse.status);
-  let response;
-  try {
-    const body = bodyless ? null : Readable.toWeb(stream, { strategy: { highWaterMark: 0 } });
-    response = new Response(body, {
-      status: axiosResponse.status,
-      statusText: axiosResponse.statusText,
-      headers: responseHeaders,
-    });
-    Object.defineProperty(response, 'url', { value: axiosResponse.config.url, enumerable: true });
-  } catch (error) {
-    stream.destroy();
-    cleanupSignal();
-    throw error;
-  }
-  if (bodyless) stream.resume();
-  return response;
+  });
 }
 
 /**
