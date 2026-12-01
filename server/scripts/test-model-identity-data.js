@@ -9,6 +9,7 @@ const filters = require('../utils/usage-logs-filter');
 const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
+const { readUsageModelRanking } = require('../utils/usage-model-ranking');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -570,6 +571,7 @@ async function testUsageOverviews(client) {
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,
+    readUsageModelRanking,
     ...require('../utils/cache-hit-anomaly'),
     require(name) {
       assert.equal(name, '../../utils/source-stats');
@@ -594,6 +596,7 @@ async function testUsageOverviews(client) {
   })));
   assert.deepStrictEqual(admin.dailyBySource, result.dailyBySource);
   assert.deepStrictEqual(admin.bySource, result.bySource);
+  assert.deepStrictEqual(admin.byModel, [{ model_id: 'local', model_name: 'Resolved model', requests: '4', tokens: '60', cached_tokens: '6', cost: '2.00' }]);
   assert.equal(admin.byTeam[0].team_name, 'Primary Team');
   assert.equal(admin.byTeam[0].requests, '4');
   assert.equal((await adminOverview(range)).sourceSummary.total_requests, 5);
@@ -605,6 +608,39 @@ async function testUsageOverviews(client) {
   const rolling = await adminOverview({ days: '1', user_id: '41' });
   assert.deepStrictEqual(rolling.range, { days: 1 });
   assert.deepStrictEqual(rolling.byUser.map(({ user_id }) => user_id), [41]);
+
+  await client.query(`
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, tokens_used, cached_tokens, cost)
+      SELECT number, 77, 'upstream', 'primary', 2000000000, 2000000000, 0.01
+      FROM generate_series(31001, 32000) AS number;
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, tokens_used, cached_tokens, cost) VALUES
+      (32001, 77, 'first', 'primary', 1, NULL, 0.25),
+      (32002, 77, 'upstream', 'other', 2, 1, 0.50),
+      (32003, 77, 'upstream', NULL, 3, NULL, NULL),
+      (32004, 77, 'removed', 'primary', NULL, NULL, NULL),
+      (32005, 78, 'first', 'primary', 100, 100, 100);
+  `);
+  calls.length = 0;
+  assert.deepStrictEqual(await readUsageModelRanking(db, 'WHERE u.user_id = $1', [77]), [
+    { model_id: 'first', model_name: 'Historical disabled', requests: '1001', tokens: '2000000000001', cached_tokens: '2000000000000', cost: '10.25' },
+    { model_id: 'upstream', model_name: 'Exact', requests: '2', tokens: '5', cached_tokens: '1', cost: '0.50' },
+    { model_id: 'removed', model_name: 'removed', requests: '1', tokens: null, cached_tokens: null, cost: null }
+  ]);
+  const [{ sql, params }] = calls;
+  const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${sql}`, params);
+  function findRankingPlan(node, match) {
+    if (match(node)) return node;
+    for (const child of node.Plans || []) {
+      const found = findRankingPlan(child, match);
+      if (found) return found;
+    }
+  }
+  const plan = rows[0]['QUERY PLAN'][0].Plan;
+  const rawGroups = findRankingPlan(plan, node => node['Group Key']?.includes('u.provider_id'));
+  assert.equal(rawGroups?.['Actual Rows'], 5);
+  assert.equal(usageScans(plan), 1);
+  const upstreamIndex = findRankingPlan(plan, node => node['Index Name'] === 'idx_models_provider_upstream_id');
+  assert.equal(upstreamIndex?.['Actual Loops'], 2);
 }
 
 async function testUsagePageIndexes(client, connection) {

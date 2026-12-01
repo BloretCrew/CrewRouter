@@ -12,6 +12,7 @@ const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
 const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
+const { readUsageModelRanking } = require('../../utils/usage-model-ranking');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
 
@@ -239,33 +240,7 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
     const modelsResult = await pool.query('SELECT COUNT(*) as total FROM models WHERE enabled = TRUE');
     const apiKeysResult = await pool.query('SELECT COUNT(*) as total FROM api_keys');
     const overview = await readUsageOverview(pool, whereUsage, baseParams);
-    const byModelResult = await pool.query(`
-      SELECT
-        COALESCE(m.id, u.model_id) as model_id,
-        COALESCE(m.name, u.model_id) as model_name,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cached_tokens) as cached_tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      LEFT JOIN LATERAL (
-        SELECT m0.*
-        FROM models m0
-        WHERE m0.id = u.model_id
-           OR (u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id)
-        ORDER BY CASE
-          WHEN m0.id = u.model_id AND (u.provider_id IS NULL OR m0.provider = u.provider_id) THEN 0
-          WHEN u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id THEN 1
-          WHEN m0.id = u.model_id THEN 2
-          ELSE 3
-        END
-        LIMIT 1
-      ) m ON TRUE
-      ${whereUsage}
-      GROUP BY COALESCE(m.id, u.model_id), COALESCE(m.name, u.model_id)
-      ORDER BY requests DESC
-      LIMIT 20
-    `, baseParams);
+    const byModel = await readUsageModelRanking(pool, whereUsage, baseParams);
     const byProviderResult = await pool.query(`
       SELECT
         COALESCE(p.name, u.provider_id, '未知') as provider,
@@ -344,7 +319,7 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       days: explicitRange ? null : days,
       range: explicitRange ? { start: startDate, end: endDate } : { days },
       daily: dailyWithAnomalies,
-      byModel: byModelResult.rows,
+      byModel,
       byProvider: byProviderResult.rows,
       bySource,
       dailyBySource: overview.dailyBySource,
