@@ -322,23 +322,27 @@ async function loadLatencyStats(db, parsed, scope, userId) {
     FROM measured_usage ur
   `;
 
-  const groupSql = (labelField, joinSql, nameField) => `
+  const groupSql = (labelField, table, nameField) => `
     SELECT
-      ur.${labelField} AS ${labelField},
-      ${nameField} AS ${labelField === 'model_id' ? 'model_name' : 'provider_name'},
-      COUNT(*) AS requests,
-      COUNT(ur.e2e_ms) AS measured,
-      ${percentileSelect('ttft_ms')},
-      ${percentileSelect('e2e_ms')},
-      ${percentileSelect('tpot_ms')},
-      ${percentileSelect('output_tps')},
-      SUM(ur.prompt_tokens) AS prompt_tokens,
-      SUM(ur.cached_tokens) AS cached_tokens
-    FROM measured_usage ur
-    ${joinSql}
-    GROUP BY ur.${labelField}, ${nameField}
-    ORDER BY requests DESC
-    LIMIT 50
+      ranked.*,
+      COALESCE(catalog.name, ranked.${labelField}) AS ${nameField}
+    FROM (
+      SELECT
+        ur.${labelField},
+        COUNT(*) AS requests,
+        COUNT(ur.e2e_ms) AS measured,
+        ${percentileSelect('ttft_ms')},
+        ${percentileSelect('e2e_ms')},
+        ${percentileSelect('tpot_ms')},
+        ${percentileSelect('output_tps')},
+        SUM(ur.prompt_tokens) AS prompt_tokens,
+        SUM(ur.cached_tokens) AS cached_tokens
+      FROM measured_usage ur
+      GROUP BY ur.${labelField}
+      ORDER BY requests DESC, ur.${labelField}
+      LIMIT 50
+    ) ranked
+    LEFT JOIN ${table} catalog ON catalog.id = ranked.${labelField}
   `;
 
   const dailySql = `
@@ -377,14 +381,14 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       WHERE ${where}
     ),
     summary AS (${summarySql}),
-    by_model AS (${groupSql('model_id', 'LEFT JOIN models m ON m.id = ur.model_id', 'COALESCE(m.name, ur.model_id)')}),
-    by_provider AS (${groupSql('provider_id', 'LEFT JOIN providers p ON p.id = ur.provider_id', 'COALESCE(p.name, ur.provider_id)')}),
+    by_model AS (${groupSql('model_id', 'models', 'model_name')}),
+    by_provider AS (${groupSql('provider_id', 'providers', 'provider_name')}),
     daily AS (${dailySql}),
     rate_limits AS (${rateLimitSql})
     SELECT
       (SELECT row_to_json(summary) FROM summary) AS summary,
-      ARRAY(SELECT row_to_json(by_model) FROM by_model ORDER BY requests DESC) AS by_model,
-      ARRAY(SELECT row_to_json(by_provider) FROM by_provider ORDER BY requests DESC) AS by_provider,
+      ARRAY(SELECT row_to_json(by_model) FROM by_model ORDER BY requests DESC, model_id) AS by_model,
+      ARRAY(SELECT row_to_json(by_provider) FROM by_provider ORDER BY requests DESC, provider_id) AS by_provider,
       ARRAY(SELECT row_to_json(daily) FROM daily ORDER BY date) AS daily,
       ARRAY(SELECT row_to_json(rate_limits) FROM rate_limits ORDER BY provider_id) AS rate_limits,
       ARRAY(SELECT created_at FROM rate_limits ORDER BY provider_id) AS rate_observed_at

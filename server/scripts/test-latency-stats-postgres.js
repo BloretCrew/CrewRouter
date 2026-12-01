@@ -89,6 +89,31 @@ test('隔离 PostgreSQL：延迟百分位、限流快照与用户范围', async 
     assert.deepEqual(empty.summary.ttft, { p50: null, p75: null, p95: null, p99: null });
     assert.deepEqual([empty.byModel, empty.byProvider, empty.daily, empty.rateLimits], [[], [], [], []]);
     assert.equal(reportQueries, 3);
+
+    await context.test('top groups have stable ties and preserve missing catalog entries', async () => {
+      await db.query(`
+        INSERT INTO models VALUES ('m-01', 'Shared name'), ('m-02', 'Shared name');
+        INSERT INTO providers VALUES ('p-01', 'Shared provider'), ('p-02', 'Shared provider');
+        INSERT INTO usage_records (user_id, model_id, provider_id, e2e_ms, created_at)
+        SELECT 3, 'm-' || LPAD(group_number::text, 2, '0'), 'p-' || LPAD(group_number::text, 2, '0'),
+               group_number, '2026-10-21 10:00:00'
+        FROM generate_series(1, 52) AS groups(group_number)
+        UNION ALL SELECT 3, 'm-52', NULL, 100, '2026-10-21 10:00:00'::timestamp
+      `);
+      const report = await queryLatencyStats(queryable, { start: '2026-10-21', end: '2026-10-21' }, 'user', 3);
+      assert.equal(report.summary.requests, 53);
+      assert.equal(report.byModel.length, 50);
+      assert.equal(report.byProvider.length, 50);
+      assert.deepEqual(report.byModel.slice(0, 4).map(({ id, name, requests }) => [id, name, requests]), [
+        ['m-52', 'm-52', 2], ['m-01', 'Shared name', 1], ['m-02', 'Shared name', 1], ['m-03', 'm-03', 1],
+      ]);
+      assert.equal(report.byModel.at(-1).id, 'm-49');
+      assert.equal(report.byModel[0].e2e.p50, 76);
+      assert.deepEqual(report.byProvider.slice(0, 3).map(({ id, name }) => [id, name]), [
+        ['p-01', 'Shared provider'], ['p-02', 'Shared provider'], ['p-03', 'p-03'],
+      ]);
+      assert.equal(report.byProvider.at(-1).id, 'p-50');
+    });
   } finally {
     clearLatencyStatsCache();
     await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
