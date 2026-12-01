@@ -116,7 +116,7 @@ for (const source of ['request', 'request-aborted', 'response', 'signal']) {
 test('signature relay cancels and releases upstream after an oversized event', async () => {
   const { relaySignatureStream: boundedRelay } = loadModule('signature-stream-relay.js', {
     './stream-reader-cleanup': readerCleanup,
-    '../protocol/sse': { ...sse, createUpstreamSSEParser: () => sse.createUpstreamSSEParser({ maxFrameLength: 32 }) },
+    '../protocol/sse': { ...sse, createUpstreamSSEBatchReader: () => sse.createUpstreamSSEBatchReader(undefined, { maxFrameLength: 32 }) },
     './api-signature': signature, './inject-prompt-stream': scrub, './token-normalize': normalize,
     './inject-prompt-scrub': require('../utils/inject-prompt-scrub'), '../logger': logger,
   });

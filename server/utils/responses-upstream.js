@@ -11,7 +11,7 @@
 
 const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
-const { createUpstreamSSEFrameReader } = require('../protocol/sse');
+const { createUpstreamSSEBatchReader } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 
 /**
@@ -313,9 +313,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
 
   const reader = upstreamStream.getReader();
   const upstream = watchClientStreamReader(reader, res, opts.signal);
-  const decoder = new TextDecoder();
-  const pendingEvents = [];
-  const parser = createUpstreamSSEFrameReader(frame => {
+  const readChunk = createUpstreamSSEBatchReader(frame => {
     if (frame.event === 'error' || frame.event === 'response.failed') throw upstreamStreamError();
     if (frame.done || !frame.data) return;
     let event;
@@ -324,8 +322,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     if (event.error || event.response?.error || event.type === 'error' || event.type === 'response.failed') {
       throw upstreamStreamError();
     }
-    pendingEvents.push(event);
-    if (event.type === 'response.completed' || event.type === 'response.incomplete') return false;
+    return { value: event, stop: event.type === 'response.completed' || event.type === 'response.incomplete' };
   });
 
   let terminalReceived = false;
@@ -499,28 +496,16 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     }
   };
 
-  const consumeChunk = async (value, done) => {
-    let frameError;
-    try {
-      parser.push(done ? decoder.decode() : decoder.decode(value, { stream: true }));
-      if (done) parser.end();
-    } catch (error) {
-      frameError = error;
-    }
-    for (const event of pendingEvents) {
-      upstream.assertConnected();
-      await handleEvent(event);
-    }
-    pendingEvents.length = 0;
-    if (frameError) throw frameError;
-  };
   const readUpstream = async () => {
     while (!terminalReceived) {
       upstream.assertConnected();
       const { done, value } = await reader.read();
       upstream.assertConnected();
       if (!done) opts.onFirstByte?.();
-      await consumeChunk(value, done);
+      for (const event of readChunk(value, done)) {
+        upstream.assertConnected();
+        await handleEvent(event);
+      }
       if (done) break;
     }
     if (!terminalReceived) {

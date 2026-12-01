@@ -1,7 +1,7 @@
 'use strict';
 
 const protocolBridge = require('../protocol/bridge');
-const { createUpstreamSSEFrameReader } = require('../protocol/sse');
+const { createUpstreamSSEBatchReader } = require('../protocol/sse');
 const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
@@ -112,26 +112,21 @@ async function* readUpstreamEvents(response, format, options = {}) {
   }
   if (!body) throw incompleteStream();
   const reader = body.getReader();
-  const decoder = new TextDecoder();
   const cleanup = createStreamReaderCleanup(reader);
   const onAbort = () => cleanup.interrupt(signal.reason);
-  let events = [];
   let terminal = false;
   let finished = false;
-  const parser = createUpstreamSSEFrameReader(frame => {
+  const readChunk = createUpstreamSSEBatchReader(frame => {
     const parsed = parseFrame(format, frame);
     if (!parsed) return;
     if (parsed.done) {
       if (format !== 'openai' && !terminal) throw incompleteStream();
       finished = true;
-      return false;
+      return { stop: true };
     }
     terminal ||= parsed.terminal;
-    events.push(parsed.event);
-    if (parsed.terminal && format !== 'gemini') {
-      finished = true;
-      return false;
-    }
+    finished = parsed.terminal && format !== 'gemini';
+    return { value: parsed.event, stop: finished };
   });
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
@@ -141,21 +136,12 @@ async function* readUpstreamEvents(response, format, options = {}) {
       signal?.throwIfAborted();
       const { value, done } = await reader.read();
       signal?.throwIfAborted();
-      let frameError;
-      try {
-        parser.push(done ? decoder.decode() : decoder.decode(value, { stream: true }));
-        if (done) parser.end();
-      } catch (error) {
-        frameError = error;
-      }
-      for (const event of events) {
+      for (const event of readChunk(value, done)) {
         signal?.throwIfAborted();
         yield event;
       }
-      if (frameError) throw frameError;
       if (finished) return;
       if (done) break;
-      events = [];
     }
     signal?.throwIfAborted();
     if (!terminal) throw incompleteStream();

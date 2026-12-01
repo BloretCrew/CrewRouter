@@ -231,11 +231,9 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
 }
 
 function createSSEParser(options = {}) {
-  const { stopAtDone = false } = options;
   let frames = [];
   const reader = createSSEFrameReader(frame => {
     frames.push(frame);
-    if (stopAtDone && frame.done) return false;
   }, options);
   const collect = () => {
     const result = frames;
@@ -255,12 +253,33 @@ function createSSEParser(options = {}) {
   };
 }
 
-function createUpstreamSSEParser({ maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH, stopAtDone = false } = {}) {
-  return createSSEParser({ maxFrameLength, onOverflow: rejectOversizedFrame, stopAtDone });
-}
+function createUpstreamSSEBatchReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
+  const decoder = new TextDecoder();
+  const values = [];
+  const parser = createSSEFrameReader(frame => {
+    if (!mapFrame) {
+      values.push(frame);
+      return;
+    }
+    const result = mapFrame(frame);
+    if (result?.value !== undefined) values.push(result.value);
+    if (result?.stop) return false;
+  }, { maxFrameLength, onOverflow: rejectOversizedFrame });
 
-function createUpstreamSSEFrameReader(onFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
-  return createSSEFrameReader(onFrame, { maxFrameLength, onOverflow: rejectOversizedFrame });
+  return function* readChunk(chunk, done = false) {
+    try {
+      try {
+        parser.push(done ? decoder.decode() : decoder.decode(chunk, { stream: true }));
+        if (done) parser.end();
+      } catch (error) {
+        yield* values;
+        throw error;
+      }
+      yield* values;
+    } finally {
+      values.length = 0;
+    }
+  };
 }
 
 function formatSSE({ event, data, id, retry } = {}) {
@@ -278,4 +297,4 @@ function formatDone() {
   return 'data: [DONE]\n\n';
 }
 
-module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createUpstreamSSEFrameReader, createSSEDataReader, formatSSE, formatDone };
+module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEBatchReader, createSSEDataReader, formatSSE, formatDone };

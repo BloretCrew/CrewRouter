@@ -1,6 +1,6 @@
 'use strict';
 
-const { createUpstreamSSEParser, formatSSE } = require('../protocol/sse');
+const { createUpstreamSSEBatchReader, formatSSE } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 const { finalizeStreamSignature } = require('./api-signature');
 const { createStreamScrubber } = require('./inject-prompt-stream');
@@ -11,8 +11,7 @@ const Logger = require('../logger');
 // rewriteEvent(data) may asynchronously return a replacement event or null to drop it.
 // onEvent observes the original validated event synchronously for metrics.
 async function relaySignatureStream({ response, req, res, format, model, provider, onEvent = () => {}, rewriteEvent, write }) {
-  const parser = createUpstreamSSEParser();
-  const decoder = new TextDecoder();
+  const readChunk = createUpstreamSSEBatchReader();
   const reader = response.body.getReader();
   const signal = req._requestLifecycle?.signal;
   const injectPrompt = req.apiUser?.injectPrompt;
@@ -326,11 +325,9 @@ async function relaySignatureStream({ response, req, res, format, model, provide
       assertConnected();
       const { done, value } = await reader.read();
       assertConnected();
+      for (const frame of readChunk(value, done)) await consume(frame);
       if (done) break;
-      for (const frame of parser.push(decoder.decode(value, { stream: true }))) await consume(frame);
     }
-    for (const frame of parser.push(decoder.decode())) await consume(frame);
-    for (const frame of parser.end()) await consume(frame);
     if (!terminal) throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
     returned = true;
     return {

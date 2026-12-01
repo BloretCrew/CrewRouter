@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createSSEDataReader, formatSSE } = require('../sse');
+const { createSSEParser, createSSEFrameReader, createUpstreamSSEBatchReader, createSSEDataReader, formatSSE } = require('../sse');
 
 test('SSE output preserves metadata, JSON escapes and empty data lines', () => {
   assert.equal(formatSSE({ event: 'delta', data: { text: '第一行\n第二行' }, id: 0, retry: 0 }),
@@ -169,24 +169,43 @@ test('upstream data readers reject oversized lines before a delimiter arrives', 
 });
 
 test('upstream event readers reject oversized lines and cumulative frames instead of dropping them', () => {
-  const parser = createUpstreamSSEParser({ maxFrameLength: 17 });
-  assert.deepEqual(parser.push('data: abcdefghijk\n\n').map(frame => frame.data), ['abcdefghijk']);
-  assert.deepEqual(parser.push('data: abc\r'), []);
-  assert.deepEqual(parser.push('\ndata: d'), []);
-  assert.throws(() => parser.push('e'), { code: 'upstream_sse_frame_too_large' });
-  const lineParser = createUpstreamSSEParser({ maxFrameLength: 17 });
-  assert.deepEqual(lineParser.push('data: abcdefghijk'), []);
-  assert.throws(() => lineParser.push('l'), { code: 'upstream_sse_frame_too_large' });
+  const readChunk = createUpstreamSSEBatchReader(undefined, { maxFrameLength: 17 });
+  assert.deepEqual([...readChunk(Buffer.from('data: abcdefghijk\n\n'))].map(frame => frame.data), ['abcdefghijk']);
+  assert.deepEqual([...readChunk(Buffer.from('data: abc\r'))], []);
+  assert.deepEqual([...readChunk(Buffer.from('\ndata: d'))], []);
+  assert.throws(() => [...readChunk(Buffer.from('e'))], { code: 'upstream_sse_frame_too_large' });
+  const readLine = createUpstreamSSEBatchReader(undefined, { maxFrameLength: 17 });
+  assert.deepEqual([...readLine(Buffer.from('data: abcdefghijk'))], []);
+  assert.throws(() => [...readLine(Buffer.from('l'))], { code: 'upstream_sse_frame_too_large' });
 });
 
 test('opt-in terminal scanning skips the remainder of a chunk without weakening earlier frame limits', () => {
-  const options = { maxFrameLength: 16, stopAtDone: true };
-  const parser = createUpstreamSSEParser(options);
-  assert.deepEqual(parser.push('data: [DONE]\r'), []);
-  assert.equal(parser.push('\n\r\ndata: ' + 'x'.repeat(20))[0].done, true);
-  assert.deepEqual(parser.push('data: later\n\n'), []);
-  assert.deepEqual(parser.end(), []);
-  assert.throws(() => createUpstreamSSEParser(options).push('data: ' + 'x'.repeat(20) + '\n\ndata: [DONE]\n\n'), {
+  const makeReader = () => createUpstreamSSEBatchReader(frame => ({ value: frame, stop: frame.done }), { maxFrameLength: 16 });
+  const readChunk = makeReader();
+  assert.deepEqual([...readChunk(Buffer.from('data: [DONE]\r'))], []);
+  assert.equal([...readChunk(Buffer.from(`\n\r\ndata: ${'x'.repeat(20)}`))][0].done, true);
+  assert.deepEqual([...readChunk(Buffer.from('data: later\n\n'))], []);
+  assert.deepEqual([...readChunk(undefined, true)], []);
+  assert.throws(() => [...makeReader()(Buffer.from(`data: ${'x'.repeat(20)}\n\ndata: [DONE]\n\n`))], {
     code: 'upstream_sse_frame_too_large',
   });
+});
+
+test('upstream batch readers decode split bytes, flush at EOF and stop only when requested', () => {
+  const readChunk = createUpstreamSSEBatchReader(frame => ({ value: frame.data, stop: frame.data === 'stop' }), { maxFrameLength: 16 });
+  const split = Buffer.from('data: 汉');
+  assert.deepEqual([...readChunk(split.subarray(0, -1))], []);
+  assert.deepEqual([...readChunk(split.subarray(-1))], []);
+  assert.deepEqual([...readChunk(undefined, true)], ['汉']);
+
+  const readUntilStop = createUpstreamSSEBatchReader(frame => ({ value: frame.data, stop: frame.data === 'stop' }), { maxFrameLength: 16 });
+  assert.deepEqual([...readUntilStop(Buffer.from(`data: first\n\ndata: stop\n\ndata: ${'x'.repeat(20)}`))], ['first', 'stop']);
+  assert.deepEqual([...readUntilStop(undefined, true)], []);
+});
+
+test('upstream batch readers yield earlier frames before surfacing the same chunk error', () => {
+  const readChunk = createUpstreamSSEBatchReader(undefined, { maxFrameLength: 16 });
+  const frames = readChunk(Buffer.from(`data: first\n\ndata: ${'x'.repeat(20)}`));
+  assert.equal(frames.next().value.data, 'first');
+  assert.throws(() => frames.next(), { code: 'upstream_sse_frame_too_large' });
 });
