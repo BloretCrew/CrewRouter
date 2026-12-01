@@ -4,7 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
-const { normalizeUsageTokens } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../../utils/token-normalize');
 const { buildInjectedPrompt, openaiAppend, anthropicAppend, anthropicMessageAppend, responsesAppend } = require('../../utils/inject-prompt');
 const {
   scrubInjectedEcho,
@@ -215,8 +215,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     });
     const readData = createSSEDataReader();
     let totalContent = '';
-    let anthropicUsage = { input_tokens: 0 };
-    let completionTokens = 0;
+    const anthropicUsage = {};
     let currentBlockType = null;
     // Tool use state: track blocks and accumulate partial_json
     const toolUseBlocks = [];
@@ -351,12 +350,10 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
                   Logger.stream(`[proxyAnthropic] tool_use block完成: name=${tool.name}, id=${tool.id}, arguments长度=${tool.arguments.length}`);
                 }
                 currentBlockType = null;
-              } else if (parsed.type === 'message_start' && parsed.message?.usage) {
-                anthropicUsage = parsed.message.usage;
+              } else if (parsed.type === 'message_start') {
+                mergeAnthropicUsageSnapshot(anthropicUsage, parsed.message?.usage);
               } else if (parsed.type === 'message_delta') {
-                if (parsed.usage) {
-                  completionTokens = parsed.usage.output_tokens || 0;
-                }
+                mergeAnthropicUsageSnapshot(anthropicUsage, parsed.usage);
                 if (parsed.delta?.stop_reason) rawStopReason = parsed.delta.stop_reason;
               } else if (parsed.type === 'message_stop') {
                 Logger.stream(`[proxyAnthropic] 收到上游 message_stop 事件`);
@@ -401,14 +398,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
         totalContent += residualScrubbed;
       }
       const latency = Date.now() - startTime;
-      // Build a synthetic usage object for normalizeUsageTokens (Anthropic format)
-      const syntheticUsage = {
-        input_tokens: anthropicUsage.input_tokens || 0,
-        output_tokens: completionTokens,
-        cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
-        cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
-      };
-      const normalized = normalizeUsageTokens(syntheticUsage, 'anthropic');
+      const normalized = normalizeUsageTokens(anthropicUsage, 'anthropic');
 
       streamFinishReason = wireShapes.chatFinishReason(null, rawStopReason, hasToolCalls);
       // 流式签名：仅在有正文且非纯 tool 时追加 content
@@ -435,7 +425,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
           created: streamCreated,
           model: model,
           choices: [{ index: 0, delta: {}, finish_reason: streamFinishReason }],
-          usage: wireShapes.chatUsage(syntheticUsage)
+          usage: wireShapes.chatUsage(anthropicUsage)
         };
         await write(`data: ${JSON.stringify(finishPayload)}\n\n`);
         await write('data: [DONE]\n\n');

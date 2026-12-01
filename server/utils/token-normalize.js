@@ -1,3 +1,14 @@
+const ANTHROPIC_USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+
+function mergeAnthropicUsageSnapshot(target, update) {
+  if (!update) return;
+  for (const field of ANTHROPIC_USAGE_FIELDS) {
+    if (update[field] != null) target[field] = update[field];
+  }
+  const imageTokens = update.image_tokens ?? update.imageTokens;
+  if (imageTokens != null) target.image_tokens = imageTokens;
+}
+
 function normalizeTokenCount(value, field) {
   if (value == null) return 0;
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value.trim()))) {
@@ -101,4 +112,4 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
   };
 }
 
-module.exports = { normalizeUsageTokens };
+module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot };

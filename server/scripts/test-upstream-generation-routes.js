@@ -302,6 +302,16 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
           : (['compat-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) ? 'openai' : format);
         const frames = streamFrames(streamFormat, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        if (mode === 'anthropic-usage-snapshots') {
+          res.end(frames.start + frames.delta
+            + frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop')
+            + frame({ type: 'message_delta', usage: { output_tokens: 3 } }, 'message_delta')
+            + frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {
+              input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4,
+            } }, 'message_delta')
+            + frame({ type: 'message_stop' }, 'message_stop'));
+          return;
+        }
         if (mode === 'playground-sse-framing') {
           res.write(frames.start + ': keepalive\r');
           res.end('\n' + (format === 'anthropic'
@@ -509,6 +519,22 @@ async function main() {
     assert.doesNotMatch(result.text, /data: \[DONE\]/);
     assert.equal(state.billingAttempts, 0);
   });
+  for (const route of ['/playground/chat', '/chat/completions']) {
+    test(`${route} retains all Anthropic stream usage snapshots`, { format: 'anthropic', mode: 'anthropic-usage-snapshots' }, async f => {
+      const result = await post(f, route, { ...playgroundBody, stream: true });
+      assert.match(result.text, /local-text[\s\S]*data: \[DONE\]/);
+      await eventually(() => state.billingAttempts === 1, 'Anthropic usage must be billed');
+      const values = state.lastBilling.usageValues;
+      if (route === '/playground/chat') assert.deepEqual([values[2], values[4], values[5]], [24, 21, 3]);
+      else {
+        assert.deepEqual(values.slice(3, 7), [24, 21, 3, 10]);
+        const usageChunk = result.text.split('\n').filter(line => line.startsWith('data: {'))
+          .map(line => JSON.parse(line.slice(6))).find(chunk => chunk.usage);
+        assert.equal(usageChunk.usage.total_tokens, 24);
+        assert.equal(usageChunk.usage.prompt_tokens_details.cached_tokens, 10);
+      }
+    });
+  }
   test('Playground resumes forwarding after downstream drain', { simulateBackpressure: 'local-text' }, async f => {
     const result = await post(f, '/playground/chat', { ...playgroundBody, stream: true });
     assert.match(result.text, /local-text[\s\S]*data: \[DONE\]/);

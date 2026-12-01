@@ -5,7 +5,7 @@ const { withSynthesisStream } = require('./synthesis-upstream');
 const { billingAttempt } = require('./billing');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('../utils/api-signature');
-const { normalizeUsageTokens } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../utils/token-normalize');
 const {
   ensureChatCompletionChunk,
   buildChatCompletionChunk,
@@ -243,12 +243,6 @@ function anthropicStopReason(finishReason) {
 async function consumeAnthropicSynthesis(reader, client, { emitText, emitThinking }) {
   let totalContent = '';
   const rawUsage = {};
-  const mergeUsage = update => {
-    if (!update) return;
-    for (const field of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'image_tokens', 'imageTokens']) {
-      if (update[field] != null) rawUsage[field] = update[field];
-    }
-  };
   let chunkCount = 0;
   let hasToolCalls = false;
   let sawStop = false;
@@ -262,7 +256,7 @@ async function consumeAnthropicSynthesis(reader, client, { emitText, emitThinkin
     if (sawStop) throw new Error('Anthropic message_stop 后仍有数据');
     if (stopReason && parsed.type !== 'message_stop' && parsed.type !== 'message_delta') throw new Error('Anthropic message_delta 后仍有正文');
     if (parsed.type === 'message_start') {
-      mergeUsage(parsed.message?.usage);
+      mergeAnthropicUsageSnapshot(rawUsage, parsed.message?.usage);
     } else if (parsed.type === 'content_block_start') {
       if (currentBlockType !== null) throw new Error('Anthropic block 尚未关闭');
       currentBlockType = parsed.content_block?.type || null;
@@ -288,7 +282,7 @@ async function consumeAnthropicSynthesis(reader, client, { emitText, emitThinkin
       currentBlockIndex = null;
     } else if (parsed.type === 'message_delta') {
       if (currentBlockType) throw new Error('Anthropic message_delta 时 block 尚未关闭');
-      mergeUsage(parsed.usage);
+      mergeAnthropicUsageSnapshot(rawUsage, parsed.usage);
       if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
     } else if (parsed.type === 'message_stop') {
       if (currentBlockType) throw new Error('Anthropic message_stop 时 block 尚未关闭');

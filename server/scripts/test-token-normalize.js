@@ -2,7 +2,17 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { normalizeUsageTokens } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../utils/token-normalize');
+
+test('Anthropic cumulative snapshots preserve absent fields and apply explicit zeroes and image aliases', () => {
+  const usage = {};
+  mergeAnthropicUsageSnapshot(usage, { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 10, image_tokens: 5 });
+  mergeAnthropicUsageSnapshot(usage, { cache_creation_input_tokens: 4, output_tokens: null, imageTokens: 2 });
+  mergeAnthropicUsageSnapshot(usage, { cache_read_input_tokens: 0 });
+  assert.deepEqual(normalizeUsageTokens(usage, 'anthropic'), {
+    promptTokens: 11, completionTokens: 3, totalTokens: 14, cachedTokens: 0, cacheCreationTokens: 4, imageTokens: 2,
+  });
+});
 
 test('normalization preserves valid zeroes and parses integer strings before arithmetic', () => {
   assert.deepEqual(normalizeUsageTokens({ prompt_tokens: '12', completion_tokens: '3', cached_tokens: '2' }), {

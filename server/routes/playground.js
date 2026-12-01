@@ -9,7 +9,7 @@ const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
 const Logger = require('../logger');
 const config = require('../config-loader');
-const { normalizeUsageTokens } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../utils/token-normalize');
 const { calculateCost } = require('../utils/billing');
 const { redactMediaForStorage } = require('../utils/media-redact');
 const { recordQuotaData } = require('../utils/quota-data');
@@ -328,8 +328,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       let totalContent = '';
       let totalReasoning = '';
       let lastUsage = null;
-      let anthropicUsage = { input_tokens: 0 };
-      let completionTokens = 0;
+      const anthropicUsage = {};
       let finishReason = null;
       let chunkCount = 0;
       let sseFrameCount = 0;
@@ -375,10 +374,10 @@ router.post('/chat', requireAuth, async (req, res) => {
                 }
               } else if (parsed.type === 'content_block_start' && parsed.content_block?.type === 'thinking') {
                 delta = { reasoning_content: '' };
-              } else if (parsed.type === 'message_start' && parsed.message?.usage) {
-                anthropicUsage = parsed.message.usage;
-              } else if (parsed.type === 'message_delta' && parsed.usage) {
-                completionTokens = parsed.usage.output_tokens || 0;
+              } else if (parsed.type === 'message_start') {
+                mergeAnthropicUsageSnapshot(anthropicUsage, parsed.message?.usage);
+              } else if (parsed.type === 'message_delta') {
+                mergeAnthropicUsageSnapshot(anthropicUsage, parsed.usage);
                 finishReason = parsed.delta?.stop_reason || finishReason;
               }
             } else {
@@ -430,17 +429,9 @@ router.post('/chat', requireAuth, async (req, res) => {
         return;
       }
 
-      // Normalize tokens based on provider format
-      let normalized;
-      if (provider.format === 'anthropic') {
-        const syntheticUsage = {
-          ...anthropicUsage,
-          output_tokens: completionTokens
-        };
-        normalized = normalizeUsageTokens(syntheticUsage, 'anthropic');
-      } else {
-        normalized = normalizeUsageTokens(lastUsage, 'openai');
-      }
+      const normalized = provider.format === 'anthropic'
+        ? normalizeUsageTokens(anthropicUsage, 'anthropic')
+        : normalizeUsageTokens(lastUsage, 'openai');
 
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
       // 倍率计费
