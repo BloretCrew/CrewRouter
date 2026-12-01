@@ -17,6 +17,30 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.
 });
 const signature = moduleFixture.exports;
 
+test('额度签名使用共享配额结果，不重复读取用量或统计缓冲', async () => {
+  const fixture = { exports: {} };
+  const calls = [];
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.js'), 'utf8'), {
+    module: fixture, Buffer, require(name) {
+      if (name === '../models/database') return { pool: { async query(sql, values) {
+        calls.push(sql);
+        assert.equal(values[0], 3);
+        return { rows: [{ team_id: 9 }] };
+      } } };
+      if (name === './points-deduct') return { async checkQuotaRules(userId, teamId) {
+        assert.equal(userId, 3);
+        assert.equal(teamId, 9);
+        return [{ limit: 10, used: 4, duration_hours: 24 }, { limit: 100, used: 125, duration_hours: 1 }];
+      } };
+      if (name === '../logger') return { warn() {} };
+      if (name === '../proxy-pool') return {};
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  });
+  assert.equal(await fixture.exports.getQuotaInfo(3), '1天限额 40% · 1小时限额 100%');
+  assert.deepEqual(calls, ['SELECT team_id FROM users WHERE id = $1']);
+});
+
 function fakeRes() {
   const headers = new Map();
   return {

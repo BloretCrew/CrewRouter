@@ -3,7 +3,6 @@ const Logger = require('../logger');
 
 // In-memory buffer for quota data, flushed periodically
 const quotaBuffer = new Map();
-const userIndex = new Map(); // userId -> Set of buffer keys (performance optimization)
 const FLUSH_INTERVAL = 60000; // 1 minute
 let flushPromise = null;
 let flushTimer = null;
@@ -15,7 +14,7 @@ let flushTimer = null;
  * @param {number} userId
  * @param {string} modelName
  * @param {number} tokensUsed - 原始 token 数
- * @param {number} weightedTokens - 加权 token 数（倍率模式，用于配额检查）
+ * @param {number} weightedTokens - 加权 token 数（统计用途）
  * @param {number} cost - 积分成本 (points)
  */
 function recordQuotaData(userId, modelName, tokensUsed, weightedTokens, cost) {
@@ -40,12 +39,6 @@ function recordQuotaData(userId, modelName, tokensUsed, weightedTokens, cost) {
       quota: cost,
       weighted_tokens: weightedTokens || tokensUsed
     });
-
-    // 维护用户索引（性能优化：避免遍历整个缓冲区）
-    if (!userIndex.has(userId)) {
-      userIndex.set(userId, new Set());
-    }
-    userIndex.get(userId).add(key);
   }
 }
 
@@ -57,7 +50,6 @@ async function flushQuotaData() {
   if (quotaBuffer.size === 0) return { flushed: 0 };
   const entries = Array.from(quotaBuffer.values());
   quotaBuffer.clear();
-  userIndex.clear();
   flushPromise = (async () => {
     const client = await pool.connect();
     try {
@@ -124,25 +116,4 @@ async function stopQuotaData() {
   }
 }
 
-/**
- * Get buffered quota data for a specific user (performance optimization).
- * Uses user index to avoid scanning the entire buffer.
- *
- * @param {number} userId
- * @returns {Array} Array of quota entries for the user
- */
-function getUserQuotaBuffer(userId) {
-  const keys = userIndex.get(userId);
-  if (!keys || keys.size === 0) return [];
-
-  const entries = [];
-  for (const key of keys) {
-    const entry = quotaBuffer.get(key);
-    if (entry) {
-      entries.push(entry);
-    }
-  }
-  return entries;
-}
-
-module.exports = { recordQuotaData, flushQuotaData, startQuotaDataFlush, stopQuotaData, quotaBuffer, getUserQuotaBuffer };
+module.exports = { recordQuotaData, flushQuotaData, startQuotaDataFlush, stopQuotaData };

@@ -10,7 +10,7 @@ const calls = [];
 const pool = { query };
 const mocks = new Map([
   [path.resolve(__dirname, '../models/database.js'), { pool }],
-  [path.resolve(__dirname, '../utils/quota-data.js'), { getUserQuotaBuffer: () => state.buffer }],
+  [path.resolve(__dirname, '../utils/quota-data.js'), { getUserQuotaBuffer: () => { assert.fail('quota must not read reporting buffers'); } }],
 ]);
 const originalLoad = Module._load;
 let checkQuotaRules;
@@ -29,7 +29,7 @@ try {
 function reset(overrides = {}) {
   Object.assign(state, {
     rules: [{ rule_type: 'requests', rule_value: 3, duration_hours: 24 }],
-    records: [], probes: [], buffer: [], error: null, teamError: null, aborted: false,
+    records: [], probes: [], error: null, teamError: null, aborted: false,
     onSnapshot: null,
   }, overrides);
   calls.length = 0;
@@ -75,9 +75,8 @@ async function main() {
   assert.equal(await checkQuotaRules(1, null), null);
   assert.equal(calls.length, 0);
 
-  reset({ records: [record()], probes: [probe(), probe({ quota_covered: false }), probe({ status: 'completed' }),
-    probe({ user_id: 2 }), probe({ created_at: new Date(0) })],
-  buffer: [{ created_at: now, count: 1, weighted_tokens: 7 }, { created_at: new Date(0), count: 100 }] });
+  reset({ records: [record(), record(7)], probes: [probe(), probe({ quota_covered: false }), probe({ status: 'completed' }),
+    probe({ user_id: 2 }), probe({ created_at: new Date(0) })] });
   let rules = await checkQuotaRules(1, 2);
   assert.equal(rules[0].used, 3);
   assert.equal(rules[0].remaining, 0);
@@ -85,8 +84,8 @@ async function main() {
   assert.equal(await points(), 2);
   assert.equal(calls.filter(call => call.sql.includes('FROM model_trace_probes')).length, 2);
 
-  reset({ rules: [{ rule_type: 'tokens', rule_value: 38, duration_hours: 24 }], records: [record()],
-    probes: [probe(), probe({ quota_covered: false })], buffer: [{ created_at: now, token_used: 7 }] });
+  reset({ rules: [{ rule_type: 'tokens', rule_value: 38, duration_hours: 24 }], records: [record(), record(7)],
+    probes: [probe(), probe({ quota_covered: false })] });
   rules = await checkQuotaRules(1, 2);
   assert.equal(rules[0].used, 37);
   assert.equal(rules[0].remaining, 1);

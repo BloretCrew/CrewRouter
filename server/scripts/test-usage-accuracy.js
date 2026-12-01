@@ -65,7 +65,8 @@ async function main() {
   ok('user filter without request_type');
 
   assert.ok(ALLOWED_REQUEST_TYPES.has('fusion'));
-  ok('allowed types include fusion');
+  assert.ok(ALLOWED_REQUEST_TYPES.has('model_test'));
+  ok('allowed types include fusion and model tests');
 
   console.log('== points-deduct ==');
 

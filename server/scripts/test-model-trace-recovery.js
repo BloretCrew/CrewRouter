@@ -5,36 +5,37 @@ const { randomUUID } = require('node:crypto');
 const Module = require('node:module');
 const path = require('node:path');
 const { Pool } = require('pg');
-const { createStore, keyId } = require('../utils/model-trace-store');
+const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { ensureModelTraceTables } = require('../utils/model-trace-migration');
 
 const forbidden = () => { throw new Error('Default database access is forbidden in this test'); };
 const mocks = new Map([
   [path.resolve(__dirname, '../models/database.js'), { pool: { query: forbidden, connect: forbidden } }],
-  [path.resolve(__dirname, '../utils/quota-data.js'), { getUserQuotaBuffer: () => [] }],
 ]);
 const originalLoad = Module._load;
 let checkQuotaRules;
+let createStore;
+let keyId;
 try {
   Module._load = function load(request, parent, isMain) {
     const resolved = Module._resolveFilename(request, parent, isMain);
     return mocks.has(resolved) ? mocks.get(resolved) : originalLoad.call(this, request, parent, isMain);
   };
   ({ checkQuotaRules } = require('../utils/points-deduct'));
+  ({ createStore, keyId } = require('../utils/model-trace-store'));
 } finally {
   Module._load = originalLoad;
 }
 
 async function main() {
-  if (process.env.MODEL_TRACE_TEST_PG_PORT !== '19483') {
-    throw new Error('This regression only permits MODEL_TRACE_TEST_PG_PORT=19483 on 127.0.0.1.');
-  }
-  const connection = { host: '127.0.0.1', port: 19483, user: 'postgres', database: 'postgres' };
+  const cluster = createIsolatedPostgres('model-trace-recovery');
+  const { connection } = cluster;
   const admin = new Pool(connection);
   const schema = `model_trace_recovery_${randomUUID().replace(/-/g, '')}`;
   let pool;
   let created = false;
   try {
+    await cluster.assertIsolation(admin);
     await admin.query(`CREATE SCHEMA ${schema}`);
     created = true;
     pool = new Pool({ ...connection, options: `-c search_path=${schema} -c timezone=UTC`, max: 4 });
@@ -95,7 +96,7 @@ async function main() {
     console.log('PASS real PostgreSQL pre-migration 42P01 fallback preserves transaction and commit');
 
     await ensureModelTraceTables(pool);
-    const store = createStore({ pool, getKeys: model => [{ key: model.api_key, enabled: true }], quotaBuffer: () => [] });
+    const store = createStore({ pool, getKeys: model => [{ key: model.api_key, enabled: true }] });
     const version = { algorithm_version: 'isolated-regression' };
     const body = () => ({ model_id: 'm', key_id: keyId('isolated-secret'), idempotency_key: randomUUID() });
     const balance = async id => Number((await pool.query('SELECT balance FROM users WHERE id=$1', [id])).rows[0].balance);
@@ -173,9 +174,12 @@ async function main() {
     assert.equal(Number((await pool.query("SELECT COUNT(*) AS count FROM model_trace_probes WHERE status='reserved'")).rows[0].count), 0);
     console.log('PASS real PostgreSQL failed-job orphan recovery: unsent refund and unknown sent settlement are idempotent');
   } finally {
-    if (pool) await pool.end();
-    try { if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`); }
-    finally { await admin.end(); }
+    try {
+      if (pool) await pool.end();
+      if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+    } finally {
+      try { await admin.end(); } finally { cluster.stop(); }
+    }
   }
 }
 

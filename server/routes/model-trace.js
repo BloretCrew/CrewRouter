@@ -6,9 +6,9 @@ const { createRunner } = require('../utils/model-trace-runner');
 
 function uuid(value) { return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value); }
 
-function createRouter({ pool, getKeys, loadCore, loadBank, transport, quotaBuffer, score }) {
+function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
   const router = express.Router();
-  const store = createStore({ pool, getKeys, quotaBuffer });
+  const store = createStore({ pool, getKeys });
   const runner = createRunner({ store, loadCore, loadBank, transport, score });
   let ready = false;
   const action = fn => async (req, res) => {
@@ -82,8 +82,7 @@ function getRouter() {
     const { normalizeProviderKeyEntries } = require('../utils/provider-keys');
     const { loadCore, loadBank } = require('../utils/model-trace-core');
     const { transport } = require('../utils/model-trace-transport');
-    singleton = createRouter({ pool, getKeys: normalizeProviderKeyEntries, loadCore, loadBank, transport,
-      quotaBuffer: userId => require('../utils/quota-data').getUserQuotaBuffer(userId) });
+    singleton = createRouter({ pool, getKeys: normalizeProviderKeyEntries, loadCore, loadBank, transport });
   }
   return singleton;
 }

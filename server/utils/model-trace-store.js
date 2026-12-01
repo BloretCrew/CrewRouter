@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('crypto');
 const { calculateCost } = require('./billing');
 const { moneyToString } = require('./money');
+const { checkQuotaRules } = require('./points-deduct');
 const MAX_OUTPUT_TOKENS = 4096;
 const MAX_INPUT_TOKENS = 4096;
 const ACTIVE = ['pending', 'running'];
@@ -24,7 +25,7 @@ function configurationHash(model) {
   return createHash('sha256').update(JSON.stringify(copy)).digest('hex');
 }
 
-function createStore({ pool, getKeys, quotaBuffer = () => [] }) {
+function createStore({ pool, getKeys }) {
   async function transaction(fn) {
     const client = await pool.connect();
     try {
@@ -72,33 +73,10 @@ function createStore({ pool, getKeys, quotaBuffer = () => [] }) {
     return user;
   }
 
-  async function quotaCovered(db, userId, teamId, weight) {
-    const raw = (await db.query('SELECT quota_rules FROM teams WHERE id = $1', [teamId])).rows[0]?.quota_rules;
-    const rules = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (!Array.isArray(rules) || !rules.length) return false;
-    for (const rule of rules) {
-      if (!['requests', 'tokens'].includes(rule.rule_type)) continue;
-      const hours = Number(rule.duration_hours);
-      const limit = Number(rule.rule_value);
-      if (!(hours > 0) || !(limit > 0)) continue;
-      const since = new Date(Date.now() - hours * 3600000);
-      const used = (await db.query(`SELECT COUNT(*)::bigint AS requests,
-        COALESCE(SUM(weighted_tokens),0) AS tokens FROM usage_records WHERE user_id=$1 AND created_at >= $2`, [userId, since])).rows[0];
-      const held = (await db.query(`SELECT COUNT(*)::bigint AS requests, COALESCE(SUM(p.reserved_weight),0) AS tokens
-        FROM model_trace_probes p JOIN model_trace_jobs j ON j.id=p.job_id
-        WHERE j.user_id=$1 AND p.status='reserved' AND p.quota_covered=TRUE AND p.created_at >= $2`, [userId, since])).rows[0];
-      let total = Number(used[rule.rule_type]) + Number(held[rule.rule_type]);
-      for (const item of quotaBuffer(userId)) {
-        if (item.created_at >= since) total += rule.rule_type === 'requests' ? item.count : (item.weighted_tokens || item.token_used);
-      }
-      if (total < limit) return true;
-    }
-    return false;
-  }
-
   async function checkFunds(db, user, model, teamId) {
     const estimate = calculateCost(model, { promptTokens: MAX_INPUT_TOKENS, completionTokens: MAX_OUTPUT_TOKENS });
-    const covered = await quotaCovered(db, user.id, teamId, estimate.weightedTokens);
+    const rules = await checkQuotaRules(user.id, teamId, db);
+    const covered = rules?.some(rule => ['requests', 'tokens'].includes(rule.rule_type) && rule.duration_hours > 0 && !rule.exceeded) ?? false;
     const cost = covered ? 0 : Math.ceil(estimate.pointsCost * 10000) / 10000;
     if (Number(user.balance) < cost) fail('积分不足，无法预留检测预算', 402);
     return { cost, weight: estimate.weightedTokens, covered };

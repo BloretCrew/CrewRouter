@@ -531,8 +531,8 @@ async function deductLockedPoints(client, userId, account, requestedPoints, quot
       weightedTokens: quota.weightedTokens || 0,
       pointsCost: quota.pointsCost ?? requestedPoints,
     }, { client }));
-    if (compareMoney(normalizedPoints, 0) <= 0) return { ok: true, pointsToDeduct: 0 };
   }
+  if (compareMoney(normalizedPoints, 0) <= 0) return { ok: true, pointsToDeduct: 0 };
 
   const currentPoints = moneyToString(account.balance || 0);
   if (compareMoney(currentPoints, normalizedPoints) < 0) {
@@ -602,7 +602,7 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, linkAl
 
 async function recordUsageAndDeduct({
   pool: dbPool = pool, usageQuery, usageValues, userId, teamId = null,
-  weightedTokens = 0, pointsCost = 0, writeUsageDetail, signal, linkAllSuccessfulAttempts = false,
+  weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, linkAllSuccessfulAttempts = false,
 }) {
   let client;
   let transactionOpen = false;
@@ -621,7 +621,7 @@ async function recordUsageAndDeduct({
     signal?.throwIfAborted();
     const id = inserted.rows[0]?.id;
     if (id == null) throw new Error('用量记录未返回 ID');
-    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), { teamId, weightedTokens });
+    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { teamId, weightedTokens } : null);
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
     if (result.pointsToDeduct > 0) {

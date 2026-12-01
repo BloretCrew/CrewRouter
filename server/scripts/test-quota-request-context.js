@@ -759,7 +759,8 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
   await cluster.assertIsolation(db);
   await db.query(`CREATE TABLE users(id INTEGER PRIMARY KEY, balance NUMERIC(20,6), team_id INTEGER, updated_at TIMESTAMPTZ);
     CREATE TABLE usage_records(id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
-      cost NUMERIC(20,6), created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP);
+      cost NUMERIC(20,6), created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, model_id TEXT, provider_id TEXT, request_type TEXT,
+      tokens_used INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER, cached_tokens INTEGER, weighted_tokens BIGINT, latency_ms INTEGER);
     CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB);
     INSERT INTO teams VALUES(7, '[{"rule_type":"requests","rule_value":2,"duration_hours":24}]');
     INSERT INTO users(id, balance, team_id) VALUES(1, 5, 7)`);
@@ -769,7 +770,7 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
     require(name) {
       if (name === '../models/database') return { pool: db };
       if (name === './money') return require('../utils/money');
-      if (name === './quota-data') return { getUserQuotaBuffer: () => [] };
+      if (name === './quota-data') return { getUserQuotaBuffer: () => [{ created_at: new Date(), count: 1 }] };
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
@@ -794,6 +795,43 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
     assert.equal(statements[2], args.usageQuery);
     assert.equal(statements.filter(sql => sql.startsWith('SELECT balance')).length, 1);
   }
+
+  await db.query('DELETE FROM usage_records');
+  const modelTest = { exports: {} };
+  const reporting = [];
+  vm.runInNewContext(fs.readFileSync(require.resolve('../utils/model-test'), 'utf8'), {
+    module: modelTest, AbortSignal,
+    require(name) {
+      if (name === '../models/database') return { pool: { async query(sql) {
+        if (!sql.includes('SELECT m.id')) return { rows: [] };
+        return { rows: [{ id: 'test-model', name: 'Test Model', model_enabled: true, provider_id: 'provider',
+          provider_enabled: true, base_url: 'https://upstream.example', api_key: 'synthetic' }] };
+      } } };
+      if (name === './billing') return { calculateCost: () => ({ weightedTokens: 2000000, pointsCost: 2 }) };
+      if (name === './balance') return { recordUsageAndDeduct: bill };
+      if (name === './quota-data') return { recordQuotaData: (...entry) => reporting.push(entry) };
+      if (name === '../logger') return { info() {}, warn() {} };
+      if (name === './url-validator') return { ...require('../utils/url-validator'), validateUrl: async url => ({ ok: true, url: new URL(url) }) };
+      if (name === '../proxy-pool') return {
+        getProxyAgent: async () => null,
+        proxyFetch: async () => Response.json({ choices: [{ message: { content: 'test response' } }], usage: { prompt_tokens: 2, completion_tokens: 3 } }),
+      };
+      return require(name.startsWith('./') ? `../utils/${name.slice(2)}` : name);
+    },
+  });
+  const { testModel } = modelTest.exports;
+  const result = await testModel('test-model', 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.cost, 2, 'model tests keep their normal-balance charge');
+  assert.deepEqual((await db.query('SELECT request_type, tokens_used, cost FROM usage_records')).rows,
+    [{ request_type: 'model_test', tokens_used: 5, cost: '2.000000' }]);
+  assert.equal((await quotaModule.exports.checkQuotaRules(1, 7))[0].used, 1, 'a persisted test is counted once while its reporting data is buffered');
+  const rejected = await testModel('test-model', 1);
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error, '积分不足');
+  assert.deepEqual(reporting, [[1, 'Test Model', 5, 2000000, 2]]);
+  assert.equal((await quotaModule.exports.checkQuotaRules(1, 7))[0].used, 1, 'failed test settlement leaves no usage');
+  assert.equal((await db.query('SELECT balance FROM users WHERE id = 1')).rows[0].balance, '1.000000');
 });
 
 test('slow begin does not delay forwarding and late id receives terminal and billing updates in order', async () => {

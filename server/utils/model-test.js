@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { pool } = require('../models/database');
 const { calculateCost } = require('./billing');
-const { deductPoints } = require('./balance');
+const { recordUsageAndDeduct } = require('./balance');
 const { recordQuotaData } = require('./quota-data');
 const Logger = require('../logger');
 const { buildKeyAttemptOrder, getPrimaryApiKey } = require('./provider-keys');
@@ -358,14 +358,22 @@ async function testModel(modelId, userId) {
   const tokenUsage = { promptTokens, completionTokens, cachedTokens };
   const costInfo = calculateCost(modelConfig, tokenUsage);
 
-  const deductResult = await deductPoints(userId, costInfo.pointsCost);
-  if (!deductResult.ok) {
-    const r = failResult(modelMeta, deductResult.error || '积分不足');
+  let usage;
+  try {
+    usage = await recordUsageAndDeduct({
+      userId, pointsCost: costInfo.pointsCost, weightedTokens: costInfo.weightedTokens, useTeamQuota: false,
+      usageQuery: `INSERT INTO usage_records (user_id, model_id, provider_id, request_type,
+        tokens_used, prompt_tokens, completion_tokens, cached_tokens, weighted_tokens, cost, latency_ms)
+        VALUES ($1, $2, $3, 'model_test', $4, $5, $6, $7, $8, 0, $9) RETURNING id`,
+      usageValues: [userId, model.id, model.provider_id, totalTokens, promptTokens, completionTokens, cachedTokens, costInfo.weightedTokens, latency],
+    });
+  } catch (error) {
+    const r = failResult(modelMeta, error.message || '用量结算失败');
     await saveTestResult(modelId, r);
     return r;
   }
 
-  recordQuotaData(userId, model.name, totalTokens, costInfo.weightedTokens, costInfo.pointsCost);
+  recordQuotaData(userId, model.name, totalTokens, costInfo.weightedTokens, usage.pointsToDeduct);
 
   const r = {
     ok: true,
@@ -379,7 +387,7 @@ async function testModel(modelId, userId) {
     prompt_tokens: promptTokens,
     completion_tokens: completionTokens,
     content_preview: content.slice(0, 100),
-    cost: Math.round(costInfo.pointsCost * 1000000) / 1000000
+    cost: usage.pointsToDeduct
   };
 
   await saveTestResult(modelId, r);

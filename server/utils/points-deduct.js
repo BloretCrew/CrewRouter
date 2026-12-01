@@ -5,7 +5,6 @@
  */
 
 const { pool } = require('../models/database');
-const { getUserQuotaBuffer } = require('./quota-data');
 const { compareMoney, moneyToApiNumber, moneyToString } = require('./money');
 
 /**
@@ -54,11 +53,6 @@ async function checkQuotaRules(userId, teamId, client = null) {
         if (client) await db.query('RELEASE SAVEPOINT model_trace_quota');
       }
       used = parseInt(result.rows[0].total, 10) || 0;
-    }
-    for (const entry of getUserQuotaBuffer(userId)) {
-      if (entry.created_at >= since) {
-        used += rule_type === 'requests' ? entry.count : (entry.weighted_tokens || entry.token_used);
-      }
     }
     const limit = Number(rule_value) || 0;
     results.push({

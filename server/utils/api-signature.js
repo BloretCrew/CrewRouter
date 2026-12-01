@@ -1,5 +1,4 @@
 const { pool } = require('../models/database');
-const { getUserQuotaBuffer } = require('./quota-data');
 const Logger = require('../logger');
 const proxyPool = require('../proxy-pool');
 
@@ -195,33 +194,15 @@ async function getQuotaInfo(userId) {
     const teamId = userRes.rows[0]?.team_id;
     if (!teamId) return null;
 
-    const rulesRes = await pool.query('SELECT quota_rules FROM teams WHERE id = $1', [teamId]);
-    let rules = rulesRes.rows[0]?.quota_rules || [];
-    if (typeof rules === 'string') rules = JSON.parse(rules || '[]');
-    if (!Array.isArray(rules) || rules.length === 0) return null;
+    const { checkQuotaRules } = require('./points-deduct');
+    const rules = await checkQuotaRules(userId, teamId);
+    if (!rules?.length) return null;
 
     const parts = [];
     for (const rule of rules) {
-      const { rule_type, rule_value, duration_hours } = rule;
-      if (!rule_value || rule_value <= 0) continue;
-
-      const since = new Date(Date.now() - (duration_hours || 0) * 3600 * 1000);
-      const aggregate = rule_type === 'requests' ? 'COUNT(*)' : 'COALESCE(SUM(weighted_tokens), 0)';
-      const r = await pool.query(
-        `SELECT ${aggregate} AS total FROM usage_records WHERE user_id = $1 AND created_at >= $2`,
-        [userId, since]
-      );
-      let used = parseInt(r.rows[0].total);
-
-      // Add in-memory buffered usage not yet flushed (using user index for performance)
-      const userBuffer = getUserQuotaBuffer(userId);
-      for (const entry of userBuffer) {
-        if (entry.created_at >= since) {
-          used += rule_type === 'requests' ? entry.count : (entry.weighted_tokens || entry.token_used);
-        }
-      }
-
-      const pct = Math.min(100, Math.round((used / rule_value) * 100));
+      const { limit, used, duration_hours } = rule;
+      if (limit <= 0) continue;
+      const pct = Math.min(100, Math.round((used / limit) * 100));
       const windowLabel = duration_hours >= 24
         ? `${duration_hours / 24}天限额`
         : `${duration_hours}小时限额`;
