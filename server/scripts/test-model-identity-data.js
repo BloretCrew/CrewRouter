@@ -641,7 +641,7 @@ async function testUsageOverviews(client) {
     const res = response();
     await adminHandler({ query }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 6);
+    assert.equal(calls.length, 4);
     return JSON.parse(JSON.stringify(res.data));
   }
   const range = { start: '2026-11-01', end: '2026-11-02' };
@@ -649,6 +649,9 @@ async function testUsageOverviews(client) {
   await assertSingleOverviewScan();
   assert.equal(admin.days, null);
   assert.deepStrictEqual(admin.range, range);
+  assert.equal(admin.users, 2);
+  assert.equal(admin.models, 20003);
+  assert.equal(admin.apiKeys, 1);
   assert.deepStrictEqual(admin.daily, result.daily.toReversed().map(({ avg_latency, ...day }) => ({
     ...day, suspected_compaction_boundary: false
   })));
@@ -660,6 +663,9 @@ async function testUsageOverviews(client) {
   assert.equal(admin.byTeam[0].avg_latency, '7.5000000000000000');
   assert.equal((await adminOverview(range)).sourceSummary.total_requests, 5);
   const missing = await adminOverview({ ...range, user_id: '999' });
+  assert.equal(missing.users, admin.users);
+  assert.equal(missing.models, admin.models);
+  assert.equal(missing.apiKeys, admin.apiKeys);
   assert.deepStrictEqual(missing.daily, []);
   assert.deepStrictEqual(missing.dailyBySource, []);
   assert.deepStrictEqual(missing.byUser, []);
