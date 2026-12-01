@@ -1,12 +1,10 @@
 'use strict';
 
 const Logger = require('../logger');
-const { quotaFetch } = require('../utils/quota-request-context');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 const { createFusionClientStream } = require('./client-stream');
 const { buildAnthropicRequestBody } = require('./request-body');
-const { buildAuthHeaders } = require('../utils/request-policy');
-const { upstreamUrl } = require('../utils/url-validator');
+const { sendFusionRequest } = require('./upstream-transport');
 
 function buildOpenAISynthesisBody(model, messages, options) {
   const body = {
@@ -23,27 +21,12 @@ function buildOpenAISynthesisBody(model, messages, options) {
   return body;
 }
 
-
 async function openSynthesisStream(format, baseUrl, provider, model, messages, options, signal) {
-  signal.throwIfAborted();
-  const anthropic = format === 'anthropic';
-  const url = upstreamUrl(baseUrl, anthropic ? '/messages' : '/chat/completions');
-  const headers = anthropic
-    ? { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': provider.api_key || '' }
-    : { 'Content-Type': 'application/json', ...buildAuthHeaders('openai', provider.api_key) };
-  const body = anthropic
+  const body = format === 'anthropic'
     ? buildAnthropicRequestBody(model, messages, options, true)
     : buildOpenAISynthesisBody(model, messages, options);
-  Logger.info(`[Synthesizer] 调用上游 ${format}: url=${url}, model=${model}`);
-  const response = await quotaFetch(url, {
-    quotaProvider: provider,
-    quotaModel: provider._quotaModel,
-    quotaKey: provider.api_key,
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal
-  });
+  Logger.info(`[Synthesizer] 调用上游 ${format}: model=${model}`);
+  const response = await sendFusionRequest(format, baseUrl, provider, body, options.requestContext, signal);
 
   if (!response.ok) {
     const err = await response.text();
@@ -56,7 +39,7 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, o
 async function withSynthesisStream(format, baseUrl, provider, model, messages, res, options, consume) {
   const ownedClient = options.clientStream ? null : createFusionClientStream(res, res.req, options.signal);
   const client = options.clientStream || ownedClient;
-  const signal = combineAbortSignals(client.signal, AbortSignal.timeout(300000));
+  const signal = combineAbortSignals(client.signal, options.requestContext?.signal, AbortSignal.timeout(300000));
   const relay = {
     signal,
     isClosed: () => signal.aborted || client.isClosed(),

@@ -1,11 +1,9 @@
 'use strict';
 
 const Logger = require('../logger');
-const proxyPool = require('../proxy-pool');
-const { buildAuthHeaders } = require('../utils/request-policy');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
-const { upstreamUrl } = require('../utils/url-validator');
 const { buildAnthropicRequestBody } = require('./request-body');
+const { sendFusionRequest } = require('./upstream-transport');
 
 function readOpenAIResult(data, latency) {
   return {
@@ -34,27 +32,12 @@ function readAnthropicResult(data, latency) {
 async function callBufferedModel(provider, body, requestContext, clientSignal) {
   const format = provider.format || 'openai';
   const anthropic = format === 'anthropic';
-  const url = upstreamUrl(provider.base_url, anthropic ? '/messages' : '/chat/completions');
-  const headers = { 'Content-Type': 'application/json', ...buildAuthHeaders(format, provider.api_key) };
   const requestBody = anthropic ? buildAnthropicRequestBody(body.model, body.messages, body, false) : body;
   const startTime = Date.now();
   const signal = combineAbortSignals(clientSignal, requestContext?.signal, AbortSignal.timeout(120000));
 
   try {
-    signal.throwIfAborted();
-    const proxyInfo = await proxyPool.getProxyAgent(provider);
-    signal.throwIfAborted();
-    const response = await proxyPool.proxyFetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(requestBody),
-      signal,
-      agent: proxyInfo?.agent,
-      requestContext,
-      quotaProvider: provider,
-      quotaModel: provider._quotaModel,
-      quotaKey: provider.api_key
-    });
+    const response = await sendFusionRequest(format, provider.base_url, provider, requestBody, requestContext, signal);
     const data = await response.json();
     signal.throwIfAborted();
     if (!response.ok) {

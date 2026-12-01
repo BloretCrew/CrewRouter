@@ -77,19 +77,23 @@ mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSig
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
 mock('fusion/index.js', {
-  async processFusion(body, req, { res, format, signal }) {
+  async processFusion(body, req, { res, format, signal, requestContext }) {
     const mode = req.headers['x-test-fusion'];
     if (mode !== 'before-headers') {
       res.setHeader('Content-Type', 'text/event-stream');
       res.flushHeaders();
       res.write(': fusion-started\n\n');
     }
-    if (mode === 'synthesis') {
+    if (mode === 'synthesis' || mode === 'synthesis-exhausted') {
+      assert(requestContext);
+      if (mode === 'synthesis-exhausted') requestContext.upstreamAttempts = 12;
       const { synthesizeStream } = require('../fusion/synthesizer');
       return synthesizeStream({ outer_model_id: 'outer' }, body.messages, {}, [], res, {
-        format, signal,
+        format, signal, requestContext,
         getModelConfig: async () => ({ id: 'outer', provider: state.provider.id }),
         getProviderForRequest: async () => ({ ...state.provider })
+      }).finally(() => {
+        assert.equal(requestContext.upstreamAttempts, mode === 'synthesis-exhausted' ? 12 : 1);
       });
     }
     throw new Error('fixture private failure');
@@ -353,6 +357,14 @@ async function main() {
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
+    test(`Fusion exhausted attempt budget prevents any synthesis upstream on ${route}`, {}, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis-exhausted' });
+      assert.equal(result.status, 200);
+      assert.match(result.text, /Fusion processing failed/);
+      assert.doesNotMatch(result.text, /local-text|message_stop|\[DONE\]/);
+      assert.equal(f.received.length, 0);
+      assert.equal(state.billingAttempts, 0);
+    });
     test(`Fusion disconnect during terminal backpressure skips successful billing on ${route}`, {
       format: route === '/messages' ? 'anthropic' : 'openai',
       cancelOnEvent: route === '/messages' ? 'event: message_stop' : 'data: [DONE]'

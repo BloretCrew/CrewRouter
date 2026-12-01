@@ -229,9 +229,15 @@ test('all API transport calls explicitly bind the selected provider and key', ()
   const retry = modules.get('upstream');
   assert.match(retry, /const fetchOpts = \{[^;]*quotaProvider: provider,\s*quotaKey: provider\.api_key,[^;]*\};/);
   assert.match(retry, /fetchWithModelIdentity\(url, fetchOpts\)/);
-  const fusion = fs.readFileSync(require.resolve('../fusion/model-upstream'), 'utf8');
-  assert.match(fusion, /proxyPool\.proxyFetch\(url, \{[^}]*quotaProvider: provider,\s*quotaModel: provider\._quotaModel,\s*quotaKey: provider\.api_key/);
-  for (const file of ['../routes/agent', '../routes/playground', '../fusion/synthesis-upstream']) {
+  const fusion = fs.readFileSync(require.resolve('../fusion/upstream-transport'), 'utf8');
+  const fusionOptions = fusion.match(/proxyPool\.proxyFetch\(url, \{([\s\S]*?)\n  \}\);/)?.[1];
+  assert.ok(fusionOptions);
+  assert.match(fusionOptions, /quotaProvider: provider,\s*quotaModel: provider\._quotaModel,\s*quotaKey: provider\.api_key/);
+  for (const file of ['../fusion/model-upstream', '../fusion/synthesis-upstream']) {
+    const code = fs.readFileSync(require.resolve(file), 'utf8');
+    assert.match(code, /await sendFusionRequest\(/);
+  }
+  for (const file of ['../routes/agent', '../routes/playground']) {
     const code = fs.readFileSync(require.resolve(file), 'utf8');
     assert.equal(/await fetch\(url/.test(code), false);
     assert.match(code, /quotaFetch\(url/);

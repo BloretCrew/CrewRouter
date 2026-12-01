@@ -69,7 +69,7 @@ test('合成编排使用独立的供应商快照，上游格式不受客户端�
   assert.equal(Object.hasOwn(provider, '_quotaModel'), false);
 });
 
-function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveModel) {
+function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveModel, requestContext) {
   const stages = [];
   let trackedClient;
   const { processFusion, callModel } = loadActual('fusion/index.js', {
@@ -78,6 +78,7 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
     './synthesizer': { async synthesize(_config, _messages, _judge, _panels, options) {
       assert.equal(options.clientStream, trackedClient);
       assert.equal(options.signal, trackedClient.signal);
+      assert.equal(options.requestContext, requestContext);
       stages.push('synthesis');
       return {};
     } },
@@ -102,13 +103,19 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
   return { processFusion, callModel, stages };
 }
 
+function fusionTransport(proxyPool) {
+  return loadActual('fusion/upstream-transport.js', {
+    '../proxy-pool': proxyPool,
+    '../utils/request-policy': require('../utils/request-policy'),
+    '../utils/url-validator': require('../utils/url-validator')
+  });
+}
+
 function bufferedModel(proxyPool) {
   return loadActual('fusion/model-upstream.js', {
     '../logger': logger,
-    '../proxy-pool': proxyPool,
-    '../utils/request-policy': require('../utils/request-policy'),
     '../utils/request-lifecycle': lifecycle,
-    '../utils/url-validator': require('../utils/url-validator'),
+    './upstream-transport': fusionTransport(proxyPool),
     './request-body': requestBodyModule
   }).callBufferedModel;
 }
@@ -202,7 +209,8 @@ for (const format of ['openai', 'anthropic']) {
   ]) {
     for (const outcome of ['排空后继续', '响应断开即停止', '请求取消即停止']) {
       test(`${format} ${label}背压：${outcome}`, { timeout: 2000 }, async () => {
-        const { processFusion, stages } = fusionStages();
+        const requestContext = { upstreamAttempts: 4 };
+        const { processFusion, stages } = fusionStages(undefined, undefined, undefined, requestContext);
         const writes = [];
         let reachedBackpressure;
         const blocked = new Promise(resolve => { reachedBackpressure = resolve; });
@@ -219,7 +227,7 @@ for (const format of ['openai', 'anthropic']) {
         });
         const req = new EventEmitter();
         const pending = processFusion({ messages: [] }, req, {
-          stream: true, res, format, requestUserId: 1,
+          stream: true, res, format, requestUserId: 1, requestContext,
           apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
         });
         const count = await Promise.race([blocked, pending.then(() => assert.fail('未写出目标帧'))]);
@@ -318,61 +326,64 @@ async function run(name, settings = {}) {
   const synthesisUpstream = loadActual('fusion/synthesis-upstream.js', {
     '../logger': logger,
     './request-body': requestBodyModule,
-    '../utils/quota-request-context': { quotaFetch: async (url, options) => {
-      const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
-      const request = { url, method, headers, body: JSON.parse(body), quotaProvider, quotaModel, quotaKey };
-      requests.push(JSON.parse(JSON.stringify(request)));
-      assert(signal instanceof AbortSignal);
-      if (settings.disconnectBeforeHeaders) {
-        return new Promise((resolve, reject) => {
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-          queueMicrotask(() => {
-            if (settings.disconnectBeforeHeaders === 'response') res.emit('close');
-            else req.emit('aborted');
+    './upstream-transport': fusionTransport({
+      async getProxyAgent() { return settings.agent ? { agent: settings.agent } : null; },
+      proxyFetch: async (url, options) => {
+        assert.equal(options.agent, settings.agent);
+        assert.equal(options.requestContext, settings.options?.requestContext);
+        const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
+        const request = { url, method, headers, body: JSON.parse(body), quotaProvider, quotaModel, quotaKey };
+        requests.push(JSON.parse(JSON.stringify(request)));
+        assert(signal instanceof AbortSignal);
+        if (settings.disconnectBeforeHeaders) {
+          return new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            queueMicrotask(() => {
+              if (settings.disconnectBeforeHeaders === 'response') res.emit('close');
+              else req.emit('aborted');
+            });
           });
-        });
+        }
+        if (settings.disconnectAsHeadersArrive) res.emit('close');
+        return {
+          ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
+          body: { getReader: () => ({
+            async read() {
+              if (reads < parts.length) return { done: false, value: parts[reads++] };
+              if (settings.timeoutAt === 'read') {
+                queueMicrotask(expire);
+                return blockedRead;
+              }
+              if (settings.disconnectDuringRead) {
+                queueMicrotask(() => {
+                  if (settings.disconnectDuringRead === 'response') res.emit('close');
+                  else settings.options.signalController.abort();
+                });
+                return blockedRead;
+              }
+              if (settings.completedRequestClose) {
+                req.complete = true;
+                req.emit('close');
+              }
+              if (settings.disconnectAtEOF) req.emit('close');
+              if (settings.readError) throw Object.assign(new Error('upstream interrupted'), { name: settings.readError });
+              return { done: true };
+            },
+            async cancel() {
+              cancelled = true;
+              finishRead({ done: true });
+              if (settings.timeoutAt === 'cleanup') queueMicrotask(expire);
+              if (settings.disconnectDuringRead || settings.timeoutAt === 'read' || settings.timeoutAt === 'cleanup') {
+                await new Promise(() => {});
+              }
+            },
+            releaseLock() { released = true; }
+          }) }
+        };
       }
-      if (settings.disconnectAsHeadersArrive) res.emit('close');
-      return {
-        ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
-        body: { getReader: () => ({
-          async read() {
-            if (reads < parts.length) return { done: false, value: parts[reads++] };
-            if (settings.timeoutAt === 'read') {
-              queueMicrotask(expire);
-              return blockedRead;
-            }
-            if (settings.disconnectDuringRead) {
-              queueMicrotask(() => {
-                if (settings.disconnectDuringRead === 'response') res.emit('close');
-                else settings.options.signalController.abort();
-              });
-              return blockedRead;
-            }
-            if (settings.completedRequestClose) {
-              req.complete = true;
-              req.emit('close');
-            }
-            if (settings.disconnectAtEOF) req.emit('close');
-            if (settings.readError) throw Object.assign(new Error('upstream interrupted'), { name: settings.readError });
-            return { done: true };
-          },
-          async cancel() {
-            cancelled = true;
-            finishRead({ done: true });
-            if (settings.timeoutAt === 'cleanup') queueMicrotask(expire);
-            if (settings.disconnectDuringRead || settings.timeoutAt === 'read' || settings.timeoutAt === 'cleanup') {
-              await new Promise(() => {});
-            }
-          },
-          releaseLock() { released = true; }
-        }) }
-      };
-    } },
+    }),
     '../utils/request-lifecycle': lifecycle,
-    './client-stream': borrowedClient ? { createFusionClientStream() { assert.fail('不得重复创建连接监听'); } } : clientStreamModule,
-    '../utils/request-policy': { buildAuthHeaders: (format, key) => ({ Authorization: `${format} ${key}` }) },
-    '../utils/url-validator': { upstreamUrl: (base, suffix) => base + suffix }
+    './client-stream': borrowedClient ? { createFusionClientStream() { assert.fail('不得重复创建连接监听'); } } : clientStreamModule
   }, deadline ? { AbortSignal: { timeout(milliseconds) {
     assert.equal(milliseconds, 300000);
     return deadline.signal;
@@ -458,16 +469,16 @@ test('Fusion upstream request shape depends on the provider protocol, not the cl
   const tools = [{ type: 'function', function: { name: 'lookup', description: 'lookup', parameters } }];
   const toolChoice = { type: 'function', function: { name: 'lookup' } };
   const responseFormat = { type: 'json_object' };
-  const options = { temperature: 0.25, max_tokens: 123, tools, tool_choice: toolChoice, response_format: responseFormat };
+  const options = { temperature: 0.25, max_tokens: 123, tools, tool_choice: toolChoice, response_format: responseFormat, requestContext: { upstreamAttempts: 2 } };
   for (const name of names) {
     const anthropic = name.startsWith('streamAnthropic');
-    const { requests } = await run(name, { messages, options });
+    const { requests } = await run(name, { messages, options, agent: {} });
     assert.deepEqual(requests, [{
-      url: `https://mock.invalid${anthropic ? '/messages' : '/chat/completions'}`,
+      url: `https://mock.invalid/v1${anthropic ? '/messages' : '/chat/completions'}`,
       method: 'POST',
       headers: anthropic
         ? { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': 'test' }
-        : { 'Content-Type': 'application/json', Authorization: 'openai test' },
+        : { 'Content-Type': 'application/json', Authorization: 'Bearer test' },
       quotaProvider: { api_key: 'test', _quotaModel: { id: 'quota-model' } },
       quotaModel: { id: 'quota-model' },
       quotaKey: 'test',

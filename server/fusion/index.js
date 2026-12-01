@@ -386,6 +386,7 @@ async function runFusion(body, req, options, clientStream, signal) {
     response_format,
     synthesisPromptEnabled,
     clientStream,
+    requestContext,
     signal
   });
 
