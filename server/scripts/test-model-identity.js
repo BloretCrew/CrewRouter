@@ -329,7 +329,7 @@ function loadProxyMatrix(wire) {
     'proxyAnthropicToAnthropic', 'proxyOpenAIToAnthropic',
     'proxyOpenAIStreamToAnthropic', 'proxyOpenAINonStreamToAnthropic',
     'convertChatCompletionToResponse', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses',
-    'proxyOpenAIForResponses', 'proxyAnthropicForResponses',
+    'proxyOpenAIForResponses', 'proxyAnthropicForResponses', 'proxyJsonForResponses', 'convertAnthropicToResponses',
   ]) {
     vm.runInContext(extract(name), context, { filename: name });
   }
@@ -406,14 +406,42 @@ for (const [name, dialect] of [
 }
 
 for (const [name, dialect] of [['proxyOpenAIForResponses', 'openai'], ['proxyAnthropicForResponses', 'anthropic']]) {
-  test(`actual ${name} collects raw JSON before Responses conversion`, async () => {
-    const context = loadProxyMatrix(JSON.stringify(rawFixtures[dialect]));
+  test(`actual ${name} preserves identity, observability and unsigned recorded content`, async () => {
+    const raw = { ...rawFixtures[dialect], service_tier: 'priority' };
+    const context = loadProxyMatrix();
+    context.proxyPool.proxyFetch = async () => new Response(JSON.stringify(raw), {
+      headers: { 'x-ratelimit-remaining-requests': '42' },
+    });
+    context.finalizeJsonSignature = async (_req, _res, format, result) => {
+      assert.equal(format, 'responses');
+      result.output_text += ' signature';
+    };
     const { req, res } = mockClient();
-    await context[name]({ id: 'mock', base_url: 'http://mock' }, 'route-model', { model: 'route-model', messages: [{ role: 'user', content: 'hi' }] }, res, req, 'resp_mock', { model: 'client-alias' });
+    const chatBody = { model: 'route-model', messages: [{ role: 'user', content: 'hi' }], speed: 'fast' };
+    const result = await context[name]({ id: 'mock', base_url: 'http://mock' }, 'route-model', chatBody, res, req, 'resp_mock', { model: 'client-alias' });
     assert.equal(req._upstreamAttemptContext.modelIdentity.snapshot().response_model, 'raw-v2');
-    assert.ok(res.output.includes('ok'));
+    assert.equal(res.headers['x-ratelimit-remaining-requests'], '42');
+    assert.equal(JSON.parse(res.output).output_text, 'ok signature');
+    assert.equal(result.content, 'ok');
+    assert.equal(result.metrics.format, dialect);
+    assert.equal(result.metrics.serviceTier, dialect === 'openai' ? 'priority' : 'fast');
   });
 }
+
+test('Responses→OpenAI Luna tool requests do not mutate the shared fallback payload', async () => {
+  const context = loadProxyMatrix();
+  let payload;
+  context.proxyPool.proxyFetch = async (_url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify(rawFixtures.openai));
+  };
+  const { req, res } = mockClient();
+  const chatBody = Object.freeze({ model: 'gpt-6-luna', tools: [{ type: 'function', function: { name: 'lookup' } }], reasoning_effort: 'high' });
+  await context.proxyOpenAIForResponses({ id: 'mock', base_url: 'http://mock' }, 'gpt-6-luna', chatBody, res, req, 'resp_mock', {});
+  assert.equal(payload.reasoning_effort, undefined);
+  assert.deepEqual(payload.tools, chatBody.tools);
+  assert.equal(chatBody.reasoning_effort, 'high');
+});
 
 for (const [name, dialect] of [['streamOpenAIAsResponses', 'openai'], ['streamAnthropicAsResponses', 'anthropic']]) {
   test(`actual ${name} collects original SSE before generated Responses events`, async () => {

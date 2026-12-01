@@ -130,8 +130,7 @@ test('gateway proxies begin attempts and forward upstream observability headers'
     'proxyAnthropic',
     'proxyAnthropicToAnthropic',
     'proxyOpenAIStreamToAnthropic',
-    'proxyOpenAIForResponses',
-    'proxyAnthropicForResponses',
+    'proxyJsonForResponses',
   ]) {
     const start = apiSource.indexOf(`async function ${fn}(`);
     assert.ok(start >= 0, `${fn} missing`);

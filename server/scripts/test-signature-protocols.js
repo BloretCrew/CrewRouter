@@ -206,8 +206,7 @@ test('api.js routes every proxy through the shared finalize helpers', () => {
     ['proxyOpenAINonStreamToAnthropic', 'async function'],
     ['streamOpenAIAsResponses', 'async function'],
     ['streamAnthropicAsResponses', 'async function'],
-    ['proxyOpenAIForResponses', 'async function'],
-    ['proxyAnthropicForResponses', 'async function'],
+    ['proxyJsonForResponses', 'async function'],
     ['handleFusionRequest', 'async function'],
     ['streamBridgeAsClient', 'async function'],
     ['relayBridgeStream', 'async function'],
@@ -218,6 +217,9 @@ test('api.js routes every proxy through the shared finalize helpers', () => {
       body.includes('finalizeJsonSignature(') || body.includes('finalizeStreamSignature(') || body.includes('relaySignatureStream(') || body.includes('relayBridgeStream('),
       `${name} must use a finalize helper`
     );
+  }
+  for (const name of ['proxyOpenAIForResponses', 'proxyAnthropicForResponses']) {
+    assert.match(declarationFrom(api, name), /proxyJsonForResponses\(/, `${name} must use the shared JSON proxy`);
   }
 
   assert(api.includes('onBeforeFinish'), 'Responses→Chat signature hook is wired');

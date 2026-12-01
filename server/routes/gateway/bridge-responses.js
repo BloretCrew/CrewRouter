@@ -4,29 +4,12 @@
 
 const Logger = require('../../logger');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
-const {
-  scrubInjectedEcho,
-  scrubOpenAiChatCompletion,
-  scrubAnthropicResponse,
-  scrubResponsesApiResult,
-} = require('../../utils/inject-prompt-scrub');
-const {
-  resolveSignatureConfig,
-  preloadSignatureData,
-  finalizeJsonSignature,
-  finalizeStreamSignature
-} = require('../../utils/api-signature');
+const { scrubResponsesApiResult } = require('../../utils/inject-prompt-scrub');
+const { finalizeJsonSignature, finalizeStreamSignature } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
 const wireShapes = require('../../protocol/wire-shapes');
-const {
-  USAGE_METRIC_COLUMNS,
-  getRequestMetrics,
-  markActiveToken,
-  usageMetricPlaceholders,
-  usageMetricValues,
-  forwardUpstreamHeaders,
-} = require('../../utils/request-metrics');
+const { getRequestMetrics, markActiveToken, forwardUpstreamHeaders } = require('../../utils/request-metrics');
 const { mediaPlaceholder } = require('../../protocol/helpers');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
@@ -418,7 +401,6 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
 }
 
 async function proxyOpenAIForResponses(provider, model, chatBody, res, req, respId, body, options = {}) {
-  const suppressErrorResponse = !!options.suppressErrorResponse;
   const baseUrl = cleanBaseUrl(provider.base_url);
   const url = upstreamUrl(baseUrl, '/chat/completions');
   const headers = buildUpstreamHeaders(provider, req, {
@@ -428,75 +410,18 @@ async function proxyOpenAIForResponses(provider, model, chatBody, res, req, resp
 
   const startTime = Date.now();
   if (model === 'gpt-6-luna' && chatBody.tools?.length) {
-    delete chatBody.reasoning_effort;
+    const { reasoning_effort: ignored, ...upstreamBody } = chatBody;
+    chatBody = upstreamBody;
   }
-  const attempt = getRequestMetrics(req).beginAttempt({
-    stream: false, model, providerId: provider.id, format: 'openai'
+  return proxyJsonForResponses({
+    provider, model, res, req, startTime, format: 'openai', options,
+    upstreamRequest: { url, headers, body: chatBody, timeoutMs: UPSTREAM_TIMEOUT },
+    convert: data => convertChatCompletionToResponse(data, respId, body),
   });
-
-  // 代理池支持
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
-  let currentProxyInfo = proxyInfo;
-
-  Logger.info(`[Responses/OpenAI] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${currentProxyInfo?.proxyUrl || 'none'}`);
-
-
-  const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    { url, headers, body: chatBody, timeoutMs: UPSTREAM_TIMEOUT },
-    provider,
-    currentProxyInfo,
-    maxRetries,
-    'Responses/OpenAI',
-    { requestContext: req._upstreamAttemptContext, model, requestType: 'Responses/OpenAI', affinityKey: affinityKeyForRequest(req, req.body) }
-  );
-  currentProxyInfo = finalProxyInfo;
-
-  const latency = Date.now() - startTime;
-
-  if (!response.ok) {
-    forwardUpstreamRetryAfter(res, response.status, response);
-    const data = await readUpstreamErrorBody(response);
-    Logger.error(`[Responses/OpenAI] 上游错误: provider=${provider.id}, status=${response.status}, latency=${latency}ms`);
-    return respondProxyError(res, response.status, data, { suppressErrorResponse });
-  }
-
-  const data = await response.json();
-  if (currentProxyInfo?.proxyId) {
-    proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
-  }
-
-  const normalized = normalizeUsageTokens(data.usage, 'openai');
-  let result = convertChatCompletionToResponse(data, respId, body);
-
-  // 注入提示词回显净化：模型复述 system 注入块时，返回前剥离（仅启用注入的请求）
-  if (req.apiUser?.injectPrompt) {
-    scrubResponsesApiResult(result, req.apiUser.injectPrompt);
-  }
-  const recordedContent = result.output_text || '';
-  if (data.service_tier) attempt.setServiceTier(data.service_tier);
-  forwardUpstreamHeaders(res, response.headers);
-  try {
-    await finalizeJsonSignature(req, res, 'responses', result, {
-      model, normalized, providerName: provider.name, provider
-    });
-  } catch (e) {
-    Logger.warn(`[Responses/OpenAI] 签名生成失败: ${e.message}`);
-  }
-  res.json(result);
-  Logger.info(`[Responses/OpenAI] 非流式完成: provider=${provider.id}, model=${model}, latency=${latency}ms, prompt=${normalized.promptTokens}, completion=${normalized.completionTokens}`);
-  const metricsSnapshot = attempt.finish({
-    promptTokens: normalized.promptTokens,
-    completionTokens: normalized.completionTokens,
-    completed: true
-  });
-  return { ...normalized, content: recordedContent, metrics: metricsSnapshot };
 }
 
 // 非流式代理 Anthropic 上游，返回 Responses API 格式
 async function proxyAnthropicForResponses(provider, model, chatBody, res, req, respId, body, options = {}) {
-  const suppressErrorResponse = !!options.suppressErrorResponse;
   const baseUrl = cleanBaseUrl(provider.base_url);
   const url = upstreamUrl(baseUrl, '/messages');
   const headers = buildUpstreamHeaders(provider, req, {
@@ -568,51 +493,15 @@ async function proxyAnthropicForResponses(provider, model, chatBody, res, req, r
     }));
   }
 
-  const startTime = Date.now();
-  const attempt = getRequestMetrics(req).beginAttempt({
-    stream: false, model, providerId: provider.id, format: 'anthropic',
-    serviceTier: chatBody.service_tier || (chatBody.speed === 'fast' ? 'fast' : null)
+  return proxyJsonForResponses({
+    provider, model, res, req, startTime: Date.now(), format: 'anthropic', options,
+    serviceTier: chatBody.service_tier || (chatBody.speed === 'fast' ? 'fast' : null),
+    upstreamRequest: { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
+    convert: (data, normalized) => convertAnthropicToResponses(data, respId, body, model, normalized),
   });
+}
 
-  // 代理池支持
-  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-  const proxyList = await proxyPool.getProxies(provider);
-  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(proxyList.length || 1, 1));
-  let currentProxyInfo = proxyInfo;
-
-  Logger.info(`[Responses/Anthropic] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${currentProxyInfo?.proxyUrl || 'none'}`);
-
-  const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
-    provider,
-    currentProxyInfo,
-    maxRetries,
-    'Responses/Anthropic',
-    { requestContext: req._upstreamAttemptContext, model, requestType: 'Responses/Anthropic', affinityKey: affinityKeyForRequest(req, req.body) }
-  );
-  currentProxyInfo = finalProxyInfo;
-
-  const latency = Date.now() - startTime;
-
-  if (!response.ok) {
-    forwardUpstreamRetryAfter(res, response.status, response);
-    const data = await readUpstreamErrorBody(response);
-    Logger.error(`[Responses/Anthropic] 上游错误: provider=${provider.id}, status=${response.status}, latency=${latency}ms`);
-    // Responses API 使用 OpenAI 风格错误（本端点对外是 /v1/responses）
-    return respondProxyError(res, response.status, {
-      error: {
-        message: data.error?.message || (typeof data === 'string' ? data : JSON.stringify(data).slice(0, 500)),
-        type: 'server_error',
-        code: 'upstream_error'
-      }
-    }, { suppressErrorResponse });
-  }
-
-  const data = await response.json();
-  if (currentProxyInfo?.proxyId) {
-    proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
-  }
-
+function convertAnthropicToResponses(data, respId, body, model, normalized) {
   const output = [];
   const terminal = wireShapes.responsesTerminal(data.stop_reason, false);
   const truncated = terminal.status === 'incomplete';
@@ -646,8 +535,7 @@ async function proxyAnthropicForResponses(provider, model, chatBody, res, req, r
     }
   }
 
-  const normalized = normalizeUsageTokens(data.usage, 'anthropic');
-  const result = {
+  return {
     id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),
     status: terminal.status, error: null, incomplete_details: terminal.incomplete_details,
     instructions: body.instructions || null, max_output_tokens: body.max_output_tokens || null,
@@ -663,22 +551,57 @@ async function proxyAnthropicForResponses(provider, model, chatBody, res, req, r
     user: body.user || null, metadata: body.metadata || {},
     output_text: output.filter(o => o.type === 'message').map(o => o.content?.map(c => c.text || '').join('') || '').join('')
   };
+}
 
-  // 注入提示词回显净化：模型复述 system 注入块时，返回前剥离（仅启用注入的请求）
+async function proxyJsonForResponses({ provider, model, res, req, startTime, format, options, serviceTier, upstreamRequest, convert }) {
+  const isAnthropic = format === 'anthropic';
+  const requestType = isAnthropic ? 'Responses/Anthropic' : 'Responses/OpenAI';
+  const attempt = getRequestMetrics(req).beginAttempt({ stream: false, model, providerId: provider.id, format, serviceTier });
+  const affinityKey = affinityKeyForRequest(req, req.body);
+  const proxyInfo = await proxyPool.getProxyAgent(provider, affinityKey);
+  const proxyList = await proxyPool.getProxies(provider);
+  const maxRetries = Math.min(MAX_UPSTREAM_ATTEMPTS, proxyList.length || 1);
+  Logger.info(`[${requestType}] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${proxyInfo?.proxyUrl || 'none'}`);
+
+  const { response, currentProxyInfo } = await fetchWithProxyRetry(
+    upstreamRequest, provider, proxyInfo, maxRetries, requestType,
+    { requestContext: req._upstreamAttemptContext, model, requestType, affinityKey }
+  );
+  const latency = Date.now() - startTime;
+
+  if (!response.ok) {
+    forwardUpstreamRetryAfter(res, response.status, response);
+    const data = await readUpstreamErrorBody(response);
+    Logger.error(`[${requestType}] 上游错误: provider=${provider.id}, status=${response.status}, latency=${latency}ms`);
+    const errorBody = isAnthropic ? {
+      error: {
+        message: data.error?.message || (typeof data === 'string' ? data : JSON.stringify(data).slice(0, 500)),
+        type: 'server_error',
+        code: 'upstream_error'
+      }
+    } : data;
+    return respondProxyError(res, response.status, errorBody, { suppressErrorResponse: !!options.suppressErrorResponse });
+  }
+
+  const data = await response.json();
+  if (currentProxyInfo?.proxyId) proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
+  const normalized = normalizeUsageTokens(data.usage, format);
+  const result = convert(data, normalized);
   if (req.apiUser?.injectPrompt) {
     scrubResponsesApiResult(result, req.apiUser.injectPrompt);
   }
   const recordedContent = result.output_text || '';
+  if (!isAnthropic && data.service_tier) attempt.setServiceTier(data.service_tier);
   forwardUpstreamHeaders(res, response.headers);
   try {
     await finalizeJsonSignature(req, res, 'responses', result, {
       model, normalized, providerName: provider.name, provider
     });
   } catch (e) {
-    Logger.warn(`[Responses/Anthropic] 签名生成失败: ${e.message}`);
+    Logger.warn(`[${requestType}] 签名生成失败: ${e.message}`);
   }
   res.json(result);
-  Logger.info(`[Responses/Anthropic] 非流式完成: provider=${provider.id}, model=${model}, latency=${latency}ms`);
+  Logger.info(`[${requestType}] 非流式完成: provider=${provider.id}, model=${model}, latency=${latency}ms, prompt=${normalized.promptTokens}, completion=${normalized.completionTokens}`);
   const metricsSnapshot = attempt.finish({
     promptTokens: normalized.promptTokens,
     completionTokens: normalized.completionTokens,
