@@ -28,6 +28,19 @@ test('split CRLF does not flush a frame before the blank line arrives', () => {
   assert.deepEqual(parser.end(), []);
 });
 
+test('empty lines and CRLF frame lengths are independent of chunk size', () => {
+  const wire = 'data: one\r\n\r\ndata: two\r\rdata: three\n\ndata: last';
+  for (const size of [1, 2, 3, wire.length]) {
+    const parser = createSSEParser({ includeFrameLength: true });
+    const frames = [];
+    for (let offset = 0; offset < wire.length; offset += size) frames.push(...parser.push(wire.slice(offset, offset + size)));
+    frames.push(...parser.end());
+    assert.deepEqual(frames.map(({ data, length }) => [data, length]), [
+      ['one', 9], ['two', 9], ['three', 11], ['last', 10],
+    ], `chunk size ${size}`);
+  }
+});
+
 test('frame reader stops before processing the remainder of the current chunk', () => {
   const seen = [];
   const reader = createSSEFrameReader(frame => {

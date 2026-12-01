@@ -84,10 +84,11 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
       let start = skipLeadingLf && text[0] === '\n' ? 1 : 0;
       skipLeadingLf = text.endsWith('\r');
       lineBreak.lastIndex = start;
-      let match;
-      while ((match = lineBreak.exec(text)) !== null) {
-        if (emitLine(text, start, match.index) === false) return;
-        start = lineBreak.lastIndex;
+      while (lineBreak.test(text)) {
+        const next = lineBreak.lastIndex;
+        const crlf = next - start > 1 && text.charCodeAt(next - 1) === 10 && text.charCodeAt(next - 2) === 13;
+        if (emitLine(text, start, next - (crlf ? 2 : 1)) === false) return;
+        start = next;
       }
       append(text, start);
     },
