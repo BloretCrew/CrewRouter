@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { EventEmitter, getEventListeners } = require('node:events');
+const { Writable } = require('node:stream');
 const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
 const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { canRetryUpstreamError, isTerminalUpstreamError } = require('../utils/upstream-retry-policy');
@@ -254,8 +255,8 @@ test('attempt logs expose only anonymous state, never request secrets', async ()
   });
 });
 
-test('drain wait resolves or rejects and cleans all listeners', async () => {
-  for (const event of ['drain', 'close', 'error', 'abort', 'preabort', 'closed', 'ready']) {
+test('drain wait resolves or rejects and cleans all listeners', { timeout: 1500 }, async () => {
+  for (const event of ['drain', 'close', 'finish', 'ended-before-drain', 'error', 'abort', 'preabort', 'closed', 'ready']) {
     const res = new EventEmitter();
     res.writableNeedDrain = event !== 'ready';
     res.destroyed = event === 'closed';
@@ -266,11 +267,29 @@ test('drain wait resolves or rejects and cleans all listeners', async () => {
       ? promise : assert.rejects(promise);
     if (event === 'abort') controller.abort();
     else if (event === 'error') res.emit('error', new Error('fixture error'));
-    else if (['drain', 'close'].includes(event)) res.emit(event);
+    else if (event === 'ended-before-drain') { res.writableEnded = true; res.emit('drain'); }
+    else if (['drain', 'close', 'finish'].includes(event)) res.emit(event);
     await completion;
-    for (const name of ['drain', 'close', 'error']) assert.equal(res.listenerCount(name), 0);
+    for (const name of ['drain', 'close', 'finish', 'error']) assert.equal(res.listenerCount(name), 0);
     assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
   }
+});
+
+test('ending a backpressured writable without close rejects the drain wait', { timeout: 1500 }, async () => {
+  let completeWrite;
+  const res = new Writable({
+    autoDestroy: false,
+    highWaterMark: 1,
+    write(_chunk, _encoding, callback) { completeWrite = callback; },
+  });
+  assert.equal(res.write('frame'), false);
+  const pending = assert.rejects(waitForResponseDrain(res), { code: 'ERR_STREAM_PREMATURE_CLOSE' });
+  res.end();
+  completeWrite();
+  await pending;
+  assert.equal(res.writableFinished, true);
+  assert.equal(res.destroyed, false);
+  for (const name of ['drain', 'close', 'finish', 'error']) assert.equal(res.listenerCount(name), 0);
 });
 
 test('stream writer waits for drain and samples backpressure without counting accepted writes', async () => {
@@ -308,6 +327,26 @@ test('stream writer detects a synchronous close before registering for drain', {
     await upstream.close();
   }
   assert.equal(canceled, true);
+});
+
+test('response finish cancels a pending upstream read without a close event', { timeout: 1500 }, async () => {
+  let canceled = 0;
+  const body = new ReadableStream({ cancel() { canceled++; } });
+  const reader = body.getReader();
+  const res = new EventEmitter();
+  const upstream = watchClientStreamReader(reader, res);
+  try {
+    const pending = reader.read();
+    res.emit('finish');
+    assert.equal((await pending).done, true);
+    assert.throws(upstream.assertConnected, { code: 'ERR_CANCELED' });
+  } finally {
+    await upstream.close();
+  }
+  assert.equal(canceled, 1);
+  assert.equal(body.locked, false);
+  assert.equal(res.listenerCount('finish'), 0);
+  assert.equal(res.listenerCount('close'), 0);
 });
 
 test('fallback combined signals retain abort reason and release listeners', () => {

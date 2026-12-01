@@ -42,7 +42,7 @@ function watchClientStreamReader(reader, res, signal, onBackpressure) {
     closed = true;
     cleanup.interrupt(signal?.reason);
   };
-  const isDisconnected = () => closed || res.destroyed || res.writableEnded || signal?.aborted;
+  const isDisconnected = () => closed || res.destroyed || res.writableEnded || res.writableFinished || signal?.aborted;
   const assertConnected = () => {
     signal?.throwIfAborted();
     if (isDisconnected()) {
@@ -50,6 +50,7 @@ function watchClientStreamReader(reader, res, signal, onBackpressure) {
     }
   };
   res.once?.('close', onClose);
+  res.once?.('finish', onClose);
   signal?.addEventListener('abort', onClose, { once: true });
   const closeReader = () => {
     if (isDisconnected()) onClose();
@@ -58,6 +59,7 @@ function watchClientStreamReader(reader, res, signal, onBackpressure) {
   };
   const dispose = () => {
     res.removeListener?.('close', onClose);
+    res.removeListener?.('finish', onClose);
     signal?.removeEventListener('abort', onClose);
   };
   return {

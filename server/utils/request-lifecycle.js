@@ -38,6 +38,7 @@ function waitForResponseDrain(res, signal) {
     const cleanup = () => {
       res.removeListener('drain', onDrain);
       res.removeListener('close', onClose);
+      res.removeListener('finish', onClose);
       res.removeListener('error', onError);
       signal?.removeEventListener('abort', onAbort);
     };
@@ -46,7 +47,11 @@ function waitForResponseDrain(res, signal) {
       if (error) reject(error);
       else resolve();
     };
-    const onDrain = () => finish();
+    const onDrain = () => {
+      if (signal?.aborted) onAbort();
+      else if (res.destroyed || res.writableEnded || res.writableFinished) onClose();
+      else finish();
+    };
     const onClose = () => {
       const error = new Error('Response closed before drain');
       error.code = 'ERR_STREAM_PREMATURE_CLOSE';
@@ -61,6 +66,7 @@ function waitForResponseDrain(res, signal) {
     };
     res.once('drain', onDrain);
     res.once('close', onClose);
+    res.once('finish', onClose);
     res.once('error', onError);
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
