@@ -11,6 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { buildUserUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
+const { readUserUsageFilterOptions } = require('../../utils/user-usage-filter-options');
 
 router.get('/usage-logs', requireAuth, async (req, res) => {
   try {
@@ -137,58 +138,7 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
 // 获取统计筛选选项（用户用过的模型、供应商、所属 Team）
 router.get('/stats/filters', requireAuth, async (req, res) => {
   try {
-    const userId = req.authUser.id;
-
-    const [modelsRes, providersRes, teamsRes, sourcesRes] = await Promise.all([
-      // 用户用过的模型（去重，取最新名称）
-      pool.query(`
-        SELECT DISTINCT ur.model_id, COALESCE(m.name, ur.model_id) AS name
-        FROM usage_records ur
-        LEFT JOIN models m ON ur.model_id = m.id
-        WHERE ur.user_id = $1 AND ur.model_id IS NOT NULL
-        ORDER BY name
-      `, [userId]),
-      // 用户用过的供应商
-      pool.query(`
-        SELECT DISTINCT ur.provider_id, COALESCE(p.name, ur.provider_id) AS name
-        FROM usage_records ur
-        LEFT JOIN providers p ON ur.provider_id = p.id
-        WHERE ur.user_id = $1 AND ur.provider_id IS NOT NULL
-        ORDER BY name
-      `, [userId]),
-      // 用户所属的 Team
-      pool.query(`
-        SELECT t.id, t.name
-        FROM teams t
-        JOIN user_teams ut ON t.id = ut.team_id
-        WHERE ut.user_id = $1
-        ORDER BY t.name
-      `, [userId]),
-      pool.query(`
-        SELECT DISTINCT COALESCE(NULLIF(ur.request_source, ''), 'unknown') AS id
-        FROM usage_records ur
-        WHERE ur.user_id = $1
-        ORDER BY id
-      `, [userId])
-    ]);
-
-    const { sourceLabel, REQUEST_SOURCES } = require('../../utils/request-source');
-    const sources = (sourcesRes.rows || []).map((r) => ({
-      id: r.id,
-      name: sourceLabel(r.id)
-    }));
-    // 始终提供四工具 + 未知选项，便于筛选未出现过的客户端
-    const known = new Set(sources.map((s) => s.id));
-    for (const id of Object.values(REQUEST_SOURCES)) {
-      if (!known.has(id)) sources.push({ id, name: sourceLabel(id) });
-    }
-
-    res.json({
-      sources,
-      models: modelsRes.rows,
-      providers: providersRes.rows,
-      teams: teamsRes.rows
-    });
+    res.json(await readUserUsageFilterOptions(pool, req.authUser.id));
   } catch (error) {
     Logger.error('[获取统计筛选选项] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

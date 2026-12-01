@@ -11,6 +11,8 @@ const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
 const { readUserUsageBreakdown } = require('../utils/user-usage-breakdown');
 const { readUsagePluginBreakdown } = require('../utils/usage-plugin-breakdown');
+const { readUserUsageFilterOptions } = require('../utils/user-usage-filter-options');
+const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
@@ -477,11 +479,70 @@ async function runUsagePagination() {
     await testHistoricalModelLookup(client);
     await testUsagePageIndexes(client, cluster.connection);
     await testUsageOverviews(client);
-    console.log('PASS usage-log pagination, CSV export and single-scan usage overviews');
+    await testUsageFilterOptions(client);
+    console.log('PASS usage-log pagination, CSV export, single-scan usage overviews and filter options');
   } finally {
     try { await client.end(); }
     finally { cluster.stop(); }
   }
+}
+
+function usageScans(node) {
+  return Number(node['Relation Name'] === 'usage_records') + (node.Plans || []).reduce((count, child) => count + usageScans(child), 0);
+}
+
+async function testUsageFilterOptions(client) {
+  await client.query(`
+    CREATE TEMP TABLE user_teams (user_id INT, team_id INT);
+    INSERT INTO users (id, username) VALUES (91, 'Filter test'), (92, 'No usage');
+    INSERT INTO user_teams VALUES (91, 9), (92, 9);
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, request_source) VALUES
+      (60001, 91, 'local', 'primary', 'codex'),
+      (60002, 91, 'local', 'primary', 'codex'),
+      (60003, 91, 'deleted-model', 'deleted-provider', ''),
+      (60004, 91, NULL, NULL, 'legacy-client'),
+      (60005, 91, NULL, NULL, NULL),
+      (60006, 93, 'other-user-model', 'other-user-provider', 'other-user-source');
+  `);
+  const calls = [];
+  let pending = Promise.resolve();
+  const db = { query(sql, params) {
+    calls.push({ sql, params });
+    const result = pending.then(() => client.query(sql, params));
+    pending = result.catch(() => {});
+    return result;
+  } };
+  const handler = loadHandler('routes/user/usage-logs.js', '/stats/filters', db, { readUserUsageFilterOptions });
+  async function options(userId) {
+    calls.length = 0;
+    const res = response();
+    await handler({ authUser: { id: userId }, query: { user_id: '93' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(({ params }) => params.length === 1 && params[0] === userId));
+    return res.data;
+  }
+  const used = await options(91);
+  assert.deepStrictEqual(used.models, [
+    { model_id: 'local', name: 'Resolved model' },
+    { model_id: 'deleted-model', name: 'deleted-model' }
+  ]);
+  assert.deepStrictEqual(used.providers, [
+    { provider_id: 'primary', name: 'Primary' },
+    { provider_id: 'deleted-provider', name: 'deleted-provider' }
+  ]);
+  const expectedSources = new Set(['codex', 'legacy-client', 'unknown', ...Object.values(REQUEST_SOURCES)]);
+  assert.deepStrictEqual(used.sources, Array.from(expectedSources, id => ({ id, name: sourceLabel(id) })));
+  const [{ sql, params }] = calls;
+  const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${sql}`, params);
+  assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
+
+  const empty = await options(92);
+  assert.deepStrictEqual(empty.models, []);
+  assert.deepStrictEqual(empty.providers, []);
+  assert.deepStrictEqual(empty.sources.map(({ id }) => id), Object.values(REQUEST_SOURCES));
+  assert.deepStrictEqual(used.teams, [{ id: 9, name: 'Primary Team' }]);
+  assert.deepStrictEqual(empty.teams, used.teams);
 }
 
 async function testUsageOverviews(client) {
@@ -573,9 +634,6 @@ async function testUsageOverviews(client) {
   assert.equal(result.summary.first_request.toISOString(), '2026-11-01T01:00:00.000Z');
   assert.equal(result.summary.last_request.toISOString(), '2026-11-02T10:00:00.000Z');
 
-  function usageScans(node) {
-    return Number(node['Relation Name'] === 'usage_records') + (node.Plans || []).reduce((count, child) => count + usageScans(child), 0);
-  }
   async function assertSingleOverviewScan() {
     const grouped = calls.filter(({ sql }) => sql.includes('GROUP BY GROUPING SETS ((day)'));
     assert.equal(grouped.length, 1);
