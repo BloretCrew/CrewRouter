@@ -589,19 +589,26 @@ async function getUserPoints(userId) {
   }
 }
 
-async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValues, userId, pointsToDeduct = 0, teamId = null, weightedTokens = 0, pointsCost = null, writeUsageDetail }) {
+async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValues, userId, pointsToDeduct = 0, teamId = null, weightedTokens = 0, pointsCost = null, writeUsageDetail, signal }) {
   let client;
+  let transactionOpen = false;
   let billingResult;
   try {
+    signal?.throwIfAborted();
     client = await dbPool.connect();
+    signal?.throwIfAborted();
     await client.query('BEGIN');
+    transactionOpen = true;
+    signal?.throwIfAborted();
     const inserted = await client.query(usageQuery, usageValues);
+    signal?.throwIfAborted();
     // deductPoints 已在事务内持有用户行锁，并会基于锁内最新 quota 决策实际扣款。
     const result = await deductPoints(userId, pointsToDeduct, client, {
       teamId,
       weightedTokens,
       pointsCost: pointsCost == null ? pointsToDeduct : pointsCost
     });
+    signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
     const actualDeduct = result.pointsToDeduct ?? pointsToDeduct;
     // cost 统一记实扣值：配额未超限时理论计费为正但实扣为 0，避免统计展示虚高
@@ -609,10 +616,15 @@ async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValu
       await client.query('UPDATE usage_records SET cost = $1 WHERE id = $2', [actualDeduct, inserted.rows[0].id]);
     }
     billingResult = { ok: true, id: inserted.rows[0]?.id || null, pointsToDeduct: actualDeduct };
+    signal?.throwIfAborted();
     await writeUsageDetail?.(client, billingResult);
+    signal?.throwIfAborted();
     await client.query('COMMIT');
   } catch (error) {
-    try { await client?.query('ROLLBACK'); } catch (e) { /* ignore */ }
+    if (transactionOpen) {
+      try { await client.query('ROLLBACK'); } catch (e) { /* ignore */ }
+    }
+    if (signal?.aborted && error === signal.reason) throw error;
     Logger.error(`[recordUsageAndDeduct] 错误: userId=${userId}, error=${error.message}`);
     error.billingFailure = true;
     throw error;

@@ -72,6 +72,14 @@ mock('utils/balance.js', {
   async recordUsageAndDeduct(options) {
     state.billingAttempts++;
     state.lastBilling = options;
+    if (state.cancelBeforeBillingCommit) {
+      assert(options.signal, 'Fusion must forward the request lifecycle to billing');
+      await new Promise(resolve => {
+        if (options.signal.aborted) resolve();
+        else options.signal.addEventListener('abort', resolve, { once: true });
+      });
+      options.signal.throwIfAborted();
+    }
     if (state.billingFailure) throw Object.assign(new Error('fixture billing rollback'), { billingFailure: true });
     const pointsToDeduct = options.writeUsageDetail ? 0.000007 : 0;
     await options.writeUsageDetail?.({ async query(sql, values) {
@@ -209,7 +217,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false, simulateBackpressure = false, cancelOnEvent } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false, cancelBeforeBillingCommit = false, simulateBackpressure = false, cancelOnEvent } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -281,6 +289,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.requestModelBindings = [];
   state.modelOverrides = modelOverrides;
   state.billingFailure = billingFailure;
+  state.cancelBeforeBillingCommit = cancelBeforeBillingCommit;
   state.billingAttempts = 0;
   state.lastBilling = null;
   state.fusionDetail = null;
@@ -303,6 +312,15 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   app.use(express.json());
   app.use((req, res, next) => {
     req.once('close', () => requestCloses.push({ complete: req.complete, responseFinished: res.writableEnded }));
+    if (cancelBeforeBillingCommit) {
+      const timer = setInterval(() => {
+        if (state.billingAttempts === 0) return;
+        clearInterval(timer);
+        timers.delete(timer);
+        res.destroy();
+      }, 10);
+      timers.add(timer);
+    }
     if (simulateBackpressure || cancelOnEvent) {
       const write = res.write;
       const blockedEvent = cancelOnEvent || (typeof simulateBackpressure === 'string' ? simulateBackpressure : 'response.output_text.delta');
@@ -419,6 +437,20 @@ async function main() {
       assert.doesNotMatch(result.text, /local-text|message_stop|\[DONE\]/);
       assert.equal(f.received.length, 0);
       assert.equal(state.billingAttempts, 0);
+    });
+    test(`Fusion disconnect before billing commit suppresses the success terminal on ${route}`, {
+      format: route === '/messages' ? 'anthropic' : 'openai', cancelBeforeBillingCommit: true
+    }, async f => {
+      await assert.rejects(post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' }), error => {
+        assert.equal(error.code, 'ECONNRESET');
+        assert.match(error.responseText, /local-text/);
+        assert.doesNotMatch(error.responseText, /message_stop|"finish_reason":"stop"|\[DONE\]/);
+        return true;
+      });
+      await eventually(() => state.fusionFailures === 1, 'Fusion cancellation must settle through the failure path');
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.lastBilling.signal.aborted, true);
+      assert.equal(state.fusionDetail, null);
     });
     test(`Fusion disconnect during terminal backpressure keeps the committed billing on ${route}`, {
       format: route === '/messages' ? 'anthropic' : 'openai',

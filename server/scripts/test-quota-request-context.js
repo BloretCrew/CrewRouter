@@ -604,6 +604,22 @@ async function within(promise, ms = 3000) {
   } finally { clearTimeout(timer); }
 }
 
+test('billing cancellation before or during connection acquisition does not open a transaction', async () => {
+  const controller = new AbortController();
+  let connections = 0;
+  let releases = 0;
+  const bill = balanceHarness({ async connect() {
+    connections++;
+    controller.abort();
+    return { query() { assert.fail('cancelled billing must not query'); }, release() { releases++; } };
+  } }, () => assert.fail('cancelled billing must not link usage'));
+  await assert.rejects(bill({ signal: AbortSignal.abort() }), { name: 'AbortError' });
+  assert.equal(connections, 0);
+  await assert.rejects(bill({ signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(connections, 1);
+  assert.equal(releases, 1);
+});
+
 test('billing releases max1 connection before capture and capture failure never rolls back committed debit', async () => {
   let held = false;
   let balance = 10;
@@ -701,6 +717,26 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
     assert.equal(links, 2);
     assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 3);
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '1');
+
+    const cancelled = new AbortController();
+    await assert.rejects(within(bill({ ...args, signal: cancelled.signal, async writeUsageDetail(client, result) {
+      await writeUsageDetail(client, result);
+      cancelled.abort();
+    } })), { name: 'AbortError' });
+    assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '4.000000');
+    assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_records')).rows[0].count, '3');
+    assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '1');
+    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 4);
+    assert.equal(links, 2);
+
+    const committed = new AbortController();
+    const billThenDisconnect = balanceHarness(db, async () => { committed.abort(); });
+    const result = await within(billThenDisconnect({ ...args, signal: committed.signal, writeUsageDetail }));
+    assert.equal(result.ok, true);
+    assert.equal(committed.signal.aborted, true);
+    assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '2.000000');
+    assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '2');
+    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 4);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
   }

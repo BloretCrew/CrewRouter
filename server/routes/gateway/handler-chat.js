@@ -486,7 +486,7 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
        result.content || null, totalTokens, actualDeduct, result.fusion?.total_latency || 0]
     );
     signal?.throwIfAborted();
-    usageResult = await recordUsageAndDeduct({ pool, writeUsageDetail, usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
+    usageResult = await recordUsageAndDeduct({ pool, signal, writeUsageDetail, usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
        weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, ${usageMetricPlaceholders(20)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
        fusionPromptTokens, fusionCompletionTokens,
