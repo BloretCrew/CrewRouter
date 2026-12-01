@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const { EventEmitter } = require('node:events');
+const { EventEmitter, getEventListeners } = require('node:events');
 const sse = require('../protocol/sse');
 const { createSSEParser, formatSSE } = sse;
 const normalize = require('../utils/token-normalize');
@@ -30,6 +30,40 @@ const { relaySignatureStream } = loadModule('signature-stream-relay.js', {
   './inject-prompt-stream': scrub, './token-normalize': normalize,
   './inject-prompt-scrub': require('../utils/inject-prompt-scrub'), '../logger': logger
 });
+
+for (const source of ['request', 'response', 'signal']) {
+  test(`signature relay wakes a pending read on ${source} cancellation`, { timeout: 1500 }, async () => {
+    const controller = new AbortController();
+    const req = Object.assign(new EventEmitter(), { _requestLifecycle: { signal: controller.signal } });
+    const res = new EventEmitter();
+    let notifyPull;
+    const pulling = new Promise(resolve => { notifyPull = resolve; });
+    let unblockCleanup;
+    const cleanup = new Promise(resolve => { unblockCleanup = resolve; });
+    let cancellations = 0;
+    const body = new ReadableStream({
+      pull() { notifyPull(); return cleanup; },
+      cancel() { cancellations++; return cleanup; },
+    }, { highWaterMark: 0 });
+    try {
+      const pending = relaySignatureStream({
+        response: { body }, req, res, format: 'responses', write: () => assert.fail('must not write after cancellation'),
+      });
+      await pulling;
+      if (source === 'request') req.emit('close');
+      if (source === 'response') res.emit('close');
+      if (source === 'signal') controller.abort();
+      await assert.rejects(pending, /Client disconnected/);
+      assert.equal(cancellations, 1);
+      assert.equal(body.locked, false);
+      assert.equal(req.listenerCount('close'), 0);
+      assert.equal(res.listenerCount('close'), 0);
+      assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+    } finally {
+      unblockCleanup();
+    }
+  });
+}
 
 test('signature relay cancels and releases upstream after an oversized event', async () => {
   const { relaySignatureStream: boundedRelay } = loadModule('signature-stream-relay.js', {

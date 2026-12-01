@@ -13,6 +13,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const parser = createUpstreamSSEParser();
   const decoder = new TextDecoder();
   const reader = response.body.getReader();
+  const signal = req._requestLifecycle?.signal;
   const injectPrompt = req.apiUser?.injectPrompt;
   const parts = new Map();
   const partsByItem = new Map();
@@ -37,15 +38,29 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   let sequenced = false;
   let buffering = false;
   const tail = [];
-  const onClose = () => { disconnected = true; };
-  const onRequestClose = () => { if (!req.complete) disconnected = true; };
+  let readerActive = true;
+  let cancellation;
+  const cancelReader = async () => {
+    try { await reader.cancel?.(); } catch { /* 已中断的 reader */ }
+  };
+  const onClose = () => {
+    disconnected = true;
+    if (readerActive) {
+      readerActive = false;
+      cancellation = cancelReader();
+    }
+  };
+  const onRequestClose = () => { if (!req.complete) onClose(); };
   req.on?.('close', onRequestClose);
   res.on?.('close', onClose);
+  signal?.addEventListener('abort', onClose, { once: true });
+  const isDisconnected = () => disconnected || req.aborted || res.destroyed || res.writableEnded || signal?.aborted;
   const release = () => {
     if (released) return;
     released = true;
     req.removeListener?.('close', onRequestClose);
     res.removeListener?.('close', onClose);
+    signal?.removeEventListener('abort', onClose);
     tail.length = 0;
     terminal = null;
     candidate = null;
@@ -59,8 +74,8 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   };
   const assertConnected = () => {
     if (released) throw new Error('Stream relay released');
-    if (disconnected || req.aborted || res.destroyed || res.writableEnded || req._requestLifecycle?.signal?.aborted) {
-      throw new Error('Client disconnected');
+    if (isDisconnected()) {
+      throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
     }
   };
   const send = async data => {
@@ -366,9 +381,14 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         }
       }
     };
+  } catch (error) {
+    assertConnected();
+    throw error;
   } finally {
+    readerActive = false;
     if (!returned) release();
-    try { await reader.cancel?.(); } catch { /* 已中断的 reader */ }
+    cancellation ||= cancelReader();
+    if (!isDisconnected()) await cancellation;
     reader.releaseLock?.();
   }
 }
