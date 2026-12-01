@@ -168,7 +168,7 @@ async function closeServer(server) {
 function frame(data, event) {
   return `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`;
 }
-function streamFrames(format, safeguards = false, outputTokens = 0) {
+function streamFrames(format, safeguards = false, outputTokens = 0, cacheUsage = {}) {
   const safeguardResults = safeguards ? { safeguard_results: SAFEGUARD_RESULTS } : {};
   if (format === 'gemini') return {
     start: '',
@@ -181,7 +181,7 @@ function streamFrames(format, safeguards = false, outputTokens = 0) {
     end: frame({ type: 'response.completed', response: { id: 'resp_local', object: 'response', status: 'completed', output: [], usage: { input_tokens: 0, output_tokens: 0 } } }, 'response.completed'),
   };
   if (format === 'anthropic') return {
-    start: frame({ type: 'message_start', message: { id: 'msg_local', type: 'message', role: 'assistant', model: 'local', content: [], usage: { input_tokens: 0, output_tokens: 0 } } }, 'message_start') + frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
+    start: frame({ type: 'message_start', message: { id: 'msg_local', type: 'message', role: 'assistant', model: 'local', content: [], usage: { input_tokens: 0, output_tokens: 0, ...cacheUsage } } }, 'message_start') + frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
     delta: frame({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'local-text' } }, 'content_block_delta'),
     end: frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop') + frame({ type: 'message_delta', delta: { stop_reason: 'end_turn', ...safeguardResults }, usage: { output_tokens: outputTokens } }, 'message_delta') + frame({ type: 'message_stop' }, 'message_stop'),
   };
@@ -234,7 +234,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         return;
       }
       if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
-        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, entry.body.model === 'outer' ? 1 : 0);
+        const cacheUsage = mode === 'fusion-cached' ? { input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 } : {};
+        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, entry.body.model === 'outer' ? 1 : 0, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
         const interval = setInterval(() => res.write(frames.delta), 25);
@@ -375,6 +376,13 @@ async function main() {
       await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
       assert.equal(state.lastBilling.weightedTokens, 7);
       assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [1, 0, 1, 7]);
+    });
+    test(`Fusion accounts for Anthropic cache reads and writes on ${route}`, { format: 'anthropic', mode: 'fusion-cached' }, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' });
+      assert.match(result.text, /local-text/);
+      if (route === '/chat/completions') assert.match(result.text, /"prompt_tokens":21/);
+      await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
+      assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [22, 21, 1, 91]);
     });
     test(`Fusion exhausted attempt budget prevents any synthesis upstream on ${route}`, {}, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis-exhausted' });

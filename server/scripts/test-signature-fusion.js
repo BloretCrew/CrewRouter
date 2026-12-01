@@ -13,6 +13,7 @@ const lifecycle = require('../utils/request-lifecycle');
 const clientStreamModule = require('../fusion/client-stream');
 const requestBodyModule = require('../fusion/request-body');
 const fusionBilling = require('../fusion/billing');
+const tokenNormalize = require('../utils/token-normalize');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
@@ -40,6 +41,9 @@ const names = [
 const frame = obj => `data: ${JSON.stringify(obj)}\n\n`;
 const oaChoice = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
 const oaUsage = { prompt_tokens: 7, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 2 } };
+const anthropicUsage = { input_tokens: '7', cache_read_input_tokens: '2', cache_creation_input_tokens: '4' };
+const expectedOpenAIUsage = { promptTokens: 7, completionTokens: 3, totalTokens: 10, cachedTokens: 2, cacheCreationTokens: 0, imageTokens: 0 };
+const expectedAnthropicUsage = { promptTokens: 13, completionTokens: 3, totalTokens: 16, cachedTokens: 2, cacheCreationTokens: 4, imageTokens: 0 };
 
 test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模型配置不序列化', () => {
   const { billingModel, summarizeFusionUsage } = fusionBilling;
@@ -282,6 +286,7 @@ function fusionTransport(proxyPool) {
 function bufferedModel(proxyPool) {
   return loadActual('fusion/model-upstream.js', {
     '../logger': logger,
+    '../utils/token-normalize': tokenNormalize,
     '../utils/request-lifecycle': lifecycle,
     './upstream-transport': fusionTransport(proxyPool),
     './request-body': requestBodyModule
@@ -332,7 +337,7 @@ for (const format of ['openai', 'anthropic']) {
         if (calls.length === 1) throw Object.assign(new Error('未连接'), { code: 'ECONNREFUSED' });
         return { ok: true, async json() {
           return anthropic
-            ? { content: [{ text: '结果' }], usage: { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 2 } }
+            ? { content: [{ text: '结果' }], usage: { ...anthropicUsage, output_tokens: '3' } }
             : { choices: [{ message: { content: '结果' } }], usage: oaUsage };
         } };
       }
@@ -343,7 +348,7 @@ for (const format of ['openai', 'anthropic']) {
     const result = await callModel(model.id, [{ role: 'system', content: '规则' }], { requestContext, tool_choice: 'required' });
     assert.deepEqual(calls, ['primary', 'backup']);
     assert.equal(result.content, '结果');
-    assert.deepEqual({ ...result.usage }, { promptTokens: 7, completionTokens: 3, cachedTokens: 2 });
+    assert.deepEqual({ ...result.usage }, anthropic ? expectedAnthropicUsage : expectedOpenAIUsage);
   });
 }
 
@@ -447,7 +452,7 @@ function upstream(anthropic, { text = '正文', tool = false, sameFrame = false,
   }
   const reason = stopReason || (tool ? 'tool_use' : 'end_turn');
   return [
-    { type: 'message_start', message: { usage: { input_tokens: 7, cache_read_input_tokens: 2 } } },
+    { type: 'message_start', message: { usage: anthropicUsage } },
     { type: 'content_block_start', index: 1, content_block: tool ? { type: 'tool_use', id: 'tool_1', name: 'lookup', input: {} } : { type: 'text', text: '' } },
     { type: 'content_block_delta', index: 1, delta: tool ? { type: 'input_json_delta', partial_json: '{}' } : { type: 'text_delta', text } },
     { type: 'content_block_stop', index: 1 },
@@ -577,6 +582,7 @@ async function run(name, settings = {}) {
   } } } : {});
   const { streamSynthesis } = loadActual('fusion/synthesis-relay.js', {
     '../logger': logger,
+    '../utils/token-normalize': tokenNormalize,
     './synthesis-upstream': synthesisUpstream,
     '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     '../protocol/sse': settings.maxFrameLength ? {
@@ -687,6 +693,7 @@ test('Fusion upstream request shape depends on the provider protocol, not the cl
 
 for (const name of names) {
   const anthropic = name.startsWith('streamAnthropic');
+  const expectedSignature = `SIG ${anthropic ? 16 : 10} tokens 2`;
   const outputAnthropic = name === 'streamAnthropicSynthesis' || name === 'streamOpenAIToAnthropicSynthesis';
   test(`${name}: 只在未发送时切换有效密钥，计量绑定实际密钥`, async () => {
     const { requests, result } = await run(name, {
@@ -708,9 +715,9 @@ for (const name of names) {
   test(`${name}: 正文后签名先于终止，返回正文及 usage 无污染（含分片与 EOF 残余）`, async () => {
     const { events, result, calls } = await run(name, { fragmented: true, noFinalNewline: true, sameFrame: true });
     assert.equal(result.content, '正文');
-    assert.deepEqual(result.usage, { promptTokens: 7, completionTokens: 3, cachedTokens: 2 });
+    assert.deepEqual(result.usage, anthropic ? expectedAnthropicUsage : expectedOpenAIUsage);
     assert.equal(calls, 1);
-    const sig = events.findIndex(e => (e.delta?.text || e.choices?.[0]?.delta?.content || '').includes('SIG 10 tokens 2'));
+    const sig = events.findIndex(e => (e.delta?.text || e.choices?.[0]?.delta?.content || '').includes(expectedSignature));
     assert(sig > 0, '签名须在正文之后');
     if (outputAnthropic) {
       assert(!events.some(e => e.type === 'content_block_start'), '不能新建纯签名块');
@@ -756,6 +763,13 @@ for (const name of names) {
     });
   }
   const raw = upstream(anthropic);
+  test(`${name}: 非法 token 用量不生成签名或成功终态`, async () => {
+    const invalidUsage = anthropic ? raw.replace('"cache_creation_input_tokens":"4"', '"cache_creation_input_tokens":-4')
+      : raw.replace('"prompt_tokens":7', '"prompt_tokens":-7');
+    const { output, calls } = await run(name, { raw: invalidUsage, expectedReadFailure: /Invalid token count/ });
+    assert.equal(calls, 0);
+    assert.doesNotMatch(output, /event: message_stop|data: \[DONE\]/);
+  });
   for (const [label, bad] of [
     ['无终止事件 EOF', anthropic ? raw.slice(0, raw.indexOf('data: {"type":"message_delta"')) : frame(oaChoice({ content: '正文' }))],
     ['错误事件', raw + (anthropic ? 'event: error\ndata: {"type":"error","error":{"message":"failed"}}\n\n' : frame({ error: { message: 'failed' } }))],
@@ -776,7 +790,7 @@ for (const name of names) {
   test(`${name}: CRLF、多行 data 与注释正常解析`, async () => {
     const raw = upstream(anthropic).replace('data: {', ': heartbeat\nretry: 1000\ndata: {\ndata: ').replace(/\n/g, '\r\n');
     const { output, result } = await run(name, { raw });
-    assert(output.includes('SIG 10 tokens 2'));
+    assert(output.includes(expectedSignature));
     assert.equal(result.content, '正文');
   });
   test(`${name}: 有效正文先交付，超限尾帧阻止正常收尾`, async () => {
@@ -790,7 +804,7 @@ for (const name of names) {
   });
   test(`${name}: 正常请求关闭不取消合成`, async () => {
     const { output, calls } = await run(name, { completedRequestClose: true });
-    assert(output.includes('SIG 10 tokens 2'));
+    assert(output.includes(expectedSignature));
     assert.equal(calls, 1);
   });
   test(`${name}: 背压暂停正文、签名和终态直到 drain`, { timeout: 2000 }, async () => {
@@ -863,7 +877,7 @@ test('Anthropic 两路径签名不依赖 output_tokens 非零，且计入 text b
     const { output, result } = await run(name, { raw });
     assert.equal(result.content, '初始正文');
     assert.equal(result.usage.completionTokens, 0);
-    assert(output.includes('SIG 7 tokens 2'));
+    assert(output.includes('SIG 13 tokens 2'));
   }
 });
 
@@ -920,7 +934,7 @@ test('OpenAI native output preserves finish metadata and does not invent a finis
   });
   assert.deepEqual(normal.events.at(-2).usage, usage);
   assert.match(normal.output, /SIG 10 tokens 2/);
-  assert.equal(normal.result.usage.cachedTokens, 0);
+  assert.equal(normal.result.usage.cachedTokens, 2);
 
   const doneOnly = await run('streamOpenAISynthesis', { raw: frame(oaChoice({ content: '正文' })) + done });
   assert.equal(doneOnly.calls, 1);
@@ -935,7 +949,7 @@ test('OpenAI 两路径接收 finish 后的用量，但拒绝重复 DONE 和 DONE
   for (const name of ['streamOpenAISynthesis', 'streamOpenAIToAnthropicSynthesis']) {
     const normal = await run(name, { raw: content + usage + done });
     assert.equal(normal.result.content, '正文');
-    assert.deepEqual(normal.result.usage, { promptTokens: 7, completionTokens: 3, cachedTokens: 2 });
+    assert.deepEqual(normal.result.usage, expectedOpenAIUsage);
     assert.equal(normal.calls, 1);
     for (const tail of [done, usage, frame(oaChoice({ content: '无效' }))]) {
       const invalid = await run(name, { raw: content + usage + done + tail, expectedReadFailure: /OpenAI/ });

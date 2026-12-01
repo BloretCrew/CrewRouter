@@ -5,6 +5,7 @@ const { withSynthesisStream } = require('./synthesis-upstream');
 const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('../utils/api-signature');
+const { normalizeUsageTokens } = require('../utils/token-normalize');
 const {
   ensureChatCompletionChunk,
   buildChatCompletionChunk,
@@ -101,11 +102,7 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
   return {
     totalContent, lastUsage, hasToolCalls, finishReason, chunkCount,
     completed,
-    usage: {
-      promptTokens: lastUsage?.prompt_tokens || 0,
-      completionTokens: lastUsage?.completion_tokens || 0,
-      cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
-    }
+    usage: normalizeUsageTokens(lastUsage)
   };
 }
 
@@ -158,16 +155,13 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
         lastUsage = {
           prompt_tokens: usage.promptTokens,
           completion_tokens: usage.completionTokens,
-          total_tokens: usage.promptTokens + usage.completionTokens
+          total_tokens: usage.totalTokens
         };
       }
       await injectFusionSignature(res, {
         format: 'openai',
         model: native ? streamMeta.model : model,
-        usage: native ? {
-          ...usage,
-          cachedTokens: usage.cachedTokens || lastUsage?.cached_tokens || 0
-        } : usage,
+        usage,
         hasTextContent: totalContent.length > 0,
         hasToolCalls,
         finishReason,
@@ -246,9 +240,13 @@ function anthropicStopReason(finishReason) {
 
 async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitThinking }) {
   let totalContent = '';
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cachedTokens = 0;
+  const rawUsage = {};
+  const mergeUsage = update => {
+    if (!update) return;
+    for (const field of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'image_tokens', 'imageTokens']) {
+      if (update[field] != null) rawUsage[field] = update[field];
+    }
+  };
   let chunkCount = 0;
   let hasToolCalls = false;
   let sawStop = false;
@@ -263,8 +261,7 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
     if (sawStop) throw new Error('Anthropic message_stop 后仍有数据');
     if (stopReason && parsed.type !== 'message_stop' && parsed.type !== 'message_delta') throw new Error('Anthropic message_delta 后仍有正文');
     if (parsed.type === 'message_start') {
-      inputTokens = parsed.message?.usage?.input_tokens || 0;
-      cachedTokens = parsed.message?.usage?.cache_read_input_tokens || 0;
+      mergeUsage(parsed.message?.usage);
     } else if (parsed.type === 'content_block_start') {
       if (currentBlockType !== null) throw new Error('Anthropic block 尚未关闭');
       currentBlockType = parsed.content_block?.type || null;
@@ -290,7 +287,7 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
       currentBlockIndex = null;
     } else if (parsed.type === 'message_delta') {
       if (currentBlockType) throw new Error('Anthropic message_delta 时 block 尚未关闭');
-      if (parsed.usage?.output_tokens != null) outputTokens = parsed.usage.output_tokens;
+      mergeUsage(parsed.usage);
       if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
     } else if (parsed.type === 'message_stop') {
       if (currentBlockType) throw new Error('Anthropic message_stop 时 block 尚未关闭');
@@ -302,7 +299,7 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
   requireSynthesisTerminal(client, completed);
   return {
     totalContent,
-    usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
+    usage: normalizeUsageTokens(rawUsage, 'anthropic'),
     chunkCount,
     hasToolCalls,
     completed,

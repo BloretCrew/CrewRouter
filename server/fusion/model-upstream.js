@@ -2,29 +2,14 @@
 
 const Logger = require('../logger');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
+const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { buildAnthropicRequestBody } = require('./request-body');
 const { getFusionProviderFormat, sendFusionRequest } = require('./upstream-transport');
 
-function readOpenAIResult(data, latency) {
+function readModelResult(data, format, latency) {
   return {
-    content: data.choices?.[0]?.message?.content || '',
-    usage: {
-      promptTokens: data.usage?.prompt_tokens || 0,
-      completionTokens: data.usage?.completion_tokens || 0,
-      cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens || 0
-    },
-    latency
-  };
-}
-
-function readAnthropicResult(data, latency) {
-  return {
-    content: data.content?.[0]?.text || '',
-    usage: {
-      promptTokens: data.usage?.input_tokens || 0,
-      completionTokens: data.usage?.output_tokens || 0,
-      cachedTokens: data.usage?.cache_read_input_tokens || 0
-    },
+    content: (format === 'anthropic' ? data.content?.[0]?.text : data.choices?.[0]?.message?.content) || '',
+    usage: normalizeUsageTokens(data.usage, format),
     latency
   };
 }
@@ -46,7 +31,7 @@ async function callBufferedModel(provider, body, requestContext, clientSignal) {
     }
 
     const latency = Date.now() - startTime;
-    const result = anthropic ? readAnthropicResult(data, latency) : readOpenAIResult(data, latency);
+    const result = readModelResult(data, format, latency);
     Logger.info(`[Fusion] ${format} 调用成功: latency=${latency}ms, tokens=${result.usage.promptTokens + result.usage.completionTokens}`);
     return result;
   } catch (error) {
