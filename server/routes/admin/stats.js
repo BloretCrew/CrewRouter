@@ -12,7 +12,7 @@ const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
 const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
-const { readUsageModelRanking } = require('../../utils/usage-model-ranking');
+const { readUsageCatalogRankings } = require('../../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../../utils/usage-membership-rankings');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
@@ -241,38 +241,8 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
     const modelsResult = await pool.query('SELECT COUNT(*) as total FROM models WHERE enabled = TRUE');
     const apiKeysResult = await pool.query('SELECT COUNT(*) as total FROM api_keys');
     const overview = await readUsageOverview(pool, whereUsage, baseParams);
-    const byModel = await readUsageModelRanking(pool, whereUsage, baseParams);
-    const byProviderResult = await pool.query(`
-      SELECT
-        COALESCE(p.name, u.provider_id, '未知') as provider,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cached_tokens) as cached_tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      LEFT JOIN providers p ON u.provider_id = p.id
-      ${whereUsage}
-      GROUP BY COALESCE(p.name, u.provider_id, '未知')
-      ORDER BY requests DESC
-      LIMIT 20
-    `, baseParams);
+    const { byModel, byProvider, bySourceModel } = await readUsageCatalogRankings(pool, whereUsage, baseParams);
     const { byUser, byTeam } = await readUsageMembershipRankings(pool, whereUsage, baseParams);
-
-    const bySourceModelResult = await pool.query(`
-      SELECT
-        COALESCE(NULLIF(u.request_source, ''), 'unknown') as request_source,
-        u.model_id,
-        m.name as model_name,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      LEFT JOIN models m ON u.model_id = m.id
-      ${whereUsage}
-      GROUP BY COALESCE(NULLIF(u.request_source, ''), 'unknown'), u.model_id, m.name
-      ORDER BY requests DESC
-      LIMIT 80
-    `, baseParams);
 
     const { buildSourceStats } = require('../../utils/source-stats');
     const { bySource, sourceSummary } = buildSourceStats(overview.sources);
@@ -289,10 +259,10 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       range: explicitRange ? { start: startDate, end: endDate } : { days },
       daily: dailyWithAnomalies,
       byModel,
-      byProvider: byProviderResult.rows,
+      byProvider,
       bySource,
       dailyBySource: overview.dailyBySource,
-      bySourceModel: bySourceModelResult.rows,
+      bySourceModel,
       byUser,
       byTeam,
       sourceSummary
