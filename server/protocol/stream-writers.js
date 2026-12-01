@@ -4,7 +4,7 @@ const wireShapes = require('./wire-shapes');
 const geminiCodec = require('./gemini');
 const responsesCodec = require('./responses');
 const interactionsCodec = require('./interactions');
-const { mediaPlaceholder } = require('./helpers');
+const { mediaPlaceholder, safeParseJson } = require('./helpers');
 const { formatSSE, formatDone } = require('./sse');
 
 /**
@@ -576,12 +576,11 @@ function createGeminiWriter(options = {}) {
   const id = options.id || genId('resp');
   let usage;
   let finishReason;
-  let wroteAny = false;
   let firstJson = true;
-  const toolStates = new Map();
+  const tools = createToolStateIndex();
+  const pending = [];
 
   async function emitChunk(chunk) {
-    wroteAny = true;
     if (alt === 'sse') {
       await write(`data: ${JSON.stringify(chunk)}\n\n`);
       return;
@@ -592,16 +591,22 @@ function createGeminiWriter(options = {}) {
   }
 
   function accumulateTool(block) {
-    const index = block.index ?? 0;
-    let state = toolStates.get(index);
+    const index = tools.resolve(block);
+    let state = tools.states.get(index);
     if (!state) {
-      state = { index, id: block.id, name: block.name, argumentsText: '' };
-      toolStates.set(index, state);
+      state = { index, argumentsText: '', ready: false };
+      tools.states.set(index, state);
+      pending.push({ tool: state });
     }
-    if (block.id) state.id = block.id;
-    if (block.name) state.name = block.name;
+    if (state.ready) return;
+    if (block.type === 'tool_call') {
+      tools.assignId(state, block.id);
+      state.name ||= block.name;
+      state.input ||= block.input;
+      state.signature ||= block.signature;
+      state.passthrough ||= block.passthrough;
+    }
     state.argumentsText += block.argumentsText || '';
-    return state;
   }
 
   function convert(event) {
@@ -613,49 +618,50 @@ function createGeminiWriter(options = {}) {
     });
   }
 
+  async function flushPending(force = false) {
+    const blocks = [];
+    let consumed = 0;
+    for (const entry of pending) {
+      const state = entry.tool;
+      if (state) {
+        if (!force && !state.ready) break;
+        const { id, name, argumentsText, signature, passthrough } = state;
+        if (id || name) {
+          blocks.push({ type: 'tool_call', id, name, signature, passthrough, input: safeParseJson(argumentsText || undefined, state.input || {}) });
+        }
+      } else blocks.push(entry.block);
+      consumed++;
+    }
+    if (consumed) pending.splice(0, consumed);
+    if (blocks.length) await emitChunk(convert({ delta: { role: 'assistant', blocks } }));
+  }
+
   return {
     async start() {},
     async push(event) {
       if (!event) return;
       if (event.usage) usage = snapshotUsage(event.usage);
       if (event.finishReason) finishReason = event.finishReason;
-      const blocks = event.delta?.blocks || [];
-      const immediate = [];
-      for (const block of blocks) {
-        if (block.type === 'tool_call' && block.streamDelta) accumulateTool(block);
-        else if (block.type === 'tool_call_delta') accumulateTool(block);
-        else if (block.type === 'tool_call') immediate.push(block);
-        else immediate.push(block);
+      for (const block of event.delta?.blocks || []) {
+        if (block.type === 'tool_call_delta' || (block.type === 'tool_call' && block.streamDelta)) accumulateTool(block);
+        else pending.push({ block });
       }
-      if (!immediate.length) return;
-      const chunk = convert({ delta: { role: 'assistant', blocks: immediate } });
-      if (chunk && Object.keys(chunk).length) await emitChunk(chunk);
+      await flushPending();
+    },
+    async completeTool(completion) {
+      const state = tools.states.get(completion.index);
+      if (!state || state.ready) return;
+      if (typeof completion.argumentsText === 'string') state.argumentsText = completion.argumentsText;
+      state.ready = true;
+      await flushPending();
     },
     async end(finalEvent = {}) {
-      for (const state of toolStates.values()) {
-        let input = {};
-        try { input = JSON.parse(state.argumentsText || '{}'); } catch { input = {}; }
-        const chunk = convert({
-          delta: {
-            blocks: [{
-              type: 'tool_call',
-              id: state.id,
-              name: state.name,
-              input,
-              argumentsText: state.argumentsText
-            }]
-          }
-        });
-        await emitChunk(chunk);
-      }
+      await flushPending(true);
       const finalUsage = finalEvent.usage || usage;
       const finalFinish = finalEvent.finishReason || finishReason || 'stop';
       const chunk = convert({ finishReason: finalFinish, usage: finalUsage });
       await emitChunk(chunk);
-      if (alt === 'json') {
-        if (firstJson) await write('[');
-        await write(']');
-      }
+      if (alt === 'json') await write(']');
     },
     async error(error) {
       const payload = { error: { code: 502, message: error?.message || String(error), status: 'UNAVAILABLE' } };

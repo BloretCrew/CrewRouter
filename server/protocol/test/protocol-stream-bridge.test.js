@@ -295,6 +295,53 @@ test('Gemini writer supports the JSON array streaming alt', async () => {
   assert.equal(array.at(-1).candidates[0].finishReason, 'STOP');
 });
 
+test('Gemini writer emits complete calls in stream order with Responses argument snapshots', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_text.delta', delta: 'before' },
+    { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },
+    { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '{"first":' },
+    { type: 'response.output_text.delta', delta: 'between' },
+    { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
+    { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":2}' },
+    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
+    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.completed' });
+  for (const alt of ['sse', 'json']) {
+    let output = '';
+    const writer = createStreamWriter('gemini', { alt, write: async chunk => { output += chunk; } });
+    for (const event of upstream.slice(0, 7)) {
+      await writer.push(event);
+      if (event.completedTool) await writer.completeTool?.(event.completedTool);
+    }
+    assert.doesNotMatch(output, /"functionCall"|"text":"between"/);
+    for (const event of upstream.slice(7, -1)) {
+      await writer.push(event);
+      if (event.completedTool) await writer.completeTool?.(event.completedTool);
+    }
+    assert.match(output, /"text":"before"[\s\S]+"id":"first"[\s\S]+"text":"between"[\s\S]+"id":"second"/);
+    await writer.end(upstream.at(-1));
+    const chunks = alt === 'json' ? JSON.parse(output) : frames(output).map(frame => JSON.parse(frame.data));
+    const parts = chunks.flatMap(chunk => chunk.candidates[0].content.parts);
+    assert.deepEqual(parts.map(part => part.text ?? part.functionCall), [
+      'before', { id: 'first', name: 'one', args: { first: 1 } }, 'between', { id: 'second', name: 'two', args: { second: 2 } },
+    ]);
+  }
+});
+
+test('Gemini writer resolves distinct unindexed tools by ID and falls back at stream end', async () => {
+  const blocks = [
+    { type: 'tool_call', id: 'first', name: 'one', signature: 'thought-proof', streamDelta: true, argumentsText: '{"first":' },
+    { type: 'tool_call', id: 'second', name: 'two', streamDelta: true, argumentsText: '{"second":' },
+    { type: 'tool_call_delta', id: 'first', argumentsText: '1}' },
+    { type: 'tool_call_delta', id: 'second', argumentsText: '2}' },
+  ];
+  const { output } = await collect('gemini', [{ delta: { blocks } }]);
+  const parts = frames(output).flatMap(frame => JSON.parse(frame.data).candidates[0].content.parts);
+  assert.deepEqual(parts.map(part => part.functionCall), [{ id: 'first', name: 'one', args: { first: 1 } }, { id: 'second', name: 'two', args: { second: 2 } }]);
+  assert.equal(parts[0].thoughtSignature, 'thought-proof');
+});
+
 test('Interactions writer emits the documented step event sequence', async () => {
   const { output, writer } = await collect('interactions', events);
   const names = frames(output).map(frame => frame.event);
