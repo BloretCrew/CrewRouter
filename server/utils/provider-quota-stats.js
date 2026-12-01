@@ -123,21 +123,24 @@ async function queryUsageContribution(pool, options, scope, userId) {
   const params = [options.start, options.end];
   const conditions = [];
   const bind = value => { params.push(value); return `$${params.length}`; };
+  let userParam;
   if (scope === 'user') {
-    conditions.push(`u.user_id = ${bind(userId)}`);
+    userParam = params.push(userId);
     const visibleParams = [];
     const visible = accountScope({}, scope, userId, visibleParams).replace(/\$1\b/g, bind(userId));
     conditions.push(`EXISTS (SELECT 1 FROM ${ACCOUNT_RELATION} a WHERE a.provider_id = u.provider_id AND ${visible})`);
     if (options.user_id || options.team_id) throw invalid('无效的用户关联筛选');
   }
   for (const [key, column] of Object.entries({ provider_id: 'u.provider_id', user_id: 'u.user_id', model_id: 'u.model_id', api_key_id: 'u.api_key_id', request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')" })) {
-    if (options[key]) conditions.push(`${column} = ${bind(options[key])}`);
+    if (!options[key]) continue;
+    if (key === 'user_id') userParam = params.push(options[key]);
+    else conditions.push(`${column} = ${bind(options[key])}`);
   }
   if (options.team_id) conditions.push(`EXISTS (SELECT 1 FROM users usr WHERE usr.id = u.user_id AND usr.team_id = ${bind(options.team_id)})`);
   if (options.workspace_path) conditions.push(`u.workspace_path = ${bind(options.workspace_path)}`);
   const result = await pool.query(`SELECT u.provider_id, u.agg_date::text AS date,
     SUM(u.request_count)::bigint AS requests, COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens, COALESCE(SUM(u.cost), 0)::numeric AS cost
-    FROM ${makeProviderUsageSourceSql({ bounded: true })} u ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+    FROM ${makeProviderUsageSourceSql({ bounded: true, userParam })} u ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
     GROUP BY u.provider_id, u.agg_date ORDER BY date`, params);
   return result.rows.map(row => ({ provider_id: row.provider_id, date: row.date, requests: Number(row.requests), tokens: Number(row.tokens), cost: Number(row.cost) }));
 }

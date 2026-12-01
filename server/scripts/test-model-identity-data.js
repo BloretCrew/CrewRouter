@@ -564,7 +564,7 @@ async function testAdminMultiStats(client) {
   assert.equal((await stats(associationQuery)).summary.requests, '502');
   const [associationCall] = calls;
   const associationPlan = await client.query(`EXPLAIN (ANALYZE, COSTS OFF) ${associationCall.sql}`, associationCall.params);
-  assert.match(associationPlan.rows.map(row => row['QUERY PLAN']).join('\n'), /Index Cond: .*created_at >= .*created_at </);
+  assert.match(associationPlan.rows.map(row => row['QUERY PLAN']).join('\n'), /Index Cond: .*user_id = 41.*created_at >= .*created_at </);
   await client.query('DELETE FROM usage_records WHERE id = 61001');
   assert.equal((await stats(associationQuery)).summary.requests, '502');
   const association = await stats({ ...associationQuery, workspace_path: 'workspace-61001' });
@@ -577,6 +577,12 @@ async function testAdminMultiStats(client) {
   assert.equal(emptyAssociation.summary.requests, null);
   assert.deepStrictEqual(emptyAssociation.combinations, []);
   await client.query('DELETE FROM usage_records WHERE id IN (61502, 61503)');
+  await client.query(`INSERT INTO usage_records (id, user_id, created_at) VALUES
+    (61504, NULL, '2026-11-07 12:00+08'), (61505, 0, '2026-11-07 12:00+08')`);
+  assert.equal((await stats({ data_source: 'association', user_id: '0' })).summary.requests, '2');
+  assert.equal((await stats({ user_id: '0' })).summary.requests, '1');
+  await archiveProviderUsage(client, { ids: [61504] });
+  assert.equal((await stats({ data_source: 'association', user_id: '0' })).summary.requests, '2');
 
   await client.query(`
     INSERT INTO models (id, name, provider, upstream_model_id) VALUES

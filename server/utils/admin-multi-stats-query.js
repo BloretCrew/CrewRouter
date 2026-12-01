@@ -23,7 +23,9 @@ async function readAdminMultiStats(db, query, { start, end }) {
       conditions.push(sql.replace('?', `$${params.push(String(value))}`));
     }
   };
-  addFilter(query.user_id, 'u.user_id = ?::int');
+  const userParam = association && query.user_id !== undefined && query.user_id !== null && String(query.user_id).trim() !== ''
+    ? params.push(String(query.user_id)) : undefined;
+  if (!association) addFilter(query.user_id, 'u.user_id = ?::int');
   addFilter(query.team_id, 'usr.team_id = ?::int');
 
   addFilter(query.model_id, 'u.model_id = ?');
@@ -32,7 +34,7 @@ async function readAdminMultiStats(db, query, { start, end }) {
   addFilter(query.workspace_path, `COALESCE(${project}, '__unknown__') = ?`);
 
   const from = `
-    FROM ${association ? makeProviderUsageSourceSql({ bounded: true }) : 'usage_records'} u
+    FROM ${association ? makeProviderUsageSourceSql({ bounded: true, userParam }) : 'usage_records'} u
     LEFT JOIN users usr ON usr.id = u.user_id
     LEFT JOIN teams t ON t.id = usr.team_id
     LEFT JOIN providers p ON p.id = u.provider_id

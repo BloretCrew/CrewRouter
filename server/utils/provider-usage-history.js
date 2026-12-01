@@ -45,10 +45,19 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
-function makeProviderUsageSourceSql({ bounded = false } = {}) {
+function makeProviderUsageSourceSql({ bounded = false, userParam } = {}) {
+  const archived = bounded ? ['agg_date >= $1::date', 'agg_date <= $2::date'] : [];
+  const live = bounded ? ["u.created_at >= $1::date", "u.created_at < ($2::date + INTERVAL '1 day')"] : [];
+  if (userParam !== undefined) {
+    if (!Number.isSafeInteger(userParam) || userParam < 1) throw new TypeError('无效的用户参数位置');
+    const user = `$${userParam}::int`;
+    archived.push(`user_id = ${user}`);
+    live.push(`(u.user_id = ${user} OR (${user} = 0 AND u.user_id IS NULL))`);
+  }
+  live.push('NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id)');
   return `(SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,
       request_count,tokens_used,cost FROM provider_usage_daily_agg
-    ${bounded ? 'WHERE agg_date >= $1::date AND agg_date <= $2::date' : ''}
+    ${archived.length ? `WHERE ${archived.join(' AND ')}` : ''}
     UNION ALL
     SELECT u.created_at::date,COALESCE(u.user_id,0),COALESCE(u.provider_id,''),COALESCE(u.model_id,''),
       COALESCE(u.api_key_id,0),COALESCE(NULLIF(u.request_source,''),'unknown'),
@@ -56,8 +65,7 @@ function makeProviderUsageSourceSql({ bounded = false } = {}) {
       COALESCE(u.tokens_used,0)::bigint,COALESCE(u.cost,0)::numeric
     FROM usage_records u LEFT JOIN LATERAL
       (SELECT workspace_path FROM usage_message_analysis WHERE usage_id=u.id LIMIT 1) a ON TRUE
-    WHERE ${bounded ? "u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day') AND " : ''}
-      NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id))`;
+    WHERE ${live.join(' AND ')})`;
 }
 
 module.exports = { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql };
