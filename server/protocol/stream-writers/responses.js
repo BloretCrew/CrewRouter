@@ -89,7 +89,10 @@ function createResponsesWriter(options = {}) {
       tools.states.set(index, state);
     }
     if (state.done) return state;
-    if (block.type === 'tool_call') tools.assignId(state, block.id);
+    if (block.type === 'tool_call') {
+      tools.assignId(state, block.id);
+      if (block.input && Object.keys(block.input).length) state.input = block.input;
+    }
     state.itemId ||= block.itemId || (block.type === 'tool_call_delta' ? block.id : undefined);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call' && !block.streamDelta) {
@@ -119,8 +122,9 @@ function createResponsesWriter(options = {}) {
     }
   }
 
-  async function finishTool(state, argumentsText = (state.argumentsText || '{}')) {
+  async function finishTool(state, snapshot) {
     if (state.done) return;
+    const argumentsText = typeof snapshot === 'string' ? snapshot : (state.argumentsText || JSON.stringify(state.input || {}));
     if (!state.emittedLength || argumentsText.startsWith(state.argumentsText)) state.argumentsText = argumentsText;
     await emitTool(state);
     state.done = true;
@@ -160,7 +164,7 @@ function createResponsesWriter(options = {}) {
       }
       for (const { index, argumentsText } of event.completedTools || []) {
         const state = tools.states.get(index);
-        if (state) await finishTool(state, typeof argumentsText === 'string' ? argumentsText : undefined);
+        if (state) await finishTool(state, argumentsText);
       }
     },
     async end(finalEvent = {}) {

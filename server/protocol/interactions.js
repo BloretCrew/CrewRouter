@@ -107,6 +107,11 @@ function blockToContent(block) {
   return null;
 }
 
+function decodeToolInput(value) {
+  const input = safeParseJson(value, {});
+  return input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+}
+
 function decodeStep(step) {
   if (!step || typeof step !== 'object') return null;
   const passthrough = { interactions: omitKnown(step, new Set([
@@ -131,9 +136,7 @@ function decodeStep(step) {
       };
     }
     case 'function_call': {
-      const args = typeof step.arguments === 'string'
-        ? safeParseJson(step.arguments, {})
-        : (step.arguments && typeof step.arguments === 'object' ? step.arguments : {});
+      const args = decodeToolInput(step.arguments);
       return {
         message: {
           role: 'assistant',
@@ -487,7 +490,7 @@ function decodeStreamEvent(event) {
   } else if (type === 'step.start') {
     const step = eventData.step || {};
     if (step.type === 'function_call') {
-      delta = { role: 'assistant', blocks: [{ type: 'tool_call', id: step.id, name: step.name, index: eventData.index ?? 0, input: step.arguments || {}, argumentsText: '', streamDelta: true }] };
+      delta = { role: 'assistant', blocks: [{ type: 'tool_call', id: step.id || step.call_id, name: step.name, index: eventData.index ?? 0, input: decodeToolInput(step.arguments), argumentsText: '', streamDelta: true }] };
     } else if (step.type === 'thought') {
       delta = { role: 'assistant', blocks: [{ type: 'thinking', thinking: '' }] };
     }

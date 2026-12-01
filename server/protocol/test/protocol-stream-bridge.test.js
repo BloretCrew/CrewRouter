@@ -346,6 +346,24 @@ test('Responses writer emits empty tool arguments consistently when upstream has
   assert.equal(events.at(-1).response.output[0].arguments, '{}');
 });
 
+test('Responses writer falls back to Interactions start input only when no argument fragments arrive', async () => {
+  const upstream = await readBridgeFrames('interactions',
+    { event_type: 'step.start', index: 3, step: { type: 'function_call', id: 'first', name: 'lookup', arguments: { city: '上海' } } },
+    { event_type: 'step.start', index: 4, step: { type: 'function_call', id: 'second', name: 'lookup', arguments: '{"city":"北京"}' } },
+    { event_type: 'step.start', index: 5, step: { type: 'function_call', id: 'third', name: 'lookup', arguments: { city: 'unused' } } },
+    { event_type: 'step.delta', index: 5, delta: { type: 'arguments_delta', arguments: '{"city":"广州"}' } },
+    { event_type: 'step.stop', index: 3 },
+    { event_type: 'step.stop', index: 4 },
+    { event_type: 'interaction.completed', interaction: { status: 'requires_action' } });
+  const { output } = await collect('responses', upstream);
+  const events = frames(output).map(frame => JSON.parse(frame.data));
+  const expected = ['{"city":"上海"}', '{"city":"北京"}', '{"city":"广州"}'];
+  const deltas = events.filter(event => event.type === 'response.function_call_arguments.delta');
+  assert.deepEqual(expected.map((_, index) => deltas.filter(delta => delta.output_index === index).map(delta => delta.delta).join('')), expected);
+  assert.deepEqual(events.filter(event => event.type === 'response.function_call_arguments.done').map(event => event.arguments), expected);
+  assert.deepEqual(events.at(-1).response.output.map(item => item.arguments), expected);
+});
+
 test('Gemini writer emits data-only chunks without [DONE]', async () => {
   const { output } = await collect('gemini', events);
   const parsed = frames(output);
