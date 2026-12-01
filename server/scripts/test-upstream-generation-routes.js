@@ -211,7 +211,10 @@ function streamFrames(format, safeguards = false, outputTokens = 0, cacheUsage =
   if (format === 'responses') return {
     start: frame({ type: 'response.created', response: { id: 'resp_local', object: 'response', status: 'in_progress', output: [] } }, 'response.created'),
     delta: frame({ type: 'response.output_text.delta', item_id: 'msg_local', output_index: 0, content_index: 0, delta: 'local-text' }, 'response.output_text.delta'),
-    end: frame({ type: 'response.completed', response: { id: 'resp_local', object: 'response', status: 'completed', output: [], usage: { input_tokens: 0, output_tokens: outputTokens } } }, 'response.completed'),
+    end: frame({ type: 'response.completed', response: {
+      id: 'resp_local', object: 'response', status: 'completed', output: [],
+      ...(outputTokens == null ? {} : { usage: { input_tokens: 0, output_tokens: outputTokens } }),
+    } }, 'response.completed'),
   };
   if (format === 'anthropic') return {
     start: frame({ type: 'message_start', message: { id: 'msg_local', type: 'message', role: 'assistant', model: 'local', content: [], usage: { input_tokens: 0, output_tokens: 0, ...cacheUsage } } }, 'message_start') + frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
@@ -268,7 +271,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       }
       if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
         const cacheUsage = mode === 'fusion-cached' ? { input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 } : {};
-        const outputTokens = mode === 'responses-billed' ? 5 : entry.body.model === 'outer' ? 1 : 0;
+        const outputTokens = mode === 'responses-no-usage' ? null : mode === 'responses-billed' ? 5 : entry.body.model === 'outer' ? 1 : 0;
         const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
@@ -680,19 +683,7 @@ async function main() {
       assert.equal(encoded, 1);
     });
   }
-  test('Native Responses billing rollback aborts the stream without a success terminal', {
-    format: 'responses', billingFailure: true,
-  }, async f => {
-    await assert.rejects(post(f, '/responses', { ...responsesBody, stream: true }), error => {
-      assert.equal(error.code, 'ECONNRESET');
-      assert.match(error.responseText, /local-text/);
-      assert.doesNotMatch(error.responseText, /response\.completed|\[DONE\]/);
-      return true;
-    });
-    assert.equal(f.received[0].completed, true);
-    assert.deepEqual(state.quotaEntries, []);
-  });
-  for (const format of ['openai', 'anthropic', 'gemini']) {
+  for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {
     for (const failure of ['rollback', 'disconnect']) {
       test(`Responses ${format} suppresses stream success on billing ${failure}`, {
         format, mode: 'responses-billed', fallback: true,
@@ -707,12 +698,29 @@ async function main() {
         assert.equal(state.billingAttempts, 1);
         assert.deepEqual(state.quotaEntries, []);
         assert.equal(f.received.length, 1);
+        assert.equal(f.received[0].completed, true);
         if (failure === 'disconnect') {
           await eventually(() => state.lastBilling.signal.aborted, 'Responses must cancel billing on disconnect');
         }
       });
     }
   }
+  test('Native Responses commits estimated usage before finishing when upstream omits it', {
+    format: 'responses', mode: 'responses-no-usage',
+  }, async f => {
+    const result = await post(f, '/responses', responsesBody);
+    assert.equal(result.status, 200, result.text);
+    assert.match(result.text, /event: response\.completed/);
+    assert.equal(state.billingAttempts, 1);
+    const { usageValues } = state.lastBilling;
+    const estimatedTokens = Math.ceil(usageValues[11].length / 4);
+    assert.ok(estimatedTokens > 0);
+    assert.deepEqual(usageValues.slice(3, 7), [estimatedTokens, 0, estimatedTokens, 0]);
+    assert.deepEqual(JSON.parse(usageValues[15]), {
+      estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown',
+    });
+    assert.equal(state.quotaEntries.length, 1);
+  });
   const jsonBillingFixture = format => JSON.stringify(format === 'gemini' ? {
     candidates: [{ content: { role: 'model', parts: [{ text: 'local-text' }] }, finishReason: 'STOP' }],
     usageMetadata: { promptTokenCount: 0, candidatesTokenCount: 5, totalTokenCount: 5 },

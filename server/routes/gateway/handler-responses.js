@@ -206,15 +206,7 @@ async function handleResponses(req, res) {
     if (!stream) {
       const liveCallStart = Date.now();
       const signal = req._requestLifecycle?.signal;
-      const beforeSuccess = async (provider, result) => {
-        try {
-          await persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, signal });
-        } catch (error) {
-          signal?.throwIfAborted();
-          throw Object.assign(new Error('Billing failed; request was not charged.', { cause: error }), { billingFailure: true });
-        }
-        signal?.throwIfAborted();
-      };
+      const beforeSuccess = (provider, result) => persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart });
       // === 多端点：原生 Responses 透传优先，失败回退到同供应商其他端点（含转换格式）===
       let upstreamBody;
       let upstreamBodyText;
@@ -497,7 +489,6 @@ async function handleResponses(req, res) {
       });
       await persistResponsesUsage(req, {
         modelConfig, model, provider, input, result: { ...usage, metrics }, liveCallStart,
-        signal: req._requestLifecycle?.signal,
       });
     };
     let result;
@@ -544,7 +535,7 @@ async function handleResponses(req, res) {
   } catch (error) {
     if (req.aborted || req._requestLifecycle?.signal.aborted || res.destroyed || res.writableEnded || res.writableFinished) return;
     if (error.billingFailure) {
-      Logger.error('[Responses] 用量记录错误:', error);
+      Logger.error('[Responses] 用量记录错误:', error.cause || error);
       res.destroy(error);
       return;
     }

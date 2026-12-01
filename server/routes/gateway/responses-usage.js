@@ -12,8 +12,7 @@ const { adjustBillingCost } = require('./billing-hook');
 const { modelIdentityValues } = require('./identity');
 const { buildUsagePluginMeta } = require('./providers');
 
-async function persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, requestParams, signal }) {
-  signal?.throwIfAborted();
+async function writeResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, requestParams, signal }) {
   const { promptTokens = 0, completionTokens = 0, cachedTokens = 0, content, metrics } = result;
   const totalTokens = promptTokens + completionTokens;
   if (totalTokens <= 0 && !(requestParams && content)) return;
@@ -37,22 +36,30 @@ async function persistResponsesUsage(req, { modelConfig, model, provider, input,
     typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), content || null, 0,
     latencyMs, clientIp(req), requestParams ? JSON.stringify(requestParams) : null, requestSource, userAgent,
     pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metrics)], userId, weightedTokens, pointsCost: adjustedPointsCost, signal });
-  if (!usageResult.ok) throw Object.assign(new Error(usageResult.error || '用量记录与扣款失败'), { billingFailure: true });
-  req._usageRecordId = usageResult.id || null;
-  recordQuotaData(userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
+  if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
+  return { usageResult, userId, localModelId, totalTokens, weightedTokens };
 }
 
-async function recordResponsesUsage(req, res, usage) {
+async function persistResponsesUsage(req, usage) {
+  const signal = req._requestLifecycle?.signal;
+  signal?.throwIfAborted();
+  let committed;
   try {
-    await persistResponsesUsage(req, usage);
-    return true;
+    committed = await writeResponsesUsage(req, { ...usage, signal });
   } catch (error) {
-    Logger.error('[Responses] 用量记录错误:', error);
-    if (!error.billingFailure) return true;
-    if (!res.headersSent) res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
-    else res.destroy(error);
-    return false;
+    signal?.throwIfAborted();
+    throw Object.assign(new Error('Billing failed; request was not charged.', { cause: error }), { billingFailure: true });
   }
+  if (committed) {
+    const { usageResult, userId, localModelId, totalTokens, weightedTokens } = committed;
+    req._usageRecordId = usageResult.id || null;
+    try {
+      recordQuotaData(userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
+    } catch (error) {
+      Logger.error('[Responses] 已结算用量的配额更新失败:', error);
+    }
+  }
+  signal?.throwIfAborted();
 }
 
-module.exports = { persistResponsesUsage, recordResponsesUsage };
+module.exports = { persistResponsesUsage };

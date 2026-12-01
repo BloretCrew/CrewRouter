@@ -1,7 +1,7 @@
 'use strict';
 
 const { buildNativeResponsesBody } = require('./formats-responses');
-const { recordResponsesUsage } = require('./responses-usage');
+const { persistResponsesUsage } = require('./responses-usage');
 
 async function handleNativeResponses(context) {
   const { req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream } = context;
@@ -127,6 +127,15 @@ async function handleNativeResponses(context) {
           usageEstimated = true;
         }
         const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
+        const requestParams = usageEstimated
+          ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
+          : { estimated: false };
+        await persistResponsesUsage(req, {
+          modelConfig, model, provider, input, liveCallStart, requestParams,
+          result: { promptTokens, completionTokens, cachedTokens, content: totalContent, metrics: metricsSnapshot },
+        });
+        await relay.finish();
+        if (!res.destroyed && !res.writableEnded) res.end();
         recordModelCall(modelConfig.id || model, true);
         recordLiveCallTest(modelConfig.id || model, {
           ok: true,
@@ -134,17 +143,6 @@ async function handleNativeResponses(context) {
           promptTokens,
           completionTokens
         });
-        const requestParams = usageEstimated
-          ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
-          : { estimated: false };
-        const settled = await recordResponsesUsage(req, res, {
-          modelConfig, model, provider, input, liveCallStart, requestParams,
-          result: { promptTokens, completionTokens, cachedTokens, content: totalContent, metrics: metricsSnapshot },
-        });
-        if (!settled) return;
-
-        await relay.finish();
-        if (!res.destroyed && !res.writableEnded) res.end();
       } finally {
         relay.release();
       }
