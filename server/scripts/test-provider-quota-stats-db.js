@@ -127,30 +127,36 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.equal((await queryProviderQuotaOverview(db, range, 'user', 1)).accounts.length, 0, '撤回未隐藏Team授权后不可见');
     const fs = require('node:fs');
     const vm = require('node:vm');
-    const Module = require('node:module');
     const sourceFile = require.resolve('../routes/admin');
-    const realRequire = Module.createRequire(sourceFile);
+    const { createRequire } = require('node:module');
     const express = require('express');
     const next = (req, res, done) => done();
     const generic = new Proxy({}, { get: () => () => next });
     let mockQuotaResult;
-    const fakeRequire = name => {
+    const testedRoutes = new Set(['./admin/stats-quota', './admin/stats', './admin/provider-quota-script']);
+    const loadRouter = filename => {
+      const module = { exports: {} };
+      const localRequire = createRequire(filename);
+      vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+        require: name => fakeRequire(name, localRequire), module, exports: module.exports, console, Buffer, process, setTimeout, clearTimeout
+      }, { filename });
+      return module.exports;
+    };
+    const fakeRequire = (name, localRequire) => {
       if (name === 'express') return express;
-      if (name === './admin-model-library') return express.Router();
+      if (testedRoutes.has(name)) return loadRouter(localRequire.resolve(name));
+      if (name === './shared' || name === './admin/shared') return { requireTeamAdminEdition: (req, res, done) => req.headers['x-test-personal'] ? res.status(403).json({ error: 'Team required' }) : done() };
+      if (name === './admin-model-library' || name.startsWith('./admin/')) return express.Router();
       if (name === 'crypto') return require('node:crypto');
-      if (name === '../models/database') return { pool: db };
-      if (name === '../middleware/auth') return { requireAuth: next, requireAdmin: next, requireProviderManager: next };
-      if (name === '../utils/instance-edition') return { requireTeamEdition: () => (req, res, done) => req.headers['x-test-personal'] ? res.status(403).json({ error: 'Team required' }) : done(), loadPersistedEdition: async () => 'team' };
-      if (name === '../utils/provider-quota') return { queryProviderQuotaPerKey: async () => mockQuotaResult, saveQuotaSnapshot: async () => ({ recorded: true }) };
-      if (name === '../utils/provider-quota-history') return realRequire(name);
-      if (name === '../utils/provider-quota-stats' || name === '../utils/provider-usage-history' || name === '../utils/multi-dimension-stats') return realRequire(name);
+      if (name === '../../models/database') return { pool: db };
+      if (name === '../../middleware/auth') return { requireAuth: next, requireAdmin: next, requireProviderManager: next };
+      if (name === '../../utils/provider-quota') return { queryProviderQuotaPerKey: async () => mockQuotaResult, saveQuotaSnapshot: async () => ({ recorded: true }) };
+      if (name.startsWith('../../utils/')) return localRequire(name);
       return generic;
     };
-    const module = { exports: {} };
-    vm.runInNewContext(fs.readFileSync(sourceFile, 'utf8'), { require: fakeRequire, module, exports: module.exports, console, Buffer, process, setTimeout, clearTimeout }, { filename: sourceFile });
     const app = express();
     app.use((req, res, done) => { req.session = { user: { id: 1 } }; done(); });
-    app.use('/api/admin', module.exports);
+    app.use('/api/admin', loadRouter(sourceFile));
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     try {

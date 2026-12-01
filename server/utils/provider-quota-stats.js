@@ -71,18 +71,16 @@ function itemScope(options, alias, params) {
 const ACCOUNT_RELATION = `(SELECT qa.id, qa.label, qp.provider_id, qp.active, qp.legacy, qp.last_attempt_at, qp.last_attempt_status, qp.last_valid_at
   FROM provider_quota_accounts qa JOIN provider_quota_account_providers qp ON qp.account_id = qa.id)`;
 
-const DAILY_RELATION = `(SELECT account_id, date, kind, unit, window_key,
+const DAILY_METRICS = `
   (array_agg(provider_name ORDER BY last_observed_at DESC NULLS LAST))[1] AS provider_name,
   MIN(first_observed_at) AS first_observed_at, MAX(last_observed_at) AS last_observed_at,
-  (array_agg(first_used_percent ORDER BY first_observed_at NULLS LAST))[1] AS first_used_percent,
   (array_agg(last_total ORDER BY last_observed_at DESC NULLS LAST))[1] AS last_total,
   (array_agg(last_used ORDER BY last_observed_at DESC NULLS LAST))[1] AS last_used,
   (array_agg(last_remaining ORDER BY last_observed_at DESC NULLS LAST))[1] AS last_remaining,
   (array_agg(last_used_percent ORDER BY last_observed_at DESC NULLS LAST))[1] AS last_used_percent,
   (array_agg(quality ORDER BY last_observed_at DESC NULLS LAST))[1] AS quality,
   SUM(observed_consumption) AS observed_consumption, CASE WHEN SUM(anomaly_count) = 0 THEN SUM(percent_change) ELSE NULL END AS percent_change, SUM(anomaly_count) AS anomaly_count,
-  SUM(sample_count) AS sample_count, SUM(success_count) AS success_count, SUM(failure_count) AS failure_count
-  FROM provider_quota_daily_agg WHERE kind != 'status' GROUP BY account_id, date, kind, unit, window_key)`;
+  SUM(sample_count) AS sample_count, SUM(success_count) AS success_count, SUM(failure_count) AS failure_count`;
 
 const number = value => value == null ? null : Number(value);
 function publicItem(row) {
@@ -219,18 +217,27 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const trendParams = [options.start, options.end];
   const trendScope = accountScope(options, scope, userId, trendParams);
   const trendFilter = itemScope(options, 'd', trendParams);
-  const daily = await pool.query(`SELECT a.provider_id, a.id AS account_id, d.date::text AS date, d.kind, d.unit, d.window_key,
+  const daily = await pool.query(`WITH scoped_accounts AS MATERIALIZED (
+    SELECT a.id, a.provider_id, a.label FROM ${ACCOUNT_RELATION} a WHERE ${trendScope}
+  ), daily AS (
+    SELECT d.account_id, d.date, d.kind, d.unit, d.window_key, ${DAILY_METRICS}
+    FROM provider_quota_daily_agg d
+    WHERE d.date >= $1::date AND d.date <= $2::date AND d.kind != 'status'${trendFilter}
+      AND EXISTS (SELECT 1 FROM scoped_accounts a WHERE a.id = d.account_id)
+    GROUP BY d.account_id, d.date, d.kind, d.unit, d.window_key
+  )
+    SELECT a.provider_id, a.id AS account_id, d.date::text AS date, d.kind, d.unit, d.window_key,
     d.last_total AS total, d.last_used AS used, d.last_remaining AS remaining, d.last_used_percent AS used_percent,
     d.last_observed_at AS observed_at, COALESCE(p.name, d.provider_name) AS provider_name, a.label, d.observed_consumption, d.anomaly_count, d.sample_count, d.success_count, d.failure_count, d.quality,
     d.percent_change, d.first_observed_at
-    FROM ${DAILY_RELATION} d JOIN ${ACCOUNT_RELATION} a ON a.id = d.account_id LEFT JOIN providers p ON p.id = a.provider_id
-    WHERE d.date >= $1::date AND d.date <= $2::date AND d.kind != 'status' AND ${trendScope}${trendFilter} ORDER BY d.date, a.id`, trendParams);
+    FROM daily d JOIN scoped_accounts a ON a.id = d.account_id LEFT JOIN providers p ON p.id = a.provider_id
+    ORDER BY d.date, a.id`, trendParams);
   const coverageParams = [];
   const coverageScope = accountScope(options, scope, userId, coverageParams);
   const coverageFilter = itemScope(options, 'd', coverageParams);
   const historicalCoverage = await pool.query(`SELECT a.id AS account_id, a.provider_id, MIN(d.first_observed_at) AS first_observed_at
-    FROM ${DAILY_RELATION} d JOIN ${ACCOUNT_RELATION} a ON a.id = d.account_id LEFT JOIN providers p ON p.id = a.provider_id
-    WHERE ${coverageScope}${coverageFilter} GROUP BY a.id, a.provider_id`, coverageParams);
+    FROM provider_quota_daily_agg d JOIN ${ACCOUNT_RELATION} a ON a.id = d.account_id
+    WHERE d.kind != 'status' AND ${coverageScope}${coverageFilter} GROUP BY a.id, a.provider_id`, coverageParams);
   const usage = await queryUsageContribution(pool, options, scope, userId);
   const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
   const contributionByProvider = new Map();
