@@ -416,15 +416,55 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, r
   return response.body.getReader();
 }
 
-async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const startTime = Date.now();
-  const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
+async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
   let totalContent = '';
   let lastUsage = null;
   let hasToolCalls = false;
   let finishReason = null;
   let streamFailed = false;
   let sawDone = false;
+  let chunkCount = 0;
+
+  try {
+    for await (const { data, done } of readFusionStreamEvents(reader, res, client)) {
+      chunkCount++;
+      if (done) {
+        if (sawDone) throw new Error('重复的 OpenAI DONE');
+        sawDone = true;
+        continue;
+      }
+      const parsed = JSON.parse(data);
+      if (parsed?.error) throw new Error('上游 OpenAI 错误事件');
+      if (!Array.isArray(parsed?.choices) || parsed.choices.length > 1) throw new Error('无效的 Fusion OpenAI choices');
+      if (sawDone || (finishReason != null && parsed.choices.length)) throw new Error('OpenAI 终止后仍有正文');
+      const choice = parsed.choices[0];
+      const delta = choice?.delta;
+      const afterFinish = finishReason != null;
+      if (choice?.finish_reason != null) finishReason = choice.finish_reason;
+      if (typeof delta?.content === 'string') totalContent += delta.content;
+      if (delta?.tool_calls?.length || delta?.function_call) hasToolCalls = true;
+      if (parsed.usage) lastUsage = parsed.usage;
+      await emitChunk(parsed, choice, afterFinish);
+    }
+  } catch (err) {
+    streamFailed = true;
+    Logger.error(`[Synthesizer] OpenAI 流式读取错误: ${err.message}`);
+  }
+
+  return {
+    totalContent, lastUsage, hasToolCalls, finishReason, chunkCount,
+    completed: !streamFailed && (sawDone || finishReason != null),
+    usage: {
+      promptTokens: lastUsage?.prompt_tokens || 0,
+      completionTokens: lastUsage?.completion_tokens || 0,
+      cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
+    }
+  };
+}
+
+async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, options = {}) {
+  const startTime = Date.now();
+  const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
   let terminalChunk = null;
   const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
   const streamNormLog = { logged: false };
@@ -434,23 +474,9 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
     return write(`data: ${JSON.stringify(chunk)}\n\n`);
   };
 
-  try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
-      if (data.trim() === '[DONE]') {
-        if (sawDone) throw new Error('重复的 OpenAI DONE');
-        sawDone = true;
-        continue;
-      }
-      const parsed = JSON.parse(data);
-      if (event === 'error' || parsed.error) throw new Error('上游 OpenAI 错误事件');
-      if (!Array.isArray(parsed.choices) || parsed.choices.length > 1) throw new Error('无效的 Fusion OpenAI choices');
-      if (sawDone) throw new Error('OpenAI DONE 后仍有数据');
-      const choice = parsed.choices?.[0];
-      if (terminalChunk && parsed.choices?.length) throw new Error('OpenAI finish_reason 后仍有 choice');
-      const content = choice?.delta?.content;
-      if (typeof content === 'string') totalContent += content;
-      if (choice?.delta?.tool_calls?.length || choice?.delta?.function_call) hasToolCalls = true;
-      if (parsed.usage) lastUsage = parsed.usage;
+  const { totalContent, lastUsage, hasToolCalls, finishReason, completed, usage } = await consumeOpenAISynthesis(
+    reader, res, client, async (parsed, choice, afterFinish) => {
+      if (afterFinish || (!choice && parsed.usage)) return;
       const normalized = ensureChatCompletionChunk(parsed, {
         id: streamMeta.id,
         created: streamMeta.created,
@@ -460,41 +486,32 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
       });
       // 只在最终发送一次上游 usage；正文/finish 同帧 usage 也不能被重复统计。
       delete normalized.usage;
-      if (!choice && parsed.usage) continue;
       if (choice?.finish_reason != null) {
-        finishReason = choice.finish_reason;
         // 正文与 finish 可在同一帧，拆开后只暂存结束标记，签名须先于它。
         if (choice.delta && Object.keys(choice.delta).length) {
           await writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
         }
         terminalChunk = { ...normalized, choices: [{ ...normalized.choices[0], delta: {} }] };
-      } else if (terminalChunk) {
-        // finish 后的 usage 留到签名之后，避免整个响应的结束信息提前发送。
-        continue;
       } else {
         await writeChunk(normalized);
       }
     }
-  } catch (err) {
-    streamFailed = true;
-    Logger.error(`[Synthesizer] 流式读取错误: ${err.message}`);
-  }
+  );
 
   try {
-    if (!streamFailed && !isClosed() && (sawDone || terminalChunk)) {
+    if (completed && !isClosed()) {
       await injectFusionSignature(res, {
         format: 'openai',
         model: streamMeta.model,
         usage: {
-          promptTokens: lastUsage?.prompt_tokens || 0,
-          completionTokens: lastUsage?.completion_tokens || 0,
-          cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || lastUsage?.cached_tokens || 0
+          ...usage,
+          cachedTokens: usage.cachedTokens || lastUsage?.cached_tokens || 0
         },
         hasTextContent: totalContent.length > 0,
         hasToolCalls,
         finishReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !streamFailed && !isClosed(),
+        isActive: () => !isClosed(),
         emitText: text => writeChunk(buildChatCompletionChunk({
           id: streamMeta.id, created: streamMeta.created, model: streamMeta.model, delta: { content: text }
         }))
@@ -515,11 +532,7 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
 
   return {
     content: totalContent,
-    usage: {
-      promptTokens: lastUsage?.prompt_tokens || 0,
-      completionTokens: lastUsage?.completion_tokens || 0,
-      cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
-    },
+    usage,
     model_id: model,
     latency
   };
@@ -532,77 +545,40 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
   const blockIndex = 0;
   const startTime = Date.now();
   const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
-  let totalContent = '';
-  let lastUsage = null;
-  let chunkCount = 0;
-  let stopReason = 'end_turn';
-  let hasToolCalls = false;
-  let streamFailed = false;
-  let sawFinish = false;
-  let sawDone = false;
   const client = watchFusionClient(res, options);
   const { isClosed, write, dispose } = client;
 
-  const writeEvent = (obj) => {
-    if (isClosed()) return false;
-    return write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
-  };
-
-  try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
-      chunkCount++;
-      if (data.trim() === '[DONE]') {
-        if (sawDone) throw new Error('重复的 OpenAI DONE');
-        sawDone = true;
-        continue;
-      }
-      const parsed = JSON.parse(data);
-      if (event === 'error' || parsed.error) throw new Error('上游 OpenAI 错误事件');
-      if (!Array.isArray(parsed.choices) || parsed.choices.length > 1) throw new Error('无效的 Fusion OpenAI choices');
-      if (sawDone || (sawFinish && parsed.choices?.length)) throw new Error('OpenAI 终止后仍有正文');
-      const delta = parsed.choices?.[0]?.delta || {};
-      const finishReason = parsed.choices?.[0]?.finish_reason;
-      if (finishReason != null) {
-        sawFinish = true;
-        if (finishReason === 'length') stopReason = 'max_tokens';
-        else if (finishReason === 'tool_calls' || finishReason === 'function_call') stopReason = 'tool_use';
-      }
-      if (delta.tool_calls?.length || delta.function_call) hasToolCalls = true;
-      if (typeof delta.content === 'string') {
-        totalContent += delta.content;
-        await writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text: delta.content } });
-      }
-      // Fusion 的 Anthropic 输出只向已有 text block 追加正文，不输出 thinking/tool block。
-      if (parsed.usage) lastUsage = parsed.usage;
+  const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
+  const emitText = text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } });
+  const { totalContent, usage, hasToolCalls, finishReason, completed, chunkCount } = await consumeOpenAISynthesis(
+    reader, res, client, (_chunk, choice) => {
+      const text = choice?.delta?.content;
+      if (typeof text === 'string') return emitText(text);
     }
-  } catch (err) {
-    streamFailed = true;
-    Logger.error(`[Synthesizer] OpenAI->Anthropic 流式读取错误: ${err.message}`);
-  }
+  );
 
   // 发送 Anthropic 流式结束事件：关闭 index 0 的 text block + message 终止事件
   try {
-    if (!streamFailed && !isClosed() && (sawFinish || sawDone)) {
+    if (completed && !isClosed()) {
+      let stopReason = 'end_turn';
+      if (finishReason === 'length') stopReason = 'max_tokens';
+      else if (finishReason === 'tool_calls' || finishReason === 'function_call') stopReason = 'tool_use';
       await injectFusionSignature(res, {
         format: 'anthropic',
         model,
-        usage: {
-          promptTokens: lastUsage?.prompt_tokens || 0,
-          completionTokens: lastUsage?.completion_tokens || 0,
-          cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
-        },
+        usage,
         hasTextContent: totalContent.length > 0,
         hasToolCalls,
         finishReason: stopReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !streamFailed && !isClosed(),
-        emitText: text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } })
+        isActive: () => !isClosed(),
+        emitText
       });
       await writeEvent({ type: 'content_block_stop', index: blockIndex });
       await writeEvent({
         type: 'message_delta',
         delta: { stop_reason: stopReason, stop_sequence: null },
-        usage: { output_tokens: lastUsage?.completion_tokens || 0 }
+        usage: { output_tokens: usage.completionTokens }
       });
       await writeEvent({ type: 'message_stop' });
     }
@@ -616,11 +592,7 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
 
   return {
     content: totalContent,
-    usage: {
-      promptTokens: lastUsage?.prompt_tokens || 0,
-      completionTokens: lastUsage?.completion_tokens || 0,
-      cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
-    },
+    usage,
     model_id: model,
     latency
   };

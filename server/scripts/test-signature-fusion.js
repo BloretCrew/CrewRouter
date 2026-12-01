@@ -379,6 +379,25 @@ test('OpenAI 两路径仅 finish_reason 正常 EOF 也签名，但 finish 后错
   }
 });
 
+test('OpenAI 两路径接收 finish 后的用量，但拒绝重复 DONE 和 DONE 后的用量', async () => {
+  const done = 'data: [DONE]\n\n';
+  const content = frame(oaChoice({ content: '正文' }, 'length'));
+  const usage = frame({ choices: [], usage: oaUsage });
+  for (const name of ['streamOpenAISynthesis', 'streamOpenAIToAnthropicSynthesis']) {
+    const normal = await run(name, { raw: content + usage + done });
+    assert.equal(normal.result.content, '正文');
+    assert.deepEqual(normal.result.usage, { promptTokens: 7, completionTokens: 3, cachedTokens: 2 });
+    assert.equal(normal.calls, 1);
+    for (const tail of [done, usage, frame(oaChoice({ content: '无效' }))]) {
+      const invalid = await run(name, { raw: content + usage + done + tail });
+      assert.equal(invalid.calls, 0);
+      assert.equal(invalid.result.content, '正文');
+      assert.deepEqual(invalid.result.usage, normal.result.usage);
+      assert.doesNotMatch(invalid.output, /event: message_stop|data: \[DONE\]|无效/);
+    }
+  }
+});
+
 test('Anthropic 两路径保留 max_tokens stop reason 而非由 usage 猜测', async () => {
   for (const name of ['streamAnthropicSynthesis', 'streamAnthropicToOpenAISynthesis']) {
     const { events } = await run(name, { stopReason: 'max_tokens' });
