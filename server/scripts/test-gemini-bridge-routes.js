@@ -470,6 +470,16 @@ test('Interactions store=false keeps the id transient and DELETE removes stored 
     const missing = await request(server, 'GET', `/v1beta/interactions/${transient.body.id}`, undefined, { 'x-goog-api-key': 'local-key-primary' });
     assert.equal(missing.status, 404);
 
+    const streamed = await request(server, 'POST', '/v1beta/interactions', {
+      model: 'route-primary', input: 'hello', store: false, stream: true
+    }, { 'x-goog-api-key': 'local-key-primary' });
+    assert.equal(streamed.status, 200);
+    const createdFrame = streamed.text.match(/^event: interaction\.created\r?\ndata: (.+)$/m);
+    const streamedId = JSON.parse(createdFrame[1]).interaction.id;
+    assert.match(streamed.text, /event: interaction\.completed/);
+    const missingStreamed = await request(server, 'GET', `/v1beta/interactions/${streamedId}`, undefined, { 'x-goog-api-key': 'local-key-primary' });
+    assert.equal(missingStreamed.status, 404);
+
     const stored = await request(server, 'POST', '/v1beta/interactions', {
       model: 'route-primary', input: 'hello'
     }, { 'x-goog-api-key': 'local-key-primary' });

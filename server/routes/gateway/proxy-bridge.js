@@ -229,9 +229,10 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       model,
       id: options.clientResponseId,
       alt,
+      collectSteps: false,
       write: writeWithDrain
     });
-    const historyWriter = clientDialect === 'interactions'
+    const historyWriter = clientDialect === 'interactions' && body?.store !== false
       ? createStreamWriter('interactions') : null;
     let result;
     try {

@@ -2,6 +2,7 @@
 
 const interactionsCodec = require('../interactions');
 const { formatSSE } = require('../sse');
+const { safeParseJson } = require('../helpers');
 const { genId, snapshotUsage, createToolStateIndex } = require('./shared');
 
 function createInteractionsWriter(options = {}) {
@@ -10,7 +11,8 @@ function createInteractionsWriter(options = {}) {
   const model = options.model;
   const created = new Date().toISOString();
   let current = null;
-  const steps = [];
+  const steps = options.collectSteps === false ? null : [];
+  let nextStepIndex = 0;
   const tools = createToolStateIndex();
   let usage;
   let finishReason;
@@ -37,8 +39,8 @@ function createInteractionsWriter(options = {}) {
   async function startStep(type) {
     if (current && current.type === type) return current;
     await stopStep();
-    current = { index: steps.length, type, content: [] };
-    steps.push(null);
+    current = { index: nextStepIndex++, type };
+    if (steps && type === 'model_output') current.content = [];
     await emit('step.start', { index: current.index, step: { type } });
     return current;
   }
@@ -47,10 +49,10 @@ function createInteractionsWriter(options = {}) {
     if (!current) return;
     const finished = current;
     current = null;
-    if (finished.type === 'thought') {
+    if (steps && finished.type === 'thought') {
       const text = finished.text || '';
       steps[finished.index] = { type: 'thought', ...(finished.signature ? { signature: finished.signature } : {}), ...(text ? { summary: [{ type: 'text', text }] } : {}) };
-    } else {
+    } else if (steps) {
       steps[finished.index] = { type: 'model_output', content: finished.content };
     }
     await emit('step.stop', { index: finished.index });
@@ -59,9 +61,8 @@ function createInteractionsWriter(options = {}) {
   async function startTool(state) {
     if (state.stepIndex != null) return;
     await stopStep();
-    state.stepIndex = steps.length;
+    state.stepIndex = nextStepIndex++;
     state.id ||= genId('call');
-    steps.push(null);
     toolCalls++;
     await emit('step.start', {
       index: state.stepIndex,
@@ -73,11 +74,11 @@ function createInteractionsWriter(options = {}) {
     if (state.done || (!state.id && !state.name)) return;
     await startTool(state);
     const argumentsText = typeof snapshot === 'string' ? snapshot : (state.argumentsText || JSON.stringify(state.input || {}));
-    let args = {};
-    try { args = JSON.parse(argumentsText || '{}'); } catch { args = {}; }
     const index = state.stepIndex;
     state.done = true;
-    steps[index] = { type: 'function_call', id: state.id, name: state.name, arguments: args };
+    if (steps) steps[index] = { type: 'function_call', id: state.id, name: state.name, arguments: safeParseJson(argumentsText, {}) };
+    state.argumentsText = '';
+    state.input = undefined;
     await emit('step.delta', { index, delta: { type: 'arguments_delta', arguments: argumentsText } });
     await emit('step.stop', { index });
   }
@@ -119,7 +120,7 @@ function createInteractionsWriter(options = {}) {
           const step = await startStep('model_output');
           const content = interactionsCodec.blockToContent(block);
           if (content) {
-            step.content.push(content);
+            step.content?.push(content);
             if (content.type === 'text') {
               await emit('step.delta', { index: step.index, delta: { type: 'text', text: content.text } });
             } else {
@@ -129,14 +130,14 @@ function createInteractionsWriter(options = {}) {
         } else if (block.type === 'thinking') {
           const step = await startStep('thought');
           if (block.thinking) {
-            step.text = (step.text || '') + block.thinking;
+            if (steps) step.text = (step.text || '') + block.thinking;
             await emit('step.delta', {
               index: step.index,
               delta: { type: 'thought_summary', content: { type: 'text', text: block.thinking } }
             });
           }
           if (block.signature) {
-            step.signature = block.signature;
+            if (steps) step.signature = block.signature;
             await emit('step.delta', { index: step.index, delta: { type: 'thought_signature', signature: block.signature } });
           }
         } else if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
@@ -169,7 +170,7 @@ function createInteractionsWriter(options = {}) {
       return usage;
     },
     getSteps() {
-      return steps.filter(Boolean);
+      return steps?.filter(Boolean);
     }
   };
 }

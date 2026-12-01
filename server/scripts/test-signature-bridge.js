@@ -39,9 +39,10 @@ const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
   enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError,
   onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, upstreamFormat = 'gemini', onMetrics, onResponse,
-  onHistoryClone } = {}) {
+  onHistoryClone, store } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
+  if (store !== undefined) body.store = store;
   const req = {
     body, headers: header ? { 'x-crewrouter-signature-mode': 'header' } : {},
     apiUser: { signature: { enabled, template } },
@@ -367,6 +368,17 @@ test('Interactions relays multiple Responses terminal snapshots after the signat
   assert.deepEqual(wireOrder('interactions', data), ['ANSWER', '\n\nSIG 10 tokens', 'TOOL', 'TOOL']);
   assert.deepEqual(data.filter(event => event.delta?.type === 'arguments_delta').map(event => JSON.parse(event.delta.arguments)), [args, { key: 1 }]);
   assert.deepEqual(result.interactionSteps.map(step => step.arguments ?? step.content.map(part => part.text).join('')), ['ANSWER', args, { key: 1 }]);
+});
+
+test('Interactions store=false skips history collection without changing the stream', async () => {
+  const { data, result } = await run('interactions', {
+    store: false,
+    onHistoryClone() { assert.fail('transient interactions must not clone history'); },
+  });
+  assert.equal(result.interactionSteps, undefined);
+  assert.deepEqual(wireOrder('interactions', data), ['ANSWER', '\n\nSIG 10 tokens', 'TOOL']);
+  assert.deepEqual(toolArguments('interactions', data), args);
+  assert.equal(data.find(event => event.event_type === 'interaction.completed').interaction.status, 'requires_action');
 });
 
 test('Interactions writes the completed tool arguments to both the client stream and unsigned history', async () => {
