@@ -145,8 +145,7 @@ async function main() {
   assert.ok(adminSrc.includes('buildUsageLogsFilter'));
   assert.ok(adminSrc.includes('usage-logs-filter'));
   assert.ok(adminSrc.includes("router.get('/stats/multi'"));
-  assert.ok(adminSrc.includes('combinations'));
-  assert.ok(adminSrc.includes('relationships'));
+  assert.ok(adminSrc.includes('buildAdminMultiStatsResponse'));
   ok('admin exposes multi-dimensional statistics contract');
 
   const userSrc = require('./test-support/router-source').read('routes/user.js');

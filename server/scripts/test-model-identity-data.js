@@ -15,6 +15,7 @@ const { readUserUsageFilterOptions } = require('../utils/user-usage-filter-optio
 const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
+const { buildAdminMultiStatsResponse } = require('../utils/admin-multi-stats-response');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -493,6 +494,16 @@ function usageScans(node) {
 }
 
 async function testAdminMultiStats(client) {
+  const projected = buildAdminMultiStatsResponse({}, [
+    { user_id: 41, user_name: 'group::name', model_id: 'first', model_name: 'model', provider_id: 'primary', requests: '3' },
+    { user_id: 42, user_name: 'group', model_id: 'second', model_name: 'name::model', provider_id: 'other', requests: '2' },
+    { user_id: 41, user_name: 'group::name', model_id: 'first', model_name: 'model', provider_id: 'primary', requests: '1' }
+  ], { accounts: [{ provider_id: 'primary', account_id: 'example' }] });
+  assert.deepStrictEqual(projected.relationships.user_model, [
+    { left: 'group::name', right: 'model', requests: 4, tokens: 0, cost: 0 },
+    { left: 'group', right: 'name::model', requests: 2, tokens: 0, cost: 0 }
+  ]);
+  assert.deepStrictEqual(projected.combinations.map(row => row.quota_account_ids), [['example'], [], ['example']]);
   await client.query(`
     CREATE TEMP TABLE usage_message_analysis (usage_id INT PRIMARY KEY, workspace_path TEXT);
     INSERT INTO usage_records (id, user_id, model_id, provider_id, request_source, plugin_meta, created_at, tokens_used, cost, latency_ms)
@@ -504,10 +515,16 @@ async function testAdminMultiStats(client) {
   const calls = [];
   const db = { query(sql, params) { calls.push({ sql, params }); return client.query(sql, params); } };
   const handler = loadHandler('routes/admin/stats.js', '/stats/multi', db, {
+    buildAdminMultiStatsResponse,
     require(name) {
       if (name === '../../utils/provider-quota-stats') return {
         ...require('../utils/provider-quota-stats'),
-        queryProviderQuotaOverview: async () => ({ accounts: [{ provider_id: 'primary', account_id: 'example' }] })
+        queryProviderQuotaOverview: async () => ({ accounts: [
+          { provider_id: 'primary', account_id: 'example' },
+          { provider_id: 'primary', account_id: 'example' },
+          { provider_id: 'other', account_id: 'not-matched' },
+          { provider_id: 'primary', account_id: 'second' }
+        ] })
       };
       if (name === '../../utils/provider-usage-history') return {
         makeProviderUsageSourceSql: () => `(SELECT u.*, u.created_at::date AS agg_date, 3::bigint AS request_count,
@@ -543,7 +560,7 @@ async function testAdminMultiStats(client) {
   assert.equal(association.summary.requests, '3');
   assert.equal(association.summary.avg_latency, null);
   assert.equal(association.combinations[0].plugin_dim, '__unavailable__');
-  assert.deepStrictEqual(association.combinations[0].quota_account_ids, ['example']);
+  assert.deepStrictEqual(association.combinations[0].quota_account_ids, ['example', 'second']);
   const emptyAssociation = await stats({ data_source: 'association', workspace_path: 'missing' });
   assert.equal(emptyAssociation.summary.requests, null);
   assert.deepStrictEqual(emptyAssociation.combinations, []);

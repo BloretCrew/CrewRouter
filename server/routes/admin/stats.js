@@ -14,6 +14,7 @@ const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-l
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { readUsageCatalogRankings } = require('../../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../../utils/usage-membership-rankings');
+const { buildAdminMultiStatsResponse } = require('../../utils/admin-multi-stats-response');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
 
@@ -164,66 +165,9 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
     `, params);
     const { summary } = statsRows[0];
     const rows = statsRows.filter(row => row.has_combination).map(({ summary: _summary, has_combination: _included, ...row }) => row);
-    const aggregate = (key) => {
-      const map = new Map();
-      rows.forEach(row => {
-        const id = row[key] ?? `unknown:${row[key.replace('_id', '_name')]}`;
-        const current = map.get(String(id)) || { id, name: row[key.replace('_id', '_name')], requests: 0, tokens: 0, cost: 0 };
-        current.requests += Number(row.requests || 0);
-        current.tokens += Number(row.tokens || 0);
-        current.cost += Number(row.cost || 0);
-        map.set(String(id), current);
-      });
-      return [...map.values()].sort((a, b) => b.requests - a.requests).slice(0, 20);
-    };
-    const { sourceLabel } = require('../../utils/request-source');
-    const relationLabelKey = (key) => ({
-      user_id: 'user_name', team_id: 'team_name',
-      model_id: 'model_name', provider_id: 'provider_name',
-      workspace_path: 'workspace_path', request_source: 'request_source'
-    }[key] || key);
-    const relation = (leftKey, rightKey) => {
-      const map = new Map();
-      rows.forEach(row => {
-        const left = leftKey === 'request_source'
-          ? (sourceLabel(row[relationLabelKey(leftKey)]) || '未知客户端')
-          : (row[relationLabelKey(leftKey)] || (leftKey === 'workspace_path' ? '未识别项目' : '未知'));
-        const right = rightKey === 'request_source'
-          ? (sourceLabel(row[relationLabelKey(rightKey)]) || '未知客户端')
-          : (row[relationLabelKey(rightKey)] || (rightKey === 'workspace_path' ? '未识别项目' : '未知'));
-        const key = `${left}::${right}`;
-        const current = map.get(key) || { left, right, requests: 0, tokens: 0, cost: 0 };
-        current.requests += Number(row.requests || 0);
-        current.tokens += Number(row.tokens || 0);
-        current.cost += Number(row.cost || 0);
-        map.set(key, current);
-      });
-      return [...map.values()].sort((a, b) => b.requests - a.requests).slice(0, 50);
-    };
     const providerQuota = req.query.data_source === 'association'
       ? await queryProviderQuotaOverview(pool, req.query, 'admin') : null;
-    res.json({
-      ...(providerQuota ? { unavailable_dimensions: ['plugin', 'latency'], provider_quota: providerQuota, quota_context: 'independent_provider_accounts_not_additive' } : {}),
-      summary,
-      combinations: rows.map(row => providerQuota ? { ...row, quota_account_ids: [...new Set(providerQuota.accounts.filter(account => account.provider_id === row.provider_id).map(account => account.account_id))] } : row),
-      dimensions: {
-        users: aggregate('user_id'), teams: aggregate('team_id'),
-        projects: aggregate('workspace_path'),
-        models: aggregate('model_id').map(row => ({ ...row, name: row.name || '未知模型' })),
-        providers: aggregate('provider_id').map(row => ({ ...row, name: row.name || '未知供应商' })),
-        sources: aggregate('request_source').map(row => ({ ...row, name: sourceLabel(row.name) || '未知客户端' })),
-        plugins: aggregate('plugin_dim').filter(row => !['__none__', '__unavailable__'].includes(row.id)).map(row => ({ ...row, name: row.name || row.id }))
-      },
-      relationships: {
-        user_model: relation('user_id', 'model_id'),
-        team_model: relation('team_id', 'model_id'),
-
-        project_source: relation('workspace_path', 'request_source'),
-        model_provider: relation('model_id', 'provider_id'),
-        user_project: relation('user_id', 'workspace_path')
-      },
-      caveats: ['Team 按成员当前归属统计；项目未完成消息分析的记录归入未识别项目。']
-    });
+    res.json(buildAdminMultiStatsResponse(summary, rows, providerQuota));
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ error: error.message });
     Logger.error('[获取多维关联统计] 错误:', error);
