@@ -16,6 +16,8 @@ const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { buildAdminMultiStatsResponse } = require('../utils/admin-multi-stats-response');
+const { readAdminMultiStats } = require('../utils/admin-multi-stats-query');
+const { ensureProviderUsageHistory, archiveProviderUsage } = require('../utils/provider-usage-history');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -516,6 +518,7 @@ async function testAdminMultiStats(client) {
   const db = { query(sql, params) { calls.push({ sql, params }); return client.query(sql, params); } };
   const handler = loadHandler('routes/admin/stats.js', '/stats/multi', db, {
     buildAdminMultiStatsResponse,
+    readAdminMultiStats,
     require(name) {
       if (name === '../../utils/provider-quota-stats') return {
         ...require('../utils/provider-quota-stats'),
@@ -526,11 +529,6 @@ async function testAdminMultiStats(client) {
           { provider_id: 'primary', account_id: 'second' }
         ] })
       };
-      if (name === '../../utils/provider-usage-history') return {
-        makeProviderUsageSourceSql: () => `(SELECT u.*, u.created_at::date AS agg_date, 3::bigint AS request_count,
-          a.workspace_path FROM usage_records u LEFT JOIN usage_message_analysis a ON a.usage_id = u.id)`
-      };
-      if (name === '../../utils/request-source') return require('../utils/request-source');
       throw new Error(`Unexpected multi stats dependency: ${name}`);
     }
   });
@@ -556,8 +554,15 @@ async function testAdminMultiStats(client) {
   assert.equal(empty.summary.requests, '0');
   assert.equal(empty.summary.avg_latency, null);
   assert.deepStrictEqual(empty.combinations, []);
-  const association = await stats({ data_source: 'association', workspace_path: 'workspace-61001' });
-  assert.equal(association.summary.requests, '3');
+  await ensureProviderUsageHistory(client);
+  await archiveProviderUsage(client, { ids: [61001] });
+  const associationQuery = { data_source: 'association', user_id: '41', team_id: '9', provider_id: 'primary' };
+  assert.equal((await stats(associationQuery)).summary.requests, '501');
+  await client.query('DELETE FROM usage_records WHERE id = 61001');
+  assert.equal((await stats(associationQuery)).summary.requests, '501');
+  const association = await stats({ ...associationQuery, workspace_path: 'workspace-61001' });
+  assert.equal(association.summary.requests, '1');
+  assert.equal(association.summary.tokens, '2');
   assert.equal(association.summary.avg_latency, null);
   assert.equal(association.combinations[0].plugin_dim, '__unavailable__');
   assert.deepStrictEqual(association.combinations[0].quota_account_ids, ['example', 'second']);
