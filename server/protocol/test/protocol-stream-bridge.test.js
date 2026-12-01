@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { getEventListeners } = require('node:events');
 const { createStreamWriter } = require('../stream-writers');
 const { createSSEParser } = require('../sse');
 const { readUpstreamEvents } = require('../../gateway/bridge-proxy');
@@ -60,6 +61,45 @@ test('upstream bridge aborts between frames in one chunk and releases the reader
   controller.abort(cancellation);
   await assert.rejects(events.next(), error => error === cancellation);
   assert.deepEqual(cleanup, ['cancel', 'release']);
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});
+
+test('upstream bridge wakes a pending read without waiting for upstream cancellation cleanup', { timeout: 1500 }, async () => {
+  const controller = new AbortController();
+  const cancellation = new Error('fixture cancelled mid-read');
+  let startPull;
+  const pulling = new Promise(resolve => { startPull = resolve; });
+  let finishCancellation;
+  const cleanup = new Promise(resolve => { finishCancellation = resolve; });
+  const reasons = [];
+  const body = new ReadableStream({
+    pull() { startPull(); return cleanup; },
+    cancel(reason) { reasons.push(reason); return cleanup; },
+  }, { highWaterMark: 0 });
+  try {
+    const events = readUpstreamEvents({ body }, 'openai', { signal: controller.signal });
+    const pending = events.next();
+    await pulling;
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 1);
+    controller.abort(cancellation);
+    await assert.rejects(pending, error => error === cancellation);
+    assert.deepEqual(reasons, [cancellation]);
+    assert.equal(body.locked, false);
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+  } finally {
+    finishCancellation();
+  }
+});
+
+test('upstream bridge rejects a pre-aborted signal before acquiring a reader', async () => {
+  const signal = AbortSignal.abort(new Error('fixture pre-aborted'));
+  const reasons = [];
+  const body = {
+    getReader() { assert.fail('must not acquire an upstream reader'); },
+    async cancel(reason) { reasons.push(reason); },
+  };
+  await assert.rejects(readUpstreamEvents({ body }, 'openai', { signal }).next(), error => error === signal.reason);
+  assert.deepEqual(reasons, [signal.reason]);
 });
 
 async function collect(dialect, events, options = {}) {

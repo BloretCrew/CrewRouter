@@ -103,20 +103,30 @@ function parseFrame(format, frame) {
 }
 
 async function* readUpstreamEvents(response, format, options = {}) {
+  const { signal } = options;
   const body = response?.body;
+  if (signal?.aborted) {
+    try { void body?.cancel(signal.reason).catch(() => {}); } finally { signal.throwIfAborted(); }
+  }
   if (!body) throw incompleteStream();
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const parser = createUpstreamSSEParser();
+  let cancellation;
+  const cancelReader = async reason => {
+    try { await reader.cancel(reason); } catch { /* ignore */ }
+  };
+  const onAbort = () => { cancellation ||= cancelReader(signal.reason); };
   let terminal = false;
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     while (true) {
-      options.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       const { value, done } = await reader.read();
-      options.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       const frames = done ? [...parser.push(decoder.decode()), ...parser.end()] : parser.push(decoder.decode(value, { stream: true }));
       for (const frame of frames) {
-        options.signal?.throwIfAborted();
+        signal?.throwIfAborted();
         const parsed = parseFrame(format, frame);
         if (!parsed) continue;
         if (parsed.done) {
@@ -128,10 +138,15 @@ async function* readUpstreamEvents(response, format, options = {}) {
       }
       if (done) break;
     }
-    options.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     if (!terminal) throw incompleteStream();
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
   } finally {
-    try { await reader.cancel(); } catch { /* ignore */ }
+    signal?.removeEventListener('abort', onAbort);
+    cancellation ||= cancelReader(signal?.reason);
+    if (!signal?.aborted) await cancellation;
     try { reader.releaseLock(); } catch { /* ignore */ }
   }
 }
