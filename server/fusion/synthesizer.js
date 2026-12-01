@@ -307,25 +307,6 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
     }
   } catch (err) {
     Logger.error(`[Synthesizer] 流式合成失败: ${err.message}`);
-
-    // 若已发送 SSE 头且客户端仍连接，尝试优雅终止 Anthropic 流，避免客户端收到截断响应
-    if (res?.headersSent && !fusionStreamClosed(res, options) && clientFormat === 'anthropic'
-      && err.name !== 'AbortError' && err.name !== 'TimeoutError' && err.code !== 'ERR_CANCELED') {
-      try {
-        res.write(`event: content_block_stop\ndata: ${JSON.stringify({ type: 'content_block_stop', index: 0 })}\n\n`);
-        res.write(`event: message_delta\ndata: ${JSON.stringify({
-          type: 'message_delta',
-          delta: { stop_reason: 'end_turn', stop_sequence: null },
-          usage: { output_tokens: 0 }
-        })}\n\n`);
-        res.write(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
-        res.end();
-        Logger.warn(`[Synthesizer] 已发送 Anthropic 流终止事件`);
-      } catch (termErr) {
-        Logger.error(`[Synthesizer] 终止 Anthropic 流失败: ${termErr.message}`);
-      }
-    }
-
     throw err;
   }
 }

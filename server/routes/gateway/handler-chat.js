@@ -44,6 +44,8 @@ const {
 } = require('../../utils/provider-endpoints');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const protocolBridge = require('../../protocol/bridge');
+const { formatSSE } = require('../../protocol/sse');
+const requestLifecycle = require('../../utils/request-lifecycle');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
@@ -676,6 +678,25 @@ async function handleFusionRequest(req, res, format = 'openai') {
       modelId: 'fusion', requestType: 'fusion',
       status, error, isFinal: true
     });
+    if (res.destroyed || res.writableEnded || res.writableFinished || req.aborted || req._requestLifecycle?.signal.aborted) return;
+    if (res.headersSent && stream) {
+      const downstream = requestLifecycle.watchResponseStream(res, req._requestLifecycle?.signal);
+      try {
+        const message = 'Fusion processing failed';
+        const frame = format === 'anthropic'
+          ? { event: 'error', data: { type: 'error', error: { type: 'api_error', message } } }
+          : { data: { error: { type: 'server_error', message } } };
+        if (!downstream.signal.aborted && res.write(formatSSE(frame)) === false) {
+          await requestLifecycle.waitForResponseDrain(res, downstream.signal);
+        }
+        if (!downstream.signal.aborted) res.end();
+      } catch {
+        if (!downstream.signal.aborted) res.destroy();
+      } finally {
+        downstream.dispose();
+      }
+      return;
+    }
     if (!res.headersSent) {
       if (format === 'anthropic') {
         res.status(status).json({ type: 'error', error: { type: denied ? 'permission_error' : 'api_error', message: error.message, ...(denied ? { code: 'model_access_denied' } : {}) } });

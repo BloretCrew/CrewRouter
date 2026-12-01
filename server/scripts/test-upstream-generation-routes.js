@@ -52,7 +52,7 @@ mock('provider-lookup.js', { getCacheStatus: () => ({}), resetCacheStats: noop }
 mock('middleware/auth.js', { requireAuth: (_req, _res, next) => next(), requireAdmin: (_req, _res, next) => next() });
 mock('middleware/oauth-bearer.js', {
   oauthBearer(req, _res, next) {
-    req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: false, userRateLimitRpm: state.userRateLimitRpm };
+    req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: Boolean(req.headers['x-test-fusion']), userRateLimitRpm: state.userRateLimitRpm };
     next();
   },
 });
@@ -74,7 +74,14 @@ mock('utils/balance.js', {
 mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
-mock('fusion.js', { processFusion: async () => { throw new Error('Fusion is outside this test'); } });
+mock('fusion/index.js', { processFusion: async (_body, req, { res }) => {
+  if (req.headers['x-test-fusion'] === 'after-headers') {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.flushHeaders();
+    res.write(': fusion-started\n\n');
+  }
+  throw new Error('fixture private failure');
+} });
 mock('utils/secret-crypto.js', { decryptSecret: value => value });
 mock('utils/crewrouter-command.js', { tryHandleCrewRouterCommand: async () => false });
 // Keep the real URL/SSRF validator. This isolated fixture explicitly allows
@@ -255,7 +262,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
     req.once('close', () => requestCloses.push({ complete: req.complete, responseFinished: res.writableEnded }));
     if (simulateBackpressure || cancelOnEvent) {
       const write = res.write;
-      const blockedEvent = cancelOnEvent || 'response.output_text.delta';
+      const blockedEvent = cancelOnEvent || (typeof simulateBackpressure === 'string' ? simulateBackpressure : 'response.output_text.delta');
       Object.defineProperty(res, 'writableNeedDrain', { get: () => backpressure.paused && !backpressure.resumed });
       res.write = function (chunk, ...args) {
         if (backpressure.paused && !backpressure.resumed) backpressure.earlyWrites++;
@@ -331,6 +338,25 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
+    test(`Fusion failure after SSE headers closes ${route} without a success terminal`, { simulateBackpressure: 'Fusion processing failed' }, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'after-headers' });
+      assert.equal(result.status, 200);
+      assert.match(result.text, /fusion-started/);
+      const errorLine = result.text.split('\n').find(line => line.startsWith('data: '));
+      const payload = JSON.parse(errorLine.slice(6));
+      assert.deepEqual(payload.error, { type, message: 'Fusion processing failed' });
+      assert.equal(result.text.includes('event: error'), type === 'api_error');
+      assert.doesNotMatch(result.text, /message_stop|finish_reason|\[DONE\]|private failure/);
+      assert.equal(state.billingAttempts, 0);
+      assert.deepEqual(f.backpressure, { paused: true, resumed: true, earlyWrites: 0 });
+    });
+    test(`Fusion failure before SSE headers preserves JSON error on ${route}`, {}, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'before-headers' });
+      assert.equal(result.status, 500);
+      assert.equal(JSON.parse(result.text).error.type, type);
+    });
+  }
   test('Gemini bridge clean EOF without a terminal does not complete Responses', {
     format: 'gemini', mode: 'stream-missing-terminal',
   }, async f => {
