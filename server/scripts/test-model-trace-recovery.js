@@ -113,15 +113,18 @@ async function main() {
     let rules = await quota(1, 1);
     assert.equal(rules[0].used, 9999 + Number(held.reserved_weight));
     assert.equal(rules[0].exceeded, true);
-    await pool.query(`UPDATE teams SET quota_rules='[{"rule_type":"requests","rule_value":2,"duration_hours":24}]' WHERE id=1`);
+    await pool.query("UPDATE usage_records SET created_at = CURRENT_TIMESTAMP - INTERVAL '2 hours' WHERE user_id = 1");
+    await pool.query(`UPDATE teams SET quota_rules='[{"rule_type":"requests","rule_value":1,"duration_hours":1},
+      {"rule_type":"tokens","rule_value":10000,"duration_hours":24}]' WHERE id=1`);
     rules = await quota(1, 1);
-    assert.equal(rules[0].used, 2);
+    assert.equal(rules[0].used, 1);
     assert.equal(rules[0].exceeded, true);
+    assert.equal(rules[1].used, 9999 + Number(held.reserved_weight));
     await store.finish(free.id, 'failed');
     assert.equal((await store.get(1, free.id)).status, 'running', 'reserved probe blocks terminal transition');
     assert.equal(await store.markSent(free.id, 1), true);
     await store.settle(free.id, 1, { usage: { promptTokens: 50, completionTokens: 50, cachedTokens: 0 }, valid: true });
-    assert.equal((await quota(1, 1))[0].used, 2, 'settled request replaces held request exactly once');
+    assert.equal((await quota(1, 1))[0].used, 1, 'settled request replaces held request exactly once');
     await pool.query(`UPDATE teams SET quota_rules='[{"rule_type":"tokens","rule_value":10000,"duration_hours":24}]' WHERE id=1`);
     assert.equal((await quota(1, 1))[0].used, 10099, 'settled tokens exclude the old reserved weight');
     await store.settle(free.id, 1, {});

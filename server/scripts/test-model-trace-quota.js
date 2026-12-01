@@ -44,11 +44,11 @@ async function query(sql, values = []) {
     if (state.teamError) throw state.teamError;
     return { rows: [{ quota_rules: state.rules }] };
   }
-  assert.match(sql, /FROM usage_records WHERE user_id = \$1 AND created_at >= \$2/);
-  const [userId, since] = values;
-  const tokens = sql.includes('SUM(weighted_tokens)');
-  const records = state.records.filter(item => item.user_id === userId && item.created_at >= since);
-  let total = records.reduce((sum, item) => sum + (tokens ? item.weighted_tokens : 1), 0);
+  assert.match(sql, /FROM usage_records WHERE user_id = \$1 AND created_at >= statement_timestamp\(\) - \(\$2/);
+  const [userId, longest, ...windows] = values;
+  assert.equal(longest, Math.max(...windows));
+  const records = state.records.filter(item => item.user_id === userId);
+  let probes = [];
   if (sql.includes('FROM model_trace_probes')) {
     assert.match(sql, /UNION ALL/);
     assert.match(sql, /JOIN model_trace_jobs j ON j.id = p.job_id/);
@@ -58,11 +58,20 @@ async function query(sql, values = []) {
       if (calls.some(call => call.sql.startsWith('SAVEPOINT'))) state.aborted = true;
       throw state.error;
     }
-    total += state.probes.filter(item => item.user_id === userId && item.created_at >= since &&
-      item.status === 'reserved' && item.quota_covered).reduce((sum, item) => sum + (tokens ? item.reserved_weight : 1), 0);
+    probes = state.probes.filter(item => item.user_id === userId && item.status === 'reserved' && item.quota_covered);
     state.onSnapshot?.();
   }
-  return { rows: [{ total: String(total) }] };
+  const row = {};
+  const aggregates = [...sql.matchAll(/(COUNT\(\*\)|SUM\(weight\)) FILTER \(WHERE created_at >= statement_timestamp\(\) - \(\$(\d+)::double precision \* INTERVAL '1 hour'\)\), 0\) AS (total_\d+)/g)];
+  assert.equal(aggregates.length, windows.length);
+  for (const [, aggregate, param, column] of aggregates) {
+    const since = Date.now() - values[Number(param) - 1] * 3600000;
+    const tokens = aggregate === 'SUM(weight)';
+    const used = records.filter(item => item.created_at >= since).reduce((sum, item) => sum + (tokens ? item.weighted_tokens : 1), 0);
+    const held = probes.filter(item => item.created_at >= since).reduce((sum, item) => sum + (tokens ? item.reserved_weight : 1), 0);
+    row[column] = String(used + held);
+  }
+  return { rows: [row] };
 }
 
 const now = new Date();
@@ -100,10 +109,15 @@ async function main() {
   reset({ rules: [
     { rule_type: 'requests', rule_value: 1, duration_hours: 1 },
     { rule_type: 'tokens', rule_value: 100, duration_hours: 24 },
+    { rule_type: 'tokens', rule_value: 20, duration_hours: 24 },
   ], records: [record(10), { ...record(20), created_at: new Date(Date.now() - 2 * 3600000) }] });
-  rules = await checkQuotaRules(1, 2);
-  assert.deepEqual(rules.map(rule => rule.used), [1, 30]);
-  assert.deepEqual(rules.map(rule => rule.exceeded), [true, false]);
+  rules = await checkQuotaRules(1, 2, { query });
+  assert.deepEqual(rules.map(rule => rule.used), [1, 30, 30]);
+  assert.deepEqual(rules.map(rule => rule.exceeded), [true, false, true]);
+  const aggregates = calls.filter(call => call.sql.includes('FROM usage_records'));
+  assert.equal(aggregates.length, 1);
+  assert.equal(aggregates[0].values.length, 4, 'duplicate rules reuse the same aggregate');
+  assert.equal(calls.filter(call => call.sql.startsWith('SAVEPOINT')).length, 1);
   assert.equal(await points(), 0, 'available longer token window overrides exhausted short request window');
   assert.equal(await canConsumePoints({ userId: 1, teamId: 2, balance: 0 }), true);
 
