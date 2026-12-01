@@ -121,7 +121,7 @@ function groupItems(accounts) {
 
 async function queryUsageContribution(pool, options, scope, userId) {
   const params = [options.start, options.end];
-  const conditions = ['u.agg_date >= $1::date AND u.agg_date <= $2::date'];
+  const conditions = [];
   const bind = value => { params.push(value); return `$${params.length}`; };
   if (scope === 'user') {
     conditions.push(`u.user_id = ${bind(userId)}`);
@@ -137,7 +137,8 @@ async function queryUsageContribution(pool, options, scope, userId) {
   if (options.workspace_path) conditions.push(`u.workspace_path = ${bind(options.workspace_path)}`);
   const result = await pool.query(`SELECT u.provider_id, u.agg_date::text AS date,
     SUM(u.request_count)::bigint AS requests, COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens, COALESCE(SUM(u.cost), 0)::numeric AS cost
-    FROM ${makeProviderUsageSourceSql()} u WHERE ${conditions.join(' AND ')} GROUP BY u.provider_id, u.agg_date ORDER BY date`, params);
+    FROM ${makeProviderUsageSourceSql({ bounded: true })} u ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+    GROUP BY u.provider_id, u.agg_date ORDER BY date`, params);
   return result.rows.map(row => ({ provider_id: row.provider_id, date: row.date, requests: Number(row.requests), tokens: Number(row.tokens), cost: Number(row.cost) }));
 }
 

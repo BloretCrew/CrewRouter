@@ -160,7 +160,11 @@ test('管理员和用户路由均注册额度与历史入口，固定组合接�
   assert.match(admin, /router.get\('\/stats\/provider-quota', requireAuth, requireProviderManager/);
   assert.match(user, /router.get\('\/stats\/provider-quota\/history', requireAuth, requireProviderAccessContext/);
   assert.match(admin, /req.query.data_source === 'association'/);
-  assert.match(admin, /quota_account_ids/);
+  const { buildAdminMultiStatsResponse } = require('../utils/admin-multi-stats-response');
+  const rows = [{ provider_id: 'p1' }];
+  assert.deepEqual(buildAdminMultiStatsResponse({}, rows, null).combinations, rows);
+  const quota = { accounts: [{ provider_id: 'p1', account_id: 'a1' }] };
+  assert.deepEqual(buildAdminMultiStatsResponse({}, rows, quota).combinations[0].quota_account_ids, ['a1']);
 });
 
 test('多维按选择维度聚合已知单位金额，未知单位与账户使用率不相加', async () => {

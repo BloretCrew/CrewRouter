@@ -45,9 +45,10 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
-function makeProviderUsageSourceSql() {
+function makeProviderUsageSourceSql({ bounded = false } = {}) {
   return `(SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,
       request_count,tokens_used,cost FROM provider_usage_daily_agg
+    ${bounded ? 'WHERE agg_date >= $1::date AND agg_date <= $2::date' : ''}
     UNION ALL
     SELECT u.created_at::date,COALESCE(u.user_id,0),COALESCE(u.provider_id,''),COALESCE(u.model_id,''),
       COALESCE(u.api_key_id,0),COALESCE(NULLIF(u.request_source,''),'unknown'),
@@ -55,7 +56,8 @@ function makeProviderUsageSourceSql() {
       COALESCE(u.tokens_used,0)::bigint,COALESCE(u.cost,0)::numeric
     FROM usage_records u LEFT JOIN LATERAL
       (SELECT workspace_path FROM usage_message_analysis WHERE usage_id=u.id LIMIT 1) a ON TRUE
-    WHERE NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id))`;
+    WHERE ${bounded ? "u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day') AND " : ''}
+      NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id))`;
 }
 
 module.exports = { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql };

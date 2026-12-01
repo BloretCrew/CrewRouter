@@ -124,7 +124,7 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
     `${value} AS value_${index}`, `${name} AS name_${index}`
   ]);
   const groups = [...new Set(selected.flatMap(({ value, name }) => [value, name]))];
-  const conditions = source === 'association' || start
+  const conditions = source === 'association' ? [] : start
     ? ["u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')"]
     : ["u.created_at >= NOW() - ($1::int * INTERVAL '1 day')"];
   const estimateMode = query.quota_mode === 'member_estimate' || query.quota_estimate_internal === 'true';
@@ -155,7 +155,7 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
       LIMIT 1
     ) m ON TRUE
     LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id
-    WHERE ${conditions.join(' AND ')}
+    ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
     GROUP BY ${groups.join(', ')}
     ORDER BY ${METRICS[metric]} DESC LIMIT ${aggregationLimit}
   `;
@@ -164,8 +164,7 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   }
   if (source === 'association') {
     usageSql = usageSql.replace(/COUNT\(\*\)/g, 'SUM(u.request_count)')
-      .replace(/u\.created_at/g, 'u.agg_date')
-      .replace('FROM usage_records u', `FROM ${makeProviderUsageSourceSql()} u`)
+      .replace('FROM usage_records u', `FROM ${makeProviderUsageSourceSql({ bounded: true })} u`)
       .replace('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id', 'LEFT JOIN LATERAL (SELECT u.workspace_path) uma ON TRUE');
   }
   const wantsMemberEstimate = query.quota_mode === 'member_estimate' && dimensions.includes('user');

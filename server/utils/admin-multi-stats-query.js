@@ -11,7 +11,7 @@ async function readAdminMultiStats(db, query, { start, end }) {
   const params = [];
   const conditions = [];
   if ((query.start && query.end) || association) {
-    conditions.push(`${activity} >= $1::date AND ${activity} < ($2::date + INTERVAL '1 day')`);
+    if (!association) conditions.push(`${activity} >= $1::date AND ${activity} < ($2::date + INTERVAL '1 day')`);
     params.push(start, end);
   } else {
     const days = Math.min(Math.max(parseInt(query.days, 10) || 30, 1), 365);
@@ -32,7 +32,7 @@ async function readAdminMultiStats(db, query, { start, end }) {
   addFilter(query.workspace_path, `COALESCE(${project}, '__unknown__') = ?`);
 
   const from = `
-    FROM ${association ? makeProviderUsageSourceSql() : 'usage_records'} u
+    FROM ${association ? makeProviderUsageSourceSql({ bounded: true }) : 'usage_records'} u
     LEFT JOIN users usr ON usr.id = u.user_id
     LEFT JOIN teams t ON t.id = usr.team_id
     LEFT JOIN providers p ON p.id = u.provider_id
@@ -62,7 +62,7 @@ async function readAdminMultiStats(db, query, { start, end }) {
         ${pluginExpression} AS plugin_dim,
         ${association ? 'u.request_count, NULL::numeric' : 'u.latency_ms'} AS latency_ms,
         u.tokens_used, u.cost, ${activity} AS activity
-      ${from} WHERE ${conditions.join(' AND ')}
+      ${from} ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
     ), grouped AS MATERIALIZED (
       SELECT user_id, COALESCE(username, '未知成员') AS user_name, team_id,
         COALESCE(team_name, '未分配 Team') AS team_name,
