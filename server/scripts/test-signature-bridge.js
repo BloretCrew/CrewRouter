@@ -312,6 +312,25 @@ for (const settings of [{ header: true }, { json: true }]) {
   });
 }
 
+test('Bridge Gemini batches unsigned upstream parts in one downstream chunk', async () => {
+  const { data } = await run('gemini', {
+    enabled: false,
+    events: [irEvent([text('FIRST'), tool(), text('SECOND')])],
+  });
+  const contentChunks = data.filter(event => event.candidates?.[0]?.content?.parts?.length);
+  assert.equal(contentChunks.length, 1);
+  assert.deepEqual(wireOrder('gemini', contentChunks), ['FIRST', 'TOOL', 'SECOND']);
+});
+
+test('Bridge Gemini batches through the last text before deferring tools for signatures', async () => {
+  const trailing = { ...tool(), index: 1, id: 'call_trailing' };
+  const { data } = await run('gemini', { events: [irEvent([text('FIRST'), tool(), text('SECOND'), trailing])] });
+  const contentChunks = data.filter(event => event.candidates?.[0]?.content?.parts?.length);
+  assert.deepEqual(contentChunks.map(event => wireOrder('gemini', [event])), [
+    ['FIRST', 'TOOL', 'SECOND'], ['\n\nSIG 10 tokens'], ['TOOL'],
+  ]);
+});
+
 test('Bridge Gemini JSON alt数组流有效，签名在tool之前', async () => {
   const { data, result } = await run('gemini', { clientAlt: 'json' });
   assert.deepEqual(wireOrder('gemini', data), ['ANSWER', '\n\nSIG 10 tokens', 'TOOL']);

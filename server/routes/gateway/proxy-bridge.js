@@ -40,8 +40,6 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
   let finishReason;
   let content = '';
   let hasToolCalls = false;
-  const blockEvent = block => ({ delta: { blocks: [block] } });
-  const pushBlock = block => writer.push(blockEvent(block));
   const flushTrailingEvents = async () => {
     for (const event of trailingEvents) await writer.push(event);
     trailingEvents.length = 0;
@@ -62,20 +60,25 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     }
     if (event.usage) usage = event.usage;
     if (event.finishReason) finishReason = event.finishReason;
-    for (const block of blocks || []) {
+    const blockCount = blocks?.length ?? 0;
+    let throughLastText = 0;
+    for (let index = 0; index < blockCount; index++) {
+      const block = blocks[index];
       if (block.type === 'text' && block.text) {
-        if (trailingEvents.length) await flushTrailingEvents();
         content += block.text;
-        await pushBlock(block);
-      } else {
-        if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
-        if (mayAppendSignature && content.length > 0) trailingEvents.push(blockEvent(block));
-        else await pushBlock(block);
-      }
+        throughLastText = index + 1;
+      } else if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
     }
-    if (completedTools?.length) {
-      if (trailingEvents.length) trailingEvents.push({ completedTools });
-      else await writer.push({ completedTools });
+    if (!blockCount && !completedTools?.length) continue;
+    if (throughLastText && trailingEvents.length) await flushTrailingEvents();
+    const deferTail = mayAppendSignature && content.length > 0 && (trailingEvents.length > 0 || throughLastText < blockCount);
+    if (!deferTail) {
+      await writer.push({ delta, completedTools });
+    } else if (!throughLastText) {
+      trailingEvents.push({ delta, completedTools });
+    } else {
+      await writer.push({ delta: { blocks: blocks.slice(0, throughLastText) } });
+      trailingEvents.push({ delta: { blocks: blocks.slice(throughLastText) }, completedTools });
     }
   }
 
@@ -96,7 +99,7 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     } catch (error) {
       Logger.warn(`[Bridge] 签名生成失败: ${error.message}`);
     }
-    if (suffix) await pushBlock({ type: 'text', text: suffix });
+    if (suffix) await writer.push({ delta: { blocks: [{ type: 'text', text: suffix }] } });
   }
   if (trailingEvents.length) await flushTrailingEvents();
   signal?.throwIfAborted();
