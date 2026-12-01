@@ -37,7 +37,7 @@ function loadHandler(file, route, pool, extra = {}) {
     analyzeMessages: () => ({}),
     require: name => {
       if (name === './sessions-view-data') return require('../routes/sessions-view-data');
-      if (name === '../utils/request-source') return { sourceLabel: value => value || 'unknown' };
+      if (name === '../utils/request-source') return require('../utils/request-source');
       throw new Error(`Unexpected require: ${name}`);
     },
     ...extra
@@ -328,7 +328,9 @@ async function testUsagePagination(client) {
       id INT PRIMARY KEY, user_id INT, model_id TEXT, provider_id TEXT, api_key_id INT,
       tokens_used INT, prompt_tokens INT, completion_tokens INT, cached_tokens INT, request_type TEXT,
       request_source TEXT, user_agent TEXT, latency_ms INT, ip_address TEXT, plugin_meta JSONB,
-      cost NUMERIC, created_at TIMESTAMP, requested_model TEXT, resolved_model TEXT, response_model TEXT
+      cost NUMERIC, created_at TIMESTAMP, requested_model TEXT, resolved_model TEXT, response_model TEXT,
+      is_stream BOOLEAN, ttft_ms INT, tpot_ms NUMERIC, output_tps NUMERIC, e2e_ms INT,
+      upstream_processing_ms INT, service_tier TEXT
     );
     CREATE TEMP TABLE users (id INTEGER PRIMARY KEY, username TEXT);
     CREATE TEMP TABLE api_keys (id INTEGER PRIMARY KEY, key_prefix TEXT, name TEXT);
@@ -341,6 +343,11 @@ async function testUsagePagination(client) {
       (1, 41, 'upstream', 'primary', '2026-10-21 12:00'),
       (2, 42, 'upstream', 'primary', '2026-10-21 12:00'),
       (3, 41, 'missing', 'missing', '2026-10-21 12:00');
+    INSERT INTO api_keys VALUES (4, 'sk-test', 'key,"quoted"');
+    UPDATE usage_records SET response_model = 'response-' || id;
+    UPDATE usage_records SET api_key_id = 4, request_source = 'codex', requested_model = '=client',
+      resolved_model = 'route', plugin_meta = '{"customInstructions":[{"file":"notes.md"},{"file":"guide.md"}]}'
+      WHERE id = 1;
   `);
   for (const file of ['routes/user.js', 'routes/admin.js']) {
     const admin = file.includes('admin');
@@ -382,6 +389,45 @@ async function testUsagePagination(client) {
   }
 }
 
+async function testUsageExport(client) {
+  for (const file of ['routes/user.js', 'routes/admin.js']) {
+    const admin = file.includes('admin');
+    const calls = [];
+    const pool = { query(sql, params) { calls.push({ sql, params }); return client.query(sql, params); } };
+    const { handler } = loadHandler(file, '/usage-logs/export', pool);
+    async function exportLines(query) {
+      calls.length = 0;
+      const res = response();
+      await handler({ authUser: { id: 41 }, query }, res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.headers['Content-Type'], 'text/csv; charset=utf-8');
+      assert.equal(res.headers['Content-Disposition'], `attachment; filename="${admin ? '' : 'my-'}usage-logs-2026-01-01-08-00-00.csv"`);
+      assert.equal(res.data[0], '\uFEFF');
+      assert.equal(calls.length, 1);
+      assert.doesNotMatch(calls[0].sql, /COUNT\(|OFFSET/);
+      return res.data.slice(1).split('\n');
+    }
+
+    const [header, ...limited] = await exportLines({ limit: '2' });
+    assert.match(header, /客户端请求模型,路由模型,上游响应模型$/);
+    assert.equal(header.includes('用户名,用户ID'), admin);
+    assert.equal(header.includes('自定义提示词文件'), admin);
+    assert.deepStrictEqual(limited.map(line => line.split(',').at(-1)), ['response-3', admin ? 'response-2' : 'response-1']);
+    assert.match(calls[0].sql, /ORDER BY u\.created_at DESC, u\.id DESC\s*LIMIT \$\d+\s*\) u\s*LEFT JOIN/);
+    assert.doesNotMatch(calls[0].sql.split('SELECT u.*')[1].split('LIMIT')[0], /JOIN/);
+
+    const [, ...filtered] = await exportLines({
+      limit: '60000', model_q: 'alias',
+      ...(admin ? { user_q: 'Alice', provider_q: 'Primary' } : { user_id: '42' }),
+    });
+    assert.equal(calls[0].params.at(-1), 50000);
+    assert.equal(filtered.length, 1);
+    assert.match(filtered[0], /Resolved model,upstream,series,Primary,sk-test,"key,""quoted""",,Codex,/);
+    assert.ok(filtered[0].endsWith(`${admin ? '"notes.md,guide.md",' : ''}'=client,route,response-1`));
+    assert.equal((await exportLines({ model_id: 'no-match' })).length, 1);
+  }
+}
+
 async function runUsagePagination() {
   const { Client } = require('pg');
   const cluster = createIsolatedPostgres('usage-pagination');
@@ -390,9 +436,10 @@ async function runUsagePagination() {
     await client.connect();
     await cluster.assertIsolation(client);
     await testUsagePagination(client);
+    await testUsageExport(client);
     await testHistoricalModelLookup(client);
     await testUsagePageIndexes(client, cluster.connection);
-    console.log('PASS usage-log pagination, catalog filters, scope, stable ordering and empty pages');
+    console.log('PASS usage-log pagination and CSV export, catalog filters, scope, stable ordering and empty results');
   } finally {
     try { await client.end(); }
     finally { cluster.stop(); }
@@ -448,7 +495,7 @@ async function testUsagePageIndexes(client, connection) {
     [filters.buildUsageLogsFilter({}), 'idx_usage_records_created_id'],
     [filters.buildUserUsageLogsFilter(41, {}), 'idx_usage_records_user_created_id'],
   ]) {
-    const sql = `SELECT u.id ${filters.usageLogsPageFrom(filter)} ${filters.USAGE_PAGE_ORDER}`;
+    const sql = `SELECT u.id ${filters.usageLogsSliceFrom(filter, { withOffset: true })} ${filters.USAGE_LOG_ORDER}`;
     const result = await client.query(`EXPLAIN (ANALYZE, COSTS OFF) ${sql}`, [...filter.params, 10, 0]);
     const plan = result.rows.map(row => row['QUERY PLAN']).join('\n');
     assert.ok(plan.includes(`using ${index}`), plan);

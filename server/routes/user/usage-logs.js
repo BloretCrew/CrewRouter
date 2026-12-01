@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { shanghaiDateRange, formatShanghaiDateTime } = require('../../utils/timezone');
-const { buildUserUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
+const { buildUserUsageLogsFilter, MODEL_NAME_SELECT, readUsageLogsExport, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 
 const { csvEscapeUser } = require('./shared');
 
@@ -65,17 +65,10 @@ router.get('/usage-logs/export', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
     const maxRows = Math.min(parseInt(req.query.limit) || 50000, 50000);
-    const { where, params, idx: startIdx, fromSql } = buildUserUsageLogsFilter(userId, req.query);
-    let idx = startIdx;
-
-    const result = await pool.query(`
-      SELECT
+    const filter = buildUserUsageLogsFilter(userId, req.query);
+    const result = await readUsageLogsExport(pool, filter, `
         u.created_at,
-        COALESCE(
-          m.name,
-          CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
-          u.model_id
-        ) as model_name,
+        ${MODEL_NAME_SELECT},
         m.upstream_model_id,
         u.requested_model,
         u.resolved_model,
@@ -100,11 +93,7 @@ router.get('/usage-logs/export', requireAuth, async (req, res) => {
         u.upstream_processing_ms,
         u.service_tier,
         u.ip_address
-      ${fromSql}
-      ${where}
-      ORDER BY u.created_at DESC
-      LIMIT $${idx++}
-    `, [...params, maxRows]);
+    `, maxRows);
 
     const { sourceLabel } = require('../../utils/request-source');
     const header = [

@@ -68,15 +68,23 @@ function usageLogsSources({ admin = false, userQ, modelQ, providerQ }) {
   };
 }
 
-const USAGE_PAGE_ORDER = 'ORDER BY u.created_at DESC, u.id DESC';
+const USAGE_LOG_ORDER = 'ORDER BY u.created_at DESC, u.id DESC';
 
-function usageLogsPageFrom({ filterFromSql, displayJoins, where, idx }) {
+function usageLogsSliceFrom({ filterFromSql, displayJoins, where, idx }, { withOffset = false } = {}) {
   return `FROM (
     SELECT u.* ${filterFromSql} ${where}
-    ${USAGE_PAGE_ORDER}
-    LIMIT $${idx} OFFSET $${idx + 1}
+    ${USAGE_LOG_ORDER}
+    LIMIT $${idx}${withOffset ? ` OFFSET $${idx + 1}` : ''}
   ) u
   ${displayJoins}`;
+}
+
+async function readUsageLogsExport(db, filter, columns, limit) {
+  return db.query(`
+    SELECT ${columns}
+    ${usageLogsSliceFrom(filter)}
+    ${USAGE_LOG_ORDER}
+  `, [...filter.params, limit]);
 }
 
 async function readUsageLogsPage(db, filter, columns, limit, offset) {
@@ -86,7 +94,7 @@ async function readUsageLogsPage(db, filter, columns, limit, offset) {
     FROM (SELECT COUNT(*) AS total ${filterFromSql} ${where}) totals
     LEFT JOIN (
       SELECT ${columns}
-      ${usageLogsPageFrom(filter)}
+      ${usageLogsSliceFrom(filter, { withOffset: true })}
     ) page_rows ON TRUE
     ORDER BY page_rows.created_at DESC, page_rows.id DESC
   `, [...params, limit, offset]);
@@ -207,8 +215,9 @@ module.exports = {
   ALLOWED_REQUEST_SOURCES,
   MODELS_LATERAL_JOIN,
   MODEL_NAME_SELECT,
-  USAGE_PAGE_ORDER,
-  usageLogsPageFrom,
+  USAGE_LOG_ORDER,
+  usageLogsSliceFrom,
+  readUsageLogsExport,
   readUsageLogsPage,
   normalizeRequestType,
   normalizeRequestSource,

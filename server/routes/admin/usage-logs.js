@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { formatShanghaiDateTime } = require('../../utils/timezone');
-const { buildUsageLogsFilter, MODEL_NAME_SELECT } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter, MODEL_NAME_SELECT, readUsageLogsExport } = require('../../utils/usage-logs-filter');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const {
   normalizeProviderKeyEntries,
@@ -159,19 +159,12 @@ router.get('/error-logs', requireAuth, requireAdmin, async (req, res) => {
 router.get('/usage-logs/export', requireAuth, requireAdmin, async (req, res) => {
   try {
     const maxRows = Math.min(parseInt(req.query.limit) || 50000, 50000);
-    const { where, params, idx: startIdx, fromSql } = buildUsageLogsFilter(req.query);
-    let idx = startIdx;
-
-    const result = await pool.query(`
-      SELECT
+    const filter = buildUsageLogsFilter(req.query);
+    const result = await readUsageLogsExport(pool, filter, `
         u.created_at,
         us.username,
         u.user_id,
-        COALESCE(
-          m.name,
-          CASE WHEN u.request_type = 'fusion' THEN 'Fusion' ELSE NULL END,
-          u.model_id
-        ) as model_name,
+        ${MODEL_NAME_SELECT},
         m.upstream_model_id,
         u.requested_model,
         u.resolved_model,
@@ -197,11 +190,7 @@ router.get('/usage-logs/export', requireAuth, requireAdmin, async (req, res) => 
         u.upstream_processing_ms,
         u.service_tier,
         u.ip_address
-      ${fromSql}
-      ${where}
-      ORDER BY u.created_at DESC
-      LIMIT $${idx++}
-    `, [...params, maxRows]);
+    `, maxRows);
 
     const { sourceLabel } = require('../../utils/request-source');
     const header = [
