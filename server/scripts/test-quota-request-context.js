@@ -30,6 +30,7 @@ function harness({ realIdentity = false } = {}) {
       if (name === './billing') return require('../utils/billing');
       if (name === './request-lifecycle') return require('../utils/request-lifecycle');
       if (name === './response-observation') return require('../utils/response-observation');
+      if (name === './quota-response-usage') return require('../utils/quota-response-usage');
       if (name === './upstream-body-metadata') return require('../utils/upstream-body-metadata');
       if (name === './url-validator') return { validateUrl: async value => {
         try { return { ok: true, url: new URL(value), addresses: [] }; }
@@ -475,12 +476,13 @@ test('Anthropic quota usage counts cache reads and writes once across snapshots 
   assert.deepEqual(linked.map(summarize), [[17, 4, 10, 5, 21, 12], [15, 1, 10, 3, 16, 7]]);
 });
 
-test('Gemini streamed usage merges partial counts and ignores empty snapshots', async () => {
+test('Gemini streamed usage preserves an explicit total across cache-only or unchanged snapshots', async () => {
   const h = harness();
   const frames = [
     { promptTokenCount: 8, candidatesTokenCount: 2, cachedContentTokenCount: 4, toolUsePromptTokenCount: 1 },
     { thoughtsTokenCount: 3 },
-    { candidatesTokenCount: 4 },
+    { totalTokenCount: 18 },
+    { cachedContentTokenCount: 5, candidatesTokenCount: 2 },
     { promptTokenCount: -1 },
     {},
   ].map(usageMetadata => `data: ${JSON.stringify({ usageMetadata })}\n\n`).join('');
@@ -488,8 +490,20 @@ test('Gemini streamed usage merges partial counts and ignores empty snapshots', 
   for await (const chunk of response.body) assert.ok(chunk.length);
   const { usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens } = h.ends.at(-1);
   assert.deepEqual({ usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens }, {
-    usage_quality: 'actual', input_tokens: 8, output_tokens: 7, cache_read_tokens: 4, total_tokens: 16,
+    usage_quality: 'actual', input_tokens: 8, output_tokens: 5, cache_read_tokens: 5, total_tokens: 18,
   });
+});
+
+test('Gemini streamed usage recomputes an old total when the token components change', async () => {
+  const h = harness();
+  const frames = [
+    { promptTokenCount: 8, candidatesTokenCount: 2, thoughtsTokenCount: 3, toolUsePromptTokenCount: 1, totalTokenCount: 18 },
+    { candidatesTokenCount: 4 },
+  ].map(usageMetadata => `data: ${JSON.stringify({ usageMetadata })}\n\n`).join('');
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(frames));
+  for await (const chunk of response.body) assert.ok(chunk.length);
+  assert.equal(h.ends.at(-1).output_tokens, 7);
+  assert.equal(h.ends.at(-1).total_tokens, 16);
 });
 
 test('frozen identity stops requiring frame parses while quota still reads usage', async () => {

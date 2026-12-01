@@ -3,6 +3,7 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomUUID, createHash } = require('node:crypto');
 const { createResponseObservation, wrapObservedResponse } = require('./response-observation');
+const { createQuotaUsageObserver, usageMetadata } = require('./quota-response-usage');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
 const { readUpstreamBodyMetadata } = require('./upstream-body-metadata');
 const { validateUrl } = require('./url-validator');
@@ -133,65 +134,6 @@ function contextFor(state, options, bodyMetadata = readUpstreamBodyMetadata(opti
   };
 }
 
-function usageMetadata(usage) {
-  if (!usage || typeof usage !== 'object') return { usage_quality: 'unknown' };
-  const input = usage.input_tokens ?? usage.prompt_tokens;
-  const output = usage.output_tokens ?? usage.completion_tokens;
-  if (input == null && output == null) return { usage_quality: 'unknown' };
-  return {
-    input_tokens: input ?? null,
-    output_tokens: output ?? null,
-    cache_read_tokens: usage.cache_read_input_tokens ?? usage.input_tokens_details?.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? null,
-    cache_creation_tokens: usage.cache_creation_input_tokens ?? null,
-    total_tokens: usage.total_tokens ?? (Number(input || 0) + Number(output || 0)),
-    usage_quality: 'actual'
-  };
-}
-
-const GEMINI_USAGE_KEYS = ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'cachedContentTokenCount', 'toolUsePromptTokenCount', 'totalTokenCount'];
-const ANTHROPIC_USAGE_KEYS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
-const MAX_USAGE_TOKEN_COUNT = 2147483647;
-
-function observedTokenCount(value) {
-  const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
-  return Number.isSafeInteger(count) && count >= 0 && count <= MAX_USAGE_TOKEN_COUNT ? count : null;
-}
-
-function mergeGeminiUsage(counts, usage) {
-  let updated = false;
-  let total;
-  for (const key of GEMINI_USAGE_KEYS) {
-    const count = observedTokenCount(usage[key]);
-    if (count == null) continue;
-    updated = true;
-    if (key === 'totalTokenCount') total = count;
-    else counts[key] = count;
-  }
-  if (!updated) return null;
-  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
-  const output = candidatesTokenCount == null && thoughtsTokenCount == null ? undefined : (candidatesTokenCount ?? 0) + (thoughtsTokenCount ?? 0);
-  total ??= (promptTokenCount ?? 0) + (output ?? 0) + (toolUsePromptTokenCount ?? 0);
-  if (output > MAX_USAGE_TOKEN_COUNT || total > MAX_USAGE_TOKEN_COUNT) return null;
-  return {
-    input_tokens: promptTokenCount,
-    output_tokens: output,
-    cache_read_input_tokens: cachedContentTokenCount,
-    total_tokens: total,
-  };
-}
-
-function mergeAnthropicUsage(counts, usage) {
-  for (const key of ANTHROPIC_USAGE_KEYS) {
-    const count = observedTokenCount(usage[key]);
-    if (count != null) counts[key] = count;
-  }
-  const { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens } = counts;
-  const input = input_tokens == null && cache_read_input_tokens == null && cache_creation_input_tokens == null
-    ? undefined : (input_tokens ?? 0) + (cache_read_input_tokens ?? 0) + (cache_creation_input_tokens ?? 0);
-  if (input > MAX_USAGE_TOKEN_COUNT || (input ?? 0) + (output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT) return null;
-  return { input_tokens: input, output_tokens, cache_read_input_tokens, cache_creation_input_tokens };
-}
-
 function failureStatus(error, signal) {
   if (error?.name === 'TimeoutError' || error?.code === 'ETIMEDOUT' || signal?.reason?.name === 'TimeoutError') return 'timeout';
   if (signal?.aborted || error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return 'cancelled';
@@ -268,25 +210,9 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   try { response = await dispatch(url, { ...options, quotaOnTerminal: (status, error) => { void end(attempt.cancelling ? 'cancelled' : status, error); } }); }
   catch (error) { await end(failureStatus(error, signal), error); throw error; }
   attempt.responseOk = response.ok;
-  let geminiCounts;
-  const anthropicCounts = provider.format === 'anthropic' ? {} : null;
+  const observeUsage = createQuotaUsageObserver(provider.format, attempt.metadata);
   const observe = value => {
-    let usage = value?.usage || value?.response?.usage || value?.message?.usage;
-    if (usage && anthropicCounts) {
-      usage = mergeAnthropicUsage(anthropicCounts, usage);
-    } else if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
-      geminiCounts ??= {};
-      usage = mergeGeminiUsage(geminiCounts, value.usageMetadata);
-    }
-    const metadata = usage && usageMetadata(usage);
-    if (metadata?.usage_quality === 'actual') {
-      for (const [key, value] of Object.entries(metadata)) {
-        if (value != null) attempt.metadata[key] = value;
-      }
-      if (usage.total_tokens == null) {
-        attempt.metadata.total_tokens = Number(attempt.metadata.input_tokens || 0) + Number(attempt.metadata.output_tokens || 0);
-      }
-    }
+    observeUsage(value);
     if (value?.type === 'response.incomplete' || value?.type === 'error' || value?.type === 'response.failed' || value?.error) {
       attempt.protocolFailed = true;
     }
