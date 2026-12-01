@@ -32,6 +32,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   let hasToolCalls = false;
   let disconnected = false;
   let finished = false;
+  let released = false;
   let sequence = -1;
   let sequenced = false;
   let buffering = false;
@@ -40,11 +41,24 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const onRequestClose = () => { if (!req.complete) disconnected = true; };
   req.on?.('close', onRequestClose);
   res.on?.('close', onClose);
-  const cleanup = () => {
+  const release = () => {
+    if (released) return;
+    released = true;
     req.removeListener?.('close', onRequestClose);
     res.removeListener?.('close', onClose);
+    tail.length = 0;
+    terminal = null;
+    candidate = null;
+    parts.clear();
+    partsByItem.clear();
+    partsByOutput.clear();
+    unboundPartsByOutput.clear();
+    responseItems.clear();
+    responseParts.clear();
+    responseDoneItems.clear();
   };
   const assertConnected = () => {
+    if (released) throw new Error('Stream relay released');
     if (disconnected || req.aborted || res.destroyed || res.writableEnded || req._requestLifecycle?.signal?.aborted) {
       throw new Error('Client disconnected');
     }
@@ -315,6 +329,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
     return {
       content,
       usage,
+      release,
       async finish() {
         if (finished) throw new Error('Stream already finished');
         finished = true;
@@ -338,6 +353,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
             if (format === 'responses') patchResponseEvent(data, suffix);
             await send(data);
           }
+          assertConnected();
           if (format === 'responses' && terminal.response) {
             if (injectPrompt) scrubResponsesApiResult(terminal.response, injectPrompt);
             (terminal.response.output || []).forEach((item, index) => patchItem(item, index, suffix));
@@ -346,14 +362,14 @@ async function relaySignatureStream({ response, req, res, format, model, provide
           await send(terminal);
           if (sawDone) { assertConnected(); await write('data: [DONE]\n\n'); }
         } finally {
-          cleanup();
+          release();
         }
       }
     };
   } finally {
+    if (!returned) release();
     try { await reader.cancel?.(); } catch { /* 已中断的 reader */ }
     reader.releaseLock?.();
-    if (!returned) cleanup();
   }
 }
 

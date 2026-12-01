@@ -107,65 +107,64 @@ async function handleNativeResponses(context) {
         sendGenerationFailure(res, respId, 502, { error: { message: error.message, code: 'upstream_error' } });
         return;
       }
-      const totalContent = relay.content;
-      const streamUsage = Object.keys(relay.usage).length ? relay.usage : null;
-      const streamCompleted = true;
+      try {
+        const totalContent = relay.content;
+        const streamUsage = Object.keys(relay.usage).length ? relay.usage : null;
 
-      // 计费 + 写入调用记录（此前只扣积分不落库，导致列表/配额不准）
-      // 约定：有上游 usage → 精确；无 usage 时 prompt=0、completion≈输出字符/4，并标记 estimated
-      let promptTokens = 0;
-      let completionTokens = 0;
-      let cachedTokens = 0;
-      let usageEstimated = false;
-      if (streamUsage) {
-        promptTokens = streamUsage.input_tokens || streamUsage.prompt_tokens || 0;
-        completionTokens = streamUsage.output_tokens || streamUsage.completion_tokens || 0;
-        cachedTokens = streamUsage.cached_tokens
-          || streamUsage.input_tokens_details?.cached_tokens
-          || 0;
-      } else if (totalContent.length > 0) {
-        // 无 usage 回退：completion-only 粗估（prompt 无法可靠还原，固定 0）
-        completionTokens = Math.ceil(totalContent.length / 4);
-        promptTokens = 0;
-        usageEstimated = true;
-      }
-      const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: streamCompleted });
-      const totalTokens = promptTokens + completionTokens;
-      recordModelCall(modelConfig.id || model, true);
-      recordLiveCallTest(modelConfig.id || model, {
-        ok: true,
-        latency_ms: Date.now() - liveCallStart,
-        promptTokens,
-        completionTokens
-      });
-      if (totalTokens > 0 || totalContent.length > 0) {
-        try {
-          const calculated = calculateCost(modelConfig, {
-            promptTokens,
-            completionTokens,
-            cachedTokens
-          }, req.body);
-          const localModelId = modelConfig.id || model;
-          const pointsToDeduct = await adjustBillingCost(calculated.weightedTokens, calculated.pointsCost, {
-            userId: req.apiUser.userId,
-            teamId: req.apiUser.teamId,
-            model: modelConfig.id || model,
-            provider: provider?.id || null,
-            requestType: 'responses',
-          });
-          // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-          const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: pointsToDeduct });
-          const pluginMeta = await buildUsagePluginMeta({
-            userId: req.apiUser.userId,
-            model: modelConfig.id || model,
-            provider: provider?.id || null,
-            requestType: 'responses',
-            apiKeyId: req.apiUser.keyId,
-          }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
-          const requestParams = usageEstimated
-            ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
-            : { estimated: false };
-          const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
+        // 计费 + 写入调用记录（此前只扣积分不落库，导致列表/配额不准）
+        // 约定：有上游 usage → 精确；无 usage 时 prompt=0、completion≈输出字符/4，并标记 estimated
+        let promptTokens = 0;
+        let completionTokens = 0;
+        let cachedTokens = 0;
+        let usageEstimated = false;
+        if (streamUsage) {
+          promptTokens = streamUsage.input_tokens || streamUsage.prompt_tokens || 0;
+          completionTokens = streamUsage.output_tokens || streamUsage.completion_tokens || 0;
+          cachedTokens = streamUsage.cached_tokens
+            || streamUsage.input_tokens_details?.cached_tokens
+            || 0;
+        } else if (totalContent.length > 0) {
+          // 无 usage 回退：completion-only 粗估（prompt 无法可靠还原，固定 0）
+          completionTokens = Math.ceil(totalContent.length / 4);
+          usageEstimated = true;
+        }
+        const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
+        const totalTokens = promptTokens + completionTokens;
+        recordModelCall(modelConfig.id || model, true);
+        recordLiveCallTest(modelConfig.id || model, {
+          ok: true,
+          latency_ms: Date.now() - liveCallStart,
+          promptTokens,
+          completionTokens
+        });
+        if (totalTokens > 0 || totalContent.length > 0) {
+          try {
+            const calculated = calculateCost(modelConfig, {
+              promptTokens,
+              completionTokens,
+              cachedTokens
+            }, req.body);
+            const localModelId = modelConfig.id || model;
+            const pointsToDeduct = await adjustBillingCost(calculated.weightedTokens, calculated.pointsCost, {
+              userId: req.apiUser.userId,
+              teamId: req.apiUser.teamId,
+              model: modelConfig.id || model,
+              provider: provider?.id || null,
+              requestType: 'responses',
+            });
+            // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
+            const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: pointsToDeduct });
+            const pluginMeta = await buildUsagePluginMeta({
+              userId: req.apiUser.userId,
+              model: modelConfig.id || model,
+              provider: provider?.id || null,
+              requestType: 'responses',
+              apiKeyId: req.apiUser.keyId,
+            }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
+            const requestParams = usageEstimated
+              ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
+              : { estimated: false };
+            const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
              cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_params, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, ${usageMetricPlaceholders(23)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
              promptTokens, completionTokens, cachedTokens, calculated.weightedTokens,
@@ -174,21 +173,24 @@ async function handleNativeResponses(context) {
              Date.now() - liveCallStart, clientIp(req), JSON.stringify(requestParams),
              clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
              pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metricsSnapshot)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
-        if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
-        req._usageRecordId = usageResult.id || null;
-          recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, realDeduct);
-        } catch (err) {
-          Logger.warn(`[Responses/Passthru] 计费/用量记录失败: ${err.message}`);
-          if (err.billingFailure) {
-            if (!res.headersSent) return res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
-            res.destroy(err);
-            return;
+            if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
+            req._usageRecordId = usageResult.id || null;
+            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, realDeduct);
+          } catch (err) {
+            Logger.warn(`[Responses/Passthru] 计费/用量记录失败: ${err.message}`);
+            if (err.billingFailure) {
+              if (!res.headersSent) return res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
+              res.destroy(err);
+              return;
+            }
           }
         }
-      }
 
-      await relay.finish();
-      if (!res.destroyed && !res.writableEnded) res.end();
+        await relay.finish();
+        if (!res.destroyed && !res.writableEnded) res.end();
+      } finally {
+        relay.release();
+      }
       return;
     }
 

@@ -64,7 +64,12 @@ mock('utils/model-test.js', { recordLiveCallTest: noop });
 mock('utils/error-records.js', { captureCallError: noop, clientIp: () => '127.0.0.1' });
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
 mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
-mock('utils/balance.js', { recordUsageAndDeduct: async () => ({ ok: true, id: 1 }) });
+mock('utils/balance.js', {
+  async recordUsageAndDeduct() {
+    if (state.billingFailure) throw Object.assign(new Error('fixture billing rollback'), { billingFailure: true });
+    return { ok: true, id: 1 };
+  },
+});
 mock('utils/api-signature.js', { buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
@@ -152,7 +157,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -222,6 +227,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.authorizedModels = [...new Set([...state.queue, 'route-primary', 'route-alpha', 'route-beta'])];
   state.requestModelBindings = [];
   state.modelOverrides = modelOverrides;
+  state.billingFailure = billingFailure;
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
   if (mode === 'native-endpoint-fallback') {
@@ -282,7 +288,7 @@ function post(f, route, body, cancelOnText = false, extraHeaders = {}) {
         }
       });
       response.on('end', () => finish(null, { status: response.statusCode, headers: response.headers, text }));
-      response.on('error', error => finish(error));
+      response.on('error', error => finish(Object.assign(error, { responseText: text })));
     });
     request.end(payload);
   });
@@ -322,6 +328,17 @@ async function main() {
       assert.equal(encoded, 1);
     });
   }
+  test('Native Responses billing rollback aborts the stream without a success terminal', {
+    format: 'responses', billingFailure: true,
+  }, async f => {
+    await assert.rejects(post(f, '/responses', { ...responsesBody, stream: true }), error => {
+      assert.equal(error.code, 'ECONNRESET');
+      assert.match(error.responseText, /local-text/);
+      assert.doesNotMatch(error.responseText, /response\.completed|\[DONE\]/);
+      return true;
+    });
+    assert.equal(f.received[0].completed, true);
+  });
   test('Streaming Responses reuses format payloads and decodes once across mixed endpoint fallback', {
     format: 'anthropic', mode: 'compat-endpoint-fallback',
   }, async f => {

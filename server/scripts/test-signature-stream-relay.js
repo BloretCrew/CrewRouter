@@ -229,7 +229,7 @@ async function relayCase(format, { events = [], rawTail = '', injectPrompt, enab
     _signaturePreloadPromise: preload || Promise.resolve({})
   });
   if (signal) req._requestLifecycle = { signal };
-  const res = { writableEnded: false, destroyed: false };
+  const res = Object.assign(new EventEmitter(), { writableEnded: false, destroyed: false });
   const output = [];
   const wire = events.map(data => formatSSE({ event: data.type, data })).join('') + rawTail;
   let delivered = false;
@@ -555,6 +555,33 @@ test('relay hardened responses: 净化后末part完全为空时签在前一非�
 });
 
 for (const format of ['anthropic', 'responses']) {
+  test(`relay hardened ${format}: 放弃收尾释放监听器且保留计费数据`, async () => {
+    const events = format === 'anthropic' ? anthropicEvents() : responseEvents();
+    const { relay, req, res, output } = await relayCase(format, { events });
+    const before = [...output];
+    const { content, usage } = relay;
+    assert.equal(req.listenerCount('close'), 1);
+    assert.equal(res.listenerCount('close'), 1);
+    relay.release();
+    relay.release();
+    await assert.rejects(relay.finish(), /Stream relay released/);
+    assert.deepEqual(output, before);
+    assert.equal(relay.content, content);
+    assert.equal(relay.usage, usage);
+    assert.equal(req.listenerCount('close'), 0);
+    assert.equal(res.listenerCount('close'), 0);
+  });
+  test(`relay hardened ${format}: 写入尾部期间释放不得继续写终态`, async () => {
+    const events = format === 'anthropic' ? anthropicEvents() : responseEvents();
+    const tailEvent = format === 'anthropic' ? 'content_block_stop' : 'response.output_text.done';
+    const fixture = await relayCase(format, { events, onWrite({ chunk }) {
+      if (chunk.startsWith(`event: ${tailEvent}\n`)) fixture.relay.release();
+    } });
+    await assert.rejects(fixture.relay.finish(), /Stream relay released/);
+    assert.equal(fixture.data().at(-1).type, tailEvent);
+    assert.equal(fixture.req.listenerCount('close'), 0);
+    assert.equal(fixture.res.listenerCount('close'), 0);
+  });
   test(`relay hardened ${format}: 签名异步生成期间断开禁止后续写`, async () => {
     let resolvePreload;
     const preload = new Promise(resolve => { resolvePreload = resolve; });
@@ -570,10 +597,17 @@ for (const format of ['anthropic', 'responses']) {
   test(`relay hardened ${format}: signal取消或上游读取异常不签名`, async () => {
     const signal = AbortSignal.abort();
     await assert.rejects(relayCase(format, { signal }), /Client disconnected/);
+    let endpoints;
     await assert.rejects(relayCase(format, {
       events: format === 'anthropic' ? anthropicEvents() : responseEvents(),
-      onRead({ delivered }) { if (delivered) throw new Error('socket reset'); }
+      onRead({ req, res, delivered }) {
+        if (!delivered) return;
+        endpoints = { req, res };
+        throw new Error('socket reset');
+      }
     }), /socket reset/);
+    assert.equal(endpoints.req.listenerCount('close'), 0);
+    assert.equal(endpoints.res.listenerCount('close'), 0);
   });
   test(`relay hardened ${format}: finish不可重复且关闭监听器被清理`, async () => {
     const f = await relayCase(format, { events: format === 'anthropic' ? anthropicEvents() : responseEvents() });
@@ -582,6 +616,7 @@ for (const format of ['anthropic', 'responses']) {
     await assert.rejects(f.relay.finish(), /already finished/);
     assert.equal(f.output.length, before);
     assert.equal(f.req.listenerCount('close'), 0);
+    assert.equal(f.res.listenerCount('close'), 0);
   });
   test(`relay hardened ${format}: tool-only空正文不生成签名`, async () => {
     const call = { id: 'fc_1', type: 'function_call', name: 'lookup', arguments: '{}' };
