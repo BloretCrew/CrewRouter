@@ -246,20 +246,21 @@ async function main() {
     if (name.startsWith('stream')) modes.push('initial-drain-cancel');
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
+    if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel');
     for (const mode of modes) {
       total++;
       let f;
       const readerStart = readers.length;
-      const res = new Response(mode === 'initial-drain-cancel' ? 'response.created' : mode === 'drain-cancel' ? 'local-text' : '');
+      const res = new Response(mode === 'done-drain-cancel' ? 'data: [DONE]' : mode === 'initial-drain-cancel' ? 'response.created' : mode === 'drain-cancel' ? 'local-text' : '');
       try {
-        let frames = protocol.start + (mode === 'success' || mode === 'success-zstd' || mode === 'success-mixed-lines' ? protocol.stop + protocol.terminal
+        let frames = protocol.start + (mode === 'success' || mode === 'success-zstd' || mode === 'success-mixed-lines' || mode === 'done-drain-cancel' ? protocol.stop + protocol.terminal
           : mode === 'success-no-space-terminal' ? protocol.stop + protocol.terminalNoSpace
           : mode === 'error' ? protocol.error
           : mode === 'error-residual' ? protocol.error.trimEnd()
           : mode === 'error-then-terminal' ? protocol.error + protocol.terminal
           : mode === 'missing-terminal' ? protocol.stop : '');
         if (mode === 'success-mixed-lines') frames = frames.trimEnd().replaceAll('data: ', 'data:').replaceAll('\n\n', '\r\r\n');
-        f = await fixture(frames, mode.endsWith('-cancel'), mode === 'success-zstd' ? 'zstd' : null);
+        f = await fixture(frames, mode.endsWith('-cancel') && mode !== 'done-drain-cancel', mode === 'success-zstd' ? 'zstd' : null);
         let error;
         if (mode === 'read-cancel') onReaderRead = () => { res.destroyed = true; res.emit('close'); };
         try { await bounded(invoke(name, f, res)); } catch (caught) { error = caught; }
@@ -272,7 +273,10 @@ async function main() {
           if (mode.startsWith('error')) assert.ok(error.code === 'upstream_stream_error' || error.message === 'Upstream stream reported an error', error.stack);
           if (mode === 'missing-terminal') assert.equal(error.code, 'upstream_stream_incomplete');
           if (mode.endsWith('-cancel')) assert.ok(error.name === 'AbortError' || error.code === 'ERR_STREAM_PREMATURE_CLOSE' || error.code === 'ERR_CANCELED', error.stack);
-          noSuccess(res);
+          if (mode === 'done-drain-cancel') {
+            assert.match(res.text, /data: \[DONE\]/);
+            assert.equal(res.writableEnded, false, 'must not end successfully while the terminal write is blocked');
+          } else noSuccess(res);
         }
         const stats = readers.slice(readerStart);
         assert.equal(stats.length, 1, 'Exactly one real upstream reader must be acquired');

@@ -253,6 +253,11 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     };
 
     const waitForDrain = () => waitForResponseDrain(res, req._requestLifecycle?.signal);
+    const assertClientConnected = () => {
+      if (clientDisconnected || res.destroyed || res.writableEnded || req._requestLifecycle?.signal?.aborted) {
+        throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
+      }
+    };
 
     // 标准 OpenAI 流式：首包携带 role: assistant
     const ensureRoleEmitted = async () => {
@@ -415,6 +420,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
       reader.releaseLock?.();
     }
 
+    assertClientConnected();
     const residualScrubbed = streamScrubber.flush();
     if (residualScrubbed && !clientDisconnected) {
       const ok = writeWithDrain(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
@@ -434,6 +440,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     streamFinishReason = wireShapes.chatFinishReason(null, rawStopReason, hasToolCalls);
     // 流式签名：仅在有正文且非纯 tool 时追加 content
     if (gotDone && !clientDisconnected) {
+      let suffix;
       try {
         await finalizeStreamSignature(req, { model, normalized, providerName: provider.name, provider }, {
           format: 'openai',
@@ -441,11 +448,14 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
           hasTextContent: totalContent.length > 0,
           hasToolCalls,
           finishReason: streamFinishReason,
-          emitText: text => emitOpenAIChunk({ content: text })
+          emitText: async text => { suffix = text; }
         });
       } catch (e) {
         Logger.warn(`[proxyAnthropic] 签名生成失败: ${e.message}`);
       }
+      assertClientConnected();
+      if (suffix) await emitOpenAIChunk({ content: suffix });
+      assertClientConnected();
 
       // 标准 OpenAI 流式：结束 chunk 带 finish_reason，并附带 usage（若有）
       const finishPayload = {
@@ -458,9 +468,11 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
       };
       const ok = writeWithDrain(`data: ${JSON.stringify(finishPayload)}\n\n`);
       if (!ok) await waitForDrain();
-      writeWithDrain('data: [DONE]\n\n');
+      assertClientConnected();
+      if (!writeWithDrain('data: [DONE]\n\n')) await waitForDrain();
     }
 
+    assertClientConnected();
     res.end();
     Logger.stream(`[proxyAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, finish_reason=${streamFinishReason}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, 客户端断开=${clientDisconnected}, toolUseBlocks=${toolUseBlocks.length}, 背压次数=${backpressureCount}`);
     const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;

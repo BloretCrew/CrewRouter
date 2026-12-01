@@ -209,6 +209,11 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     };
 
     const waitForDrain = () => waitForResponseDrain(res, req._requestLifecycle?.signal);
+    const assertClientConnected = () => {
+      if (clientDisconnected || res.destroyed || res.writableEnded || req._requestLifecycle?.signal?.aborted) {
+        throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
+      }
+    };
 
     // 归一化并写出流式 chunk（补全 id/object/created/model，兼容严格 SDK）
     const writeNormalizedChunk = async (dataStr) => {
@@ -315,6 +320,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
       reader.releaseLock?.();
     }
 
+    assertClientConnected();
     const residualScrubbed = streamScrubber.flush();
     if (residualScrubbed && !clientDisconnected) {
       const ok = writeWithDrain(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
@@ -326,6 +332,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
 
     // 流式签名：headers 已 flush，仅按智能跳过决定是否追加 content
     if (gotDone && !clientDisconnected) {
+      let suffix;
       try {
         await finalizeStreamSignature(req, { model, normalized, providerName: provider.name, provider }, {
           format: 'openai',
@@ -333,27 +340,28 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
           hasTextContent: totalContent.length > 0,
           hasToolCalls,
           finishReason,
-          emitText: async text => {
-            const sigChunk = JSON.stringify(buildChatCompletionChunk({
-              id: streamChunkId,
-              created: streamCreated,
-              model,
-              delta: { content: text }
-            }));
-            const ok = writeWithDrain(`data: ${sigChunk}\n\n`);
-            if (!ok) await waitForDrain();
-          }
+          emitText: async text => { suffix = text; }
         });
       } catch (e) {
         Logger.warn(`[proxyOpenAI] 签名生成失败: ${e.message}`);
       }
+      assertClientConnected();
+      if (suffix) {
+        const sigChunk = JSON.stringify(buildChatCompletionChunk({
+          id: streamChunkId, created: streamCreated, model, delta: { content: suffix }
+        }));
+        if (!writeWithDrain(`data: ${sigChunk}\n\n`)) await waitForDrain();
+      }
       for (const chunk of pendingFinishChunks) {
+        assertClientConnected();
         const ok = writeWithDrain(`data: ${JSON.stringify(chunk)}\n\n`);
         if (!ok) await waitForDrain();
       }
-      writeWithDrain('data: [DONE]\n\n');
+      assertClientConnected();
+      if (!writeWithDrain('data: [DONE]\n\n')) await waitForDrain();
     }
 
+    assertClientConnected();
     res.end();
     Logger.stream(`[proxyOpenAI] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${backpressureCount}`);
     const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;
