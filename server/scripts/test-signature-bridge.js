@@ -338,6 +338,28 @@ test('Bridge Gemini JSON alt数组流有效，签名在tool之前', async () => 
   assert.equal(result.content, 'ANSWER');
 });
 
+test('Bridge Gemini JSON keeps errors parseable before and after the first content frame', async () => {
+  for (const partial of [false, true]) {
+    const events = [
+      ...(partial ? [{ candidates: [{ content: { role: 'model', parts: [{ text: 'partial' }] } }] }] : []),
+      { error: { message: 'fixture upstream failure' } },
+    ];
+    const upstreamBody = new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')).body;
+    const chunks = [];
+    await assert.rejects(run('gemini', {
+      clientAlt: 'json', upstreamBody,
+      onWrite(chunk) { chunks.push(chunk); },
+    }), /fixture upstream failure/);
+    const decoded = JSON.parse(chunks.join(''));
+    const error = { error: { code: 502, message: 'fixture upstream failure', status: 'UNAVAILABLE' } };
+    if (partial) {
+      assert.equal(decoded.length, 2);
+      assert.deepEqual(wireOrder('gemini', [decoded[0]]), ['partial']);
+      assert.deepEqual(decoded[1], error);
+    } else assert.deepEqual(decoded, error);
+  }
+});
+
 for (const settings of [{}, { header: true }, { json: true }, { enabled: false }, { template: '' }]) {
   test(`Bridge Responses: ${JSON.stringify(settings)} only holds tool frames when signing is possible`, async () => {
     const signing = Object.keys(settings).length === 0;

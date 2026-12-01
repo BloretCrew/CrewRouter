@@ -11,18 +11,19 @@ function createGeminiWriter(options = {}) {
   const id = options.id || genId('resp');
   let usage;
   let finishReason;
-  let firstJson = true;
+  let jsonArrayOpen = false;
   const tools = createToolStateIndex();
   const pending = [];
 
-  async function emitChunk(chunk) {
+  async function emitChunk(chunk, terminal = false) {
+    const serialized = JSON.stringify(chunk);
     if (alt === 'sse') {
-      await write(`data: ${JSON.stringify(chunk)}\n\n`);
+      await write(`data: ${serialized}\n\n`);
       return;
     }
-    const prefix = firstJson ? '[' : ',';
-    firstJson = false;
-    await write(prefix + JSON.stringify(chunk));
+    const prefix = jsonArrayOpen ? ',' : '[';
+    await write(prefix + serialized + (terminal ? ']' : ''));
+    jsonArrayOpen = !terminal;
   }
 
   function accumulateTool(block) {
@@ -99,12 +100,11 @@ function createGeminiWriter(options = {}) {
       const finalUsage = finalEvent.usage || usage;
       const finalFinish = finalEvent.finishReason || finishReason || 'stop';
       const chunk = convert({ finishReason: finalFinish, usage: finalUsage });
-      await emitChunk(chunk);
-      if (alt === 'json') await write(']');
+      await emitChunk(chunk, true);
     },
     async error(error) {
       const payload = { error: { code: 502, message: error?.message || String(error), status: 'UNAVAILABLE' } };
-      if (alt === 'sse') await write(`data: ${JSON.stringify(payload)}\n\n`);
+      if (alt === 'sse' || jsonArrayOpen) await emitChunk(payload, true);
       else await write(JSON.stringify(payload));
     },
     getUsage() {
