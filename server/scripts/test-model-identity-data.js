@@ -382,11 +382,43 @@ async function runUsagePagination() {
     await client.connect();
     await cluster.assertIsolation(client);
     await testUsagePagination(client);
+    await testHistoricalModelLookup(client);
     console.log('PASS usage-log pagination, catalog filters, scope, stable ordering and empty pages');
   } finally {
     try { await client.end(); }
     finally { cluster.stop(); }
   }
+}
+
+async function testHistoricalModelLookup(client) {
+  await client.query(`
+    ALTER TABLE models ADD COLUMN enabled BOOLEAN DEFAULT TRUE;
+    INSERT INTO models (id, name, provider, upstream_model_id, enabled) VALUES
+      ('upstream', 'Exact', 'other', NULL, TRUE),
+      ('first', 'Historical disabled', 'primary', 'upstream', FALSE),
+      ('other-match', 'Irrelevant', 'other', 'upstream', TRUE);
+    INSERT INTO models (id, provider, upstream_model_id)
+      SELECT 'extra-' || number, 'primary', 'unrelated-' || number
+      FROM generate_series(1, 20000) AS number;
+  `);
+  const migration = functionSource(read('db/migrations/model-library.js'), 'ensureModelResolutionIndexes');
+  const migrate = vm.runInNewContext(`(async ${migration})`, { pool: client });
+  await migrate();
+  await migrate();
+  await client.query('ANALYZE models');
+
+  const lookup = `SELECT m.id, m.name FROM (VALUES ($1::text, $2::text)) u(model_id, provider_id) ${filters.MODELS_LATERAL_JOIN}`;
+  for (const [modelId, providerId, id, name] of [
+    ['upstream', 'other', 'upstream', 'Exact'],
+    ['upstream', 'primary', 'first', 'Historical disabled'],
+    ['upstream', 'missing', 'upstream', 'Exact'],
+    ['upstream', null, 'upstream', 'Exact'],
+    ['missing', 'primary', null, null],
+  ]) {
+    assert.deepStrictEqual((await client.query(lookup, [modelId, providerId])).rows, [{ id, name }]);
+  }
+  const plan = await client.query(`EXPLAIN (ANALYZE, COSTS OFF) ${lookup}`, ['upstream', 'primary']);
+  assert.match(plan.rows.map(row => row['QUERY PLAN']).join('\n'), /Index(?: Only)? Scan using idx_models_provider_upstream_id/);
 }
 
 async function main() {

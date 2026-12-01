@@ -10,6 +10,8 @@ async function ensureModelResolutionIndexes() {
     ON models (alias, id) WHERE enabled = TRUE AND alias != ''`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_models_enabled_upstream_id
     ON models (upstream_model_id, id) WHERE enabled = TRUE`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_models_provider_upstream_id
+    ON models (provider, upstream_model_id, id)`);
 }
 
 // ========== 自动迁移：用户模型库排序 ==========

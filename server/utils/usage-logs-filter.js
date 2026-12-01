@@ -26,17 +26,20 @@ function normalizeRequestSource(raw) {
  */
 const MODELS_LATERAL_JOIN = `
       LEFT JOIN LATERAL (
-        SELECT m0.*
-        FROM models m0
-        WHERE m0.id = u.model_id
-           OR (u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id)
-        ORDER BY CASE
-          WHEN m0.id = u.model_id AND (u.provider_id IS NULL OR m0.provider = u.provider_id) THEN 0
-          WHEN u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id THEN 1
-          WHEN m0.id = u.model_id THEN 2
-          ELSE 3
-        END
-        LIMIT 1
+        SELECT chosen.id, chosen.name, chosen.upstream_model_id, chosen.alias, chosen.series
+        FROM (VALUES (u.model_id, u.provider_id)) AS logged(model_id, provider_id)
+        LEFT JOIN models exact ON exact.id = logged.model_id
+        LEFT JOIN LATERAL (
+          SELECT candidate.id
+          FROM models candidate
+          WHERE logged.provider_id IS NOT NULL
+            AND exact.provider IS DISTINCT FROM logged.provider_id
+            AND candidate.provider = logged.provider_id
+            AND candidate.upstream_model_id = logged.model_id
+          ORDER BY candidate.id
+          LIMIT 1
+        ) upstream ON TRUE
+        JOIN models chosen ON chosen.id = COALESCE(upstream.id, exact.id)
       ) m ON TRUE`;
 
 const MODEL_NAME_SELECT = `

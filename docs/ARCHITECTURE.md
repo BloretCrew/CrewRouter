@@ -300,6 +300,9 @@ Request-name bindings only accept ID or alias matches. Execution resolves and
 authorizes the selected model again in a separate statement rather than reusing
 the preflight result. Partial indexes support enabled alias and upstream lookups
 in model-ID order.
+Usage-log lookups keep disabled models eligible for historical display. They
+prefer a matching local ID, then the first local ID matching both provider
+and upstream name, and finally fall back to the local ID alone.
 The shared authorization refresh reads key lifecycle, signature policy, queue,
 Harness and request-name bindings in one PostgreSQL snapshot, then authorizes
 the configured model inputs as one batch.
