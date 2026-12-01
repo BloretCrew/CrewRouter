@@ -1,0 +1,86 @@
+'use strict';
+
+const Logger = require('../../logger');
+const { finalizeJsonSignature } = require('../../utils/api-signature');
+const { scrubResponsesApiResult } = require('../../utils/inject-prompt-scrub');
+const { recordLiveCallTest } = require('../../utils/model-test');
+const { recordModelCall } = require('../../utils/model-uptime');
+const { forwardUpstreamHeaders, getRequestMetrics } = require('../../utils/request-metrics');
+const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
+const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
+const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
+const { buildUpstreamHeaders } = require('./auth');
+const { buildNativeResponsesBody } = require('./formats-responses');
+const { captureCallError, fetchWithModelIdentity } = require('./identity');
+const { endpointBudgetExhausted, shouldFallbackEndpoint } = require('./key-fallback');
+const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, parseUpstreamErrorText, readUpstreamErrorBody } = require('./upstream');
+
+function createNativeResponsesJsonProxy({ req, res, body, modelId, upstreamModel, forwardReasoning, agent, beforeSuccess }) {
+  let upstreamBody;
+  let preparedBody;
+  return async function proxyNativeResponsesJson(provider, { suppressErrorResponse, hasMoreEndpoints }) {
+    upstreamBody ??= buildNativeResponsesBody(body, upstreamModel, forwardReasoning);
+    if (!upstreamBody.input) {
+      const errorBody = { error: { message: 'input is required', type: 'invalid_request_error' } };
+      if (suppressErrorResponse) return { __proxyError: true, status: 400, body: errorBody, retryable: false };
+      return res.status(400).json(errorBody);
+    }
+
+    const { text, metadata: bodyMetadata } = preparedBody ??= prepareUpstreamJsonBody(upstreamBody);
+    const url = upstreamUrl(cleanBaseUrl(provider.base_url), '/responses');
+    const headers = buildUpstreamHeaders(provider, req, { 'Content-Type': 'application/json' }, 'responses');
+    if (provider.api_key) headers.Authorization = `Bearer ${provider.api_key}`;
+    filterResponsesLiteHeader(headers, 'responses', upstreamBody);
+    const attempt = getRequestMetrics(req).beginAttempt({
+      stream: false, model: upstreamModel, providerId: provider.id, format: 'responses', serviceTier: body.service_tier,
+    });
+    const response = await fetchWithModelIdentity(url, {
+      quotaProvider: provider, quotaKey: provider.api_key,
+      method: 'POST', headers, body: text,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT), agent,
+      requestContext: req._upstreamAttemptContext,
+    }, bodyMetadata);
+    if (!response.ok) {
+      const { status } = response;
+      const result = { __proxyError: true, status, retryable: false };
+      if (shouldFallbackEndpoint({ result, req, res, hasMore: hasMoreEndpoints })) {
+        await response.body?.cancel().catch(() => {});
+        return { ...result, body: parseUpstreamErrorText('', status) };
+      }
+
+      const responseData = await readUpstreamErrorBody(response);
+      if (!suppressErrorResponse || !hasMoreEndpoints || endpointBudgetExhausted(req)) {
+        forwardUpstreamRetryAfter(res, status, response);
+      }
+      if (suppressErrorResponse) return { ...result, body: responseData };
+      recordModelCall(modelId, false);
+      recordLiveCallTest(modelId, { ok: false, error: `HTTP ${status}` });
+      captureCallError(req, { modelId, providerId: provider.id, requestType: 'responses', status, body: responseData, isFinal: true });
+      return res.status(status).json(responseData);
+    }
+
+    const responseData = await response.json();
+    if (req.apiUser?.injectPrompt) scrubResponsesApiResult(responseData, req.apiUser.injectPrompt);
+    const usage = responseData.usage || {};
+    const promptTokens = usage.input_tokens || 0;
+    const completionTokens = usage.output_tokens || 0;
+    const cachedTokens = usage.cached_tokens || 0;
+    if (responseData.service_tier) attempt.setServiceTier(responseData.service_tier);
+    const metrics = attempt.finish({ promptTokens, completionTokens, completed: true });
+    const result = { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics };
+    forwardUpstreamHeaders(res, response.headers);
+    try {
+      await finalizeJsonSignature(req, res, 'responses', responseData, {
+        model: upstreamModel, normalized: { promptTokens, completionTokens, cachedTokens },
+        providerName: provider.name, provider,
+      });
+    } catch (error) {
+      Logger.warn(`[Responses/Passthru] 签名生成失败: ${error.message}`);
+    }
+    await beforeSuccess(provider, result);
+    res.json(responseData);
+    return result;
+  };
+}
+
+module.exports = { createNativeResponsesJsonProxy };

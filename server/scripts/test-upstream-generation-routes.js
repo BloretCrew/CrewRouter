@@ -672,22 +672,27 @@ async function main() {
       await eventually(() => f.received[0]?.closed, 'initial writer cancellation must close upstream');
     });
   }
-  test('Streaming Responses falls back from native unavailability to Chat with the correct payload', {
-    format: 'responses', mode: 'native-to-chat-fallback',
-  }, async f => {
-    const result = await post(f, '/responses', responsesBody);
-    assert.equal(result.status, 200, result.text);
-    assert.match(result.text, /event: response\.completed/);
-    assert.deepEqual(f.received.map(entry => entry.path), ['/v1/responses', '/backup/v1/chat/completions']);
-    await eventually(() => f.received[0].closed, 'Fallback must cancel the primary response without waiting for its body');
-    assert.ok(f.received[0].body.input);
-    assert.equal(f.received[0].body.messages, undefined);
-    assert.ok(f.received[1].body.messages.length);
-    assert.equal(f.received[1].body.input, undefined);
-    assert.equal(state.billingAttempts, 1);
-    assert.equal(state.lastBilling.usageValues[3], 5);
-    assert.equal(state.lastBilling.usageValues[15], null);
-  });
+  for (const stream of [false, true]) {
+    test(`Responses stream=${stream} falls back from an unfinished native error to Chat`, {
+      format: 'responses', mode: 'native-to-chat-fallback',
+      responseBody: JSON.stringify({ id: 'chat-fallback', choices: [{ message: { content: 'local-text' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5 } }),
+    }, async f => {
+      const result = await post(f, '/responses', { ...responsesBody, stream });
+      assert.equal(result.status, 200, result.text);
+      if (stream) assert.match(result.text, /event: response\.completed/);
+      else assert.equal(JSON.parse(result.text).status, 'completed');
+      assert.match(result.text, /local-text/);
+      assert.deepEqual(f.received.map(entry => entry.path), ['/v1/responses', '/backup/v1/chat/completions']);
+      await eventually(() => f.received[0].closed, 'Fallback must cancel the primary response without waiting for its body');
+      assert.ok(f.received[0].body.input);
+      assert.equal(f.received[0].body.messages, undefined);
+      assert.ok(f.received[1].body.messages.length);
+      assert.equal(f.received[1].body.input, undefined);
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.lastBilling.usageValues[3], 5);
+      assert.equal(state.lastBilling.usageValues[15], null);
+    });
+  }
   for (const forwardReasoning of [false, true]) {
     test(`Native Responses streaming sends Lite only with forwarded reasoning (${forwardReasoning})`, {
       format: 'responses', modelOverrides: { forward_reasoning_effort: forwardReasoning },
@@ -709,17 +714,19 @@ async function main() {
     assert.equal(state.quotaEntries.length, 1);
     await eventually(() => f.received[0]?.closed, 'Gateway must close the finished upstream stream');
   });
-  test('Streaming Responses preserves the final upstream 429 when its endpoint budget runs out', {
-    format: 'responses', mode: 'responses-endpoint-budget',
-  }, async f => {
-    const result = await post(f, '/responses', responsesBody);
-    assert.equal(f.received.length, 12);
-    assert.equal(f.received.at(-1).path, '/extra-11/v1/responses');
-    assert.equal(result.status, 429, result.text);
-    assert.equal(result.headers['retry-after'], '12');
-    assert.equal(JSON.parse(result.text).error.message, 'endpoint 12 is limited');
-    assert.equal(state.billingAttempts, 0);
-  });
+  for (const stream of [false, true]) {
+    test(`Responses stream=${stream} preserves the final 429 at the endpoint budget`, {
+      format: 'responses', mode: 'responses-endpoint-budget',
+    }, async f => {
+      const result = await post(f, '/responses', { ...responsesBody, stream });
+      assert.equal(f.received.length, 12);
+      assert.equal(f.received.at(-1).path, '/extra-11/v1/responses');
+      assert.equal(result.status, 429, result.text);
+      assert.equal(result.headers['retry-after'], '12');
+      assert.equal(JSON.parse(result.text).error.message, 'endpoint 12 is limited');
+      assert.equal(state.billingAttempts, 0);
+    });
+  }
   for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {
     test(`Responses from ${format} does not end normally or emit a failure frame on terminal drain cancellation`, {
       format, mode: 'responses-billed', cancelOnEvent: 'event: response.completed',

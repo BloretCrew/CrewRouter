@@ -36,6 +36,7 @@ const ORDER = [
   'responses-bridge-stream',
   'bridge-responses',
   'responses-stream-upstream',
+  'responses-json-upstream',
   'handler-responses',
   'native-responses',
   'responses-usage',

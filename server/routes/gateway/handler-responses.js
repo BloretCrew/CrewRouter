@@ -2,9 +2,7 @@
 
 // 网关实现：handleResponses
 
-const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
 const { sendGenerationFailure } = require('../../utils/generation-failure');
-const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
 const Logger = require('../../logger');
 const { recordModelCall } = require('../../utils/model-uptime');
 const { recordLiveCallTest } = require('../../utils/model-test');
@@ -17,42 +15,36 @@ const {
   scrubInjectedEcho,
   scrubOpenAiChatCompletion,
   scrubAnthropicResponse,
-  scrubResponsesApiResult,
 } = require('../../utils/inject-prompt-scrub');
 const { canConsumePoints } = require('../../utils/points-deduct');
 const {
   resolveSignatureConfig,
   preloadSignatureData,
-  finalizeJsonSignature,
   finalizeStreamSignature
 } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const wireShapes = require('../../protocol/wire-shapes');
-const {
-  getRequestMetrics,
-  forwardUpstreamHeaders,
-} = require('../../utils/request-metrics');
+const { forwardUpstreamHeaders } = require('../../utils/request-metrics');
 const swallowImages = require('../../utils/swallow-images');
 const { applySwallowImagesIfEnabled } = swallowImages;
-const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
-const { buildUpstreamHeaders } = require('./auth');
 const { relayNativeResponses } = require('./native-responses');
+const { createNativeResponsesJsonProxy } = require('./responses-json-upstream');
 const { openResponsesUpstreamStream } = require('./responses-stream-upstream');
 const { persistResponsesUsage } = require('./responses-usage');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
-const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
+const { convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
 const { handleFusionRequest } = require('./handler-fusion');
-const { captureCallError, fetchWithModelIdentity } = require('./identity');
+const { captureCallError } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
-const { UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
+const { buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult } = require('./upstream');
 
 async function handleResponses(req, res) {
   if (!await refreshApiUserForRequest(req, res)) return;
@@ -186,76 +178,10 @@ async function handleResponses(req, res) {
       const liveCallStart = Date.now();
       const signal = req._requestLifecycle?.signal;
       const beforeSuccess = (provider, result) => persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart });
-      // === 多端点：原生 Responses 透传优先，失败回退到同供应商其他端点（含转换格式）===
-      let upstreamBody;
-      let preparedBody;
-      const runNativeResponses = async (pwk, keyOpts) => {
-        const url = upstreamUrl(cleanBaseUrl(pwk.base_url), '/responses');
-        const headers = buildUpstreamHeaders(pwk, req, { 'Content-Type': 'application/json' }, 'responses');
-        if (pwk.api_key) headers['Authorization'] = `Bearer ${pwk.api_key}`;
-        // 原样透传客户端请求，仅覆盖 model；不强制注入 max_output_tokens，交由上游/客户端决定。
-        upstreamBody ??= buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
-        filterResponsesLiteHeader(headers, 'responses', upstreamBody);
-        if (!upstreamBody.input) {
-          if (keyOpts.suppressErrorResponse) {
-            return { __proxyError: true, status: 400, body: { error: { message: 'input is required', type: 'invalid_request_error' } }, retryable: false };
-          }
-          return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
-        }
-        const { text, metadata: bodyMetadata } = preparedBody ??= prepareUpstreamJsonBody(upstreamBody);
-        const passthroughAttempt = getRequestMetrics(req).beginAttempt({
-          stream: false, model: upstreamModel, providerId: pwk.id, format: 'responses', serviceTier: body.service_tier
-        });
-        const upstreamResp = await fetchWithModelIdentity(url, {
-          quotaProvider: pwk, quotaKey: pwk.api_key,
-          method: 'POST', headers, body: text,
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-          agent: currentProxyInfo?.agent,
-          requestContext: req._upstreamAttemptContext
-        }, bodyMetadata);
-        if (!upstreamResp.ok) {
-          const responseData = await readUpstreamErrorBody(upstreamResp);
-          if (keyOpts.suppressErrorResponse) {
-            // 中间端点：不写响应，交给端点回退决定是否继续。
-            // retryable 必须保持 false，模型队列仍沿用"HTTP 错误不换模型"的历史语义。
-            // 已是最后一个端点时仍要透出 Retry-After，保持单端点行为不变。
-            if (!keyOpts.hasMoreEndpoints) forwardUpstreamRetryAfter(res, upstreamResp.status, upstreamResp);
-            return { __proxyError: true, status: upstreamResp.status, body: responseData, retryable: false };
-          }
-          forwardUpstreamRetryAfter(res, upstreamResp.status, upstreamResp);
-          recordModelCall(modelConfig.id || model, false);
-          recordLiveCallTest(modelConfig.id || model, { ok: false, error: `HTTP ${upstreamResp.status}` });
-          captureCallError(req, {
-            modelId: modelConfig.id || model, providerId: pwk?.id, requestType: 'responses',
-            status: upstreamResp.status, body: responseData, isFinal: true
-          });
-          return res.status(upstreamResp.status).json(responseData);
-        }
-        const responseData = await upstreamResp.json();
-        // 注入提示词回显净化：直通响应同样剥离，且先于用量入库保证记录一致（仅启用注入的请求）
-        if (req.apiUser?.injectPrompt) {
-          scrubResponsesApiResult(responseData, req.apiUser.injectPrompt);
-        }
-        const usage = responseData.usage || {};
-        const promptTokens = usage.input_tokens || 0;
-        const completionTokens = usage.output_tokens || 0;
-        if (responseData.service_tier) passthroughAttempt.setServiceTier(responseData.service_tier);
-        const passthroughMetrics = passthroughAttempt.finish({ promptTokens, completionTokens, completed: true });
-        const cachedTokens = usage.cached_tokens || 0;
-        const result = { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics: passthroughMetrics };
-        forwardUpstreamHeaders(res, upstreamResp.headers);
-        try {
-          await finalizeJsonSignature(req, res, 'responses', responseData, {
-            model: upstreamModel, normalized: { promptTokens, completionTokens, cachedTokens },
-            providerName: pwk.name, provider: pwk
-          });
-        } catch (error) {
-          Logger.warn(`[Responses/Passthru] 签名生成失败: ${error.message}`);
-        }
-        await beforeSuccess(pwk, result);
-        res.json(responseData);
-        return result;
-      };
+      const runNativeResponses = createNativeResponsesJsonProxy({
+        req, res, body, modelId: modelConfig.id || model, upstreamModel,
+        forwardReasoning: modelConfig.forward_reasoning_effort, agent: currentProxyInfo?.agent, beforeSuccess,
+      });
 
       try {
         const result = await runWithEndpointFallback(provider, req, res, hasMore, 'responses', async (pwk, keyOpts) => {
