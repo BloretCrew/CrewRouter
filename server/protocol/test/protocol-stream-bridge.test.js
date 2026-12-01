@@ -204,8 +204,9 @@ test('OpenAI writer emits content, reasoning, tool calls, usage and [DONE]', asy
   assert.match(output, /data: \[DONE\]/);
 });
 
-test('OpenAI writer appends only the missing suffix from tool completion snapshots', async () => {
+test('OpenAI writer uses dense tool indices and appends only missing snapshot suffixes', async () => {
   const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_text.delta', output_index: 0, delta: 'answer' },
     { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },
     { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '{"first":' },
     { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
@@ -217,9 +218,9 @@ test('OpenAI writer appends only the missing suffix from tool completion snapsho
   const { output } = await collect('openai', upstream);
   const calls = frames(output).filter(frame => !frame.done)
     .flatMap(frame => JSON.parse(frame.data).choices?.[0]?.delta?.tool_calls || []);
-  assert.deepEqual(calls.filter(call => call.id).map(call => call.id), ['first', 'second']);
+  assert.deepEqual(calls.filter(call => call.id).map(call => [call.index, call.id]), [[0, 'first'], [1, 'second']]);
   assert.deepEqual(calls.filter(call => call.function.arguments).map(call => [call.index, call.function.arguments]), [
-    [4, '{"first":'], [8, '{"second":2}'], [4, '1}'],
+    [0, '{"first":'], [1, '{"second":2}'], [0, '1}'],
   ]);
 });
 
@@ -230,6 +231,21 @@ test('OpenAI writer preserves tool input carried only in an Interactions step st
     { event_type: 'interaction.completed', interaction: { status: 'requires_action' } });
   const { output } = await collect('openai', upstream);
   assert.match(output, /"arguments":"\{\\"city\\":\\"上海\\"\}"/);
+});
+
+test('OpenAI writer allocates an index only when the tool first appears on the wire', async () => {
+  const blocks = [
+    { type: 'tool_call_delta', index: 4, argumentsText: '{"key":' },
+    { type: 'tool_call', index: 8, id: 'visible', name: 'lookup', input: {} },
+    { type: 'tool_call', index: 4, id: 'late', name: 'lookup', streamDelta: true, argumentsText: '1}' },
+  ];
+  const { output } = await collect('openai', [{ delta: { blocks } }]);
+  const calls = frames(output).filter(frame => !frame.done)
+    .flatMap(frame => JSON.parse(frame.data).choices?.[0]?.delta?.tool_calls || []);
+  assert.deepEqual(calls.filter(call => call.id).map(call => [call.index, call.id]), [[0, 'visible'], [1, 'late']]);
+  assert.deepEqual(calls.filter(call => call.function.arguments).map(call => [call.index, call.function.arguments]), [
+    [0, '{}'], [1, '{"key":1}'],
+  ]);
 });
 
 test('Responses terminal snapshot fills pending tools without replaying already completed calls', async () => {

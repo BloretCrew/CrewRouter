@@ -13,6 +13,7 @@ function createOpenAIWriter(options = {}) {
   let usage;
   let finishReason;
   let emittedRole = false;
+  let nextOutputToolIndex = 0;
   const tools = createToolStateIndex();
   const toolStates = tools.states;
 
@@ -54,12 +55,12 @@ function createOpenAIWriter(options = {}) {
   }
 
   async function emitTool(state) {
-    if (!state.started) {
+    if (state.outputIndex == null) {
       if (!state.id && !state.name && !state.complete) return;
-      state.started = true;
+      state.outputIndex = nextOutputToolIndex++;
       await emit(chunk({
         tool_calls: [{
-          index: state.index,
+          index: state.outputIndex,
           ...(state.id ? { id: state.id } : {}),
           type: 'function',
           function: { name: state.name || '', arguments: '' }
@@ -69,7 +70,7 @@ function createOpenAIWriter(options = {}) {
     const delta = state.argumentsText.slice(state.sentLength);
     if (delta) {
       await emit(chunk({
-        tool_calls: [{ index: state.index, function: { arguments: delta } }]
+        tool_calls: [{ index: state.outputIndex, function: { arguments: delta } }]
       }));
       state.sentLength = state.argumentsText.length;
     }
@@ -121,7 +122,7 @@ function createOpenAIWriter(options = {}) {
         await emit(chunk({ role: 'assistant' }));
       }
       for (const state of toolStates.values()) await finishTool(state);
-      const hasTools = toolStates.size > 0;
+      const hasTools = nextOutputToolIndex > 0;
       const finalFinish = finalEvent.finishReason || finishReason || 'stop';
       const finalUsage = finalEvent.usage || usage;
       const mapped = wireShapes.chatFinishReason(undefined, finalFinish, hasTools);
