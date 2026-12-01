@@ -289,6 +289,10 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
             clearInterval(interval);
             timers.delete(interval);
             entry.completed = true;
+            if (mode === 'responses-open-after-terminal') {
+              res.write(frames.delta + frames.end);
+              return;
+            }
             res.end(mode === 'stream-error' ? frame({ error: { message: 'fixture stream failed' } }) : mode === 'stream-missing-terminal' ? '' : frames.end);
           }, 130);
           timers.add(timer);
@@ -667,6 +671,16 @@ async function main() {
     assert.equal(state.billingAttempts, 1);
     assert.equal(state.lastBilling.usageValues[3], 5);
     assert.equal(state.lastBilling.usageValues[15], null);
+  });
+  test('Native Responses bills and completes without waiting for upstream EOF', {
+    format: 'responses', mode: 'responses-open-after-terminal',
+  }, async f => {
+    const result = await post(f, '/responses', responsesBody);
+    assert.equal(result.status, 200, result.text);
+    assert.match(result.text, /event: response\.completed/);
+    assert.equal(state.billingAttempts, 1);
+    assert.equal(state.quotaEntries.length, 1);
+    await eventually(() => f.received[0]?.closed, 'Gateway must close the finished upstream stream');
   });
   test('Streaming Responses preserves the final upstream 429 when its endpoint budget runs out', {
     format: 'responses', mode: 'responses-endpoint-budget',

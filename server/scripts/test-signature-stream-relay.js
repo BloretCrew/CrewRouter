@@ -357,6 +357,19 @@ const anthEnd = () => [
 ];
 
 for (const format of ['anthropic', 'responses']) {
+  test(`relay ${format}: releases the reader at the terminal without reading again`, async () => {
+    const events = format === 'anthropic' ? anthropicEvents() : responseEvents();
+    const rawTail = format === 'responses' ? 'data: [DONE]\n\n' : '';
+    const fixture = await relayCase(format, { events, rawTail, onRead: ({ delivered }) => {
+      assert.equal(delivered, false, 'A validated terminal must not wait for upstream EOF');
+    } });
+    assert.equal(fixture.relay.content, 'hello');
+    assert.doesNotMatch(fixture.output.join(''), /event: (response\.completed|message_stop)/);
+    await fixture.relay.finish();
+    const eventsOut = fixture.data();
+    assert.equal(eventsOut.at(-1)?.type ?? eventsOut.at(-1), format === 'responses' ? '[DONE]' : 'message_stop');
+    if (format === 'responses') assert.equal(eventsOut.at(-2).type, 'response.completed');
+  });
   test(`relay regression ${format}: 终态后的正文不得重排成成功响应`, async () => {
     const events = format === 'anthropic'
       ? [...anthropicEvents(), { type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'late' } }]
@@ -702,7 +715,7 @@ for (const format of ['anthropic', 'responses']) {
     await assert.rejects(relayCase(format, { signal }), /Client disconnected/);
     let endpoints;
     await assert.rejects(relayCase(format, {
-      events: format === 'anthropic' ? anthropicEvents() : responseEvents(),
+      events: (format === 'anthropic' ? anthropicEvents() : responseEvents()).slice(0, -1),
       onRead({ req, res, delivered }) {
         if (!delivered) return;
         endpoints = { req, res };

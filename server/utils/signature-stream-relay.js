@@ -327,6 +327,10 @@ async function relaySignatureStream({ response, req, res, format, model, provide
       assertConnected();
       for (const frame of readChunk(value, done)) await consume(frame);
       if (done) break;
+      if (terminal) {
+        for (const frame of readChunk(undefined, true)) await consume(frame);
+        break;
+      }
     }
     if (!terminal) throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
     returned = true;
