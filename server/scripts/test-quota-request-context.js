@@ -25,12 +25,11 @@ function harness({ realIdentity = false } = {}) {
     module, exports: module.exports, setTimeout, clearTimeout, globalThis, TextDecoder, TextEncoder, Date, AbortController, ReadableStream,
     require(name) {
       if (name === './request-quota-capture') return capture;
-      if (name === './money') return require('../utils/money');
       if (name === '../models/database') return { pool: { async query() {} } };
-      if (name === './billing') return require('../utils/billing');
       if (name === './request-lifecycle') return require('../utils/request-lifecycle');
       if (name === './response-observation') return require('../utils/response-observation');
       if (name === './quota-response-usage') return require('../utils/quota-response-usage');
+      if (name === './quota-usage-allocation') return require('../utils/quota-usage-allocation');
       if (name === './upstream-body-metadata') return require('../utils/upstream-body-metadata');
       if (name === './url-validator') return { validateUrl: async value => {
         try { return { ok: true, url: new URL(value), addresses: [] }; }
@@ -602,6 +601,34 @@ test('unknown usage receives estimated residual billing with exact cost conserva
   assert.deepEqual(links.map(row => row.usage_quality), ['actual', 'estimated', 'estimated']);
   const { toMoneyMicros } = require('../utils/money');
   assert.equal(links.reduce((sum, row) => sum + toMoneyMicros(row.points), 0n), 7n);
+});
+
+test('billing rounding never allocates points to zero-weight attempts when another attempt has weight', async () => {
+  const h = harness();
+  const attempts = [0, 1, 0, 1, 0].map((input_tokens, index) => ({
+    id: String(index), metadata: { input_tokens, usage_quality: 'actual' },
+  }));
+  await h.linkUsage({ id: 79, attempts, weightedTokens: 2, points: '0.000003' });
+  assert.deepEqual(h.ends.map(row => row.points), ['0.000000', '0.000001', '0.000000', '0.000002', '0.000000']);
+  assert.ok(h.ends.every(row => row.usage_quality === 'actual'));
+});
+
+test('billing splits points exactly when all attempt weights are zero', async () => {
+  const h = harness();
+  const attempts = Array.from({ length: 3 }, (_, index) => ({ id: String(index), metadata: { usage_quality: 'actual' } }));
+  await h.linkUsage({ id: 80, attempts, weightedTokens: 0, points: '0.000005' });
+  assert.deepEqual(h.ends.map(row => row.points), ['0.000001', '0.000002', '0.000002']);
+  assert.ok(h.ends.every(row => row.usage_quality === 'estimated'));
+});
+
+test('single linked attempt uses committed billing without recalculating model cost', async () => {
+  const h = harness();
+  const attempt = {
+    id: '1', metadata: { usage_quality: 'actual', input_tokens: 7 },
+    get modelConfig() { assert.fail('committed single-attempt billing must not recalculate the weight'); },
+  };
+  await h.linkUsage({ id: 81, attempts: [null, attempt], weightedTokens: 9, points: '0.000009' });
+  assert.deepEqual(h.ends, [{ id: '1', usage_record_id: 81, usage_quality: 'actual', input_tokens: 7, weighted_tokens: 9, points: '0.000009' }]);
 });
 
 test('real identity project/cwd snapshot and no-upstream persistence read final auth user', async () => {

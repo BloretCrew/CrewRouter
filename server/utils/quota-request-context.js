@@ -4,6 +4,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomUUID, createHash } = require('node:crypto');
 const { createResponseObservation, wrapObservedResponse } = require('./response-observation');
 const { createQuotaUsageObserver, usageMetadata } = require('./quota-response-usage');
+const { allocateUsage } = require('./quota-usage-allocation');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
 const { readUpstreamBodyMetadata } = require('./upstream-body-metadata');
 const { validateUrl } = require('./url-validator');
@@ -240,44 +241,12 @@ async function linkUsage({ id, points, weightedTokens, attempt, attempts, req, m
   const latest = state?.attempts[state.attempts.length - 1];
   const targets = attempts || (attempt ? [attempt] : [latest?.metadata.status === 'success' ? latest : null]);
   const selected = targets.filter(Boolean);
-  const weights = selected.map(target => {
-    if (target.metadata.usage_quality !== 'actual') return null;
-    return require('./billing').calculateCost(target.modelConfig || modelConfig || {}, {
-      promptTokens: target.metadata.input_tokens || 0,
-      completionTokens: target.metadata.output_tokens || 0,
-      cachedTokens: target.metadata.cache_read_tokens || 0
-    }).weightedTokens;
-  });
-  const knownWeight = weights.reduce((sum, weight) => sum + (weight || 0), 0);
-  const unknownCount = weights.filter(weight => weight == null).length;
-  const remainingWeight = Math.max(Number(weightedTokens || 0) - knownWeight, 0);
-  const allocatedWeights = weights.map(weight => weight ?? (unknownCount ? remainingWeight / unknownCount : 0));
-  const totalWeight = allocatedWeights.reduce((sum, weight) => sum + weight, 0);
-  const { toMoneyMicros, moneyMicrosToString } = require('./money');
-  const pointMicros = points == null ? null : toMoneyMicros(points);
-  const shares = allocatedWeights.map(weight => BigInt(Math.round(weight * 1000000)));
-  const totalShares = shares.reduce((sum, share) => sum + share, 0n);
-  let assignedPoints = 0n;
+  const allocations = allocateUsage(selected, { id, points, weightedTokens, modelConfig });
   const updates = [];
   for (const [index, target] of selected.entries()) {
-    const metadata = { ...target.metadata, usage_record_id: id };
-    if (selected.length > 1) {
-      metadata.weighted_tokens = allocatedWeights[index];
-      if (weights[index] == null || (pointMicros != null && totalWeight === 0)) metadata.usage_quality = 'estimated';
-      if (pointMicros != null) {
-        const share = index === selected.length - 1 ? pointMicros - assignedPoints
-          : (totalShares > 0n ? pointMicros * shares[index] / totalShares : pointMicros / BigInt(selected.length));
-        assignedPoints += share;
-        metadata.points = moneyMicrosToString(share);
-      }
-    }
-    if (targets.length === 1) {
-      if (target.metadata.usage_quality !== 'actual' && (points != null || weightedTokens != null)) metadata.usage_quality = 'estimated';
-      if (points != null) metadata.points = points;
-      if (weightedTokens != null) metadata.weighted_tokens = weightedTokens;
-    }
-    if (target.update) updates.push(target.update(metadata));
-    else if (target.id) updates.push(safely(() => capture().endAttempt(target.id, metadata), 'link_usage'));
+    const allocation = allocations[index];
+    if (target.update) updates.push(target.update(allocation));
+    else if (target.id) updates.push(safely(() => capture().endAttempt(target.id, { ...target.metadata, ...allocation }), 'link_usage'));
   }
   await Promise.all(updates);
 }
