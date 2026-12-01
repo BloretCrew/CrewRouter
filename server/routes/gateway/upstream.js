@@ -7,6 +7,7 @@ const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
 const { validateBeforeUpstreamRewrite } = require('../../utils/before-upstream-policy');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
+const { readUpstreamBodyMetadata } = require('../../utils/upstream-body-metadata');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const {
   USAGE_METRIC_COLUMNS,
@@ -147,6 +148,8 @@ async function fetchWithProxyRetry(request, provider, currentProxyInfo, maxRetri
   const url = upstreamOverride?.url || request.url;
   const headers = upstreamOverride?.headers || request.headers;
   const body = upstreamOverride?.bodyText ?? bodyText;
+  throwIfAborted();
+  const bodyMetadata = upstreamOverride?.bodyMetadata ?? readUpstreamBodyMetadata(body);
 
   for (let retry = 0; retry < attempts; retry++) {
     throwIfAborted();
@@ -163,7 +166,7 @@ async function fetchWithProxyRetry(request, provider, currentProxyInfo, maxRetri
     if (signal && !requestContext) fetchOpts.signal = combineAbortSignals(fetchOpts.signal, signal);
 
     try {
-      response = await fetchWithModelIdentity(url, fetchOpts);
+      response = await fetchWithModelIdentity(url, fetchOpts, bodyMetadata);
       lastError = null;
     } catch (err) {
       lastError = err;

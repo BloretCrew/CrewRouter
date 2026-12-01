@@ -24,9 +24,8 @@ function captureCallError(req, context = {}) {
   captureRawCallError(req, { ...context, error: null, body: { ...body, model_identity: { requested_model, resolved_model, response_model } } });
 }
 
-async function fetchWithModelIdentity(url, options) {
+async function fetchWithModelIdentity(url, options, bodyMetadata = readUpstreamBodyMetadata(options.body)) {
   const context = options.requestContext;
-  const bodyMetadata = readUpstreamBodyMetadata(options.body);
   const identity = createModelIdentity(context?.requestedModel, bodyMetadata.model);
   if (context) context.modelIdentity = identity;
   const response = await proxyPool.proxyFetch(url, options, bodyMetadata);

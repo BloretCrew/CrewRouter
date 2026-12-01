@@ -212,6 +212,7 @@ test('actual retry helper discards failed attempt and records final encoded body
   const timeouts = [];
   let serializations = 0;
   let pluginCalls = 0;
+  let pluginBodyParses = 0;
   const request = {
     url: 'http://mock',
     headers: { 'x-original': 'original' },
@@ -234,19 +235,33 @@ test('actual retry helper discards failed attempt and records final encoded body
     ...require('../utils/before-upstream-policy'),
     proxyPool: {
       proxyFetch: async (url, options, metadata) => {
-        attempts.push({ ...options, metadata });
+        const identity = options.requestContext.modelIdentity;
+        attempts.push({ ...options, metadata, identity });
         assert.deepEqual({ ...options.headers }, { 'x-plugin': 'plugin' });
         options.headers['x-plugin'] = 'mutated by transport';
-        if (attempts.length === 1) throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
+        if (attempts.length === 1) {
+          identity.observe({ model: 'failed-attempt-model' });
+          throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
+        }
+        assert.equal(identity.snapshot().response_model, null);
         return new Response('{"model":"final-upstream"}');
       },
       getProxyAgent: async () => ({ agent: 'backup-agent' }),
     },
   });
-  const { response } = await context.fetchWithProxyRetry(request, {}, { agent: 'first-agent' }, 2, 'test', { model: 'route', requestContext });
+  const parse = JSON.parse;
+  JSON.parse = function (text, ...args) {
+    if (text === pluginBody) pluginBodyParses++;
+    return parse(text, ...args);
+  };
+  let response;
+  try {
+    ({ response } = await context.fetchWithProxyRetry(request, {}, { agent: 'first-agent' }, 2, 'test', { model: 'route', requestContext }));
+  } finally { JSON.parse = parse; }
   await response.text();
   assert.equal(serializations, 1);
   assert.equal(pluginCalls, 1);
+  assert.equal(pluginBodyParses, 1);
   assert.deepEqual(timeouts, [request.timeoutMs, request.timeoutMs]);
   assert.deepEqual(attempts.map(attempt => attempt.agent), ['first-agent', 'backup-agent']);
   assert.equal(attempts.length, 2);
@@ -255,7 +270,9 @@ test('actual retry helper discards failed attempt and records final encoded body
     assert.deepEqual(attempt.metadata, { model: 'route', streaming: true });
   }
   assert.notEqual(attempts[0].signal, attempts[1].signal);
-  assert.notEqual(attempts[0].metadata, attempts[1].metadata);
+  assert.equal(attempts[0].metadata, attempts[1].metadata);
+  assert.notEqual(attempts[0].identity, attempts[1].identity);
+  assert.equal(attempts[0].identity.snapshot().response_model, 'failed-attempt-model');
   assert.deepEqual(requestContext.modelIdentity.snapshot(), { requested_model: 'client', resolved_model: 'route', response_model: 'final-upstream' });
 });
 
@@ -459,15 +476,22 @@ test('429 response is returned without proxy regeneration', async () => {
   const requestContext = { requestedModel: 'client', upstreamAttempts: 0 };
   let calls = 0;
   const context = routeFunctions({ proxyPool: {
-    proxyFetch: async () => { calls++; return new Response('{"model":"rejected"}', { status: 429 }); },
+    proxyFetch: async (_url, _options, metadata) => {
+      calls++;
+      assert.deepEqual(metadata, { model: 'encoded-route', streaming: false });
+      return new Response('{"model":"rejected"}', { status: 429 });
+    },
     getProxyAgent: async () => ({ proxyId: 'next' }), markProxy429() {},
   } });
-  const request = { url: 'http://mock', body: { model: 'route' }, timeoutMs: 180000 };
+  const request = {
+    url: 'http://mock', timeoutMs: 180000,
+    body: { model: 'route', stream: true, toJSON() { return { model: 'encoded-route', stream: 'true' }; } },
+  };
   const { response } = await context.fetchWithProxyRetry(request, {}, { proxyId: 'first' }, 2, 'test', { requestContext });
   assert.equal(response.status, 429);
   await response.json();
   assert.equal(calls, 1);
-  assert.equal(requestContext.modelIdentity.snapshot().response_model, null);
+  assert.deepEqual(requestContext.modelIdentity.snapshot(), { requested_model: 'client', resolved_model: 'encoded-route', response_model: null });
 });
 
 test('provider key fallback creates a fresh identity for the successful key', async () => {

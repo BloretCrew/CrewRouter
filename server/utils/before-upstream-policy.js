@@ -1,6 +1,7 @@
 'use strict';
 
 const { validateUrl } = require('./url-validator');
+const { metadataFromPayload } = require('./upstream-body-metadata');
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const CROSS_ORIGIN_CREDENTIAL_HEADERS = new Set([
@@ -143,6 +144,7 @@ async function validateBeforeUpstreamRewrite(original, rewritten, options = {}) 
       throw policyError('beforeUpstream body model is not authorized', 'plugin_model_unauthorized');
     }
     override.bodyText = effective.bodyText;
+    override.bodyMetadata = metadataFromPayload(body);
   }
 
   if (changed.headers || (changed.url && !sameOrigin(original.url, override.url))) {

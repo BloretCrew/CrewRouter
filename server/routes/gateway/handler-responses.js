@@ -4,6 +4,7 @@
 
 const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
 const { sendGenerationFailure } = require('../../utils/generation-failure');
+const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
 const Logger = require('../../logger');
 const { recordModelCall } = require('../../utils/model-uptime');
 const { recordLiveCallTest } = require('../../utils/model-test');
@@ -187,7 +188,7 @@ async function handleResponses(req, res) {
       const beforeSuccess = (provider, result) => persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart });
       // === 多端点：原生 Responses 透传优先，失败回退到同供应商其他端点（含转换格式）===
       let upstreamBody;
-      let upstreamBodyText;
+      let preparedBody;
       const runNativeResponses = async (pwk, keyOpts) => {
         const url = upstreamUrl(cleanBaseUrl(pwk.base_url), '/responses');
         const headers = buildUpstreamHeaders(pwk, req, { 'Content-Type': 'application/json' }, 'responses');
@@ -201,17 +202,17 @@ async function handleResponses(req, res) {
           }
           return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
         }
-        upstreamBodyText ??= JSON.stringify(upstreamBody);
+        const { text, metadata: bodyMetadata } = preparedBody ??= prepareUpstreamJsonBody(upstreamBody);
         const passthroughAttempt = getRequestMetrics(req).beginAttempt({
           stream: false, model: upstreamModel, providerId: pwk.id, format: 'responses', serviceTier: body.service_tier
         });
         const upstreamResp = await fetchWithModelIdentity(url, {
           quotaProvider: pwk, quotaKey: pwk.api_key,
-          method: 'POST', headers, body: upstreamBodyText,
+          method: 'POST', headers, body: text,
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
           agent: currentProxyInfo?.agent,
           requestContext: req._upstreamAttemptContext
-        });
+        }, bodyMetadata);
         if (!upstreamResp.ok) {
           const responseData = await readUpstreamErrorBody(upstreamResp);
           if (keyOpts.suppressErrorResponse) {

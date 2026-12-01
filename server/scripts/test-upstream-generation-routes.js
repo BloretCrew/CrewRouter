@@ -10,6 +10,7 @@ const express = require('express');
 const axios = require('axios');
 const realUrlValidator = require('../utils/url-validator');
 const realBilling = require('../utils/billing');
+const realUpstreamBodyMetadata = require('../utils/upstream-body-metadata');
 
 const noop = () => {};
 const asyncNoop = async () => {};
@@ -17,6 +18,19 @@ const state = { queue: ['route-primary'], authorizedModels: ['route-primary', 'r
 const intervals = new Set();
 const mocks = new Map();
 const mock = (relative, exports) => mocks.set(path.resolve(__dirname, '..', relative), exports);
+mock('utils/upstream-body-metadata.js', {
+  ...realUpstreamBodyMetadata,
+  prepareUpstreamJsonBody(payload) {
+    const result = realUpstreamBodyMetadata.prepareUpstreamJsonBody(payload);
+    state.onUpstreamBodyMetadata?.(result);
+    return result;
+  },
+  readUpstreamBodyMetadata(text) {
+    const metadata = realUpstreamBodyMetadata.readUpstreamBodyMetadata(text);
+    state.onUpstreamBodyMetadata?.({ text, metadata });
+    return metadata;
+  },
+});
 const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop };
 const pool = {
   async query(sql, values = []) {
@@ -723,11 +737,12 @@ async function main() {
     });
   }
   for (const stream of [false, true]) {
-    test(`Native Responses stream=${stream} encodes one body across endpoint fallback`, {
+    test(`Native Responses stream=${stream} encodes and inspects one body across endpoint fallback`, {
       format: 'responses', mode: 'native-endpoint-fallback',
       responseBody: '{"id":"response-fallback","output_text":"local-text","usage":{"input_tokens":0,"output_tokens":0}}',
     }, async f => {
       const stringify = JSON.stringify;
+      const inspectedBodies = [];
       let encoded = 0;
       let result;
       JSON.stringify = function (...args) {
@@ -735,9 +750,13 @@ async function main() {
         if (value?.model === 'upstream-route-primary' && Object.hasOwn(value, 'input')) encoded++;
         return stringify(...args);
       };
+      state.onUpstreamBodyMetadata = result => inspectedBodies.push(result);
       try {
         result = await post(f, '/responses', { ...responsesBody, stream, reasoning: { effort: 'low' } });
-      } finally { JSON.stringify = stringify; }
+      } finally {
+        JSON.stringify = stringify;
+        delete state.onUpstreamBodyMetadata;
+      }
       assert.equal(result.status, 200, result.text);
       assert.match(result.text, /local-text/);
       assert.deepEqual(f.received.map(entry => entry.path), ['/v1/responses', '/backup/v1/responses']);
@@ -745,6 +764,7 @@ async function main() {
       assert.equal(f.received[1].body.model, 'upstream-route-primary');
       assert.equal(f.received[1].body.reasoning, undefined);
       assert.equal(encoded, 1);
+      assert.deepEqual(inspectedBodies, [{ text: f.received[0].bodyText, metadata: { model: 'upstream-route-primary', streaming: stream } }]);
     });
   }
   for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {

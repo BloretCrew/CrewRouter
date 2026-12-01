@@ -237,14 +237,14 @@ test('HTTP truncated body and cancellation after headers terminate the actual at
 
 test('all API transport calls explicitly bind the selected provider and key', () => {
   const { source, modules } = require('./test-support/gateway-source');
-  const direct = [...source.matchAll(/await fetchWithModelIdentity\([^,]+, \{([\s\S]*?)\}\);/g)];
-  assert.equal(direct.length, 5);
+  const direct = [...source.matchAll(/await fetchWithModelIdentity\([^,]+, \{([\s\S]*?)\}(?:, bodyMetadata)?\);/g)];
+  assert.equal(direct.length, 4);
   for (const [, requestOptions] of direct) {
     assert.match(requestOptions, /quotaProvider:\s*(\w+),\s*quotaKey:\s*\1\.api_key\b/);
   }
   const retry = modules.get('upstream');
   assert.match(retry, /const fetchOpts = \{[^;]*quotaProvider: provider,\s*quotaKey: provider\.api_key,[^;]*\};/);
-  assert.match(retry, /fetchWithModelIdentity\(url, fetchOpts\)/);
+  assert.match(retry, /fetchWithModelIdentity\(url, fetchOpts, bodyMetadata\)/);
   const fusion = fs.readFileSync(require.resolve('../fusion/upstream-transport'), 'utf8');
   const fusionOptions = fusion.match(/proxyPool\.proxyFetch\(url, \{([\s\S]*?)\n\s*\}\);/)?.[1];
   assert.ok(fusionOptions);

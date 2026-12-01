@@ -6,6 +6,7 @@ const bridgeProxy = require('../../gateway/bridge-proxy');
 const { endpointCandidatesFor, makeEndpointProvider } = require('../../utils/provider-endpoints');
 const { getRequestMetrics } = require('../../utils/request-metrics');
 const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
+const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
 const { buildUpstreamHeaders } = require('./auth');
 const { buildNativeResponsesBody } = require('./formats-responses');
 const { fetchWithModelIdentity } = require('./identity');
@@ -33,9 +34,9 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
         decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
         payload = bridgeProxy.buildUpstreamPayload(endpointProvider, decodedChatBody, { stream: true });
       }
-      payloadByFormat.set(format, { text: JSON.stringify(payload), reasoning: payload.reasoning });
+      payloadByFormat.set(format, { ...prepareUpstreamJsonBody(payload), reasoning: payload.reasoning });
     }
-    const { text: payloadText, reasoning: upstreamReasoning } = payloadByFormat.get(format);
+    const { text: payloadText, metadata: bodyMetadata, reasoning: upstreamReasoning } = payloadByFormat.get(format);
     const headers = buildUpstreamHeaders(endpointProvider, req, {
       'Content-Type': 'application/json',
       ...(format === 'anthropic' ? { 'anthropic-version': '2023-06-01' } : {}),
@@ -54,7 +55,7 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
         signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
         agent,
         requestContext: req._upstreamAttemptContext
-      });
+      }, bodyMetadata);
     } catch (error) {
       if (shouldFallbackEndpoint({ error, req, res, hasMore: hasMoreEndpoints })) {
         Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} 异常，切换下一端点: ${error.message}`);
