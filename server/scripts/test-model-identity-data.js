@@ -377,6 +377,7 @@ async function testUsagePagination(client) {
     assert.equal(Object.hasOwn(first.logs[0], 'total'), false);
     const second = await page({ limit: '1', page: '2' });
     assert.equal(Number(second.logs[0].id), admin ? 2 : 1);
+    assert.match(calls[0], /SELECT u\.id FROM usage_records u[\s\S]*LIMIT \$\d+ OFFSET \$\d+\s*\) page_ids JOIN usage_records u ON u\.id = page_ids\.id/);
     const filtered = await page({ model_q: 'alias', ...(admin ? { user_q: 'Alice', provider_q: 'Primary' } : {}) });
     assert.equal(filtered.total, 1);
     assert.equal(Number(filtered.logs[0].id), 1);
@@ -384,6 +385,10 @@ async function testUsagePagination(client) {
     assert.equal(calls.length, 1);
     assert.match(countSource(calls[0]), /LEFT JOIN LATERAL/);
     assert.doesNotMatch(countSource(calls[0]), /JOIN api_keys/);
+    const filteredQuery = { limit: '1', model_q: 'alias' };
+    const filteredDeep = await page({ ...filteredQuery, page: '2' });
+    assert.equal(filteredDeep.total, admin ? 2 : 1);
+    assert.deepStrictEqual(filteredDeep.logs.map(log => Number(log.id)), admin ? [1] : []);
     const beyond = await page({ limit: '1', page: '9' });
     assert.equal(beyond.total, first.total);
     assert.equal(beyond.logs.length, 0);
@@ -516,30 +521,39 @@ async function testUsagePageIndexes(client, connection) {
     'idx_usage_records_created_id', 'idx_usage_records_user_created_id', 'usage_records_pkey',
   ]);
   assert.ok(indexes.every(row => row.indisvalid));
-  await client.query('ANALYZE usage_records');
-  for (const [filter, index] of [
-    [filters.buildUsageLogsFilter({}), 'idx_usage_records_created_id'],
-    [filters.buildUserUsageLogsFilter(41, {}), 'idx_usage_records_user_created_id'],
+  await client.query('VACUUM ANALYZE usage_records');
+  for (const [filter, index, offset, deepFirstId, stride] of [
+    [filters.buildUsageLogsFilter({}), 'idx_usage_records_created_id', 10000, 10010, 1],
+    [filters.buildUserUsageLogsFilter(41, {}), 'idx_usage_records_user_created_id', 1000, 10011, 10],
   ]) {
-    const sql = `SELECT u.id ${filters.usageLogsSliceFrom(filter, { withOffset: true })} ${filters.USAGE_LOG_ORDER}`;
-    const result = await client.query(`EXPLAIN (ANALYZE, COSTS OFF) ${sql}`, [...filter.params, 10, 0]);
-    const plan = result.rows.map(row => row['QUERY PLAN']).join('\n');
-    assert.ok(plan.includes(`using ${index}`), plan);
-    assert.doesNotMatch(plan, /\bSort\b/);
     let combinedPlan;
     const explainable = { async query(statement, params) {
-      const explained = await client.query(`EXPLAIN (FORMAT JSON, COSTS OFF) ${statement}`, params);
+      const explained = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${statement}`, params);
       combinedPlan = explained.rows[0]['QUERY PLAN'][0].Plan;
       return client.query(statement, params);
     } };
-    const page = await filters.readUsageLogsPage(explainable, filter, 'u.id, u.created_at', 10, 0);
-    assert.equal(page.logs.length, 10);
-    function hasIndexedLimit(node) {
-      const children = node.Plans || [];
-      return (node['Node Type'] === 'Limit' && children.some(child => child['Index Name'] === index))
-        || children.some(hasIndexedLimit);
+    const columns = 'u.id, u.created_at, u.tokens_used, m.name AS model_name';
+    function findPlan(node, matches) {
+      if (matches(node)) return node;
+      for (const child of node.Plans || []) {
+        const match = findPlan(child, matches);
+        if (match) return match;
+      }
     }
-    assert.ok(hasIndexedLimit(combinedPlan), `page limit must sit directly above ${index}`);
+    const indexedLimit = node => node['Node Type'] === 'Limit' && node.Plans?.[0]['Index Name'] === index;
+    const first = await filters.readUsageLogsPage(explainable, filter, columns, 10, 0);
+    assert.equal(first.logs[0].id, 20010);
+    assert.ok(findPlan(combinedPlan, indexedLimit), `first page limit must sit directly above ${index}`);
+
+    const deep = await filters.readUsageLogsPage(explainable, filter, columns, 10, offset);
+    assert.equal(deep.total, first.total);
+    assert.deepStrictEqual(deep.logs.map(log => log.id), Array.from({ length: 10 }, (_, position) => deepFirstId - position * stride));
+    const limit = findPlan(combinedPlan, indexedLimit);
+    assert.ok(limit, `deep page limit must sit directly above ${index}`);
+    assert.equal(limit.Plans[0]['Node Type'], 'Index Only Scan');
+    assert.equal(limit.Plans[0]['Heap Fetches'], 0);
+    const rowFetch = findPlan(combinedPlan, node => node['Index Name'] === 'usage_records_pkey');
+    assert.equal(rowFetch?.['Actual Loops'], 10);
   }
 }
 
