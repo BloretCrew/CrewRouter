@@ -131,6 +131,7 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   const aggregationLimit = estimateMode && dimensions.includes('user') ? 10000 : 30;
   const params = source === 'association' ? [filters.start, filters.end] : start ? [start, end] : [days];
   let userParam;
+  let providerParam;
   if (scope === 'user') {
     params.push(userId);
     if (source === 'association') userParam = params.length;
@@ -141,6 +142,7 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
     if (!filters[key]) continue;
     params.push(filters[key]);
     if (source === 'association' && key === 'user_id') userParam = params.length;
+    else if (source === 'association' && key === 'provider_id') providerParam = params.length;
     else conditions.push(`${column} = $${params.length}`);
   }
   let usageSql = `
@@ -169,7 +171,7 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   }
   if (source === 'association') {
     usageSql = usageSql.replace(/COUNT\(\*\)/g, 'SUM(u.request_count)')
-      .replace('FROM usage_records u', `FROM ${makeProviderUsageSourceSql({ bounded: true, userParam })} u`)
+      .replace('FROM usage_records u', `FROM ${makeProviderUsageSourceSql({ bounded: true, userParam, providerParam })} u`)
       .replace('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id', 'LEFT JOIN LATERAL (SELECT u.workspace_path) uma ON TRUE');
   }
   const wantsMemberEstimate = query.quota_mode === 'member_estimate' && dimensions.includes('user');

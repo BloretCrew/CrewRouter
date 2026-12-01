@@ -45,7 +45,7 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
-function makeProviderUsageSourceSql({ bounded = false, userParam } = {}) {
+function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam } = {}) {
   const archived = bounded ? ['agg_date >= $1::date', 'agg_date <= $2::date'] : [];
   const live = bounded ? ["u.created_at >= $1::date", "u.created_at < ($2::date + INTERVAL '1 day')"] : [];
   if (userParam !== undefined) {
@@ -53,6 +53,12 @@ function makeProviderUsageSourceSql({ bounded = false, userParam } = {}) {
     const user = `$${userParam}::int`;
     archived.push(`user_id = ${user}`);
     live.push(`(u.user_id = ${user} OR (${user} = 0 AND u.user_id IS NULL))`);
+  }
+  if (providerParam !== undefined) {
+    if (!Number.isSafeInteger(providerParam) || providerParam < 1) throw new TypeError('无效的供应商参数位置');
+    const provider = `$${providerParam}::text`;
+    archived.push(`provider_id = ${provider}`);
+    live.push(`(u.provider_id = ${provider} OR (${provider} = '' AND u.provider_id IS NULL))`);
   }
   live.push('NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id)');
   return `(SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,

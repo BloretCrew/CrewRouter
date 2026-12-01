@@ -17,7 +17,7 @@ const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { buildAdminMultiStatsResponse } = require('../utils/admin-multi-stats-response');
 const { readAdminMultiStats } = require('../utils/admin-multi-stats-query');
-const { ensureProviderUsageHistory, archiveProviderUsage } = require('../utils/provider-usage-history');
+const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -583,6 +583,25 @@ async function testAdminMultiStats(client) {
   assert.equal((await stats({ user_id: '0' })).summary.requests, '1');
   await archiveProviderUsage(client, { ids: [61504] });
   assert.equal((await stats({ data_source: 'association', user_id: '0' })).summary.requests, '2');
+  const providerSource = makeProviderUsageSourceSql({ bounded: true, providerParam: 3 });
+  const providerCount = async id => (await client.query(`SELECT SUM(request_count)::int AS total FROM ${providerSource} source`, [
+    '2026-11-07', '2026-11-07', id
+  ])).rows[0].total;
+  await client.query("UPDATE usage_records SET provider_id = '' WHERE id = 61505");
+  assert.equal(await providerCount(''), 2);
+  assert.equal(await providerCount('primary'), 501);
+  assert.equal(await providerCount('missing'), null);
+  await client.query(`
+    INSERT INTO provider_usage_daily_agg
+      (agg_date, user_id, provider_id, model_id, api_key_id, request_source, workspace_path, request_count)
+    SELECT '2026-11-07'::date, number, 'other', 'local', 0, 'unknown', '__unknown__', 1
+    FROM generate_series(70001, 75000) number;
+    ANALYZE provider_usage_daily_agg;
+  `);
+  const providerPlan = await client.query(`EXPLAIN (ANALYZE, COSTS OFF) SELECT * FROM ${providerSource} source`, [
+    '2026-11-07', '2026-11-07', 'primary'
+  ]);
+  assert.match(providerPlan.rows.map(row => row['QUERY PLAN']).join('\n'), /using idx_provider_usage_provider_date/);
 
   await client.query(`
     INSERT INTO models (id, name, provider, upstream_model_id) VALUES
