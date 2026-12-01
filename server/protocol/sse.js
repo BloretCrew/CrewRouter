@@ -57,8 +57,7 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
   function emitLine(text = '', start = 0, end = 0) {
     if (!fits(end - start)) {
       oversized = false;
-      onLine(null);
-      return;
+      return onLine(null);
     }
     const tail = text.slice(start, end);
     let line = tail;
@@ -73,7 +72,7 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
       clearBuffer();
     }
     oversized = false;
-    onLine(line);
+    return onLine(line);
   }
 
   return {
@@ -84,7 +83,7 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
       lineBreak.lastIndex = start;
       let match;
       while ((match = lineBreak.exec(text)) !== null) {
-        emitLine(text, start, match.index);
+        if (emitLine(text, start, match.index) === false) return;
         start = lineBreak.lastIndex;
       }
       append(text, start);
@@ -119,13 +118,14 @@ function createSSEDataReader(decoder = new TextDecoder(), { maxLineLength = MAX_
   };
 }
 
-function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false, onOverflow } = {}) {
+function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrameLength = false, onOverflow } = {}) {
   let eventName = '';
   let dataLines = [];
   let lastEventId;
   let retry;
   let frameLength = 0;
   let dropping = false;
+  let stopped = false;
 
   function resetFrame() {
     eventName = '';
@@ -188,10 +188,15 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
     return null;
   }
 
-  let frames = [];
+  function deliver(frame) {
+    if (frame && onFrame(frame) === false) {
+      stopped = true;
+      return false;
+    }
+  }
+
   const lines = createSSELineParser(line => {
-    const frame = processLine(line);
-    if (frame) frames.push(frame);
+    return deliver(processLine(line));
   }, () => {
     if (dropping) return 0;
     const separatorLength = frameLength ? 1 : 0;
@@ -202,6 +207,22 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
     resetFrame();
     onOverflow?.();
   });
+
+  return {
+    push(chunk) {
+      if (!stopped) lines.push(String(chunk ?? ''));
+    },
+    end() {
+      if (stopped) return;
+      lines.end();
+      deliver(flushFrame());
+    },
+  };
+}
+
+function createSSEParser(options) {
+  let frames = [];
+  const reader = createSSEFrameReader(frame => { frames.push(frame); }, options);
   const collect = () => {
     const result = frames;
     frames = [];
@@ -210,13 +231,11 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
 
   return {
     push(chunk) {
-      lines.push(String(chunk ?? ''));
+      reader.push(chunk);
       return collect();
     },
     end() {
-      lines.end();
-      const frame = flushFrame();
-      if (frame) frames.push(frame);
+      reader.end();
       return collect();
     }
   };
@@ -240,4 +259,4 @@ function formatDone() {
   return 'data: [DONE]\n\n';
 }
 
-module.exports = { createSSEParser, createUpstreamSSEParser, createSSEDataReader, formatSSE, formatDone };
+module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createSSEDataReader, formatSSE, formatDone };

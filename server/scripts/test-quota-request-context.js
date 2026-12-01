@@ -407,7 +407,10 @@ test('frozen identity stops requiring frame parses while quota still reads usage
   const terminal = '{"type":"response.completed","response":{"model":"raw"}}';
   const oversizedForQuota = '{"model":"ignored","padding":"' + 'x'.repeat(256 * 1024) + '"}';
   const usage = '{"usage":{"input_tokens":7}}';
-  const chunks = [terminal, oversizedForQuota, usage].map(value => Buffer.from(`data: ${value}\n\n`));
+  const chunks = [
+    Buffer.from(`data: ${terminal}\n\ndata: ${oversizedForQuota}\n\ndata: ${usage}\n\n`),
+    Buffer.from(': later chunk\n\n'),
+  ];
   const parse = JSON.parse;
   for (const quotaEnabled of [false, true]) {
     const h = harness();

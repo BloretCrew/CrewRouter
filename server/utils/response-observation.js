@@ -1,6 +1,6 @@
 'use strict';
 
-const { createSSEParser } = require('../protocol/sse');
+const { createSSEFrameReader } = require('../protocol/sse');
 
 const observations = new WeakMap();
 const bufferedMethods = new Set(['json', 'text', 'arrayBuffer', 'bytes', 'blob', 'formData']);
@@ -18,23 +18,26 @@ function createResponseObservation(primary) {
   let maxFrameLength = primary.maxFrameLength;
   let started = false;
   let finished = false;
+  let completed = true;
+  let hasAlwaysActiveObserver = !primary.isActive;
 
-  function dispatch(frames, completed) {
-    for (const frame of frames) {
-      let value;
-      let parsed = false;
-      for (const observer of observers) {
-        if (frame.length > observer.maxFrameLength || (!completed && !observer.observePartial) || observer.isActive?.() === false) continue;
-        if (frame.done) observer.onDone?.();
-        else if (frame.data) {
-          if (!parsed) {
-            try { value = JSON.parse(frame.data); } catch { break; }
-            parsed = true;
-          }
-          observer.observe(value, frame.event);
+  const hasActiveObserver = () => hasAlwaysActiveObserver || observers.some(observer => observer.isActive() !== false);
+
+  function dispatch(frame) {
+    let value;
+    let parsed = false;
+    for (const observer of observers) {
+      if (frame.length > observer.maxFrameLength || (!completed && !observer.observePartial) || observer.isActive?.() === false) continue;
+      if (frame.done) observer.onDone?.();
+      else if (frame.data) {
+        if (!parsed) {
+          try { value = JSON.parse(frame.data); } catch { break; }
+          parsed = true;
         }
+        observer.observe(value, frame.event);
       }
     }
+    return hasActiveObserver();
   }
 
   return {
@@ -42,26 +45,28 @@ function createResponseObservation(primary) {
       if (started || finished) return false;
       observers.push(observer);
       maxFrameLength = Math.max(maxFrameLength, observer.maxFrameLength);
+      hasAlwaysActiveObserver ||= !observer.isActive;
       return true;
     },
     push(chunk) {
-      if (finished || !observers.some(observer => observer.isActive?.() !== false)) return;
+      if (finished || !hasActiveObserver()) return;
       started = true;
-      parser ||= createSSEParser({ maxFrameLength, includeFrameLength: true });
+      parser ||= createSSEFrameReader(dispatch, { maxFrameLength, includeFrameLength: true });
       if (typeof chunk !== 'string') decoder ||= new TextDecoder();
       const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
-      dispatch(parser.push(text), true);
-      if (observers.every(observer => observer.isActive?.() === false)) {
+      parser.push(text);
+      if (!hasActiveObserver()) {
         parser = undefined;
         decoder = undefined;
       }
     },
-    finish(completed) {
+    finish(streamCompleted) {
       if (finished) return;
       finished = true;
+      completed = streamCompleted;
       if (parser) {
-        if (decoder) dispatch(parser.push(decoder.decode()), completed);
-        dispatch(parser.end(), completed);
+        if (decoder) parser.push(decoder.decode());
+        parser.end();
         parser = undefined;
         decoder = undefined;
       }

@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createSSEParser, createUpstreamSSEParser, createSSEDataReader } = require('../sse');
+const { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createSSEDataReader } = require('../sse');
 
 test('SSE frames are identical across every two-chunk boundary', () => {
   const wire = ': ping\r\nid: packet\rretry: 500\nevent: delta\r\ndata: 第一行\r\ndata: second\n\r\ndata: [DONE]\rdata: tail';
@@ -26,6 +26,19 @@ test('split CRLF does not flush a frame before the blank line arrives', () => {
   assert.deepEqual(parser.push('\r'), [{ event: 'message', data: '[DONE]', id: undefined, retry: undefined, done: true }]);
   assert.deepEqual(parser.push('\n'), []);
   assert.deepEqual(parser.end(), []);
+});
+
+test('frame reader stops before processing the remainder of the current chunk', () => {
+  const seen = [];
+  const reader = createSSEFrameReader(frame => {
+    seen.push(frame.data);
+    if (frame.done) return false;
+  }, { maxFrameLength: 16, onOverflow: () => assert.fail('parsed beyond the final observed frame') });
+  reader.push('data: 消息\r\n\r');
+  reader.push('\ndata: [DONE]\n\ndata: this frame exceeds the limit');
+  reader.push(' and stays ignored\n\n');
+  reader.end();
+  assert.deepEqual(seen, ['消息', '[DONE]']);
 });
 
 test('an unfinished line can arrive in many chunks and is flushed at EOF', () => {
