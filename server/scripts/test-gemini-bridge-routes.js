@@ -160,9 +160,20 @@ function startUpstream() {
     const bodyText = await readBody(req);
     let body = {};
     try { body = bodyText ? JSON.parse(bodyText) : {}; } catch { /* keep raw */ }
-    state.received.push({ url: req.url, headers: req.headers, body, raw: bodyText });
+    const entry = { url: req.url, headers: req.headers, body, raw: bodyText, closed: false };
+    state.received.push(entry);
+    res.on('close', () => { entry.closed = true; });
     const url = req.url;
 
+    if (url.startsWith('/unfinished/')) {
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '777' });
+      res.write('{"error":');
+      return;
+    }
+    if (url.startsWith('/limited/')) {
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '7' });
+      return res.end('{"error":{"message":"upstream limit"}}');
+    }
     if (url.endsWith('/chat/completions')) {
       if (body.stream) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -237,10 +248,11 @@ function request(server, method, urlPath, body, headers = {}) {
       res.on('end', () => {
         let parsed = null;
         try { parsed = JSON.parse(text); } catch { /* SSE */ }
-        resolve({ status: res.statusCode, text, body: parsed });
+        resolve({ status: res.statusCode, headers: res.headers, text, body: parsed });
       });
     });
     req.on('error', reject);
+    req.setTimeout(3000, () => req.destroy(new Error(`Request timed out: ${urlPath}`)));
     req.end(data);
   });
 }
@@ -297,6 +309,50 @@ test('Gemini and Interactions keep their error envelopes on a local TPM rejectio
     state.userRateLimitTpm = 0;
   }
 });
+
+for (const { name, route, body, expectedError } of [
+  { name: 'Gemini', route: '/v1beta/models/route-primary:generateContent',
+    body: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+    expectedError: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'upstream limit' } },
+  { name: 'Interactions', route: '/v1beta/interactions', body: { model: 'route-primary', input: 'hello', store: false },
+    expectedError: { code: 'rate_limit', message: 'upstream limit' } },
+]) {
+  for (const stream of [false, true]) {
+    test(`${name} stream=${stream} switches endpoints without waiting for an unfinished error`, async () => {
+      await withGateway(async server => {
+        state.provider.endpoints = [{ url: `http://127.0.0.1:${state.upstreamPort}/v1`, format: 'openai' }];
+        const before = state.received.length;
+        const requestRoute = stream && name === 'Gemini' ? route.replace(':generateContent', ':streamGenerateContent?alt=sse') : route;
+        const out = await request(server, 'POST', requestRoute, name === 'Interactions' ? { ...body, stream } : body);
+        assert.equal(out.status, 200, out.text);
+        assert.match(out.text, /hello/);
+        assert.equal(out.headers['retry-after'], undefined);
+        const attempts = state.received.slice(before);
+        assert.deepEqual(attempts.map(entry => entry.url), ['/unfinished/v1/chat/completions', '/v1/chat/completions']);
+        assert.ok(attempts.every(entry => Boolean(entry.body.stream) === stream));
+        assert.equal(attempts[0].closed, true);
+      }, 'openai', '/unfinished/v1');
+    });
+  }
+
+  test(`${name} returns a terminal HTTP error without trying another model`, async () => {
+    const queue = state.queue;
+    state.queue = ['route-primary', 'route-backup'];
+    try {
+      await withGateway(async server => {
+        const before = state.received.length;
+        const out = await request(server, 'POST', route, body);
+        assert.equal(out.status, 429, out.text);
+        assert.equal(out.headers['retry-after'], '7');
+        assert.deepEqual(out.body.error, expectedError);
+        const attempts = state.received.slice(before);
+        assert.deepEqual(attempts.map(entry => entry.body.model), ['upstream-route-primary']);
+      }, 'openai', '/limited/v1');
+    } finally {
+      state.queue = queue;
+    }
+  });
+}
 
 test('Gemini streamGenerateContent emits data-only SSE', async () => {
   await withGateway(async server => {

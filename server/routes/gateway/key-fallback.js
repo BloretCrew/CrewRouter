@@ -19,6 +19,7 @@ const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const { toAnthropicError } = require('../../utils/error-mapper');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { clientErrorBody } = require('./formats-ir');
 const { MAX_UPSTREAM_ATTEMPTS, isProxyErrorResult, parseUpstreamErrorText } = require('./upstream');
 
 // 获取供应商有效的 API Key（支持动态密钥脚本模式；固定模式返回主 Key）
@@ -139,6 +140,9 @@ async function discardEndpointErrorForFallback(response, req, res, hasMore, clie
   const result = { __proxyError: true, status, retryable: false };
   if (!shouldFallbackEndpoint({ result, req, res, hasMore })) return null;
   await response.body?.cancel().catch(() => {});
+  if (clientDialect === 'gemini' || clientDialect === 'interactions') {
+    return { ...result, body: clientErrorBody(clientDialect, status, 'Upstream request failed') };
+  }
   const body = parseUpstreamErrorText('', status);
   return { ...result, body: clientDialect === 'anthropic' ? toAnthropicError(body, status) : body };
 }

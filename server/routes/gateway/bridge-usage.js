@@ -192,6 +192,7 @@ async function runBridgeModelQueue({
           req,
           options: {
             suppressErrorResponse: keyOpts.suppressErrorResponse,
+            hasMoreEndpoints: keyOpts.hasMoreEndpoints,
             clientAlt,
             clientResponseId,
             requestType,
@@ -204,11 +205,7 @@ async function runBridgeModelQueue({
       if (isProxyErrorResult(result)) {
         lastError = { status: result.status, body: result.body, retryable: result.retryable };
         if (hasMore && result.retryable && !res.headersSent) continue;
-        if (!res.headersSent) {
-          if (clientDialect === 'gemini' || clientDialect === 'interactions') return null;
-          return res.status(result.status || 502).json(result.body);
-        }
-        return null;
+        break;
       }
       if (!result) {
         if (res.headersSent) return null;
@@ -258,13 +255,8 @@ async function runBridgeModelQueue({
 
   if (lastError && !res.headersSent) {
     const status = lastError.status || 502;
-    const message = lastError.message || lastError.body?.error?.message || 'Upstream request failed';
-    if (lastError.body && (clientDialect === 'gemini' || clientDialect === 'interactions')) {
-      if (clientDialect === 'gemini') {
-        return res.status(status).json(lastError.body);
-      }
-      return res.status(status).json(lastError.body);
-    }
+    if (lastError.body) return res.status(status).json(lastError.body);
+    const message = lastError.message || 'Upstream request failed';
     sendBridgeError(res, clientDialect, status, message, { reason: lastError.error?.code });
   }
   return null;
