@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
-const { buildUsageLogsFilter, usageLogsPageFrom, USAGE_PAGE_ORDER } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
 
@@ -458,16 +458,7 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit) || 50, 200);
     const offset = (page - 1) * limit;
     const filter = buildUsageLogsFilter(req.query);
-    const { where, params, filterFromSql } = filter;
-
-    const countResult = await pool.query(
-      `SELECT COUNT(*) ${filterFromSql} ${where}`, params
-    );
-    const total = parseInt(countResult.rows[0].count);
-
-    const dataParams = [...params, limit, offset];
-    const result = await pool.query(`
-      SELECT
+    const { total, logs } = await readUsageLogsPage(pool, filter, `
         u.id,
         u.user_id,
         u.model_id,
@@ -503,11 +494,9 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.resolved_model,
         u.response_model,
         p.name as provider_name
-      ${usageLogsPageFrom(filter)}
-      ${USAGE_PAGE_ORDER}
-    `, dataParams);
+    `, limit, offset);
 
-    res.json({ total, page, logs: result.rows });
+    res.json({ total, page, logs });
   } catch (error) {
     Logger.error('[获取用量日志] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

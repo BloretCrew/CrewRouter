@@ -64,13 +64,12 @@ async function testReads() {
       const calls = [];
       const pool = { async query(sql, params) {
         calls.push({ sql, params });
-        if (sql.includes('COUNT(*)')) return { rows: [{ count: '1' }] };
         for (const field of MODEL_IDENTITY_COLUMNS) assert(sql.includes(`u.${field}`));
         if (file.includes('user')) {
           assert(sql.includes('u.user_id = $'));
           assert(params.includes(41));
         }
-        return { rows: [row] };
+        return { rows: [route === '/usage-logs' ? { total: '1', ...row } : row] };
       } };
       const { handler, context } = loadHandler(file, route, pool);
       const res = response();
@@ -359,19 +358,27 @@ async function testUsagePagination(client) {
     assert.equal(first.total, admin ? 3 : 2);
     assert.equal(Number(first.logs[0].id), 3);
     assert.equal(first.logs[0].model_name, 'missing');
-    assert.doesNotMatch(calls[0], /JOIN/);
-    assert.match(calls[1], /LIMIT \$\d+ OFFSET \$\d+\s*\) u\s*LEFT JOIN/);
+    assert.equal(calls.length, 1);
+    const countSource = sql => sql.split('SELECT COUNT(*) AS total')[1].split(') totals')[0];
+    assert.doesNotMatch(countSource(calls[0]), /JOIN/);
+    assert.match(calls[0], /LIMIT \$\d+ OFFSET \$\d+\s*\) u\s*LEFT JOIN/);
+    assert.ok(first.logs[0].created_at instanceof Date);
+    assert.equal(Object.hasOwn(first.logs[0], 'total'), false);
     const second = await page({ limit: '1', page: '2' });
     assert.equal(Number(second.logs[0].id), admin ? 2 : 1);
     const filtered = await page({ model_q: 'alias', ...(admin ? { user_q: 'Alice', provider_q: 'Primary' } : {}) });
     assert.equal(filtered.total, 1);
     assert.equal(Number(filtered.logs[0].id), 1);
     assert.equal(filtered.logs[0].model_name, 'Resolved model');
-    assert.match(calls[0], /LEFT JOIN LATERAL/);
-    assert.doesNotMatch(calls[0], /JOIN api_keys/);
+    assert.equal(calls.length, 1);
+    assert.match(countSource(calls[0]), /LEFT JOIN LATERAL/);
+    assert.doesNotMatch(countSource(calls[0]), /JOIN api_keys/);
     const beyond = await page({ limit: '1', page: '9' });
     assert.equal(beyond.total, first.total);
     assert.equal(beyond.logs.length, 0);
+    const unmatched = await page({ model_id: 'no-match' });
+    assert.equal(unmatched.total, 0);
+    assert.equal(unmatched.logs.length, 0);
   }
 }
 
@@ -446,6 +453,20 @@ async function testUsagePageIndexes(client, connection) {
     const plan = result.rows.map(row => row['QUERY PLAN']).join('\n');
     assert.ok(plan.includes(`using ${index}`), plan);
     assert.doesNotMatch(plan, /\bSort\b/);
+    let combinedPlan;
+    const explainable = { async query(statement, params) {
+      const explained = await client.query(`EXPLAIN (FORMAT JSON, COSTS OFF) ${statement}`, params);
+      combinedPlan = explained.rows[0]['QUERY PLAN'][0].Plan;
+      return client.query(statement, params);
+    } };
+    const page = await filters.readUsageLogsPage(explainable, filter, 'u.id, u.created_at', 10, 0);
+    assert.equal(page.logs.length, 10);
+    function hasIndexedLimit(node) {
+      const children = node.Plans || [];
+      return (node['Node Type'] === 'Limit' && children.some(child => child['Index Name'] === index))
+        || children.some(hasIndexedLimit);
+    }
+    assert.ok(hasIndexedLimit(combinedPlan), `page limit must sit directly above ${index}`);
   }
 }
 

@@ -79,6 +79,22 @@ function usageLogsPageFrom({ filterFromSql, displayJoins, where, idx }) {
   ${displayJoins}`;
 }
 
+async function readUsageLogsPage(db, filter, columns, limit, offset) {
+  const { filterFromSql, where, params } = filter;
+  const { rows } = await db.query(`
+    SELECT totals.total, page_rows.*
+    FROM (SELECT COUNT(*) AS total ${filterFromSql} ${where}) totals
+    LEFT JOIN (
+      SELECT ${columns}
+      ${usageLogsPageFrom(filter)}
+    ) page_rows ON TRUE
+    ORDER BY page_rows.created_at DESC, page_rows.id DESC
+  `, [...params, limit, offset]);
+  const total = Number(rows[0].total);
+  const logs = rows.filter(row => row.id != null).map(({ total: ignored, ...log }) => log);
+  return { total, logs };
+}
+
 /**
  * 规范化 request_type 查询参数
  * @param {string|undefined|null} raw
@@ -193,6 +209,7 @@ module.exports = {
   MODEL_NAME_SELECT,
   USAGE_PAGE_ORDER,
   usageLogsPageFrom,
+  readUsageLogsPage,
   normalizeRequestType,
   normalizeRequestSource,
   buildUsageLogsFilter,
