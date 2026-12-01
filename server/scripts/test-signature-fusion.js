@@ -10,6 +10,7 @@ const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
 const sse = require('../protocol/sse');
 const lifecycle = require('../utils/request-lifecycle');
+const clientStreamModule = require('../fusion/client-stream');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
@@ -40,10 +41,21 @@ const oaUsage = { prompt_tokens: 7, completion_tokens: 3, prompt_tokens_details:
 
 function fusionStages() {
   const stages = [];
+  let trackedClient;
   const { processFusion } = loadActual('fusion/index.js', {
     './panel-runner': { async runPanels() { stages.push('panel'); return []; } },
     './judge-analyzer': { async runJudge() { stages.push('judge'); return {}; } },
-    './synthesizer': { async synthesize() { stages.push('synthesis'); return {}; } },
+    './synthesizer': { async synthesize(_config, _messages, _judge, _panels, options) {
+      assert.equal(options.clientStream, trackedClient);
+      assert.equal(options.signal, trackedClient.signal);
+      stages.push('synthesis');
+      return {};
+    } },
+    './client-stream': { createFusionClientStream(...args) {
+      assert.equal(trackedClient, undefined);
+      trackedClient = clientStreamModule.createFusionClientStream(...args);
+      return trackedClient;
+    } },
     '../logger': logger,
     '../utils/secret-crypto': { decryptSecret: value => value },
     '../utils/request-policy': {},
@@ -70,8 +82,8 @@ for (const format of ['openai', 'anthropic']) {
     ['Judge 前', '进行 Judge 分析', ['panel']],
     ['合成前', '生成最终回答', ['panel', 'judge']]
   ]) {
-    for (const disconnect of [false, true]) {
-      test(`${format} ${label}背压：${disconnect ? '断开即停止' : '排空后继续'}`, { timeout: 2000 }, async () => {
+    for (const outcome of ['排空后继续', '响应断开即停止', '请求取消即停止']) {
+      test(`${format} ${label}背压：${outcome}`, { timeout: 2000 }, async () => {
         const { processFusion, stages } = fusionStages();
         const writes = [];
         let reachedBackpressure;
@@ -87,7 +99,8 @@ for (const format of ['openai', 'anthropic']) {
             return false;
           }
         });
-        const pending = processFusion({ messages: [] }, {}, {
+        const req = new EventEmitter();
+        const pending = processFusion({ messages: [] }, req, {
           stream: true, res, format, requestUserId: 1,
           apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
         });
@@ -96,19 +109,22 @@ for (const format of ['openai', 'anthropic']) {
         assert.equal(writes.length, count);
         assert.deepEqual(stages, previousStages);
 
-        if (disconnect) {
-          res.destroyed = true;
-          res.emit('close');
-          await assert.rejects(pending, { name: 'AbortError' });
-          assert.equal(writes.length, count);
-          assert.deepEqual(stages, previousStages);
-        } else {
+        if (outcome === '排空后继续') {
+          req.complete = true;
+          req.emit('close');
           res.writableNeedDrain = false;
           res.emit('drain');
           await pending;
           assert.deepEqual(stages, ['panel', 'judge', 'synthesis']);
+        } else {
+          if (outcome === '响应断开即停止') res.emit('close');
+          else req.emit('aborted');
+          await assert.rejects(pending, { name: 'AbortError' });
+          assert.equal(writes.length, count);
+          assert.deepEqual(stages, previousStages);
         }
         for (const event of ['drain', 'close', 'finish', 'error']) assert.equal(res.listenerCount(event), 0);
+        for (const event of ['close', 'aborted']) assert.equal(req.listenerCount(event), 0);
       });
     }
   }
@@ -145,6 +161,7 @@ async function run(name, settings = {}) {
     req, writableEnded: false, destroyed: false,
     write(value) {
       assert(!this.writableEnded && !this.destroyed, '不能向关闭响应写入');
+      if (settings.writeError?.test(value)) throw new Error('fixture response write failed');
       writes.push(value);
       if (settings.disconnectOnWrite) req.emit('close');
       if (settings.backpressure?.test(value)) {
@@ -172,6 +189,7 @@ async function run(name, settings = {}) {
   let released = false;
   let calls = 0;
   const requests = [];
+  const borrowedClient = settings.borrowClient ? clientStreamModule.createFusionClientStream(res) : null;
   let finishRead;
   const blockedRead = new Promise(resolve => { finishRead = resolve; });
   const fn = loadActual('fusion/synthesizer.js', {
@@ -220,7 +238,8 @@ async function run(name, settings = {}) {
         }) }
       };
     } },
-    '../utils/request-lifecycle': require('../utils/request-lifecycle'),
+    '../utils/request-lifecycle': lifecycle,
+    './client-stream': borrowedClient ? { createFusionClientStream() { assert.fail('不得重复创建连接监听'); } } : clientStreamModule,
     '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     '../protocol/sse': settings.maxFrameLength ? {
       ...sse,
@@ -244,6 +263,7 @@ async function run(name, settings = {}) {
     '../utils/openai-response-normalize': normalize
   }, `\nmodule.exports = { ${names.join(', ')} };`)[name];
   const options = { ...settings.options };
+  if (borrowedClient) options.clientStream = borrowedClient;
   if (options.signalController) options.signal = options.signalController.signal;
   const invoke = () => fn('https://mock.invalid', { api_key: 'test', _quotaModel: { id: 'quota-model' } }, 'fusion-test', settings.messages || [], res, options);
   if (settings.httpError || settings.disconnectBeforeHeaders || options.signal?.aborted) {
@@ -264,6 +284,10 @@ async function run(name, settings = {}) {
   const result = expectedFailure
     ? await assert.rejects(invoke(), expectedFailure)
     : await invoke();
+  if (borrowedClient) {
+    assert.equal(res.listenerCount('finish'), 1, '合成不得释放借用的连接监听');
+    borrowedClient.dispose();
+  }
   assert(cancelled && released, 'reader 应取消并释放');
   assert.equal(req.listenerCount('close'), 0, '关闭监听器应清理');
   assert.equal(req.listenerCount('aborted'), 0);
@@ -279,6 +303,11 @@ async function run(name, settings = {}) {
   });
   return { output, events, result: result && JSON.parse(JSON.stringify(result)), calls, res, blockedWrites, requests };
 }
+
+test('合成复用入口连接，监听由入口释放', async () => {
+  const { result } = await run('streamOpenAISynthesis', { borrowClient: true });
+  assert.equal(result.content, '正文');
+});
 
 test('Fusion upstream request shape depends on the provider protocol, not the client protocol', async () => {
   const messages = [{ role: 'system', content: 'system' }, { role: 'user', content: 'question' }];
@@ -423,6 +452,13 @@ for (const name of names) {
     assert.equal(blockedWrites.length, 1);
     assert.equal(calls, 1);
     assert.equal(res.writableEnded, false);
+  });
+  test(`${name}: 签名响应写入失败不发送正常终态`, async () => {
+    const { output, calls } = await run(name, {
+      writeError: /SIG /, expectedReadFailure: /fixture response write failed/
+    });
+    assert.equal(calls, 1);
+    assert.doesNotMatch(output, /event: message_stop|data: \[DONE\]/);
   });
   for (const source of ['response', 'signal']) {
     test(`${name}: ${source} 关闭唤醒静默上游且不等待取消完成`, { timeout: 2000 }, async () => {

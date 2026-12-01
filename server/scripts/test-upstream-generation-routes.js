@@ -77,7 +77,6 @@ mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSig
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
 mock('fusion/index.js', {
-  cleanBaseUrl: realUrlValidator.cleanBaseUrl,
   async processFusion(body, req, { res, format, signal }) {
     const mode = req.headers['x-test-fusion'];
     if (mode !== 'before-headers') {

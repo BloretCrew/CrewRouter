@@ -10,12 +10,13 @@
 const { runPanels } = require('./panel-runner');
 const { runJudge } = require('./judge-analyzer');
 const { synthesize } = require('./synthesizer');
+const { createFusionClientStream } = require('./client-stream');
 const Logger = require('../logger');
 const { decryptSecret } = require('../utils/secret-crypto');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { pool } = require('../models/database');
 const { upstreamUrl } = require('../utils/url-validator');
-const { combineAbortSignals, waitForResponseDrain, watchResponseStream } = require('../utils/request-lifecycle');
+const { combineAbortSignals } = require('../utils/request-lifecycle');
 const proxyPool = require('../proxy-pool');
 const { canRetryUpstreamError } = require('../utils/upstream-retry-policy');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
@@ -134,7 +135,7 @@ async function callModel(modelId, messages, options = {}) {
   if (tool_choice) requestBody.tool_choice = tool_choice;
   if (response_format) requestBody.response_format = response_format;
 
-  const baseUrl = cleanBaseUrl(provider.base_url);
+  const baseUrl = provider.base_url;
   const { buildKeyAttemptOrder, getPrimaryApiKey } = require('../utils/provider-keys');
   const keyAttempts = buildKeyAttemptOrder(provider);
   const keys = keyAttempts.length ? keyAttempts : (getPrimaryApiKey(provider) ? [getPrimaryApiKey(provider)] : ['']);
@@ -287,16 +288,6 @@ async function callAnthropicModel(baseUrl, provider, body, requestContext = null
   };
 }
 
-// 清理 base_url：保留 /v1、/api/v1 版本前缀，由 upstreamUrl() 智能补全
-function cleanBaseUrl(base) {
-  return base
-    .replace(/\/$/, '')
-    .replace(/\/v1\/chat\/completions$/i, '')
-    .replace(/\/v1\/messages$/i, '')
-    .replace(/\/chat\/completions$/i, '')
-    .replace(/\/messages$/i, '');
-}
-
 // 发送 Anthropic 流式响应头：发送 message_start 并开启 index 0 的 text block
 // 状态消息和最终回答共用这一个 block，与 OpenAI 格式行为保持一致
 async function sendAnthropicStreamHeader(write) {
@@ -347,15 +338,15 @@ function formatFusionStatus(res, message, format) {
 async function processFusion(body, req, options = {}) {
   const response = options.stream ? options.res : null;
   const signal = options.signal || options.requestContext?.signal || req?._requestLifecycle?.signal;
-  const downstream = response && watchResponseStream(response, signal);
+  const clientStream = response && createFusionClientStream(response, req, signal);
   try {
-    return await runFusion(body, req, options, downstream?.signal || signal);
+    return await runFusion(body, req, options, clientStream, clientStream?.signal || signal);
   } finally {
-    downstream?.dispose();
+    clientStream?.dispose();
   }
 }
 
-async function runFusion(body, req, options, signal) {
+async function runFusion(body, req, options, clientStream, signal) {
   const startTime = Date.now();
   const { messages, temperature, max_tokens, fusion_preset, tools, tool_choice, response_format } = body;
   const { res, format = 'openai' } = options;
@@ -363,19 +354,8 @@ async function runFusion(body, req, options, signal) {
   await assertModelAccessForUser([], requestUserId);
   const requestContext = options.requestContext || { upstreamAttempts: 0 };
   requestContext.purpose = 'fusion';
-  const throwIfAborted = () => {
-    if (signal?.aborted || (options.stream && res &&
-      (req?.aborted || res.destroyed || res.writableEnded || res.writableFinished))) {
-      const err = new Error('Client disconnected');
-      err.name = 'AbortError';
-      throw err;
-    }
-  };
-  const write = async wire => {
-    throwIfAborted();
-    if (res.write(wire) === false) await waitForResponseDrain(res, signal);
-    throwIfAborted();
-  };
+  const throwIfAborted = clientStream?.assertConnected || (() => signal?.throwIfAborted());
+  const write = clientStream?.write;
   const sendStatus = message => write(formatFusionStatus(res, message, format));
   const budgetedCallModel = (modelId, messages, callOptions = {}) => {
     throwIfAborted();
@@ -539,6 +519,7 @@ async function runFusion(body, req, options, signal) {
     tool_choice,
     response_format,
     synthesisPromptEnabled,
+    clientStream,
     signal
   });
 
@@ -576,6 +557,5 @@ module.exports = {
   getFusionConfig,
   getModelConfig,
   getProviderForRequest,
-  callModel,
-  cleanBaseUrl
+  callModel
 };

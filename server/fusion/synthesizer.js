@@ -9,61 +9,17 @@
 
 const Logger = require('../logger');
 const { quotaFetch } = require('../utils/quota-request-context');
-const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
+const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
+const { createFusionClientStream } = require('./client-stream');
 const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { upstreamUrl } = require('../utils/url-validator');
 const { finalizeStreamSignature } = require('../utils/api-signature');
 
-function fusionStreamClosed(res, options = {}) {
-  return !res || res.writableEnded || res.writableFinished || res.destroyed || res.req?.aborted
-    || options.signal?.aborted || res.req?._requestLifecycle?.signal?.aborted;
-}
-
-function watchFusionClient(res, options) {
-  const request = res.req;
-  const controller = new AbortController();
-  const disconnect = () => controller.abort();
-  const onRequestClose = () => { if (!request.complete) disconnect(); };
-  const signal = combineAbortSignals(controller.signal, options.signal, request?._requestLifecycle?.signal);
-  const isClosed = () => signal.aborted || fusionStreamClosed(res, options);
-  request?.on('close', onRequestClose);
-  request?.on('aborted', disconnect);
-  res.once?.('close', disconnect);
-  res.once?.('finish', disconnect);
-  if (isClosed()) disconnect();
-  return {
-    isClosed,
-    signal,
-    assertConnected() {
-      signal.throwIfAborted();
-      if (isClosed()) throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
-    },
-    async write(wire) {
-      if (isClosed()) return;
-      try {
-        if (res.write(wire) !== false || isClosed()) return;
-        await waitForResponseDrain(res, signal);
-      } catch (error) {
-        if (isClosed()) return;
-        disconnect();
-        throw error;
-      }
-    },
-    dispose() {
-      request?.removeListener('close', onRequestClose);
-      request?.removeListener('aborted', disconnect);
-      res.removeListener?.('close', disconnect);
-      res.removeListener?.('finish', disconnect);
-      releaseCombinedAbortSignal(signal);
-    }
-  };
-}
-
-async function injectFusionSignature(res, { format, model, usage, hasTextContent, hasToolCalls, finishReason, emitText, requestBody, isActive }) {
+async function injectFusionSignature(res, { format, model, usage, hasTextContent, hasToolCalls, finishReason, emitText, requestBody, isClosed }) {
   const req = res?.req;
-  if (!req || fusionStreamClosed(res) || !isActive()) return;
+  if (!req || isClosed()) return;
   try {
     await finalizeStreamSignature(req, { model, normalized: usage }, {
       format,
@@ -74,7 +30,7 @@ async function injectFusionSignature(res, { format, model, usage, hasTextContent
       stopReason: format === 'anthropic' ? finishReason : undefined,
       // 构建签名可能异步查询数据库；投放时必须再次确认连接和上游状态。
       emitText: text => {
-        if (!fusionStreamClosed(res) && isActive()) return emitText(text);
+        if (!isClosed()) return emitText(text);
       }
     });
   } catch (e) {
@@ -286,8 +242,7 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
     const synthesisMessages = buildSynthesisMessages(originalMessages, judgeResult, panelResults, options);
 
     // 调用上游流式 API
-    const { cleanBaseUrl } = require('./index');
-    const baseUrl = cleanBaseUrl(provider.base_url);
+    const baseUrl = provider.base_url;
 
     // 根据客户端格式和供应商格式选择处理方式
     if (clientFormat === 'anthropic') {
@@ -403,14 +358,15 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, o
 }
 
 async function withSynthesisStream(format, baseUrl, provider, model, messages, res, options, consume) {
-  const client = watchFusionClient(res, options);
+  const ownedClient = options.clientStream ? null : createFusionClientStream(res, res.req, options.signal);
+  const client = options.clientStream || ownedClient;
   const signal = combineAbortSignals(client.signal, AbortSignal.timeout(300000));
   try {
     const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, options, signal);
     return await consume(reader, client);
   } finally {
     releaseCombinedAbortSignal(signal);
-    client.dispose();
+    ownedClient?.dispose();
   }
 }
 
@@ -530,7 +486,7 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
         hasToolCalls,
         finishReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !isClosed(),
+        isClosed,
         emitText
       });
       if (terminalChunk) await writeChunk(terminalChunk);
@@ -584,7 +540,7 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
         hasToolCalls,
         finishReason: stopReason,
         requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !isClosed(),
+        isClosed,
         emitText
       });
       await writeEvent({ type: 'content_block_stop', index: blockIndex });
