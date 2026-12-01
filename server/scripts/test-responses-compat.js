@@ -131,7 +131,7 @@ const liteConverted = context.convertToolsToChatCompletions(context.wireShapes.c
 assert.equal(liteConverted[0].function.name, 'exec');
 assert.deepEqual(liteConverted[0].function.parameters.required, ['input']);
 
-const streamsStart = source.indexOf('function watchResponsesReader(');
+const streamsStart = source.indexOf('async function streamOpenAIAsResponses(');
 const streamsEnd = source.indexOf('\nasync function proxyOpenAIForResponses', streamsStart);
 assert.ok(streamsEnd > streamsStart);
 vm.runInContext(source.slice(streamsStart, streamsEnd), context);

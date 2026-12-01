@@ -87,7 +87,6 @@ for (const name of [
   'convertResponsesInputToMessages',
   'convertOpenAIToAnthropicResponse',
   'convertChatCompletionToResponse',
-  'watchResponsesReader',
   'streamOpenAIAsResponses',
   'streamAnthropicAsResponses'
 ]) {

@@ -4,7 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
-const { createStreamReaderCleanup } = require('../../utils/stream-reader-cleanup');
+const { watchClientStreamReader } = require('../../utils/stream-reader-cleanup');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
@@ -40,37 +40,6 @@ const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./for
 const { convertChatCompletionToResponse } = require('./formats-responses');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
-function watchResponsesReader(reader, req, res) {
-  const signal = req._requestLifecycle?.signal;
-  const cleanup = createStreamReaderCleanup(reader);
-  let closed = false;
-  const onClose = () => {
-    closed = true;
-    cleanup.interrupt(signal?.reason);
-  };
-  res.once?.('close', onClose);
-  signal?.addEventListener('abort', onClose, { once: true });
-  function assertConnected() {
-    signal?.throwIfAborted();
-    if (closed || res.destroyed || res.writableEnded) {
-      throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
-    }
-  }
-  return {
-    assertConnected,
-    async close() {
-      if (signal?.aborted || res.destroyed || res.writableEnded) onClose();
-      try {
-        await cleanup.close();
-      } finally {
-        res.removeListener?.('close', onClose);
-        signal?.removeEventListener('abort', onClose);
-      }
-      assertConnected();
-    },
-  };
-}
-
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
 async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, signatureMeta = {}) {
   const dataReader = createSSEDataReader(decoder);
@@ -95,7 +64,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   const toolCalls = {};
   const outputItems = [];
 
-  const upstream = watchResponsesReader(reader, req, res);
+  const upstream = watchClientStreamReader(reader, req, res);
 
   const emit = async (payload) => {
     upstream.assertConnected();
@@ -243,6 +212,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   } finally {
     await upstream.close();
   }
+  upstream.assertConnected();
 
   await closeReasoning();
   const recordedContent = totalContent;
@@ -336,7 +306,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   let stopReason = null;
   const outputItems = [];
 
-  const upstream = watchResponsesReader(reader, req, res);
+  const upstream = watchClientStreamReader(reader, req, res);
 
   const emit = async (payload) => {
     upstream.assertConnected();
@@ -488,6 +458,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   } finally {
     await upstream.close();
   }
+  upstream.assertConnected();
 
   if (reasoningOpen) {
     reasoningOpen = false;

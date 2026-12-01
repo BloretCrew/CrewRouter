@@ -327,7 +327,7 @@ function loadProxyMatrix(wire) {
     'convertAnthropicToOpenAI', 'convertOpenAIToAnthropicResponse',
     'proxyAnthropicToAnthropic', 'proxyOpenAIToAnthropic',
     'proxyOpenAIStreamToAnthropic', 'proxyOpenAINonStreamToAnthropic',
-    'convertChatCompletionToResponse', 'watchResponsesReader', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses',
+    'convertChatCompletionToResponse', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses',
     'proxyOpenAIForResponses', 'proxyAnthropicForResponses',
   ]) {
     vm.runInContext(extract(name), context, { filename: name });

@@ -195,11 +195,11 @@ async function fixture(frames, endless = false, encoding = null) {
 }
 
 const body = { model: 'local', messages: [{ role: 'user', content: 'hello' }], max_tokens: 8, stream: true };
-async function invoke(name, f, res) {
+async function invoke(name, f, res, readerSignal) {
   const req = new EventEmitter();
   Object.assign(req, { body, headers: {}, complete: true, apiUser: { signature: { enabled: false, template: '' }, injectPrompt: '' } });
   const lifecycle = createRequestLifecycle(req, res);
-  req._requestLifecycle = lifecycle;
+  req._requestLifecycle = readerSignal ? { signal: readerSignal } : lifecycle;
   req._upstreamAttemptContext = { upstreamAttempts: 0, signal: lifecycle.signal, requestedModel: 'local' };
   try {
     if (name.startsWith('stream')) {
@@ -246,7 +246,7 @@ async function main() {
     if (name.startsWith('stream')) modes.push('initial-drain-cancel');
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
-    if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel');
+    if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel', 'reader-signal-cancel');
     for (const mode of modes) {
       total++;
       let f;
@@ -262,8 +262,10 @@ async function main() {
         if (mode === 'success-mixed-lines') frames = frames.trimEnd().replaceAll('data: ', 'data:').replaceAll('\n\n', '\r\r\n');
         f = await fixture(frames, mode.endsWith('-cancel') && mode !== 'done-drain-cancel', mode === 'success-zstd' ? 'zstd' : null);
         let error;
+        const readerCancellation = mode === 'reader-signal-cancel' ? new AbortController() : null;
+        if (readerCancellation) onReaderRead = () => readerCancellation.abort();
         if (mode === 'read-cancel') onReaderRead = () => { res.destroyed = true; res.emit('close'); };
-        try { await bounded(invoke(name, f, res)); } catch (caught) { error = caught; }
+        try { await bounded(invoke(name, f, res, readerCancellation?.signal)); } catch (caught) { error = caught; }
         finally { onReaderRead = undefined; }
         if (mode.startsWith('success')) {
           assert.equal(error, undefined, error?.stack);
@@ -273,6 +275,11 @@ async function main() {
           if (mode.startsWith('error')) assert.ok(error.code === 'upstream_stream_error' || error.message === 'Upstream stream reported an error', error.stack);
           if (mode === 'missing-terminal') assert.equal(error.code, 'upstream_stream_incomplete');
           if (mode.endsWith('-cancel')) assert.ok(error.name === 'AbortError' || error.code === 'ERR_STREAM_PREMATURE_CLOSE' || error.code === 'ERR_CANCELED', error.stack);
+          if (readerCancellation) {
+            assert.equal(error, readerCancellation.signal.reason);
+            assert.doesNotMatch(res.text, /event: error/);
+            assert.equal(res.listenerCount('close'), 0);
+          }
           if (mode === 'done-drain-cancel') {
             assert.match(res.text, /data: \[DONE\]/);
             assert.equal(res.writableEnded, false, 'must not end successfully while the terminal write is blocked');

@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { EventEmitter, getEventListeners } = require('node:events');
-const { source, extract } = require('./test-support/gateway-source');
+const { source } = require('./test-support/gateway-source');
 const core = { exports: {} };
 const Logger = { info() {}, warn() {}, error() {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.js'), 'utf8'), {
@@ -18,7 +18,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.
 function load(name) {
   const start = source.indexOf(`async function ${name}(`);
   const end = source.indexOf('\n}', start) + 2;
-  return vm.runInNewContext(`${extract('watchResponsesReader')}\n(${source.slice(start, end)})`, {
+  return vm.runInNewContext(`(${source.slice(start, end)})`, {
     Date, TextDecoder, Logger,
     finalizeStreamSignature: core.exports.finalizeStreamSignature,
     normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
