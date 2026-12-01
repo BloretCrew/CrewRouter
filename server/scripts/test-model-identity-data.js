@@ -6,6 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../utils/usage-model-migration');
 const filters = require('../utils/usage-logs-filter');
+const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 
@@ -383,10 +384,39 @@ async function runUsagePagination() {
     await cluster.assertIsolation(client);
     await testUsagePagination(client);
     await testHistoricalModelLookup(client);
+    await testUsagePageIndexes(client);
     console.log('PASS usage-log pagination, catalog filters, scope, stable ordering and empty pages');
   } finally {
     try { await client.end(); }
     finally { cluster.stop(); }
+  }
+}
+
+async function testUsagePageIndexes(client) {
+  await client.query(`
+    CREATE INDEX idx_usage_records_user_created ON usage_records (user_id, created_at DESC);
+    CREATE INDEX idx_usage_records_created ON usage_records (created_at DESC);
+    INSERT INTO usage_records (id, user_id, created_at)
+      SELECT number, 40 + number % 10, '2026-10-22 12:00'::timestamp
+      FROM generate_series(10, 20009) AS number;
+  `);
+  await ensureUsageLogIndexes(client);
+  await ensureUsageLogIndexes(client);
+  const { rows: indexes } = await client.query(`SELECT indexrelid::regclass::text AS indexname FROM pg_index
+    WHERE indrelid = 'usage_records'::regclass ORDER BY indexname`);
+  assert.deepStrictEqual(indexes.map(row => row.indexname), [
+    'idx_usage_records_created_id', 'idx_usage_records_user_created_id', 'usage_records_pkey',
+  ]);
+  await client.query('ANALYZE usage_records');
+  for (const [filter, index] of [
+    [filters.buildUsageLogsFilter({}), 'idx_usage_records_created_id'],
+    [filters.buildUserUsageLogsFilter(41, {}), 'idx_usage_records_user_created_id'],
+  ]) {
+    const sql = `SELECT u.id ${filters.usageLogsPageFrom(filter)} ${filters.USAGE_PAGE_ORDER}`;
+    const result = await client.query(`EXPLAIN (ANALYZE, COSTS OFF) ${sql}`, [...filter.params, 10, 0]);
+    const plan = result.rows.map(row => row['QUERY PLAN']).join('\n');
+    assert.ok(plan.includes(`using ${index}`), plan);
+    assert.doesNotMatch(plan, /\bSort\b/);
   }
 }
 

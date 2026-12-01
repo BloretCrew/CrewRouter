@@ -4,6 +4,7 @@ const Logger = require('../logger');
 const { encryptSecret } = require('../utils/secret-crypto');
 const { ensureUsageModelIdentityColumns } = require('../utils/usage-model-migration');
 const { ensureUsageLatencyColumns } = require('../utils/usage-latency-migration');
+const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 
 async function ensureDatabase() {
@@ -678,8 +679,7 @@ async function initDatabase() {
     await client.query(`ALTER TABLE trace_events ADD COLUMN IF NOT EXISTS session_confidence TEXT`);
     await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS request_source VARCHAR(32) DEFAULT 'unknown'`);
     await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS user_agent VARCHAR(500)`);
-    await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_user_created ON usage_records (user_id, created_at DESC)`);
-    await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_created ON usage_records (created_at DESC)`);
+    await ensureUsageLogIndexes(client);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_type_created ON usage_records (request_type, created_at DESC)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_source_created ON usage_records (request_source, created_at DESC)`);
     await ensureUsageModelIdentityColumns(client);

@@ -4,6 +4,7 @@
 // 每个函数幂等（CREATE/ALTER ... IF NOT EXISTS），由 server/db/migrations/index.js 在启动时按序调用。
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
+const { ensureUsageLogIndexes } = require('../../utils/usage-log-indexes');
 
 async function migrateUsageModelIdToLocalId() {
   const key = 'migration_usage_model_id_to_local_id_v1';
@@ -233,8 +234,7 @@ async function ensureUsageRecordsFields() {
       Logger.info('[迁移] 已为 usage_records 表添加 user_agent 字段');
     }
     // 常用查询索引
-    await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_user_created ON usage_records (user_id, created_at DESC)`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_created ON usage_records (created_at DESC)`);
+    await ensureUsageLogIndexes(pool);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_type_created ON usage_records (request_type, created_at DESC)`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_source_created ON usage_records (request_source, created_at DESC)`);
   } catch (err) {

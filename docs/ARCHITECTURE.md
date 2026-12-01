@@ -335,6 +335,10 @@ the top 50; equal request counts sort by ID.
 Successful results are cached for 60 seconds; failed reads can be retried
 immediately.
 
+Usage-log pagination orders by creation time and then record ID. The global
+and per-user indexes include both fields so tied timestamps do not require a
+separate sort before pagination.
+
 ## Gateway Rate Limits
 
 `server/routes/gateway/rate-limit.js` applies the strictest positive model, user,
