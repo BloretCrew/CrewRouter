@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
+const sse = require('../protocol/sse');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
@@ -62,7 +63,7 @@ async function run(name, settings = {}) {
   req.apiUser = { signature: { enabled: settings.enabled !== false, template: 'SIG {tokens} {cached_tokens}' } };
   req._signaturePreloadPromise = Promise.resolve({});
   const writes = [];
-  const res = {
+  const res = Object.assign(new EventEmitter(), {
     req, writableEnded: false, destroyed: false,
     write(value) {
       assert(!this.writableEnded && !this.destroyed, '不能向关闭响应写入');
@@ -71,7 +72,7 @@ async function run(name, settings = {}) {
       return true;
     },
     end() { this.writableEnded = true; }
-  };
+  });
   let raw = settings.raw ?? upstream(anthropic, settings);
   if (settings.noFinalNewline) raw = raw.trimEnd();
   const bytes = Buffer.from(raw);
@@ -81,6 +82,8 @@ async function run(name, settings = {}) {
   let cancelled = false;
   let released = false;
   let calls = 0;
+  let finishRead;
+  const blockedRead = new Promise(resolve => { finishRead = resolve; });
   const fn = loadActual('fusion/synthesizer.js', {
     '../logger': logger,
     '../utils/quota-request-context': { quotaFetch: async () => ({
@@ -88,14 +91,37 @@ async function run(name, settings = {}) {
       body: { getReader: () => ({
         async read() {
           if (reads < parts.length) return { done: false, value: parts[reads++] };
+          if (settings.disconnectDuringRead) {
+            queueMicrotask(() => {
+              if (settings.disconnectDuringRead === 'response') res.emit('close');
+              else settings.options.signalController.abort();
+            });
+            return blockedRead;
+          }
+          if (settings.completedRequestClose) {
+            req.complete = true;
+            req.emit('close');
+          }
           if (settings.disconnectAtEOF) req.emit('close');
           if (settings.readError) throw Object.assign(new Error('upstream interrupted'), { name: settings.readError });
           return { done: true };
         },
-        async cancel() { cancelled = true; }, releaseLock() { released = true; }
+        async cancel() {
+          cancelled = true;
+          finishRead({ done: true });
+          if (settings.disconnectDuringRead) await new Promise(() => {});
+        },
+        releaseLock() { released = true; }
       }) }
     }) },
-    '../utils/request-lifecycle': { combineAbortSignals: () => undefined },
+    '../utils/request-lifecycle': require('../utils/request-lifecycle'),
+    '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
+    '../protocol/sse': settings.maxFrameLength ? {
+      ...sse,
+      createUpstreamSSEChunkReader: (mapFrame, options) => sse.createUpstreamSSEChunkReader(mapFrame, {
+        ...options, maxFrameLength: settings.maxFrameLength
+      })
+    } : sse,
     '../utils/request-policy': { buildAuthHeaders: () => ({}) },
     '../utils/url-validator': { upstreamUrl: (base, suffix) => base + suffix },
     '../utils/api-signature': { finalizeStreamSignature: async (...args) => {
@@ -122,6 +148,9 @@ async function run(name, settings = {}) {
   const result = await fn('https://mock.invalid', { api_key: 'test' }, 'fusion-test', [], res, options);
   assert(cancelled && released, 'reader 应取消并释放');
   assert.equal(req.listenerCount('close'), 0, '关闭监听器应清理');
+  assert.equal(req.listenerCount('aborted'), 0);
+  assert.equal(res.listenerCount('close'), 0);
+  assert.equal(res.listenerCount('finish'), 0);
   assert(Number.isFinite(result.latency), '返回有限 latency');
   const output = writes.join('');
   const events = output.split('\n').filter(line => line.startsWith('data: ')).map(line => {
@@ -186,6 +215,7 @@ for (const name of names) {
   for (const [label, bad] of [
     ['无终止事件 EOF', anthropic ? raw.slice(0, raw.indexOf('data: {"type":"message_delta"')) : frame(oaChoice({ content: '正文' }))],
     ['错误事件', raw + (anthropic ? 'event: error\ndata: {"type":"error","error":{"message":"failed"}}\n\n' : frame({ error: { message: 'failed' } }))],
+    ['错误事件携带终止标记', raw.replace(/data: \[DONE\]\n\n$/, '') + 'event: error\ndata: [DONE]\n\n'],
     ['破损残余', raw + 'data: {"broken"'],
     ['无 data 的 SSE 错误', raw + 'event: error\n\n'],
     ['未识别原始残片', raw + 'unexpected raw fragment'],
@@ -204,6 +234,30 @@ for (const name of names) {
     assert(output.includes('SIG 10 tokens 2'));
     assert.equal(result.content, '正文');
   });
+  test(`${name}: 有效正文先交付，超限尾帧阻止正常收尾`, async () => {
+    const { output, result, calls } = await run(name, {
+      raw: raw + `data: ${'x'.repeat(512)}`, maxFrameLength: 512
+    });
+    assert(output.includes('正文'));
+    assert(!output.includes('SIG '));
+    assert.equal(result.content, '正文');
+    assert.equal(calls, 0);
+  });
+  test(`${name}: 正常请求关闭不取消合成`, async () => {
+    const { output, calls } = await run(name, { completedRequestClose: true });
+    assert(output.includes('SIG 10 tokens 2'));
+    assert.equal(calls, 1);
+  });
+  for (const source of ['response', 'signal']) {
+    test(`${name}: ${source} 关闭唤醒静默上游且不等待取消完成`, { timeout: 2000 }, async () => {
+      const { output, calls, res } = await run(name, {
+        disconnectDuringRead: source, options: { signalController: new AbortController() }
+      });
+      assert(!output.includes('SIG '));
+      assert.equal(calls, 0);
+      assert.equal(res.writableEnded, false);
+    });
+  }
   test(`${name}: HTTP 错误不签名`, async () => { await run(name, { httpError: true }); });
 }
 

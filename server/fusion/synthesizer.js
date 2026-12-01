@@ -9,7 +9,9 @@
 
 const Logger = require('../logger');
 const { quotaFetch } = require('../utils/quota-request-context');
-const { combineAbortSignals } = require('../utils/request-lifecycle');
+const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
+const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
+const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { upstreamUrl } = require('../utils/url-validator');
 const { finalizeStreamSignature } = require('../utils/api-signature');
@@ -17,6 +19,22 @@ const { finalizeStreamSignature } = require('../utils/api-signature');
 function fusionStreamClosed(res, options = {}) {
   return !res || res.writableEnded || res.destroyed || res.req?.aborted
     || options.signal?.aborted || res.req?._requestLifecycle?.signal?.aborted;
+}
+
+function watchFusionClient(res, options) {
+  const request = res.req;
+  let disconnected = false;
+  const disconnect = () => { disconnected = true; };
+  const onRequestClose = () => { if (!request.complete) disconnect(); };
+  request?.on('close', onRequestClose);
+  res.once?.('close', disconnect);
+  return {
+    isClosed: () => disconnected || fusionStreamClosed(res, options),
+    dispose() {
+      request?.removeListener('close', onRequestClose);
+      res.removeListener?.('close', disconnect);
+    }
+  };
 }
 
 async function injectFusionSignature(res, { format, model, usage, hasTextContent, hasToolCalls, finishReason, emitText, requestBody, isActive }) {
@@ -40,51 +58,42 @@ async function injectFusionSignature(res, { format, model, usage, hasTextContent
   }
 }
 
-// 仅供四条 Fusion 流式路径使用：保留跨 chunk 的 SSE 帧，EOF 时处理最后一行。
-// 不把原始残片直接转发给客户端，避免未识别的终止/错误帧越过签名状态机。
-async function* readFusionStreamEvents(reader, isClosed) {
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let event = '';
-  let data = [];
-  const consumeLine = raw => {
-    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    if (!line) {
-      const frame = data.length || event === 'error' ? { event, data: data.join('\n') } : null;
-      event = '';
-      data = [];
-      return frame;
-    }
-    if (line.startsWith(':')) return null;
-    const colon = line.indexOf(':');
-    const field = colon < 0 ? line : line.slice(0, colon);
-    const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
-    if (field === 'data') data.push(value);
-    else if (field === 'event') event = value;
-    else if (field !== 'id' && field !== 'retry') throw new Error('无效的上游 SSE 行');
-    return null;
-  };
+async function* readFusionStreamEvents(reader, res, options, isClosed) {
+  const request = res.req;
+  const signal = combineAbortSignals(options.signal, request?._requestLifecycle?.signal);
+  const upstream = watchClientStreamReader(reader, res, signal);
+  const onRequestClose = () => { if (!request.complete) upstream.disconnect(); };
+  request?.on('close', onRequestClose);
+  request?.on('aborted', upstream.disconnect);
+  const readChunk = createUpstreamSSEChunkReader(frame => {
+    if (frame.event === 'error') throw new Error('上游流报告错误事件');
+    return { value: frame };
+  }, {
+    onUnknownField() { throw new Error('无效的上游 SSE 行'); },
+    acceptEventOnly: event => event === 'error'
+  });
   try {
     while (!isClosed()) {
+      upstream.assertConnected();
       const { done, value } = await reader.read();
       if (isClosed()) return;
-      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
-      let newline;
-      while ((newline = buffer.indexOf('\n')) >= 0) {
-        const frame = consumeLine(buffer.slice(0, newline));
-        buffer = buffer.slice(newline + 1);
+      upstream.assertConnected();
+      for (const frame of readChunk(value, done)) {
+        yield frame;
         if (isClosed()) return;
-        if (frame) yield frame;
+        upstream.assertConnected();
       }
-      if (done) {
-        if (buffer) consumeLine(buffer);
-        if (data.length || event === 'error') yield { event, data: data.join('\n') };
-        return;
-      }
+      if (done) return;
     }
   } finally {
-    try { await reader.cancel(); } catch (e) { /* 已结束或中断的 reader */ }
-    reader.releaseLock();
+    if (isClosed()) upstream.disconnect();
+    try {
+      await upstream.close();
+    } finally {
+      request?.removeListener('close', onRequestClose);
+      request?.removeListener('aborted', upstream.disconnect);
+      releaseCombinedAbortSignal(signal);
+    }
   }
 }
 const {
@@ -355,21 +364,18 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
   let lastUsage = null;
   let hasToolCalls = false;
   let finishReason = null;
-  let clientDisconnected = false;
   let streamFailed = false;
   let sawDone = false;
   let terminalChunk = null;
   const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
   const streamNormLog = { logged: false };
-  const onClose = () => { clientDisconnected = true; };
-  res.req?.on('close', onClose);
-  const isClosed = () => clientDisconnected || fusionStreamClosed(res, options);
+  const { isClosed, dispose } = watchFusionClient(res, options);
   const writeChunk = chunk => {
     if (!isClosed()) res.write(`data: ${JSON.stringify(chunk)}\n\n`);
   };
 
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
       if (data.trim() === '[DONE]') {
         if (sawDone) throw new Error('重复的 OpenAI DONE');
         sawDone = true;
@@ -441,7 +447,7 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
     }
     if (!isClosed()) res.end();
   } finally {
-    res.req?.removeListener('close', onClose);
+    dispose();
   }
 
   const latency = Date.now() - startTime;
@@ -505,16 +511,13 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
   const reader = response.body.getReader();
   let totalContent = '';
   let lastUsage = null;
-  let clientDisconnected = false;
   let chunkCount = 0;
   let stopReason = 'end_turn';
   let hasToolCalls = false;
   let streamFailed = false;
   let sawFinish = false;
   let sawDone = false;
-  const onClose = () => { clientDisconnected = true; };
-  res.req?.on('close', onClose);
-  const isClosed = () => clientDisconnected || fusionStreamClosed(res, options);
+  const { isClosed, dispose } = watchFusionClient(res, options);
 
   const writeEvent = (obj) => {
     if (isClosed()) return false;
@@ -522,7 +525,7 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
   };
 
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
       chunkCount++;
       if (data.trim() === '[DONE]') {
         if (sawDone) throw new Error('重复的 OpenAI DONE');
@@ -581,7 +584,7 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
     writeEvent({ type: 'message_stop' });
   }
   if (!isClosed()) res.end();
-  res.req?.removeListener('close', onClose);
+  dispose();
 
   const latency = Date.now() - startTime;
   Logger.info(`[Synthesizer] OpenAI->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
@@ -670,7 +673,6 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
   let inputTokens = 0;
   let outputTokens = 0;
   let cachedTokens = 0;
-  let clientDisconnected = false;
   let chunkCount = 0;
   let hasToolCalls = false;
   let streamFailed = false;
@@ -678,9 +680,7 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
   let stopReason = null;
   let currentBlockType = null;
   let currentBlockIndex = null;
-  const onClose = () => { clientDisconnected = true; };
-  res.req?.on('close', onClose);
-  const isClosed = () => clientDisconnected || fusionStreamClosed(res, options);
+  const { isClosed, dispose } = watchFusionClient(res, options);
   const writeEvent = obj => {
     if (isClosed()) return false;
     return res.write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
@@ -688,7 +688,7 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
 
   // 下游 index 0 已由 Fusion 的状态头开启。上游 block 只用于验证顺序，绝不另开签名块。
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
       chunkCount++;
       const parsed = JSON.parse(data);
       if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
@@ -757,7 +757,7 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
     writeEvent({ type: 'message_stop' });
   }
   if (!isClosed()) res.end();
-  res.req?.removeListener('close', onClose);
+  dispose();
 
   const latency = Date.now() - startTime;
   Logger.info(`[Synthesizer] Anthropic 流式完成: latency=${latency}ms, content_length=${totalContent.length}`);
@@ -844,7 +844,6 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
   let inputTokens = 0;
   let outputTokens = 0;
   let cachedTokens = 0;
-  let clientDisconnected = false;
   let chunkCount = 0;
   let hasToolCalls = false;
   let currentBlockType = null;
@@ -852,9 +851,7 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
   let streamFailed = false;
   let sawStop = false;
   let stopReason = null;
-  const onClose = () => { clientDisconnected = true; };
-  res.req?.on('close', onClose);
-  const isClosed = () => clientDisconnected || fusionStreamClosed(res, options);
+  const { isClosed, dispose } = watchFusionClient(res, options);
 
   const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
 
@@ -886,7 +883,7 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
   };
 
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
       chunkCount++;
       const parsed = JSON.parse(data);
       if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
@@ -958,7 +955,7 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
     if (!isClosed()) res.write('data: [DONE]\n\n');
   }
   if (!isClosed()) res.end();
-  res.req?.removeListener('close', onClose);
+  dispose();
 
   const latency = Date.now() - startTime;
   Logger.info(`[Synthesizer] Anthropic->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}`);

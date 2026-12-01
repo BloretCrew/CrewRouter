@@ -108,7 +108,7 @@ function createSSEDataReader(decoder = new TextDecoder(), { maxLineLength = MAX_
   }, () => maxLineLength, rejectOversizedFrame));
 }
 
-function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrameLength = false, onOverflow } = {}) {
+function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrameLength = false, onOverflow, onUnknownField, acceptEventOnly } = {}) {
   let eventName = '';
   let firstDataLine;
   let dataLines;
@@ -134,6 +134,10 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
       return null;
     }
     if (firstDataLine === undefined && !eventName) return null;
+    if (firstDataLine === undefined && acceptEventOnly && !acceptEventOnly(eventName)) {
+      resetFrame();
+      return null;
+    }
     const data = dataLines ? dataLines.join('\n') : firstDataLine ?? '';
     const frame = {
       event: eventName || 'message',
@@ -172,7 +176,7 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
         break;
       }
       default:
-        // Unknown fields are ignored per the SSE specification.
+        onUnknownField?.(field);
         break;
     }
     return null;
@@ -239,9 +243,9 @@ function createSSEParser(options = {}) {
   };
 }
 
-function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
+function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH, onUnknownField, acceptEventOnly } = {}) {
   return createSSEChunkIterator(new TextDecoder(), deliver => createSSEFrameReader(deliver, {
-    maxFrameLength, onOverflow: rejectOversizedFrame
+    maxFrameLength, onOverflow: rejectOversizedFrame, onUnknownField, acceptEventOnly
   }), mapFrame);
 }
 
