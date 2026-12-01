@@ -247,6 +247,7 @@ function decodeStreamEvent(event) {
     for (const block of delta?.blocks || []) {
       if (block.type === 'tool_call') {
         block.index = event.output_index ?? 0;
+        block.itemId = event.item.id;
         block.streamDelta = true;
       }
     }

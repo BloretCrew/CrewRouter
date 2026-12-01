@@ -178,7 +178,10 @@ async function collect(dialect, events, options = {}) {
     write: async (data) => { output += data; }
   });
   if (writer.start) await writer.start();
-  for (const event of events) await writer.push(event);
+  for (const event of events) {
+    await writer.push(event);
+    if (event.completedTool) await writer.completeTool?.(event.completedTool);
+  }
   await writer.end({ finishReason: 'tool_calls', usage: { inputTokens: 3, outputTokens: 4, reasoningTokens: 1 } });
   return { output, writer };
 }
@@ -227,6 +230,48 @@ test('Responses writer emits lifecycle, sequence numbers and tool items', async 
   assert.equal(names.at(-1), 'response.completed');
   const sequences = frames(output).map(frame => JSON.parse(frame.data).sequence_number);
   assert.deepEqual(sequences, [...sequences].sort((a, b) => a - b));
+});
+
+test('Responses writer preserves tool identities and output order across interleaved frames', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'call_first', name: 'one' } },
+    { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '{"first":' },
+    { type: 'response.output_text.delta', delta: 'mid' },
+    { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'call_second', name: 'two' } },
+    { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":' },
+    { type: 'response.output_text.delta', delta: 'ta' },
+    { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '1}' },
+    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
+    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
+    { type: 'response.output_text.delta', delta: 'il' },
+    { type: 'response.completed' });
+  const { output } = await collect('responses', upstream);
+  const events = frames(output).map(frame => JSON.parse(frame.data));
+  const added = events.filter(event => event.type === 'response.output_item.added');
+  assert.deepEqual(added.map(event => [event.output_index, event.item.type, event.item.call_id]), [
+    [0, 'function_call', 'call_first'], [1, 'message', undefined], [2, 'function_call', 'call_second'], [3, 'message', undefined],
+  ]);
+  const deltas = events.filter(event => event.type === 'response.function_call_arguments.delta');
+  assert.deepEqual(deltas.map(event => [event.output_index, event.item_id, event.delta]), [
+    [0, 'item_first', '{"first":'], [2, 'item_second', '{"second":'], [0, 'item_first', '1}'], [2, 'item_second', '2}'],
+  ]);
+  const done = events.filter(event => event.type === 'response.output_item.done');
+  const final = events.at(-1).response;
+  assert.deepEqual(done.map(event => event.output_index), [1, 2, 3, 0]);
+  assert.deepEqual(final.output, added.map(event => done.find(item => item.output_index === event.output_index).item));
+  assert.deepEqual(final.output.map(item => item.arguments), ['{"first":1}', undefined, '{"second":2}', undefined]);
+  assert.equal(final.output_text, 'midtail');
+});
+
+test('Responses writer emits empty tool arguments consistently when upstream has no fragments', async () => {
+  const upstream = await readBridgeFrames('anthropic',
+    { type: 'content_block_start', index: 3, content_block: { type: 'tool_use', id: 'call_empty', name: 'lookup', input: {} } },
+    { type: 'content_block_stop', index: 3 }, { type: 'message_stop' });
+  const { output } = await collect('responses', upstream);
+  const events = frames(output).map(frame => JSON.parse(frame.data));
+  assert.deepEqual(events.filter(event => event.type === 'response.function_call_arguments.delta').map(event => event.delta), ['{}']);
+  assert.equal(events.find(event => event.type === 'response.function_call_arguments.done').arguments, '{}');
+  assert.equal(events.at(-1).response.output[0].arguments, '{}');
 });
 
 test('Gemini writer emits data-only chunks without [DONE]', async () => {
@@ -372,6 +417,9 @@ test('Responses writer renders model media as output_text', async () => {
   const { output } = await collect('responses', [
     { delta: { blocks: [{ type: 'media', mediaType: 'image', mimeType: 'image/png', data: 'AAAA' }] } }
   ]);
-  assert.match(output, /media omitted: image\/png, 3 bytes/);
+  const events = frames(output).map(frame => JSON.parse(frame.data));
+  const delta = events.find(event => event.type === 'response.output_text.delta');
+  assert.match(delta.delta, /media omitted: image\/png, 3 bytes/);
+  assert.equal(events.at(-1).response.output_text, delta.delta);
   assert.doesNotMatch(output, /input_image/);
 });

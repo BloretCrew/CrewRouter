@@ -215,20 +215,25 @@ for (const blockErrorFrame of [false, true]) {
   });
 }
 
-test('Anthropic bridge forwards tool completion early only when signature ordering permits it', async () => {
-  const events = [irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '' }]),
-    { completedTool: { index: 0, argumentsText: JSON.stringify(args) } }];
-  for (const enabled of [false, true]) {
-    let toolBeforeTerminal;
-    const { data } = await run('anthropic', {
-      events, enabled,
-      onBeforeTerminal(raw) { toolBeforeTerminal = raw.includes('call_weather'); },
-    });
-    assert.equal(toolBeforeTerminal, !enabled);
-    assert.deepEqual(wireOrder('anthropic', data), enabled ? ['ANSWER', '\n\nSIG 10 tokens', 'TOOL'] : ['ANSWER', 'TOOL']);
-    assert.deepEqual(toolArguments('anthropic', data), args);
-  }
-});
+for (const [dialect, completionEvent] of [
+  ['anthropic', 'event: content_block_stop'],
+  ['responses', 'event: response.function_call_arguments.done'],
+]) {
+  test(`${dialect} bridge forwards tool completion early only when signature ordering permits it`, async () => {
+    const events = [irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '' }]),
+      { completedTool: { index: 0, argumentsText: JSON.stringify(args) } }];
+    for (const enabled of [false, true]) {
+      let toolCompletedBeforeTerminal;
+      const { data } = await run(dialect, {
+        events, enabled,
+        onBeforeTerminal(raw) { toolCompletedBeforeTerminal = raw.includes('call_weather') && raw.includes(completionEvent); },
+      });
+      assert.equal(toolCompletedBeforeTerminal, !enabled);
+      assert.deepEqual(wireOrder(dialect, data), enabled ? ['ANSWER', '\n\nSIG 10 tokens', 'TOOL'] : ['ANSWER', 'TOOL']);
+      assert.deepEqual(toolArguments(dialect, data), args);
+    }
+  });
+}
 
 function textSegments(dialect, data) {
   if (dialect === 'openai') return data.flatMap(e => typeof e.choices?.[0]?.delta?.content === 'string' ? [e.choices[0].delta.content] : []);
