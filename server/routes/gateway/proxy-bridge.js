@@ -309,14 +309,13 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     Logger.warn(`[Bridge] 签名生成失败: ${e.message}`);
   }
   const out = protocolBridge.encodeResponse(clientDialect, irResponse);
-  res.json(out);
   const usage = irResponse.usage || {};
   const metrics = attempt.finish({
     promptTokens: usage.inputTokens || 0,
     completionTokens: usage.outputTokens || 0,
     completed: true
   });
-  return {
+  const result = {
     promptTokens: usage.inputTokens || 0,
     completionTokens: usage.outputTokens || 0,
     cachedTokens: usage.cachedInputTokens || 0,
@@ -325,6 +324,9 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     response: out,
     irResponse: recordedIrResponse
   };
+  if (options.beforeSuccess) await options.beforeSuccess(result);
+  res.json(out);
+  return result;
 }
 
 async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, res, id, model, alt, provider, beforeSuccess }) {

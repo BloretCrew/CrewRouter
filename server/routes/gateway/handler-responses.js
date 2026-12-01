@@ -50,7 +50,7 @@ const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { buildUpstreamHeaders } = require('./auth');
 const { handleNativeResponses } = require('./native-responses');
-const { persistResponsesUsage, recordResponsesUsage } = require('./responses-usage');
+const { persistResponsesUsage } = require('./responses-usage');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
 const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
@@ -204,6 +204,17 @@ async function handleResponses(req, res) {
 
     // 非流式：在此循环内直接尝试上游并支持回退
     if (!stream) {
+      const liveCallStart = Date.now();
+      const signal = req._requestLifecycle?.signal;
+      const beforeSuccess = async (provider, result) => {
+        try {
+          await persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, signal });
+        } catch (error) {
+          signal?.throwIfAborted();
+          throw Object.assign(new Error('Billing failed; request was not charged.', { cause: error }), { billingFailure: true });
+        }
+        signal?.throwIfAborted();
+      };
       // === 多端点：原生 Responses 透传优先，失败回退到同供应商其他端点（含转换格式）===
       let upstreamBody;
       let upstreamBodyText;
@@ -250,10 +261,6 @@ async function handleResponses(req, res) {
           return res.status(upstreamResp.status).json(responseData);
         }
         const responseData = await upstreamResp.json();
-        recordModelCall(modelConfig.id || model, true);
-        const _pt = responseData.usage?.input_tokens || 0;
-        const _ct = responseData.usage?.output_tokens || 0;
-        recordLiveCallTest(modelConfig.id || model, { ok: true, promptTokens: _pt, completionTokens: _ct });
         // 注入提示词回显净化：直通响应同样剥离，且先于用量入库保证记录一致（仅启用注入的请求）
         if (req.apiUser?.injectPrompt) {
           scrubResponsesApiResult(responseData, req.apiUser.injectPrompt);
@@ -264,11 +271,7 @@ async function handleResponses(req, res) {
         if (responseData.service_tier) passthroughAttempt.setServiceTier(responseData.service_tier);
         const passthroughMetrics = passthroughAttempt.finish({ promptTokens, completionTokens, completed: true });
         const cachedTokens = usage.cached_tokens || 0;
-        const settled = await recordResponsesUsage(req, res, {
-          modelConfig, model, provider: pwk, input,
-          result: { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics: passthroughMetrics },
-        });
-        if (!settled) return;
+        const result = { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics: passthroughMetrics };
         forwardUpstreamHeaders(res, upstreamResp.headers);
         try {
           await finalizeJsonSignature(req, res, 'responses', responseData, {
@@ -278,15 +281,15 @@ async function handleResponses(req, res) {
         } catch (error) {
           Logger.warn(`[Responses/Passthru] 签名生成失败: ${error.message}`);
         }
-        return res.json(responseData);
+        await beforeSuccess(pwk, result);
+        res.json(responseData);
+        return result;
       };
 
-      const liveCallStart = Date.now();
       try {
-        let result;
-        result = await runWithEndpointFallback(provider, req, res, hasMore, 'responses', async (pwk, keyOpts) => {
+        const result = await runWithEndpointFallback(provider, req, res, hasMore, 'responses', async (pwk, keyOpts) => {
           providerWithKey = pwk;
-          const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse };
+          const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse, beforeSuccess: usage => beforeSuccess(pwk, usage) };
           if (pwk.format === 'responses') return runNativeResponses(pwk, keyOpts);
           if (pwk.format === 'gemini') {
             return proxyViaBridge({
@@ -299,7 +302,7 @@ async function handleResponses(req, res) {
               res,
               req,
               options: {
-                suppressErrorResponse: keyOpts.suppressErrorResponse,
+                ...proxyOpts,
                 requestType: 'responses',
                 clientResponseId: respId,
                 scrubPrompt: req.apiUser?.injectPrompt || ''
@@ -339,6 +342,7 @@ async function handleResponses(req, res) {
           return;
         }
 
+        if (result === res) return;
         recordModelCall(modelConfig.id || model, true);
         recordLiveCallTest(modelConfig.id || model, {
           ok: true,
@@ -347,9 +351,15 @@ async function handleResponses(req, res) {
           completionTokens: result.completionTokens
         });
 
-        await recordResponsesUsage(req, res, { modelConfig, model, provider, input, result, liveCallStart });
         return;
       } catch (error) {
+        if (signal?.aborted || req.aborted || res.destroyed) return;
+        if (error.billingFailure) {
+          Logger.error('[Responses] 用量记录错误:', error.cause || error);
+          if (!res.headersSent) return res.status(500).json({ error: { message: error.message, type: 'server_error' } });
+          res.destroy(error);
+          return;
+        }
         Logger.error(`[Responses] 代理错误 attempt=${i + 1}/${modelQueue.length}: model=${model}, error=${error.message}`);
         recordModelCall(modelConfig.id || model, false);
         recordLiveCallTest(modelConfig.id || model, { ok: false, latency_ms: Date.now() - liveCallStart, error: error.message });

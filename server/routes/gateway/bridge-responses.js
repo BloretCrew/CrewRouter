@@ -552,14 +552,16 @@ async function proxyJsonForResponses({ provider, model, res, req, startTime, for
   } catch (e) {
     Logger.warn(`[${requestType}] 签名生成失败: ${e.message}`);
   }
-  res.json(result);
-  Logger.info(`[${requestType}] 非流式完成: provider=${provider.id}, model=${model}, latency=${latency}ms, prompt=${normalized.promptTokens}, completion=${normalized.completionTokens}`);
-  const metricsSnapshot = attempt.finish({
+  const metrics = attempt.finish({
     promptTokens: normalized.promptTokens,
     completionTokens: normalized.completionTokens,
     completed: true
   });
-  return { ...normalized, content: recordedContent, metrics: metricsSnapshot };
+  const usage = { ...normalized, content: recordedContent, metrics };
+  if (options.beforeSuccess) await options.beforeSuccess(usage);
+  res.json(result);
+  Logger.info(`[${requestType}] 非流式完成: provider=${provider.id}, model=${model}, latency=${latency}ms, prompt=${normalized.promptTokens}, completion=${normalized.completionTokens}`);
+  return usage;
 }
 
 module.exports = {

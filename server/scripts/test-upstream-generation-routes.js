@@ -713,18 +713,43 @@ async function main() {
       });
     }
   }
-  for (const format of ['responses', 'openai', 'anthropic']) {
+  const jsonBillingFixture = format => JSON.stringify(format === 'gemini' ? {
+    candidates: [{ content: { role: 'model', parts: [{ text: 'local-text' }] }, finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 0, candidatesTokenCount: 5, totalTokenCount: 5 },
+  } : {
+    model: 'local', output_text: 'local-text', content: [{ type: 'text', text: 'local-text' }],
+    choices: [{ message: { role: 'assistant', content: 'local-text' }, finish_reason: 'stop' }],
+    usage: format === 'openai' ? { prompt_tokens: 0, completion_tokens: 5 } : { input_tokens: 0, output_tokens: 5 },
+  });
+  for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {
+    test(`Responses ${format} JSON returns a billing error without retrying generation`, {
+      format, billingFailure: true, fallback: true, responseBody: jsonBillingFixture(format),
+    }, async f => {
+      const result = await post(f, '/responses', { ...responsesBody, stream: false });
+      assert.equal(result.status, 500, result.text);
+      assert.equal(JSON.parse(result.text).error.message, 'Billing failed; request was not charged.');
+      assert.doesNotMatch(result.text, /local-text/);
+      assert.equal(f.received.length, 1);
+      assert.equal(state.billingAttempts, 1);
+      assert.deepEqual(state.quotaEntries, []);
+    });
+    test(`Responses ${format} JSON cancels pending billing on disconnect`, {
+      format, cancelBeforeBillingCommit: true, fallback: true, responseBody: jsonBillingFixture(format),
+    }, async f => {
+      await assert.rejects(post(f, '/responses', { ...responsesBody, stream: false }), { code: 'ECONNRESET' });
+      await eventually(() => state.lastBilling?.signal.aborted, 'Responses must cancel pending JSON billing');
+      assert.equal(f.received.length, 1);
+      assert.equal(state.billingAttempts, 1);
+      assert.deepEqual(state.quotaEntries, []);
+    });
     for (const stream of [false, true]) {
-      const usage = format === 'openai' ? { prompt_tokens: 0, completion_tokens: 5 } : { input_tokens: 0, output_tokens: 5 };
+      if (stream && format === 'gemini') continue;
       test(`Responses ${format} stream=${stream} writes one usage record with matching fields`, {
-        format, mode: 'responses-billed', responseBody: JSON.stringify({
-          model: 'local', output_text: 'local-text', content: [{ type: 'text', text: 'local-text' }],
-          choices: [{ message: { role: 'assistant', content: 'local-text' }, finish_reason: 'stop' }], usage,
-        }),
+        format, mode: 'responses-billed', responseBody: jsonBillingFixture(format),
       }, async f => {
         const result = await post(f, '/responses', { ...responsesBody, stream });
         assert.equal(result.status, 200, result.text);
-        await eventually(() => state.quotaEntries.length === 1, 'Responses must record committed usage');
+        assert.equal(state.quotaEntries.length, 1, 'Usage must be committed before the client sees success');
         assert.equal(state.billingAttempts, 1);
         const { usageValues } = state.lastBilling;
         assert.deepEqual(usageValues.slice(3, 7), [5, 0, 5, 0]);
