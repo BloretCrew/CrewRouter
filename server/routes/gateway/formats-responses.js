@@ -5,6 +5,19 @@
 const Logger = require('../../logger');
 const wireShapes = require('../../protocol/wire-shapes');
 const { mediaPlaceholder } = require('../../protocol/helpers');
+const protocolBridge = require('../../protocol/bridge');
+
+function buildNativeResponsesBody(body, upstreamModel, forwardReasoning) {
+  const request = protocolBridge.decodeRequest('responses', { ...body, model: upstreamModel });
+  const upstreamBody = protocolBridge.encodeRequest('responses', request, {
+    quirks: protocolBridge.getDialectCapability('responses').quirks,
+  });
+  if (!forwardReasoning) {
+    delete upstreamBody.reasoning;
+    delete upstreamBody.reasoning_effort;
+  }
+  return upstreamBody;
+}
 
 // ==================== OpenAI Responses API ====================
 // 将 Responses API input 转换为 Chat Completions messages
@@ -232,6 +245,7 @@ function convertChatCompletionToResponse(data, respId, body) {
 }
 
 module.exports = {
+  buildNativeResponsesBody,
   convertResponsesInputToMessages,
   convertToolsToChatCompletions,
   convertTextFormatToResponseFormat,

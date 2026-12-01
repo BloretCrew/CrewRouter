@@ -64,7 +64,7 @@ const { adjustBillingCost } = require('./billing-hook');
 const { handleNativeResponses } = require('./native-responses');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
-const { convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
+const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
 const { handleFusionRequest } = require('./handler-chat');
 const { captureCallError, fetchWithModelIdentity, modelIdentityValues } = require('./identity');
 const { beginEndpointAttempt, getEffectiveApiKey, runWithEndpointFallback } = require('./key-fallback');
@@ -74,7 +74,15 @@ const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
 
-const nativeResponsesServices = { endpointCandidatesFor: endpointCandidatesFor, protocolBridge: protocolBridge, makeEndpointProvider: makeEndpointProvider, beginEndpointAttempt: beginEndpointAttempt, cleanBaseUrl: cleanBaseUrl, upstreamUrl: upstreamUrl, buildUpstreamHeaders: buildUpstreamHeaders, getRequestMetrics: getRequestMetrics, fetchWithModelIdentity: fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT: UPSTREAM_STREAM_TIMEOUT, canRetryUpstreamError: canRetryUpstreamError, Logger: Logger, isEndpointRetryableStatus: isEndpointRetryableStatus, recordModelCall: recordModelCall, recordLiveCallTest: recordLiveCallTest, captureCallError: captureCallError, forwardUpstreamRetryAfter: forwardUpstreamRetryAfter, sendGenerationFailure: sendGenerationFailure, buildUpstreamExceptionError: buildUpstreamExceptionError, relaySignatureStream: relaySignatureStream, waitForResponseDrain: waitForResponseDrain, forwardUpstreamHeaders: forwardUpstreamHeaders, recordQuotaData: recordQuotaData, calculateCost: calculateCost, adjustBillingCost: adjustBillingCost, calculatePointsToDeduct: calculatePointsToDeduct, buildUsagePluginMeta: buildUsagePluginMeta, redactMediaForStorage: redactMediaForStorage, recordUsageAndDeduct: recordUsageAndDeduct, pool: pool, USAGE_METRIC_COLUMNS: USAGE_METRIC_COLUMNS, usageMetricPlaceholders: usageMetricPlaceholders, clientIp: clientIp, clientMetaFromReq: clientMetaFromReq, modelIdentityValues: modelIdentityValues, usageMetricValues: usageMetricValues, finalizeJsonSignature: finalizeJsonSignature, UPSTREAM_TIMEOUT: UPSTREAM_TIMEOUT, readUpstreamErrorBody: readUpstreamErrorBody, filterResponsesLiteHeader: filterResponsesLiteHeader };
+const nativeResponsesServices = {
+  endpointCandidatesFor, makeEndpointProvider, beginEndpointAttempt, cleanBaseUrl, upstreamUrl,
+  buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
+  canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
+  captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
+  relaySignatureStream, waitForResponseDrain, forwardUpstreamHeaders, recordQuotaData, calculateCost,
+  adjustBillingCost, calculatePointsToDeduct, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
+  pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
+};
 
 async function handleResponses(req, res) {
   if (!await refreshApiUserForRequest(req, res)) return;
@@ -210,16 +218,14 @@ async function handleResponses(req, res) {
     // 非流式：在此循环内直接尝试上游并支持回退
     if (!stream) {
       // === 多端点：原生 Responses 透传优先，失败回退到同供应商其他端点（含转换格式）===
+      let upstreamBody;
+      let upstreamBodyText;
       const runNativeResponses = async (pwk, keyOpts) => {
         const url = upstreamUrl(cleanBaseUrl(pwk.base_url), '/responses');
         const headers = buildUpstreamHeaders(pwk, req, { 'Content-Type': 'application/json' }, 'responses');
         if (pwk.api_key) headers['Authorization'] = `Bearer ${pwk.api_key}`;
         // 原样透传客户端请求，仅覆盖 model；不强制注入 max_output_tokens，交由上游/客户端决定。
-        const upstreamBody = protocolBridge.encodeRequest('responses', protocolBridge.decodeRequest('responses', { ...body, model: upstreamModel }), { quirks: protocolBridge.getDialectCapability('responses').quirks });
-        if (!modelConfig.forward_reasoning_effort) {
-          delete upstreamBody.reasoning;
-          delete upstreamBody.reasoning_effort;
-        }
+        upstreamBody ??= buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
         filterResponsesLiteHeader(headers, 'responses', upstreamBody);
         if (!upstreamBody.input) {
           if (keyOpts.suppressErrorResponse) {
@@ -227,12 +233,13 @@ async function handleResponses(req, res) {
           }
           return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
         }
+        upstreamBodyText ??= JSON.stringify(upstreamBody);
         const passthroughAttempt = getRequestMetrics(req).beginAttempt({
           stream: false, model: upstreamModel, providerId: pwk.id, format: 'responses', serviceTier: body.service_tier
         });
         const upstreamResp = await fetchWithModelIdentity(url, {
           quotaProvider: pwk, quotaKey: pwk.api_key,
-          method: 'POST', headers, body: JSON.stringify(upstreamBody),
+          method: 'POST', headers, body: upstreamBodyText,
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
           agent: currentProxyInfo?.agent,
           requestContext: req._upstreamAttemptContext
@@ -479,7 +486,7 @@ async function handleResponses(req, res) {
 
   // === Responses 格式供应商直接透传 ===
   // 当上游原生支持 Responses API，直接透传请求体到 /v1/responses
-  if (await handleNativeResponses({ req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, chatBody, respId, input, stream, services: nativeResponsesServices }) !== false) return;
+  if (await handleNativeResponses({ req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream, services: nativeResponsesServices }) !== false) return;
 
   const liveCallStart = Date.now();
   try {

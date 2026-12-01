@@ -160,9 +160,14 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
-      const entry = { path: req.url, body: JSON.parse(body), headers: req.headers, auth: req.headers.authorization || req.headers['x-api-key'], closed: false, completed: false };
+      const entry = { path: req.url, body: JSON.parse(body), bodyText: body, headers: req.headers, auth: req.headers.authorization || req.headers['x-api-key'], closed: false, completed: false };
       received.push(entry);
       res.on('close', () => { entry.closed = true; });
+      if (mode === 'native-endpoint-fallback' && req.url === '/v1/responses') {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end('{"error":{"message":"fixture primary unavailable"}}');
+        return;
+      }
       const httpFailure = /^(rate-limit|server-error)-(text|empty|json|json-null|json-string)-(seconds|date|invalid)$/.exec(mode);
       if (httpFailure) {
         const [, failure, kind, retryKind] = httpFailure;
@@ -217,6 +222,9 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.requestModelBindings = [];
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
+  if (mode === 'native-endpoint-fallback') {
+    state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'responses' }];
+  }
   const requestCloses = [];
   const app = express();
   app.use(express.json());
@@ -281,6 +289,31 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  for (const stream of [false, true]) {
+    test(`Native Responses stream=${stream} encodes one body across endpoint fallback`, {
+      format: 'responses', mode: 'native-endpoint-fallback',
+      responseBody: '{"id":"response-fallback","output_text":"local-text","usage":{"input_tokens":0,"output_tokens":0}}',
+    }, async f => {
+      const stringify = JSON.stringify;
+      let encoded = 0;
+      let result;
+      JSON.stringify = function (...args) {
+        const [value] = args;
+        if (value?.model === 'upstream-route-primary' && Object.hasOwn(value, 'input')) encoded++;
+        return stringify(...args);
+      };
+      try {
+        result = await post(f, '/responses', { ...responsesBody, stream, reasoning: { effort: 'low' } });
+      } finally { JSON.stringify = stringify; }
+      assert.equal(result.status, 200, result.text);
+      assert.match(result.text, /local-text/);
+      assert.deepEqual(f.received.map(entry => entry.path), ['/v1/responses', '/backup/v1/responses']);
+      assert.equal(f.received[0].bodyText, f.received[1].bodyText);
+      assert.equal(f.received[1].body.model, 'upstream-route-primary');
+      assert.equal(f.received[1].body.reasoning, undefined);
+      assert.equal(encoded, 1);
+    });
+  }
   test('SDK chat create reaches the real gateway route and mock upstream', {}, async f => {
     const response = await f.client.gateway.chat.completions.create(chatBody);
     assert.equal(response.status, 200);

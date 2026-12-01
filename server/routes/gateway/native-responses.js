@@ -1,24 +1,30 @@
 'use strict';
 
+const { buildNativeResponsesBody } = require('./formats-responses');
+
 async function handleNativeResponses(context) {
-  const { req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, chatBody, respId, input, stream } = context;
-  const { endpointCandidatesFor, protocolBridge, makeEndpointProvider, beginEndpointAttempt, cleanBaseUrl, upstreamUrl, buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT, canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest, captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError, relaySignatureStream, waitForResponseDrain, forwardUpstreamHeaders, recordQuotaData, calculateCost, adjustBillingCost, calculatePointsToDeduct, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct, pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues, finalizeJsonSignature, UPSTREAM_TIMEOUT, readUpstreamErrorBody, filterResponsesLiteHeader } = context.services;
-  if (!stream || !endpointCandidatesFor(provider, 'responses').some(endpoint => endpoint.format === 'responses')) return false;
+  const { req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream } = context;
+  const {
+    endpointCandidatesFor, makeEndpointProvider, beginEndpointAttempt, cleanBaseUrl, upstreamUrl,
+    buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
+    canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
+    captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
+    relaySignatureStream, waitForResponseDrain, forwardUpstreamHeaders, recordQuotaData, calculateCost,
+    adjustBillingCost, calculatePointsToDeduct, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
+    pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
+  } = context.services;
+  if (!stream) return false;
+  const responseCandidates = endpointCandidatesFor(provider, 'responses').filter(endpoint => endpoint.format === 'responses');
+  if (!responseCandidates.length) return false;
   let lastError;
 
-    const upstreamBody = protocolBridge.encodeRequest('responses', protocolBridge.decodeRequest('responses', { ...body, model: upstreamModel }), { quirks: protocolBridge.getDialectCapability('responses').quirks });
-    // 未开启透传时去掉 reasoning / reasoning_effort，避免误传给上游
-    if (!modelConfig.forward_reasoning_effort) {
-      delete upstreamBody.reasoning;
-      delete upstreamBody.reasoning_effort;
-    }
-    // 过滤 undefined 字段
+    const upstreamBody = buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
     if (!upstreamBody.input) return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
+    const upstreamBodyText = JSON.stringify(upstreamBody);
 
     {
       // 流式直接透传：先按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
       const liveCallStart = Date.now();
-      const responseCandidates = endpointCandidatesFor(provider, 'responses').filter(e => e.format === 'responses');
       let upstreamResp = null;
       let lastAttemptError = null;
       let attempt = null;
@@ -36,7 +42,7 @@ async function handleNativeResponses(context) {
         try {
           upstreamResp = await fetchWithModelIdentity(url, {
             quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
-            method: 'POST', headers, body: JSON.stringify(upstreamBody),
+            method: 'POST', headers, body: upstreamBodyText,
             signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
             agent: currentProxyInfo?.agent,
             requestContext: req._upstreamAttemptContext
@@ -53,7 +59,8 @@ async function handleNativeResponses(context) {
         if (upstreamResp.ok) break;
         const err = await upstreamResp.text();
         if (hasMoreEndpoints && !res.headersSent && isEndpointRetryableStatus(upstreamResp.status)) {
-          Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${responseCandidates.length} status=${upstreamResp.status}，切换下一端点`);          upstreamResp = null;
+          Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${responseCandidates.length} status=${upstreamResp.status}，切换下一端点`);
+          upstreamResp = null;
           continue;
         }
         recordModelCall(modelConfig.id || model, false);
