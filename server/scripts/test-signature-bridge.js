@@ -219,6 +219,7 @@ for (const [dialect, completionEvent] of [
   ['anthropic', 'event: content_block_stop'],
   ['responses', 'event: response.function_call_arguments.done'],
   ['gemini', '"functionCall"'],
+  ['openai', '上海'],
 ]) {
   test(`${dialect} bridge forwards tool completion early only when signature ordering permits it`, async () => {
     const events = [irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '' }]),

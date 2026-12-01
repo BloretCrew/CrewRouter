@@ -207,6 +207,34 @@ test('OpenAI writer emits content, reasoning, tool calls, usage and [DONE]', asy
   assert.match(output, /data: \[DONE\]/);
 });
 
+test('OpenAI writer appends only the missing suffix from tool completion snapshots', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },
+    { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '{"first":' },
+    { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
+    { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":2}' },
+    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":99}' } },
+    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.completed' });
+  const { output } = await collect('openai', upstream);
+  const calls = frames(output).filter(frame => !frame.done)
+    .flatMap(frame => JSON.parse(frame.data).choices?.[0]?.delta?.tool_calls || []);
+  assert.deepEqual(calls.filter(call => call.id).map(call => call.id), ['first', 'second']);
+  assert.deepEqual(calls.filter(call => call.function.arguments).map(call => [call.index, call.function.arguments]), [
+    [4, '{"first":'], [8, '{"second":2}'], [4, '1}'],
+  ]);
+});
+
+test('OpenAI writer preserves tool input carried only in an Interactions step start', async () => {
+  const upstream = await readBridgeFrames('interactions',
+    { event_type: 'step.start', index: 2, step: { type: 'function_call', id: 'call', name: 'lookup', arguments: { city: '上海' } } },
+    { event_type: 'step.stop', index: 2 },
+    { event_type: 'interaction.completed', interaction: { status: 'requires_action' } });
+  const { output } = await collect('openai', upstream);
+  assert.match(output, /"arguments":"\{\\"city\\":\\"上海\\"\}"/);
+});
+
 test('Anthropic writer emits a complete message lifecycle', async () => {
   const { output } = await collect('anthropic', events);
   const names = frames(output).map(frame => frame.event);

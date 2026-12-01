@@ -35,18 +35,21 @@ function createOpenAIWriter(options = {}) {
     const index = tools.resolve(block);
     let state = toolStates.get(index);
     if (!state) {
-      state = { index, id: undefined, name: '', argumentsText: '', started: false, complete: false };
+      state = { index, argumentsText: '', sentLength: 0 };
       toolStates.set(index, state);
     }
-    tools.assignId(state, block.id);
-    if (block.name && !state.name) state.name = block.name;
+    if (state.closed) return state;
     if (block.type === 'tool_call') {
-      if (block.streamDelta) state.argumentsText += block.argumentsText || '';
-      else state.argumentsText = block.argumentsText || JSON.stringify(block.input || {});
-      state.complete = !block.streamDelta;
-    } else {
-      state.argumentsText += block.argumentsText || '';
+      tools.assignId(state, block.id);
+      state.name ||= block.name;
+      state.input ||= block.input;
+      if (!block.streamDelta) {
+        applySnapshot(state, block.argumentsText || JSON.stringify(block.input || {}));
+        state.complete = true;
+        return state;
+      }
     }
+    state.argumentsText += block.argumentsText || '';
     return state;
   }
 
@@ -63,12 +66,25 @@ function createOpenAIWriter(options = {}) {
         }]
       }));
     }
-    if (state.argumentsText) {
+    const delta = state.argumentsText.slice(state.sentLength);
+    if (delta) {
       await emit(chunk({
-        tool_calls: [{ index: state.index, function: { arguments: state.argumentsText } }]
+        tool_calls: [{ index: state.index, function: { arguments: delta } }]
       }));
-      state.argumentsText = '';
+      state.sentLength = state.argumentsText.length;
     }
+  }
+
+  function applySnapshot(state, snapshot) {
+    if (snapshot.startsWith(state.argumentsText.slice(0, state.sentLength))) state.argumentsText = snapshot;
+  }
+
+  async function finishTool(state, snapshot) {
+    if (state.closed) return;
+    if (typeof snapshot === 'string') applySnapshot(state, snapshot);
+    else if (!state.argumentsText && state.input) state.argumentsText = JSON.stringify(state.input);
+    await emitTool(state);
+    state.closed = true;
   }
 
   return {
@@ -95,14 +111,16 @@ function createOpenAIWriter(options = {}) {
         }
       }
     },
+    async completeTool(completion) {
+      const state = toolStates.get(completion.index);
+      if (state) await finishTool(state, completion.argumentsText);
+    },
     async end(finalEvent = {}) {
       if (!emittedRole) {
         emittedRole = true;
         await emit(chunk({ role: 'assistant' }));
       }
-      for (const state of toolStates.values()) {
-        if (!state.started || state.argumentsText) await emitTool(state);
-      }
+      for (const state of toolStates.values()) await finishTool(state);
       const hasTools = toolStates.size > 0;
       const finalFinish = finalEvent.finishReason || finishReason || 'stop';
       const finalUsage = finalEvent.usage || usage;
