@@ -9,7 +9,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { EventEmitter, getEventListeners } = require('node:events');
-const { Writable } = require('node:stream');
+const { PassThrough, Writable } = require('node:stream');
+const { setImmediate: nextTurn } = require('node:timers/promises');
 const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
 const { createStreamReaderCleanup, watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { MAX_UPSTREAM_ATTEMPTS, canRetryUpstreamError, isTerminalUpstreamError } = require('../utils/upstream-retry-policy');
@@ -18,6 +19,7 @@ const filename = path.resolve(__dirname, '../proxy-pool.js');
 const localRequire = createRequire(filename);
 const logs = [];
 let queryProxySettings;
+let dispatchAxios;
 const sandbox = {
   module: { exports: {} },
   require(name) {
@@ -27,6 +29,10 @@ const sandbox = {
     } } };
     if (name === './logger') return { info: line => logs.push(line), warn: line => logs.push(line) };
     if (name === './utils/quota-request-context') return { quotaFetch: (url, options, transport) => transport(url, options) };
+    if (name === 'axios') {
+      const axios = localRequire(name);
+      return Object.assign(options => dispatchAxios ? dispatchAxios(options) : axios(options), { isCancel: axios.isCancel });
+    }
     return localRequire(name);
   },
   process, Buffer, URL, URLSearchParams, AbortController, AbortSignal, Response, Headers, ReadableStream, setTimeout, clearTimeout
@@ -161,6 +167,25 @@ function assertTerminal(error, context) {
   assert.equal(isTerminalUpstreamError(error, context), true);
   return true;
 }
+
+test('fetch adapter does not copy buffered upstream bytes before a body read', async () => {
+  const upstream = new PassThrough();
+  const payload = Buffer.from('one complete upstream chunk');
+  upstream.end(payload);
+  dispatchAxios = async config => ({ config, data: upstream, status: 200, headers: {} });
+  try {
+    const context = {};
+    const response = await proxyFetch('http://fixture.invalid', { requestContext: context });
+    await nextTurn();
+    assert.equal(upstream.readableLength, payload.length);
+    assert.equal(context.lastAttempt.phase, 'headers');
+    assert.equal(await response.text(), payload.toString());
+    assert.equal(context.lastAttempt.phase, 'completed');
+  } finally {
+    dispatchAxios = undefined;
+    upstream.destroy();
+  }
+});
 
 test('pre-aborted options/context signals never send or consume budget', async () => {
   await withServer(async ({ base, agent, count }) => {

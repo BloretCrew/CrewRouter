@@ -692,7 +692,8 @@ async function proxyFetchTransport(url, options = {}) {
   const bodyless = [204, 205, 304].includes(axiosResponse.status);
   let response;
   try {
-    response = new Response(bodyless ? null : Readable.toWeb(stream), {
+    const body = bodyless ? null : Readable.toWeb(stream, { strategy: { highWaterMark: 0 } });
+    response = new Response(body, {
       status: axiosResponse.status,
       statusText: axiosResponse.statusText,
       headers: responseHeaders,
