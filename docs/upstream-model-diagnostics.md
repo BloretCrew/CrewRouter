@@ -31,8 +31,7 @@ CrewRouter 为调用记录保存三种模型身份，帮助排查模型映射、
 
 ## 验证命令
 
-- `npm run test:model-identity`：采集、协议转换、重试、权限、导出、会话合并与界面转义测试。
-- `MODEL_IDENTITY_TEST_DATABASE_URL=... npm run test:model-identity`：额外执行隔离 PostgreSQL 集成测试；地址必须为本机，数据库名以 `crewrouter_model_test` 开头。
+- `npm run test:model-identity`：验证采集、协议转换、重试、权限、导出、会话合并、界面转义及 PostgreSQL 迁移。需安装 `initdb` 和 `pg_ctl`；测试自行启停临时数据库，仅通过 Unix 套接字访问，不需要配置数据库连接地址。以 root 运行时还需要本机 `postgres` 用户和 `runuser`。
 - `MODEL_TEST_PG_PORT=... node server/scripts/test-model-identity-postgres.js`：临时本机数据库的迁移设置恢复与锁等待测试。
 - 浏览器测试先分别运行 `node scripts/test-model-identity-browser.js --server` 和 `--chrome`，再运行 `npm run test:model-identity:browser`。默认端口为 18671 / 18672，服务使用隔离 demo 与内存夹具，结束后停止测试服务并清理临时下载文件。
 

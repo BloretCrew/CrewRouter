@@ -7,6 +7,7 @@ const vm = require('vm');
 const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../utils/usage-model-migration');
 const filters = require('../utils/usage-logs-filter');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
+const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 
 const read = file => (file === 'routes/user.js' || file === 'routes/admin.js' || file === 'routes/sessions-view.js'
   ? require('./test-support/router-source').read(file)
@@ -72,7 +73,7 @@ async function testReads() {
       } };
       const { handler, context } = loadHandler(file, route, pool);
       const res = response();
-      await handler({ session: { user: { id: 41 } }, query: {}, params: { id: '7' } }, res);
+      await handler({ authUser: { id: 41 }, query: {}, params: { id: '7' } }, res);
       assert.strictEqual(res.statusCode, 200);
       if (route.endsWith('export')) {
         const lines = res.data.replace(/^\ufeff/, '').split('\n');
@@ -92,7 +93,7 @@ async function testReads() {
       if (route.endsWith(':id')) {
         const denied = loadHandler(file, route, { async query() { return { rows: [] }; } });
         const missing = response();
-        await denied.handler({ session: { user: { id: 42 } }, query: {}, params: { id: '7' } }, missing);
+        await denied.handler({ authUser: { id: 42 }, query: {}, params: { id: '7' } }, missing);
         assert.strictEqual(missing.statusCode, 404);
       }
     }
@@ -112,11 +113,11 @@ async function testReads() {
     } };
     const { handler } = loadHandler('routes/user.js', route, pool);
     const res = response();
-    await handler({ session: { user: { id: 41 } }, params: { publicId: 'trace' }, query: {} }, res);
+    await handler({ authUser: { id: 41 }, params: { publicId: 'trace' }, query: {} }, res);
     assert.strictEqual(res.data.events[0].response_model, 'upstream');
     const denied = loadHandler('routes/user.js', route, { async query() { return { rows: [] }; } });
     const missing = response();
-    await denied.handler({ session: { user: { id: 42 } }, params: { publicId: 'trace' }, query: {} }, missing);
+    await denied.handler({ authUser: { id: 42 }, params: { publicId: 'trace' }, query: {} }, missing);
     assert.strictEqual(missing.statusCode, 404);
   }
 }
@@ -250,18 +251,15 @@ async function testMigrationMock() {
 }
 
 async function testIsolatedDatabase() {
-  const url = process.env.MODEL_IDENTITY_TEST_DATABASE_URL;
-  if (!url) { console.log('SKIP isolated PostgreSQL: MODEL_IDENTITY_TEST_DATABASE_URL not set'); return; }
-  const parsed = new URL(url);
-  assert(['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname));
-  assert(parsed.pathname.startsWith('/crewrouter_model_test'));
   const { Client } = require('pg');
-  const client = new Client({ connectionString: url });
-  const blocker = new Client({ connectionString: url });
-  await client.connect();
-  await blocker.connect();
+  const cluster = createIsolatedPostgres('model-identity');
+  const client = new Client(cluster.connection);
+  const blocker = new Client(cluster.connection);
   const schema = `identity_test_${process.pid}`;
   try {
+    await client.connect();
+    await blocker.connect();
+    await cluster.assertIsolation(client);
     await client.query(`CREATE SCHEMA ${schema}`);
     await client.query(`SET search_path TO ${schema}`);
     await blocker.query(`SET search_path TO ${schema}`);
@@ -319,10 +317,8 @@ async function testIsolatedDatabase() {
     assert.strictEqual(settings.rows[0].statement_timeout, '0');
     console.log('PASS isolated PostgreSQL nullable TEXT, historical NULL, repeat migration, rollback and bounded lock wait');
   } finally {
-    await blocker.query('ROLLBACK').catch(() => {});
-    await client.query('ROLLBACK').catch(() => {});
-    await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    await Promise.all([client.end(), blocker.end()]);
+    try { await Promise.all([client.end(), blocker.end()]); }
+    finally { cluster.stop(); }
   }
 }
 

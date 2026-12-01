@@ -86,7 +86,7 @@ function split(text) {
   body += text.slice(pos);
   // 去掉文件首行的模块说明注释
   body = body.replace(/^\s*\/\/[^\n]*\n/, '');
-  return { requires, body: body.replace(/\n{3,}/g, '\n\n').trim() };
+  return { requires, body: body.replace(/\n{3,}/g, '\n\n').trim(), declarations: ast.body };
 }
 
 const modules = new Map();
@@ -97,8 +97,14 @@ const entry = fs.readFileSync(path.join(routesDir, 'api.js'), 'utf8');
 
 const requireLines = [];
 const bodies = [];
-for (const [name, text] of [['entry', entry], ...modules]) {
-  const { requires, body } = split(text);
+const functions = new Map();
+for (const text of [entry, ...modules.values()]) {
+  const { requires, body, declarations } = split(text);
+  for (const declaration of declarations) {
+    if (declaration.type === 'FunctionDeclaration' && !functions.has(declaration.id.name)) {
+      functions.set(declaration.id.name, text.slice(declaration.start, declaration.end));
+    }
+  }
   // 先还原拆分前的相对层级，再去重（同一依赖会以 '../../x' 与 '../x' 两种写法出现）
   for (const line of requires) {
     const normalized = line.replace(/require\('\.\.\/\.\.\//g, "require('../");
@@ -110,21 +116,9 @@ for (const [name, text] of [['entry', entry], ...modules]) {
 const source = (requireLines.join('\n') + '\n\n' + bodies.join('\n'))
   .replace(/require\('\.\.\/\.\.\//g, "require('../");
 
-// 取顶层函数/常量的完整声明（大括号配对），用于在 vm 里单独执行。
+// 取顶层函数的完整声明，用于在 vm 里单独执行。
 function extract(name) {
-  for (const body of [entry, ...ORDER.map((n) => modules.get(n))]) {
-    const match = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(body);
-    if (!match) continue;
-    const brace = body.indexOf('{', match.index);
-    let depth = 0;
-    for (let i = brace; i < body.length; i += 1) {
-      if (body[i] === '{') depth += 1;
-      else if (body[i] === '}') {
-        depth -= 1;
-        if (depth === 0) return body.slice(match.index, i + 1);
-      }
-    }
-  }
+  if (functions.has(name)) return functions.get(name);
   throw new Error(`网关源码中找不到 ${name}`);
 }
 

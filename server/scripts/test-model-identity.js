@@ -10,7 +10,7 @@ const {
   createModelIdentity, createModelIdentityStream, observeModelResponse,
 } = require('../utils/model-identity');
 
-const source = require('./test-support/gateway-source').source;
+const { source, extract } = require('./test-support/gateway-source');
 function routeFunctions(overrides = {}) {
   const context = {
     createModelIdentity, observeModelResponse, JSON, AbortSignal,
@@ -259,9 +259,10 @@ test('actual retry helper discards failed attempt and records final encoded body
   assert.deepEqual(requestContext.modelIdentity.snapshot(), { requested_model: 'client', resolved_model: 'route', response_model: 'final-upstream' });
 });
 
-test('all nine existing usage INSERTs append identity with matching placeholders; fusion has no fabricated model', () => {
+test('all gateway usage INSERTs append identity with matching placeholders; fusion has no fabricated model', () => {
   const inserts = [...source.matchAll(/usageQuery: `INSERT INTO usage_records \((.*?)\)\s+VALUES \((.*?)\) RETURNING id`, usageValues: \[(.*?)\], userId:/gs)];
-  assert.equal(inserts.length, 9);
+  assert.equal(inserts.length, (source.match(/INSERT INTO usage_records\b/g) || []).length);
+  assert.equal(inserts.length, 8);
   for (const [, columns, placeholders, values] of inserts) {
     assert.equal(columns.split(',').length, placeholders.split(',').length);
     assert.ok(columns.includes('requested_model, resolved_model, response_model'));
@@ -274,7 +275,7 @@ test('all nine existing usage INSERTs append identity with matching placeholders
   req._upstreamAttemptContext.modelIdentity.observe({ model: 'child-response' });
   assert.deepEqual(Array.from(context.modelIdentityValues(req, true)), ['fusion', null, null]);
   assert.equal((source.match(/proxyPool\.proxyFetch\(/g) || []).length, 2);
-  assert.equal((source.match(/await fetchWithModelIdentity\(/g) || []).length, 7);
+  assert.equal((source.match(/await fetchWithModelIdentity\(/g) || []).length, 6);
 });
 
 test('existing error detail retains identity without changing error message or number of records', () => {
@@ -328,12 +329,7 @@ function loadProxyMatrix(wire) {
     'convertChatCompletionToResponse', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses',
     'proxyOpenAIForResponses', 'proxyAnthropicForResponses',
   ]) {
-    const declaration = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(source);
-    assert.ok(declaration, name);
-    const rest = source.slice(declaration.index + declaration[0].length);
-    const next = /^(?:(?:async )?function |router\.)/m.exec(rest);
-    const end = next ? declaration.index + declaration[0].length + next.index : source.length;
-    vm.runInContext(source.slice(declaration.index, end), context);
+    vm.runInContext(extract(name), context, { filename: name });
   }
   return context;
 }
