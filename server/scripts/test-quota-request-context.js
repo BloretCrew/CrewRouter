@@ -442,6 +442,34 @@ test('quota and identity share a response while preserving their distinct frame 
   assert.equal(h.ends.at(-1).input_tokens, 2);
 });
 
+test('Gemini buffered usage records reasoning, cached tokens and upstream total', async () => {
+  const h = harness();
+  const payload = { usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 2, thoughtsTokenCount: 3, cachedContentTokenCount: 4, totalTokenCount: 16 } };
+  const response = await h.quotaFetch('mock', options('key'), async () => Response.json(payload));
+  assert.deepEqual(await response.json(), payload);
+  const { usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens } = h.ends.at(-1);
+  assert.deepEqual({ usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens }, {
+    usage_quality: 'actual', input_tokens: 8, output_tokens: 5, cache_read_tokens: 4, total_tokens: 16,
+  });
+});
+
+test('Gemini streamed usage merges partial counts and ignores empty snapshots', async () => {
+  const h = harness();
+  const frames = [
+    { promptTokenCount: 8, candidatesTokenCount: 2, cachedContentTokenCount: 4, toolUsePromptTokenCount: 1 },
+    { thoughtsTokenCount: 3 },
+    { candidatesTokenCount: 4 },
+    { promptTokenCount: -1 },
+    {},
+  ].map(usageMetadata => `data: ${JSON.stringify({ usageMetadata })}\n\n`).join('');
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(frames));
+  for await (const chunk of response.body) assert.ok(chunk.length);
+  const { usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens } = h.ends.at(-1);
+  assert.deepEqual({ usage_quality, input_tokens, output_tokens, cache_read_tokens, total_tokens }, {
+    usage_quality: 'actual', input_tokens: 8, output_tokens: 7, cache_read_tokens: 4, total_tokens: 16,
+  });
+});
+
 test('frozen identity stops requiring frame parses while quota still reads usage', async () => {
   const { createModelIdentity, observeModelResponse } = require('../utils/model-identity');
   const terminal = '{"type":"response.completed","response":{"model":"raw"}}';

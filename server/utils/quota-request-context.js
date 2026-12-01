@@ -148,6 +148,31 @@ function usageMetadata(usage) {
   };
 }
 
+const GEMINI_USAGE_KEYS = ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'cachedContentTokenCount', 'toolUsePromptTokenCount', 'totalTokenCount'];
+
+function mergeGeminiUsage(counts, usage) {
+  let updated = false;
+  let total;
+  for (const key of GEMINI_USAGE_KEYS) {
+    const count = usage[key];
+    if (!Number.isSafeInteger(count) || count < 0 || count > 2147483647) continue;
+    updated = true;
+    if (key === 'totalTokenCount') total = count;
+    else counts[key] = count;
+  }
+  if (!updated) return null;
+  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
+  const output = candidatesTokenCount == null && thoughtsTokenCount == null ? undefined : (candidatesTokenCount ?? 0) + (thoughtsTokenCount ?? 0);
+  total ??= (promptTokenCount ?? 0) + (output ?? 0) + (toolUsePromptTokenCount ?? 0);
+  if (output > 2147483647 || total > 2147483647) return null;
+  return {
+    input_tokens: promptTokenCount,
+    output_tokens: output,
+    cache_read_input_tokens: cachedContentTokenCount,
+    total_tokens: total,
+  };
+}
+
 function failureStatus(error, signal) {
   if (error?.name === 'TimeoutError' || error?.code === 'ETIMEDOUT' || signal?.reason?.name === 'TimeoutError') return 'timeout';
   if (signal?.aborted || error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return 'cancelled';
@@ -224,10 +249,15 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   try { response = await dispatch(url, { ...options, quotaOnTerminal: (status, error) => { void end(attempt.cancelling ? 'cancelled' : status, error); } }); }
   catch (error) { await end(failureStatus(error, signal), error); throw error; }
   attempt.responseOk = response.ok;
+  let geminiCounts;
   const observe = value => {
-    const usage = value?.usage || value?.response?.usage || value?.message?.usage;
-    if (usage) {
-      const metadata = usageMetadata(usage);
+    let usage = value?.usage || value?.response?.usage || value?.message?.usage;
+    if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
+      geminiCounts ??= {};
+      usage = mergeGeminiUsage(geminiCounts, value.usageMetadata);
+    }
+    const metadata = usage && usageMetadata(usage);
+    if (metadata?.usage_quality === 'actual') {
       for (const [key, value] of Object.entries(metadata)) {
         if (value != null) attempt.metadata[key] = value;
       }
