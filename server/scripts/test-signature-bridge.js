@@ -348,7 +348,7 @@ test('Interactions relays multiple Responses terminal snapshots after the signat
   ];
   const events = [
     { type: 'response.output_text.delta', output_index: 0, delta: 'ANSWER' },
-    ...tools.map((item, index) => ({ type: 'response.output_item.added', output_index: index + 1, item: { ...item, arguments: '' } })),
+    { type: 'response.output_item.added', output_index: 1, item: { ...tools[0], arguments: '' } },
     { type: 'response.completed', response: { output: [{ type: 'message' }, ...tools], usage: { input_tokens: 7, output_tokens: 3 } } },
   ];
   const upstreamBody = new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')).body;

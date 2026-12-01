@@ -291,17 +291,15 @@ test('OpenAI writer allocates an index only when the tool first appears on the w
   ]);
 });
 
-test('Responses terminal snapshot fills pending tools without replaying already completed calls', async () => {
+test('Responses terminal snapshot restores tools with missing starts without replaying completed calls', async () => {
   const first = { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one', arguments: '{"first":1}' };
   const second = { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two', arguments: '{"second":2}' };
   const third = { type: 'function_call', id: 'item_third', call_id: 'third', name: 'three', arguments: '{"third":3}' };
   const upstream = await readBridgeFrames('responses',
     { type: 'response.output_text.delta', output_index: 0, delta: 'answer' },
-    { type: 'response.output_item.added', output_index: 1, item: { ...first, arguments: '' } },
     { type: 'response.function_call_arguments.delta', output_index: 1, item_id: first.id, delta: '{"first":' },
     { type: 'response.output_item.added', output_index: 2, item: { ...second, arguments: '' } },
     { type: 'response.output_item.done', output_index: 2, item: second },
-    { type: 'response.output_item.added', output_index: 3, item: { ...third, arguments: '' } },
     { type: 'response.completed', response: { output: [{ type: 'message' }, first, second, third] } });
   const { output } = await collect('gemini', upstream);
   const parts = frames(output).flatMap(frame => JSON.parse(frame.data).candidates[0].content.parts);
@@ -323,6 +321,17 @@ test('Responses incomplete snapshots only finalize tool items marked completed',
   });
   assert.equal(terminal.finishReason, 'length');
   assert.deepEqual(terminal.completedTools, [{ index: 2, argumentsText: '{"valid":1}' }]);
+});
+
+test('Responses output item completion can supply the first tool metadata', async () => {
+  const item = { type: 'function_call', id: 'item_lookup', call_id: 'call_lookup', name: 'lookup', arguments: '{"key":1}' };
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_item.done', output_index: 0, item },
+    { type: 'response.completed', response: { output: [item] } });
+  const { output } = await collect('openai', upstream);
+  const calls = frames(output).filter(frame => !frame.done)
+    .flatMap(frame => JSON.parse(frame.data).choices[0].delta.tool_calls || []);
+  assert.deepEqual(calls.map(call => [call.id, call.function.arguments]), [['call_lookup', ''], [undefined, '{"key":1}']]);
 });
 
 test('writer push applies blocks before completing tools in the same event', async () => {

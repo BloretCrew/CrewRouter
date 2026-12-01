@@ -234,12 +234,22 @@ function encodeResponse(ir) {
   return withPassthrough(body, ir.passthrough?.responses);
 }
 
+function toolItemCompletion(item, index) {
+  return {
+    index,
+    ...(item.id ? { itemId: item.id } : {}),
+    ...(typeof item.name === 'string' && item.name && typeof item.arguments === 'string' && (item.status == null || item.status === 'completed')
+      ? { name: item.name, id: item.call_id || item.id } : {}),
+    argumentsText: item.arguments,
+  };
+}
+
 function decodeToolCompletions(type, event) {
   if (type === 'response.function_call_arguments.done' && typeof event.arguments === 'string') {
     return [{ index: event.output_index ?? (event.item_id ? undefined : 0), itemId: event.item_id, argumentsText: event.arguments }];
   }
   if (type === 'response.output_item.done' && event.item?.type === 'function_call') {
-    return [{ index: event.output_index ?? (event.item.id ? undefined : 0), itemId: event.item.id, argumentsText: event.item.arguments }];
+    return [toolItemCompletion(event.item, event.output_index ?? (event.item.id ? undefined : 0))];
   }
   return decodeTerminalToolCompletions(type, event.response?.output);
 }
@@ -250,7 +260,7 @@ function decodeTerminalToolCompletions(type, output) {
   for (const [index, item] of output.entries()) {
     if (item?.type !== 'function_call' || typeof item.arguments !== 'string') continue;
     if (item.status !== 'completed' && (type === 'response.incomplete' || item.status != null)) continue;
-    completions.push({ index, ...(item.id ? { itemId: item.id } : {}), argumentsText: item.arguments });
+    completions.push(toolItemCompletion(item, index));
   }
   return completions.length ? completions : undefined;
 }
@@ -276,6 +286,12 @@ function decodeStreamEvent(event) {
   }
   const response = event.response || {};
   const completedTools = decodeToolCompletions(type, event);
+  if (completedTools) {
+    const blocks = completedTools.filter(tool => tool.name).map(({ index, itemId, id, name }) => ({
+      type: 'tool_call', index, itemId, id, name, streamDelta: true,
+    }));
+    if (blocks.length) delta = { role: 'assistant', blocks };
+  }
   const finishReason = type === 'response.completed'
     ? 'stop'
     : (type === 'response.incomplete'
