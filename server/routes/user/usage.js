@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
-const { readUserUsageOverview } = require('../../utils/user-usage-overview');
+const { readUsageOverview } = require('../../utils/usage-overview');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -126,41 +126,42 @@ router.get('/stats', requireAuth, async (req, res) => {
       Logger.warn('[stats] 双轨计划计算失败，回退全明细:', e.message);
     }
 
-    const dateFilter = `AND ur.created_at >= $2::date AND ur.created_at < ($3::date + INTERVAL '1 day')`;
+    const dateFilter = `AND u.created_at >= $2::date AND u.created_at < ($3::date + INTERVAL '1 day')`;
     const params = [userId, start_date, end_date];
 
     // 额外筛选条件
     let extraFilter = '';
     if (filterModel) {
-      extraFilter += ` AND ur.model_id = $${params.push(filterModel)}`;
+      extraFilter += ` AND u.model_id = $${params.push(filterModel)}`;
     }
     if (filterProvider) {
-      extraFilter += ` AND ur.provider_id = $${params.push(filterProvider)}`;
+      extraFilter += ` AND u.provider_id = $${params.push(filterProvider)}`;
     }
     if (filterTeam) {
-      extraFilter += ` AND ur.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`;
+      extraFilter += ` AND u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`;
     }
     if (filterSource) {
-      extraFilter += ` AND COALESCE(ur.request_source, 'unknown') = $${params.push(filterSource)}`;
+      extraFilter += ` AND COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`;
     }
 
-    const overviewQuery = readUserUsageOverview(pool, `${dateFilter}${extraFilter}`, params);
+    const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
+    const overviewQuery = readUsageOverview(pool, where, params, { user: true });
 
     const modelQuery = pool.query(`
       SELECT
-        ur.model_id,
+        u.model_id,
         m.name as model_name,
         COUNT(*) as requests,
-        SUM(ur.tokens_used) as tokens,
-        SUM(ur.prompt_tokens) as prompt_tokens,
-        SUM(ur.completion_tokens) as completion_tokens,
-        SUM(ur.cached_tokens) as cached_tokens,
-        SUM(ur.cost) as cost,
-        AVG(ur.latency_ms) as avg_latency
-      FROM usage_records ur
-      LEFT JOIN models m ON ur.model_id = m.id
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-      GROUP BY ur.model_id, m.name
+        SUM(u.tokens_used) as tokens,
+        SUM(u.prompt_tokens) as prompt_tokens,
+        SUM(u.completion_tokens) as completion_tokens,
+        SUM(u.cached_tokens) as cached_tokens,
+        SUM(u.cost) as cost,
+        AVG(u.latency_ms) as avg_latency
+      FROM usage_records u
+      LEFT JOIN models m ON u.model_id = m.id
+      ${where}
+      GROUP BY u.model_id, m.name
       ORDER BY requests DESC
     `, params);
 
@@ -169,29 +170,29 @@ router.get('/stats', requireAuth, async (req, res) => {
         ak.id as key_id,
         ak.name as key_name,
         ak.key_prefix,
-        COUNT(ur.id) as requests,
-        SUM(ur.tokens_used) as tokens,
-        SUM(ur.cached_tokens) as cached_tokens,
-        SUM(ur.cost) as cost
-      FROM usage_records ur
-      JOIN api_keys ak ON ur.api_key_id = ak.id
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
+        COUNT(u.id) as requests,
+        SUM(u.tokens_used) as tokens,
+        SUM(u.cached_tokens) as cached_tokens,
+        SUM(u.cost) as cost
+      FROM usage_records u
+      JOIN api_keys ak ON u.api_key_id = ak.id
+      ${where}
       GROUP BY ak.id, ak.name, ak.key_prefix
       ORDER BY requests DESC
     `, params);
 
     const sourceModelQuery = pool.query(`
       SELECT
-        COALESCE(NULLIF(ur.request_source, ''), 'unknown') as request_source,
-        ur.model_id,
+        COALESCE(NULLIF(u.request_source, ''), 'unknown') as request_source,
+        u.model_id,
         m.name as model_name,
         COUNT(*) as requests,
-        SUM(ur.tokens_used) as tokens,
-        SUM(ur.cost) as cost
-      FROM usage_records ur
-      LEFT JOIN models m ON ur.model_id = m.id
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-      GROUP BY COALESCE(NULLIF(ur.request_source, ''), 'unknown'), ur.model_id, m.name
+        SUM(u.tokens_used) as tokens,
+        SUM(u.cost) as cost
+      FROM usage_records u
+      LEFT JOIN models m ON u.model_id = m.id
+      ${where}
+      GROUP BY COALESCE(NULLIF(u.request_source, ''), 'unknown'), u.model_id, m.name
       ORDER BY requests DESC
       LIMIT 80
     `, params);
@@ -200,14 +201,14 @@ router.get('/stats', requireAuth, async (req, res) => {
     // `plugin:xxx` 或 `dim:xxx` 形式聚合（扩展统计维度展示）
     const pluginQuery = pool.query(`
       SELECT
-        (jsonb_each_text(COALESCE(ur.plugin_meta, '{}'::jsonb))).key as plugin_dim,
+        (jsonb_each_text(COALESCE(u.plugin_meta, '{}'::jsonb))).key as plugin_dim,
         COUNT(*) as requests,
-        SUM(ur.tokens_used) as tokens,
-        SUM(ur.cost) as cost
-      FROM usage_records ur
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-        AND ur.plugin_meta IS NOT NULL
-      GROUP BY (jsonb_each_text(COALESCE(ur.plugin_meta, '{}'::jsonb))).key
+        SUM(u.tokens_used) as tokens,
+        SUM(u.cost) as cost
+      FROM usage_records u
+      ${where}
+        AND u.plugin_meta IS NOT NULL
+      GROUP BY (jsonb_each_text(COALESCE(u.plugin_meta, '{}'::jsonb))).key
       ORDER BY requests DESC
       LIMIT 50
     `, params);

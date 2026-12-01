@@ -11,6 +11,7 @@ const { requireAuth, requireAdmin, requireProviderManager } = require('../../mid
 const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
 const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
+const { readUsageOverview } = require('../../utils/usage-overview');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
 
@@ -225,44 +226,19 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
     const endDate = req.query.end;
     const filterUserId = req.query.user_id ? parseInt(req.query.user_id, 10) : null;
 
-    let dateSql = `u.created_at >= NOW() - ($1::int * INTERVAL '1 day')`;
-    const baseParams = [days];
-    let pIdx = 2;
-    if (startDate && endDate) {
-      dateSql = `u.created_at >= $${pIdx}::date AND u.created_at < ($${pIdx + 1}::date + INTERVAL '1 day')`;
-      baseParams.length = 0;
-      baseParams.push(startDate, endDate);
-      pIdx = 3;
-    }
-    let userSql = '';
+    const explicitRange = startDate && endDate;
+    const baseParams = explicitRange ? [startDate, endDate] : [days];
+    let whereUsage = explicitRange
+      ? `WHERE u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')`
+      : `WHERE u.created_at >= NOW() - ($1::int * INTERVAL '1 day')`;
     if (filterUserId && Number.isFinite(filterUserId)) {
-      userSql = ` AND u.user_id = $${baseParams.length + 1}`;
-      baseParams.push(filterUserId);
+      whereUsage += ` AND u.user_id = $${baseParams.push(filterUserId)}`;
     }
-    const whereUsage = `WHERE ${dateSql}${userSql}`;
-    // daily 表无别名
-    const dateSqlBare = dateSql.replace(/u\./g, '');
-    const userSqlBare = userSql.replace(/u\./g, '');
-    const whereBare = `WHERE ${dateSqlBare}${userSqlBare}`;
 
     const usersResult = await pool.query('SELECT COUNT(*) as total FROM users');
     const modelsResult = await pool.query('SELECT COUNT(*) as total FROM models WHERE enabled = TRUE');
     const apiKeysResult = await pool.query('SELECT COUNT(*) as total FROM api_keys');
-    // created_at 为上海墙钟（会话 TimeZone=Asia/Shanghai）
-    const dailyResult = await pool.query(`
-      SELECT
-        to_char(created_at, 'YYYY-MM-DD') as date,
-        COUNT(*) as requests,
-        SUM(tokens_used) as tokens,
-        SUM(prompt_tokens) as prompt_tokens,
-        SUM(completion_tokens) as completion_tokens,
-        SUM(cached_tokens) as cached_tokens,
-        SUM(cost) as cost
-      FROM usage_records u
-      ${whereBare}
-      GROUP BY to_char(created_at, 'YYYY-MM-DD')
-      ORDER BY date DESC
-    `, baseParams);
+    const overview = await readUsageOverview(pool, whereUsage, baseParams);
     const byModelResult = await pool.query(`
       SELECT
         COALESCE(m.id, u.model_id) as model_id,
@@ -304,21 +280,6 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       ORDER BY requests DESC
       LIMIT 20
     `, baseParams);
-    const bySourceResult = await pool.query(`
-      SELECT
-        COALESCE(NULLIF(u.request_source, ''), 'unknown') as request_source,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.prompt_tokens) as prompt_tokens,
-        SUM(u.completion_tokens) as completion_tokens,
-        SUM(u.cached_tokens) as cached_tokens,
-        SUM(u.cost) as cost,
-        AVG(u.latency_ms) as avg_latency
-      FROM usage_records u
-      ${whereUsage}
-      GROUP BY COALESCE(NULLIF(u.request_source, ''), 'unknown')
-      ORDER BY requests DESC
-    `, baseParams);
     const byUserResult = await pool.query(`
       SELECT
         u.user_id,
@@ -353,18 +314,6 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       LIMIT 100
     `, baseParams);
 
-    const dailyBySourceResult = await pool.query(`
-      SELECT
-        to_char(u.created_at, 'YYYY-MM-DD') as date,
-        COALESCE(NULLIF(u.request_source, ''), 'unknown') as request_source,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      ${whereUsage}
-      GROUP BY to_char(u.created_at, 'YYYY-MM-DD'), COALESCE(NULLIF(u.request_source, ''), 'unknown')
-      ORDER BY date ASC, requests DESC
-    `, baseParams);
     const bySourceModelResult = await pool.query(`
       SELECT
         COALESCE(NULLIF(u.request_source, ''), 'unknown') as request_source,
@@ -382,23 +331,23 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
     `, baseParams);
 
     const { buildSourceStats } = require('../../utils/source-stats');
-    const { bySource, sourceSummary } = buildSourceStats(bySourceResult.rows);
+    const { bySource, sourceSummary } = buildSourceStats(overview.sources);
 
     const dailyWithAnomalies = markCompactionBoundaries(
-      [...dailyResult.rows].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      overview.daily
     ).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
     res.json({
       users: parseInt(usersResult.rows[0].total),
       models: parseInt(modelsResult.rows[0].total),
       apiKeys: parseInt(apiKeysResult.rows[0].total),
-      days: startDate && endDate ? null : days,
-      range: startDate && endDate ? { start: startDate, end: endDate } : { days },
+      days: explicitRange ? null : days,
+      range: explicitRange ? { start: startDate, end: endDate } : { days },
       daily: dailyWithAnomalies,
       byModel: byModelResult.rows,
       byProvider: byProviderResult.rows,
       bySource,
-      dailyBySource: dailyBySourceResult.rows,
+      dailyBySource: overview.dailyBySource,
       bySourceModel: bySourceModelResult.rows,
       byUser: byUserResult.rows,
       byTeam: byTeamResult.rows,

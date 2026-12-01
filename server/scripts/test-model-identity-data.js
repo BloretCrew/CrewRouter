@@ -8,7 +8,7 @@ const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../
 const filters = require('../utils/usage-logs-filter');
 const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
-const { readUserUsageOverview } = require('../utils/user-usage-overview');
+const { readUsageOverview } = require('../utils/usage-overview');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -472,18 +472,22 @@ async function runUsagePagination() {
     await testTraceReads();
     await testHistoricalModelLookup(client);
     await testUsagePageIndexes(client, cluster.connection);
-    await testUserUsageOverview(client);
-    console.log('PASS usage-log pagination, CSV export and single-scan user overview');
+    await testUsageOverviews(client);
+    console.log('PASS usage-log pagination, CSV export and single-scan usage overviews');
   } finally {
     try { await client.end(); }
     finally { cluster.stop(); }
   }
 }
 
-async function testUserUsageOverview(client) {
+async function testUsageOverviews(client) {
   await client.query(`
     SET TIME ZONE 'Asia/Shanghai';
     CREATE TEMP TABLE team_models (team_id INT, model_id TEXT);
+    CREATE TEMP TABLE teams (id INT PRIMARY KEY, name TEXT);
+    ALTER TABLE users ADD COLUMN team_id INT;
+    INSERT INTO teams VALUES (9, 'Primary Team');
+    UPDATE users SET team_id = 9 WHERE id = 41;
     INSERT INTO team_models VALUES (9, 'local');
     INSERT INTO usage_records (id, user_id, model_id, provider_id, request_source, created_at,
       tokens_used, prompt_tokens, completion_tokens, cached_tokens, cost, latency_ms)
@@ -504,7 +508,7 @@ async function testUserUsageOverview(client) {
     return result;
   } };
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
-    readUserUsageOverview,
+    readUsageOverview,
     require(name) {
       if (name === '../../utils/usage-agg') return { computeDualPlan: async () => null };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -541,12 +545,17 @@ async function testUserUsageOverview(client) {
   assert.equal(result.summary.first_request.toISOString(), '2026-11-01T01:00:00.000Z');
   assert.equal(result.summary.last_request.toISOString(), '2026-11-02T10:00:00.000Z');
 
-  const grouped = calls.find(({ sql }) => sql.includes('GROUP BY GROUPING SETS'));
-  const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${grouped.sql}`, grouped.params);
   function usageScans(node) {
     return Number(node['Relation Name'] === 'usage_records') + (node.Plans || []).reduce((count, child) => count + usageScans(child), 0);
   }
-  assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
+  async function assertSingleOverviewScan() {
+    const grouped = calls.filter(({ sql }) => sql.includes('GROUP BY GROUPING SETS'));
+    assert.equal(grouped.length, 1);
+    const [{ sql, params }] = grouped;
+    const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${sql}`, params);
+    assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
+  }
+  await assertSingleOverviewScan();
 
   const filtered = await overview({ model_id: 'local', provider_id: 'primary', team_id: '9', request_source: 'unknown' });
   assert.equal(filtered.summary.total_requests, '1');
@@ -558,6 +567,44 @@ async function testUserUsageOverview(client) {
   assert.equal(empty.summary.total_requests, '0');
   assert.equal(empty.summary.total_cost, null);
   assert.equal(empty.summary.first_request, null);
+
+  const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
+    readUsageOverview,
+    ...require('../utils/cache-hit-anomaly'),
+    require(name) {
+      assert.equal(name, '../../utils/source-stats');
+      return require('../utils/source-stats');
+    }
+  });
+  async function adminOverview(query) {
+    calls.length = 0;
+    const res = response();
+    await adminHandler({ query }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 9);
+    return JSON.parse(JSON.stringify(res.data));
+  }
+  const range = { start: '2026-11-01', end: '2026-11-02' };
+  const admin = await adminOverview({ ...range, user_id: '41' });
+  await assertSingleOverviewScan();
+  assert.equal(admin.days, null);
+  assert.deepStrictEqual(admin.range, range);
+  assert.deepStrictEqual(admin.daily, result.daily.toReversed().map(({ avg_latency, ...day }) => ({
+    ...day, suspected_compaction_boundary: false
+  })));
+  assert.deepStrictEqual(admin.dailyBySource, result.dailyBySource);
+  assert.deepStrictEqual(admin.bySource, result.bySource);
+  assert.equal(admin.byTeam[0].team_name, 'Primary Team');
+  assert.equal(admin.byTeam[0].requests, '4');
+  assert.equal((await adminOverview(range)).sourceSummary.total_requests, 5);
+  const missing = await adminOverview({ ...range, user_id: '999' });
+  assert.deepStrictEqual(missing.daily, []);
+  assert.deepStrictEqual(missing.dailyBySource, []);
+  assert.equal(missing.sourceSummary.total_requests, 0);
+  await client.query(`INSERT INTO usage_records (id, user_id, created_at) VALUES (30007, 41, NOW()), (30008, 42, NOW())`);
+  const rolling = await adminOverview({ days: '1', user_id: '41' });
+  assert.deepStrictEqual(rolling.range, { days: 1 });
+  assert.deepStrictEqual(rolling.byUser.map(({ user_id }) => user_id), [41]);
 }
 
 async function testUsagePageIndexes(client, connection) {
