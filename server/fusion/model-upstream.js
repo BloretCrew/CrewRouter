@@ -4,6 +4,7 @@ const Logger = require('../logger');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
 const { buildAnthropicRequestBody } = require('./request-body');
+const { billingAttempt } = require('./billing');
 const { getFusionProviderFormat, sendFusionRequest } = require('./upstream-transport');
 
 function readModelResult(data, format, latency) {
@@ -33,7 +34,7 @@ async function callBufferedModel(provider, body, requestContext, clientSignal) {
     const latency = Date.now() - startTime;
     const result = readModelResult(data, format, latency);
     Logger.info(`[Fusion] ${format} 调用成功: latency=${latency}ms, tokens=${result.usage.promptTokens + result.usage.completionTokens}`);
-    return result;
+    return { ...result, [billingAttempt]: response.quotaAttempt };
   } catch (error) {
     signal.throwIfAborted();
     throw error;

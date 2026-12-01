@@ -589,12 +589,9 @@ async function getUserPoints(userId) {
   }
 }
 
-async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, linkAllSuccessfulAttempts) {
+async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, attempts) {
   try {
-    const { linkUsage, storage } = require('./quota-request-context');
-    const attempts = linkAllSuccessfulAttempts
-      ? storage.getStore()?.attempts.filter(attempt => attempt.ended && attempt.metadata.status === 'success')
-      : undefined;
+    const { linkUsage } = require('./quota-request-context');
     await linkUsage({ id, points: pointsToDeduct, weightedTokens, attempts });
   } catch (_) {
     Logger.warn('[QuotaRequestDegraded] operation=link_usage reason=capture_unavailable');
@@ -603,7 +600,7 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, linkAl
 
 async function recordUsageAndDeduct({
   pool: dbPool = pool, usageQuery, usageValues, userId,
-  weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, linkAllSuccessfulAttempts = false,
+  weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, quotaAttempts,
 }) {
   let client;
   let transactionOpen = false;
@@ -644,7 +641,7 @@ async function recordUsageAndDeduct({
   } finally {
     client?.release();
   }
-  void linkCommittedUsage(billingResult, weightedTokens, linkAllSuccessfulAttempts);
+  void linkCommittedUsage(billingResult, weightedTokens, quotaAttempts);
   return billingResult;
 }
 

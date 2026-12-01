@@ -515,7 +515,7 @@ async function main() {
     assert.equal(result.status, 200);
     assert.match(result.text, /buffered-fusion/);
     assert.equal(state.billingAttempts, 1);
-    assert.equal(state.lastBilling.linkAllSuccessfulAttempts, true);
+    assert.deepEqual(state.lastBilling.quotaAttempts, []);
     assert.deepEqual(JSON.parse(state.lastBilling.usageValues[8]), [{ role: 'user', content: 'hello' }]);
     assert.equal(state.lastBilling.usageValues[10], 0);
     assert.equal(state.fusionDetail[7], 0.000007);
@@ -543,7 +543,8 @@ async function main() {
       assert.match(result.text, /local-text/);
       await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
       assert.equal(state.lastBilling.weightedTokens, 7);
-      assert.equal(state.lastBilling.linkAllSuccessfulAttempts, true);
+      assert.equal(state.lastBilling.quotaAttempts.length, 1);
+      assert.equal(state.lastBilling.quotaAttempts[0].metadata.status, 'success');
       assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [1, 0, 1, 7]);
     });
     test(`Fusion accounts for Anthropic cache reads and writes on ${route}`, { format: 'anthropic', mode: 'fusion-cached' }, async f => {

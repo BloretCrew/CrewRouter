@@ -46,15 +46,17 @@ const expectedOpenAIUsage = { promptTokens: 7, completionTokens: 3, totalTokens:
 const expectedAnthropicUsage = { promptTokens: 13, completionTokens: 3, totalTokens: 16, cachedTokens: 2, cacheCreationTokens: 4, imageTokens: 0 };
 
 test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模型配置不序列化', () => {
-  const { billingModel, summarizeFusionUsage } = fusionBilling;
-  const panel = { success: true, model_id: 'alias', usage: { promptTokens: 12, cachedTokens: 10, completionTokens: 2 }, [billingModel]: { model_multiplier: 2 } };
-  const failure = { ...panel, success: false };
-  const judge = { usage: { promptTokens: 4 }, [billingModel]: { model_multiplier: 3 } };
-  const outer = { model_id: 'upstream', usage: { completionTokens: 3 }, [billingModel]: { model_multiplier: 7 } };
+  const { billingModel, billingAttempt, summarizeFusionUsage } = fusionBilling;
+  const panelAttempt = { id: 'panel-capture', ended: true, metadata: { status: 'success' } };
+  const outerAttempt = { id: 'outer-capture', ended: true, metadata: { status: 'success' } };
+  const panel = { success: true, model_id: 'alias', usage: { promptTokens: 12, cachedTokens: 10, completionTokens: 2 }, [billingModel]: { model_multiplier: 2 }, [billingAttempt]: panelAttempt };
+  const failure = { ...panel, success: false, [billingAttempt]: { ...panelAttempt, id: 'excluded-capture' } };
+  const judge = { usage: { promptTokens: 4 }, [billingModel]: { model_multiplier: 3 }, [billingAttempt]: { ended: true, metadata: { status: 'failed' } } };
+  const outer = { model_id: 'upstream', usage: { completionTokens: 3 }, [billingModel]: { model_multiplier: 7 }, [billingAttempt]: outerAttempt };
   assert.deepEqual(summarizeFusionUsage([panel, failure], judge, outer), {
-    promptTokens: 16, completionTokens: 5, weightedTokens: 43, totalTokens: 21
+    promptTokens: 16, completionTokens: 5, weightedTokens: 43, totalTokens: 21, [billingAttempt]: [panelAttempt, outerAttempt]
   });
-  assert.doesNotMatch(JSON.stringify([panel, judge, outer]), /model_multiplier/);
+  assert.doesNotMatch(JSON.stringify([panel, judge, outer, summarizeFusionUsage([panel], judge, outer)]), /model_multiplier|-capture/);
 });
 
 test('合成编排使用独立的供应商快照，上游格式不受客户端格式影响', async () => {
@@ -127,6 +129,40 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
   });
   return { processFusion, callModel, stages };
 }
+
+test('非流式融合按计费阶段汇总调用，不包含失败 Panel', async () => {
+  const { billingAttempt } = fusionBilling;
+  const attempts = Object.fromEntries(['panel', 'judge', 'outer'].map(model => [model, {
+    id: `${model}-capture`, ended: true, metadata: { status: 'success' }
+  }]));
+  const requestContext = { upstreamAttempts: 0 };
+  const { processFusion } = fusionStages(async (_provider, body) => {
+    if (body.model === 'failed-panel') throw new Error('fixture panel failure');
+    return {
+      content: body.model === 'judge' ? '{"consensus":["一致"]}' : body.model,
+      usage: { promptTokens: 1, completionTokens: 2 },
+      [billingAttempt]: attempts[body.model]
+    };
+  }, { id: 'provider', format: 'openai' }, async (_pool, _user, id) => ({ id, provider: 'provider', model_multiplier: 2 }), requestContext, {
+    './panel-runner': loadActual('fusion/panel-runner.js', { '../logger': logger, './billing': fusionBilling }),
+    './judge-analyzer': loadActual('fusion/judge-analyzer.js', {
+      '../logger': logger, '../utils/request-lifecycle': lifecycle, './billing': fusionBilling,
+      './judge-result': require('../fusion/judge-result')
+    }),
+    './synthesizer': loadActual('fusion/synthesizer.js', {
+      '../logger': logger, './billing': fusionBilling, './upstream-transport': fusionTransport({}),
+      './synthesis-prompt': require('../fusion/synthesis-prompt'), './synthesis-relay': {}
+    })
+  });
+  const result = await processFusion({ messages: [{ role: 'user', content: '原始问题' }] }, new EventEmitter(), {
+    requestContext, requestUserId: 1,
+    apiKeyFusionConfig: { panel_models: ['panel', 'failed-panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
+  });
+  assert.equal(result.content, 'outer');
+  assert.equal(result.billing.weightedTokens, 18);
+  assert.deepEqual(result.billing[billingAttempt], Object.values(attempts));
+  assert.doesNotMatch(JSON.stringify(result), /-capture/);
+});
 
 test('Judge 结果只保留约定字段与有效条目', () => {
   const { parseJudgeAnalysis } = require('../fusion/judge-result');
@@ -302,6 +338,7 @@ function bufferedModel(proxyPool) {
     '../logger': logger,
     '../utils/token-normalize': tokenNormalize,
     '../utils/request-lifecycle': lifecycle,
+    './billing': fusionBilling,
     './upstream-transport': fusionTransport(proxyPool),
     './request-body': requestBodyModule
   }).callBufferedModel;
@@ -326,6 +363,7 @@ for (const format of ['openai', 'anthropic']) {
     const agent = {};
     const requestContext = { upstreamAttempts: 0 };
     const anthropic = format === 'anthropic';
+    const quotaAttempt = { id: 'buffered-capture' };
     const callBufferedModel = bufferedModel({
       async getProxyAgent() { return { agent }; },
       async proxyFetch(url, options) {
@@ -349,7 +387,7 @@ for (const format of ['openai', 'anthropic']) {
           assert.equal(body.tool_choice, 'required');
         }
         if (calls.length === 1) throw Object.assign(new Error('未连接'), { code: 'ECONNREFUSED' });
-        return { ok: true, async json() {
+        return { ok: true, quotaAttempt, async json() {
           return anthropic
             ? { content: [{ text: '结果' }], usage: { ...anthropicUsage, output_tokens: '3' } }
             : { choices: [{ message: { content: '结果' } }], usage: oaUsage };
@@ -363,6 +401,7 @@ for (const format of ['openai', 'anthropic']) {
     assert.deepEqual(calls, ['primary', 'backup']);
     assert.equal(result.content, '结果');
     assert.deepEqual({ ...result.usage }, anthropic ? expectedAnthropicUsage : expectedOpenAIUsage);
+    assert.equal(result[fusionBilling.billingAttempt], quotaAttempt);
   });
 }
 
@@ -553,6 +592,7 @@ async function run(name, settings = {}) {
         if (settings.disconnectAsHeadersArrive) res.emit('close');
         return {
           ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
+          quotaAttempt: settings.quotaAttempt,
           body: { getReader: () => ({
             async read() {
               if (reads < parts.length) return { done: false, value: parts[reads++] };
@@ -598,6 +638,7 @@ async function run(name, settings = {}) {
     '../logger': logger,
     '../utils/token-normalize': tokenNormalize,
     './synthesis-upstream': synthesisUpstream,
+    './billing': fusionBilling,
     '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     '../protocol/sse': settings.maxFrameLength ? {
       ...sse,
@@ -663,7 +704,7 @@ async function run(name, settings = {}) {
     const data = line.slice(6);
     return data === '[DONE]' ? data : JSON.parse(data);
   });
-  return { output, events, result: result && JSON.parse(JSON.stringify(result)), calls, res, blockedWrites, requests };
+  return { output, events, result: result && JSON.parse(JSON.stringify(result)), quotaAttempt: result?.[fusionBilling.billingAttempt], calls, res, blockedWrites, requests };
 }
 
 test('合成复用入口连接，监听由入口释放', async () => {
@@ -727,7 +768,12 @@ for (const name of names) {
     await run(name, { httpError: true, provider: { api_keys: ['primary', 'backup'] } });
   });
   test(`${name}: 正文后签名先于终止，返回正文及 usage 无污染（含分片与 EOF 残余）`, async () => {
-    const { events, result, calls } = await run(name, { fragmented: true, noFinalNewline: true, sameFrame: true });
+    const quotaAttempt = { id: 'stream-capture' };
+    let settledAttempt;
+    const { events, result, calls, quotaAttempt: returnedAttempt } = await run(name, { fragmented: true, noFinalNewline: true, sameFrame: true, quotaAttempt,
+      options: { beforeSuccess(stage) { settledAttempt = stage[fusionBilling.billingAttempt]; } } });
+    assert.equal(settledAttempt, quotaAttempt);
+    assert.equal(returnedAttempt, quotaAttempt);
     assert.equal(result.content, '正文');
     assert.deepEqual(result.usage, anthropic ? expectedAnthropicUsage : expectedOpenAIUsage);
     assert.equal(calls, 1);

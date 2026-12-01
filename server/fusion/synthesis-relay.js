@@ -2,6 +2,7 @@
 
 const Logger = require('../logger');
 const { withSynthesisStream } = require('./synthesis-upstream');
+const { billingAttempt } = require('./billing');
 const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('../utils/api-signature');
@@ -108,7 +109,7 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
 
 async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, messages, res, options) {
   const startTime = Date.now();
-  return withSynthesisStream(format, baseUrl, provider, model, messages, res, options, async (reader, client) => {
+  return withSynthesisStream(format, baseUrl, provider, model, messages, res, options, async (reader, client, quotaAttempt) => {
     let terminalChunk = null;
     const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
     const streamNormLog = { logged: false };
@@ -147,7 +148,7 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
         emitThinking: text => writeChunk(buildChunk({ delta: { reasoning_content: text } }))
       });
     const { totalContent, hasToolCalls, completed, usage } = summary;
-    const result = { content: totalContent, usage, model_id: model, latency: Date.now() - startTime };
+    const result = { content: totalContent, usage, model_id: model, latency: Date.now() - startTime, [billingAttempt]: quotaAttempt };
     if (completed && !isClosed()) {
       await options.beforeSuccess?.(result);
       client.assertConnected();
@@ -193,7 +194,7 @@ function openAIFinishReason(stopReason) {
 async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, messages, res, options) {
   const blockIndex = 0;
   const startTime = Date.now();
-  return withSynthesisStream(format, baseUrl, provider, model, messages, res, options, async (reader, client) => {
+  return withSynthesisStream(format, baseUrl, provider, model, messages, res, options, async (reader, client, quotaAttempt) => {
     const { isClosed, write } = client;
 
     const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
@@ -206,7 +207,7 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
         if (typeof text === 'string') return emitText(text);
       });
     const { totalContent, usage, hasToolCalls, completed, chunkCount } = summary;
-    const result = { content: totalContent, usage, model_id: model, latency: Date.now() - startTime };
+    const result = { content: totalContent, usage, model_id: model, latency: Date.now() - startTime, [billingAttempt]: quotaAttempt };
     if (completed && !isClosed()) {
       await options.beforeSuccess?.(result);
       client.assertConnected();

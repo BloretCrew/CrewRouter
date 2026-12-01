@@ -11,7 +11,7 @@ const Logger = require('../logger');
 const { buildSynthesisMessages } = require('./synthesis-prompt');
 const { streamSynthesis } = require('./synthesis-relay');
 const { getFusionProviderFormat } = require('./upstream-transport');
-const { billingModel } = require('./billing');
+const { billingModel, billingAttempt } = require('./billing');
 
 async function synthesizeNonStream(fusionConfig, originalMessages, judgeResult, panelResults, options = {}) {
   const { callModel, temperature, max_tokens, tools, tool_choice, response_format } = options;
@@ -42,6 +42,7 @@ async function synthesizeNonStream(fusionConfig, originalMessages, judgeResult, 
       content: result.content,
       usage: result.usage,
       [billingModel]: result[billingModel],
+      [billingAttempt]: result[billingAttempt],
       model_id: outerModelId
     };
   } catch (err) {

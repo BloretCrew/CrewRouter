@@ -21,7 +21,7 @@ function buildOpenAISynthesisBody(model, messages, options) {
   return body;
 }
 
-async function openSynthesisStream(format, baseUrl, provider, model, messages, options, signal) {
+async function openSynthesisResponse(format, baseUrl, provider, model, messages, options, signal) {
   const body = format === 'anthropic'
     ? buildAnthropicRequestBody(model, messages, options, true)
     : buildOpenAISynthesisBody(model, messages, options);
@@ -33,7 +33,7 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, o
     signal.throwIfAborted();
     throw new Error(`上游调用失败: ${response.status} - ${err}`);
   }
-  return response.body.getReader();
+  return response;
 }
 
 async function withSynthesisStream(format, baseUrl, provider, model, messages, res, options, consume) {
@@ -50,8 +50,8 @@ async function withSynthesisStream(format, baseUrl, provider, model, messages, r
     write: wire => client.write(wire, signal)
   };
   try {
-    const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, options, signal);
-    return await consume(reader, relay);
+    const response = await openSynthesisResponse(format, baseUrl, provider, model, messages, options, signal);
+    return await consume(response.body.getReader(), relay, response.quotaAttempt);
   } finally {
     releaseCombinedAbortSignal(signal);
     ownedClient?.dispose();

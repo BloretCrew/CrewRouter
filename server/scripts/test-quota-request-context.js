@@ -706,7 +706,7 @@ test('finish persistence is asynchronous, once-only and uses authentication set 
 });
 
 function balanceHarness(db, linkUsage, {
-  storage = { getStore() {} }, warn = () => {}, calculatePointsToDeduct = async ({ pointsCost }) => pointsCost,
+  warn = () => {}, calculatePointsToDeduct = async ({ pointsCost }) => pointsCost,
 } = {}) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve('../utils/balance'), 'utf8'), {
@@ -716,7 +716,7 @@ function balanceHarness(db, linkUsage, {
       if (name === '../logger') return { info() {}, warn, error() {} };
       if (name === './money') return require('../utils/money');
       if (name === './points-deduct') return { calculatePointsToDeduct };
-      if (name === './quota-request-context') return { linkUsage, storage };
+      if (name === './quota-request-context') return { linkUsage };
       throw new Error(`Unexpected dependency: ${name}`);
     }
   });
@@ -1042,7 +1042,7 @@ test('committed fusion billing returns while its selected attempt links are pend
   let rejectCapture;
   const capture = new Promise((_, reject) => { rejectCapture = reject; });
   const success = { ended: true, metadata: { status: 'success' } };
-  const attempts = [success, { ended: true, metadata: { status: 'failed' } }, { ended: false, metadata: {} }];
+  const attempts = [success, { ended: true, metadata: { status: 'success' } }];
   const warnings = [];
   const db = { async connect() {
     held = true;
@@ -1055,10 +1055,10 @@ test('committed fusion billing returns while its selected attempt links are pend
   const bill = balanceHarness(db, usage => {
     linked = { usage, committed, held };
     return capture;
-  }, { storage, warn: message => warnings.push(message) });
+  }, { warn: message => warnings.push(message) });
   const nextTurn = () => new Promise(resolve => setImmediate(resolve));
   const result = await Promise.race([
-    storage.run({ attempts }, () => bill({ linkAllSuccessfulAttempts: true, weightedTokens: 7 })),
+    storage.run({ attempts }, () => bill({ quotaAttempts: [success], weightedTokens: 7 })),
     nextTurn()
   ]);
   assert.ok(result, 'billing must return without waiting for capture');
@@ -1081,7 +1081,7 @@ test('ordinary billing leaves attempt selection to quota capture even when an SQ
     }, release() {} };
   } };
   const captures = [];
-  const bill = balanceHarness(db, usage => captures.push(usage), { storage });
+  const bill = balanceHarness(db, usage => captures.push(usage));
   await storage.run({ attempts }, () => bill({ usageValues: ['fusion'] }));
   assert.equal(captures.length, 1);
   assert.equal(captures[0].attempts, undefined);
