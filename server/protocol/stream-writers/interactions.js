@@ -142,10 +142,10 @@ function createInteractionsWriter(options = {}) {
           await pushTool(block);
         }
       }
-    },
-    async completeTool(completion) {
-      const state = tools.states.get(completion.index);
-      if (state) await finishTool(state, completion.argumentsText);
+      for (const { index, argumentsText } of event.completedTools || []) {
+        const state = tools.states.get(index);
+        if (state) await finishTool(state, argumentsText);
+      }
     },
     async end(finalEvent = {}) {
       await stopStep();

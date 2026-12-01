@@ -158,10 +158,10 @@ function createResponsesWriter(options = {}) {
           }
         }
       }
-    },
-    async completeTool(completion) {
-      const state = tools.states.get(completion.index);
-      if (state) await finishTool(state, typeof completion.argumentsText === 'string' ? completion.argumentsText : undefined);
+      for (const { index, argumentsText } of event.completedTools || []) {
+        const state = tools.states.get(index);
+        if (state) await finishTool(state, typeof argumentsText === 'string' ? argumentsText : undefined);
+      }
     },
     async end(finalEvent = {}) {
       await closeCurrent();

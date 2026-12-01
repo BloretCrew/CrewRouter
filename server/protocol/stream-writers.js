@@ -12,7 +12,7 @@ const { createInteractionsWriter } = require('./stream-writers/interactions');
  * A writer never parses upstream bytes; `server/gateway/bridge-proxy.js`
  * decodes every upstream event to IR first. Writers therefore only need to
  * handle the IR vocabulary (text / thinking / tool_call / tool_call_delta /
- * media / finish / usage) and their own protocol envelopes.
+ * completedTools / media / finish / usage) and their own protocol envelopes.
  */
 
 function createStreamWriter(dialect, options = {}) {

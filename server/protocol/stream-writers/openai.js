@@ -110,10 +110,10 @@ function createOpenAIWriter(options = {}) {
           await emit(chunk({ content: mediaPlaceholder(block) }));
         }
       }
-    },
-    async completeTool(completion) {
-      const state = toolStates.get(completion.index);
-      if (state) await finishTool(state, completion.argumentsText);
+      for (const { index, argumentsText } of event.completedTools || []) {
+        const state = toolStates.get(index);
+        if (state) await finishTool(state, argumentsText);
+      }
     },
     async end(finalEvent = {}) {
       if (!emittedRole) {

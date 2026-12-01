@@ -178,12 +178,7 @@ async function collect(dialect, events, options = {}) {
     write: async (data) => { output += data; }
   });
   if (writer.start) await writer.start();
-  for (const event of events) {
-    await writer.push(event);
-    for (const completion of event.completedTools || []) {
-      await writer.completeTool?.(completion);
-    }
-  }
+  for (const event of events) await writer.push(event);
   await writer.end({ finishReason: 'tool_calls', usage: { inputTokens: 3, outputTokens: 4, reasoningTokens: 1 } });
   return { output, writer };
 }
@@ -269,6 +264,19 @@ test('Responses incomplete snapshots only finalize tool items marked completed',
   });
   assert.equal(terminal.finishReason, 'length');
   assert.deepEqual(terminal.completedTools, [{ index: 2, argumentsText: '{"valid":1}' }]);
+});
+
+test('writer push applies blocks before completing tools in the same event', async () => {
+  let output = '';
+  const writer = createStreamWriter('gemini', { alt: 'sse', write: async chunk => { output += chunk; } });
+  await writer.push({
+    delta: { blocks: [{ type: 'tool_call', index: 3, id: 'call', name: 'lookup', streamDelta: true }] },
+    completedTools: [{ index: 3, argumentsText: '{"key":1}' }],
+  });
+  const [frame] = frames(output);
+  assert.deepEqual(JSON.parse(frame.data).candidates[0].content.parts, [
+    { functionCall: { id: 'call', name: 'lookup', args: { key: 1 } } },
+  ]);
 });
 
 test('Anthropic writer emits a complete message lifecycle', async () => {
@@ -376,7 +384,6 @@ test('Gemini writer releases complete calls in order before Responses output ite
     const writer = createStreamWriter('gemini', { alt, write: async chunk => { output += chunk; } });
     for (const [index, event] of upstream.slice(0, -1).entries()) {
       await writer.push(event);
-      for (const completion of event.completedTools || []) await writer.completeTool(completion);
       if (index === 6) assert.doesNotMatch(output, /"functionCall"|"text":"between"/);
       if (index === 7) assert.match(output, /"text":"before"[\s\S]+"id":"first"[\s\S]+"text":"between"[\s\S]+"id":"second"/);
     }
@@ -521,12 +528,9 @@ test('Anthropic writer drains completed tools in queue order before message comp
     { type: 'response.completed' });
   let wire = '';
   const writer = createStreamWriter('anthropic', { write: async chunk => { wire += chunk; } });
-  for (const event of upstream.slice(0, 4)) {
-    await writer.push(event);
-    for (const completion of event.completedTools || []) await writer.completeTool(completion);
-  }
+  for (const event of upstream.slice(0, 4)) await writer.push(event);
   assert.equal(wire, '');
-  await writer.completeTool(upstream[4].completedTools[0]);
+  await writer.push(upstream[4]);
   assert.match(wire, /"id":"first"[\s\S]+"id":"second"[\s\S]+"text":"tail"/);
   assert.doesNotMatch(wire, /message_stop/);
   const args = frames(wire).map(frame => JSON.parse(frame.data).delta?.partial_json).filter(Boolean);

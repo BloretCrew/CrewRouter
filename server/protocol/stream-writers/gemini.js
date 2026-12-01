@@ -81,13 +81,12 @@ function createGeminiWriter(options = {}) {
         if (block.type === 'tool_call_delta' || (block.type === 'tool_call' && block.streamDelta)) accumulateTool(block);
         else pending.push({ block });
       }
-      await flushPending();
-    },
-    async completeTool(completion) {
-      const state = tools.states.get(completion.index);
-      if (!state || state.ready) return;
-      if (typeof completion.argumentsText === 'string') state.argumentsText = completion.argumentsText;
-      state.ready = true;
+      for (const { index, argumentsText } of event.completedTools || []) {
+        const state = tools.states.get(index);
+        if (!state || state.ready) continue;
+        if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
+        state.ready = true;
+      }
       await flushPending();
     },
     async end(finalEvent = {}) {

@@ -40,12 +40,10 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
   let finishReason;
   let content = '';
   let hasToolCalls = false;
-  const pushBlock = block => writer.push({ delta: { blocks: [block] } });
+  const blockEvent = block => ({ delta: { blocks: [block] } });
+  const pushBlock = block => writer.push(blockEvent(block));
   const flushTrailingEvents = async () => {
-    for (const entry of trailingEvents) {
-      if (entry.block) await pushBlock(entry.block);
-      else await writer.completeTool(entry.completion);
-    }
+    for (const event of trailingEvents) await writer.push(event);
     trailingEvents.length = 0;
   };
 
@@ -59,12 +57,7 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     const blocks = delta?.blocks;
     geminiSignatures.rememberBlocks(blocks);
     scrubPromptFromBlocks(blocks, scrubPrompt);
-    if (historyWriter) {
-      await historyWriter.push(structuredClone(event));
-      if (completedTools && historyWriter.completeTool) {
-        for (const completion of completedTools) await historyWriter.completeTool(completion);
-      }
-    }
+    if (historyWriter) await historyWriter.push(structuredClone(event));
     if (event.usage) usage = event.usage;
     if (event.finishReason) finishReason = event.finishReason;
     for (const block of blocks || []) {
@@ -74,15 +67,13 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
         await pushBlock(block);
       } else {
         if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
-        if (mayAppendSignature && content.length > 0) trailingEvents.push({ block });
+        if (mayAppendSignature && content.length > 0) trailingEvents.push(blockEvent(block));
         else await pushBlock(block);
       }
     }
-    if (completedTools && writer.completeTool) {
-      for (const completion of completedTools) {
-        if (trailingEvents.length) trailingEvents.push({ completion });
-        else await writer.completeTool(completion);
-      }
+    if (completedTools?.length) {
+      if (trailingEvents.length) trailingEvents.push({ completedTools });
+      else await writer.push({ completedTools });
     }
   }
 

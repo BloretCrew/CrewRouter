@@ -126,14 +126,6 @@ function createAnthropicWriter(options = {}) {
   }
 
   return {
-    async completeTool(completion) {
-      if (!completion) return;
-      const state = toolStates.get(completion.index);
-      if (!state || state.opened || state.ready) return;
-      if (typeof completion.argumentsText === 'string') state.argumentsText = completion.argumentsText;
-      state.ready = true;
-      await flushPending();
-    },
     async push(event) {
       if (!event) return;
       if (event.usage) usage = snapshotUsage(event.usage);
@@ -158,6 +150,13 @@ function createAnthropicWriter(options = {}) {
           await emitBlock(block);
         }
       }
+      for (const { index, argumentsText } of event.completedTools || []) {
+        const state = toolStates.get(index);
+        if (!state || state.opened || state.ready) continue;
+        if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
+        state.ready = true;
+      }
+      if (event.completedTools?.length) await flushPending();
     },
     async end(finalEvent = {}) {
       await flushPending(true);
