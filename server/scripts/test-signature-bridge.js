@@ -23,7 +23,7 @@ const moduleContext = { module: { exports: {} }, Buffer, require(id) {
 vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/api-signature.js'), 'utf8'), moduleContext);
 const { finalizeStreamSignature, canAppendStreamSignature } = moduleContext.module.exports;
 const { source, extract } = require('./test-support/gateway-source');
-const start = source.indexOf('async function startBridgeStream(');
+const start = source.indexOf('async function relayBridgeStream(');
 const end = source.indexOf('\n}', source.indexOf('async function proxyViaBridge('));
 assert(start >= 0 && end > start, '提取实际 proxyViaBridge 函数');
 const declaration = source.slice(start, end + 2);
@@ -34,13 +34,14 @@ const tool = () => ({ type: 'tool_call', index: 0, id: 'call_weather', name: 'we
 const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
-  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError } = {}) {
+  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError, onWrite, onEnd, signal } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
     body, headers: header ? { 'x-crewrouter-signature-mode': 'header' } : {},
     apiUser: { signature: { enabled, template } },
-    _signaturePreloadPromise: Promise.resolve({})
+    _signaturePreloadPromise: Promise.resolve({}),
+    _requestLifecycle: { signal }
   };
   const res = {
     writableEnded: false, destroyed: false, headersSent: false,
@@ -48,9 +49,10 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     write(value) {
       if (writeError && value.includes('SIG 10 tokens')) throw writeError;
       wire.push(value);
+      onWrite?.(value);
       return true;
     },
-    end() { this.writableEnded = true; }
+    end() { onEnd?.(); this.writableEnded = true; }
   };
   const context = {
     protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, structuredClone, AbortSignal,
@@ -60,7 +62,8 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     bridgeProxy: {
       async materializeMedia() {}, buildUpstreamPayload: () => ({}),
       buildUpstreamEndpoint: () => ({ url: 'https://mock.invalid/generateContent' }), providerAuthHeaders: () => ({}),
-      async *readUpstreamEvents() {
+      async *readUpstreamEvents(_response, _format, { onStart }) {
+        await onStart();
         yield* structuredClone(events);
         onBeforeTerminal?.(wire.join(''));
         yield { usage: { inputTokens: 1 } };
@@ -93,6 +96,18 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
   }
   return { raw, data, result: JSON.parse(JSON.stringify(result)) };
 }
+
+test('Bridge rejects cancellation during the final write without ending the response', async () => {
+  const controller = new AbortController();
+  await assert.rejects(run('openai', {
+    signal: controller.signal,
+    onWrite(chunk) {
+      assert.doesNotMatch(chunk, /stream_error/);
+      if (chunk === 'data: [DONE]\n\n') controller.abort();
+    },
+    onEnd() { assert.fail('must not end a canceled response'); },
+  }), error => error === controller.signal.reason);
+});
 
 function textSegments(dialect, data) {
   if (dialect === 'openai') return data.flatMap(e => typeof e.choices?.[0]?.delta?.content === 'string' ? [e.choices[0].delta.content] : []);

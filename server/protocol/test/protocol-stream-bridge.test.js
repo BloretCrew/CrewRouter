@@ -102,6 +102,44 @@ test('upstream bridge rejects a pre-aborted signal before acquiring a reader', a
   assert.deepEqual(reasons, [signal.reason]);
 });
 
+test('upstream bridge releases the reader when its downstream startup fails', async () => {
+  const failure = new Error('downstream startup failed');
+  let cancellations = 0;
+  const body = new ReadableStream({
+    pull() { assert.fail('must not read before downstream startup'); },
+    cancel() { cancellations++; },
+  }, { highWaterMark: 0 });
+  const events = readUpstreamEvents({ body }, 'gemini', {
+    async onStart() { throw failure; },
+  });
+  await assert.rejects(events.next(), error => error === failure);
+  assert.equal(cancellations, 1);
+  assert.equal(body.locked, false);
+});
+
+test('upstream bridge cancellation during startup does not wait for upstream cleanup', { timeout: 1500 }, async () => {
+  const controller = new AbortController();
+  let finishCleanup;
+  const cleanup = new Promise(resolve => { finishCleanup = resolve; });
+  const reasons = [];
+  const body = new ReadableStream({
+    pull() { assert.fail('must not read after downstream cancellation'); },
+    cancel(reason) { reasons.push(reason); return cleanup; },
+  }, { highWaterMark: 0 });
+  try {
+    const events = readUpstreamEvents({ body }, 'gemini', {
+      signal: controller.signal,
+      async onStart() { controller.abort(); },
+    });
+    await assert.rejects(events.next(), error => error === controller.signal.reason);
+    assert.deepEqual(reasons, [controller.signal.reason]);
+    assert.equal(body.locked, false);
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+  } finally {
+    finishCleanup();
+  }
+});
+
 test('upstream bridge aborts while waiting for cleanup after a terminal marker', { timeout: 3000 }, async () => {
   const controller = new AbortController();
   let startCleanup;

@@ -33,15 +33,8 @@ const { clientErrorBody, injectPromptIntoIr, irText, scrubPromptFromBlocks } = r
 const { fetchWithModelIdentity } = require('./identity');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
-async function startBridgeStream(response, ...writers) {
-  try {
-    for (const writer of writers) await writer?.start?.();
-  } catch (error) {
-    try { await response.body?.cancel(); } finally { throw error; }
-  }
-}
-
 async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter }) {
+  const signal = req._requestLifecycle?.signal;
   const mayAppendSignature = canAppendStreamSignature(req, body);
   const trailingBlocks = [];
   let usage;
@@ -54,8 +47,12 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     trailingBlocks.length = 0;
   };
 
-  await startBridgeStream(response, writer, historyWriter);
-  for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal: req._requestLifecycle?.signal })) {
+  const onStart = async () => {
+    await writer.start?.();
+    signal?.throwIfAborted();
+    await historyWriter?.start();
+  };
+  for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal, onStart })) {
     const blocks = event.delta?.blocks;
     geminiSignatures.rememberBlocks(blocks);
     scrubPromptFromBlocks(blocks, scrubPrompt);
@@ -95,7 +92,9 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     if (suffix) await pushBlock({ type: 'text', text: suffix });
   }
   if (trailingBlocks.length) await flushTrailingBlocks();
+  signal?.throwIfAborted();
   await writer.end(terminal);
+  signal?.throwIfAborted();
   return { ...normalized, content };
 }
 
@@ -233,7 +232,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       }
       throw error;
     } finally {
-      if (!res.destroyed && !res.writableEnded) res.end();
+      if (!clientClosed()) res.end();
     }
     const metrics = attempt.finish({
       promptTokens: result.promptTokens,

@@ -104,7 +104,7 @@ function parseFrame(format, frame) {
 }
 
 async function* readUpstreamEvents(response, format, options = {}) {
-  const { signal } = options;
+  const { signal, onStart } = options;
   const body = response?.body;
   if (signal?.aborted) {
     try { void body?.cancel(signal.reason).catch(() => {}); } finally { signal.throwIfAborted(); }
@@ -118,6 +118,8 @@ async function* readUpstreamEvents(response, format, options = {}) {
   let terminal = false;
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    signal?.throwIfAborted();
+    if (onStart) await onStart();
     while (true) {
       signal?.throwIfAborted();
       const { value, done } = await reader.read();
