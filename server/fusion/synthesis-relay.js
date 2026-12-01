@@ -3,7 +3,6 @@
 const Logger = require('../logger');
 const { withSynthesisStream } = require('./synthesis-upstream');
 const { billingAttempt } = require('./billing');
-const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('../utils/api-signature');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
@@ -34,31 +33,27 @@ async function injectFusionSignature(res, { format, model, usage, hasTextContent
   }
 }
 
-async function* readFusionStreamEvents(reader, res, { isClosed, signal }) {
-  const upstream = watchClientStreamReader(reader, res, signal);
+async function* readFusionStreamEvents(reader, client) {
   const readChunk = createUpstreamSSEChunkReader(frame => {
     if (frame.event === 'error') throw new Error('上游流报告错误事件');
-    return { value: frame };
+    if (frame.done) return { value: { done: true } };
+    const parsed = JSON.parse(frame.data);
+    client.observeQuotaFrame?.(parsed, frame.length);
+    return { value: { parsed } };
   }, {
+    includeFrameLength: Boolean(client.observeQuotaFrame),
     onUnknownField() { throw new Error('无效的上游 SSE 行'); },
     acceptEventOnly: event => event === 'error'
   });
-  try {
-    while (!isClosed()) {
-      upstream.assertConnected();
-      const { done, value } = await reader.read();
-      if (isClosed()) return;
-      upstream.assertConnected();
-      for (const frame of readChunk(value, done)) {
-        yield frame;
-        if (isClosed()) return;
-        upstream.assertConnected();
-      }
-      if (done) return;
+  while (!client.isClosed()) {
+    client.assertConnected();
+    const { done, value } = await reader.read();
+    client.assertConnected();
+    for (const frame of readChunk(value, done)) {
+      yield frame;
+      client.assertConnected();
     }
-  } finally {
-    if (isClosed()) upstream.disconnect();
-    await upstream.close();
+    if (done) return;
   }
 }
 
@@ -69,7 +64,7 @@ function requireSynthesisTerminal(client, completed) {
   }
 }
 
-async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
+async function consumeOpenAISynthesis(reader, client, emitChunk) {
   let totalContent = '';
   let lastUsage = null;
   let hasToolCalls = false;
@@ -77,14 +72,13 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
   let sawDone = false;
   let chunkCount = 0;
 
-  for await (const { data, done } of readFusionStreamEvents(reader, res, client)) {
+  for await (const { parsed, done } of readFusionStreamEvents(reader, client)) {
     chunkCount++;
     if (done) {
       if (sawDone) throw new Error('重复的 OpenAI DONE');
       sawDone = true;
       continue;
     }
-    const parsed = JSON.parse(data);
     if (parsed?.error) throw new Error('上游 OpenAI 错误事件');
     if (!Array.isArray(parsed?.choices) || parsed.choices.length > 1) throw new Error('无效的 Fusion OpenAI choices');
     if (sawDone || (finishReason != null && parsed.choices.length)) throw new Error('OpenAI 终止后仍有正文');
@@ -100,6 +94,7 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
 
   const completed = sawDone || finishReason != null;
   requireSynthesisTerminal(client, completed);
+  await client.completeUpstream();
   return {
     totalContent, lastUsage, hasToolCalls, finishReason, chunkCount,
     completed,
@@ -142,8 +137,8 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
 
     const native = format === 'openai';
     const summary = native
-      ? await consumeOpenAISynthesis(reader, res, client, emitOpenAIChunk)
-      : await consumeAnthropicSynthesis(reader, res, client, {
+      ? await consumeOpenAISynthesis(reader, client, emitOpenAIChunk)
+      : await consumeAnthropicSynthesis(reader, client, {
         emitText,
         emitThinking: text => writeChunk(buildChunk({ delta: { reasoning_content: text } }))
       });
@@ -201,8 +196,8 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
     const emitText = text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } });
     // 发送 Anthropic 流式结束事件：关闭 index 0 的 text block + message 终止事件
     const summary = format === 'anthropic'
-      ? await consumeAnthropicSynthesis(reader, res, client, { emitText })
-      : await consumeOpenAISynthesis(reader, res, client, (_chunk, choice) => {
+      ? await consumeAnthropicSynthesis(reader, client, { emitText })
+      : await consumeOpenAISynthesis(reader, client, (_chunk, choice) => {
         const text = choice?.delta?.content;
         if (typeof text === 'string') return emitText(text);
       });
@@ -245,7 +240,7 @@ function anthropicStopReason(finishReason) {
   return 'end_turn';
 }
 
-async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitThinking }) {
+async function consumeAnthropicSynthesis(reader, client, { emitText, emitThinking }) {
   let totalContent = '';
   const rawUsage = {};
   const mergeUsage = update => {
@@ -260,10 +255,9 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
   let stopReason = null;
   let currentBlockType = null;
   let currentBlockIndex = null;
-  for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
+  for await (const { parsed, done } of readFusionStreamEvents(reader, client)) {
     chunkCount++;
-    const parsed = JSON.parse(data);
-    if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
+    if (done || parsed?.type === 'error' || parsed?.error) throw new Error('上游 Anthropic 错误事件');
     if (parsed.type === 'ping') continue;
     if (sawStop) throw new Error('Anthropic message_stop 后仍有数据');
     if (stopReason && parsed.type !== 'message_stop' && parsed.type !== 'message_delta') throw new Error('Anthropic message_delta 后仍有正文');
@@ -304,6 +298,7 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
 
   const completed = sawStop && Boolean(stopReason);
   requireSynthesisTerminal(client, completed);
+  await client.completeUpstream();
   return {
     totalContent,
     usage: normalizeUsageTokens(rawUsage, 'anthropic'),

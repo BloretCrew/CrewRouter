@@ -35,7 +35,8 @@ async function sendFusionRequest(baseUrl, provider, body, requestContext, signal
         requestContext,
         quotaProvider: selectedProvider,
         quotaModel: selectedProvider._quotaModel,
-        quotaKey: apiKey
+        quotaKey: apiKey,
+        quotaObserveParsedStream: body.stream === true
       });
     } catch (error) {
       signal.throwIfAborted();

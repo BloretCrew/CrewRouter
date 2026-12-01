@@ -566,10 +566,12 @@ async function run(name, settings = {}) {
   const blockedRead = new Promise(resolve => { finishRead = resolve; });
   const synthesisUpstream = loadActual('fusion/synthesis-upstream.js', {
     '../logger': logger,
+    '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     './request-body': requestBodyModule,
     './upstream-transport': fusionTransport({
       async getProxyAgent() { return settings.agent ? { agent: settings.agent } : null; },
       proxyFetch: async (url, options) => {
+        assert.equal(options.quotaObserveParsedStream, true);
         assert.equal(options.agent, settings.agent);
         assert.equal(options.requestContext, settings.options?.requestContext);
         const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
@@ -593,7 +595,7 @@ async function run(name, settings = {}) {
         if (settings.disconnectAsHeadersArrive) res.emit('close');
         return {
           ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
-          quotaAttempt: settings.quotaAttempt,
+          quotaAttempt: settings.quotaAttempt, observeQuotaFrame: settings.observeQuotaFrame, finishQuotaAttempt: settings.finishQuotaAttempt,
           body: { getReader: () => ({
             async read() {
               if (reads < parts.length) return { done: false, value: parts[reads++] };
@@ -640,7 +642,6 @@ async function run(name, settings = {}) {
     '../utils/token-normalize': tokenNormalize,
     './synthesis-upstream': synthesisUpstream,
     './billing': fusionBilling,
-    '../utils/stream-reader-cleanup': require('../utils/stream-reader-cleanup'),
     '../protocol/sse': settings.maxFrameLength ? {
       ...sse,
       createUpstreamSSEChunkReader: (mapFrame, options) => sse.createUpstreamSSEChunkReader(mapFrame, {
@@ -771,8 +772,17 @@ for (const name of names) {
   test(`${name}: 正文后签名先于终止，返回正文及 usage 无污染（含分片与 EOF 残余）`, async () => {
     const quotaAttempt = { id: 'stream-capture' };
     let settledAttempt;
+    const observedFrames = [];
+    const terminals = [];
     const { events, result, calls, quotaAttempt: returnedAttempt } = await run(name, { fragmented: true, noFinalNewline: true, sameFrame: true, quotaAttempt,
-      options: { beforeSuccess(stage) { settledAttempt = stage[fusionBilling.billingAttempt]; } } });
+      observeQuotaFrame(value, length) { assert.ok(length > 0); observedFrames.push(value); },
+      finishQuotaAttempt(completed) { terminals.push(completed); },
+      options: { beforeSuccess(stage) {
+        assert.deepEqual(terminals, [true]);
+        settledAttempt = stage[fusionBilling.billingAttempt];
+      } } });
+    assert.ok(observedFrames.some(frame => frame.usage || frame.message?.usage));
+    assert.deepEqual(terminals, [true]);
     assert.equal(settledAttempt, quotaAttempt);
     assert.equal(returnedAttempt, quotaAttempt);
     assert.equal(result.content, '正文');
@@ -797,6 +807,14 @@ for (const name of names) {
       assert.equal(events.findLast(e => e.usage)?.usage.completion_tokens, 3);
       assert.equal(events.filter(e => e.usage).length, 1, 'usage 只能发一次，不能把签名计入');
     }
+  });
+  test(`${name}: 协议失败与客户端取消不会将配额记为成功`, async () => {
+    const terminals = [];
+    const finishQuotaAttempt = completed => terminals.push(completed);
+    await run(name, { raw: 'event: error\n\n', expectedReadFailure: /上游流报告错误事件/, finishQuotaAttempt });
+    assert.deepEqual(terminals, [false]);
+    await run(name, { disconnectAtEOF: true, finishQuotaAttempt });
+    assert.deepEqual(terminals, [false]);
   });
   for (const [label, settings] of [
     ['header', { header: true }], ['关闭', { enabled: false }],

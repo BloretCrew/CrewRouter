@@ -2,6 +2,7 @@
 
 const Logger = require('../logger');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
+const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { createFusionClientStream } = require('./client-stream');
 const { buildAnthropicRequestBody } = require('./request-body');
 const { sendFusionRequest } = require('./upstream-transport');
@@ -40,18 +41,34 @@ async function withSynthesisStream(format, baseUrl, provider, model, messages, r
   const ownedClient = options.clientStream ? null : createFusionClientStream(res, res.req, options.signal);
   const client = options.clientStream || ownedClient;
   const signal = combineAbortSignals(client.signal, options.requestContext?.signal, AbortSignal.timeout(300000));
-  const relay = {
-    signal,
-    isClosed: () => signal.aborted || client.isClosed(),
-    assertConnected() {
-      signal.throwIfAborted();
-      client.assertConnected();
-    },
-    write: wire => client.write(wire, signal)
-  };
   try {
     const response = await openSynthesisResponse(format, baseUrl, provider, model, messages, options, signal);
-    return await consume(response.body.getReader(), relay, response.quotaAttempt);
+    const reader = response.body.getReader();
+    const upstream = watchClientStreamReader(reader, res, signal);
+    let completed = false;
+    const relay = {
+      isClosed: () => signal.aborted || client.isClosed(),
+      assertConnected() {
+        signal.throwIfAborted();
+        client.assertConnected();
+      },
+      write: wire => client.write(wire, signal),
+      observeQuotaFrame: response.observeQuotaFrame,
+      async completeUpstream() {
+        await upstream.close();
+        relay.assertConnected();
+        completed = true;
+        await response.finishQuotaAttempt?.(true);
+      }
+    };
+    try {
+      return await consume(reader, relay, response.quotaAttempt);
+    } catch (error) {
+      if (!completed && !relay.isClosed()) void response.finishQuotaAttempt?.(false);
+      throw error;
+    } finally {
+      await upstream.close();
+    }
   } finally {
     releaseCombinedAbortSignal(signal);
     ownedClient?.dispose();
