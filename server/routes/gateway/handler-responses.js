@@ -4,15 +4,10 @@
 
 const { filterResponsesLiteHeader, sendResponsesFailure } = require('../../utils/responses-compat');
 const { sendGenerationFailure } = require('../../utils/generation-failure');
-const { pool } = require('../../models/database');
 const Logger = require('../../logger');
-const { calculateCost } = require('../../utils/billing');
-const { recordQuotaData } = require('../../utils/quota-data');
 const { recordModelCall } = require('../../utils/model-uptime');
 const { recordLiveCallTest } = require('../../utils/model-test');
-const { captureCallError: captureRawCallError, clientIp } = require('../../utils/error-records');
 const {
-  clientMetaFromReq,
   isHarnessSource,
   normalizeRequestSource,
 } = require('../../utils/request-source');
@@ -24,7 +19,6 @@ const {
   scrubResponsesApiResult,
 } = require('../../utils/inject-prompt-scrub');
 const { canConsumePoints } = require('../../utils/points-deduct');
-const { recordUsageAndDeduct } = require('../../utils/balance');
 const {
   resolveSignatureConfig,
   preloadSignatureData,
@@ -45,30 +39,26 @@ const wireShapes = require('../../protocol/wire-shapes');
 const bridgeProxy = require('../../gateway/bridge-proxy');
 const { relaySignatureStream } = require('../../utils/signature-stream-relay');
 const {
-  USAGE_METRIC_COLUMNS,
   getRequestMetrics,
   markActiveFirstByte,
   markActiveToken,
-  usageMetricPlaceholders,
-  usageMetricValues,
   forwardUpstreamHeaders,
 } = require('../../utils/request-metrics');
 const swallowImages = require('../../utils/swallow-images');
 const { applySwallowImagesIfEnabled } = swallowImages;
-const { redactMediaForStorage } = require('../../utils/media-redact');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { buildUpstreamHeaders } = require('./auth');
-const { adjustBillingCost } = require('./billing-hook');
 const { handleNativeResponses } = require('./native-responses');
+const { recordResponsesUsage } = require('./responses-usage');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
 const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
 const { handleFusionRequest } = require('./handler-fusion');
-const { captureCallError, fetchWithModelIdentity, modelIdentityValues } = require('./identity');
+const { captureCallError, fetchWithModelIdentity } = require('./identity');
 const { beginEndpointAttempt, getEffectiveApiKey, runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
-const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
+const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
@@ -78,9 +68,7 @@ const nativeResponsesServices = {
   buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
   canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
   captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
-  relaySignatureStream, forwardUpstreamHeaders, recordQuotaData, calculateCost,
-  adjustBillingCost, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
-  pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
+  relaySignatureStream, forwardUpstreamHeaders,
 };
 
 async function handleResponses(req, res) {
@@ -275,46 +263,12 @@ async function handleResponses(req, res) {
         const completionTokens = usage.output_tokens || 0;
         if (responseData.service_tier) passthroughAttempt.setServiceTier(responseData.service_tier);
         const passthroughMetrics = passthroughAttempt.finish({ promptTokens, completionTokens, completed: true });
-        const totalTokens = promptTokens + completionTokens;
         const cachedTokens = usage.cached_tokens || 0;
-        const calculated = calculateCost(modelConfig, { promptTokens, completionTokens, cachedTokens }, req.body);
-        if (totalTokens > 0) {
-          try {
-            const adjustedPointsCost = await adjustBillingCost(calculated.weightedTokens, calculated.pointsCost, {
-              userId: req.apiUser.userId,
-              teamId: req.apiUser.teamId,
-              model: modelConfig.id || model,
-              provider: pwk?.id || null,
-              requestType: 'responses',
-            });
-            const pluginMeta = await buildUsagePluginMeta({
-              userId: req.apiUser.userId,
-              model: modelConfig.id || model,
-              provider: pwk?.id || null,
-              requestType: 'responses',
-              apiKeyId: req.apiUser.keyId,
-            }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
-            const localModelId = modelConfig.id || model;
-            const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
-               cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
-               promptTokens, completionTokens, cachedTokens, calculated.weightedTokens,
-               pwk?.id || null, 'responses',
-               typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), responseData.output_text || null, 0,
-               null, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(passthroughMetrics)], userId: req.apiUser.userId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
-            if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
-            req._usageRecordId = usageResult.id || null;
-            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, usageResult.pointsToDeduct);
-          } catch (err) {
-            Logger.error('[Responses/Passthru] 用量记录错误:', err);
-            if (err.billingFailure) {
-              if (!res.headersSent) return res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
-              res.destroy(err);
-              return;
-            }
-          }
-        }
+        const settled = await recordResponsesUsage(req, res, {
+          modelConfig, model, provider: pwk, input,
+          result: { promptTokens, completionTokens, cachedTokens, content: responseData.output_text, metrics: passthroughMetrics },
+        });
+        if (!settled) return;
         forwardUpstreamHeaders(res, upstreamResp.headers);
         try {
           await finalizeJsonSignature(req, res, 'responses', responseData, {
@@ -393,54 +347,7 @@ async function handleResponses(req, res) {
           completionTokens: result.completionTokens
         });
 
-        const totalTokens = (result.promptTokens || 0) + (result.completionTokens || 0);
-        let weightedTokens = 0;
-        let pointsCost = 0;
-        if (totalTokens > 0) {
-          const calculated = calculateCost(modelConfig, result, req.body);
-          weightedTokens = calculated.weightedTokens;
-          pointsCost = calculated.pointsCost;
-        }
-
-        if (pointsCost > 0 || totalTokens > 0) {
-          try {
-            const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
-              userId: req.apiUser.userId,
-              teamId: req.apiUser.teamId,
-              model: modelConfig.id || model,
-              provider: provider?.id || null,
-              requestType: 'responses',
-            });
-            const pluginMeta = await buildUsagePluginMeta({
-              userId: req.apiUser.userId,
-              model: modelConfig.id || model,
-              provider: provider?.id || null,
-              requestType: 'responses',
-              apiKeyId: req.apiUser.keyId,
-            }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
-            const localModelId = modelConfig.id || model;
-            const latencyMs = Date.now() - liveCallStart;
-            const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
-               cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
-               result.promptTokens || 0, result.completionTokens || 0,
-               result.cachedTokens || 0, weightedTokens,
-               provider?.id || null, 'responses',
-               typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, 0,
-               latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, pointsCost: adjustedPointsCost });
-        if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
-        req._usageRecordId = usageResult.id || null;
-            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
-          } catch (err) {
-            Logger.error('[Responses] 用量记录错误:', err);
-            if (err.billingFailure) {
-              if (!res.headersSent) return res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
-              res.destroy(err);
-              return;
-            }
-          }
-        }
+        await recordResponsesUsage(req, res, { modelConfig, model, provider, input, result, liveCallStart });
         return;
       } catch (error) {
         Logger.error(`[Responses] 代理错误 attempt=${i + 1}/${modelQueue.length}: model=${model}, error=${error.message}`);
@@ -644,56 +551,7 @@ async function handleResponses(req, res) {
       completionTokens: result.completionTokens
     });
 
-    // 记录使用量
-    const totalTokens = (result.promptTokens || 0) + (result.completionTokens || 0);
-    let weightedTokens = 0;
-    let pointsCost = 0;
-    if (totalTokens > 0) {
-      const calculated = calculateCost(modelConfig, result, req.body);
-      weightedTokens = calculated.weightedTokens || 0;
-      pointsCost = calculated.pointsCost || 0;
-    }
-
-    if (pointsCost > 0 || totalTokens > 0) {
-      try {
-        const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
-          userId: req.apiUser.userId,
-          teamId: req.apiUser.teamId,
-          model: modelConfig.id || model,
-          provider: provider?.id || null,
-          requestType: 'responses',
-        });
-        const pluginMeta = await buildUsagePluginMeta({
-          userId: req.apiUser.userId,
-          model: modelConfig.id || model,
-          provider: provider?.id || null,
-          requestType: 'responses',
-          apiKeyId: req.apiUser.keyId,
-        }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
-
-        const localModelId = modelConfig.id || model;
-        const latencyMs = typeof liveCallStart === 'number' ? Date.now() - liveCallStart : null;
-        const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
-           cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
-           result.promptTokens || 0, result.completionTokens || 0,
-           result.cachedTokens || 0, weightedTokens,
-           provider?.id || null, 'responses',
-           typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, 0,
-           latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, weightedTokens, pointsCost: adjustedPointsCost });
-        if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
-        req._usageRecordId = usageResult.id || null;
-        recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
-      } catch (err) {
-        Logger.error('[Responses] 用量记录错误:', err);
-        if (err.billingFailure) {
-          if (!res.headersSent) return res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
-          res.destroy(err);
-          return;
-        }
-      }
-    }
+    await recordResponsesUsage(req, res, { modelConfig, model, provider, input, result, liveCallStart });
   } catch (error) {
     if (req.aborted || req._requestLifecycle?.signal.aborted || res.destroyed || res.writableEnded || res.writableFinished) return;
     Logger.error(`[Responses] 代理错误: provider=${provider.id}, model=${model}, error=${error.message}`);

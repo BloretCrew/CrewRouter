@@ -125,7 +125,7 @@ async function main() {
   assert.ok(apiSrc.includes("estimated: true") || apiSrc.includes('estimated: true'));
   assert.ok(apiSrc.includes('recordQuotaData'));
   // 流式透传路径必须 INSERT usage_records
-  assert.ok(apiSrc.includes('[Responses/Passthru] 计费/用量记录失败'));
+  assert.match(apiSrc, /await recordResponsesUsage\(req, res, \{[^}]+requestParams,/);
   ok('api responses passthru has estimated + insert path');
 
   const usageCalls = (apiSrc.match(/\bawait recordUsageAndDeduct\(/g) || []).length;

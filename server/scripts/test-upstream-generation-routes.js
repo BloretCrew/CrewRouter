@@ -211,7 +211,7 @@ function streamFrames(format, safeguards = false, outputTokens = 0, cacheUsage =
   if (format === 'responses') return {
     start: frame({ type: 'response.created', response: { id: 'resp_local', object: 'response', status: 'in_progress', output: [] } }, 'response.created'),
     delta: frame({ type: 'response.output_text.delta', item_id: 'msg_local', output_index: 0, content_index: 0, delta: 'local-text' }, 'response.output_text.delta'),
-    end: frame({ type: 'response.completed', response: { id: 'resp_local', object: 'response', status: 'completed', output: [], usage: { input_tokens: 0, output_tokens: 0 } } }, 'response.completed'),
+    end: frame({ type: 'response.completed', response: { id: 'resp_local', object: 'response', status: 'completed', output: [], usage: { input_tokens: 0, output_tokens: outputTokens } } }, 'response.completed'),
   };
   if (format === 'anthropic') return {
     start: frame({ type: 'message_start', message: { id: 'msg_local', type: 'message', role: 'assistant', model: 'local', content: [], usage: { input_tokens: 0, output_tokens: 0, ...cacheUsage } } }, 'message_start') + frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
@@ -268,7 +268,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       }
       if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
         const cacheUsage = mode === 'fusion-cached' ? { input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 } : {};
-        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, entry.body.model === 'outer' ? 1 : 0, cacheUsage);
+        const outputTokens = mode === 'responses-billed' ? 5 : entry.body.model === 'outer' ? 1 : 0;
+        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
         const interval = setInterval(() => res.write(frames.delta), 25);
@@ -688,7 +689,31 @@ async function main() {
       return true;
     });
     assert.equal(f.received[0].completed, true);
+    assert.deepEqual(state.quotaEntries, []);
   });
+  for (const format of ['responses', 'openai', 'anthropic']) {
+    for (const stream of [false, true]) {
+      const usage = format === 'openai' ? { prompt_tokens: 0, completion_tokens: 5 } : { input_tokens: 0, output_tokens: 5 };
+      test(`Responses ${format} stream=${stream} writes one usage record with matching fields`, {
+        format, mode: 'responses-billed', responseBody: JSON.stringify({
+          model: 'local', output_text: 'local-text', content: [{ type: 'text', text: 'local-text' }],
+          choices: [{ message: { role: 'assistant', content: 'local-text' }, finish_reason: 'stop' }], usage,
+        }),
+      }, async f => {
+        const result = await post(f, '/responses', { ...responsesBody, stream });
+        assert.equal(result.status, 200, result.text);
+        await eventually(() => state.quotaEntries.length === 1, 'Responses must record committed usage');
+        assert.equal(state.billingAttempts, 1);
+        const { usageValues } = state.lastBilling;
+        assert.deepEqual(usageValues.slice(3, 7), [5, 0, 5, 0]);
+        assert.deepEqual(usageValues.slice(8, 10), ['local-provider', 'responses']);
+        assert.match(usageValues[11], /local-text/);
+        assert.equal(usageValues[15], stream && format === 'responses' ? '{"estimated":false}' : null);
+        assert.equal(usageValues[22], stream);
+        assert.deepEqual(state.quotaEntries, [[1, 'route-primary', 5, state.lastBilling.weightedTokens, 0.000007]]);
+      });
+    }
+  }
   test('Streaming Responses reuses format payloads and decodes once across mixed endpoint fallback', {
     format: 'anthropic', mode: 'compat-endpoint-fallback',
   }, async f => {

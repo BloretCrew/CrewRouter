@@ -1,6 +1,7 @@
 'use strict';
 
 const { buildNativeResponsesBody } = require('./formats-responses');
+const { recordResponsesUsage } = require('./responses-usage');
 
 async function handleNativeResponses(context) {
   const { req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream } = context;
@@ -9,9 +10,7 @@ async function handleNativeResponses(context) {
     buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
     canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
     captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
-    relaySignatureStream, forwardUpstreamHeaders, recordQuotaData, calculateCost,
-    adjustBillingCost, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
-    pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
+    relaySignatureStream, forwardUpstreamHeaders,
   } = context.services;
   if (!stream) return false;
   const responseCandidates = endpointCandidatesFor(provider, 'responses').filter(endpoint => endpoint.format === 'responses');
@@ -128,7 +127,6 @@ async function handleNativeResponses(context) {
           usageEstimated = true;
         }
         const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
-        const totalTokens = promptTokens + completionTokens;
         recordModelCall(modelConfig.id || model, true);
         recordLiveCallTest(modelConfig.id || model, {
           ok: true,
@@ -136,52 +134,14 @@ async function handleNativeResponses(context) {
           promptTokens,
           completionTokens
         });
-        if (totalTokens > 0 || totalContent.length > 0) {
-          try {
-            const calculated = calculateCost(modelConfig, {
-              promptTokens,
-              completionTokens,
-              cachedTokens
-            }, req.body);
-            const localModelId = modelConfig.id || model;
-            const adjustedPointsCost = await adjustBillingCost(calculated.weightedTokens, calculated.pointsCost, {
-              userId: req.apiUser.userId,
-              teamId: req.apiUser.teamId,
-              model: modelConfig.id || model,
-              provider: provider?.id || null,
-              requestType: 'responses',
-            });
-            const pluginMeta = await buildUsagePluginMeta({
-              userId: req.apiUser.userId,
-              model: modelConfig.id || model,
-              provider: provider?.id || null,
-              requestType: 'responses',
-              apiKeyId: req.apiUser.keyId,
-            }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
-            const requestParams = usageEstimated
-              ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
-              : { estimated: false };
-            const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
-             cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_params, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, ${usageMetricPlaceholders(23)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
-             promptTokens, completionTokens, cachedTokens, calculated.weightedTokens,
-             provider?.id || null, 'responses',
-             typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), totalContent || null, 0,
-             Date.now() - liveCallStart, clientIp(req), JSON.stringify(requestParams),
-             clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-             pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metricsSnapshot)], userId: req.apiUser.userId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
-            if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
-            req._usageRecordId = usageResult.id || null;
-            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, usageResult.pointsToDeduct);
-          } catch (err) {
-            Logger.warn(`[Responses/Passthru] 计费/用量记录失败: ${err.message}`);
-            if (err.billingFailure) {
-              if (!res.headersSent) return res.status(500).json({ error: { message: 'Billing failed; request was not charged.', type: 'server_error' } });
-              res.destroy(err);
-              return;
-            }
-          }
-        }
+        const requestParams = usageEstimated
+          ? { estimated: true, estimate_method: 'output_chars/4', prompt_tokens_policy: 'zero_when_unknown' }
+          : { estimated: false };
+        const settled = await recordResponsesUsage(req, res, {
+          modelConfig, model, provider, input, liveCallStart, requestParams,
+          result: { promptTokens, completionTokens, cachedTokens, content: totalContent, metrics: metricsSnapshot },
+        });
+        if (!settled) return;
 
         await relay.finish();
         if (!res.destroyed && !res.writableEnded) res.end();
