@@ -8,6 +8,7 @@ const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../
 const filters = require('../utils/usage-logs-filter');
 const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
+const { readUserUsageOverview } = require('../utils/user-usage-overview');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -25,7 +26,7 @@ function functionSource(source, name) {
   return source.slice(start, end + 2);
 }
 
-function loadHandler(file, route, pool) {
+function loadHandler(file, route, pool, dependencies = {}) {
   const source = read(file);
   const start = source.indexOf(`router.get('${route}',`);
   assert(start >= 0, route);
@@ -36,7 +37,8 @@ function loadHandler(file, route, pool) {
     requireAuth() {}, requireAdmin() {}, pool, Logger: logger,
     ...filters,
     csvEscape, sendUsageLogsExport,
-    analyzeMessages: () => ({})
+    analyzeMessages: () => ({}),
+    ...dependencies
   };
   vm.runInNewContext(source.slice(start, end), context);
   return handler;
@@ -470,11 +472,92 @@ async function runUsagePagination() {
     await testTraceReads();
     await testHistoricalModelLookup(client);
     await testUsagePageIndexes(client, cluster.connection);
-    console.log('PASS usage-log pagination and CSV export, catalog filters, scope, stable ordering and empty results');
+    await testUserUsageOverview(client);
+    console.log('PASS usage-log pagination, CSV export and single-scan user overview');
   } finally {
     try { await client.end(); }
     finally { cluster.stop(); }
   }
+}
+
+async function testUserUsageOverview(client) {
+  await client.query(`
+    SET TIME ZONE 'Asia/Shanghai';
+    CREATE TEMP TABLE team_models (team_id INT, model_id TEXT);
+    INSERT INTO team_models VALUES (9, 'local');
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, request_source, created_at,
+      tokens_used, prompt_tokens, completion_tokens, cached_tokens, cost, latency_ms)
+    VALUES
+      (30001, 41, 'local', 'primary', 'codex', '2026-11-01 09:00', 10, 7, 3, 2, 0.25, 6),
+      (30002, 41, 'local', 'primary', 'codex', '2026-11-01 09:30', 20, 13, 7, 4, 0.50, 9),
+      (30003, 41, 'local', 'primary', NULL,    '2026-11-02 18:00', 30, 18, 12, NULL, 1.25, NULL),
+      (30004, 41, 'local', 'primary', '',      '2026-11-02 09:00', NULL, NULL, NULL, NULL, NULL, NULL),
+      (30005, 42, 'local', 'primary', 'codex', '2026-11-01 09:00', 99, 99, 99, 99, 99, 99),
+      (30006, 41, 'local', 'primary', 'codex', '2026-11-03 00:00', 99, 99, 99, 99, 99, 99);
+  `);
+  const calls = [];
+  let pending = Promise.resolve();
+  const db = { query(sql, params) {
+    calls.push({ sql, params });
+    const result = pending.then(() => client.query(sql, params));
+    pending = result.catch(() => {});
+    return result;
+  } };
+  const handler = loadHandler('routes/user/usage.js', '/stats', db, {
+    readUserUsageOverview,
+    require(name) {
+      if (name === '../../utils/usage-agg') return { computeDualPlan: async () => null };
+      if (name === '../../utils/usage-logs-filter') return filters;
+      if (name === '../../utils/source-stats') return require('../utils/source-stats');
+      throw new Error(`Unexpected overview dependency: ${name}`);
+    }
+  });
+  async function overview(query = {}) {
+    calls.length = 0;
+    const res = response();
+    await handler({ authUser: { id: 41 }, query: { start: '2026-11-01', end: '2026-11-02', ...query } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 5);
+    return res.data;
+  }
+
+  const result = await overview();
+  assert.deepStrictEqual(result.daily, [
+    { date: '2026-11-01', requests: '2', tokens: '30', cost: '0.75', prompt_tokens: '20', completion_tokens: '10', cached_tokens: '6', avg_latency: '7.5000000000000000' },
+    { date: '2026-11-02', requests: '2', tokens: '30', cost: '1.25', prompt_tokens: '18', completion_tokens: '12', cached_tokens: null, avg_latency: null }
+  ]);
+  assert.deepStrictEqual(result.hourly, [
+    { hour: 9, requests: '3', tokens: '30', cost: '0.75', cached_tokens: '6' },
+    { hour: 18, requests: '1', tokens: '30', cost: '1.25', cached_tokens: null }
+  ]);
+  assert.deepStrictEqual(result.dailyBySource, [
+    { date: '2026-11-01', request_source: 'codex', requests: '2', tokens: '30', cost: '0.75' },
+    { date: '2026-11-02', request_source: 'unknown', requests: '2', tokens: '30', cost: '1.25' }
+  ]);
+  assert.equal(result.bySource.find(source => source.request_source === 'codex').avg_latency, 7.5);
+  assert.equal(result.summary.total_tokens, '60');
+  assert.equal(result.summary.total_cost, '2.00');
+  assert.equal(result.summary.identified_rate, 0.5);
+  assert.equal(result.summary.first_request.toISOString(), '2026-11-01T01:00:00.000Z');
+  assert.equal(result.summary.last_request.toISOString(), '2026-11-02T10:00:00.000Z');
+
+  const grouped = calls.find(({ sql }) => sql.includes('GROUP BY GROUPING SETS'));
+  const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${grouped.sql}`, grouped.params);
+  function usageScans(node) {
+    return Number(node['Relation Name'] === 'usage_records') + (node.Plans || []).reduce((count, child) => count + usageScans(child), 0);
+  }
+  assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
+
+  const filtered = await overview({ model_id: 'local', provider_id: 'primary', team_id: '9', request_source: 'unknown' });
+  assert.equal(filtered.summary.total_requests, '1');
+  assert.equal(filtered.summary.unknown_requests, 1);
+  const empty = await overview({ model_id: 'missing' });
+  assert.deepStrictEqual(empty.daily, []);
+  assert.deepStrictEqual(empty.hourly, []);
+  assert.deepStrictEqual(empty.dailyBySource, []);
+  assert.equal(empty.summary.total_requests, '0');
+  assert.equal(empty.summary.total_cost, null);
+  assert.equal(empty.summary.first_request, null);
 }
 
 async function testUsagePageIndexes(client, connection) {

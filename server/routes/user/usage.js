@@ -9,7 +9,8 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
-const { shanghaiDateRange, formatShanghaiDateTime } = require('../../utils/timezone');
+const { shanghaiDateRange } = require('../../utils/timezone');
+const { readUserUsageOverview } = require('../../utils/user-usage-overview');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -99,10 +100,6 @@ router.get('/stats', requireAuth, async (req, res) => {
     const { normalizeRequestSource } = require('../../utils/usage-logs-filter');
     const filterSource = normalizeRequestSource(req.query.request_source);
 
-    let dateFilter = '';
-    const params = [userId];
-    let paramIdx = 2;
-
     let start_date, end_date;
     if (startDate && endDate) {
       start_date = startDate;
@@ -129,52 +126,25 @@ router.get('/stats', requireAuth, async (req, res) => {
       Logger.warn('[stats] 双轨计划计算失败，回退全明细:', e.message);
     }
 
-    dateFilter = `AND ur.created_at >= $${paramIdx}::date AND ur.created_at < ($${paramIdx + 1}::date + INTERVAL '1 day')`;
-    params.push(start_date, end_date);
-    paramIdx += 2;
+    const dateFilter = `AND ur.created_at >= $2::date AND ur.created_at < ($3::date + INTERVAL '1 day')`;
+    const params = [userId, start_date, end_date];
 
     // 额外筛选条件
     let extraFilter = '';
     if (filterModel) {
-      extraFilter += ` AND ur.model_id = $${paramIdx}`;
-      params.push(filterModel);
-      paramIdx++;
+      extraFilter += ` AND ur.model_id = $${params.push(filterModel)}`;
     }
     if (filterProvider) {
-      extraFilter += ` AND ur.provider_id = $${paramIdx}`;
-      params.push(filterProvider);
-      paramIdx++;
+      extraFilter += ` AND ur.provider_id = $${params.push(filterProvider)}`;
     }
     if (filterTeam) {
-      extraFilter += ` AND ur.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${paramIdx})`;
-      params.push(filterTeam);
-      paramIdx++;
+      extraFilter += ` AND ur.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`;
     }
     if (filterSource) {
-      extraFilter += ` AND COALESCE(ur.request_source, 'unknown') = $${paramIdx}`;
-      params.push(filterSource);
-      paramIdx++;
+      extraFilter += ` AND COALESCE(ur.request_source, 'unknown') = $${params.push(filterSource)}`;
     }
 
-    // 简化版日期筛选（用于不 JOIN api_keys 的查询）
-    const dateFilterSimple = dateFilter.replace(/ur\./g, '');
-
-    // created_at 为上海墙钟（会话 TimeZone=Asia/Shanghai），直接按日期/小时聚合
-    const dailyQuery = pool.query(`
-      SELECT
-        to_char(created_at, 'YYYY-MM-DD') as date,
-        COUNT(*) as requests,
-        SUM(tokens_used) as tokens,
-        SUM(prompt_tokens) as prompt_tokens,
-        SUM(completion_tokens) as completion_tokens,
-        SUM(cached_tokens) as cached_tokens,
-        SUM(cost) as cost,
-        AVG(latency_ms) as avg_latency
-      FROM usage_records ur
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-      GROUP BY to_char(created_at, 'YYYY-MM-DD')
-      ORDER BY date ASC
-    `, params);
+    const overviewQuery = readUserUsageOverview(pool, `${dateFilter}${extraFilter}`, params);
 
     const modelQuery = pool.query(`
       SELECT
@@ -194,19 +164,6 @@ router.get('/stats', requireAuth, async (req, res) => {
       ORDER BY requests DESC
     `, params);
 
-    const hourlyQuery = pool.query(`
-      SELECT
-        EXTRACT(HOUR FROM created_at)::int as hour,
-        COUNT(*) as requests,
-        SUM(tokens_used) as tokens,
-        SUM(cached_tokens) as cached_tokens,
-        SUM(cost) as cost
-      FROM usage_records ur
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-      GROUP BY EXTRACT(HOUR FROM created_at)
-      ORDER BY hour ASC
-    `, params);
-
     const apiKeyQuery = pool.query(`
       SELECT
         ak.id as key_id,
@@ -221,50 +178,6 @@ router.get('/stats', requireAuth, async (req, res) => {
       WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
       GROUP BY ak.id, ak.name, ak.key_prefix
       ORDER BY requests DESC
-    `, params);
-
-    const summaryQuery = pool.query(`
-      SELECT
-        COUNT(*) as total_requests,
-        SUM(tokens_used) as total_tokens,
-        SUM(prompt_tokens) as total_prompt_tokens,
-        SUM(completion_tokens) as total_completion_tokens,
-        SUM(cached_tokens) as total_cached_tokens,
-        SUM(cost) as total_cost,
-        AVG(latency_ms) as avg_latency,
-        MIN(created_at) as first_request,
-        MAX(created_at) as last_request
-      FROM usage_records ur
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-    `, params);
-
-    const sourceQuery = pool.query(`
-      SELECT
-        COALESCE(NULLIF(ur.request_source, ''), 'unknown') as request_source,
-        COUNT(*) as requests,
-        SUM(ur.tokens_used) as tokens,
-        SUM(ur.prompt_tokens) as prompt_tokens,
-        SUM(ur.completion_tokens) as completion_tokens,
-        SUM(ur.cached_tokens) as cached_tokens,
-        SUM(ur.cost) as cost,
-        AVG(ur.latency_ms) as avg_latency
-      FROM usage_records ur
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-      GROUP BY COALESCE(NULLIF(ur.request_source, ''), 'unknown')
-      ORDER BY requests DESC
-    `, params);
-
-    const dailyBySourceQuery = pool.query(`
-      SELECT
-        to_char(ur.created_at, 'YYYY-MM-DD') as date,
-        COALESCE(NULLIF(ur.request_source, ''), 'unknown') as request_source,
-        COUNT(*) as requests,
-        SUM(ur.tokens_used) as tokens,
-        SUM(ur.cost) as cost
-      FROM usage_records ur
-      WHERE ur.user_id = $1 ${dateFilter} ${extraFilter}
-      GROUP BY to_char(ur.created_at, 'YYYY-MM-DD'), COALESCE(NULLIF(ur.request_source, ''), 'unknown')
-      ORDER BY date ASC, requests DESC
     `, params);
 
     const sourceModelQuery = pool.query(`
@@ -299,26 +212,25 @@ router.get('/stats', requireAuth, async (req, res) => {
       LIMIT 50
     `, params);
 
-    const [dailyResult, modelResult, hourlyResult, apiKeyResult, summaryResult, sourceResult, dailyBySourceResult, sourceModelResult, pluginResult] = await Promise.all([
-      dailyQuery, modelQuery, hourlyQuery, apiKeyQuery, summaryQuery, sourceQuery, dailyBySourceQuery, sourceModelQuery, pluginQuery
+    const [overview, modelResult, apiKeyResult, sourceModelResult, pluginResult] = await Promise.all([
+      overviewQuery, modelQuery, apiKeyQuery, sourceModelQuery, pluginQuery
     ]);
 
     const { buildSourceStats } = require('../../utils/source-stats');
-    const { bySource, sourceSummary } = buildSourceStats(sourceResult.rows);
-    const summary = summaryResult.rows[0] || {};
+    const { bySource, sourceSummary } = buildSourceStats(overview.sources);
+    const { summary } = overview;
     summary.known_requests = sourceSummary.known_requests;
     summary.unknown_requests = sourceSummary.unknown_requests;
     summary.identified_rate = sourceSummary.identified_rate;
     summary.active_sources = sourceSummary.active_sources;
 
     // 数据保留双轨：合并聚合段（>90 天旧数据）到日序列/汇总
-    let dailyRowsFinal;
+    let daily = overview.daily;
     if (dualPlan && dualPlan.agg && aggStart && aggEnd) {
       try {
         const agg = require('../../utils/usage-agg');
         const aggRows = await agg.fetchAggRows({ start: aggStart, end: aggEnd, userId, modelId: filterModel || null, requestSource: filterSource || null });
-        const combinedDaily = agg.mergeDaily(dailyResult.rows, aggRows);
-        dailyRowsFinal = combinedDaily;
+        daily = agg.mergeDaily(daily, aggRows);
         if (summary) {
           const folds = agg.foldAggRows(aggRows) || [];
           const foldSum = folds.reduce((a, x) => {
@@ -337,12 +249,12 @@ router.get('/stats', requireAuth, async (req, res) => {
     }
 
     res.json({
-      daily: typeof dailyRowsFinal !== 'undefined' ? dailyRowsFinal : dailyResult.rows,
+      daily,
       byModel: modelResult.rows,
-      hourly: hourlyResult.rows,
+      hourly: overview.hourly,
       byApiKey: apiKeyResult.rows,
       bySource,
-      dailyBySource: dailyBySourceResult.rows,
+      dailyBySource: overview.dailyBySource,
       bySourceModel: sourceModelResult.rows,
       byPlugin: pluginResult.rows,
       sourceSummary,
