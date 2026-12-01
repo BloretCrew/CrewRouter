@@ -38,7 +38,7 @@ const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
   enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError,
-  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, onMetrics, onResponse } = {}) {
+  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, upstreamFormat = 'gemini', onMetrics, onResponse } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
@@ -83,9 +83,9 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     module: { exports: {} }
   };
   vm.runInNewContext(`${declaration}\n${extract('streamBridgeAsClient')}\nmodule.exports = { proxyViaBridge, streamBridgeAsClient };`, context, { filename: 'routes/api.js:proxyViaBridge' });
-  const provider = { id: 'mock', name: 'mock', format: 'gemini', api_key: 'test' };
+  const provider = { id: 'mock', name: 'mock', format: upstreamFormat, api_key: 'test' };
   const result = await (direct ? context.module.exports.streamBridgeAsClient({
-    response: { body: upstreamBody }, upstreamFormat: 'gemini', clientDialect, req, res, id: 'bridge_fixture', model: 'gemini-fixture',
+    response: { body: upstreamBody }, upstreamFormat, clientDialect, req, res, id: 'bridge_fixture', model: 'gemini-fixture',
     alt: clientAlt, provider,
   }) : context.module.exports.proxyViaBridge({
     provider,
@@ -339,6 +339,23 @@ test('bridge does not treat a signature write failure as a recoverable generatio
   for (const direct of [false, true]) {
     await assert.rejects(run('responses', { direct, writeError }), error => error === writeError);
   }
+});
+
+test('Interactions relays multiple Responses terminal snapshots after the signature and retains unsigned history', async () => {
+  const tools = [
+    { type: 'function_call', id: 'item_weather', call_id: 'call_weather', name: 'weather', arguments: JSON.stringify(args) },
+    { type: 'function_call', id: 'item_lookup', call_id: 'call_lookup', name: 'lookup', arguments: '{"key":1}' },
+  ];
+  const events = [
+    { type: 'response.output_text.delta', output_index: 0, delta: 'ANSWER' },
+    ...tools.map((item, index) => ({ type: 'response.output_item.added', output_index: index + 1, item: { ...item, arguments: '' } })),
+    { type: 'response.completed', response: { output: [{ type: 'message' }, ...tools], usage: { input_tokens: 7, output_tokens: 3 } } },
+  ];
+  const upstreamBody = new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')).body;
+  const { data, result } = await run('interactions', { upstreamBody, upstreamFormat: 'responses' });
+  assert.deepEqual(wireOrder('interactions', data), ['ANSWER', '\n\nSIG 10 tokens', 'TOOL', 'TOOL']);
+  assert.deepEqual(data.filter(event => event.delta?.type === 'arguments_delta').map(event => JSON.parse(event.delta.arguments)), [args, { key: 1 }]);
+  assert.deepEqual(result.interactionSteps.map(step => step.arguments ?? step.content.map(part => part.text).join('')), ['ANSWER', args, { key: 1 }]);
 });
 
 test('Interactions writes the completed tool arguments to both the client stream and unsigned history', async () => {

@@ -180,7 +180,9 @@ async function collect(dialect, events, options = {}) {
   if (writer.start) await writer.start();
   for (const event of events) {
     await writer.push(event);
-    if (event.completedTool) await writer.completeTool?.(event.completedTool);
+    for (const completion of event.completedTools || (event.completedTool ? [event.completedTool] : [])) {
+      await writer.completeTool?.(completion);
+    }
   }
   await writer.end({ finishReason: 'tool_calls', usage: { inputTokens: 3, outputTokens: 4, reasoningTokens: 1 } });
   return { output, writer };
@@ -233,6 +235,40 @@ test('OpenAI writer preserves tool input carried only in an Interactions step st
     { event_type: 'interaction.completed', interaction: { status: 'requires_action' } });
   const { output } = await collect('openai', upstream);
   assert.match(output, /"arguments":"\{\\"city\\":\\"上海\\"\}"/);
+});
+
+test('Responses terminal snapshot fills pending tools without replaying already completed calls', async () => {
+  const first = { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one', arguments: '{"first":1}' };
+  const second = { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two', arguments: '{"second":2}' };
+  const third = { type: 'function_call', id: 'item_third', call_id: 'third', name: 'three', arguments: '{"third":3}' };
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_text.delta', output_index: 0, delta: 'answer' },
+    { type: 'response.output_item.added', output_index: 1, item: { ...first, arguments: '' } },
+    { type: 'response.function_call_arguments.delta', output_index: 1, item_id: first.id, delta: '{"first":' },
+    { type: 'response.output_item.added', output_index: 2, item: { ...second, arguments: '' } },
+    { type: 'response.output_item.done', output_index: 2, item: second },
+    { type: 'response.output_item.added', output_index: 3, item: { ...third, arguments: '' } },
+    { type: 'response.completed', response: { output: [{ type: 'message' }, first, second, third] } });
+  const { output } = await collect('gemini', upstream);
+  const parts = frames(output).flatMap(frame => JSON.parse(frame.data).candidates[0].content.parts);
+  assert.deepEqual(parts.map(part => part.text ?? part.functionCall), [
+    'answer',
+    { id: 'first', name: 'one', args: { first: 1 } },
+    { id: 'second', name: 'two', args: { second: 2 } },
+    { id: 'third', name: 'three', args: { third: 3 } },
+  ]);
+});
+
+test('Responses incomplete snapshots only finalize tool items marked completed', async () => {
+  const [terminal] = await readBridgeFrames('responses', {
+    type: 'response.incomplete', response: { incomplete_details: { reason: 'max_output_tokens' }, output: [
+      { type: 'function_call', status: 'incomplete', arguments: '{"partial":' },
+      { type: 'function_call', arguments: '{}' },
+      { type: 'function_call', status: 'completed', arguments: '{"valid":1}' },
+    ] },
+  });
+  assert.equal(terminal.finishReason, 'length');
+  assert.deepEqual(terminal.completedTools, [{ index: 2, argumentsText: '{"valid":1}' }]);
 });
 
 test('Anthropic writer emits a complete message lifecycle', async () => {

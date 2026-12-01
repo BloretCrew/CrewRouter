@@ -245,6 +245,17 @@ function decodeToolCompletion(type, event) {
   return undefined;
 }
 
+function decodeTerminalToolCompletions(type, output) {
+  if ((type !== 'response.completed' && type !== 'response.incomplete') || !Array.isArray(output)) return undefined;
+  const completions = [];
+  for (const [index, item] of output.entries()) {
+    if (item?.type !== 'function_call' || typeof item.arguments !== 'string') continue;
+    if (item.status !== 'completed' && (type === 'response.incomplete' || item.status != null)) continue;
+    completions.push({ index, argumentsText: item.arguments });
+  }
+  return completions.length ? completions : undefined;
+}
+
 function decodeStreamEvent(event) {
   let delta = null;
   const type = String(event.type || '');
@@ -266,6 +277,7 @@ function decodeStreamEvent(event) {
   }
   const response = event.response || {};
   const completedTool = decodeToolCompletion(type, event);
+  const completedTools = decodeTerminalToolCompletions(type, response.output);
   const finishReason = type === 'response.completed'
     ? 'stop'
     : (type === 'response.incomplete'
@@ -279,6 +291,7 @@ function decodeStreamEvent(event) {
     eventType: type,
     index: event.output_index,
     ...(completedTool ? { completedTool } : {}),
+    ...(completedTools ? { completedTools } : {}),
     delta,
     finishReason,
     usage: decodeUsage(response.usage),
