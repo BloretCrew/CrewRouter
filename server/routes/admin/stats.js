@@ -97,8 +97,8 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
         LIMIT 1
       ) mdl ON TRUE`;
     const association = req.query.data_source === 'association';
-    const pluginExpression = association ? "'__unavailable__'" : `COALESCE((
-      SELECT key FROM jsonb_object_keys(COALESCE(u.plugin_meta, '{}'::jsonb)) AS key LIMIT 1
+    const pluginExpression = association ? "'__unavailable__'::text" : `COALESCE((
+      SELECT key FROM jsonb_object_keys(CASE WHEN jsonb_typeof(u.plugin_meta) = 'object' THEN u.plugin_meta END) AS key LIMIT 1
     ), '__none__')`;
     if (association) {
       const { makeProviderUsageSourceSql } = require('../../utils/provider-usage-history');
@@ -106,41 +106,45 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
         .replace('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id', 'LEFT JOIN LATERAL (SELECT u.workspace_path) uma ON TRUE');
       where = where.replace(/u\.created_at/g, 'u.agg_date');
     }
-    const requestCount = association ? 'SUM(u.request_count)' : 'COUNT(*)';
-    const latency = association ? 'NULL::numeric' : 'AVG(u.latency_ms)::numeric';
-    const baseSelect = `
-      u.user_id,
-      COALESCE(usr.username, '未知成员') AS user_name,
-      usr.team_id,
-      COALESCE(t.name, '未分配 Team') AS team_name,
-      COALESCE(NULLIF(TRIM(uma.workspace_path), ''), '__unknown__') AS workspace_path,
-      COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
-      u.model_id,
-      COALESCE(NULLIF(mdl.name, ''), '未知模型') AS model_name,
-      u.provider_id,
-      COALESCE(NULLIF(p.name, ''), '未知供应商') AS provider_name,
-      ${pluginExpression} AS plugin_dim,
-      ${requestCount}::bigint AS requests,
-      COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens,
-      COALESCE(SUM(u.cost), 0)::numeric AS cost,
-      ${latency} AS avg_latency,
-      MAX(${association ? 'u.agg_date' : 'u.created_at'}) AS last_activity`;
-    const combinations = await pool.query(`SELECT ${baseSelect} ${from} ${where}
-      GROUP BY u.user_id, usr.username, usr.team_id, t.name,
-        COALESCE(NULLIF(TRIM(uma.workspace_path), ''), '__unknown__'),
-        COALESCE(NULLIF(u.request_source, ''), 'unknown'), u.model_id,
-        COALESCE(NULLIF(mdl.name, ''), '未知模型'), u.provider_id, COALESCE(NULLIF(p.name, ''), '未知供应商')
-        ${association ? '' : `, ${pluginExpression}`}
-      ORDER BY requests DESC LIMIT 500`, params);
-    const summary = await pool.query(`SELECT ${requestCount}::bigint AS requests, COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens,
-      COALESCE(SUM(u.cost), 0)::numeric AS cost, ${latency} AS avg_latency,
-      COUNT(DISTINCT u.user_id)::int AS active_users, COUNT(DISTINCT usr.team_id)::int AS active_teams,
-      COUNT(DISTINCT NULLIF(TRIM(uma.workspace_path), ''))::int AS active_projects,
-      COUNT(DISTINCT COALESCE(mdl.id, u.model_id))::int AS active_models,
-      COUNT(DISTINCT u.provider_id)::int AS active_providers,
-      COUNT(DISTINCT COALESCE(NULLIF(u.request_source, ''), 'unknown'))::int AS active_sources
-      ${from} ${where}`, params);
-    const rows = combinations.rows;
+    const requestCount = association ? 'SUM(request_count)' : 'COUNT(*)';
+    const { rows: statsRows } = await pool.query(`
+      WITH details AS MATERIALIZED (
+        SELECT u.user_id, usr.username, usr.team_id, t.name AS team_name,
+          NULLIF(TRIM(uma.workspace_path), '') AS project,
+          COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
+          u.model_id, COALESCE(mdl.id, u.model_id) AS resolved_model_id,
+          COALESCE(NULLIF(mdl.name, ''), '未知模型') AS model_name,
+          u.provider_id, COALESCE(NULLIF(p.name, ''), '未知供应商') AS provider_name,
+          ${pluginExpression} AS plugin_dim,
+          ${association ? 'u.request_count, NULL::numeric' : 'u.latency_ms'} AS latency_ms,
+          u.tokens_used, u.cost, ${association ? 'u.agg_date' : 'u.created_at'} AS activity
+        ${from} ${where}
+      ), combinations AS (
+        SELECT user_id, COALESCE(username, '未知成员') AS user_name, team_id,
+          COALESCE(team_name, '未分配 Team') AS team_name,
+          COALESCE(project, '__unknown__') AS workspace_path, request_source, model_id, model_name,
+          provider_id, provider_name, plugin_dim, ${requestCount}::bigint AS requests,
+          COALESCE(SUM(tokens_used), 0)::bigint AS tokens, COALESCE(SUM(cost), 0)::numeric AS cost,
+          AVG(latency_ms)::numeric AS avg_latency, MAX(activity) AS last_activity
+        FROM details
+        GROUP BY user_id, username, team_id, details.team_name, COALESCE(project, '__unknown__'),
+          request_source, model_id, model_name, provider_id, provider_name, plugin_dim
+        ORDER BY requests DESC
+        LIMIT 500
+      ), summary AS (
+        SELECT ${requestCount}::bigint::text AS requests, COALESCE(SUM(tokens_used), 0)::bigint::text AS tokens,
+          COALESCE(SUM(cost), 0)::numeric::text AS cost, AVG(latency_ms)::numeric::text AS avg_latency,
+          COUNT(DISTINCT user_id)::int AS active_users, COUNT(DISTINCT team_id)::int AS active_teams,
+          COUNT(DISTINCT project)::int AS active_projects, COUNT(DISTINCT resolved_model_id)::int AS active_models,
+          COUNT(DISTINCT provider_id)::int AS active_providers, COUNT(DISTINCT request_source)::int AS active_sources
+        FROM details
+      )
+      SELECT to_jsonb(summary) AS summary, combinations.*, combinations.requests IS NOT NULL AS has_combination
+      FROM summary LEFT JOIN combinations ON TRUE
+      ORDER BY combinations.requests DESC
+    `, params);
+    const { summary } = statsRows[0];
+    const rows = statsRows.filter(row => row.has_combination).map(({ summary: _summary, has_combination: _included, ...row }) => row);
     const aggregate = (key) => {
       const map = new Map();
       rows.forEach(row => {
@@ -181,7 +185,7 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
       ? await queryProviderQuotaOverview(pool, req.query, 'admin') : null;
     res.json({
       ...(providerQuota ? { unavailable_dimensions: ['plugin', 'latency'], provider_quota: providerQuota, quota_context: 'independent_provider_accounts_not_additive' } : {}),
-      summary: summary.rows[0] || {},
+      summary,
       combinations: rows.map(row => providerQuota ? { ...row, quota_account_ids: [...new Set(providerQuota.accounts.filter(account => account.provider_id === row.provider_id).map(account => account.account_id))] } : row),
       dimensions: {
         users: aggregate('user_id'), teams: aggregate('team_id'),

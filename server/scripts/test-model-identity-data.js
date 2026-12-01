@@ -480,6 +480,7 @@ async function runUsagePagination() {
     await testUsagePageIndexes(client, cluster.connection);
     await testUsageOverviews(client);
     await testUsageFilterOptions(client);
+    await testAdminMultiStats(client);
     console.log('PASS usage-log pagination, CSV export, single-scan usage overviews and filter options');
   } finally {
     try { await client.end(); }
@@ -489,6 +490,63 @@ async function runUsagePagination() {
 
 function usageScans(node) {
   return Number(node['Relation Name'] === 'usage_records') + (node.Plans || []).reduce((count, child) => count + usageScans(child), 0);
+}
+
+async function testAdminMultiStats(client) {
+  await client.query(`
+    CREATE TEMP TABLE usage_message_analysis (usage_id INT PRIMARY KEY, workspace_path TEXT);
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, request_source, plugin_meta, created_at, tokens_used, cost, latency_ms)
+      SELECT number, 41, 'local', 'primary', '', '[]', '2026-11-07 09:00+08', 2, 0.01, 12
+      FROM generate_series(61001, 61501) AS number;
+    INSERT INTO usage_message_analysis
+      SELECT number, 'workspace-' || number FROM generate_series(61001, 61501) AS number;
+  `);
+  const calls = [];
+  const db = { query(sql, params) { calls.push({ sql, params }); return client.query(sql, params); } };
+  const handler = loadHandler('routes/admin/stats.js', '/stats/multi', db, {
+    require(name) {
+      if (name === '../../utils/provider-quota-stats') return {
+        ...require('../utils/provider-quota-stats'),
+        queryProviderQuotaOverview: async () => ({ accounts: [{ provider_id: 'primary', account_id: 'example' }] })
+      };
+      if (name === '../../utils/provider-usage-history') return {
+        makeProviderUsageSourceSql: () => `(SELECT u.*, u.created_at::date AS agg_date, 3::bigint AS request_count,
+          a.workspace_path FROM usage_records u LEFT JOIN usage_message_analysis a ON a.usage_id = u.id)`
+      };
+      if (name === '../../utils/request-source') return require('../utils/request-source');
+      throw new Error(`Unexpected multi stats dependency: ${name}`);
+    }
+  });
+  async function stats(query = {}) {
+    calls.length = 0;
+    const res = response();
+    await handler({ query: { start: '2026-11-07', end: '2026-11-07', ...query } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 1);
+    return JSON.parse(JSON.stringify(res.data));
+  }
+  const full = await stats();
+  assert.equal(full.combinations.length, 500);
+  assert.deepStrictEqual(full.summary, {
+    requests: '501', tokens: '1002', cost: '5.01', avg_latency: '12.0000000000000000',
+    active_users: 1, active_teams: 1, active_projects: 501, active_models: 1, active_providers: 1, active_sources: 1
+  });
+  assert.ok(full.combinations.every(row => row.plugin_dim === '__none__' && !Object.hasOwn(row, 'summary')));
+  const [{ sql, params }] = calls;
+  const { rows } = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${sql}`, params);
+  assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
+  const empty = await stats({ workspace_path: 'missing' });
+  assert.equal(empty.summary.requests, '0');
+  assert.equal(empty.summary.avg_latency, null);
+  assert.deepStrictEqual(empty.combinations, []);
+  const association = await stats({ data_source: 'association', workspace_path: 'workspace-61001' });
+  assert.equal(association.summary.requests, '3');
+  assert.equal(association.summary.avg_latency, null);
+  assert.equal(association.combinations[0].plugin_dim, '__unavailable__');
+  assert.deepStrictEqual(association.combinations[0].quota_account_ids, ['example']);
+  const emptyAssociation = await stats({ data_source: 'association', workspace_path: 'missing' });
+  assert.equal(emptyAssociation.summary.requests, null);
+  assert.deepStrictEqual(emptyAssociation.combinations, []);
 }
 
 async function testUsageFilterOptions(client) {
