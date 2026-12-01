@@ -9,7 +9,7 @@
 
 const Logger = require('../logger');
 const { quotaFetch } = require('../utils/quota-request-context');
-const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
+const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
 const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { buildAuthHeaders } = require('../utils/request-policy');
@@ -23,16 +23,35 @@ function fusionStreamClosed(res, options = {}) {
 
 function watchFusionClient(res, options) {
   const request = res.req;
-  let disconnected = false;
-  const disconnect = () => { disconnected = true; };
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
   const onRequestClose = () => { if (!request.complete) disconnect(); };
+  const signal = combineAbortSignals(controller.signal, options.signal, request?._requestLifecycle?.signal);
+  const isClosed = () => signal.aborted || fusionStreamClosed(res, options) || res.writableFinished;
   request?.on('close', onRequestClose);
+  request?.on('aborted', disconnect);
   res.once?.('close', disconnect);
+  res.once?.('finish', disconnect);
   return {
-    isClosed: () => disconnected || fusionStreamClosed(res, options),
+    isClosed,
+    signal,
+    async write(wire) {
+      if (isClosed()) return;
+      try {
+        if (res.write(wire) !== false || isClosed()) return;
+        await waitForResponseDrain(res, signal);
+      } catch (error) {
+        if (isClosed()) return;
+        disconnect();
+        throw error;
+      }
+    },
     dispose() {
       request?.removeListener('close', onRequestClose);
+      request?.removeListener('aborted', disconnect);
       res.removeListener?.('close', disconnect);
+      res.removeListener?.('finish', disconnect);
+      releaseCombinedAbortSignal(signal);
     }
   };
 }
@@ -58,13 +77,8 @@ async function injectFusionSignature(res, { format, model, usage, hasTextContent
   }
 }
 
-async function* readFusionStreamEvents(reader, res, options, isClosed) {
-  const request = res.req;
-  const signal = combineAbortSignals(options.signal, request?._requestLifecycle?.signal);
+async function* readFusionStreamEvents(reader, res, { isClosed, signal }) {
   const upstream = watchClientStreamReader(reader, res, signal);
-  const onRequestClose = () => { if (!request.complete) upstream.disconnect(); };
-  request?.on('close', onRequestClose);
-  request?.on('aborted', upstream.disconnect);
   const readChunk = createUpstreamSSEChunkReader(frame => {
     if (frame.event === 'error') throw new Error('上游流报告错误事件');
     return { value: frame };
@@ -87,13 +101,7 @@ async function* readFusionStreamEvents(reader, res, options, isClosed) {
     }
   } finally {
     if (isClosed()) upstream.disconnect();
-    try {
-      await upstream.close();
-    } finally {
-      request?.removeListener('close', onRequestClose);
-      request?.removeListener('aborted', upstream.disconnect);
-      releaseCombinedAbortSignal(signal);
-    }
+    await upstream.close();
   }
 }
 const {
@@ -369,13 +377,14 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
   let terminalChunk = null;
   const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
   const streamNormLog = { logged: false };
-  const { isClosed, dispose } = watchFusionClient(res, options);
+  const client = watchFusionClient(res, options);
+  const { isClosed, write, dispose } = client;
   const writeChunk = chunk => {
-    if (!isClosed()) res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+    return write(`data: ${JSON.stringify(chunk)}\n\n`);
   };
 
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
       if (data.trim() === '[DONE]') {
         if (sawDone) throw new Error('重复的 OpenAI DONE');
         sawDone = true;
@@ -405,14 +414,14 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
         finishReason = choice.finish_reason;
         // 正文与 finish 可在同一帧，拆开后只暂存结束标记，签名须先于它。
         if (choice.delta && Object.keys(choice.delta).length) {
-          writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
+          await writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
         }
         terminalChunk = { ...normalized, choices: [{ ...normalized.choices[0], delta: {} }] };
       } else if (terminalChunk) {
         // finish 后的 usage 留到签名之后，避免整个响应的结束信息提前发送。
         continue;
       } else {
-        writeChunk(normalized);
+        await writeChunk(normalized);
       }
     }
   } catch (err) {
@@ -439,11 +448,11 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
           id: streamMeta.id, created: streamMeta.created, model: streamMeta.model, delta: { content: text }
         }))
       });
-      if (terminalChunk) writeChunk(terminalChunk);
-      if (lastUsage) writeChunk(buildChatCompletionChunk({
+      if (terminalChunk) await writeChunk(terminalChunk);
+      if (lastUsage) await writeChunk(buildChatCompletionChunk({
         id: streamMeta.id, created: streamMeta.created, model: streamMeta.model, choices: [], usage: lastUsage
       }));
-      if (!isClosed()) res.write('data: [DONE]\n\n');
+      await write('data: [DONE]\n\n');
     }
     if (!isClosed()) res.end();
   } finally {
@@ -517,15 +526,16 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
   let streamFailed = false;
   let sawFinish = false;
   let sawDone = false;
-  const { isClosed, dispose } = watchFusionClient(res, options);
+  const client = watchFusionClient(res, options);
+  const { isClosed, write, dispose } = client;
 
   const writeEvent = (obj) => {
     if (isClosed()) return false;
-    return res.write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
+    return write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
   };
 
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
       chunkCount++;
       if (data.trim() === '[DONE]') {
         if (sawDone) throw new Error('重复的 OpenAI DONE');
@@ -546,7 +556,7 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
       if (delta.tool_calls?.length || delta.function_call) hasToolCalls = true;
       if (typeof delta.content === 'string') {
         totalContent += delta.content;
-        writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text: delta.content } });
+        await writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text: delta.content } });
       }
       // Fusion 的 Anthropic 输出只向已有 text block 追加正文，不输出 thinking/tool block。
       if (parsed.usage) lastUsage = parsed.usage;
@@ -557,34 +567,35 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
   }
 
   // 发送 Anthropic 流式结束事件：关闭 index 0 的 text block + message 终止事件
-  if (!streamFailed && !isClosed() && (sawFinish || sawDone)) {
-    await injectFusionSignature(res, {
-      format: 'anthropic',
-      model,
-      usage: {
-        promptTokens: lastUsage?.prompt_tokens || 0,
-        completionTokens: lastUsage?.completion_tokens || 0,
-        cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
-      },
-      hasTextContent: totalContent.length > 0,
-      hasToolCalls,
-      finishReason: stopReason,
-      requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-      isActive: () => !streamFailed && !isClosed(),
-      emitText: text => {
-        writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } });
-      }
-    });
-    writeEvent({ type: 'content_block_stop', index: blockIndex });
-    writeEvent({
-      type: 'message_delta',
-      delta: { stop_reason: stopReason, stop_sequence: null },
-      usage: { output_tokens: lastUsage?.completion_tokens || 0 }
-    });
-    writeEvent({ type: 'message_stop' });
+  try {
+    if (!streamFailed && !isClosed() && (sawFinish || sawDone)) {
+      await injectFusionSignature(res, {
+        format: 'anthropic',
+        model,
+        usage: {
+          promptTokens: lastUsage?.prompt_tokens || 0,
+          completionTokens: lastUsage?.completion_tokens || 0,
+          cachedTokens: lastUsage?.prompt_tokens_details?.cached_tokens || 0
+        },
+        hasTextContent: totalContent.length > 0,
+        hasToolCalls,
+        finishReason: stopReason,
+        requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
+        isActive: () => !streamFailed && !isClosed(),
+        emitText: text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } })
+      });
+      await writeEvent({ type: 'content_block_stop', index: blockIndex });
+      await writeEvent({
+        type: 'message_delta',
+        delta: { stop_reason: stopReason, stop_sequence: null },
+        usage: { output_tokens: lastUsage?.completion_tokens || 0 }
+      });
+      await writeEvent({ type: 'message_stop' });
+    }
+    if (!isClosed()) res.end();
+  } finally {
+    dispose();
   }
-  if (!isClosed()) res.end();
-  dispose();
 
   const latency = Date.now() - startTime;
   Logger.info(`[Synthesizer] OpenAI->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
@@ -680,15 +691,16 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
   let stopReason = null;
   let currentBlockType = null;
   let currentBlockIndex = null;
-  const { isClosed, dispose } = watchFusionClient(res, options);
+  const client = watchFusionClient(res, options);
+  const { isClosed, write, dispose } = client;
   const writeEvent = obj => {
     if (isClosed()) return false;
-    return res.write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
+    return write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
   };
 
   // 下游 index 0 已由 Fusion 的状态头开启。上游 block 只用于验证顺序，绝不另开签名块。
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
       chunkCount++;
       const parsed = JSON.parse(data);
       if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
@@ -706,14 +718,14 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
         const text = parsed.content_block?.text;
         if (currentBlockType === 'text' && typeof text === 'string' && text.length) {
           totalContent += text;
-          writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+          await writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
         }
       } else if (parsed.type === 'content_block_delta') {
         if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic delta 无对应 block');
         if (currentBlockType === 'text' && parsed.delta?.type === 'text_delta') {
           const text = parsed.delta.text || '';
           totalContent += text;
-          writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+          await writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
         }
       } else if (parsed.type === 'content_block_stop') {
         if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic stop 无对应 block');
@@ -734,30 +746,31 @@ async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res,
   }
 
   // 统一发送结束事件：关闭 index 0 的 text block + message 终止事件
-  if (!streamFailed && !isClosed() && sawStop && stopReason) {
-    await injectFusionSignature(res, {
-      format: 'anthropic',
-      model,
-      usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
-      hasTextContent: totalContent.length > 0,
-      hasToolCalls,
-      finishReason: stopReason,
-      requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-      isActive: () => !streamFailed && !isClosed(),
-      emitText: text => {
-        writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
-      }
-    });
-    writeEvent({ type: 'content_block_stop', index: 0 });
-    writeEvent({
-      type: 'message_delta',
-      delta: { stop_reason: stopReason, stop_sequence: null },
-      usage: { output_tokens: outputTokens }
-    });
-    writeEvent({ type: 'message_stop' });
+  try {
+    if (!streamFailed && !isClosed() && sawStop && stopReason) {
+      await injectFusionSignature(res, {
+        format: 'anthropic',
+        model,
+        usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
+        hasTextContent: totalContent.length > 0,
+        hasToolCalls,
+        finishReason: stopReason,
+        requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
+        isActive: () => !streamFailed && !isClosed(),
+        emitText: text => writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
+      });
+      await writeEvent({ type: 'content_block_stop', index: 0 });
+      await writeEvent({
+        type: 'message_delta',
+        delta: { stop_reason: stopReason, stop_sequence: null },
+        usage: { output_tokens: outputTokens }
+      });
+      await writeEvent({ type: 'message_stop' });
+    }
+    if (!isClosed()) res.end();
+  } finally {
+    dispose();
   }
-  if (!isClosed()) res.end();
-  dispose();
 
   const latency = Date.now() - startTime;
   Logger.info(`[Synthesizer] Anthropic 流式完成: latency=${latency}ms, content_length=${totalContent.length}`);
@@ -851,7 +864,8 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
   let streamFailed = false;
   let sawStop = false;
   let stopReason = null;
-  const { isClosed, dispose } = watchFusionClient(res, options);
+  const client = watchFusionClient(res, options);
+  const { isClosed, write, dispose } = client;
 
   const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
 
@@ -879,11 +893,11 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
         usage: partial.usage
       });
     }
-    return res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+    return write(`data: ${JSON.stringify(chunk)}\n\n`);
   };
 
   try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, options, isClosed)) {
+    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
       chunkCount++;
       const parsed = JSON.parse(data);
       if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
@@ -901,7 +915,7 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
         const text = parsed.content_block?.text;
         if (currentBlockType === 'text' && typeof text === 'string' && text.length) {
           totalContent += text;
-          writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
+          await writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
         }
       } else if (parsed.type === 'content_block_delta') {
         if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic delta 无对应 block');
@@ -909,9 +923,9 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
         if (currentBlockType === 'text' && deltaType === 'text_delta') {
           const text = parsed.delta.text || '';
           totalContent += text;
-          writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
+          await writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] });
         } else if (currentBlockType === 'thinking' && deltaType === 'thinking_delta') {
-          writeOpenAIEvent({ choices: [{ delta: { reasoning_content: parsed.delta.thinking }, index: 0 }] });
+          await writeOpenAIEvent({ choices: [{ delta: { reasoning_content: parsed.delta.thinking }, index: 0 }] });
         }
       } else if (parsed.type === 'content_block_stop') {
         if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic stop 无对应 block');
@@ -931,31 +945,34 @@ async function streamAnthropicToOpenAISynthesis(baseUrl, provider, model, messag
     Logger.error(`[Synthesizer] Anthropic->OpenAI 流式读取错误: ${err.message}`);
   }
 
-  if (!streamFailed && !isClosed() && sawStop && stopReason) {
-    await injectFusionSignature(res, {
-      format: 'openai',
-      model,
-      usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
-      hasTextContent: totalContent.length > 0,
-      hasToolCalls,
-      finishReason: stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop',
-      requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-      isActive: () => !streamFailed && !isClosed(),
-      emitText: text => writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] })
-    });
-    writeOpenAIEvent({ choices: [{ delta: {}, index: 0, finish_reason: stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop' }] });
-    writeOpenAIEvent({
-      choices: [],
-      usage: {
-        prompt_tokens: inputTokens,
-        completion_tokens: outputTokens,
-        total_tokens: inputTokens + outputTokens
-      }
-    });
-    if (!isClosed()) res.write('data: [DONE]\n\n');
+  try {
+    if (!streamFailed && !isClosed() && sawStop && stopReason) {
+      await injectFusionSignature(res, {
+        format: 'openai',
+        model,
+        usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
+        hasTextContent: totalContent.length > 0,
+        hasToolCalls,
+        finishReason: stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop',
+        requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
+        isActive: () => !streamFailed && !isClosed(),
+        emitText: text => writeOpenAIEvent({ choices: [{ delta: { content: text }, index: 0 }] })
+      });
+      await writeOpenAIEvent({ choices: [{ delta: {}, index: 0, finish_reason: stopReason === 'tool_use' ? 'tool_calls' : stopReason === 'max_tokens' ? 'length' : 'stop' }] });
+      await writeOpenAIEvent({
+        choices: [],
+        usage: {
+          prompt_tokens: inputTokens,
+          completion_tokens: outputTokens,
+          total_tokens: inputTokens + outputTokens
+        }
+      });
+      await write('data: [DONE]\n\n');
+    }
+    if (!isClosed()) res.end();
+  } finally {
+    dispose();
   }
-  if (!isClosed()) res.end();
-  dispose();
 
   const latency = Date.now() - startTime;
   Logger.info(`[Synthesizer] Anthropic->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}`);

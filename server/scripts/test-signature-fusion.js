@@ -14,7 +14,7 @@ const root = path.join(__dirname, '..');
 
 function loadActual(file, mocks, extra = '') {
   const context = {
-    module: { exports: {} }, console, Buffer, TextDecoder, AbortSignal,
+    module: { exports: {} }, console, Buffer, TextDecoder, AbortController, AbortSignal,
     require(name) {
       assert(Object.hasOwn(mocks, name), `未预期依赖 ${name}`);
       return mocks[name];
@@ -63,12 +63,24 @@ async function run(name, settings = {}) {
   req.apiUser = { signature: { enabled: settings.enabled !== false, template: 'SIG {tokens} {cached_tokens}' } };
   req._signaturePreloadPromise = Promise.resolve({});
   const writes = [];
+  const blockedWrites = [];
   const res = Object.assign(new EventEmitter(), {
     req, writableEnded: false, destroyed: false,
     write(value) {
       assert(!this.writableEnded && !this.destroyed, '不能向关闭响应写入');
       writes.push(value);
       if (settings.disconnectOnWrite) req.emit('close');
+      if (settings.backpressure?.test(value)) {
+        this.writableNeedDrain = true;
+        const snapshot = { writes: writes.length, reads };
+        setImmediate(() => {
+          blockedWrites.push({ extraWrites: writes.length - snapshot.writes, extraReads: reads - snapshot.reads, ended: this.writableEnded });
+          this.writableNeedDrain = false;
+          if (settings.closeDuringDrain) req.emit('close');
+          else this.emit('drain');
+        });
+        return false;
+      }
       return true;
     },
     end() { this.writableEnded = true; }
@@ -151,13 +163,14 @@ async function run(name, settings = {}) {
   assert.equal(req.listenerCount('aborted'), 0);
   assert.equal(res.listenerCount('close'), 0);
   assert.equal(res.listenerCount('finish'), 0);
+  assert.equal(res.listenerCount('drain'), 0);
   assert(Number.isFinite(result.latency), '返回有限 latency');
   const output = writes.join('');
   const events = output.split('\n').filter(line => line.startsWith('data: ')).map(line => {
     const data = line.slice(6);
     return data === '[DONE]' ? data : JSON.parse(data);
   });
-  return { output, events, result: JSON.parse(JSON.stringify(result)), calls, res };
+  return { output, events, result: JSON.parse(JSON.stringify(result)), calls, res, blockedWrites };
 }
 
 for (const name of names) {
@@ -247,6 +260,19 @@ for (const name of names) {
     const { output, calls } = await run(name, { completedRequestClose: true });
     assert(output.includes('SIG 10 tokens 2'));
     assert.equal(calls, 1);
+  });
+  test(`${name}: 背压暂停正文、签名和终态直到 drain`, { timeout: 2000 }, async () => {
+    const { blockedWrites, res } = await run(name, {
+      backpressure: /正文|SIG |event: message_stop|data: \[DONE\]/
+    });
+    assert.deepEqual(blockedWrites, Array.from({ length: 3 }, () => ({ extraWrites: 0, extraReads: 0, ended: false })));
+    assert.equal(res.writableEnded, true);
+  });
+  test(`${name}: 等待签名 drain 时请求断开，不再发送终态`, { timeout: 2000 }, async () => {
+    const { output, blockedWrites, res } = await run(name, { backpressure: /SIG /, closeDuringDrain: true });
+    assert.equal(blockedWrites.length, 1);
+    assert.doesNotMatch(output, /event: message_stop|data: \[DONE\]/);
+    assert.equal(res.writableEnded, false);
   });
   for (const source of ['response', 'signal']) {
     test(`${name}: ${source} 关闭唤醒静默上游且不等待取消完成`, { timeout: 2000 }, async () => {
