@@ -33,7 +33,7 @@ const { clientErrorBody, injectPromptIntoIr, irText, scrubPromptFromBlocks } = r
 const { fetchWithModelIdentity } = require('./identity');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
-async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, signal = req._requestLifecycle?.signal }) {
+async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, signal = req._requestLifecycle?.signal }) {
   const mayAppendSignature = canAppendStreamSignature(req, body);
   const trailingEvents = [];
   let usage;
@@ -46,6 +46,9 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
   };
 
   const onStart = async () => {
+    signal?.throwIfAborted();
+    startResponse?.();
+    signal?.throwIfAborted();
     await writer.start?.();
     signal?.throwIfAborted();
     await historyWriter?.start();
@@ -204,19 +207,16 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
 
   if (stream) {
     const alt = options.clientAlt === 'json' ? 'json' : 'sse';
-    if (clientDialect === 'gemini' && alt === 'json') {
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    } else {
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    }
-    res.setHeader('Cache-Control', 'no-cache, no-store');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    forwardUpstreamHeaders(res, response.headers);
-    res.setHeader('Content-Type', clientDialect === 'gemini' && alt === 'json'
-      ? 'application/json; charset=utf-8'
-      : 'text/event-stream; charset=utf-8');
-    res.flushHeaders();
+    const startResponse = () => {
+      res.setHeader('Cache-Control', 'no-cache, no-store');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      forwardUpstreamHeaders(res, response.headers);
+      res.setHeader('Content-Type', clientDialect === 'gemini' && alt === 'json'
+        ? 'application/json; charset=utf-8'
+        : 'text/event-stream; charset=utf-8');
+      res.flushHeaders();
+    };
 
     const downstream = requestLifecycle.watchResponseStream(res, req._requestLifecycle?.signal);
     const clientSignal = downstream.signal;
@@ -239,12 +239,12 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       ? createStreamWriter('interactions') : null;
     let result;
     try {
-      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, signal: streamSignal });
+      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, signal: streamSignal });
     } catch (error) {
       const failure = streamSignal?.aborted ? streamSignal.reason : error;
       Logger.warn(`[Bridge] stream error: ${failure.message}`);
       attempt.finish({ completed: false });
-      if (!clientClosed() && !(interactionSignal?.aborted && res.writableNeedDrain)) {
+      if (res.headersSent && !clientClosed() && !(interactionSignal?.aborted && res.writableNeedDrain)) {
         reportingFailure = true;
         try { await writer.error(failure); } catch { /* ignore */ }
       }
@@ -253,7 +253,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     } finally {
       requestLifecycle.releaseCombinedAbortSignal(streamSignal);
       downstream.dispose();
-      if (!clientClosed()) res.end();
+      if (res.headersSent && !clientClosed()) res.end();
     }
     const metrics = attempt.finish({
       promptTokens: result.promptTokens,

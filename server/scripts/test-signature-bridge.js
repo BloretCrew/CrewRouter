@@ -39,7 +39,7 @@ const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
   enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError,
   onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, upstreamFormat = 'gemini', onMetrics, onResponse,
-  onHistoryClone, store } = {}) {
+  onHistoryClone, store, onFlushHeaders } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   if (store !== undefined) body.store = store;
@@ -51,7 +51,11 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
   };
   const res = Object.assign(new EventEmitter(), {
     writableEnded: false, destroyed: false, headersSent: false,
-    setHeader() {}, flushHeaders() { this.headersSent = true; },
+    setHeader() {},
+    flushHeaders() {
+      onFlushHeaders?.(this);
+      this.headersSent = true;
+    },
     write(value) {
       if (writeError && value.includes('SIG 10 tokens')) throw writeError;
       wire.push(value);
@@ -176,6 +180,47 @@ for (const direct of [false, true]) {
     assert.equal(res.listenerCount('close'), 0);
   });
 }
+
+test('Bridge cancels the upstream and releases its reader when flushing headers fails', async () => {
+  const failure = new Error('fixture header write failed');
+  let cancellations = 0;
+  let res;
+  const metrics = [];
+  const upstreamBody = new ReadableStream({ cancel() { cancellations++; } }, { highWaterMark: 0 });
+  await assert.rejects(run('responses', {
+    upstreamBody,
+    onResponse(response) { res = response; },
+    onFlushHeaders() { throw failure; },
+    onMetrics(value) { metrics.push(value.completed); },
+    onWrite() { assert.fail('must not write before headers are sent'); },
+    onEnd() { assert.fail('must not commit the response after a header setup failure'); },
+  }), error => error === failure);
+  assert.equal(cancellations, 1);
+  assert.equal(upstreamBody.locked, false);
+  assert.equal(res.listenerCount('close'), 0);
+  assert.equal(res.listenerCount('finish'), 0);
+  assert.deepEqual(metrics, [false]);
+});
+
+test('Bridge observes downstream close during header flush before reading upstream', async () => {
+  let cancellations = 0;
+  let res;
+  const upstreamBody = new ReadableStream({
+    pull() { assert.fail('must not read after the downstream closes'); },
+    cancel() { cancellations++; },
+  }, { highWaterMark: 0 });
+  await assert.rejects(run('responses', {
+    upstreamBody,
+    onResponse(response) { res = response; },
+    onFlushHeaders(response) { response.emit('close'); },
+    onWrite() { assert.fail('must not write after the downstream closes'); },
+    onEnd() { assert.fail('must not end an already closed response'); },
+  }), { name: 'AbortError' });
+  assert.equal(cancellations, 1);
+  assert.equal(upstreamBody.locked, false);
+  assert.equal(res.listenerCount('close'), 0);
+  assert.equal(res.listenerCount('finish'), 0);
+});
 
 test('Interactions cancellation releases a silent upstream reader even after headers', { timeout: 1500 }, async () => {
   const interaction = new AbortController();
