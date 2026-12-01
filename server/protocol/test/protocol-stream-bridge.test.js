@@ -313,6 +313,29 @@ test('Interactions writer emits the documented step event sequence', async () =>
   assert.equal(steps.some(step => step.type === 'function_call'), true);
 });
 
+test('Interactions bridge keeps interleaved function steps separate in SSE and history', async () => {
+  const upstream = await readBridgeFrames('interactions',
+    { event_type: 'step.start', index: 4, step: { type: 'function_call', id: 'first', name: 'one' } },
+    { event_type: 'step.delta', index: 4, delta: { type: 'arguments_delta', arguments: '{"first":' } },
+    { event_type: 'step.start', index: 8, step: { type: 'function_call', id: 'second', name: 'two' } },
+    { event_type: 'step.delta', index: 8, delta: { type: 'arguments_delta', arguments: '{"second":2}' } },
+    { event_type: 'step.stop', index: 8 },
+    { event_type: 'step.delta', index: 9, delta: { type: 'text', text: 'tail' } },
+    { event_type: 'step.delta', index: 4, delta: { type: 'arguments_delta', arguments: '1}' } },
+    { event_type: 'step.stop', index: 4 },
+    { event_type: 'interaction.completed', interaction: { status: 'requires_action' } });
+  const { output, writer } = await collect('interactions', upstream);
+  const events = frames(output).filter(frame => !frame.done).map(frame => JSON.parse(frame.data));
+  assert.deepEqual(events.filter(event => event.event_type === 'step.start').map(event => [event.index, event.step.type, event.step.id]), [
+    [0, 'function_call', 'first'], [1, 'function_call', 'second'], [2, 'model_output', undefined],
+  ]);
+  assert.deepEqual(events.filter(event => event.delta?.type === 'arguments_delta').map(event => [event.index, event.delta.arguments]), [
+    [1, '{"second":2}'], [0, '{"first":1}'],
+  ]);
+  assert.deepEqual(events.filter(event => event.event_type === 'step.stop').map(event => event.index), [1, 0, 2]);
+  assert.deepEqual(writer.getSteps().map(step => step.arguments ?? step.content[0].text), [{ first: 1 }, { second: 2 }, 'tail']);
+});
+
 test('stream writers flush partial tool argument deltas', async () => {
   const deltas = [
     { delta: { blocks: [{ type: 'tool_call', id: 'c9', name: 'fn', argumentsText: '{"a":', streamDelta: true }] } },

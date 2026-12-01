@@ -58,7 +58,11 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     const blocks = event.delta?.blocks;
     geminiSignatures.rememberBlocks(blocks);
     scrubPromptFromBlocks(blocks, scrubPrompt);
-    if (historyWriter) await historyWriter.push(structuredClone(event));
+    if (historyWriter) {
+      const historyEvent = structuredClone(event);
+      await historyWriter.push(historyEvent);
+      if (historyEvent.completedTool) await historyWriter.completeTool?.(historyEvent.completedTool);
+    }
     if (event.usage) usage = event.usage;
     if (event.finishReason) finishReason = event.finishReason;
     for (const block of blocks || []) {

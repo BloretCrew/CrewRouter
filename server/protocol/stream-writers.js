@@ -673,10 +673,9 @@ function createInteractionsWriter(options = {}) {
   const id = options.id || genId('v1');
   const model = options.model;
   const created = new Date().toISOString();
-  let sequence = 0;
-  let stepIndex = -1;
   let current = null;
   const steps = [];
+  const tools = createToolStateIndex();
   let usage;
   let finishReason;
   let toolCalls = 0;
@@ -698,21 +697,12 @@ function createInteractionsWriter(options = {}) {
     };
   }
 
-  async function startStep(type, extra = {}) {
+  async function startStep(type) {
     if (current && current.type === type) return current;
     await stopStep();
-    stepIndex += 1;
-    current = { index: stepIndex, type, content: [], argumentsText: '', ...extra };
-    steps.push(current);
-    if (type === 'function_call') {
-      toolCalls += 1;
-      await emit('step.start', {
-        index: current.index,
-        step: { type: 'function_call', id: current.id, name: current.name, arguments: {} }
-      });
-    } else {
-      await emit('step.start', { index: current.index, step: { type } });
-    }
+    current = { index: steps.length, type, content: [] };
+    steps.push(null);
+    await emit('step.start', { index: current.index, step: { type } });
     return current;
   }
 
@@ -720,20 +710,60 @@ function createInteractionsWriter(options = {}) {
     if (!current) return;
     const finished = current;
     current = null;
-    if (finished.type === 'function_call') {
-      let args = {};
-      try { args = JSON.parse(finished.argumentsText || '{}'); } catch { args = {}; }
-      const step = { type: 'function_call', id: finished.id, name: finished.name, arguments: args };
-      if (finished.signature) step.signature = finished.signature;
-      finished.final = step;
-    } else if (finished.type === 'thought') {
+    if (finished.type === 'thought') {
       const text = finished.text || '';
-      const step = { type: 'thought', ...(finished.signature ? { signature: finished.signature } : {}), ...(text ? { summary: [{ type: 'text', text }] } : {}) };
-      finished.final = step;
+      steps[finished.index] = { type: 'thought', ...(finished.signature ? { signature: finished.signature } : {}), ...(text ? { summary: [{ type: 'text', text }] } : {}) };
     } else {
-      finished.final = { type: 'model_output', content: finished.content };
+      steps[finished.index] = { type: 'model_output', content: finished.content };
     }
     await emit('step.stop', { index: finished.index });
+  }
+
+  async function startTool(state) {
+    if (state.stepIndex != null) return;
+    await stopStep();
+    state.stepIndex = steps.length;
+    state.id ||= genId('call');
+    steps.push(null);
+    toolCalls++;
+    await emit('step.start', {
+      index: state.stepIndex,
+      step: { type: 'function_call', id: state.id, name: state.name, arguments: {} }
+    });
+  }
+
+  async function finishTool(state, snapshot) {
+    if (state.done || (!state.id && !state.name)) return;
+    await startTool(state);
+    const argumentsText = typeof snapshot === 'string' ? snapshot : (state.argumentsText || JSON.stringify(state.input || {}));
+    let args = {};
+    try { args = JSON.parse(argumentsText || '{}'); } catch { args = {}; }
+    const index = state.stepIndex;
+    state.done = true;
+    steps[index] = { type: 'function_call', id: state.id, name: state.name, arguments: args };
+    await emit('step.delta', { index, delta: { type: 'arguments_delta', arguments: argumentsText } });
+    await emit('step.stop', { index });
+  }
+
+  async function pushTool(block) {
+    const index = tools.resolve(block);
+    let state = tools.states.get(index);
+    if (!state) {
+      state = { index, argumentsText: '' };
+      tools.states.set(index, state);
+    }
+    if (state.done) return;
+    if (block.type === 'tool_call') {
+      tools.assignId(state, block.id);
+      state.name ||= block.name;
+      if (block.input && Object.keys(block.input).length) state.input = block.input;
+      if (!block.streamDelta) {
+        await finishTool(state, block.argumentsText || JSON.stringify(block.input || {}));
+        return;
+      }
+    }
+    state.argumentsText += block.argumentsText || '';
+    if (state.id || state.name) await startTool(state);
   }
 
   return {
@@ -773,27 +803,17 @@ function createInteractionsWriter(options = {}) {
             await emit('step.delta', { index: step.index, delta: { type: 'thought_signature', signature: block.signature } });
           }
         } else if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
-          if (block.id && current?.type === 'function_call' && current.id && current.id !== block.id) {
-            await stopStep();
-          }
-          if (block.type === 'tool_call' && !block.streamDelta) {
-            const step = await startStep('function_call', { id: block.id, name: block.name });
-            step.argumentsText = block.argumentsText || JSON.stringify(block.input || {});
-            await emit('step.delta', { index: step.index, delta: { type: 'arguments_delta', arguments: step.argumentsText } });
-          } else {
-            const step = await startStep('function_call', { id: block.id, name: block.name });
-            if (block.id && !step.id) step.id = block.id;
-            if (block.name && !step.name) step.name = block.name;
-            step.argumentsText += block.argumentsText || '';
-            if (block.argumentsText) {
-              await emit('step.delta', { index: step.index, delta: { type: 'arguments_delta', arguments: block.argumentsText } });
-            }
-          }
+          await pushTool(block);
         }
       }
     },
+    async completeTool(completion) {
+      const state = tools.states.get(completion.index);
+      if (state) await finishTool(state, completion.argumentsText);
+    },
     async end(finalEvent = {}) {
       await stopStep();
+      for (const state of tools.states.values()) await finishTool(state);
       const finalFinish = finalEvent.finishReason || finishReason || 'stop';
       if (finalEvent.usage) usage = finalEvent.usage;
       let status = 'completed';
@@ -811,7 +831,7 @@ function createInteractionsWriter(options = {}) {
       return usage;
     },
     getSteps() {
-      return steps.map(step => step.final).filter(Boolean);
+      return steps.filter(Boolean);
     }
   };
 }

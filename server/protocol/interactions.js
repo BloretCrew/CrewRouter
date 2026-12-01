@@ -487,7 +487,7 @@ function decodeStreamEvent(event) {
   } else if (type === 'step.start') {
     const step = eventData.step || {};
     if (step.type === 'function_call') {
-      delta = { role: 'assistant', blocks: [{ type: 'tool_call', id: step.id, name: step.name, input: step.arguments || {}, argumentsText: '' }] };
+      delta = { role: 'assistant', blocks: [{ type: 'tool_call', id: step.id, name: step.name, index: eventData.index ?? 0, input: step.arguments || {}, argumentsText: '', streamDelta: true }] };
     } else if (step.type === 'thought') {
       delta = { role: 'assistant', blocks: [{ type: 'thinking', thinking: '' }] };
     }
@@ -510,6 +510,7 @@ function decodeStreamEvent(event) {
     model,
     eventType: type,
     index: eventData.index,
+    ...(type === 'step.stop' ? { completedTool: { index: eventData.index } } : {}),
     delta,
     finishReason,
     usage,
@@ -544,7 +545,7 @@ function encodeStreamEvent(ir) {
     return { event_type: 'step.delta', index: ir.index || 0, delta: { type: 'thought_summary', content: { type: 'text', text: block.thinking || '' } } };
   }
   if (block?.type === 'tool_call_delta') return { event_type: 'step.delta', index: block.index ?? ir.index ?? 0, delta: { type: 'arguments_delta', arguments: block.argumentsText || '' } };
-  if (block?.type === 'tool_call') return { event_type: 'step.start', index: ir.index || 0, step: { type: 'function_call', id: block.id, name: block.name, arguments: block.input || {} } };
+  if (block?.type === 'tool_call') return { event_type: 'step.start', index: block.index ?? ir.index ?? 0, step: { type: 'function_call', id: block.id, name: block.name, arguments: block.input || {} } };
   if (ir.eventType === 'interaction.completed' || ir.finishReason) return { event_type: 'interaction.completed', interaction: { id: ir.id, status: statusFor(ir), model: ir.model, usage: encodeUsage(ir.usage) } };
   return { event_type: ir.eventType || 'interaction.status_update', interaction_id: ir.id, status: 'in_progress' };
 }

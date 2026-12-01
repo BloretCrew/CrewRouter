@@ -339,6 +339,24 @@ test('bridge does not treat a signature write failure as a recoverable generatio
   }
 });
 
+test('Interactions writes the completed tool arguments to both the client stream and unsigned history', async () => {
+  const events = [
+    irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '{"city":' }]),
+    { completedTool: { index: 0, argumentsText: JSON.stringify(args) } },
+  ];
+  for (const enabled of [false, true]) {
+    let argumentFramesBeforeTerminal;
+    const { data, result } = await run('interactions', {
+      events, enabled,
+      onBeforeTerminal(raw) { argumentFramesBeforeTerminal = raw.includes('arguments_delta'); },
+    });
+    assert.equal(argumentFramesBeforeTerminal, !enabled);
+    assert.deepEqual(wireOrder('interactions', data), enabled ? ['ANSWER', '\n\nSIG 10 tokens', 'TOOL'] : ['ANSWER', 'TOOL']);
+    assert.deepEqual(toolArguments('interactions', data), args);
+    assert.deepEqual(result.interactionSteps.map(step => step.arguments ?? step.content.map(part => part.text).join('')), ['ANSWER', args]);
+  }
+});
+
 for (const events of [
   [irEvent([text('ANSWER'), tool()])],
   [irEvent([text('FIRST')]), irEvent([tool()]), irEvent([text('SECOND')])],
