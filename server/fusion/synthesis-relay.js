@@ -5,7 +5,7 @@ const { withSynthesisStream } = require('./synthesis-upstream');
 const { billingAttempt } = require('./billing');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('../utils/api-signature');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
 const {
   ensureChatCompletionChunk,
   buildChatCompletionChunk,
@@ -67,6 +67,7 @@ function requireSynthesisTerminal(client, completed) {
 async function consumeOpenAISynthesis(reader, client, emitChunk) {
   let totalContent = '';
   let lastUsage = null;
+  let cumulativeUsage;
   let hasToolCalls = false;
   let finishReason = null;
   let sawDone = false;
@@ -88,7 +89,10 @@ async function consumeOpenAISynthesis(reader, client, emitChunk) {
     if (choice?.finish_reason != null) finishReason = choice.finish_reason;
     if (typeof delta?.content === 'string') totalContent += delta.content;
     if (delta?.tool_calls?.length || delta?.function_call) hasToolCalls = true;
-    if (parsed.usage) lastUsage = parsed.usage;
+    if (parsed.usage) {
+      lastUsage = parsed.usage;
+      mergeOpenAIUsageSnapshot(cumulativeUsage ||= {}, parsed.usage);
+    }
     await emitChunk(parsed, choice, afterFinish);
   }
 
@@ -98,7 +102,7 @@ async function consumeOpenAISynthesis(reader, client, emitChunk) {
   return {
     totalContent, lastUsage, hasToolCalls, finishReason, chunkCount,
     completed,
-    usage: normalizeUsageTokens(lastUsage)
+    usage: normalizeUsageTokens(cumulativeUsage)
   };
 }
 

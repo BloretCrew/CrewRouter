@@ -3,7 +3,7 @@
 // 网关实现：streamOpenAIAsResponses, streamAnthropicAsResponses, proxyOpenAIForResponses, proxyAnthropicForResponses
 
 const Logger = require('../../logger');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../../utils/token-normalize');
 const { scrubResponsesApiResult } = require('../../utils/inject-prompt-scrub');
 const { finalizeJsonSignature, finalizeStreamSignature } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
@@ -66,7 +66,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
     }
     const choice = parsed.choices?.[0];
     if (choice?.finish_reason) rawFinish = choice.finish_reason;
-    if (parsed.usage) lastUsage = parsed.usage;
+    if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
     const delta = choice?.delta;
     if (!delta) return;
     // OpenAI 兼容上游有时把 content 返回为多模态数组；目标 Responses 只能表达文本，
@@ -137,10 +137,11 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 
     await closeReasoning();
     const recordedContent = totalContent;
+    const normalized = normalizeUsageTokens(lastUsage, 'openai');
     try {
       await finalizeStreamSignature(req, {
         model,
-        normalized: normalizeUsageTokens(lastUsage, 'openai'),
+        normalized,
         ...signatureMeta
       }, {
         format: 'responses',
@@ -186,7 +187,6 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
     const emittedTools = pendingTools.length;
 
     const finalOutput = outputItems.sort((a, b) => a.index - b.index).map(entry => entry.item);
-    const normalized = normalizeUsageTokens(lastUsage, 'openai');
     const completedResponse = {
       ...baseResponse,
       status: terminal.status,

@@ -303,6 +303,13 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
           : (['compat-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) ? 'openai' : format);
         const frames = streamFrames(streamFormat, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        if (mode === 'openai-usage-snapshots') {
+          res.end(frames.start + frames.delta
+            + frame({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 12, prompt_tokens_details: { cached_tokens: 2 } } })
+            + frame({ choices: [], usage: { completion_tokens: 3, completion_tokens_details: { reasoning_tokens: 1 } } })
+            + 'data: [DONE]\n\n');
+          return;
+        }
         if (mode === 'anthropic-usage-snapshots') {
           res.end(frames.start + frames.delta
             + frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop')
@@ -542,6 +549,22 @@ async function main() {
         const deltas = chunks.filter(chunk => chunk.type === 'message_delta');
         assert.deepEqual(deltas.map(chunk => chunk.usage.output_tokens), [3, null]);
         assert.equal(chunks.at(-1).type, 'message_stop');
+      }
+    });
+  }
+  for (const route of ['/playground/chat', '/chat/completions', '/messages', '/responses']) {
+    test(`${route} bills merged OpenAI usage snapshots`, { mode: 'openai-usage-snapshots' }, async f => {
+      const body = route === '/responses' ? responsesBody : { ...playgroundBody, stream: true };
+      const result = await post(f, route, body);
+      assert.match(result.text, /local-text/);
+      await eventually(() => state.billingAttempts === 1, 'OpenAI usage must be billed');
+      const values = state.lastBilling.usageValues;
+      if (route === '/playground/chat') assert.deepEqual([values[2], values[4], values[5]], [15, 12, 3]);
+      else assert.deepEqual(values.slice(3, 7), [15, 12, 3, 2]);
+      if (route === '/responses') {
+        const chunks = result.text.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+        const { usage } = chunks.find(chunk => chunk.type === 'response.completed').response;
+        assert.equal(usage.output_tokens_details.reasoning_tokens, 1);
       }
     });
   }

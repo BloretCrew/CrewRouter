@@ -4,7 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
-const { normalizeUsageTokens } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeOpenAIUsageSnapshot } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
   scrubOpenAiChatCompletion,
@@ -348,7 +348,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
       failure.code = 'upstream_stream_error';
       throw failure;
     }
-    if (parsed.usage) lastUsage = parsed.usage;
+    if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
     const choice = parsed.choices?.[0];
     if (choice?.finish_reason) rawFinish = choice.finish_reason;
     const delta = choice?.delta;
@@ -449,16 +449,15 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
 
     for (const event of toolAssembler.finish()) await emitSSE(event);
     const stopReason = wireShapes.anthropicStopReason(rawFinish);
-    const promptTokens = lastUsage?.prompt_tokens || 0;
-    const completionTokens = lastUsage?.completion_tokens || 0;
-    const normalizedForSig = normalizeUsageTokens(lastUsage, 'openai');
+    const normalized = normalizeUsageTokens(lastUsage, 'openai');
+    const { promptTokens, completionTokens } = normalized;
 
     // 流式签名：有正文才追加；纯 tool 跳过，避免凭空 ensureTextBlockStarted
     let suffix;
     try {
       await finalizeStreamSignature(req, {
         model,
-        normalized: normalizedForSig,
+        normalized,
         providerName: provider.name,
         provider
       }, {
@@ -505,7 +504,6 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
     upstream.assertConnected();
     res.end();
     const latency = Date.now() - startTime;
-    const normalized = normalizeUsageTokens(lastUsage, 'openai');
     if (currentProxyInfo?.proxyId) {
       proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
     }
@@ -513,11 +511,11 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
     const cacheHitRate = promptTokens > 0 ? ((normalized.cachedTokens || 0) / promptTokens * 100).toFixed(1) : 0;
     Logger.info(`[proxyOpenAIToAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${promptTokens || 0}, completion_tokens=${completionTokens}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
     const metricsSnapshot = attempt.finish({
-      promptTokens: promptTokens || normalized.promptTokens,
-      completionTokens: completionTokens || normalized.completionTokens,
+      promptTokens,
+      completionTokens,
       completed: true
     });
-    return { ...normalized, promptTokens, completionTokens, content: totalContent, metrics: metricsSnapshot };
+    return { ...normalized, content: totalContent, metrics: metricsSnapshot };
   } finally {
     upstream.dispose();
   }

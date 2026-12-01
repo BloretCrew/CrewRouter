@@ -9,7 +9,7 @@ const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
 const Logger = require('../logger');
 const config = require('../config-loader');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
 const { calculateCost } = require('../utils/billing');
 const { redactMediaForStorage } = require('../utils/media-redact');
 const { recordQuotaData } = require('../utils/quota-data');
@@ -386,7 +386,7 @@ router.post('/chat', requireAuth, async (req, res) => {
               const reasoning = choice?.delta?.reasoning_content || '';
               totalContent += content;
               totalReasoning += reasoning;
-              if (parsed.usage) lastUsage = parsed.usage;
+              if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
               if (choice?.finish_reason) finishReason = choice.finish_reason;
               if (content || reasoning) {
                 delta = {};

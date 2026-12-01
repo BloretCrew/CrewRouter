@@ -2,7 +2,23 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
+
+test('OpenAI partial snapshots retain count details and invalidate stale totals', () => {
+  const first = { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15, prompt_tokens_details: { cached_tokens: 2, image_tokens: 6 } };
+  const usage = {};
+  mergeOpenAIUsageSnapshot(usage, first);
+  mergeOpenAIUsageSnapshot(usage, { prompt_tokens_details: { cached_tokens: 0, image_tokens: null } });
+  assert.equal(usage.total_tokens, 15);
+  mergeOpenAIUsageSnapshot(usage, { output_tokens: '4', output_tokens_details: { reasoning_tokens: 2 } });
+  assert.equal(usage.total_tokens, undefined);
+  assert.equal(first.prompt_tokens_details.cached_tokens, 2);
+  assert.equal(usage.output_tokens_details.reasoning_tokens, 2);
+  assert.deepEqual(normalizeUsageTokens(usage), {
+    promptTokens: 12, completionTokens: 4, totalTokens: 16, cachedTokens: 0, cacheCreationTokens: 0, imageTokens: 6,
+  });
+  assert.equal(normalizeUsageTokens({ input_tokens_details: { cached_tokens: 3 } }).cachedTokens, 3);
+});
 
 test('Anthropic cumulative snapshots preserve absent fields and apply explicit zeroes and image aliases', () => {
   const usage = {};

@@ -1039,6 +1039,17 @@ test('OpenAI 两路径接收 finish 后的用量，但拒绝重复 DONE 和 DONE
   }
 });
 
+test('OpenAI 合成保留分帧上报的计费明细', async () => {
+  const raw = frame(oaChoice({ content: '正文' }, 'stop'))
+    + frame({ choices: [], usage: { prompt_tokens: 7, prompt_tokens_details: { cached_tokens: 2 } } })
+    + frame({ choices: [], usage: { completion_tokens: 3 } })
+    + 'data: [DONE]\n\n';
+  for (const name of ['streamOpenAISynthesis', 'streamOpenAIToAnthropicSynthesis']) {
+    const { result } = await run(name, { raw });
+    assert.deepEqual(result.usage, expectedOpenAIUsage);
+  }
+});
+
 test('Anthropic 两路径保留 max_tokens stop reason 而非由 usage 猜测', async () => {
   for (const name of ['streamAnthropicSynthesis', 'streamAnthropicToOpenAISynthesis']) {
     const { events } = await run(name, { stopReason: 'max_tokens' });

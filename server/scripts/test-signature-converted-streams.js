@@ -21,7 +21,7 @@ function load(name) {
   return vm.runInNewContext(`(${source.slice(start, end)})`, {
     Date, TextDecoder, Logger,
     finalizeStreamSignature: core.exports.finalizeStreamSignature,
-    normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
+    ...require('../utils/token-normalize'),
     wireShapes: require('../protocol/wire-shapes'),
     createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
     pluginHooks: { hasSubscribers() { return false; } },

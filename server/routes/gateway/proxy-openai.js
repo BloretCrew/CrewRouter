@@ -4,7 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
-const { normalizeUsageTokens } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeOpenAIUsageSnapshot } = require('../../utils/token-normalize');
 const { buildInjectedPrompt, openaiAppend, anthropicAppend, anthropicMessageAppend, responsesAppend } = require('../../utils/inject-prompt');
 const {
   scrubInjectedEcho,
@@ -221,7 +221,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
         totalContent += content;
         if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) hasToolCalls = true;
         if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
-        if (parsed.usage) lastUsage = parsed.usage;
+        if (parsed.usage) mergeOpenAIUsageSnapshot(lastUsage ||= {}, parsed.usage);
         const normalizedChunk = ensureChatCompletionChunk(parsed, {
           id: streamChunkId,
           created: streamCreated,

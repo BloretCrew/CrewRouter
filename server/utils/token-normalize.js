@@ -1,4 +1,29 @@
 const ANTHROPIC_USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+const OPENAI_USAGE_FIELDS = ['prompt_tokens', 'completion_tokens', 'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'cache_creation_input_tokens', 'cache_write_tokens'];
+const OPENAI_USAGE_DETAILS = ['prompt_tokens_details', 'completion_tokens_details', 'input_tokens_details', 'output_tokens_details'];
+const OPENAI_DETAIL_FIELDS = ['cached_tokens', 'cache_creation_tokens', 'cache_write_tokens', 'reasoning_tokens', 'image_tokens', 'audio_tokens', 'accepted_prediction_tokens', 'rejected_prediction_tokens'];
+
+function mergeOpenAIUsageSnapshot(target, update) {
+  if (!update) return;
+  const previousPrompt = target.prompt_tokens ?? target.input_tokens;
+  const previousCompletion = target.completion_tokens ?? target.output_tokens;
+  if (update.prompt_tokens == null && update.input_tokens != null) delete target.prompt_tokens;
+  if (update.completion_tokens == null && update.output_tokens != null) delete target.completion_tokens;
+  for (const field of OPENAI_USAGE_FIELDS) {
+    if (update[field] != null) target[field] = update[field];
+  }
+  if (update.total_tokens == null && ((target.prompt_tokens ?? target.input_tokens) !== previousPrompt
+    || (target.completion_tokens ?? target.output_tokens) !== previousCompletion)) delete target.total_tokens;
+  const imageTokens = update.image_tokens ?? update.imageTokens;
+  if (imageTokens != null) target.image_tokens = imageTokens;
+  for (const detail of OPENAI_USAGE_DETAILS) {
+    if (!update[detail] || typeof update[detail] !== 'object') continue;
+    const counts = target[detail] ||= {};
+    for (const field of OPENAI_DETAIL_FIELDS) {
+      if (update[detail][field] != null) counts[field] = update[detail][field];
+    }
+  }
+}
 
 function mergeAnthropicUsageSnapshot(target, update) {
   if (!update) return;
@@ -86,7 +111,7 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     // OpenAI: usage.prompt_tokens_details.cached_tokens
     promptTokens = normalizeTokenCount(usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens');
     completionTokens = normalizeTokenCount(usage.completion_tokens ?? usage.output_tokens, 'completion_tokens');
-    cachedTokens = normalizeTokenCount(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens, 'cached_tokens');
+    cachedTokens = normalizeTokenCount(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens, 'cached_tokens');
     imageTokens = optionalTokenCount(
       usage.image_tokens
       ?? usage.imageTokens
@@ -112,4 +137,4 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
   };
 }
 
-module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot };
+module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot };
