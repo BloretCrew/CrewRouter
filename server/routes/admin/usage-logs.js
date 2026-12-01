@@ -9,8 +9,8 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
-const { formatShanghaiDateTime } = require('../../utils/timezone');
-const { buildUsageLogsFilter, MODEL_NAME_SELECT, readUsageLogsExport } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter } = require('../../utils/usage-logs-filter');
+const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const {
   normalizeProviderKeyEntries,
@@ -27,22 +27,6 @@ const {
 } = require('../../utils/provider-endpoints');
 
 const { ensureKeyModeColumn } = require('./shared');
-
-// 获取用量日志过滤：见 utils/usage-logs-filter
-function csvEscape(value) {
-  if (value == null) return '';
-  let s = String(value);
-  if (typeof value === 'string' && /^[\s]*[=+@-]/.test(s)) s = `'${s}`;
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
-// 从 plugin_meta.customInstructions 取文件名列表（逗号连接，供 CSV 导出）
-function customInstructionsFiles(pluginMeta) {
-  const ci = pluginMeta && pluginMeta.customInstructions;
-  if (!Array.isArray(ci)) return '';
-  return ci.map((i) => i && i.file).filter(Boolean).map((f) => String(f).trim()).join(',');
-}
 
 // 获取近期 API 调用错误记录
 function buildErrorLogsFilter(query) {
@@ -158,90 +142,9 @@ router.get('/error-logs', requireAuth, requireAdmin, async (req, res) => {
 // 导出调用记录（CSV，沿用当前筛选条件，最多 5 万条）
 router.get('/usage-logs/export', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const maxRows = Math.min(parseInt(req.query.limit) || 50000, 50000);
     const filter = buildUsageLogsFilter(req.query);
-    const result = await readUsageLogsExport(pool, filter, `
-        u.created_at,
-        us.username,
-        u.user_id,
-        ${MODEL_NAME_SELECT},
-        m.upstream_model_id,
-        u.requested_model,
-        u.resolved_model,
-        u.response_model,
-        m.series,
-        p.name as provider_name,
-        ak.key_prefix,
-        ak.name as key_name,
-        u.request_type,
-        COALESCE(u.request_source, 'unknown') as request_source,
-        u.tokens_used,
-        u.prompt_tokens,
-        u.completion_tokens,
-        u.cached_tokens,
-        u.plugin_meta,
-        u.cost,
-        u.latency_ms,
-        u.is_stream,
-        u.ttft_ms,
-        u.tpot_ms,
-        u.output_tps,
-        u.e2e_ms,
-        u.upstream_processing_ms,
-        u.service_tier,
-        u.ip_address
-    `, maxRows);
-
-    const { sourceLabel } = require('../../utils/request-source');
-    const header = [
-      '时间', '用户名', '用户ID', '模型', '上游模型ID', '系列', '供应商',
-      'Key前缀', 'Key名称', '请求类型', '客户端', '总Token', '输入Token', '输出Token',
-      '缓存Token', '积分', '延迟ms', '流式', 'TTFTms', 'TPOTms', '输出TPS', 'E2Ems', '上游处理ms', '服务层级',
-      'IP', '自定义提示词文件', '客户端请求模型', '路由模型', '上游响应模型'
-    ];
-
-    const lines = [header.map(csvEscape).join(',')];
-    for (const row of result.rows) {
-      const created = formatShanghaiDateTime(row.created_at);
-      lines.push([
-        created,
-        row.username || '',
-        row.user_id,
-        row.model_name || '',
-        row.upstream_model_id || '',
-        row.series || '',
-        row.provider_name || '',
-        row.key_prefix || '',
-        row.key_name || '',
-        row.request_type || '',
-        sourceLabel(row.request_source),
-        row.tokens_used || 0,
-        row.prompt_tokens || 0,
-        row.completion_tokens || 0,
-        row.cached_tokens || 0,
-        row.cost != null ? row.cost : '',
-        row.latency_ms != null ? row.latency_ms : '',
-        row.is_stream == null ? '' : (row.is_stream ? '是' : '否'),
-        row.ttft_ms != null ? row.ttft_ms : '',
-        row.tpot_ms != null ? row.tpot_ms : '',
-        row.output_tps != null ? row.output_tps : '',
-        row.e2e_ms != null ? row.e2e_ms : '',
-        row.upstream_processing_ms != null ? row.upstream_processing_ms : '',
-        row.service_tier || '',
-        row.ip_address || '',
-        customInstructionsFiles(row.plugin_meta),
-        row.requested_model || '',
-        row.resolved_model || '',
-        row.response_model || ''
-      ].map(csvEscape).join(','));
-    }
-
-    const stamp = formatShanghaiDateTime(new Date()).replace(/[: ]/g, '-');
-    const bom = '\uFEFF';
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="usage-logs-${stamp}.csv"`);
-    res.send(bom + lines.join('\n'));
-    Logger.info(`[用量导出] admin 导出 ${result.rows.length} 条`);
+    const rowCount = await sendUsageLogsExport(pool, res, filter, req.query.limit, { admin: true });
+    Logger.info(`[用量导出] admin 导出 ${rowCount} 条`);
   } catch (error) {
     Logger.error('[导出用量日志] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

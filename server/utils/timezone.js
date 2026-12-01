@@ -3,6 +3,16 @@
  */
 
 const APP_TIMEZONE = 'Asia/Shanghai';
+const shanghaiDateTimeFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: APP_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false
+});
 
 /** 确保进程时区为上海，避免 Date 本地化与 SQL 墙钟不一致 */
 function ensureProcessTimezone() {
@@ -45,16 +55,7 @@ function formatShanghaiDateTime(date) {
   if (date == null || date === '') return '';
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return '';
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: APP_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  }).formatToParts(d);
+  const parts = shanghaiDateTimeFormatter.formatToParts(d);
   const get = (type) => parts.find(p => p.type === type)?.value || '';
   return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}`;
 }

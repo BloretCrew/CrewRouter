@@ -6,6 +6,8 @@ const path = require('path');
 const vm = require('vm');
 const { ensureUsageModelIdentityColumns, MODEL_IDENTITY_COLUMNS } = require('../utils/usage-model-migration');
 const filters = require('../utils/usage-logs-filter');
+const { csvEscape } = require('../utils/csv');
+const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -23,7 +25,7 @@ function functionSource(source, name) {
   return source.slice(start, end + 2);
 }
 
-function loadHandler(file, route, pool, extra = {}) {
+function loadHandler(file, route, pool) {
   const source = read(file);
   const start = source.indexOf(`router.get('${route}',`);
   assert(start >= 0, route);
@@ -33,21 +35,11 @@ function loadHandler(file, route, pool, extra = {}) {
     router: { get(_route, ...handlers) { handler = handlers.at(-1); } },
     requireAuth() {}, requireAdmin() {}, pool, Logger: logger,
     ...filters,
-    formatShanghaiDateTime: () => '2026-01-01 08:00:00',
-    analyzeMessages: () => ({}),
-    require: name => {
-      if (name === './sessions-view-data') return require('../routes/sessions-view-data');
-      if (name === '../utils/request-source') return require('../utils/request-source');
-      throw new Error(`Unexpected require: ${name}`);
-    },
-    ...extra
+    csvEscape, sendUsageLogsExport,
+    analyzeMessages: () => ({})
   };
-  vm.createContext(context);
-  for (const name of ['csvEscapeUser', 'csvEscape', 'customInstructionsFiles']) {
-    if (source.includes(`function ${name}(`)) vm.runInContext(functionSource(source, name), context);
-  }
-  vm.runInContext(source.slice(start, end), context);
-  return { handler, context };
+  vm.runInNewContext(source.slice(start, end), context);
+  return handler;
 }
 
 function response() {
@@ -71,7 +63,7 @@ async function testReads() {
         }
         return { rows: [route === '/usage-logs' ? { total: '1', ...row } : row] };
       } };
-      const { handler, context } = loadHandler(file, route, pool);
+      const handler = loadHandler(file, route, pool);
       const res = response();
       await handler({ authUser: { id: 41 }, query: {}, params: { id: '7' } }, res);
       assert.strictEqual(res.statusCode, 200);
@@ -85,20 +77,23 @@ async function testReads() {
         assert.strictEqual(actual.cost, row.cost);
         assert.strictEqual(actual.tokens_used, row.tokens_used);
       }
-      const escape = context.csvEscapeUser || context.csvEscape;
-      assert.strictEqual(escape('a,"b"\n'), '"a,""b""\n"');
-      assert.strictEqual(escape(' \t=SUM(1)'), "' \t=SUM(1)");
-      assert.strictEqual(escape(null), '');
-      assert.strictEqual(escape(-1), '-1');
       if (route.endsWith(':id')) {
         const denied = loadHandler(file, route, { async query() { return { rows: [] }; } });
         const missing = response();
-        await denied.handler({ authUser: { id: 42 }, query: {}, params: { id: '7' } }, missing);
+        await denied({ authUser: { id: 42 }, query: {}, params: { id: '7' } }, missing);
         assert.strictEqual(missing.statusCode, 404);
       }
     }
   }
-  for (const route of ['/trace-sessions/:publicId', '/trace-sessions/:publicId/export']) {
+  await testTraceReads();
+}
+
+async function testTraceReads() {
+  for (const [route, format] of [
+    ['/trace-sessions/:publicId', 'json'],
+    ['/trace-sessions/:publicId/export', 'json'],
+    ['/trace-sessions/:publicId/export', 'csv'],
+  ]) {
     let count = 0;
     const pool = { async query(sql, params) {
       count++;
@@ -111,13 +106,20 @@ async function testReads() {
       assert.deepStrictEqual(Array.from(params), [2, 41]);
       return { rows: [row] };
     } };
-    const { handler } = loadHandler('routes/user.js', route, pool);
+    const handler = loadHandler('routes/user.js', route, pool);
     const res = response();
-    await handler({ authUser: { id: 41 }, params: { publicId: 'trace' }, query: {} }, res);
-    assert.strictEqual(res.data.events[0].response_model, 'upstream');
+    await handler({ authUser: { id: 41 }, params: { publicId: 'trace' }, query: { format } }, res);
+    assert.strictEqual(res.statusCode, 200);
+    if (format === 'csv') {
+      assert.strictEqual(res.headers['Content-Type'], 'text/csv; charset=utf-8');
+      assert.match(res.data, /^\ufeffid,created_at,/);
+      assert.ok(res.data.endsWith("'=client,route,upstream"));
+    } else {
+      assert.strictEqual(res.data.events[0].response_model, 'upstream');
+    }
     const denied = loadHandler('routes/user.js', route, { async query() { return { rows: [] }; } });
     const missing = response();
-    await denied.handler({ authUser: { id: 42 }, params: { publicId: 'trace' }, query: {} }, missing);
+    await denied({ authUser: { id: 42 }, params: { publicId: 'trace' }, query: {} }, missing);
     assert.strictEqual(missing.statusCode, 404);
   }
 }
@@ -328,7 +330,7 @@ async function testUsagePagination(client) {
       id INT PRIMARY KEY, user_id INT, model_id TEXT, provider_id TEXT, api_key_id INT,
       tokens_used INT, prompt_tokens INT, completion_tokens INT, cached_tokens INT, request_type TEXT,
       request_source TEXT, user_agent TEXT, latency_ms INT, ip_address TEXT, plugin_meta JSONB,
-      cost NUMERIC, created_at TIMESTAMP, requested_model TEXT, resolved_model TEXT, response_model TEXT,
+      cost NUMERIC, created_at TIMESTAMPTZ, requested_model TEXT, resolved_model TEXT, response_model TEXT,
       is_stream BOOLEAN, ttft_ms INT, tpot_ms NUMERIC, output_tps NUMERIC, e2e_ms INT,
       upstream_processing_ms INT, service_tier TEXT
     );
@@ -340,20 +342,22 @@ async function testUsagePagination(client) {
     INSERT INTO providers VALUES ('primary', 'Primary');
     INSERT INTO models VALUES ('local', 'Resolved model', 'primary', 'upstream', 'alias', 'series');
     INSERT INTO usage_records (id, user_id, model_id, provider_id, created_at) VALUES
-      (1, 41, 'upstream', 'primary', '2026-10-21 12:00'),
-      (2, 42, 'upstream', 'primary', '2026-10-21 12:00'),
-      (3, 41, 'missing', 'missing', '2026-10-21 12:00');
+      (1, 41, 'upstream', 'primary', '2026-10-21 12:00+08'),
+      (2, 42, 'upstream', 'primary', '2026-10-21 12:00+08'),
+      (3, 41, 'missing', 'missing', '2026-10-21 12:00+08');
     INSERT INTO api_keys VALUES (4, 'sk-test', 'key,"quoted"');
     UPDATE usage_records SET response_model = 'response-' || id;
     UPDATE usage_records SET api_key_id = 4, request_source = 'codex', requested_model = '=client',
-      resolved_model = 'route', plugin_meta = '{"customInstructions":[{"file":"notes.md"},{"file":"guide.md"}]}'
+      resolved_model = 'route', is_stream = FALSE, cost = 0, latency_ms = 0, ttft_ms = 0,
+      tpot_ms = 1.25, output_tps = 80, e2e_ms = 120, upstream_processing_ms = 90, service_tier = 'priority',
+      ip_address = '127.0.0.1', plugin_meta = '{"customInstructions":[{"file":"notes.md"},{"file":"guide.md"}]}'
       WHERE id = 1;
   `);
   for (const file of ['routes/user.js', 'routes/admin.js']) {
     const admin = file.includes('admin');
     const calls = [];
     const pool = { query(sql, params) { calls.push(sql); return client.query(sql, params); } };
-    const { handler } = loadHandler(file, '/usage-logs', pool);
+    const handler = loadHandler(file, '/usage-logs', pool);
     async function page(query) {
       calls.length = 0;
       const res = response();
@@ -390,18 +394,31 @@ async function testUsagePagination(client) {
 }
 
 async function testUsageExport(client) {
+  assert.strictEqual(csvEscape('a,"b"\n'), '"a,""b""\n"');
+  assert.strictEqual(csvEscape(' \t=SUM(1)'), "' \t=SUM(1)");
+  assert.strictEqual(csvEscape(null), '');
+  assert.strictEqual(csvEscape(-1), '-1');
+  const demoRoute = require('../demo/routes').stack.find(layer => layer.route?.path === '/usage-logs/export').route;
+  const demo = response();
+  demoRoute.stack[0].handle({}, demo);
+  assert.equal(demo.headers['Content-Type'], 'text/csv; charset=utf-8');
+  assert.match(demo.data, /^\ufeff时间,模型,/);
+  const [demoHeader, demoFirstRow, ...demoRemainingRows] = demo.data.slice(1).split('\n');
+  assert.equal(demoRemainingRows.length, 49);
+  assert.match(demoFirstRow, /^[^,]+,GPT-4\.1,gpt-4\.1,/);
+
   for (const file of ['routes/user.js', 'routes/admin.js']) {
     const admin = file.includes('admin');
     const calls = [];
     const pool = { query(sql, params) { calls.push({ sql, params }); return client.query(sql, params); } };
-    const { handler } = loadHandler(file, '/usage-logs/export', pool);
+    const handler = loadHandler(file, '/usage-logs/export', pool);
     async function exportLines(query) {
       calls.length = 0;
       const res = response();
       await handler({ authUser: { id: 41 }, query }, res);
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers['Content-Type'], 'text/csv; charset=utf-8');
-      assert.equal(res.headers['Content-Disposition'], `attachment; filename="${admin ? '' : 'my-'}usage-logs-2026-01-01-08-00-00.csv"`);
+      assert.match(res.headers['Content-Disposition'], new RegExp(`^attachment; filename="${admin ? '' : 'my-'}usage-logs-(?:\\d{4}-)(?:\\d{2}-){4}\\d{2}\\.csv"$`));
       assert.equal(res.data[0], '\uFEFF');
       assert.equal(calls.length, 1);
       assert.doesNotMatch(calls[0].sql, /COUNT\(|OFFSET/);
@@ -409,9 +426,13 @@ async function testUsageExport(client) {
     }
 
     const [header, ...limited] = await exportLines({ limit: '2' });
-    assert.match(header, /客户端请求模型,路由模型,上游响应模型$/);
-    assert.equal(header.includes('用户名,用户ID'), admin);
-    assert.equal(header.includes('自定义提示词文件'), admin);
+    assert.equal(header, [
+      '时间', ...(admin ? ['用户名', '用户ID'] : []), '模型', '上游模型ID', '系列', '供应商',
+      'Key前缀', 'Key名称', '请求类型', '客户端', '总Token', '输入Token', '输出Token', '缓存Token',
+      '积分', '延迟ms', '流式', 'TTFTms', 'TPOTms', '输出TPS', 'E2Ems', '上游处理ms', '服务层级',
+      'IP', ...(admin ? ['自定义提示词文件'] : []), '客户端请求模型', '路由模型', '上游响应模型',
+    ].join(','));
+    if (!admin) assert.equal(demoHeader, header);
     assert.deepStrictEqual(limited.map(line => line.split(',').at(-1)), ['response-3', admin ? 'response-2' : 'response-1']);
     assert.match(calls[0].sql, /ORDER BY u\.created_at DESC, u\.id DESC\s*LIMIT \$\d+\s*\) u\s*LEFT JOIN/);
     assert.doesNotMatch(calls[0].sql.split('SELECT u.*')[1].split('LIMIT')[0], /JOIN/);
@@ -422,8 +443,12 @@ async function testUsageExport(client) {
     });
     assert.equal(calls[0].params.at(-1), 50000);
     assert.equal(filtered.length, 1);
-    assert.match(filtered[0], /Resolved model,upstream,series,Primary,sk-test,"key,""quoted""",,Codex,/);
-    assert.ok(filtered[0].endsWith(`${admin ? '"notes.md,guide.md",' : ''}'=client,route,response-1`));
+    assert.equal(filtered[0], [
+      '2026-10-21 12:00:00', ...(admin ? ['Alice', '41'] : []), 'Resolved model', 'upstream', 'series',
+      'Primary', 'sk-test', '"key,""quoted"""', '', 'Codex', '0', '0', '0', '0', '0', '0', '否',
+      '0', '1.25', '80', '120', '90', 'priority', '127.0.0.1', ...(admin ? ['"notes.md,guide.md"'] : []),
+      "'=client", 'route', 'response-1',
+    ].join(','));
     assert.equal((await exportLines({ model_id: 'no-match' })).length, 1);
   }
 }
@@ -437,6 +462,7 @@ async function runUsagePagination() {
     await cluster.assertIsolation(client);
     await testUsagePagination(client);
     await testUsageExport(client);
+    await testTraceReads();
     await testHistoricalModelLookup(client);
     await testUsagePageIndexes(client, cluster.connection);
     console.log('PASS usage-log pagination and CSV export, catalog filters, scope, stable ordering and empty results');

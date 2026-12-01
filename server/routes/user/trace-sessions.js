@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 
-const { csvEscapeUser } = require('./shared');
+const { csvEscape } = require('../../utils/csv');
 
 // 跟踪报告：按用户隔离，报告永久保留；详情首次打开时标记已查看。
 router.get('/trace-sessions', requireAuth, async (req, res) => {
@@ -48,7 +48,7 @@ router.get('/trace-sessions/:publicId/export', requireAuth, async (req, res) => 
     const format = String(req.query.format || 'json').toLowerCase();
     if (format !== 'csv') return res.json({ session: r.rows[0], events: events.rows });
     const columns = ['id','created_at','ok','http_status','error','request_type','request_source','model_id','provider_id','tokens_used','prompt_tokens','completion_tokens','cached_tokens','weighted_tokens','cost','latency_ms','messages','response','reasoning_content','request_params','finish_reason','requested_model','resolved_model','response_model'];
-    const quote = value => csvEscapeUser(typeof value === 'object' && value !== null ? JSON.stringify(value) : value);
+    const quote = value => csvEscape(typeof value === 'object' && value !== null ? JSON.stringify(value) : value);
     const csv = [columns.join(','), ...events.rows.map(row => columns.map(c => quote(row[c])).join(','))].join('\n');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="trace-${req.params.publicId}.csv"`);

@@ -156,14 +156,6 @@
     ],
     "usage-logs": [
       [
-        1719,
-        "// 获取用量日志过滤：见 utils/usage-logs-filter"
-      ],
-      [
-        1728,
-        "// 从 plugin_meta.customInstructions 取文件名列表（逗号连接，供 CSV 导出）"
-      ],
-      [
         1799,
         "// 获取近期 API 调用错误记录"
       ],

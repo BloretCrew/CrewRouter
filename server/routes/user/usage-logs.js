@@ -9,10 +9,8 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
-const { shanghaiDateRange, formatShanghaiDateTime } = require('../../utils/timezone');
-const { buildUserUsageLogsFilter, MODEL_NAME_SELECT, readUsageLogsExport, readUsageLogsPage } = require('../../utils/usage-logs-filter');
-
-const { csvEscapeUser } = require('./shared');
+const { buildUserUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
+const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
 
 router.get('/usage-logs', requireAuth, async (req, res) => {
   try {
@@ -64,84 +62,9 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
 router.get('/usage-logs/export', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
-    const maxRows = Math.min(parseInt(req.query.limit) || 50000, 50000);
     const filter = buildUserUsageLogsFilter(userId, req.query);
-    const result = await readUsageLogsExport(pool, filter, `
-        u.created_at,
-        ${MODEL_NAME_SELECT},
-        m.upstream_model_id,
-        u.requested_model,
-        u.resolved_model,
-        u.response_model,
-        m.series,
-        p.name as provider_name,
-        ak.key_prefix,
-        ak.name as key_name,
-        u.request_type,
-        COALESCE(u.request_source, 'unknown') as request_source,
-        u.tokens_used,
-        u.prompt_tokens,
-        u.completion_tokens,
-        u.cached_tokens,
-        u.cost,
-        u.latency_ms,
-        u.is_stream,
-        u.ttft_ms,
-        u.tpot_ms,
-        u.output_tps,
-        u.e2e_ms,
-        u.upstream_processing_ms,
-        u.service_tier,
-        u.ip_address
-    `, maxRows);
-
-    const { sourceLabel } = require('../../utils/request-source');
-    const header = [
-      '时间', '模型', '上游模型ID', '系列', '供应商',
-      'Key前缀', 'Key名称', '请求类型', '客户端', '总Token', '输入Token', '输出Token',
-      '缓存Token', '积分', '延迟ms', '流式', 'TTFTms', 'TPOTms', '输出TPS', 'E2Ems', '上游处理ms', '服务层级',
-      'IP', '客户端请求模型', '路由模型', '上游响应模型'
-    ];
-
-    const lines = [header.map(csvEscapeUser).join(',')];
-    for (const row of result.rows) {
-      const created = formatShanghaiDateTime(row.created_at);
-      lines.push([
-        created,
-        row.model_name || '',
-        row.upstream_model_id || '',
-        row.series || '',
-        row.provider_name || '',
-        row.key_prefix || '',
-        row.key_name || '',
-        row.request_type || '',
-        sourceLabel(row.request_source),
-        row.tokens_used || 0,
-        row.prompt_tokens || 0,
-        row.completion_tokens || 0,
-        row.cached_tokens || 0,
-        row.cost != null ? row.cost : '',
-        row.latency_ms != null ? row.latency_ms : '',
-        row.is_stream == null ? '' : (row.is_stream ? '是' : '否'),
-        row.ttft_ms != null ? row.ttft_ms : '',
-        row.tpot_ms != null ? row.tpot_ms : '',
-        row.output_tps != null ? row.output_tps : '',
-        row.e2e_ms != null ? row.e2e_ms : '',
-        row.upstream_processing_ms != null ? row.upstream_processing_ms : '',
-        row.service_tier || '',
-        row.ip_address || '',
-        row.requested_model || '',
-        row.resolved_model || '',
-        row.response_model || ''
-      ].map(csvEscapeUser).join(','));
-    }
-
-    const stamp = formatShanghaiDateTime(new Date()).replace(/[: ]/g, '-');
-    const bom = '\uFEFF';
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="my-usage-logs-${stamp}.csv"`);
-    res.send(bom + lines.join('\n'));
-    Logger.info(`[用量导出] user=${userId} 导出 ${result.rows.length} 条`);
+    const rowCount = await sendUsageLogsExport(pool, res, filter, req.query.limit);
+    Logger.info(`[用量导出] user=${userId} 导出 ${rowCount} 条`);
   } catch (error) {
     Logger.error('[用户导出调用记录] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

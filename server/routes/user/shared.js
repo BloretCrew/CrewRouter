@@ -153,18 +153,8 @@ async function checkModelOwnership(userId, modelId, personalProviderManager = fa
   return { model, personalTeam };
 }
 
-// 用户调用记录过滤：见 utils/usage-logs-filter
-function csvEscapeUser(value) {
-  if (value == null) return '';
-  let s = String(value);
-  if (typeof value === 'string' && /^[\s]*[=+@-]/.test(s)) s = `'${s}`;
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
 module.exports = {
   checkModelOwnership,
-  csvEscapeUser,
   getApiKeyAccess,
   getOwnedApiKey,
   getUserPersonalTeam,

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const data = require('./data');
+const { sendUsageLogsCsv } = require('../utils/usage-logs-export');
 
 // ========== 用户路由 ==========
 
@@ -712,20 +713,9 @@ router.get('/models/:id/uptime', (req, res) => {
 // 全局使用记录
 router.get('/usage-logs', (req, res) => res.json(data.usageLogs(parseInt(req.query.page, 10) || 1, parseInt(req.query.limit, 10) || 50)));
 // demo 接口缺路由：导出调用记录 CSV（列与真实 /api/user/usage-logs/export 一致，内容为示例数据）
-router.get('/usage-logs/export', (req, res) => {
-  const { sourceLabel } = require('../utils/request-source');
-  const { formatShanghaiDateTime } = require('../utils/timezone');
-  // 和真实接口的 csvEscapeUser 一致：以 = + @ - 开头的字符串前加 ' 防公式注入
-  const esc = (v) => { if (v == null) return ''; let str = String(v); if (typeof v === 'string' && /^[\s]*[=+@-]/.test(str)) str = `'${str}`; return /[",\n\r]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str; };
-  const header = ['时间', '模型', '上游模型ID', '系列', '供应商', 'Key前缀', 'Key名称', '请求类型', '客户端', '总Token', '输入Token', '输出Token', '缓存Token', '积分', '延迟ms', '流式', 'TTFTms', 'TPOTms', '输出TPS', 'E2Ems', '上游处理ms', '服务层级', 'IP', '客户端请求模型', '路由模型', '上游响应模型'];
-  const logs = data.usageLogs(1, 50).logs;
-  const lines = [header.join(',')].concat(logs.map(l => [
-    formatShanghaiDateTime(l.created_at), l.model_name, l.model_id, l.series, l.provider_name, l.key_prefix, l.key_name, l.request_type, sourceLabel(l.request_source),
-    l.tokens_used, l.prompt_tokens, l.completion_tokens, l.cached_tokens, l.cost, l.latency_ms, l.is_stream ? '是' : '否', l.ttft_ms, l.tpot_ms, l.output_tps, l.e2e_ms, l.upstream_processing_ms, l.service_tier, l.ip_address, '', '', ''
-  ].map(esc).join(',')));
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="my-usage-logs-${formatShanghaiDateTime(new Date()).replace(/[: ]/g, '-')}.csv"`);
-  res.send('\ufeff' + lines.join('\n'));
+router.get('/usage-logs/export', (_req, res) => {
+  const rows = data.usageLogs(1, 50).logs.map(log => ({ ...log, upstream_model_id: log.model_id }));
+  sendUsageLogsCsv(res, rows);
 });
 router.get('/usage-logs/:id', (req, res) => {
   const log = data.usageLogDetail(parseInt(req.params.id, 10));
