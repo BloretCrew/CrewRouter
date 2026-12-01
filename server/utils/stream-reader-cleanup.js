@@ -31,8 +31,7 @@ function createStreamReaderCleanup(reader) {
   };
 }
 
-function watchClientStreamReader(reader, req, res) {
-  const signal = req._requestLifecycle?.signal;
+function watchClientStreamReader(reader, res, signal) {
   const cleanup = createStreamReaderCleanup(reader);
   let closed = false;
   const onClose = () => {

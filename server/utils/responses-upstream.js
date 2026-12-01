@@ -12,6 +12,8 @@
 const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
 const { createUpstreamSSEParser } = require('../protocol/sse');
+const { waitForResponseDrain } = require('./request-lifecycle');
+const { watchClientStreamReader } = require('./stream-reader-cleanup');
 
 /**
  * 将 Chat Completions 的 messages 数组转换为 Responses API 的 input。
@@ -311,6 +313,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   const logPrefix = opts.logPrefix || 'ResponsesUpstream';
 
   const reader = upstreamStream.getReader();
+  const upstream = watchClientStreamReader(reader, res, opts.signal);
   const decoder = new TextDecoder();
   const parser = createUpstreamSSEParser();
 
@@ -329,6 +332,11 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   let sawReasoningDelta = false;
   let sawToolCall = false;
 
+  const write = async data => {
+    upstream.assertConnected();
+    if (res.write(data) === false) await waitForResponseDrain(res, opts.signal);
+  };
+
   const sendChunk = (delta, extra = {}) => {
     const chunk = {
       id,
@@ -342,7 +350,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
       }]
     };
     if (Object.keys(extra).length) Object.assign(chunk, extra);
-    res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+    return write(`data: ${JSON.stringify(chunk)}\n\n`);
   };
 
   const indexForCall = (callId) => {
@@ -350,12 +358,12 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     return callIndex.get(callId);
   };
 
-  const emitToolRow = (row) => {
+  const emitToolRow = async row => {
     if (!row) return;
     if (row.opened) {
       sawToolCall = true;
       opts.onToken?.('tool');
-      sendChunk({
+      await sendChunk({
         tool_calls: [{
           index: row.item.index,
           id: row.item.id,
@@ -365,7 +373,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
       });
     }
     for (const part of row.args) {
-      sendChunk({
+      await sendChunk({
         tool_calls: [{
           index: row.item.index,
           function: { arguments: part }
@@ -408,7 +416,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   };
 
   // 处理单个解析后的 SSE data 对象
-  const handleEvent = (obj) => {
+  const handleEvent = async obj => {
     if (!obj || typeof obj !== 'object' || obj.type === 'response.output_text.done') return;
     if (obj.error || obj.response?.error || ['error', 'response.failed'].includes(obj.type)) {
       throw Object.assign(new Error('Upstream stream reported an error'), { code: 'upstream_stream_error' });
@@ -418,14 +426,14 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
         const original = obj.delta || '';
         const d = opts.scrubber ? opts.scrubber.feed(original) : original;
         if (d) { content += d; sawContentDelta = true; sawReasoningDelta = false; opts.onToken?.('content'); }
-        if (d) sendChunk({ content: d });
+        if (d) await sendChunk({ content: d });
         break;
       }
       case 'response.reasoning_summary_text.delta':
       case 'response.reasoning_text.delta': {
         const d = obj.delta || '';
         if (d) { reasoning += d; sawReasoningDelta = true; opts.onToken?.('reasoning'); }
-        sendChunk({ reasoning_content: d || '' });
+        await sendChunk({ reasoning_content: d || '' });
         break;
       }
       case 'response.function_call_arguments.delta': {
@@ -438,7 +446,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
           arguments: rememberArguments(index, obj.delta || ''),
           argumentsPresent: true
         });
-        emitToolRow(row);
+        await emitToolRow(row);
         break;
       }
       case 'response.output_item.added': {
@@ -453,7 +461,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
             arguments: snapshotSuffix(index, functionCallArguments(item)),
             argumentsPresent: Object.prototype.hasOwnProperty.call(item, 'arguments')
           });
-          emitToolRow(row);
+          await emitToolRow(row);
         } else if (item.type === 'reasoning') {
           // 思考正文只来自 summary/text delta，不把 encrypted_content 写进 reasoning_content。
           sawReasoningDelta = true;
@@ -471,7 +479,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
           arguments: snapshotSuffix(index, functionCallArguments(item)),
           argumentsPresent: true
         });
-        emitToolRow(row);
+        await emitToolRow(row);
         break;
       }
       case 'response.incomplete':
@@ -487,42 +495,45 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     }
   };
 
-  const consumeFrames = frames => {
+  const consumeFrames = async frames => {
     for (const frame of frames) {
+      upstream.assertConnected();
       if (frame.done || !frame.data) continue;
       let event;
       try { event = JSON.parse(frame.data); } catch { continue; }
-      handleEvent(event);
+      await handleEvent(event);
     }
   };
   try {
     while (true) {
+      upstream.assertConnected();
       const { done, value } = await reader.read();
+      upstream.assertConnected();
       if (done) break;
       opts.onFirstByte?.();
-      consumeFrames(parser.push(decoder.decode(value, { stream: true })));
+      await consumeFrames(parser.push(decoder.decode(value, { stream: true })));
     }
-    consumeFrames(parser.push(decoder.decode()));
-    consumeFrames(parser.end());
+    await consumeFrames(parser.push(decoder.decode()));
+    await consumeFrames(parser.end());
     if (!terminalReceived) {
       throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
     }
   } catch (err) {
     Logger.warn(`[${logPrefix}] 上游流读取异常: ${err.message}`);
-    if (!res.writableEnded) res.end();
+    if (!upstream.isDisconnected()) res.end();
     throw err;
   } finally {
-    await reader.cancel?.().catch(() => {});
-    reader.releaseLock?.();
+    await upstream.close();
   }
+  upstream.assertConnected();
 
   const residual = opts.scrubber ? opts.scrubber.flush() : '';
   if (residual) {
     content += residual;
-    sendChunk({ content: residual });
+    await sendChunk({ content: residual });
   }
 
-  for (const row of toolBuffer.forceRemaining()) emitToolRow(row);
+  for (const row of toolBuffer.forceRemaining()) await emitToolRow(row);
 
   // 收尾前允许调用方追加内容（例如签名页脚），仍作为普通 content chunk 发送。
   const finishReason = wireShapes.chatFinishReason(terminalStatus, null, sawToolCall, incompleteReason);
@@ -533,7 +544,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
       finishReason,
       usage: streamUsage
     });
-    if (extra && !res.writableEnded) sendChunk({ content: extra });
+    if (extra) await sendChunk({ content: extra });
   }
 
   // 流结束：发送带 finish_reason 的收尾 chunk + usage（须在 res.end() 之前）
@@ -551,11 +562,10 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   if (streamUsage && (streamUsage.input_tokens != null || streamUsage.output_tokens != null || streamUsage.total_tokens != null || streamUsage.prompt_tokens != null)) {
     finishChunk.usage = wireShapes.chatUsage(streamUsage);
   }
-  if (!res.writableEnded) {
-    res.write(`data: ${JSON.stringify(finishChunk)}\n\n`);
-    res.write('data: [DONE]\n\n');
-    res.end();
-  }
+  await write(`data: ${JSON.stringify(finishChunk)}\n\n`);
+  await write('data: [DONE]\n\n');
+  upstream.assertConnected();
+  res.end();
 
   return {
     content: sawContentDelta ? content : (sawReasoningDelta ? '' : content),

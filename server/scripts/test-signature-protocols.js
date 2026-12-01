@@ -4,8 +4,63 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
+const { EventEmitter, getEventListeners } = require('node:events');
 const { ReadableStream } = require('node:stream/web');
 const ResponsesUpstream = require('../utils/responses-upstream');
+
+test('Responses→Chat cancels a silent upstream when the client closes', { timeout: 3000 }, async () => {
+  let notifyRead;
+  const reading = new Promise(resolve => { notifyRead = resolve; });
+  let cancellations = 0;
+  const stream = new ReadableStream({
+    pull() { notifyRead(); },
+    cancel() { cancellations++; },
+  }, { highWaterMark: 0 });
+  const res = new EventEmitter();
+  res.write = () => assert.fail('must not write after cancellation');
+  res.end = () => assert.fail('must not end after cancellation');
+  const pending = ResponsesUpstream.streamResponsesAsChatCompletion(stream, res);
+  await reading;
+  res.emit('close');
+  await assert.rejects(pending, { code: 'ERR_CANCELED' });
+  assert.equal(cancellations, 1);
+  assert.equal(stream.locked, false);
+  assert.equal(res.listenerCount('close'), 0);
+});
+
+test('Responses→Chat pauses within a chunk until drain and aborts a blocked terminal write', { timeout: 3000 }, async () => {
+  const controller = new AbortController();
+  const writes = [];
+  const res = Object.assign(new EventEmitter(), {
+    writableNeedDrain: true,
+    write(chunk) {
+      writes.push(chunk);
+      if (chunk.includes('[DONE]')) { this.writableNeedDrain = true; return false; }
+      return !this.writableNeedDrain;
+    },
+    end() { assert.fail('must not end after cancellation'); },
+  });
+  const stream = new Response([
+    'data: {"type":"response.output_text.delta","delta":"first"}',
+    'data: {"type":"response.output_text.delta","delta":"second"}',
+    'data: {"type":"response.completed","response":{"status":"completed"}}',
+  ].join('\n\n')).body;
+  const pending = ResponsesUpstream.streamResponsesAsChatCompletion(stream, res, { signal: controller.signal });
+  const completed = assert.rejects(pending, { name: 'AbortError' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes.length, 1);
+  assert.match(writes[0], /first/);
+  res.writableNeedDrain = false;
+  res.emit('drain');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(writes[1], /second/);
+  assert.equal(writes.at(-1), 'data: [DONE]\n\n');
+  controller.abort();
+  await completed;
+  assert.equal(stream.locked, false);
+  assert.equal(res.listenerCount('drain'), 0);
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 

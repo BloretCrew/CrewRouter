@@ -172,7 +172,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     Logger.stream(`[proxyOpenAI] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
     const reader = response.body.getReader();
-    const upstream = watchClientStreamReader(reader, req, res);
+    const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
     const dataReader = createSSEDataReader();
     let totalContent = '';
     let lastUsage = null;
@@ -532,6 +532,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
 
     const { content, usage } = await ResponsesUpstream.streamResponsesAsChatCompletion(response.body, res, {
       model,
+      signal: req._requestLifecycle?.signal,
       logPrefix: 'proxyChatToResponses',
       scrubber: createStreamScrubber(req.apiUser?.injectPrompt),
       onFirstByte: () => attempt.markFirstByte(),

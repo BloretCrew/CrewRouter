@@ -290,7 +290,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   Logger.stream(`[proxyOpenAIToAnthropic] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
   const reader = response.body.getReader();
-  const upstream = watchClientStreamReader(reader, req, res);
+  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
   let backpressureCount = 0;
 
   // 背压处理

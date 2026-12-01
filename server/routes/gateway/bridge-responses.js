@@ -64,7 +64,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   const toolCalls = {};
   const outputItems = [];
 
-  const upstream = watchClientStreamReader(reader, req, res);
+  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
 
   const emit = async (payload) => {
     upstream.assertConnected();
@@ -306,7 +306,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   let stopReason = null;
   const outputItems = [];
 
-  const upstream = watchClientStreamReader(reader, req, res);
+  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
 
   const emit = async (payload) => {
     upstream.assertConnected();
