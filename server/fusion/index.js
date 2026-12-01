@@ -73,14 +73,14 @@ async function assertModelAccessForUser(modelIds, userId) {
   }
 }
 
-async function getProviderForRequest(providerId) {
+async function getProviderForRequest(providerId, { selectGroup = true } = {}) {
   try {
     const provider = await pool.query('SELECT * FROM providers WHERE id = $1 AND enabled = TRUE', [providerId]);
     if (!provider.rows[0]) return null;
     provider.rows[0].api_key = decryptSecret(provider.rows[0].api_key);
 
     const group = provider.rows[0].grp;
-    if (!group) return provider.rows[0];
+    if (!selectGroup || !group) return provider.rows[0];
 
     const groupResult = await pool.query(
       'SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE',
@@ -248,16 +248,31 @@ async function runFusion(body, req, options, clientStream, signal) {
   Logger.info(`[Fusion] 配置详情: panel=${fusionConfig.panel_models.join(', ')}, judge=${fusionConfig.judge_model_id}, outer=${fusionConfig.outer_model_id}`);
 
   // 流式模式下，先校验外层合成模型配置，避免发送 SSE 头后才发现错误
+  let synthesisTarget;
   if (options.stream && res) {
     const outerModelConfig = await getModelConfig(fusionConfig.outer_model_id, requestUserId ?? null);
+    throwIfAborted();
     if (!outerModelConfig) {
       throw new Error(`Fusion 外层合成模型 ${fusionConfig.outer_model_id} 未找到或未启用`);
     }
     const outerProvider = await getProviderForRequest(outerModelConfig.provider);
+    throwIfAborted();
     if (!outerProvider) {
       throw new Error(`Fusion 外层合成模型 ${fusionConfig.outer_model_id} 的供应商未配置`);
     }
-    getFusionProviderFormat(outerProvider);
+    synthesisTarget = {
+      model: {
+        id: outerModelConfig.id,
+        upstream_model_id: outerModelConfig.upstream_model_id,
+        provider: outerModelConfig.provider
+      },
+      provider: {
+        id: outerProvider.id,
+        grp: outerProvider.grp,
+        base_url: outerProvider.base_url,
+        format: getFusionProviderFormat(outerProvider)
+      }
+    };
     Logger.info(`[Fusion] 外层模型校验通过: ${fusionConfig.outer_model_id}, provider=${outerProvider.id}`);
   }
 
@@ -368,6 +383,7 @@ async function runFusion(body, req, options, clientStream, signal) {
     tool_choice,
     response_format,
     synthesisPromptEnabled,
+    synthesisTarget,
     clientStream,
     requestContext,
     signal

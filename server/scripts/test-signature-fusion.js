@@ -70,7 +70,7 @@ test('合成编排使用独立的供应商快照，上游格式不受客户端�
   assert.equal(Object.hasOwn(provider, '_quotaModel'), false);
 });
 
-function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveModel, requestContext) {
+function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveModel, requestContext, overrides = {}) {
   const stages = [];
   let trackedClient;
   const { processFusion, callModel } = loadActual('fusion/index.js', {
@@ -80,6 +80,8 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
       assert.equal(options.clientStream, trackedClient);
       assert.equal(options.signal, trackedClient.signal);
       assert.equal(options.requestContext, requestContext);
+      assert.equal(options.synthesisTarget.provider.id, provider.id);
+      assert.equal(Object.hasOwn(options.synthesisTarget.provider, 'api_key'), false);
       stages.push('synthesis');
       return {};
     } },
@@ -98,9 +100,64 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
     '../utils/resolved-model-access': {
       async getAuthorizedModelInputs(_pool, _user, models) { return new Set(models); },
       resolveAuthorizedModelConfig: resolveModel || (async () => ({ provider: 'provider' }))
-    }
+    },
+    ...overrides
   });
   return { processFusion, callModel, stages };
+}
+
+for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint', 'group']) {
+  test(`合成发送前复核 ${change}，不重复选择供应商组`, async () => {
+    const model = { id: 'outer', provider: 'group-root', upstream_model_id: 'outer-upstream' };
+    const provider = { id: 'selected', format: 'anthropic', base_url: 'https://mock.invalid', grp: 'group' };
+    const freshProvider = { ...provider, api_key: 'rotated' };
+    const lookups = [];
+    let modelReads = 0;
+    let sends = 0;
+    const synthesizer = loadActual('fusion/synthesizer.js', {
+      '../logger': logger,
+      './upstream-transport': fusionTransport({}),
+      './synthesis-prompt': require('../fusion/synthesis-prompt'),
+      './synthesis-relay': { async streamSynthesis(_clientFormat, format, url, selected, upstreamModel) {
+        sends++;
+        assert.equal(format, provider.format);
+        assert.equal(url, provider.base_url);
+        assert.equal(selected.id, provider.id);
+        assert.equal(selected.api_key, 'rotated');
+        assert.equal(upstreamModel, model.upstream_model_id);
+        return {};
+      } }
+    });
+    const { processFusion } = fusionStages(undefined, provider, async (_pool, userId) => {
+      assert.equal(userId, 1);
+      if (++modelReads === 1) return { ...model };
+      if (change === 'permission') return null;
+      return { ...model, id: change === 'model' ? 'replacement' : model.id };
+    }, undefined, {
+      './synthesizer': synthesizer,
+      '../models/database': { pool: { async query(sql, [id]) {
+        lookups.push(id);
+        if (sql.includes('WHERE grp')) return { rows: [{ ...provider }, { id: 'other' }] };
+        if (id === model.provider) return { rows: [{ id, grp: 'group' }] };
+        assert.equal(id, provider.id);
+        if (change === 'provider') return { rows: [] };
+        if (change === 'endpoint') return { rows: [{ ...freshProvider, base_url: 'https://other.invalid' }] };
+        if (change === 'group') return { rows: [{ ...freshProvider, grp: 'other-group' }] };
+        return { rows: [freshProvider] };
+      } } },
+      '../utils/provider-selector': { selectHealthyWeighted: candidates => candidates[0] }
+    });
+    const res = Object.assign(new EventEmitter(), { setHeader() {}, flushHeaders() {}, write() { return true; } });
+    const pending = processFusion({ messages: [] }, new EventEmitter(), {
+      stream: true, res, requestUserId: 1,
+      apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: model.id }
+    });
+    if (change === 'unchanged') await pending;
+    else await assert.rejects(pending, /未找到|未配置|配置已变更/);
+    assert.equal(modelReads, 2);
+    assert.deepEqual(lookups, ['group-root', 'group', ...(['model', 'permission'].includes(change) ? [] : ['selected'])]);
+    assert.equal(sends, change === 'unchanged' ? 1 : 0);
+  });
 }
 
 function fusionTransport(proxyPool) {

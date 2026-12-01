@@ -62,20 +62,38 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
 
   try {
     // 获取模型和供应商配置
-    const { getModelConfig, getProviderForRequest } = options;
+    const { getModelConfig, getProviderForRequest, synthesisTarget, signal } = options;
+    signal?.throwIfAborted();
     const modelConfig = await getModelConfig(outerModelId);
+    signal?.throwIfAborted();
     if (!modelConfig) {
       throw new Error(`模型 ${outerModelId} 未找到`);
     }
 
-    const provider = await getProviderForRequest(modelConfig.provider);
+    const upstreamModelId = modelConfig.upstream_model_id || modelConfig.id;
+    if (synthesisTarget) {
+      const preflightModel = synthesisTarget.model;
+      if (modelConfig.id !== preflightModel.id || modelConfig.provider !== preflightModel.provider
+        || upstreamModelId !== (preflightModel.upstream_model_id || preflightModel.id)) {
+        throw Object.assign(new Error('Fusion 外层合成模型配置已变更，请重试'), { code: 'fusion_synthesis_target_changed' });
+      }
+    }
+
+    const preflightProvider = synthesisTarget?.provider;
+    const provider = preflightProvider
+      ? await getProviderForRequest(preflightProvider.id, { selectGroup: false })
+      : await getProviderForRequest(modelConfig.provider);
+    signal?.throwIfAborted();
     if (!provider) {
       throw new Error(`模型 ${outerModelId} 的供应商未配置`);
     }
 
     const upstreamProvider = { ...provider, _quotaModel: modelConfig };
-    const upstreamModelId = modelConfig.upstream_model_id || modelConfig.id;
     const upstreamFormat = getFusionProviderFormat(provider);
+    if (preflightProvider && (provider.grp !== preflightProvider.grp || provider.base_url !== preflightProvider.base_url
+      || upstreamFormat !== preflightProvider.format)) {
+      throw Object.assign(new Error('Fusion 外层合成供应商配置已变更，请重试'), { code: 'fusion_synthesis_target_changed' });
+    }
     const synthesisMessages = buildSynthesisMessages(originalMessages, judgeResult, panelResults, options);
     return await streamSynthesis(clientFormat, upstreamFormat, provider.base_url, upstreamProvider, upstreamModelId, synthesisMessages, res, options);
   } catch (err) {
