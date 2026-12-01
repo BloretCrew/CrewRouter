@@ -725,9 +725,9 @@ function decodeStreamEvent(event) {
     eventType: 'chunk',
     index: 0,
     delta: decoded.message,
-    finishReason: decoded.finishReason && event.candidates?.[0]?.finishReason !== undefined
-      ? decoded.finishReason
-      : undefined,
+    finishReason: event.promptFeedback?.blockReason && event.promptFeedback.blockReason !== 'BLOCK_REASON_UNSPECIFIED'
+      ? 'content_filter'
+      : (candidate?.finishReason && candidate.finishReason !== 'FINISH_REASON_UNSPECIFIED' ? decoded.finishReason : undefined),
     usage: decoded.usage,
     passthrough: { gemini: passthrough }
   };

@@ -6,6 +6,40 @@ const { createStreamWriter } = require('../stream-writers');
 const { createSSEParser } = require('../sse');
 const { readUpstreamEvents } = require('../../gateway/bridge-proxy');
 
+async function readBridgeFrames(format, ...payloads) {
+  const wire = payloads.map(payload => `data: ${typeof payload === 'string' ? payload : JSON.stringify(payload)}`).join('\n\n');
+  const events = [];
+  for await (const event of readUpstreamEvents(new Response(wire), format)) events.push(event);
+  return events;
+}
+
+test('bridge requires each upstream dialect’s terminal event even at clean EOF', async () => {
+  for (const [format, partial, terminal] of [
+    ['openai', { choices: [{ finish_reason: 'stop' }] }, '[DONE]'],
+    ['anthropic', { type: 'message_delta', delta: { stop_reason: 'end_turn' } }, { type: 'message_stop' }],
+    ['responses', { type: 'response.in_progress' }, { type: 'response.incomplete', response: { incomplete_details: { reason: 'max_output_tokens' } } }],
+    ['gemini', { candidates: [{ finishReason: 'FINISH_REASON_UNSPECIFIED' }] }, { candidates: [{ finishReason: 'STOP' }] }],
+    ['interactions', { event_type: 'interaction.created' }, { event_type: 'interaction.completed', interaction: { status: 'completed' } }],
+  ]) {
+    await assert.rejects(readBridgeFrames(format, partial), { code: 'upstream_stream_incomplete' });
+    assert.equal((await readBridgeFrames(format, partial, terminal)).length, format === 'openai' ? 1 : 2);
+  }
+  await assert.rejects(readBridgeFrames('anthropic', '[DONE]'), { code: 'upstream_stream_incomplete' });
+});
+
+test('bridge recognizes Gemini prompt blocks and preserves usage after the finish frame', async () => {
+  const [blocked] = await readBridgeFrames('gemini', { promptFeedback: { blockReason: 'SAFETY' } });
+  assert.equal(blocked.finishReason, 'content_filter');
+  const events = await readBridgeFrames('gemini', { candidates: [{ finishReason: 'STOP' }] }, { usageMetadata: { promptTokenCount: 3 } });
+  assert.equal(events.at(-1).usage.inputTokens, 3);
+});
+
+test('bridge propagates upstream failure events instead of accepting a later terminal marker', async () => {
+  await assert.rejects(readBridgeFrames('responses', { type: 'response.failed', response: { error: { message: 'fixture failed' } } }, '[DONE]'), /fixture failed/);
+  await assert.rejects(readBridgeFrames('anthropic', { type: 'error', message: 'fixture failed' }, { type: 'message_stop' }), /fixture failed/);
+  await assert.rejects(readBridgeFrames('interactions', { event_type: 'interaction.completed', interaction: { status: 'failed' } }), { code: 'upstream_stream_error' });
+});
+
 test('upstream bridge aborts between frames in one chunk and releases the reader', async () => {
   const controller = new AbortController();
   const cancellation = new Error('fixture cancelled');

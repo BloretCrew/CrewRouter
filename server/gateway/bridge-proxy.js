@@ -63,53 +63,73 @@ function decodeUpstreamResponse(format, body) {
   return protocolBridge.decodeResponse(format, body || {});
 }
 
+function isTerminalEvent(format, event) {
+  switch (format) {
+    case 'anthropic': return event.eventType === 'message_stop';
+    case 'responses': return event.eventType === 'response.completed' || event.eventType === 'response.incomplete';
+    case 'interactions': return event.eventType === 'interaction.completed';
+    case 'gemini': return Boolean(event.finishReason);
+    default: return false;
+  }
+}
+
+function incompleteStream() {
+  return Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
+}
+
 function parseFrame(format, frame) {
-  if (!frame || !frame.data) return null;
+  if (!frame.data && frame.event !== 'error' && frame.event !== 'response.failed') return null;
   if (frame.done) return { done: true, event: null };
   let parsed;
   try {
-    parsed = JSON.parse(frame.data);
+    parsed = frame.data ? JSON.parse(frame.data) : null;
   } catch (error) {
     const wrapped = new Error(`Invalid JSON in ${format} SSE frame: ${error.message}`);
     wrapped.code = 'invalid_upstream_stream';
     throw wrapped;
   }
-  if (parsed && typeof parsed === 'object' && parsed.error) {
-    const error = new Error(parsed.error.message || 'Upstream stream error');
-    error.code = parsed.error.code || parsed.error.status || 'upstream_stream_error';
-    error.status = Number(parsed.error.code) || 502;
+  const type = parsed?.type || parsed?.event_type || frame.event;
+  const interaction = (parsed?.data || parsed)?.interaction;
+  const upstreamError = parsed?.error || parsed?.response?.error || interaction?.error;
+  const failedInteraction = type === 'interaction.completed' && ['failed', 'cancelled'].includes(interaction?.status);
+  if (upstreamError || failedInteraction || frame.event === 'error' || frame.event === 'response.failed' || type === 'error' || type === 'response.failed') {
+    const error = new Error(upstreamError?.message || parsed?.message || 'Upstream stream error');
+    error.code = upstreamError?.code || upstreamError?.status || 'upstream_stream_error';
+    error.status = Number(upstreamError?.code) || 502;
     throw error;
   }
-  return { done: false, event: protocolBridge.decodeStreamEvent(format, parsed) };
+  const event = protocolBridge.decodeStreamEvent(format, parsed);
+  return { event, terminal: isTerminalEvent(format, event) };
 }
 
 async function* readUpstreamEvents(response, format, options = {}) {
   const body = response?.body;
-  if (!body) return;
+  if (!body) throw incompleteStream();
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const parser = createUpstreamSSEParser();
+  let terminal = false;
   try {
     while (true) {
       options.signal?.throwIfAborted();
       const { value, done } = await reader.read();
       options.signal?.throwIfAborted();
-      if (done) break;
-      const frames = parser.push(decoder.decode(value, { stream: true }));
+      const frames = done ? [...parser.push(decoder.decode()), ...parser.end()] : parser.push(decoder.decode(value, { stream: true }));
       for (const frame of frames) {
         options.signal?.throwIfAborted();
         const parsed = parseFrame(format, frame);
         if (!parsed) continue;
-        if (parsed.done) return;
+        if (parsed.done) {
+          if (format !== 'openai' && !terminal) throw incompleteStream();
+          return;
+        }
+        terminal ||= parsed.terminal;
         if (parsed.event) yield parsed.event;
       }
+      if (done) break;
     }
-    for (const frame of parser.end()) {
-      options.signal?.throwIfAborted();
-      const parsed = parseFrame(format, frame);
-      if (!parsed || parsed.done) continue;
-      if (parsed.event) yield parsed.event;
-    }
+    options.signal?.throwIfAborted();
+    if (!terminal) throw incompleteStream();
   } finally {
     try { await reader.cancel(); } catch { /* ignore */ }
     try { reader.releaseLock(); } catch { /* ignore */ }

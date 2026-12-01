@@ -213,7 +213,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
             clearInterval(interval);
             timers.delete(interval);
             entry.completed = true;
-            res.end(mode === 'stream-error' ? frame({ error: { message: 'fixture stream failed' } }) : frames.end);
+            res.end(mode === 'stream-error' ? frame({ error: { message: 'fixture stream failed' } }) : mode === 'stream-missing-terminal' ? '' : frames.end);
           }, 130);
           timers.add(timer);
         }
@@ -331,6 +331,17 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  test('Gemini bridge clean EOF without a terminal does not complete Responses', {
+    format: 'gemini', mode: 'stream-missing-terminal',
+  }, async f => {
+    const result = await post(f, '/responses', responsesBody);
+    assert.equal(result.status, 200);
+    assert.match(result.text, /local-text/);
+    assert.match(result.text, /response\.failed/);
+    assert.doesNotMatch(result.text, /response\.completed/);
+    assert.deepEqual(state.modelCalls, [false]);
+    assert.equal(state.billingAttempts, 0);
+  });
   for (const [route, body] of [['/chat/completions', chatBody], ['/messages', chatBody]]) {
     test(`Gemini bridge failure on ${route} is not recorded as a successful call`, {
       format: 'gemini', mode: 'stream-error',
