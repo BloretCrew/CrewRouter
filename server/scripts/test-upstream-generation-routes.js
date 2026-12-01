@@ -672,6 +672,17 @@ async function main() {
     assert.equal(state.lastBilling.usageValues[3], 5);
     assert.equal(state.lastBilling.usageValues[15], null);
   });
+  for (const forwardReasoning of [false, true]) {
+    test(`Native Responses streaming sends Lite only with forwarded reasoning (${forwardReasoning})`, {
+      format: 'responses', modelOverrides: { forward_reasoning_effort: forwardReasoning },
+    }, async f => {
+      const header = 'x-openai-internal-codex-responses-lite';
+      const result = await post(f, '/responses', { ...responsesBody, reasoning: { context: 'all_turns' } }, false, { [header]: 'true' });
+      assert.equal(result.status, 200, result.text);
+      assert.equal(f.received[0].body.reasoning?.context, forwardReasoning ? 'all_turns' : undefined);
+      assert.equal(f.received[0].headers[header], forwardReasoning ? 'true' : undefined);
+    });
+  }
   test('Native Responses bills and completes without waiting for upstream EOF', {
     format: 'responses', mode: 'responses-open-after-terminal',
   }, async f => {

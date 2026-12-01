@@ -379,47 +379,41 @@ async function handleResponses(req, res) {
     let response = null;
     let selectedProvider = null;
     let streamErrText = null;
-    const bodyTextByFormat = new Map();
+    const payloadByFormat = new Map();
     let decodedChatBody;
     for (let ei = 0; ei < streamCandidates.length; ei++) {
       const endpoint = streamCandidates[ei];
       const endpointProvider = makeEndpointProvider(providerWithKey, endpoint);
       const hasMoreEndpoints = ei < streamCandidates.length - 1;
       beginEndpointAttempt(req, provider, endpoint, ei, streamCandidates.length, 'responses');
-      const isAnthropic = endpoint.format === 'anthropic';
-      const isGemini = endpoint.format === 'gemini';
-      const isNative = endpoint.format === 'responses';
-      const url = isGemini
-        ? bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { stream: true }).url
-        : upstreamUrl(cleanBaseUrl(endpoint.url), isNative ? '/responses' : isAnthropic ? '/messages' : '/chat/completions');
-      const headers = isAnthropic
-        ? buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' })
-        : buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, isGemini || isNative ? endpoint.format : undefined);
-      if (endpointProvider.api_key) {
-        if (isAnthropic) headers['x-api-key'] = endpointProvider.api_key;
-        else if (isGemini) headers['x-goog-api-key'] = endpointProvider.api_key;
-        else headers['Authorization'] = `Bearer ${endpointProvider.api_key}`;
-      }
-      const payloadFormat = endpoint.format;
-      if (!bodyTextByFormat.has(payloadFormat)) {
+      const { url, format } = bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { stream: true });
+      const isNative = format === 'responses';
+      if (!payloadByFormat.has(format)) {
         let payload = chatBody;
         if (isNative) {
           payload = buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
           if (!payload.input) return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
-        } else if (isGemini || isAnthropic) {
+        } else if (format !== 'openai') {
           decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
-          payload = bridgeProxy.buildUpstreamPayload({ format: payloadFormat }, decodedChatBody, { stream: true });
+          payload = bridgeProxy.buildUpstreamPayload(endpointProvider, decodedChatBody, { stream: true });
         }
-        bodyTextByFormat.set(payloadFormat, JSON.stringify(payload));
+        payloadByFormat.set(format, { text: JSON.stringify(payload), reasoning: payload.reasoning });
       }
+      const { text: payloadText, reasoning: upstreamReasoning } = payloadByFormat.get(format);
+      const headers = buildUpstreamHeaders(endpointProvider, req, {
+        'Content-Type': 'application/json',
+        ...(format === 'anthropic' ? { 'anthropic-version': '2023-06-01' } : {}),
+      }, format);
+      if (endpointProvider.api_key) Object.assign(headers, bridgeProxy.providerAuthHeaders(endpointProvider));
+      if (isNative) filterResponsesLiteHeader(headers, format, { reasoning: upstreamReasoning });
       streamAttempt = getRequestMetrics(req).beginAttempt({
-        stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format,
+        stream: true, model: upstreamModel, providerId: endpointProvider.id, format,
         serviceTier: isNative ? body.service_tier : undefined,
       });
       try {
         response = await fetchWithModelIdentity(url, {
           quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
-          method: 'POST', headers, body: bodyTextByFormat.get(payloadFormat),
+          method: 'POST', headers, body: payloadText,
           signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
           agent: currentProxyInfo?.agent,
           requestContext: req._upstreamAttemptContext
