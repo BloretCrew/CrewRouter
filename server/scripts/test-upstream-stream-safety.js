@@ -247,22 +247,24 @@ async function main() {
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel', 'reader-signal-cancel');
+    if (name === 'proxyAnthropicToAnthropic') modes.push('terminal-drain-cancel', 'reader-signal-cancel');
     if (name === 'proxyOpenAIStreamToAnthropic') modes.push('initial-drain-cancel', 'reader-signal-cancel');
     for (const mode of modes) {
       total++;
       let f;
       const readerStart = readers.length;
       const firstEvent = name === 'proxyOpenAIStreamToAnthropic' ? 'event: message_start' : 'response.created';
-      const res = new Response(mode === 'done-drain-cancel' ? 'data: [DONE]' : mode === 'initial-drain-cancel' ? firstEvent : mode === 'drain-cancel' ? 'local-text' : '');
+      const terminalWrite = mode === 'done-drain-cancel' ? 'data: [DONE]' : mode === 'terminal-drain-cancel' ? 'event: message_stop' : '';
+      const res = new Response(terminalWrite || (mode === 'initial-drain-cancel' ? firstEvent : mode === 'drain-cancel' ? 'local-text' : ''));
       try {
-        let frames = protocol.start + (mode === 'success' || mode === 'success-zstd' || mode === 'success-mixed-lines' || mode === 'done-drain-cancel' ? protocol.stop + protocol.terminal
+        let frames = protocol.start + (mode.startsWith('success') && mode !== 'success-no-space-terminal' || terminalWrite ? protocol.stop + protocol.terminal
           : mode === 'success-no-space-terminal' ? protocol.stop + protocol.terminalNoSpace
           : mode === 'error' ? protocol.error
           : mode === 'error-residual' ? protocol.error.trimEnd()
           : mode === 'error-then-terminal' ? protocol.error + protocol.terminal
           : mode === 'missing-terminal' ? protocol.stop : '');
         if (mode === 'success-mixed-lines') frames = frames.trimEnd().replaceAll('data: ', 'data:').replaceAll('\n\n', '\r\r\n');
-        f = await fixture(frames, mode.endsWith('-cancel') && mode !== 'done-drain-cancel', mode === 'success-zstd' ? 'zstd' : null);
+        f = await fixture(frames, mode.endsWith('-cancel') && !terminalWrite, mode === 'success-zstd' ? 'zstd' : null);
         let error;
         const readerCancellation = mode === 'reader-signal-cancel' ? new AbortController() : null;
         if (readerCancellation) onReaderRead = () => readerCancellation.abort();
@@ -278,12 +280,14 @@ async function main() {
           if (mode === 'missing-terminal') assert.equal(error.code, 'upstream_stream_incomplete');
           if (mode.endsWith('-cancel')) assert.ok(error.name === 'AbortError' || error.code === 'ERR_STREAM_PREMATURE_CLOSE' || error.code === 'ERR_CANCELED', error.stack);
           if (readerCancellation) {
-            assert.equal(error, readerCancellation.signal.reason);
+            if (name === 'proxyAnthropicToAnthropic') assert.equal(error.code, 'ERR_CANCELED');
+            else assert.equal(error, readerCancellation.signal.reason);
             assert.doesNotMatch(res.text, /event: error/);
+            assert.equal(res.writableEnded, false);
             assert.equal(res.listenerCount('close'), 0);
           }
-          if (mode === 'done-drain-cancel') {
-            assert.match(res.text, /data: \[DONE\]/);
+          if (terminalWrite) {
+            assert.ok(res.text.includes(terminalWrite));
             assert.equal(res.writableEnded, false, 'must not end successfully while the terminal write is blocked');
           } else noSuccess(res);
         }

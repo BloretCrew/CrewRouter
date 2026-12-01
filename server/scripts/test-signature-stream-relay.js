@@ -59,7 +59,7 @@ test('signature relay rejects a disconnect during reader cleanup before handing 
   }
 });
 
-for (const source of ['request', 'response', 'signal']) {
+for (const source of ['request', 'request-aborted', 'response', 'signal']) {
   test(`signature relay wakes a pending read on ${source} cancellation`, { timeout: 1500 }, async () => {
     const controller = new AbortController();
     const req = Object.assign(new EventEmitter(), { _requestLifecycle: { signal: controller.signal } });
@@ -79,11 +79,13 @@ for (const source of ['request', 'response', 'signal']) {
       });
       await pulling;
       if (source === 'request') req.emit('close');
+      if (source === 'request-aborted') req.emit('aborted');
       if (source === 'response') res.emit('close');
       if (source === 'signal') controller.abort();
       await assert.rejects(pending, /Client disconnected/);
       assert.equal(cancellations, 1);
       assert.equal(body.locked, false);
+      assert.equal(req.listenerCount('aborted'), 0);
       assert.equal(req.listenerCount('close'), 0);
       assert.equal(res.listenerCount('close'), 0);
       assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
@@ -528,6 +530,26 @@ test('relay regression responses: 写 DONE 前必须再次检查断开', async (
   try { await f.relay.finish(); } catch { /* 终态后关闭应阻止 DONE */ }
   assert(!f.output.join('').includes('[DONE]'));
 });
+
+for (const scenario of [
+  { format: 'anthropic', terminal: 'event: message_stop', events: anthropicEvents() },
+  { format: 'responses', terminal: 'event: response.completed', events: responseEvents() },
+  { format: 'responses', terminal: 'data: [DONE]', events: responseEvents(), rawTail: 'data: [DONE]\n\n' },
+]) {
+  test(`signature relay rejects cancellation during the final write: ${scenario.terminal}`, async () => {
+    const controller = new AbortController();
+    const fixture = await relayCase(scenario.format, {
+      events: scenario.events, rawTail: scenario.rawTail, signal: controller.signal,
+      onWrite({ chunk }) { if (chunk.startsWith(scenario.terminal)) controller.abort(); },
+    });
+    await assert.rejects(fixture.relay.finish(), { code: 'ERR_CANCELED' });
+    assert.ok(fixture.output.at(-1).startsWith(scenario.terminal));
+    assert.equal(fixture.req.listenerCount('aborted'), 0);
+    assert.equal(fixture.req.listenerCount('close'), 0);
+    assert.equal(fixture.res.listenerCount('close'), 0);
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+  });
+}
 
 test('relay regression responses: 净化后的多个 part 不得全部残余落到最后 part', async () => {
   const item = textItem('msg_1', ['first', 'second']);

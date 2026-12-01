@@ -45,6 +45,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
     readerCleanup?.interrupt(signal?.reason);
   };
   const onRequestClose = () => { if (!req.complete) onClose(); };
+  req.once?.('aborted', onClose);
   req.on?.('close', onRequestClose);
   res.on?.('close', onClose);
   signal?.addEventListener('abort', onClose, { once: true });
@@ -52,6 +53,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const release = () => {
     if (released) return;
     released = true;
+    req.removeListener?.('aborted', onClose);
     req.removeListener?.('close', onRequestClose);
     res.removeListener?.('close', onClose);
     signal?.removeEventListener('abort', onClose);
@@ -72,13 +74,17 @@ async function relaySignatureStream({ response, req, res, format, model, provide
       throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
     }
   };
-  const send = async data => {
+  const writeFrame = async frame => {
     assertConnected();
+    await write(frame);
+    assertConnected();
+  };
+  const send = async data => {
     if (sequenced) {
       sequence = Math.max(sequence + 1, Number.isInteger(data.sequence_number) ? data.sequence_number : 0);
       data.sequence_number = sequence;
     }
-    await write(formatSSE({ event: data.type, data }));
+    await writeFrame(formatSSE({ event: data.type, data }));
   };
   const flushTail = async () => {
     for (const data of tail) await send(data);
@@ -369,7 +375,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
             if (typeof terminal.response.output_text === 'string' && candidate) terminal.response.output_text = content + suffix;
           }
           await send(terminal);
-          if (sawDone) { assertConnected(); await write('data: [DONE]\n\n'); }
+          if (sawDone) await writeFrame('data: [DONE]\n\n');
         } finally {
           release();
         }

@@ -484,12 +484,10 @@ async function handleResponses(req, res) {
 
   Logger.info(`[Responses] 流式使用队列模型 attempt=${selectedQueueIndex + 1}/${modelQueue.length}: ${model} -> ${upstreamModel}`);
 
-  // === Responses 格式供应商直接透传 ===
-  // 当上游原生支持 Responses API，直接透传请求体到 /v1/responses
-  if (await handleNativeResponses({ req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream, services: nativeResponsesServices }) !== false) return;
-
   const liveCallStart = Date.now();
   try {
+    if (await handleNativeResponses({ req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream, services: nativeResponsesServices }) !== false) return;
+
     let result;
     if (stream) {
       // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
@@ -710,6 +708,7 @@ async function handleResponses(req, res) {
       }
     }
   } catch (error) {
+    if (req.aborted || req._requestLifecycle?.signal.aborted) return;
     Logger.error(`[Responses] 代理错误: provider=${provider.id}, model=${model}, error=${error.message}`);
     recordModelCall(modelConfig.id || model, false);
     recordLiveCallTest(modelConfig.id || model, {

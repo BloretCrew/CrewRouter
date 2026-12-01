@@ -134,7 +134,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
       });
       await relay.finish();
     } catch (error) {
-      if (!res.destroyed && !res.writableEnded) {
+      if (!req.aborted && !req._requestLifecycle?.signal.aborted && !res.destroyed && !res.writableEnded) {
         res.write(formatSSE({ event: 'error', data: {
           type: 'error', error: { type: 'api_error', message: 'Upstream stream interrupted', code: 'upstream_stream_interrupted' }
         } }));

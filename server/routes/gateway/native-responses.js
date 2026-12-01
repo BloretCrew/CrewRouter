@@ -104,7 +104,9 @@ async function handleNativeResponses(context) {
           }
         });
       } catch (error) {
-        sendGenerationFailure(res, respId, 502, { error: { message: error.message, code: 'upstream_error' } });
+        if (!req.aborted && !req._requestLifecycle?.signal.aborted) {
+          sendGenerationFailure(res, respId, 502, { error: { message: error.message, code: 'upstream_error' } });
+        }
         return;
       }
       try {

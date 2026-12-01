@@ -163,7 +163,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false, simulateBackpressure = false, cancelInitialWrite = false } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false, simulateBackpressure = false, cancelOnEvent } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -253,9 +253,9 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   app.use(express.json());
   app.use((req, res, next) => {
     req.once('close', () => requestCloses.push({ complete: req.complete, responseFinished: res.writableEnded }));
-    if (simulateBackpressure || cancelInitialWrite) {
+    if (simulateBackpressure || cancelOnEvent) {
       const write = res.write;
-      const blockedEvent = cancelInitialWrite ? 'response.created' : 'response.output_text.delta';
+      const blockedEvent = cancelOnEvent || 'response.output_text.delta';
       Object.defineProperty(res, 'writableNeedDrain', { get: () => backpressure.paused && !backpressure.resumed });
       res.write = function (chunk, ...args) {
         if (backpressure.paused && !backpressure.resumed) backpressure.earlyWrites++;
@@ -264,10 +264,10 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         backpressure.paused = true;
         const timer = setTimeout(() => {
           timers.delete(timer);
-          if (cancelInitialWrite) return res.destroy();
+          if (cancelOnEvent) return res.destroy();
           backpressure.resumed = true;
           res.emit('drain');
-        }, cancelInitialWrite ? 20 : 180);
+        }, cancelOnEvent ? 20 : 180);
         timers.add(timer);
         return false;
       };
@@ -365,7 +365,7 @@ async function main() {
       assert.deepEqual(f.backpressure, { paused: true, resumed: true, earlyWrites: 0 });
     });
     test(`Responses conversion from ${format} releases upstream on initial drain cancellation`, {
-      format, mode: 'endless', cancelInitialWrite: true,
+      format, mode: 'endless', cancelOnEvent: 'response.created',
     }, async f => {
       await assert.rejects(post(f, '/responses', responsesBody), error => {
         assert.equal(error.code, 'ECONNRESET');
@@ -377,6 +377,18 @@ async function main() {
       await eventually(() => f.received[0]?.closed, 'initial writer cancellation must close upstream');
     });
   }
+  test('Native Responses does not end normally or emit a failure frame when the client closes during the terminal drain', {
+    format: 'responses', cancelOnEvent: 'event: response.completed',
+  }, async f => {
+    await assert.rejects(post(f, '/responses', responsesBody), error => {
+      assert.equal(error.code, 'ECONNRESET');
+      assert.match(error.responseText, /event: response\.completed/);
+      assert.doesNotMatch(error.responseText, /event: response\.failed/);
+      return true;
+    });
+    assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
+    assert.equal(f.received.length, 1);
+  });
   for (const stream of [false, true]) {
     test(`Native Responses stream=${stream} encodes one body across endpoint fallback`, {
       format: 'responses', mode: 'native-endpoint-fallback',
