@@ -214,8 +214,8 @@ test('OpenAI writer appends only the missing suffix from tool completion snapsho
     { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
     { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":2}' },
     { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":99}' } },
-    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
-    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.function_call_arguments.done', output_index: 4, item_id: 'item_first' },
+    { type: 'response.function_call_arguments.done', output_index: 4, item_id: 'item_first', arguments: '{"first":1}' },
     { type: 'response.completed' });
   const { output } = await collect('openai', upstream);
   const calls = frames(output).filter(frame => !frame.done)
@@ -269,7 +269,7 @@ test('Responses writer preserves tool identities and output order across interle
     { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":' },
     { type: 'response.output_text.delta', delta: 'ta' },
     { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '1}' },
-    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
+    { type: 'response.function_call_arguments.done', output_index: 8, item_id: 'item_second', arguments: '{"second":2}' },
     { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
     { type: 'response.output_text.delta', delta: 'il' },
     { type: 'response.completed' });
@@ -323,7 +323,7 @@ test('Gemini writer supports the JSON array streaming alt', async () => {
   assert.equal(array.at(-1).candidates[0].finishReason, 'STOP');
 });
 
-test('Gemini writer emits complete calls in stream order with Responses argument snapshots', async () => {
+test('Gemini writer releases complete calls in order before Responses output item completion', async () => {
   const upstream = await readBridgeFrames('responses',
     { type: 'response.output_text.delta', delta: 'before' },
     { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },
@@ -332,22 +332,18 @@ test('Gemini writer emits complete calls in stream order with Responses argument
     { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
     { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":2}' },
     { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', arguments: '{"second":2}' } },
-    { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
+    { type: 'response.function_call_arguments.done', output_index: 4, item_id: 'item_first', arguments: '{"first":1}' },
     { type: 'response.output_item.done', output_index: 4, item: { type: 'function_call', arguments: '{"first":1}' } },
     { type: 'response.completed' });
   for (const alt of ['sse', 'json']) {
     let output = '';
     const writer = createStreamWriter('gemini', { alt, write: async chunk => { output += chunk; } });
-    for (const event of upstream.slice(0, 7)) {
+    for (const [index, event] of upstream.slice(0, -1).entries()) {
       await writer.push(event);
       if (event.completedTool) await writer.completeTool?.(event.completedTool);
+      if (index === 6) assert.doesNotMatch(output, /"functionCall"|"text":"between"/);
+      if (index === 7) assert.match(output, /"text":"before"[\s\S]+"id":"first"[\s\S]+"text":"between"[\s\S]+"id":"second"/);
     }
-    assert.doesNotMatch(output, /"functionCall"|"text":"between"/);
-    for (const event of upstream.slice(7, -1)) {
-      await writer.push(event);
-      if (event.completedTool) await writer.completeTool?.(event.completedTool);
-    }
-    assert.match(output, /"text":"before"[\s\S]+"id":"first"[\s\S]+"text":"between"[\s\S]+"id":"second"/);
     await writer.end(upstream.at(-1));
     const chunks = alt === 'json' ? JSON.parse(output) : frames(output).map(frame => JSON.parse(frame.data));
     const parts = chunks.flatMap(chunk => chunk.candidates[0].content.parts);

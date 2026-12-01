@@ -233,6 +233,18 @@ function encodeResponse(ir) {
   if (text) body.output_text = text;
   return withPassthrough(body, ir.passthrough?.responses);
 }
+
+function decodeToolCompletion(type, event) {
+  const index = event.output_index ?? 0;
+  if (type === 'response.function_call_arguments.done' && typeof event.arguments === 'string') {
+    return { index, argumentsText: event.arguments };
+  }
+  if (type === 'response.output_item.done' && event.item?.type === 'function_call') {
+    return { index, argumentsText: event.item.arguments };
+  }
+  return undefined;
+}
+
 function decodeStreamEvent(event) {
   let delta = null;
   const type = String(event.type || '');
@@ -253,6 +265,7 @@ function decodeStreamEvent(event) {
     }
   }
   const response = event.response || {};
+  const completedTool = decodeToolCompletion(type, event);
   const finishReason = type === 'response.completed'
     ? 'stop'
     : (type === 'response.incomplete'
@@ -265,8 +278,7 @@ function decodeStreamEvent(event) {
     model: response.model,
     eventType: type,
     index: event.output_index,
-    ...(type === 'response.output_item.done' && event.item?.type === 'function_call'
-      ? { completedTool: { index: event.output_index ?? 0, argumentsText: event.item.arguments } } : {}),
+    ...(completedTool ? { completedTool } : {}),
     delta,
     finishReason,
     usage: decodeUsage(response.usage),
