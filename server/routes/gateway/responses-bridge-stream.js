@@ -2,6 +2,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
+const { responsesBridgeEnvelope } = require('../../protocol/wire-shapes');
 const { markActiveFirstByte } = require('../../utils/request-metrics');
 const { watchClientStreamReader } = require('../../utils/stream-reader-cleanup');
 
@@ -9,19 +10,7 @@ function createResponsesBridgeStream(reader, decoder, res, req, respId, model, b
   const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
   const readData = createSSEDataReader(decoder);
   const emit = payload => upstream.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
-  const baseResponse = {
-    id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),
-    status: 'in_progress', error: null, incomplete_details: null,
-    instructions: body.instructions || null, max_output_tokens: body.max_output_tokens || null,
-    model, output: [], parallel_tool_calls: body.parallel_tool_calls !== false,
-    previous_response_id: body.previous_response_id || null,
-    reasoning: body.reasoning || { effort: null, summary: null },
-    store: false, temperature: body.temperature ?? 1.0,
-    text: body.text || { format: { type: 'text' } },
-    tool_choice: body.tool_choice || 'auto', tools: body.tools || [],
-    top_p: body.top_p ?? 1.0, truncation: body.truncation || 'disabled',
-    usage: null, user: body.user || null, metadata: body.metadata || {}
-  };
+  const baseResponse = responsesBridgeEnvelope({ respId, model, body });
 
   async function readUntilCompletion(handleEvent) {
     let chunkCount = 0;

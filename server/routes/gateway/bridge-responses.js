@@ -17,7 +17,7 @@ const { buildUpstreamHeaders } = require('./auth');
 const { affinityKeyForRequest } = require('./cache-control');
 const { safeParseJson } = require('./errors');
 const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./formats-messages');
-const { convertChatCompletionToResponse } = require('./formats-responses');
+const { convertChatCompletionToResponse, convertAnthropicToResponses } = require('./formats-responses');
 const { createResponsesBridgeStream } = require('./responses-bridge-stream');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
@@ -499,58 +499,6 @@ async function proxyAnthropicForResponses(provider, model, chatBody, res, req, r
     upstreamRequest: { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
     convert: (data, normalized) => convertAnthropicToResponses(data, respId, body, model, normalized),
   });
-}
-
-function convertAnthropicToResponses(data, respId, body, model, normalized) {
-  const output = [];
-  const terminal = wireShapes.responsesTerminal(data.stop_reason, false);
-  const truncated = terminal.status === 'incomplete';
-  const toolCatalog = wireShapes.createResponsesToolCatalog(wireShapes.collectResponsesTools(body));
-  if (data.content) {
-    const textParts = data.content.filter(b => b.type === 'text');
-    const toolParts = data.content.filter(b => b.type === 'tool_use');
-    const thinkingParts = data.content.filter(b => b.type === 'thinking');
-    const thinkingText = thinkingParts.map(t => t.thinking || '').join('');
-    if (thinkingText) {
-      const reasoning = wireShapes.reasoningInputItem(`rs_${respId}`, thinkingText);
-      if (reasoning) output.push(reasoning);
-    }
-    if (textParts.length > 0) {
-      const text = textParts.map(b => b.text).join('');
-      output.push({ id: `msg_${respId}`, type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] });
-    }
-    let toolIndex = 0;
-    for (const tp of toolParts) {
-      if (!tp?.name) continue;
-      output.push(wireShapes.responsesToolWire({
-        name: tp.name,
-        arguments: tp.input,
-        callId: tp.id,
-        respId,
-        index: toolIndex,
-        truncated,
-        catalog: toolCatalog
-      }).item);
-      toolIndex++;
-    }
-  }
-
-  return {
-    id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),
-    status: terminal.status, error: null, incomplete_details: terminal.incomplete_details,
-    instructions: body.instructions || null, max_output_tokens: body.max_output_tokens || null,
-    model: data.model || model, output,
-    parallel_tool_calls: body.parallel_tool_calls !== false,
-    previous_response_id: body.previous_response_id || null,
-    reasoning: body.reasoning || { effort: null, summary: null },
-    store: false, temperature: body.temperature ?? 1.0,
-    text: body.text || { format: { type: 'text' } },
-    tool_choice: body.tool_choice || 'auto', tools: body.tools || [],
-    top_p: body.top_p ?? 1.0, truncation: body.truncation || 'disabled',
-    usage: wireShapes.responsesUsage(data.usage, normalized),
-    user: body.user || null, metadata: body.metadata || {},
-    output_text: output.filter(o => o.type === 'message').map(o => o.content?.map(c => c.text || '').join('') || '').join('')
-  };
 }
 
 async function proxyJsonForResponses({ provider, model, res, req, startTime, format, options, serviceTier, upstreamRequest, convert }) {

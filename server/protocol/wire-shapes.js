@@ -167,6 +167,35 @@ function responsesUsage(usage, normalized) {
   };
 }
 
+function responsesBridgeEnvelope({ respId, model, body, terminal, output = [], usage = null, outputText }) {
+  return {
+    id: respId,
+    object: 'response',
+    created_at: Math.floor(Date.now() / 1000),
+    status: terminal?.status ?? 'in_progress',
+    error: null,
+    incomplete_details: terminal?.incomplete_details ?? null,
+    instructions: body.instructions || null,
+    max_output_tokens: body.max_output_tokens || null,
+    model,
+    output,
+    parallel_tool_calls: body.parallel_tool_calls !== false,
+    previous_response_id: body.previous_response_id || null,
+    reasoning: body.reasoning || { effort: null, summary: null },
+    store: false,
+    temperature: body.temperature ?? 1.0,
+    text: body.text || { format: { type: 'text' } },
+    tool_choice: body.tool_choice || 'auto',
+    tools: body.tools || [],
+    top_p: body.top_p ?? 1.0,
+    truncation: body.truncation || 'disabled',
+    usage,
+    user: body.user || null,
+    metadata: body.metadata || {},
+    ...(outputText === undefined ? {} : { output_text: outputText }),
+  };
+}
+
 // Codex 只看事件名。已入队工具后再发 incomplete 会把整轮变成错误，所以有工具时仍用 completed。
 function responsesTerminal(stopReason, hasTools) {
   let status = 'completed';
@@ -583,6 +612,7 @@ module.exports = {
   anthropicUsage,
   chatUsage,
   responsesUsage,
+  responsesBridgeEnvelope,
   responsesTerminal,
   collectResponsesTools,
   responsesChatTools,

@@ -216,32 +216,52 @@ function convertChatCompletionToResponse(data, respId, body) {
     });
   }
 
-  return {
-    id: respId,
-    object: 'response',
-    created_at: Math.floor(Date.now() / 1000),
-    status: terminal.status,
-    error: null,
-    incomplete_details: terminal.incomplete_details,
-    instructions: body.instructions || null,
-    max_output_tokens: body.max_output_tokens || null,
-    model: data.model || body.model,
+  return wireShapes.responsesBridgeEnvelope({
+    respId, model: data.model || body.model, body, terminal,
     output,
-    parallel_tool_calls: body.parallel_tool_calls !== false,
-    previous_response_id: body.previous_response_id || null,
-    reasoning: body.reasoning || { effort: null, summary: null },
-    store: false,
-    temperature: body.temperature ?? 1.0,
-    text: body.text || { format: { type: 'text' } },
-    tool_choice: body.tool_choice || 'auto',
-    tools: body.tools || [],
-    top_p: body.top_p ?? 1.0,
-    truncation: body.truncation || 'disabled',
     usage: wireShapes.responsesUsage(data.usage),
-    user: body.user || null,
-    metadata: body.metadata || {},
-    output_text: output.filter(o => o.type === 'message').map(o => o.content?.map(c => c.text || '').join('') || '').join('')
-  };
+    outputText: text,
+  });
+}
+
+function convertAnthropicToResponses(data, respId, body, model, normalized) {
+  const output = [];
+  const terminal = wireShapes.responsesTerminal(data.stop_reason, false);
+  const truncated = terminal.status === 'incomplete';
+  const toolCatalog = wireShapes.createResponsesToolCatalog(wireShapes.collectResponsesTools(body));
+  const textParts = [];
+  const thinkingParts = [];
+  const toolParts = [];
+  for (const block of data.content || []) {
+    if (block.type === 'text') textParts.push(block.text);
+    else if (block.type === 'thinking') thinkingParts.push(block.thinking || '');
+    else if (block.type === 'tool_use' && block.name) toolParts.push(block);
+  }
+  const thinkingText = thinkingParts.join('');
+  if (thinkingText) {
+    const reasoning = wireShapes.reasoningInputItem(`rs_${respId}`, thinkingText);
+    if (reasoning) output.push(reasoning);
+  }
+  const text = textParts.join('');
+  if (textParts.length) {
+    output.push({ id: `msg_${respId}`, type: 'message', status: 'completed', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] });
+  }
+  for (const [index, tool] of toolParts.entries()) {
+    output.push(wireShapes.responsesToolWire({
+      name: tool.name,
+      arguments: tool.input,
+      callId: tool.id,
+      respId,
+      index,
+      truncated,
+      catalog: toolCatalog,
+    }).item);
+  }
+  return wireShapes.responsesBridgeEnvelope({
+    respId, model: data.model || model, body, terminal, output,
+    usage: wireShapes.responsesUsage(data.usage, normalized),
+    outputText: text,
+  });
 }
 
 module.exports = {
@@ -250,4 +270,5 @@ module.exports = {
   convertToolsToChatCompletions,
   convertTextFormatToResponseFormat,
   convertChatCompletionToResponse,
+  convertAnthropicToResponses,
 };

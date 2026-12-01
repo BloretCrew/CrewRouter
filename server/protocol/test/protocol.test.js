@@ -304,7 +304,7 @@ test('cache TTL survives OpenAI and Anthropic content, nested results, system an
 
 const fs = require('node:fs');
 const vm = require('node:vm');
-const routeSource = require('../../scripts/test-support/gateway-source').source;
+const { source: routeSource, extract } = require('../../scripts/test-support/gateway-source');
 
 function cacheRouteContext() {
   const context = vm.createContext({
@@ -376,10 +376,15 @@ test('route conversion keeps cached single text and image metadata', () => {
 test('actual proxy request builders preserve system/tools caches and opaque assistant blocks', async () => {
   for (const name of ['proxyAnthropic', 'proxyAnthropicForResponses', 'proxyOpenAI']) {
     const context = cacheRouteContext();
-    const start = routeSource.indexOf(`async function ${name}(`);
-    const end = routeSource.indexOf('  const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(', start);
-    assert.ok(end > start);
-    vm.runInContext(routeSource.slice(start, end) + '\nreturn upstreamBody;\n' + (name === 'proxyOpenAI' || name === 'proxyAnthropic' ? '}\n}' : '}'), context);
+    if (name === 'proxyAnthropicForResponses') {
+      context.proxyJsonForResponses = ({ upstreamRequest }) => upstreamRequest.body;
+      vm.runInContext(extract(name), context);
+    } else {
+      const start = routeSource.indexOf(`async function ${name}(`);
+      const end = routeSource.indexOf('  const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(', start);
+      assert.ok(end > start);
+      vm.runInContext(routeSource.slice(start, end) + '\nreturn upstreamBody;\n}\n}', context);
+    }
     const cache = { type: 'ephemeral', ttl: '1h' };
     const thinking = { type: 'redacted_thinking', data: 'opaque+/==' };
     const body = {
@@ -407,10 +412,22 @@ test('actual proxy request builders preserve system/tools caches and opaque assi
   }
 });
 
-test('gpt-6-luna omits reasoning_effort only when tools are present', () => {
+test('gpt-6-luna omits reasoning_effort only when tools are present', async () => {
   assert.match(routeSource, /body\.reasoning_effort !== undefined && !\(model === 'gpt-6-luna' && body\.tools\?\.length\)/);
   assert.match(routeSource, /upstreamModel === 'gpt-6-luna' && chatBody\.tools\?\.length\)[\s\S]{0,80}delete chatBody\.reasoning_effort/);
-  assert.match(routeSource, /model === 'gpt-6-luna' && chatBody\.tools\?\.length\)[\s\S]{0,80}delete chatBody\.reasoning_effort/);
+  const context = cacheRouteContext();
+  context.proxyJsonForResponses = ({ upstreamRequest }) => upstreamRequest.body;
+  vm.runInContext(extract('proxyOpenAIForResponses'), context);
+  for (const [model, tools, expected] of [
+    ['gpt-6-luna', [{ type: 'function' }], undefined],
+    ['gpt-6-luna', [], 'high'],
+    ['other-model', [{ type: 'function' }], 'high'],
+  ]) {
+    const body = Object.freeze({ model, tools, reasoning_effort: 'high' });
+    const result = await context.proxyOpenAIForResponses({ base_url: 'https://example.invalid' }, model, body, {}, { body }, 'resp', {});
+    assert.equal(result.reasoning_effort, expected);
+    assert.equal(body.reasoning_effort, 'high');
+  }
 });
 
 // ---- 图片 source 跨方言归一化 ----

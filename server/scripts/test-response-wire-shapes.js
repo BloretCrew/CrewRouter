@@ -83,6 +83,7 @@ for (const name of [
   'convertResponsesInputToMessages',
   'convertOpenAIToAnthropicResponse',
   'convertChatCompletionToResponse',
+  'convertAnthropicToResponses',
   'streamOpenAIAsResponses',
   'streamAnthropicAsResponses'
 ]) {
@@ -310,6 +311,64 @@ const tooled = responsesToChatCompletion({
 assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
 
 (async () => {
+  const request = {
+    model: 'client-model', instructions: 'answer briefly', max_output_tokens: 12,
+    parallel_tool_calls: false, previous_response_id: 'resp_previous', reasoning: { effort: 'low' },
+    store: true, temperature: 0, top_p: 0, text: { format: { type: 'json_object' } },
+    tool_choice: 'none', tools: [{ type: 'function', name: 'lookup' }], truncation: 'auto',
+    user: 'client-user', metadata: { trace: 'wire' },
+  };
+  const message = {
+    type: 'message', id: 'msg_resp_envelope', status: 'completed', role: 'assistant',
+    content: [{ type: 'output_text', text: 'hi', annotations: [] }],
+  };
+  const openAIUsage = { prompt_tokens: 3, completion_tokens: 1 };
+  const anthropicUsage = { input_tokens: 3, output_tokens: 1 };
+  const cases = [
+    {
+      convert: context.streamOpenAIAsResponses,
+      events: [
+        { choices: [{ delta: { content: 'hi' }, finish_reason: 'length' }], usage: openAIUsage },
+        '[DONE]',
+      ],
+      json: context.convertChatCompletionToResponse({
+        model: 'wire-model', choices: [{ message: { content: 'hi' }, finish_reason: 'length' }], usage: openAIUsage,
+      }, 'resp_envelope', request),
+    },
+    {
+      convert: context.streamAnthropicAsResponses,
+      events: [
+        { type: 'message_start', message: { usage: { input_tokens: anthropicUsage.input_tokens } } },
+        { type: 'content_block_start', content_block: { type: 'text' } },
+        { type: 'content_block_delta', delta: { text: 'hi' } },
+        { type: 'message_delta', delta: { stop_reason: 'max_tokens' }, usage: { output_tokens: anthropicUsage.output_tokens } },
+        { type: 'message_stop' },
+      ],
+      json: context.convertAnthropicToResponses({
+        content: [{ type: 'text', text: 'hi' }], stop_reason: 'max_tokens', usage: anthropicUsage,
+      }, 'resp_envelope', request, 'wire-model', normalizeUsageTokens(anthropicUsage, 'anthropic')),
+    },
+  ];
+  for (const { convert, events, json } of cases) {
+    const wire = events.map(event => `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`).join('');
+    const response = responsesResponse();
+    await convert(readerFrom([wire]), new TextDecoder(), response, new EventEmitter(), 'resp_envelope', 'wire-model', request);
+    const frames = parseFrames(response.chunks.join(''));
+    const created = frames.find(frame => frame.event === 'response.created').data.response;
+    const final = frames.find(frame => frame.event === 'response.incomplete').data.response;
+    assert.deepEqual(final, { ...JSON.parse(JSON.stringify(json)), created_at: created.created_at });
+    assert.deepEqual(final.output, [message]);
+    assert.equal(final.output_text, 'hi');
+    assert.deepEqual(final.incomplete_details, { reason: 'max_output_tokens' });
+    const { output_text: ignored, ...envelope } = final;
+    assert.deepEqual(created, { ...envelope, status: 'in_progress', incomplete_details: null, output: [], usage: null });
+    assert.equal(created.temperature, 0);
+    assert.equal(created.top_p, 0);
+    assert.equal(created.parallel_tool_calls, false);
+    assert.equal(created.store, false);
+    assert.deepEqual(created.metadata, request.metadata);
+  }
+
   const chatRes = chatResponse();
   const sse = [
     'event: response.output_item.added',
