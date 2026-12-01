@@ -16,6 +16,7 @@ function createResponseObservation(primary) {
   let parser;
   let decoder;
   let maxFrameLength = primary.maxFrameLength;
+  let started = false;
   let finished = false;
 
   function dispatch(frames, completed) {
@@ -23,7 +24,7 @@ function createResponseObservation(primary) {
       let value;
       let parsed = false;
       for (const observer of observers) {
-        if (frame.length > observer.maxFrameLength || (!completed && !observer.observePartial)) continue;
+        if (frame.length > observer.maxFrameLength || (!completed && !observer.observePartial) || observer.isActive?.() === false) continue;
         if (frame.done) observer.onDone?.();
         else if (frame.data) {
           if (!parsed) {
@@ -38,17 +39,22 @@ function createResponseObservation(primary) {
 
   return {
     add(observer) {
-      if (parser || finished) return false;
+      if (started || finished) return false;
       observers.push(observer);
       maxFrameLength = Math.max(maxFrameLength, observer.maxFrameLength);
       return true;
     },
     push(chunk) {
-      if (finished) return;
+      if (finished || !observers.some(observer => observer.isActive?.() !== false)) return;
+      started = true;
       parser ||= createSSEParser({ maxFrameLength, includeFrameLength: true });
       if (typeof chunk !== 'string') decoder ||= new TextDecoder();
       const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
       dispatch(parser.push(text), true);
+      if (observers.every(observer => observer.isActive?.() === false)) {
+        parser = undefined;
+        decoder = undefined;
+      }
     },
     finish(completed) {
       if (finished) return;

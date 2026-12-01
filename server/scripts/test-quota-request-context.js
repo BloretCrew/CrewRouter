@@ -402,6 +402,42 @@ test('quota and identity share a response while preserving their distinct frame 
   assert.equal(h.ends.at(-1).input_tokens, 2);
 });
 
+test('frozen identity stops requiring frame parses while quota still reads usage', async () => {
+  const { createModelIdentity, observeModelResponse } = require('../utils/model-identity');
+  const terminal = '{"type":"response.completed","response":{"model":"raw"}}';
+  const oversizedForQuota = '{"model":"ignored","padding":"' + 'x'.repeat(256 * 1024) + '"}';
+  const usage = '{"usage":{"input_tokens":7}}';
+  const chunks = [terminal, oversizedForQuota, usage].map(value => Buffer.from(`data: ${value}\n\n`));
+  const parse = JSON.parse;
+  for (const quotaEnabled of [false, true]) {
+    const h = harness();
+    const raw = new Response(new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    }));
+    const response = quotaEnabled ? await h.quotaFetch('mock', options('key'), async () => raw) : raw;
+    const identity = createModelIdentity();
+    const reader = observeModelResponse(response, identity).body.getReader();
+    const parsed = [];
+    JSON.parse = function (text, ...args) {
+      if (text === terminal || text === oversizedForQuota || text === usage) parsed.push(text);
+      return parse(text, ...args);
+    };
+    try {
+      for (const chunk of chunks) assert.equal((await reader.read()).value, chunk);
+      assert.equal((await reader.read()).done, true);
+    } finally {
+      JSON.parse = parse;
+      reader.releaseLock();
+    }
+    assert.deepEqual(parsed, quotaEnabled ? [terminal, usage] : [terminal]);
+    assert.equal(identity.snapshot().response_model, 'raw');
+    if (quotaEnabled) assert.equal(h.ends.at(-1).input_tokens, 7);
+  }
+});
+
 test('shared SSE frames are parsed once even with two telemetry consumers', context => {
   const { createResponseObservation } = require('../utils/response-observation');
   const values = [];

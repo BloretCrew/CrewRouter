@@ -12,6 +12,8 @@ function normalizeModel(value) {
 }
 
 function createModelIdentity(requestedModel, resolvedModel) {
+  const requested = normalizeModel(requestedModel);
+  const resolved = normalizeModel(resolvedModel);
   let responseModel = null;
   let frozen = false;
   return {
@@ -29,11 +31,12 @@ function createModelIdentity(requestedModel, resolvedModel) {
       if (candidate) responseModel = candidate;
       if (type === 'response.completed' || type === 'response.incomplete' || type === 'message_stop') frozen = true;
     },
+    get frozen() { return frozen; },
     finish() { frozen = true; },
     snapshot() {
       return {
-        requested_model: normalizeModel(requestedModel),
-        resolved_model: normalizeModel(resolvedModel),
+        requested_model: requested,
+        resolved_model: resolved,
         response_model: responseModel,
       };
     },
@@ -43,6 +46,7 @@ function createModelIdentity(requestedModel, resolvedModel) {
 function modelIdentityObserver(identity) {
   return {
     maxFrameLength: MAX_FRAME_LENGTH,
+    isActive: () => !identity.frozen,
     observePartial: true,
     bufferMethods: ['json', 'text'],
     observe: (value, event = '') => identity.observe(value, event.trim()),
