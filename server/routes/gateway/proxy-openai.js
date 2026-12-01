@@ -174,7 +174,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal, count => {
       Logger.warn(`[proxyOpenAI] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${count}次`);
     });
-    const dataReader = createSSEDataReader();
+    const readData = createSSEDataReader();
     let totalContent = '';
     let lastUsage = null;
     let hasToolCalls = false;
@@ -259,7 +259,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
             Logger.stream(`[proxyOpenAI] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
           }
           if (!done) chunkCount++;
-          for (const data of done ? dataReader.end() : dataReader.push(value)) {
+          for (const data of readData(value, done)) {
             assertClientConnected();
             sseLineCount++;
             if (data === '[DONE]') {

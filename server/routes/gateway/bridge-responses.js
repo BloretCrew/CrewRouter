@@ -42,7 +42,7 @@ const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUps
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
 async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
-  const dataReader = createSSEDataReader(decoder);
+  const readData = createSSEDataReader(decoder);
   let totalContent = '';
   let lastUsage = null;
   let chunkCount = 0;
@@ -184,7 +184,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
           if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
           chunkCount++;
         }
-        for (const data of done ? dataReader.end() : dataReader.push(value)) {
+        for (const data of readData(value, done)) {
           upstream.assertConnected();
           sseLineCount++;
           if (data === '[DONE]') { gotDone = true; continue; }
@@ -284,7 +284,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
 async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
-  const dataReader = createSSEDataReader(decoder);
+  const readData = createSSEDataReader(decoder);
   let totalContent = '';
   let anthropicUsage = { input_tokens: 0 };
   let completionTokens = 0;
@@ -432,7 +432,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
           if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
           chunkCount++;
         }
-        for (const data of done ? dataReader.end() : dataReader.push(value)) {
+        for (const data of readData(value, done)) {
           upstream.assertConnected();
           sseLineCount++;
           try {

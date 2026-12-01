@@ -125,12 +125,12 @@ test('bounded framing clears batched fragments on overflow and accepts the next 
 
 test('byte reader handles split UTF-8 and mixed line breaks without waiting for blank lines', () => {
   const input = Buffer.from('event: delta\r\ndata: 汉字\rdata:next\n: ping\r\ndata:[DONE]');
-  const dataReader = createSSEDataReader();
+  const readData = createSSEDataReader();
   const payloads = [];
-  for (const byte of input) payloads.push(...dataReader.push(Uint8Array.of(byte)));
+  for (const byte of input) payloads.push(...readData(Uint8Array.of(byte)));
   assert.deepEqual(payloads, ['汉字', 'next']);
-  assert.deepEqual(dataReader.end(), ['[DONE]']);
-  assert.deepEqual(dataReader.end(), []);
+  assert.deepEqual([...readData(undefined, true)], ['[DONE]']);
+  assert.deepEqual([...readData(undefined, true)], []);
 });
 
 test('bounded parser drops oversized lines and cumulative frames without emitting partial data', () => {
@@ -162,10 +162,24 @@ test('bounded parser drops an unfinished line as soon as the frame budget runs o
 });
 
 test('upstream data readers reject oversized lines before a delimiter arrives', () => {
-  const reader = createSSEDataReader(undefined, { maxLineLength: 12 });
-  assert.deepEqual(reader.push(Buffer.from('data: 汉字汉字汉字\n')), ['汉字汉字汉字']);
-  assert.deepEqual(reader.push(Buffer.from('data: 123456')), []);
-  assert.throws(() => reader.push(Buffer.from('7')), { code: 'upstream_sse_frame_too_large' });
+  const readData = createSSEDataReader(undefined, { maxLineLength: 12 });
+  assert.deepEqual([...readData(Buffer.from('data: 汉字汉字汉字\n'))], ['汉字汉字汉字']);
+  assert.deepEqual([...readData(Buffer.from('data: 123456'))], []);
+  assert.throws(() => [...readData(Buffer.from('7'))], { code: 'upstream_sse_frame_too_large' });
+});
+
+test('data readers deliver a valid line before inspecting the oversized remainder of its chunk', () => {
+  const readChunk = createSSEDataReader(undefined, { maxLineLength: 12 });
+  const payloads = readChunk(Buffer.from('data: first\r\ndata: this line is too long'));
+  assert.deepEqual(payloads.next(), { value: 'first', done: false });
+  assert.throws(() => payloads.next(), { code: 'upstream_sse_frame_too_large' });
+
+  const readUntilCancel = createSSEDataReader(undefined, { maxLineLength: 12 });
+  for (const data of readUntilCancel(Buffer.from('data:\ndata: this line is too long'))) {
+    assert.equal(data, '');
+    break;
+  }
+  assert.deepEqual([...readUntilCancel(Buffer.from('data: newer\n'))], []);
 });
 
 test('upstream event readers reject oversized lines and cumulative frames instead of dropping them', () => {

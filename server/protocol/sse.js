@@ -103,26 +103,9 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
 }
 
 function createSSEDataReader(decoder = new TextDecoder(), { maxLineLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
-  let data = [];
-  const lines = createSSELineParser(line => {
-    if (line.startsWith('data:')) data.push(line.slice(5).trim());
-  }, () => maxLineLength, rejectOversizedFrame);
-  const collect = () => {
-    const result = data;
-    data = [];
-    return result;
-  };
-  return {
-    push(chunk) {
-      lines.push(decoder.decode(chunk, { stream: true }));
-      return collect();
-    },
-    end() {
-      lines.push(decoder.decode());
-      lines.end();
-      return collect();
-    },
-  };
+  return createSSEChunkIterator(decoder, deliver => createSSELineParser(line => {
+    if (line.startsWith('data:')) return deliver(line.slice(5).trim());
+  }, () => maxLineLength, rejectOversizedFrame));
 }
 
 function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrameLength = false, onOverflow } = {}) {
@@ -257,19 +240,24 @@ function createSSEParser(options = {}) {
 }
 
 function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
-  const decoder = new TextDecoder();
-  let pendingFrame;
+  return createSSEChunkIterator(new TextDecoder(), deliver => createSSEFrameReader(deliver, {
+    maxFrameLength, onOverflow: rejectOversizedFrame
+  }), mapFrame);
+}
+
+function createSSEChunkIterator(decoder, createParser, mapEntry) {
+  let pendingEntry;
   let stopped = false;
-  const parser = createSSEFrameReader(frame => {
-    pendingFrame = frame;
+  const parser = createParser(entry => {
+    pendingEntry = entry;
     return PAUSE_SCAN;
-  }, { maxFrameLength, onOverflow: rejectOversizedFrame });
+  });
 
   function takeValue() {
-    const frame = pendingFrame;
-    pendingFrame = undefined;
-    if (!mapFrame) return frame;
-    const result = mapFrame(frame);
+    const entry = pendingEntry;
+    pendingEntry = undefined;
+    if (!mapEntry || entry === undefined) return entry;
+    const result = mapEntry(entry);
     if (result?.stop) stopped = true;
     return result?.value;
   }
@@ -282,17 +270,13 @@ function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_
       let offset;
       do {
         offset = parser.push(text, offset);
-        if (pendingFrame) {
-          const value = takeValue();
-          if (value !== undefined) yield value;
-        }
+        const value = takeValue();
+        if (value !== undefined) yield value;
       } while (!stopped && offset !== undefined && offset < text.length);
       if (done && !stopped) {
         parser.end();
-        if (pendingFrame) {
-          const value = takeValue();
-          if (value !== undefined) yield value;
-        }
+        const value = takeValue();
+        if (value !== undefined) yield value;
         stopped = true;
       }
       consumed = true;
