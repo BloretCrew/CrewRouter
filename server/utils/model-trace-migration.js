@@ -31,6 +31,9 @@ async function ensureModelTraceTables(db) {
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(job_id, ordinal)
   )`);
+  await db.query(`CREATE INDEX IF NOT EXISTS model_trace_probes_active_quota
+    ON model_trace_probes (job_id, created_at) INCLUDE (reserved_weight)
+    WHERE status = 'reserved' AND quota_covered = TRUE`);
 }
 
 module.exports = { ensureModelTraceTables };

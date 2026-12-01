@@ -96,6 +96,7 @@ async function main() {
     console.log('PASS real PostgreSQL pre-migration 42P01 fallback preserves transaction and commit');
 
     await ensureModelTraceTables(pool);
+    await ensureModelTraceTables(pool);
     const store = createStore({ pool, getKeys: model => [{ key: model.api_key, enabled: true }] });
     const version = { algorithm_version: 'isolated-regression' };
     const body = () => ({ model_id: 'm', key_id: keyId('isolated-secret'), idempotency_key: randomUUID() });
@@ -120,6 +121,24 @@ async function main() {
     assert.equal(rules[0].used, 1);
     assert.equal(rules[0].exceeded, true);
     assert.equal(rules[1].used, 9999 + Number(held.reserved_weight));
+    const explainClient = await pool.connect();
+    try {
+      await explainClient.query('BEGIN');
+      await explainClient.query('SET LOCAL enable_seqscan = off');
+      const aggregatePlans = [];
+      const observedClient = { async query(sql, values) {
+        if (sql.includes('FROM model_trace_probes')) {
+          const explained = await explainClient.query(`EXPLAIN (FORMAT JSON) ${sql}`, values);
+          aggregatePlans.push(explained.rows[0]['QUERY PLAN'][0].Plan);
+        }
+        return explainClient.query(sql, values);
+      } };
+      await checkQuotaRules(1, 1, observedClient);
+      assert.equal(aggregatePlans.length, 1);
+      assert.match(JSON.stringify(aggregatePlans[0]), /"Index Name":"model_trace_probes_active_quota"/);
+    } finally {
+      try { await explainClient.query('ROLLBACK'); } finally { explainClient.release(); }
+    }
     await store.finish(free.id, 'failed');
     assert.equal((await store.get(1, free.id)).status, 'running', 'reserved probe blocks terminal transition');
     assert.equal(await store.markSent(free.id, 1), true);
