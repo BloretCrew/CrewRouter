@@ -41,6 +41,34 @@ test('frame reader stops before processing the remainder of the current chunk', 
   assert.deepEqual(seen, ['消息', '[DONE]']);
 });
 
+test('frame reader applies a tighter budget to later frames in the same chunk', () => {
+  const seen = [];
+  let overflows = 0;
+  const reader = createSSEFrameReader(frame => {
+    seen.push(frame.data);
+    reader.setMaxFrameLength(12);
+  }, { maxFrameLength: 32, onOverflow: () => { overflows++; } });
+  reader.push('data: first wide frame\n\ndata: this is too wide');
+  assert.equal(overflows, 1);
+  reader.push('\r\n\r\ndata: next\n\n');
+  reader.end();
+  assert.deepEqual(seen, ['first wide frame', 'next']);
+});
+
+test('tightening the frame budget clears a partially buffered frame immediately', () => {
+  const seen = [];
+  let overflows = 0;
+  const reader = createSSEFrameReader(frame => { seen.push(frame.data); }, {
+    onOverflow: () => { overflows++; },
+  });
+  reader.push('data: abc\ndata: def');
+  reader.setMaxFrameLength(17);
+  assert.equal(overflows, 1);
+  reader.push('\n\ndata: next');
+  reader.end();
+  assert.deepEqual(seen, ['next']);
+});
+
 test('an unfinished line can arrive in many chunks and is flushed at EOF', () => {
   const parser = createSSEParser();
   const payload = 'a'.repeat(8192);

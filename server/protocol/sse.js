@@ -76,6 +76,9 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
   }
 
   return {
+    checkLimit() {
+      if (bufferedLength) fits(0);
+    },
     push(text) {
       if (!text) return;
       let start = skipLeadingLf && text[0] === '\n' ? 1 : 0;
@@ -158,9 +161,7 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
   function processLine(line) {
     if (line === '') return flushFrame();
     if (line === null || dropping) return null;
-    if (maxFrameLength !== Infinity || includeFrameLength) {
-      frameLength += line.length + (frameLength ? 1 : 0);
-    }
+    frameLength += line.length + (frameLength ? 1 : 0);
     if (line.startsWith(':')) return null;
     const colon = line.indexOf(':');
     const field = colon === -1 ? line : line.slice(0, colon);
@@ -195,20 +196,26 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
     }
   }
 
-  const lines = createSSELineParser(line => {
-    return deliver(processLine(line));
-  }, () => {
-    if (dropping) return 0;
-    const separatorLength = frameLength ? 1 : 0;
-    return Math.max(0, maxFrameLength - frameLength - separatorLength);
-  }, () => {
+  function dropFrame() {
     if (dropping) return;
     dropping = true;
     resetFrame();
     onOverflow?.();
-  });
+  }
+
+  const lines = createSSELineParser(line => deliver(processLine(line)), () => {
+    if (dropping) return 0;
+    const separatorLength = frameLength ? 1 : 0;
+    return Math.max(0, maxFrameLength - frameLength - separatorLength);
+  }, dropFrame);
 
   return {
+    setMaxFrameLength(limit) {
+      if (limit === maxFrameLength) return;
+      maxFrameLength = limit;
+      if (frameLength > limit) dropFrame();
+      lines.checkLimit();
+    },
     push(chunk) {
       if (!stopped) lines.push(String(chunk ?? ''));
     },

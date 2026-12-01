@@ -15,13 +15,20 @@ function createResponseObservation(primary) {
   const observers = [primary];
   let parser;
   let decoder;
-  let maxFrameLength = primary.maxFrameLength;
+  let unconditionalFrameLimit = primary.isActive ? null : primary.maxFrameLength;
+  const conditionalObservers = primary.isActive ? [primary] : [];
   let started = false;
   let finished = false;
   let completed = true;
-  let hasAlwaysActiveObserver = !primary.isActive;
 
-  const hasActiveObserver = () => hasAlwaysActiveObserver || observers.some(observer => observer.isActive() !== false);
+  function activeFrameLimit() {
+    let limit = unconditionalFrameLimit;
+    for (const observer of conditionalObservers) {
+      if (limit !== null && observer.maxFrameLength <= limit) continue;
+      if (observer.isActive() !== false) limit = observer.maxFrameLength;
+    }
+    return limit;
+  }
 
   function dispatch(frame) {
     let value;
@@ -37,25 +44,35 @@ function createResponseObservation(primary) {
         observer.observe(value, frame.event);
       }
     }
-    return hasActiveObserver();
+    if (!conditionalObservers.length) return;
+    const limit = activeFrameLimit();
+    if (limit === null) return false;
+    parser.setMaxFrameLength(limit);
   }
 
   return {
     add(observer) {
       if (started || finished) return false;
       observers.push(observer);
-      maxFrameLength = Math.max(maxFrameLength, observer.maxFrameLength);
-      hasAlwaysActiveObserver ||= !observer.isActive;
+      if (observer.isActive) conditionalObservers.push(observer);
+      else unconditionalFrameLimit = Math.max(unconditionalFrameLimit ?? 0, observer.maxFrameLength);
       return true;
     },
     push(chunk) {
-      if (finished || !hasActiveObserver()) return;
+      if (finished) return;
+      const maxFrameLength = activeFrameLimit();
+      if (maxFrameLength === null) {
+        parser = undefined;
+        decoder = undefined;
+        return;
+      }
       started = true;
-      parser ||= createSSEFrameReader(dispatch, { maxFrameLength, includeFrameLength: true });
+      if (parser) parser.setMaxFrameLength(maxFrameLength);
+      else parser = createSSEFrameReader(dispatch, { maxFrameLength, includeFrameLength: true });
       if (typeof chunk !== 'string') decoder ||= new TextDecoder();
       const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
       parser.push(text);
-      if (!hasActiveObserver()) {
+      if (activeFrameLimit() === null) {
         parser = undefined;
         decoder = undefined;
       }
