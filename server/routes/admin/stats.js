@@ -111,7 +111,7 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
         LIMIT 1
       ) upstream ON TRUE`;
     const { rows: statsRows } = await pool.query(`
-      WITH details AS MATERIALIZED (
+      WITH details AS (
         SELECT u.user_id, usr.username, usr.team_id, t.name AS team_name,
           NULLIF(TRIM(uma.workspace_path), '') AS project,
           COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
@@ -121,16 +121,23 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
           ${association ? 'u.request_count, NULL::numeric' : 'u.latency_ms'} AS latency_ms,
           u.tokens_used, u.cost, ${association ? 'u.agg_date' : 'u.created_at'} AS activity
         ${from} ${where}
-      ), top_combinations AS (
+      ), grouped AS MATERIALIZED (
         SELECT user_id, COALESCE(username, '未知成员') AS user_name, team_id,
           COALESCE(team_name, '未分配 Team') AS team_name,
           COALESCE(project, '__unknown__') AS workspace_path, request_source, model_id,
-          provider_id, provider_name, plugin_dim, ${requestCount}::bigint AS requests,
-          COALESCE(SUM(tokens_used), 0)::bigint AS tokens, COALESCE(SUM(cost), 0)::numeric AS cost,
-          AVG(latency_ms)::numeric AS avg_latency, MAX(activity) AS last_activity
+          provider_id, provider_name, plugin_dim, ${requestCount} AS requests,
+          SUM(tokens_used) AS tokens, SUM(cost) AS cost,
+          SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples,
+          BOOL_OR(project IS NOT NULL) AS has_project, MAX(activity) AS last_activity
         FROM details
         GROUP BY user_id, username, team_id, details.team_name, COALESCE(project, '__unknown__'),
           request_source, model_id, provider_id, provider_name, plugin_dim
+      ), top_combinations AS (
+        SELECT user_id, user_name, team_id, team_name, workspace_path, request_source, model_id,
+          provider_id, provider_name, plugin_dim, requests::bigint,
+          COALESCE(tokens, 0)::bigint AS tokens, COALESCE(cost, 0)::numeric AS cost,
+          latency_total::numeric / NULLIF(latency_samples, 0) AS avg_latency, last_activity
+        FROM grouped
         ORDER BY requests DESC
         LIMIT 500
       ), combinations AS (
@@ -139,15 +146,17 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
         ${modelJoin}
       ), active_models AS (
         SELECT COUNT(DISTINCT COALESCE(exact.id, upstream.id, logged.model_id))::int AS total
-        FROM (SELECT DISTINCT model_id, provider_id FROM details WHERE model_id IS NOT NULL) logged
+        FROM (SELECT DISTINCT model_id, provider_id FROM grouped WHERE model_id IS NOT NULL) logged
         ${modelJoin}
       ), summary AS (
-        SELECT ${requestCount}::bigint::text AS requests, COALESCE(SUM(tokens_used), 0)::bigint::text AS tokens,
-          COALESCE(SUM(cost), 0)::numeric::text AS cost, AVG(latency_ms)::numeric::text AS avg_latency,
+        SELECT ${association ? 'SUM(requests)' : 'COALESCE(SUM(requests), 0)'}::bigint::text AS requests,
+          COALESCE(SUM(tokens), 0)::bigint::text AS tokens, COALESCE(SUM(cost), 0)::numeric::text AS cost,
+          (SUM(latency_total)::numeric / NULLIF(SUM(latency_samples), 0))::text AS avg_latency,
           COUNT(DISTINCT user_id)::int AS active_users, COUNT(DISTINCT team_id)::int AS active_teams,
-          COUNT(DISTINCT project)::int AS active_projects, (SELECT total FROM active_models) AS active_models,
+          COUNT(DISTINCT workspace_path) FILTER (WHERE has_project)::int AS active_projects,
+          (SELECT total FROM active_models) AS active_models,
           COUNT(DISTINCT provider_id)::int AS active_providers, COUNT(DISTINCT request_source)::int AS active_sources
-        FROM details
+        FROM grouped
       )
       SELECT to_jsonb(summary) AS summary, combinations.*, combinations.requests IS NOT NULL AS has_combination
       FROM summary LEFT JOIN combinations ON TRUE

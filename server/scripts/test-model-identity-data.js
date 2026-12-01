@@ -565,6 +565,26 @@ async function testAdminMultiStats(client) {
   assert.deepStrictEqual(historical.combinations.find(row => row.model_id === 'alias-upstream' && row.provider_id === 'primary').model_name, 'Alias target');
   assert.deepStrictEqual(historical.combinations.find(row => row.model_id === 'alias-upstream' && row.provider_id === null).model_name, '未知模型');
   assert.deepStrictEqual(historical.combinations.find(row => row.model_id === null).model_name, '未知模型');
+
+  await client.query(`
+    INSERT INTO usage_records (id, user_id, created_at, latency_ms) VALUES
+      (63001, 41, '2026-11-09 09:00+08', 0), (63002, 41, '2026-11-09 09:01+08', 6),
+      (63003, 41, '2026-11-09 09:02+08', NULL), (63004, 41, '2026-11-09 09:03+08', 30);
+    INSERT INTO usage_message_analysis VALUES (63002, '__unknown__'), (63004, 'known');
+  `);
+  const grouped = await stats({ start: '2026-11-09', end: '2026-11-09' });
+  assert.equal(grouped.summary.requests, '4');
+  assert.equal(grouped.summary.avg_latency, '12.0000000000000000');
+  assert.equal(grouped.summary.active_projects, 2);
+  assert.equal(grouped.combinations.length, 2);
+  assert.equal(grouped.combinations[0].workspace_path, '__unknown__');
+  assert.equal(grouped.combinations[0].requests, '3');
+  assert.equal(grouped.combinations[0].avg_latency, '3.0000000000000000');
+  const [groupedQuery] = calls;
+  const plan = (await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${groupedQuery.sql}`, groupedQuery.params))
+    .rows[0]['QUERY PLAN'][0].Plan;
+  assert.equal(usageScans(plan), 1);
+  assert.equal(plan.Plans.find(node => node['Subplan Name'] === 'CTE grouped')?.['Actual Rows'], 2);
 }
 
 async function testUsageFilterOptions(client) {
