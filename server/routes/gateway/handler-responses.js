@@ -493,12 +493,13 @@ async function handleResponses(req, res) {
     let result;
     if (stream) {
       // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
-      const writeWithDrain = (data) => {
-        if (res.writableEnded) return false;
-        const ok = res.write(data);
-        return ok;
+      const writeWithDrain = async data => {
+        const signal = req._requestLifecycle?.signal;
+        if (signal?.aborted || res.destroyed || res.writableEnded || res.writableFinished) {
+          return waitForResponseDrain(res, signal);
+        }
+        if (!res.write(data)) await waitForResponseDrain(res, signal);
       };
-      const waitForDrain = () => waitForResponseDrain(res, req._requestLifecycle?.signal);
 
       const streamCandidates = endpointCandidatesFor(provider, 'responses');
       let streamAttempt = null;
@@ -605,8 +606,8 @@ async function handleResponses(req, res) {
           write: writeWithDrain
         })
         : (streamEndpoint?.format === 'anthropic'
-          ? await streamAnthropicAsResponses(reader, decoder, res, req, respId, upstreamModel, body, writeWithDrain, waitForDrain, { provider: providerWithKey, providerName: providerWithKey.name })
-          : await streamOpenAIAsResponses(reader, decoder, res, req, respId, upstreamModel, body, writeWithDrain, waitForDrain, { provider: providerWithKey, providerName: providerWithKey.name }));
+          ? await streamAnthropicAsResponses(reader, decoder, res, req, respId, upstreamModel, body, writeWithDrain, { provider: providerWithKey, providerName: providerWithKey.name })
+          : await streamOpenAIAsResponses(reader, decoder, res, req, respId, upstreamModel, body, writeWithDrain, { provider: providerWithKey, providerName: providerWithKey.name }));
 
       const streamMetrics = streamAttempt.finish({
         promptTokens: result?.promptTokens,

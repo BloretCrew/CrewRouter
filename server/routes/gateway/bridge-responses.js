@@ -40,7 +40,7 @@ const { convertChatCompletionToResponse } = require('./formats-responses');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
-async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, waitForDrain, signatureMeta = {}) {
+async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, signatureMeta = {}) {
   const dataReader = createSSEDataReader(decoder);
   let totalContent = '';
   let lastUsage = null;
@@ -83,9 +83,6 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
     top_p: body.top_p ?? 1.0, truncation: body.truncation || 'disabled',
     usage: null, user: body.user || null, metadata: body.metadata || {}
   };
-  await emit({ type: 'response.created', response: baseResponse });
-  await emit({ type: 'response.in_progress', response: baseResponse });
-
   const closeReasoning = async () => {
     if (!sawReasoning || reasoningDone) return;
     reasoningDone = true;
@@ -178,6 +175,8 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   };
 
   try {
+    await emit({ type: 'response.created', response: baseResponse });
+    await emit({ type: 'response.in_progress', response: baseResponse });
     while (!clientDisconnected) {
       const { done, value } = await reader.read();
       if (clientDisconnected) break;
@@ -280,7 +279,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 }
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
-async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, waitForDrain, signatureMeta = {}) {
+async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, signatureMeta = {}) {
   const dataReader = createSSEDataReader(decoder);
   let totalContent = '';
   let anthropicUsage = { input_tokens: 0 };
@@ -324,9 +323,6 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
     top_p: body.top_p ?? 1.0, truncation: body.truncation || 'disabled',
     usage: null, user: body.user || null, metadata: body.metadata || {}
   };
-  await emit({ type: 'response.created', response: baseResponse });
-  await emit({ type: 'response.in_progress', response: baseResponse });
-
   const closeText = async () => {
     if (!textStarted || textDone) return;
     textDone = true;
@@ -424,6 +420,8 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   };
 
   try {
+    await emit({ type: 'response.created', response: baseResponse });
+    await emit({ type: 'response.in_progress', response: baseResponse });
     while (!clientDisconnected) {
       const { done, value } = await reader.read();
       if (clientDisconnected) break;

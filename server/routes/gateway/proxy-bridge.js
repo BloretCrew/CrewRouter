@@ -298,7 +298,15 @@ async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, r
   let finishReason;
   let content = '';
   let hasToolCalls = false;
-  if (writer.start) await writer.start();
+  try {
+    if (writer.start) await writer.start();
+  } catch (error) {
+    try {
+      await response.body?.cancel();
+    } finally {
+      throw error;
+    }
+  }
   for await (const event of bridgeProxy.readUpstreamEvents(response, upstreamFormat, { signal: req._requestLifecycle?.signal })) {
     geminiSignatures.rememberBlocks(event.delta?.blocks);
     scrubPromptFromBlocks(event.delta?.blocks, req.apiUser?.injectPrompt);

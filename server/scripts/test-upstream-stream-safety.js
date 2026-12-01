@@ -133,7 +133,7 @@ const anthropic = {
 };
 
 class Response extends EventEmitter {
-  constructor(cancelDrain = false) {
+  constructor(cancelDrain = '') {
     super();
     this.text = '';
     this.destroyed = false;
@@ -148,8 +148,8 @@ class Response extends EventEmitter {
   write(text) {
     assert.equal(this.writableEnded, false, 'Cannot write after end');
     this.text += text;
-    if (this.cancelDrain && this.text.includes('local-text')) {
-      this.cancelDrain = false;
+    if (this.cancelDrain && text.includes(this.cancelDrain)) {
+      this.cancelDrain = '';
       this.writableNeedDrain = true;
       setImmediate(() => {
         this.destroyed = true;
@@ -208,7 +208,7 @@ async function invoke(name, f, res) {
       const write = async text => {
         if (!res.write(text)) { res.drainWaits++; await waitForResponseDrain(res, lifecycle.signal); }
       };
-      return await api[name](response.body.getReader(), new TextDecoder(), res, req, 'resp-local', 'local', body, write, () => waitForResponseDrain(res, lifecycle.signal));
+      return await api[name](response.body.getReader(), new TextDecoder(), res, req, 'resp-local', 'local', body, write);
     }
     if (name === 'proxyOpenAIStreamToAnthropic') return await api[name](f.provider, 'local', body, res, req);
     return await api[name](f.provider, 'local', body, true, res, req);
@@ -243,13 +243,14 @@ async function main() {
   ];
   for (const [name, protocol] of cases) {
     const modes = ['success', 'error', 'error-residual', 'error-then-terminal', 'missing-terminal', 'drain-cancel', 'read-cancel'];
+    if (name.startsWith('stream')) modes.push('initial-drain-cancel');
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     for (const mode of modes) {
       total++;
       let f;
       const readerStart = readers.length;
-      const res = new Response(mode === 'drain-cancel');
+      const res = new Response(mode === 'initial-drain-cancel' ? 'response.created' : mode === 'drain-cancel' ? 'local-text' : '');
       try {
         let frames = protocol.start + (mode === 'success' || mode === 'success-zstd' || mode === 'success-mixed-lines' ? protocol.stop + protocol.terminal
           : mode === 'success-no-space-terminal' ? protocol.stop + protocol.terminalNoSpace

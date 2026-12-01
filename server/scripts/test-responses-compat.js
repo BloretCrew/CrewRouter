@@ -142,7 +142,7 @@ vm.runInContext(source.slice(streamsStart, streamsEnd), context);
     await assert.rejects(streamFunction(
       { read: async () => { throw readError; } }, new TextDecoder(), response,
       new EventEmitter(), 'resp_test', 'test-model', {},
-      async chunk => response.write(chunk), async () => {},
+      async chunk => response.write(chunk),
     ), error => error === readError);
     sendResponsesFailure(response, 'resp_test', 502, { error: { message: readError.message } });
     assert.ok(response.chunks.join('').includes('response.failed'));
@@ -154,7 +154,7 @@ vm.runInContext(source.slice(streamsStart, streamsEnd), context);
   const result = await context.streamOpenAIAsResponses(
     { read: async () => chunks.length ? { value: chunks.shift(), done: false } : { done: true } },
     new TextDecoder(), response, new EventEmitter(), 'resp_test', 'test-model', {},
-    async chunk => response.write(chunk), async () => {},
+    async chunk => response.write(chunk),
   );
   assert.equal(result.content, '你好');
   assert.ok(response.chunks.join('').includes('response.output_text.delta'));
@@ -166,7 +166,7 @@ vm.runInContext(source.slice(streamsStart, streamsEnd), context);
   await context.streamOpenAIAsResponses(
     { read: async () => toolChunks.length ? { value: toolChunks.shift(), done: false } : { done: true } },
     new TextDecoder(), toolResponse, new EventEmitter(), 'resp_tool', 'test-model', {},
-    async chunk => toolResponse.write(chunk), async () => {},
+    async chunk => toolResponse.write(chunk),
   );
   assert.ok(toolResponse.chunks.join('').includes('"type":"function_call"'));
   assert.ok(toolResponse.chunks.join('').includes('response.completed'));
@@ -176,7 +176,7 @@ vm.runInContext(source.slice(streamsStart, streamsEnd), context);
   const anthropicResult = await context.streamAnthropicAsResponses(
     { read: async () => anthropicChunks.length ? { value: anthropicChunks.shift(), done: false } : { done: true } },
     new TextDecoder(), anthropicResponse, new EventEmitter(), 'resp_anthropic', 'test-model', {},
-    async chunk => anthropicResponse.write(chunk), async () => {},
+    async chunk => anthropicResponse.write(chunk),
   );
   assert.equal(anthropicResult.content, '你好');
   assert.ok(anthropicResponse.chunks.join('').includes('response.completed'));

@@ -418,7 +418,7 @@ for (const [name, dialect] of [['streamOpenAIAsResponses', 'openai'], ['streamAn
     const context = loadProxyMatrix(streamFixtures[dialect]);
     const { req, res } = mockClient();
     const response = await context.fetchWithModelIdentity('http://mock', { body: '{"model":"route-model"}', requestContext: req._upstreamAttemptContext });
-    await context[name](response.body.getReader(), new TextDecoder(), res, req, 'resp_mock', 'route-model', {}, value => res.write(value), async () => {});
+    await context[name](response.body.getReader(), new TextDecoder(), res, req, 'resp_mock', 'route-model', {}, async value => res.write(value));
     assert.equal(req._upstreamAttemptContext.modelIdentity.snapshot().response_model, 'raw-v2');
     assert.ok(res.output.includes('response.completed'));
     assert.ok(res.output.includes('ok'));

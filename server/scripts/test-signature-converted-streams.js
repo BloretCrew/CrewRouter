@@ -58,7 +58,7 @@ for (const [format, name] of [['openai', 'streamOpenAIAsResponses'], ['anthropic
         const reader = { async read() { if (sent) return { done: true }; sent = true; return { value: new TextEncoder().encode(wire), done: false }; }, async cancel() {}, releaseLock() {} };
         const output = [];
         const req = { body: {}, headers: { 'x-crewrouter-signature-mode': mode }, apiUser: { signature: { enabled: true, template: '签名 {tokens}' } } };
-        const result = await load(name)(reader, new TextDecoder(), { once() {} }, req, 'resp_test', 'model', req.body, async data => output.push(data), async () => {});
+        const result = await load(name)(reader, new TextDecoder(), { once() {} }, req, 'resp_test', 'model', req.body, async data => output.push(data));
         assert.equal(result.content, 'hello');
         assert.equal(result.completionTokens, 2);
         const frames = output.join('').split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)));

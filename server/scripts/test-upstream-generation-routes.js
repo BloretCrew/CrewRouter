@@ -136,6 +136,11 @@ function frame(data, event) {
 }
 function streamFrames(format, safeguards = false) {
   const safeguardResults = safeguards ? { safeguard_results: SAFEGUARD_RESULTS } : {};
+  if (format === 'gemini') return {
+    start: '',
+    delta: frame({ candidates: [{ index: 0, content: { role: 'model', parts: [{ text: 'local-text' }] } }] }),
+    end: frame({ candidates: [{ index: 0, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 1 } }),
+  };
   if (format === 'responses') return {
     start: frame({ type: 'response.created', response: { id: 'resp_local', object: 'response', status: 'in_progress', output: [] } }, 'response.created'),
     delta: frame({ type: 'response.output_text.delta', item_id: 'msg_local', output_index: 0, content_index: 0, delta: 'local-text' }, 'response.output_text.delta'),
@@ -157,7 +162,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody, modelOverrides, billingFailure = false, simulateBackpressure = false, cancelInitialWrite = false } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -194,7 +199,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         timers.add(timer);
         return;
       }
-      if (entry.body.stream) {
+      if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
         const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
@@ -240,10 +245,30 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
     ];
   }
   const requestCloses = [];
+  const backpressure = { paused: false, resumed: false, earlyWrites: 0 };
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => {
     req.once('close', () => requestCloses.push({ complete: req.complete, responseFinished: res.writableEnded }));
+    if (simulateBackpressure || cancelInitialWrite) {
+      const write = res.write;
+      const blockedEvent = cancelInitialWrite ? 'response.created' : 'response.output_text.delta';
+      Object.defineProperty(res, 'writableNeedDrain', { get: () => backpressure.paused && !backpressure.resumed });
+      res.write = function (chunk, ...args) {
+        if (backpressure.paused && !backpressure.resumed) backpressure.earlyWrites++;
+        const ready = write.call(this, chunk, ...args);
+        if (backpressure.paused || !String(chunk).includes(blockedEvent)) return ready;
+        backpressure.paused = true;
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          if (cancelInitialWrite) return res.destroy();
+          backpressure.resumed = true;
+          res.emit('drain');
+        }, cancelInitialWrite ? 20 : 180);
+        timers.add(timer);
+        return false;
+      };
+    }
     next();
   });
   app.use('/v1', router);
@@ -254,7 +279,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   const gateway = http.createServer(app);
   const port = await listen(gateway);
   return {
-    port, received, requestCloses,
+    port, received, requestCloses, backpressure,
     client: new CrewRouter({ baseUrl: `http://127.0.0.1:${port}`, apiKey: 'isolated-client', maxRetries: 0 }),
     async close() {
       for (const timer of timers) { clearTimeout(timer); clearInterval(timer); }
@@ -303,6 +328,27 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  for (const format of ['openai', 'anthropic', 'gemini']) {
+    test(`Responses conversion from ${format} waits for downstream drain`, { format, simulateBackpressure: true }, async f => {
+      const result = await post(f, '/responses', responsesBody);
+      assert.equal(result.status, 200, result.text);
+      assert.match(result.text, /response\.completed/);
+      assert.match(result.text, /local-text/);
+      assert.deepEqual(f.backpressure, { paused: true, resumed: true, earlyWrites: 0 });
+    });
+    test(`Responses conversion from ${format} releases upstream on initial drain cancellation`, {
+      format, mode: 'endless', cancelInitialWrite: true,
+    }, async f => {
+      await assert.rejects(post(f, '/responses', responsesBody), error => {
+        assert.equal(error.code, 'ECONNRESET');
+        assert.match(error.responseText, /response\.created/);
+        assert.doesNotMatch(error.responseText, /response\.completed/);
+        return true;
+      });
+      assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
+      await eventually(() => f.received[0]?.closed, 'initial writer cancellation must close upstream');
+    });
+  }
   for (const stream of [false, true]) {
     test(`Native Responses stream=${stream} encodes one body across endpoint fallback`, {
       format: 'responses', mode: 'native-endpoint-fallback',
