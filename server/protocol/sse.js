@@ -243,9 +243,9 @@ function createSSEParser(options = {}) {
   };
 }
 
-function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH, onUnknownField, acceptEventOnly } = {}) {
+function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH, includeFrameLength, onUnknownField, acceptEventOnly } = {}) {
   return createSSEChunkIterator(new TextDecoder(), deliver => createSSEFrameReader(deliver, {
-    maxFrameLength, onOverflow: rejectOversizedFrame, onUnknownField, acceptEventOnly
+    maxFrameLength, includeFrameLength, onOverflow: rejectOversizedFrame, onUnknownField, acceptEventOnly
   }), mapFrame);
 }
 

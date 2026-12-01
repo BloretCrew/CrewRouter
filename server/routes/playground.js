@@ -1,5 +1,5 @@
 const express = require('express');
-const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
+const { createModelIdentity } = require('../utils/model-identity');
 const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');
 const router = express.Router();
 const { requestMiddleware: quotaRequestMiddleware, quotaFetch } = require('../utils/quota-request-context');
@@ -321,7 +321,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       const streamStartTime = Date.now();
 
       const reader = response.body.getReader();
-      const readSseChunk = createPlaygroundSseReader(provider.format);
+      const readSseChunk = createPlaygroundSseReader(provider.format, modelIdentity);
       const streamSignal = AbortSignal.any([lifecycle.signal, streamAbortController.signal]);
       let totalContent = '';
       let totalReasoning = '';
@@ -335,7 +335,6 @@ router.post('/chat', requireAuth, async (req, res) => {
       let clientDisconnected = false;
       let streamCompleted = false;
       let streamFailed = false;
-      const identityStream = createModelIdentityStream(modelIdentity);
       let backpressureCount = 0;
 
       // 检测客户端断开连接
@@ -367,7 +366,6 @@ router.post('/chat', requireAuth, async (req, res) => {
         while (true) {
           const { done, value } = await reader.read();
           streamSignal.throwIfAborted();
-          if (!done) identityStream.push(value);
           if (!done && !firstChunkTime) {
             firstChunkTime = Date.now();
             Logger.stream(`[Playground] 收到首个上游chunk: 等待耗时=${firstChunkTime - streamStartTime}ms, chunk大小=${value.length}bytes`);
@@ -442,7 +440,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       }
 
       clientDisconnected ||= lifecycle.signal.aborted;
-      identityStream.finish();
+      modelIdentity.finish();
       const streamTerminal = finalizePlaygroundStream({ clientDisconnected, timeoutAborted, streamCompleted, streamFailed });
       if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
       if (streamTerminal !== 'completed') {

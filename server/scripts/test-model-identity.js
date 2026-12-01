@@ -90,6 +90,28 @@ test('model identity handles mixed SSE delimiters without reading beyond the ter
   assert.equal(identity.snapshot().response_model, 'first');
 });
 
+test('Playground observes only delivered, identity-sized frames before the terminal', () => {
+  const { createPlaygroundSseReader } = require('../utils/playground-stream-state');
+  const identity = createModelIdentity();
+  const readChunk = createPlaygroundSseReader('openai', identity);
+  const frames = readChunk(Buffer.from([
+    'data: {"model":"first"}',
+    `data: {"model":"oversized","padding":"${'x'.repeat(MAX_FRAME_LENGTH)}"}`,
+    'data: [DONE]',
+    'data: {"model":"ignored"}',
+    ''
+  ].join('\n\n')));
+  assert.equal(identity.snapshot().response_model, null);
+  assert.equal(frames.next().value.parsed.model, 'first');
+  assert.equal(identity.snapshot().response_model, 'first');
+  assert.equal(frames.next().value.parsed.model, 'oversized');
+  assert.equal(identity.snapshot().response_model, 'first');
+  assert.deepEqual(frames.next().value, { kind: 'done' });
+  assert.equal(frames.next().done, true);
+  assert.equal(identity.frozen, true);
+  assert.equal(identity.snapshot().response_model, 'first');
+});
+
 test('Anthropic message_start and stop freeze captured model', () => {
   const wire = 'event: message_start\ndata: {"message":{"model":"claude-upstream"}}\n\n'
     + 'data: {"type":"message_stop"}\n\n'

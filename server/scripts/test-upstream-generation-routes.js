@@ -306,7 +306,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
           res.write(frames.start + ': keepalive\r');
           res.end('\n' + (format === 'anthropic'
             ? frames.delta + 'event: message_stop'
-            : 'data: {"choices":\r\ndata: [{"delta":{"content":"local-text"}}]}\r\n\r\ndata:[DONE]'));
+            : 'data: {"model":"framed-model","choices":\r\ndata: [{"delta":{"content":"local-text"}}]}\r\n\r\ndata:[DONE]'));
           return;
         }
         if (mode === 'playground-sse-error-event') {
@@ -500,6 +500,7 @@ async function main() {
       assert.equal(result.status, 200);
       assert.match(result.text, /local-text[\s\S]*data: \[DONE\]/);
       assert.equal(state.billingAttempts, 1);
+      assert.equal(state.lastBilling.usageValues[16], format === 'anthropic' ? 'local' : 'framed-model');
     });
   }
   test('Playground never bills a stream that reports an SSE error before its terminal', { mode: 'playground-sse-error-event' }, async f => {
