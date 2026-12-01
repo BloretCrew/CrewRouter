@@ -284,18 +284,15 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
     const { cleanBaseUrl } = require('./index');
     const baseUrl = cleanBaseUrl(provider.base_url);
 
-    // Anthropic 流式需要从 status 块之后继续的 content block 索引
-    const anthropicBlockIndex = options.anthropicBlockIndex || 0;
-
     // 根据客户端格式和供应商格式选择处理方式
     if (clientFormat === 'anthropic') {
       // 客户端期望 Anthropic 格式
       if (provider.format === 'anthropic') {
         // 供应商也是 Anthropic 格式 - 直接转发
-        return await streamAnthropicSynthesis(baseUrl, provider, upstreamModelId, synthesisMessages, res, { ...options, anthropicBlockIndex });
+        return await streamAnthropicSynthesis(baseUrl, provider, upstreamModelId, synthesisMessages, res, options);
       } else {
         // 供应商是 OpenAI 格式 - 需要转换为 Anthropic 格式
-        return await streamOpenAIToAnthropicSynthesis(baseUrl, provider, upstreamModelId, synthesisMessages, res, { ...options, anthropicBlockIndex });
+        return await streamOpenAIToAnthropicSynthesis(baseUrl, provider, upstreamModelId, synthesisMessages, res, options);
       }
     } else {
       // 客户端期望 OpenAI 格式
@@ -542,27 +539,29 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
 // 状态消息已在 processFusion 中写入 index 0 的 text block（由 sendAnthropicStreamHeader 开启），
 // 这里继续向 index 0 追加最终回答，不再新开 content block，与 OpenAI 格式行为一致。
 async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messages, res, options = {}) {
+  return streamSynthesisAsAnthropic('openai', baseUrl, provider, model, messages, res, options);
+}
+
+async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, messages, res, options) {
   const blockIndex = 0;
   const startTime = Date.now();
-  const reader = await openSynthesisStream('openai', baseUrl, provider, model, messages, res, options);
+  const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, res, options);
   const client = watchFusionClient(res, options);
   const { isClosed, write, dispose } = client;
 
   const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
   const emitText = text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } });
-  const { totalContent, usage, hasToolCalls, finishReason, completed, chunkCount } = await consumeOpenAISynthesis(
-    reader, res, client, (_chunk, choice) => {
-      const text = choice?.delta?.content;
-      if (typeof text === 'string') return emitText(text);
-    }
-  );
-
   // 发送 Anthropic 流式结束事件：关闭 index 0 的 text block + message 终止事件
   try {
+    const summary = format === 'anthropic'
+      ? await consumeAnthropicSynthesis(reader, res, client, { emitText })
+      : await consumeOpenAISynthesis(reader, res, client, (_chunk, choice) => {
+        const text = choice?.delta?.content;
+        if (typeof text === 'string') return emitText(text);
+      });
+    const { totalContent, usage, hasToolCalls, completed, chunkCount } = summary;
     if (completed && !isClosed()) {
-      let stopReason = 'end_turn';
-      if (finishReason === 'length') stopReason = 'max_tokens';
-      else if (finishReason === 'tool_calls' || finishReason === 'function_call') stopReason = 'tool_use';
+      const stopReason = format === 'anthropic' ? summary.stopReason : anthropicStopReason(summary.finishReason);
       await injectFusionSignature(res, {
         format: 'anthropic',
         model,
@@ -583,19 +582,18 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
       await writeEvent({ type: 'message_stop' });
     }
     if (!isClosed()) res.end();
+    const latency = Date.now() - startTime;
+    Logger.info(`[Synthesizer] ${format}->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
+    return { content: totalContent, usage, model_id: model, latency };
   } finally {
     dispose();
   }
+}
 
-  const latency = Date.now() - startTime;
-  Logger.info(`[Synthesizer] OpenAI->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
-
-  return {
-    content: totalContent,
-    usage,
-    model_id: model,
-    latency
-  };
+function anthropicStopReason(finishReason) {
+  if (finishReason === 'length') return 'max_tokens';
+  if (finishReason === 'tool_calls' || finishReason === 'function_call') return 'tool_use';
+  return 'end_turn';
 }
 
 async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitThinking }) {
@@ -670,51 +668,7 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
 
 // Anthropic 格式流式合成（客户端和供应商都是 Anthropic 格式）
 async function streamAnthropicSynthesis(baseUrl, provider, model, messages, res, options = {}) {
-  const startTime = Date.now();
-  const reader = await openSynthesisStream('anthropic', baseUrl, provider, model, messages, res, options);
-  const client = watchFusionClient(res, options);
-  const { isClosed, write, dispose } = client;
-  const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
-  const emitText = text => writeEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
-  const { totalContent, usage, chunkCount, hasToolCalls, completed, stopReason } =
-    await consumeAnthropicSynthesis(reader, res, client, { emitText });
-
-  // 统一发送结束事件：关闭 index 0 的 text block + message 终止事件
-  try {
-    if (completed && !isClosed()) {
-      await injectFusionSignature(res, {
-        format: 'anthropic',
-        model,
-        usage,
-        hasTextContent: totalContent.length > 0,
-        hasToolCalls,
-        finishReason: stopReason,
-        requestBody: { ...res.req?.body, response_format: options.response_format || res.req?.body?.response_format },
-        isActive: () => !isClosed(),
-        emitText
-      });
-      await writeEvent({ type: 'content_block_stop', index: 0 });
-      await writeEvent({
-        type: 'message_delta',
-        delta: { stop_reason: stopReason, stop_sequence: null },
-        usage: { output_tokens: usage.completionTokens }
-      });
-      await writeEvent({ type: 'message_stop' });
-    }
-    if (!isClosed()) res.end();
-  } finally {
-    dispose();
-  }
-
-  const latency = Date.now() - startTime;
-  Logger.info(`[Synthesizer] Anthropic 流式完成: latency=${latency}ms, content_length=${totalContent.length}`);
-
-  return {
-    content: totalContent,
-    usage,
-    model_id: model,
-    latency
-  };
+  return streamSynthesisAsAnthropic('anthropic', baseUrl, provider, model, messages, res, options);
 }
 
 // Anthropic -> OpenAI 格式流式合成（客户端期望 OpenAI，供应商是 Anthropic）

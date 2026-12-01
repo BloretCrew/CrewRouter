@@ -227,10 +227,9 @@ for (const name of names) {
     if (outputAnthropic) {
       assert(!events.some(e => e.type === 'content_block_start'), '不能新建纯签名块');
       assert(events.filter(e => e.type === 'content_block_delta').every(e => e.index === 0));
-      assert(sig < events.findIndex(e => e.type === 'content_block_stop'));
-      assert(sig < events.findIndex(e => e.type === 'message_delta'));
-      assert.equal(events.at(-1).type, 'message_stop');
-      assert.equal(events.find(e => e.type === 'message_delta').usage.output_tokens, 3);
+      assert.deepEqual(events.slice(sig + 1).map(event => event.type), ['content_block_stop', 'message_delta', 'message_stop']);
+      assert.equal(events[sig + 1].index, 0);
+      assert.equal(events[sig + 2].usage.output_tokens, 3);
     } else {
       assert(sig < events.findIndex(e => e.choices?.[0]?.finish_reason != null));
       assert(sig < events.indexOf('[DONE]'));
@@ -304,9 +303,9 @@ for (const name of names) {
   });
   test(`${name}: 背压暂停正文、签名和终态直到 drain`, { timeout: 2000 }, async () => {
     const { blockedWrites, res } = await run(name, {
-      backpressure: /正文|SIG |event: message_stop|data: \[DONE\]/
+      backpressure: /正文|SIG |event: (content_block_stop|message_delta|message_stop)|data: \[DONE\]/
     });
-    assert.deepEqual(blockedWrites, Array.from({ length: 3 }, () => ({ extraWrites: 0, extraReads: 0, ended: false })));
+    assert.deepEqual(blockedWrites, Array.from({ length: outputAnthropic ? 5 : 3 }, () => ({ extraWrites: 0, extraReads: 0, ended: false })));
     assert.equal(res.writableEnded, true);
   });
   test(`${name}: 等待签名 drain 时请求断开，不再发送终态`, { timeout: 2000 }, async () => {

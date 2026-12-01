@@ -387,9 +387,6 @@ async function processFusion(body, req, options = {}) {
 
   Logger.info(`[Fusion] 开始处理: preset=${fusion_preset || 'default'}, messages=${messages?.length}, format=${format}, stream=${options.stream}, hasRes=${!!res}`);
 
-  // Anthropic 格式流的状态消息与最终回答共用 index 0 的 text block（在 sendAnthropicStreamHeader 中开启）
-  let anthropicBlockIndex = 0;
-
   // 1. 获取 Fusion 配置（优先使用 API Key 级别配置，其次使用 preset）
   let fusionConfig;
   const apiKeyCfg = options.apiKeyFusionConfig;
@@ -536,7 +533,6 @@ async function processFusion(body, req, options = {}) {
     stream: options.stream,
     res: options.res,
     format,
-    anthropicBlockIndex,
     callModel: budgetedCallModel,
     getModelConfig: modelId => getModelConfig(modelId, requestUserId ?? null),
     getProviderForRequest,

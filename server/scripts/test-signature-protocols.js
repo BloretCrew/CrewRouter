@@ -224,12 +224,6 @@ test('api.js routes every proxy through the shared finalize helpers', () => {
   assert(api.includes('relaySignatureStream'), 'native stream terminal events use the shared relay');
 });
 
-test('Fusion synthesizer injects the signature in all four streaming paths', () => {
-  const source = read('fusion/synthesizer.js');
-  assert(source.includes("require('../utils/api-signature')"));
-  assert.equal((source.match(/await injectFusionSignature\(res/g) || []).length, 4);
-});
-
 test('responses-upstream exposes onBeforeFinish after tool flushing', () => {
   const source = read('utils/responses-upstream.js');
   const hook = source.indexOf('opts.onBeforeFinish');
