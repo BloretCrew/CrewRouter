@@ -3,7 +3,6 @@
 // 网关实现：UPSTREAM_TIMEOUT, UPSTREAM_STREAM_TIMEOUT, MAX_UPSTREAM_ATTEMPTS, isUpstreamTimeoutError, buildUpstreamExceptionError, fetchWithProxyRetry, isRetryableUpstreamStatus, isProxyErrorResult, readUpstreamErrorBody, parseUpstreamErrorText, forwardUpstreamRetryAfter, respondProxyError
 
 const Logger = require('../../logger');
-const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
 const { validateBeforeUpstreamRewrite } = require('../../utils/before-upstream-policy');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
@@ -86,13 +85,12 @@ function buildUpstreamExceptionError(error, format = 'openai') {
  *
  * @param {object} request - POST 请求的 url、headers、JSON body 和单次尝试 timeoutMs
  * @param {object} provider - 供应商对象
- * @param {object|null} currentProxyInfo - 当前代理信息
- * @param {number} maxRetries - 最大重试次数
+ * @param {object} route - 首次选路、后续候选选择器与尝试上限
  * @param {string} logPrefix - 日志前缀
  * @param {object|null} [hookCtx] - 插件 beforeUpstream 钩子上下文（{ model, requestType }）
  * @returns {Promise<{response: object, currentProxyInfo: object|null}>}
  */
-async function fetchWithProxyRetry(request, provider, currentProxyInfo, maxRetries, logPrefix, hookCtx = null) {
+async function fetchWithProxyRetry(request, provider, route, logPrefix, hookCtx = null) {
   const signal = hookCtx?.signal || hookCtx?.requestContext?.signal || provider?._requestContext?.signal || provider?._requestLifecycle?.signal;
   const throwIfAborted = () => {
     if (signal?.aborted) {
@@ -102,10 +100,9 @@ async function fetchWithProxyRetry(request, provider, currentProxyInfo, maxRetri
     }
   };
   let response;
-  const affinityKey = hookCtx?.affinityKey || null;
-  let proxyInfo = currentProxyInfo;
+  let proxyInfo = route.proxyInfo;
   let lastError = null;
-  const attempts = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(1, parseInt(maxRetries, 10) || 1));
+  const attempts = Math.min(MAX_UPSTREAM_ATTEMPTS, route.maxAttempts);
   const requestContext = hookCtx?.requestContext || provider?._requestContext;
   throwIfAborted();
   const bodyText = JSON.stringify(request.body);
@@ -168,11 +165,10 @@ async function fetchWithProxyRetry(request, provider, currentProxyInfo, maxRetri
     } catch (err) {
       lastError = err;
       response = null;
-      const retryAllowed = retry < attempts - 1 && canRetryUpstreamError(err, requestContext);
-      Logger.warn(`[${logPrefix}] 上游尝试失败 ${retry + 1}/${attempts}: retry=${retryAllowed}, code=${err.code || err.name || 'unknown'}`);
-      if (!retryAllowed) throw err;
-      if (proxyInfo?.proxyId) proxyPool.markProxy429(provider.id, proxyInfo.proxyId);
-      proxyInfo = await proxyPool.getProxyAgent(provider, affinityKey);
+      const nextProxy = retry < attempts - 1 && canRetryUpstreamError(err, requestContext) ? route.nextProxy() : null;
+      Logger.warn(`[${logPrefix}] 上游尝试失败 ${retry + 1}/${attempts}: retry=${Boolean(nextProxy)}, code=${err.code || err.name || 'unknown'}`);
+      if (!nextProxy) throw err;
+      proxyInfo = nextProxy;
       continue;
     }
 

@@ -84,6 +84,28 @@ test('proxy pool keeps affinity and caps attempts from the resolved list', async
   }
 });
 
+test('proxy route retries each enabled candidate at most once using the same settings read', async () => {
+  let reads = 0;
+  const proxies = Array.from({ length: 4 }, (_, index) => ({
+    id: `proxy-${index}`, url: `http://proxy.example:${9000 + index}`, enabled: index !== 0,
+  }));
+  queryProxySettings = async () => {
+    reads++;
+    return { rows: [{ key: 'proxy_pool_manual_proxies', value: JSON.stringify(proxies) }] };
+  };
+  const selected = [];
+  try {
+    const route = await getProxyRoute({ id: 'global-pool-provider', proxy_enabled: true }, 'request-affinity');
+    for (let proxy = route.proxyInfo; proxy; proxy = route.nextProxy()) selected.push(proxy);
+    assert.equal(reads, 1);
+    assert.equal(route.maxAttempts, 3);
+    assert.deepEqual(selected.map(proxy => proxy.proxyId).sort(), proxies.slice(1).map(proxy => proxy.id));
+  } finally {
+    queryProxySettings = undefined;
+    for (const proxy of selected) proxy.agent.destroy();
+  }
+});
+
 async function withServer(run) {
   let count = 0;
   const received = new EventEmitter();

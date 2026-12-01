@@ -511,11 +511,11 @@ async function proxyJsonForResponses({ provider, model, res, req, startTime, for
   const requestType = isAnthropic ? 'Responses/Anthropic' : 'Responses/OpenAI';
   const attempt = getRequestMetrics(req).beginAttempt({ stream: false, model, providerId: provider.id, format, serviceTier });
   const affinityKey = affinityKeyForRequest(req, req.body);
-  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKey);
-  Logger.info(`[${requestType}] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${proxyInfo?.proxyUrl || 'none'}`);
+  const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKey);
+  Logger.info(`[${requestType}] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${proxyRoute.proxyInfo?.proxyUrl || 'none'}`);
 
   const { response, currentProxyInfo } = await fetchWithProxyRetry(
-    upstreamRequest, provider, proxyInfo, maxAttempts, requestType,
+    upstreamRequest, provider, proxyRoute, requestType,
     { requestContext: req._upstreamAttemptContext, model, requestType, affinityKey }
   );
   const latency = Date.now() - startTime;

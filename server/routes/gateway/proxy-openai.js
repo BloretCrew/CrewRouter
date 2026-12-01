@@ -64,8 +64,8 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   }
 
   // 代理池支持：获取代理 agent 和重试次数
-  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
-  let currentProxyInfo = proxyInfo;
+  const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
+  let currentProxyInfo = proxyRoute.proxyInfo;
 
 
   const upstreamBody = {
@@ -134,8 +134,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
-      currentProxyInfo,
-      maxAttempts,
+      proxyRoute,
       'proxyOpenAI',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyOpenAI', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -351,8 +350,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
-      currentProxyInfo,
-      maxAttempts,
+      proxyRoute,
       'proxyOpenAI',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyOpenAI', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -457,8 +455,8 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
     headers['Authorization'] = `Bearer ${provider.api_key}`;
   }
 
-  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
-  let currentProxyInfo = proxyInfo;
+  const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
+  let currentProxyInfo = proxyRoute.proxyInfo;
 
   const upstreamBody = protocolBridge.encodeRequest('responses', protocolBridge.decodeRequest('openai', { ...body, model, stream: !!stream }), { quirks: protocolBridge.getDialectCapability('responses').quirks });
   // 注入提示词：放入 Responses input 首条 user 前的 meta user
@@ -471,8 +469,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
     { url, headers, body: upstreamBody, timeoutMs: stream ? UPSTREAM_STREAM_TIMEOUT : UPSTREAM_TIMEOUT },
     provider,
-    currentProxyInfo,
-    maxAttempts,
+    proxyRoute,
     'proxyChatToResponses',
     { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyChatToResponses', affinityKey: affinityKeyForRequest(req, req.body) }
   );

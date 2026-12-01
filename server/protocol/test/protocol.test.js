@@ -311,7 +311,7 @@ function cacheRouteContext() {
     config: { gateway: {} }, Logger: { debug() {}, info() {}, warn() {} },
     cleanBaseUrl: value => value, upstreamUrl: (base, endpoint) => base + endpoint,
     buildUpstreamHeaders: () => ({}), affinityKeyForRequest: () => "test", isOpenCodeUpstream: () => false, sanitizeOpenAIMessages: (m) => m,
-    proxyPool: { getProxyAgent: async () => null, getProxies: async () => [] },
+    proxyPool: { getProxyRoute: async () => ({ proxyInfo: null, maxAttempts: 1 }) },
     MAX_UPSTREAM_ATTEMPTS: 1, UPSTREAM_TIMEOUT: 1000, UPSTREAM_STREAM_TIMEOUT: 1000,
     AbortSignal,
     // api.js 的埋点函数来自 utils/request-metrics，vm 切片不会带进导入语句。

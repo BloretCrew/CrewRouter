@@ -337,7 +337,7 @@ async function getProxies(provider, { logInvalidSingleProxy = false } = {}) {
  * 2. 排除最近 60 秒内收到 429 的代理
  * 3. 如果所有代理都被限速，选择最早收到 429 的那个
  */
-function selectBestProxy(proxies, providerId, affinityKey = null) {
+function selectBestProxy(proxies, providerId, affinityKey = null, attempted = null) {
   const enabledProxies = proxies.filter(p => p.enabled !== false);
   if (enabledProxies.length === 0) return null;
 
@@ -348,7 +348,8 @@ function selectBestProxy(proxies, providerId, affinityKey = null) {
   const candidates = enabledProxies.map((proxy, index) => {
     const state = getRuntimeState(providerId, proxy.id);
     return { proxy, state, index };
-  });
+  }).filter(candidate => !attempted?.has(candidate.proxy.id));
+  if (!candidates.length) return null;
 
   if (affinityKey) {
     const routeKey = affinityRouteKey(providerId, affinityKey);
@@ -720,15 +721,16 @@ async function proxyFetchTransport(url, options = {}) {
  * 返回首次选路与基于同一代理列表的尝试上限
  */
 async function getProxyRoute(provider, affinityKey = null) {
-  const proxies = await getProxies(provider, { logInvalidSingleProxy: true });
+  const proxies = (await getProxies(provider, { logInvalidSingleProxy: true })).filter(proxy => proxy.enabled !== false);
   const usesPool = provider?.proxy_enabled && (provider.proxy_mode || 'pool').toLowerCase() !== 'single';
-  const selected = usesPool ? selectBestProxy(proxies, provider.id, affinityKey) : proxies[0];
-  const proxyInfo = selected ? {
-    agent: createProxyAgent(selected.url),
-    proxyId: selected.id,
-    proxyUrl: selected.url,
-  } : null;
-  return { proxyInfo, maxAttempts: Math.max(1, Math.min(MAX_UPSTREAM_ATTEMPTS, proxies.length)) };
+  const attempted = new Set();
+  const nextProxy = () => {
+    const selected = usesPool ? selectBestProxy(proxies, provider.id, affinityKey, attempted) : proxies[0];
+    if (!selected || attempted.has(selected.id)) return null;
+    attempted.add(selected.id);
+    return { agent: createProxyAgent(selected.url), proxyId: selected.id, proxyUrl: selected.url };
+  };
+  return { proxyInfo: nextProxy(), nextProxy, maxAttempts: Math.max(1, Math.min(MAX_UPSTREAM_ATTEMPTS, proxies.length)) };
 }
 
 async function getProxyAgent(provider, affinityKey = null) {

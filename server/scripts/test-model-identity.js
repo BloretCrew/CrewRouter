@@ -245,7 +245,6 @@ test('actual retry helper discards failed attempt and records final encoded body
         assert.equal(identity.snapshot().response_model, null);
         return new Response('{"model":"final-upstream"}');
       },
-      getProxyAgent: async () => ({ agent: 'backup-agent' }),
     },
   });
   const parse = JSON.parse;
@@ -255,7 +254,8 @@ test('actual retry helper discards failed attempt and records final encoded body
   };
   let response;
   try {
-    ({ response } = await context.fetchWithProxyRetry(request, {}, { agent: 'first-agent' }, 2, 'test', { model: 'route', requestContext }));
+    const route = { proxyInfo: { agent: 'first-agent' }, maxAttempts: 2, nextProxy: () => ({ agent: 'backup-agent' }) };
+    ({ response } = await context.fetchWithProxyRetry(request, {}, route, 'test', { model: 'route', requestContext }));
   } finally { JSON.parse = parse; }
   await response.text();
   assert.equal(serializations, 1);
@@ -480,13 +480,13 @@ test('429 response is returned without proxy regeneration', async () => {
       assert.deepEqual(metadata, { model: 'encoded-route', streaming: false });
       return new Response('{"model":"rejected"}', { status: 429 });
     },
-    getProxyAgent: async () => ({ proxyId: 'next' }), markProxy429() {},
   } });
   const request = {
     url: 'http://mock', timeoutMs: 180000,
     body: { model: 'route', stream: true, toJSON() { return { model: 'encoded-route', stream: 'true' }; } },
   };
-  const { response } = await context.fetchWithProxyRetry(request, {}, { proxyId: 'first' }, 2, 'test', { requestContext });
+  const route = { proxyInfo: { proxyId: 'first' }, maxAttempts: 2, nextProxy: () => assert.fail('429 must not rotate proxies') };
+  const { response } = await context.fetchWithProxyRetry(request, {}, route, 'test', { requestContext });
   assert.equal(response.status, 429);
   await response.json();
   assert.equal(calls, 1);
@@ -648,7 +648,8 @@ test('real transport and retry helper count each network attempt once', async ()
   const context = routeFunctions({ proxyPool: { proxyFetch: transport.proxyFetch, getProxyAgent: async () => null } });
   const requestContext = { requestedModel: 'client', upstreamAttempts: 0 };
   const request = { url: 'http://mock', body: { model: 'route' }, timeoutMs: 180000 };
-  await assert.rejects(context.fetchWithProxyRetry(request, {}, null, 12, 'test', { requestContext }));
+  const route = { proxyInfo: null, maxAttempts: 12, nextProxy: () => ({}) };
+  await assert.rejects(context.fetchWithProxyRetry(request, {}, route, 'test', { requestContext }));
   assert.equal(networkCalls, 12);
   assert.equal(requestContext.upstreamAttempts, 12);
 });

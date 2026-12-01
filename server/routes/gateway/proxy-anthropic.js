@@ -62,8 +62,8 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
   // anthropic-beta 等协议级头由 buildUpstreamHeaders 统一透传
 
   // 代理池支持：获取代理 agent 和重试次数
-  const { proxyInfo, maxAttempts } = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
-  let currentProxyInfo = proxyInfo;
+  const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
+  let currentProxyInfo = proxyRoute.proxyInfo;
 
 
   // 将 OpenAI 格式的 messages 转换为 Anthropic 格式
@@ -176,8 +176,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
-      currentProxyInfo,
-      maxAttempts,
+      proxyRoute,
       'proxyAnthropic',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
     );
@@ -461,8 +460,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
-      currentProxyInfo,
-      maxAttempts,
+      proxyRoute,
       'proxyAnthropic',
       { requestContext: req._upstreamAttemptContext, model, requestType: 'proxyAnthropic', affinityKey: affinityKeyForRequest(req, req.body) }
     );
