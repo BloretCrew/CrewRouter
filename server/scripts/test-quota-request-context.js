@@ -579,16 +579,16 @@ test('finish persistence is asynchronous, once-only and uses authentication set 
   assert.equal(req._quotaRequestContext.signal.aborted, false);
 });
 
-function balanceHarness(db, linkUsage) {
+function balanceHarness(db, linkUsage, { storage = { getStore() {} }, warn = () => {} } = {}) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve('../utils/balance'), 'utf8'), {
     module, exports: module.exports, setTimeout, clearTimeout,
     require(name) {
       if (name === '../models/database') return { pool: { async query() { return { rows: [] }; } } };
-      if (name === '../logger') return { info() {}, warn() {}, error() {} };
+      if (name === '../logger') return { info() {}, warn, error() {} };
       if (name === './money') return require('../utils/money');
       if (name === './points-deduct') return { async calculatePointsToDeduct({ pointsCost }) { return pointsCost; } };
-      if (name === './quota-request-context') return { linkUsage, storage: { getStore() {} } };
+      if (name === './quota-request-context') return { linkUsage, storage };
       throw new Error(`Unexpected dependency: ${name}`);
     }
   });
@@ -673,6 +673,7 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
   await admin.query(`CREATE SCHEMA ${schema}`);
   const db = cluster.track(new Pool({ ...cluster.connection, max: 1, connectionTimeoutMillis: 1000, options: `-c search_path=${schema}` }));
   let links = 0;
+  const captureWrites = [];
   const statements = [];
   db.on('connect', client => {
     const query = client.query.bind(client);
@@ -684,17 +685,23 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
       CREATE TABLE usage_detail(usage_record_id BIGINT PRIMARY KEY REFERENCES usage_records(id), cost NUMERIC(20,6) CHECK (cost >= 0));
       CREATE TABLE attempts(usage_record_id BIGINT PRIMARY KEY,points NUMERIC(20,6));
       INSERT INTO users(id,balance) VALUES(1,10)`);
-    const bill = balanceHarness(db, async ({ id, points }) => {
+    async function writeCapture({ id, points }) {
       const client = await db.connect();
       try {
         await client.query('INSERT INTO attempts VALUES($1,$2)', [id, points]);
         links++;
       } finally { client.release(); }
+    }
+    const bill = balanceHarness(db, usage => {
+      const write = writeCapture(usage);
+      captureWrites.push(write);
+      return write;
     });
     const args = { usageQuery: 'INSERT INTO usage_records(cost) VALUES($1) RETURNING id', usageValues: [2] };
     const writeUsageDetail = (client, { id, pointsToDeduct }) => client.query('INSERT INTO usage_detail VALUES($1,$2)', [id, pointsToDeduct]);
     const results = await within(Promise.all([bill({ ...args, pointsToDeduct: 0, writeUsageDetail }), bill(args)]));
     assert.equal(results.every(result => result.ok && result.pointsToDeduct === 2), true);
+    await within(Promise.all(captureWrites));
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '6.000000');
     assert.equal((await db.query('SELECT SUM(points) AS points FROM attempts')).rows[0].points, '4.000000');
     assert.equal(links, 2);
@@ -800,9 +807,16 @@ test('capture pending operations are capped and strict has a separate bounded bu
   assert.ok(h.persistenceHealth.rejected > 0);
 });
 
-test('committed billing returns within deadline even if linkUsage never resolves', async () => {
+test('committed fusion billing returns while its selected attempt links are pending', async () => {
+  const { storage } = harness();
   let held = false;
   let committed = false;
+  let linked;
+  let rejectCapture;
+  const capture = new Promise((_, reject) => { rejectCapture = reject; });
+  const success = { ended: true, metadata: { status: 'success' } };
+  const attempts = [success, { ended: true, metadata: { status: 'failed' } }, { ended: false, metadata: {} }];
+  const warnings = [];
   const db = { async connect() {
     held = true;
     return { async query(sql) {
@@ -811,11 +825,24 @@ test('committed billing returns within deadline even if linkUsage never resolves
       return { rows: [{ id: 1 }] };
     }, release() { held = false; } };
   } };
-  const bill = balanceHarness(db, () => new Promise(() => {}));
-  const result = await within(bill(), 2000);
+  const bill = balanceHarness(db, usage => {
+    linked = { usage, committed, held };
+    return capture;
+  }, { storage, warn: message => warnings.push(message) });
+  const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+  const result = await Promise.race([
+    storage.run({ attempts }, () => bill({ usageValues: ['fusion'], weightedTokens: 7 })),
+    nextTurn()
+  ]);
+  assert.ok(result, 'billing must return without waiting for capture');
   assert.equal(result.ok, true);
-  assert.equal(committed, true);
-  assert.equal(held, false);
+  const { usage, committed: captureAfterCommit, held: captureHeldClient } = linked;
+  assert.equal(captureAfterCommit, true);
+  assert.equal(captureHeldClient, false);
+  assert.deepEqual({ ...usage, attempts: Array.from(usage.attempts) }, { id: 1, points: 2, weightedTokens: 7, attempts: [success] });
+  rejectCapture(new Error('late capture failure'));
+  await nextTurn();
+  assert.deepEqual(warnings, ['[QuotaRequestDegraded] operation=link_usage reason=capture_unavailable']);
 });
 
 test('real rejected logical request never persists credential text in project/session', async context => {

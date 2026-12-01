@@ -589,6 +589,16 @@ async function getUserPoints(userId) {
   }
 }
 
+async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, fusion) {
+  try {
+    const { linkUsage, storage } = require('./quota-request-context');
+    const attempts = fusion ? storage.getStore()?.attempts.filter(attempt => attempt.ended && attempt.metadata.status === 'success') : undefined;
+    await linkUsage({ id, points: pointsToDeduct, weightedTokens, attempts });
+  } catch (_) {
+    Logger.warn('[QuotaRequestDegraded] operation=link_usage reason=capture_unavailable');
+  }
+}
+
 async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValues, userId, pointsToDeduct = 0, teamId = null, weightedTokens = 0, pointsCost = null, writeUsageDetail, signal }) {
   let client;
   let transactionOpen = false;
@@ -631,24 +641,7 @@ async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValu
   } finally {
     client?.release();
   }
-  // Capture may acquire another pool connection; billing has already committed.
-  try {
-    const { linkUsage, storage } = require('./quota-request-context');
-    const state = storage.getStore();
-    const fusion = usageValues.includes('fusion');
-    let timer;
-    try {
-      await Promise.race([Promise.resolve().then(() => linkUsage({ id: billingResult.id, points: billingResult.pointsToDeduct, weightedTokens,
-        attempts: fusion ? state?.attempts.filter(attempt => attempt.ended && attempt.metadata.status === 'success') : undefined })), new Promise(resolve => {
-        timer = setTimeout(() => {
-          Logger.warn('[QuotaRequestDegraded] operation=link_usage reason=deadline_exceeded');
-          resolve();
-        }, 1000);
-      })]);
-    } finally { clearTimeout(timer); }
-  } catch (_) {
-    Logger.warn('[QuotaRequestDegraded] operation=link_usage reason=capture_unavailable');
-  }
+  void linkCommittedUsage(billingResult, weightedTokens, usageValues?.includes('fusion'));
   return billingResult;
 }
 
