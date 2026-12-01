@@ -78,33 +78,43 @@ function createResponseObservation(primary) {
 }
 
 function wrapObservedResponse(response, observation, { onEnd, onError, onCancel, onCancelStart, metadata } = {}) {
-  let cancellationPending = false;
+  let streamTerminal = false;
+  function finishStream(completed) {
+    if (streamTerminal) return false;
+    streamTerminal = true;
+    observation.finish(completed);
+    return true;
+  }
   const cancel = async operation => {
-    cancellationPending = true;
+    if (streamTerminal) return operation();
     onCancelStart?.();
-    observation.finish(false);
+    finishStream(false);
     try { return await operation(); } finally { if (onCancel) await onCancel(); }
   };
   const wrapReader = reader => {
+    let released = false;
     const read = async (...args) => {
       try {
         const result = await reader.read(...args);
         if (result.done) {
-          observation.finish(true);
-          if (!cancellationPending && onEnd) await onEnd();
+          if (finishStream(true) && onEnd) await onEnd();
         } else observation.push(result.value);
         return result;
       } catch (error) {
-        observation.finish(false);
-        if (!cancellationPending && onError) await onError(error);
+        if (!released && finishStream(false) && onError) await onError(error);
         throw error;
       }
     };
-    const cancelReader = (...args) => cancel(() => reader.cancel(...args));
+    const cancelReader = (...args) => released ? reader.cancel(...args) : cancel(() => reader.cancel(...args));
+    const releaseLock = () => {
+      reader.releaseLock();
+      released = true;
+    };
     return new Proxy(reader, {
       get(target, property) {
         if (property === 'read') return read;
         if (property === 'cancel') return cancelReader;
+        if (property === 'releaseLock' && typeof target.releaseLock === 'function') return releaseLock;
         return boundProperty(target, property);
       },
     });

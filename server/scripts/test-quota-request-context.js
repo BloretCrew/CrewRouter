@@ -283,6 +283,9 @@ test('response adapter preserves the reader lock and releases it after a pending
   await assert.rejects(response.body.cancel('locked'), TypeError);
   assert.equal(h.ends.length, 0);
   direct.releaseLock();
+  await assert.rejects(direct.read(), TypeError);
+  await assert.rejects(direct.cancel(), TypeError);
+  assert.equal(h.ends.length, 0);
 
   const controller = new AbortController();
   const pipe = response.body.pipeTo(new WritableStream(), { signal: controller.signal });
@@ -296,6 +299,44 @@ test('response adapter preserves the reader lock and releases it after a pending
   assert.equal(raw.locked, false);
   assert.equal(response.body.locked, false);
   assert.equal(h.ends.at(-1).status, 'cancelled');
+});
+
+test('response adapter reports one terminal event even when a reader is cancelled during cleanup', async () => {
+  const { createResponseObservation, wrapObservedResponse } = require('../utils/response-observation');
+  const upstreamError = new Error('upstream interrupted');
+  for (const mode of ['eof', 'error', 'cancel']) {
+    const events = [];
+    const raw = new ReadableStream({
+      pull(controller) {
+        if (mode === 'eof') controller.close();
+        if (mode === 'error') controller.error(upstreamError);
+      },
+      cancel() { events.push('rawCancel'); },
+    }, { highWaterMark: 0 });
+    const observation = createResponseObservation({ maxFrameLength: 256, observe() {} });
+    const response = wrapObservedResponse(new Response(raw), observation, {
+      onEnd: () => events.push('end'),
+      onError: error => { assert.equal(error, upstreamError); events.push('error'); },
+      onCancelStart: () => events.push('cancelStart'),
+      onCancel: () => events.push('cancel'),
+    });
+    const reader = response.body.getReader();
+    if (mode === 'error') {
+      await assert.rejects(reader.read(), upstreamError);
+      await assert.rejects(reader.read(), upstreamError);
+      await assert.rejects(reader.cancel(), upstreamError);
+      assert.deepEqual(events, ['error']);
+    } else {
+      const pending = reader.read();
+      if (mode === 'cancel') await Promise.all([reader.cancel(), reader.cancel()]);
+      assert.equal((await pending).done, true);
+      assert.equal((await reader.read()).done, true);
+      await reader.cancel();
+      assert.deepEqual(events, mode === 'eof' ? ['end'] : ['cancelStart', 'rawCancel', 'cancel']);
+    }
+    reader.releaseLock();
+    assert.equal(raw.locked, false);
+  }
 });
 
 test('duplicate terminal callbacks are serialized and usage corrections are retained', async () => {
