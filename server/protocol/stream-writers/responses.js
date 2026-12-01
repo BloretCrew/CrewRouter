@@ -151,14 +151,16 @@ function createResponsesWriter(options = {}) {
           await emit('response.reasoning_summary_text.delta', { item_id: currentItem.id, output_index: currentItem.outputIndex, summary_index: 0, delta: block.thinking });
         } else if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
           const state = updateTool(block);
-          if (!state.done && (state.item || state.id || state.name || (block.type === 'tool_call' && !block.streamDelta))) {
+          const snapshot = block.type === 'tool_call' ? tools.takeEarlyCompletion(state) : undefined;
+          if (snapshot !== undefined) await finishTool(state, snapshot);
+          else if (!state.done && (state.item || state.id || state.name || (block.type === 'tool_call' && !block.streamDelta))) {
             await emitTool(state);
           }
         }
       }
       for (const completion of event.completedTools || []) {
         const { argumentsText } = completion;
-        const state = tools.findCompletion(completion);
+        const state = tools.complete(completion);
         if (state) await finishTool(state, argumentsText);
       }
     },

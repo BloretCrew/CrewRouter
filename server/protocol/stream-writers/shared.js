@@ -34,14 +34,25 @@ function createToolStateIndex() {
   const byIndex = new Map();
   const byId = new Map();
   const byItemId = new Map();
+  const earlyCompletions = new Map();
   const provisional = new Map();
   let nextProvisionalIndex = 0;
   return {
     states,
-    findCompletion({ index, itemId }) {
-      const state = byIndex.get(index) ?? provisional.get(index);
-      if (!itemId) return state;
-      return byItemId.get(itemId) ?? (state?.itemId ? undefined : state);
+    complete({ index, itemId, argumentsText }) {
+      const indexed = byIndex.get(index) ?? provisional.get(index);
+      const state = itemId ? byItemId.get(itemId) ?? (indexed?.itemId ? undefined : indexed) : indexed;
+      if (itemId && typeof argumentsText === 'string' && !state?.id && !state?.name) {
+        if (!earlyCompletions.has(itemId)) earlyCompletions.set(itemId, argumentsText);
+        return undefined;
+      }
+      return state;
+    },
+    takeEarlyCompletion(state) {
+      if (!state.id && !state.name) return undefined;
+      const snapshot = earlyCompletions.get(state.itemId);
+      if (snapshot !== undefined) earlyCompletions.delete(state.itemId);
+      return snapshot;
     },
     getOrCreate(block, create = () => ({ argumentsText: '' })) {
       const { index, id, itemId } = block;

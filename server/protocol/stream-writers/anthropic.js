@@ -45,6 +45,7 @@ function createAnthropicWriter(options = {}) {
 
   function toolState(block) {
     const state = tools.getOrCreate(block);
+    if (state.ready && !state.opened) return state;
     tools.assignId(state, block.id);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call') {
@@ -127,16 +128,20 @@ function createAnthropicWriter(options = {}) {
       for (const block of event.delta?.blocks || []) {
         if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
           const state = toolState(block);
+          const snapshot = block.type === 'tool_call' ? tools.takeEarlyCompletion(state) : undefined;
           if (state.opened) {
             if (state.argumentsText) throw new Error('Tool arguments arrived after the Anthropic block was closed');
-          } else if (state.queued) {
-            continue;
-          } else if (pendingBlocks.length || block.streamDelta || block.type === 'tool_call_delta' || (!state.id && !state.name)) {
-            state.queued = true;
-            state.ready = block.type === 'tool_call' && !block.streamDelta && Boolean(state.id || state.name);
-            pendingBlocks.push({ tool: state });
-          } else {
-            await openTool(state);
+          } else if (!state.queued) {
+            if (pendingBlocks.length || snapshot !== undefined || block.streamDelta || block.type === 'tool_call_delta' || (!state.id && !state.name)) {
+              state.queued = true;
+              state.ready = block.type === 'tool_call' && !block.streamDelta && Boolean(state.id || state.name);
+              pendingBlocks.push({ tool: state });
+            } else await openTool(state);
+          }
+          if (snapshot !== undefined && !state.opened) {
+            state.argumentsText = snapshot;
+            state.ready = true;
+            await flushPending();
           }
         } else if (pendingBlocks.length) {
           pendingBlocks.push({ block });
@@ -146,7 +151,7 @@ function createAnthropicWriter(options = {}) {
       }
       for (const completion of event.completedTools || []) {
         const { argumentsText } = completion;
-        const state = tools.findCompletion(completion);
+        const state = tools.complete(completion);
         if (!state || state.opened || state.ready) continue;
         if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
         state.ready = true;

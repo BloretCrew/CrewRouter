@@ -98,7 +98,9 @@ function createOpenAIWriter(options = {}) {
           if (block.thinking) await emit(chunk({ reasoning_content: block.thinking }));
         } else if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
           const state = toolState(block);
-          await emitTool(state);
+          const snapshot = block.type === 'tool_call' ? tools.takeEarlyCompletion(state) : undefined;
+          if (snapshot !== undefined) await finishTool(state, snapshot);
+          else await emitTool(state);
         } else if (block.type === 'media' || block.type === 'image') {
           // Chat Completions has no standard model-output media part; emit a
           // text placeholder instead of silently dropping the content.
@@ -107,7 +109,7 @@ function createOpenAIWriter(options = {}) {
       }
       for (const completion of event.completedTools || []) {
         const { argumentsText } = completion;
-        const state = tools.findCompletion(completion);
+        const state = tools.complete(completion);
         if (state) await finishTool(state, argumentsText);
       }
     },

@@ -88,6 +88,11 @@ function createInteractionsWriter(options = {}) {
       tools.assignId(state, block.id);
       state.name ||= block.name;
       if (block.input && Object.keys(block.input).length) state.input = block.input;
+      const snapshot = tools.takeEarlyCompletion(state);
+      if (snapshot !== undefined) {
+        await finishTool(state, snapshot);
+        return;
+      }
       if (!block.streamDelta) {
         await finishTool(state, block.argumentsText || JSON.stringify(block.input || {}));
         return;
@@ -139,7 +144,7 @@ function createInteractionsWriter(options = {}) {
       }
       for (const completion of event.completedTools || []) {
         const { argumentsText } = completion;
-        const state = tools.findCompletion(completion);
+        const state = tools.complete(completion);
         if (state) await finishTool(state, argumentsText);
       }
     },

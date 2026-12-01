@@ -250,6 +250,32 @@ test('Responses argument frames without output indices resolve by item ID, not c
   ]);
 });
 
+test('an early Responses completion waits for its tool metadata before emitting arguments', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.function_call_arguments.done', item_id: 'item_first', arguments: '{"first":1}' },
+    { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },
+    { type: 'response.function_call_arguments.delta', item_id: 'item_second', delta: '{"second":' },
+    { type: 'response.function_call_arguments.done', item_id: 'item_second', arguments: '{"second":2}' },
+    { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
+    { type: 'response.output_item.done', output_index: 8, item: { type: 'function_call', id: 'item_second', arguments: '{"second":2}' } },
+    { type: 'response.completed' });
+  for (const dialect of ['openai', 'responses', 'anthropic', 'interactions', 'gemini']) {
+    let output = '';
+    const writer = createStreamWriter(dialect, { alt: 'sse', write: async chunk => { output += chunk; } });
+    await writer.push(upstream[0]);
+    assert.doesNotMatch(output, /"one"|"two"|\\"first\\"|\\"second\\"/, dialect);
+    await writer.push(upstream[1]);
+    assert.match(output, /"one"[\s\S]+(?:\\"first\\"|"first"):1/, dialect);
+    for (const event of upstream.slice(2, 4)) await writer.push(event);
+    assert.doesNotMatch(output, /"two"|\\"second\\"/, dialect);
+    await writer.push(upstream[4]);
+    const completed = output;
+    await writer.push(upstream[5]);
+    assert.equal(output, completed, dialect);
+    assert.match(output, /"two"[\s\S]+(?:\\"second\\"|"second"):2|"two"[\s\S]+"arguments":"2}"/, dialect);
+  }
+});
+
 test('OpenAI writer allocates an index only when the tool first appears on the wire', async () => {
   const blocks = [
     { type: 'tool_call_delta', index: 4, argumentsText: '{"key":' },

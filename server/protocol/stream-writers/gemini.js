@@ -38,6 +38,12 @@ function createGeminiWriter(options = {}) {
       state.input ||= block.input;
       state.signature ||= block.signature;
       state.passthrough ||= block.passthrough;
+      const snapshot = tools.takeEarlyCompletion(state);
+      if (snapshot !== undefined) {
+        state.argumentsText = snapshot;
+        state.ready = true;
+        return;
+      }
     }
     state.argumentsText += block.argumentsText || '';
   }
@@ -81,7 +87,7 @@ function createGeminiWriter(options = {}) {
       }
       for (const completion of event.completedTools || []) {
         const { argumentsText } = completion;
-        const state = tools.findCompletion(completion);
+        const state = tools.complete(completion);
         if (!state || state.ready) continue;
         if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
         state.ready = true;
