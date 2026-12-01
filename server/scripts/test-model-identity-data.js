@@ -322,11 +322,80 @@ async function testIsolatedDatabase() {
   }
 }
 
-(async () => {
+async function testUsagePagination(client) {
+  await client.query(`
+    CREATE TEMP TABLE usage_records (
+      id INT PRIMARY KEY, user_id INT, model_id TEXT, provider_id TEXT, api_key_id INT,
+      tokens_used INT, prompt_tokens INT, completion_tokens INT, cached_tokens INT, request_type TEXT,
+      request_source TEXT, user_agent TEXT, latency_ms INT, ip_address TEXT, plugin_meta JSONB,
+      cost NUMERIC, created_at TIMESTAMP, requested_model TEXT, resolved_model TEXT, response_model TEXT
+    );
+    CREATE TEMP TABLE users (id INTEGER PRIMARY KEY, username TEXT);
+    CREATE TEMP TABLE api_keys (id INTEGER PRIMARY KEY, key_prefix TEXT, name TEXT);
+    CREATE TEMP TABLE models (id TEXT PRIMARY KEY, name TEXT, provider TEXT, upstream_model_id TEXT, alias TEXT, series TEXT);
+    CREATE TEMP TABLE providers (id TEXT PRIMARY KEY, name TEXT);
+    INSERT INTO users VALUES (41, 'Alice'), (42, 'Bob');
+    INSERT INTO providers VALUES ('primary', 'Primary');
+    INSERT INTO models VALUES ('local', 'Resolved model', 'primary', 'upstream', 'alias', 'series');
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, created_at) VALUES
+      (1, 41, 'upstream', 'primary', '2026-10-21 12:00'),
+      (2, 42, 'upstream', 'primary', '2026-10-21 12:00'),
+      (3, 41, 'missing', 'missing', '2026-10-21 12:00');
+  `);
+  for (const file of ['routes/user.js', 'routes/admin.js']) {
+    const admin = file.includes('admin');
+    const calls = [];
+    const pool = { query(sql, params) { calls.push(sql); return client.query(sql, params); } };
+    const { handler } = loadHandler(file, '/usage-logs', pool);
+    async function page(query) {
+      calls.length = 0;
+      const res = response();
+      await handler({ authUser: { id: 41 }, query }, res);
+      assert.equal(res.statusCode, 200);
+      return res.data;
+    }
+    const first = await page({ limit: '1' });
+    assert.equal(first.total, admin ? 3 : 2);
+    assert.equal(Number(first.logs[0].id), 3);
+    assert.equal(first.logs[0].model_name, 'missing');
+    assert.doesNotMatch(calls[0], /JOIN/);
+    assert.match(calls[1], /LIMIT \$\d+ OFFSET \$\d+\s*\) u\s*LEFT JOIN/);
+    const second = await page({ limit: '1', page: '2' });
+    assert.equal(Number(second.logs[0].id), admin ? 2 : 1);
+    const filtered = await page({ model_q: 'alias', ...(admin ? { user_q: 'Alice', provider_q: 'Primary' } : {}) });
+    assert.equal(filtered.total, 1);
+    assert.equal(Number(filtered.logs[0].id), 1);
+    assert.equal(filtered.logs[0].model_name, 'Resolved model');
+    assert.match(calls[0], /LEFT JOIN LATERAL/);
+    assert.doesNotMatch(calls[0], /JOIN api_keys/);
+    const beyond = await page({ limit: '1', page: '9' });
+    assert.equal(beyond.total, first.total);
+    assert.equal(beyond.logs.length, 0);
+  }
+}
+
+async function runUsagePagination() {
+  const { Client } = require('pg');
+  const cluster = createIsolatedPostgres('usage-pagination');
+  const client = new Client(cluster.connection);
+  try {
+    await client.connect();
+    await cluster.assertIsolation(client);
+    await testUsagePagination(client);
+    console.log('PASS usage-log pagination, catalog filters, scope, stable ordering and empty pages');
+  } finally {
+    try { await client.end(); }
+    finally { cluster.stop(); }
+  }
+}
+
+async function main() {
+  if (process.argv.includes('--usage-pagination')) return runUsagePagination();
   await testMigrationMock();
   await testReads();
   testSessionMerging();
   await testIndependentWrites();
   await testIsolatedDatabase();
   console.log('PASS model identity data, route handlers, CSV safety, session merging and independent writes');
-})().catch(error => { console.error(error); process.exitCode = 1; });
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

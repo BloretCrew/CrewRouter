@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
-const { buildUsageLogsFilter, MODEL_NAME_SELECT } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter, usageLogsPageFrom, USAGE_PAGE_ORDER } = require('../../utils/usage-logs-filter');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
 
@@ -457,11 +457,11 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
     const page = Math.max(parseInt(req.query.page) || 1, 1);
     const limit = Math.min(parseInt(req.query.limit) || 50, 200);
     const offset = (page - 1) * limit;
-    const { where, params, idx: startIdx, fromSql } = buildUsageLogsFilter(req.query);
-    let idx = startIdx;
+    const filter = buildUsageLogsFilter(req.query);
+    const { where, params, filterFromSql } = filter;
 
     const countResult = await pool.query(
-      `SELECT COUNT(*) ${fromSql} ${where}`, params
+      `SELECT COUNT(*) ${filterFromSql} ${where}`, params
     );
     const total = parseInt(countResult.rows[0].count);
 
@@ -503,10 +503,8 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.resolved_model,
         u.response_model,
         p.name as provider_name
-      ${fromSql}
-      ${where}
-      ORDER BY u.created_at DESC
-      LIMIT $${idx++} OFFSET $${idx++}
+      ${usageLogsPageFrom(filter)}
+      ${USAGE_PAGE_ORDER}
     `, dataParams);
 
     res.json({ total, page, logs: result.rows });

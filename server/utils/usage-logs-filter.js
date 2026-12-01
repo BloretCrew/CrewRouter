@@ -46,6 +46,36 @@ const MODEL_NAME_SELECT = `
           u.model_id
         ) as model_name`;
 
+const USAGE_FROM = 'FROM usage_records u';
+const USER_JOIN = 'LEFT JOIN users us ON u.user_id = us.id';
+const PROVIDER_JOIN = 'LEFT JOIN providers p ON u.provider_id = p.id';
+
+function usageLogsSources({ admin = false, userQ, modelQ, providerQ }) {
+  const filterJoins = [userQ && USER_JOIN, modelQ && MODELS_LATERAL_JOIN, providerQ && PROVIDER_JOIN].filter(Boolean);
+  const displayJoins = [
+    admin && USER_JOIN,
+    'LEFT JOIN api_keys ak ON u.api_key_id = ak.id',
+    MODELS_LATERAL_JOIN,
+    PROVIDER_JOIN,
+  ].filter(Boolean).join('\n');
+  return {
+    fromSql: `${USAGE_FROM}\n${displayJoins}`,
+    filterFromSql: [USAGE_FROM, ...filterJoins].join('\n'),
+    displayJoins,
+  };
+}
+
+const USAGE_PAGE_ORDER = 'ORDER BY u.created_at DESC, u.id DESC';
+
+function usageLogsPageFrom({ filterFromSql, displayJoins, where, idx }) {
+  return `FROM (
+    SELECT u.* ${filterFromSql} ${where}
+    ${USAGE_PAGE_ORDER}
+    LIMIT $${idx} OFFSET $${idx + 1}
+  ) u
+  ${displayJoins}`;
+}
+
 /**
  * 规范化 request_type 查询参数
  * @param {string|undefined|null} raw
@@ -99,14 +129,7 @@ function buildUsageLogsFilter(query) {
   const requestSource = normalizeRequestSource(query.request_source);
   if (requestSource) { where += ` AND u.request_source = $${idx++}`; params.push(requestSource); }
 
-  const fromSql = `
-      FROM usage_records u
-      LEFT JOIN users us ON u.user_id = us.id
-      LEFT JOIN api_keys ak ON u.api_key_id = ak.id
-      ${MODELS_LATERAL_JOIN}
-      LEFT JOIN providers p ON u.provider_id = p.id`;
-
-  return { where, params, idx, fromSql, requestType, requestSource };
+  return { where, params, idx, requestType, requestSource, ...usageLogsSources({ admin: true, userQ, modelQ, providerQ }) };
 }
 
 /**
@@ -157,13 +180,7 @@ function buildUserUsageLogsFilter(userId, query) {
     params.push(requestSource);
   }
 
-  const fromSql = `
-      FROM usage_records u
-      LEFT JOIN api_keys ak ON u.api_key_id = ak.id
-      ${MODELS_LATERAL_JOIN}
-      LEFT JOIN providers p ON u.provider_id = p.id`;
-
-  return { where, params, idx, fromSql, requestType, requestSource };
+  return { where, params, idx, requestType, requestSource, ...usageLogsSources({ modelQ }) };
 }
 
 module.exports = {
@@ -171,6 +188,8 @@ module.exports = {
   ALLOWED_REQUEST_SOURCES,
   MODELS_LATERAL_JOIN,
   MODEL_NAME_SELECT,
+  USAGE_PAGE_ORDER,
+  usageLogsPageFrom,
   normalizeRequestType,
   normalizeRequestSource,
   buildUsageLogsFilter,

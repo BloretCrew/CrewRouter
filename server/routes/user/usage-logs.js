@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { shanghaiDateRange, formatShanghaiDateTime } = require('../../utils/timezone');
-const { buildUserUsageLogsFilter, MODEL_NAME_SELECT } = require('../../utils/usage-logs-filter');
+const { buildUserUsageLogsFilter, usageLogsPageFrom, USAGE_PAGE_ORDER } = require('../../utils/usage-logs-filter');
 
 const { csvEscapeUser } = require('./shared');
 
@@ -20,11 +20,11 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
     const page = Math.max(parseInt(req.query.page) || 1, 1);
     const limit = Math.min(parseInt(req.query.limit) || 50, 200);
     const offset = (page - 1) * limit;
-    const { where, params, idx: startIdx, fromSql } = buildUserUsageLogsFilter(userId, req.query);
-    let idx = startIdx;
+    const filter = buildUserUsageLogsFilter(userId, req.query);
+    const { where, params, filterFromSql } = filter;
 
     const countResult = await pool.query(
-      `SELECT COUNT(*) ${fromSql} ${where}`, params
+      `SELECT COUNT(*) ${filterFromSql} ${where}`, params
     );
     const total = parseInt(countResult.rows[0].count);
 
@@ -60,10 +60,8 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         u.resolved_model,
         u.response_model,
         p.name as provider_name
-      ${fromSql}
-      ${where}
-      ORDER BY u.created_at DESC
-      LIMIT $${idx++} OFFSET $${idx++}
+      ${usageLogsPageFrom(filter)}
+      ${USAGE_PAGE_ORDER}
     `, dataParams);
 
     res.json({ total, page, logs: result.rows });
