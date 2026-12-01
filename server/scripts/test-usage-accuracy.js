@@ -126,14 +126,11 @@ async function main() {
   assert.ok(apiSrc.includes('[Responses/Passthru] 计费/用量记录失败'));
   ok('api responses passthru has estimated + insert path');
 
-  // 配额内 cost=0 落库：INSERT 前置实扣值（realDeduct），锁内重查有偏差时由 balance 回填最终值
-  const balanceSrc = fs.readFileSync(path.join(__dirname, '../utils/balance.js'), 'utf8');
-  const preDeductCalls = apiSrc.split('pointsCost: pointsToDeduct, pointsToDeduct: realDeduct })').length - 1;
   const usageCalls = (apiSrc.match(/\bawait recordUsageAndDeduct\(/g) || []).length;
-  assert.strictEqual(preDeductCalls, usageCalls, 'all recordUsageAndDeduct callers pass pre-decided realDeduct');
-  assert.strictEqual((apiSrc.match(/const realDeduct = await calculatePointsToDeduct\(/g) || []).length, usageCalls);
-  assert.ok(balanceSrc.includes('UPDATE usage_records SET cost = $1 WHERE id = $2'));
-  ok('api billing inserts pre-decided realDeduct with in-lock cost backfill');
+  assert.ok(usageCalls > 0);
+  assert.doesNotMatch(apiSrc, /await calculatePointsToDeduct\(/);
+  assert.equal((apiSrc.match(/recordQuotaData\([^\n]+, usageResult\.pointsToDeduct\);/g) || []).length, usageCalls);
+  ok('gateway quota statistics use committed deductions');
 
   // Fusion 分项汇总
   assert.ok(apiSrc.includes('fusionPromptTokens'));

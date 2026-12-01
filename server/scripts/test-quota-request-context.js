@@ -594,7 +594,7 @@ function balanceHarness(db, linkUsage, {
       throw new Error(`Unexpected dependency: ${name}`);
     }
   });
-  return args => module.exports.recordUsageAndDeduct({ pool: db, userId: 1, usageQuery: 'INSERT usage', usageValues: ['chat'], pointsToDeduct: 2, pointsCost: 2, ...args });
+  return args => module.exports.recordUsageAndDeduct({ pool: db, userId: 1, usageQuery: 'INSERT usage', usageValues: ['chat'], pointsCost: 2, ...args });
 }
 
 async function within(promise, ms = 3000) {
@@ -657,7 +657,7 @@ test('billing releases max1 connection before capture and capture failure never 
   assert.equal(commits, 1);
   assert.equal(rollbacks, 0);
   assert.equal(links, 1);
-  await assert.rejects(bill({ pointsToDeduct: 20, pointsCost: 20 }), error => error.billingFailure === true);
+  await assert.rejects(bill({ pointsCost: 20 }), error => error.billingFailure === true);
   assert.equal(balance, 8);
   assert.equal(deductions, 1);
   assert.equal(commits, 1);
@@ -699,9 +699,9 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
       captureWrites.push(write);
       return write;
     });
-    const args = { usageQuery: 'INSERT INTO usage_records(cost) VALUES($1) RETURNING id', usageValues: [2] };
+    const args = { usageQuery: 'INSERT INTO usage_records(cost) VALUES($1) RETURNING id', usageValues: [0] };
     const writeUsageDetail = (client, { id, pointsToDeduct }) => client.query('INSERT INTO usage_detail VALUES($1,$2)', [id, pointsToDeduct]);
-    const results = await within(Promise.all([bill({ ...args, pointsToDeduct: 0, writeUsageDetail }), bill(args)]));
+    const results = await within(Promise.all([bill({ ...args, writeUsageDetail }), bill(args)]));
     assert.equal(results.every(result => result.ok && result.pointsToDeduct === 2), true);
     await within(Promise.all(captureWrites));
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '6.000000');
@@ -717,14 +717,15 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
     assert.equal((await within(failingCapture(args))).ok, true);
     assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore);
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '4.000000');
-    await assert.rejects(within(bill({ ...args, pointsCost: 100, pointsToDeduct: 100 })), error => error.billingFailure === true);
+    await assert.rejects(within(bill({ ...args, pointsCost: 100 })), error => error.billingFailure === true);
     await assert.rejects(within(bill({ ...args, usageQuery: 'INSERT INTO missing_table VALUES(1)' })), error => error.billingFailure === true);
+    await assert.rejects(within(bill({ ...args, usageQuery: 'INSERT INTO usage_records(cost) VALUES($1)' })), { billingFailure: true, message: '用量记录未返回 ID' });
     await assert.rejects(within(bill({ ...args, writeUsageDetail: (client, { id }) => client.query('INSERT INTO usage_detail VALUES($1,-1)', [id]) })),
       error => error.billingFailure === true && error.code === '23514');
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '4.000000');
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_records')).rows[0].count, '3');
     assert.equal(links, 2);
-    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 3);
+    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 4);
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '1');
 
     const cancelled = new AbortController();
@@ -735,7 +736,7 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '4.000000');
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_records')).rows[0].count, '3');
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '1');
-    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 4);
+    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 5);
     assert.equal(links, 2);
 
     const committed = new AbortController();
@@ -745,7 +746,7 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
     assert.equal(committed.signal.aborted, true);
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '2.000000');
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '2');
-    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 4);
+    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 5);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
   }
@@ -782,11 +783,12 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
       release() { client.release(); },
     };
   } }, () => {}, quotaModule.exports);
-  const args = { usageQuery: 'INSERT INTO usage_records(user_id, cost) VALUES($1, $2) RETURNING id', usageValues: [1, 2], weightedTokens: 2000000 };
+  const args = { usageQuery: 'INSERT INTO usage_records(user_id, cost) VALUES($1, $2) RETURNING id', usageValues: [1, 0], weightedTokens: 2000000 };
   const results = await within(Promise.all([bill(args), bill(args)]));
   assert.deepEqual(results.map(result => result.pointsToDeduct).sort(), [0, 2]);
   assert.deepEqual((await db.query('SELECT cost FROM usage_records ORDER BY id')).rows.map(row => row.cost), ['0.000000', '2.000000']);
   assert.equal((await db.query('SELECT balance FROM users WHERE id = 1')).rows[0].balance, '3.000000');
+  assert.equal(connections.flat().filter(sql => sql.startsWith('UPDATE usage_records')).length, 1);
   for (const statements of connections) {
     assert.match(statements[1], /^SELECT balance, team_id .* FOR NO KEY UPDATE$/);
     assert.equal(statements[2], args.usageQuery);

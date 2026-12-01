@@ -601,8 +601,8 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, linkAl
 }
 
 async function recordUsageAndDeduct({
-  pool: dbPool = pool, usageQuery, usageValues, userId, pointsToDeduct = 0, teamId = null,
-  weightedTokens = 0, pointsCost = null, writeUsageDetail, signal, linkAllSuccessfulAttempts = false,
+  pool: dbPool = pool, usageQuery, usageValues, userId, teamId = null,
+  weightedTokens = 0, pointsCost = 0, writeUsageDetail, signal, linkAllSuccessfulAttempts = false,
 }) {
   let client;
   let transactionOpen = false;
@@ -619,15 +619,15 @@ async function recordUsageAndDeduct({
     if (!account) throw new Error('用户不存在');
     const inserted = await client.query(usageQuery, usageValues);
     signal?.throwIfAborted();
-    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsToDeduct), { teamId, weightedTokens, pointsCost });
+    const id = inserted.rows[0]?.id;
+    if (id == null) throw new Error('用量记录未返回 ID');
+    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), { teamId, weightedTokens });
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
-    const actualDeduct = result.pointsToDeduct ?? pointsToDeduct;
-    // cost 统一记实扣值：配额未超限时理论计费为正但实扣为 0，避免统计展示虚高
-    if (inserted.rows[0]?.id != null && Number(pointsToDeduct) !== Number(actualDeduct)) {
-      await client.query('UPDATE usage_records SET cost = $1 WHERE id = $2', [actualDeduct, inserted.rows[0].id]);
+    if (result.pointsToDeduct > 0) {
+      await client.query('UPDATE usage_records SET cost = $1 WHERE id = $2', [result.pointsToDeduct, id]);
     }
-    billingResult = { ok: true, id: inserted.rows[0]?.id || null, pointsToDeduct: actualDeduct };
+    billingResult = { ok: true, id, pointsToDeduct: result.pointsToDeduct };
     signal?.throwIfAborted();
     await writeUsageDetail?.(client, billingResult);
     signal?.throwIfAborted();

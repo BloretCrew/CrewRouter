@@ -8,7 +8,6 @@ const { recordUsageAndDeduct } = require('../../utils/balance');
 const { clientIp } = require('../../utils/error-records');
 const { scrubInjectedEcho } = require('../../utils/inject-prompt-scrub');
 const { redactMediaForStorage } = require('../../utils/media-redact');
-const { calculatePointsToDeduct } = require('../../utils/points-deduct');
 const { recordQuotaData } = require('../../utils/quota-data');
 const { clientMetaFromReq } = require('../../utils/request-source');
 const requestLifecycle = require('../../utils/request-lifecycle');
@@ -33,15 +32,13 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
   let usageResult;
   try {
     signal?.throwIfAborted();
-    const pointsToDeduct = await adjustBillingCost(totalWeightedTokens, fusionPointsCost, {
+    const adjustedPointsCost = await adjustBillingCost(totalWeightedTokens, fusionPointsCost, {
       userId: req.apiUser.userId,
       teamId: req.apiUser.teamId,
       model: 'fusion',
       provider: null,
       requestType: 'fusion',
     });
-    // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-    const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct });
     const pluginMeta = await buildUsagePluginMeta({
       userId: req.apiUser.userId,
       model: 'fusion',
@@ -69,9 +66,9 @@ async function persistFusionUsage(req, result, messages, startTime, stream) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, ${usageMetricPlaceholders(20)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
        fusionPromptTokens, fusionCompletionTokens,
        totalWeightedTokens, null, 'fusion',
-       JSON.stringify(redactMediaForStorage(messages)), result.content || null, realDeduct,
+       JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
        Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: adjustedPointsCost });
     if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
   } catch (error) {
     signal?.throwIfAborted();

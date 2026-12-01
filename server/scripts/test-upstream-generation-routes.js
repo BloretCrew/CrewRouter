@@ -60,14 +60,14 @@ mock('middleware/oauth-bearer.js', {
 mock('utils/trace-session.js', { recordEvent: asyncNoop });
 mock('utils/billing.js', { calculateCost: (model, usage) => model.id === 'local-outer'
   ? realBilling.calculateCost(model, usage) : { weightedTokens: 0, pointsCost: 0 } });
-mock('utils/quota-data.js', { recordQuotaData: noop });
+mock('utils/quota-data.js', { recordQuotaData: (...entry) => state.quotaEntries.push(entry) });
 mock('utils/model-uptime.js', { recordModelCall: (_model, ok) => state.modelCalls.push(ok) });
 mock('utils/model-test.js', { recordLiveCallTest: noop });
 mock('utils/error-records.js', { captureCallError: (_req, context) => {
   if (context.requestType === 'fusion') state.fusionFailures++;
 }, clientIp: () => '127.0.0.1' });
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
-mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
+mock('utils/points-deduct.js', { checkQuotaRules: async () => [] });
 mock('utils/balance.js', {
   async recordUsageAndDeduct(options) {
     state.billingAttempts++;
@@ -81,7 +81,7 @@ mock('utils/balance.js', {
       options.signal.throwIfAborted();
     }
     if (state.billingFailure) throw Object.assign(new Error('fixture billing rollback'), { billingFailure: true });
-    const pointsToDeduct = options.writeUsageDetail ? 0.000007 : 0;
+    const pointsToDeduct = 0.000007;
     await options.writeUsageDetail?.({ async query(sql, values) {
       assert.match(sql, /INSERT INTO fusion_usage_records/);
       state.fusionDetail = values;
@@ -291,6 +291,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.billingFailure = billingFailure;
   state.cancelBeforeBillingCommit = cancelBeforeBillingCommit;
   state.billingAttempts = 0;
+  state.quotaEntries = [];
   state.lastBilling = null;
   state.fusionDetail = null;
   state.fusionFailures = 0;
@@ -406,7 +407,9 @@ async function main() {
     assert.equal(state.billingAttempts, 1);
     assert.equal(state.lastBilling.linkAllSuccessfulAttempts, true);
     assert.deepEqual(JSON.parse(state.lastBilling.usageValues[8]), [{ role: 'user', content: 'hello' }]);
+    assert.equal(state.lastBilling.usageValues[10], 0);
     assert.equal(state.fusionDetail[7], 0.000007);
+    assert.deepEqual(state.quotaEntries, [[1, 'fusion', 1, 7, 0.000007]]);
   });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
     test(`Fusion buffered success waits for billing detail on ${route}`, {}, async f => {
@@ -661,6 +664,17 @@ async function main() {
     assert.equal(f.received.length, 1);
     assert.equal(f.received[0].path, '/v1/chat/completions');
     assert.equal(f.received[0].body.model, 'upstream-route-primary');
+  });
+  test('Chat uses the committed deduction for quota statistics', {
+    responseBody: JSON.stringify({ id: 'chat-usage', object: 'chat.completion', model: 'local',
+      choices: [{ index: 0, message: { role: 'assistant', content: 'local-text' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 2, completion_tokens: 3, total_tokens: 5 } }),
+  }, async f => {
+    const result = await post(f, '/chat/completions', chatBody);
+    assert.equal(result.status, 200);
+    await eventually(() => state.quotaEntries.length === 1, 'Chat must record quota statistics');
+    assert.equal(state.lastBilling.usageValues[12], 0);
+    assert.deepEqual(state.quotaEntries, [[1, 'route-primary', 5, 0, 0.000007]]);
   });
   test('Streaming Responses to Luna preserves reasoning effort only without tools', {
     modelOverrides: { upstream_model_id: 'gpt-6-luna', forward_reasoning_effort: true },

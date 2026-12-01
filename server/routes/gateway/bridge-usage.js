@@ -14,7 +14,7 @@ const {
   isHarnessSource,
   normalizeRequestSource,
 } = require('../../utils/request-source');
-const { canConsumePoints, calculatePointsToDeduct } = require('../../utils/points-deduct');
+const { canConsumePoints } = require('../../utils/points-deduct');
 const { recordUsageAndDeduct } = require('../../utils/balance');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const googleError = require('../../utils/google-error');
@@ -81,18 +81,12 @@ async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, res
   }
   if (pointsCost <= 0 && totalTokens <= 0) return;
   try {
-    const pointsToDeduct = await adjustBillingCost(weightedTokens, pointsCost, {
+    const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
       userId: req.apiUser.userId,
       teamId: req.apiUser.teamId,
       model: modelConfig.id || queueModelId,
       provider: provider?.id || null,
       requestType
-    });
-    const realDeduct = await calculatePointsToDeduct({
-      userId: req.apiUser.userId,
-      teamId: req.apiUser.teamId,
-      weightedTokens,
-      pointsCost: pointsToDeduct
     });
     const pluginMeta = await buildUsagePluginMeta({
       userId: req.apiUser.userId,
@@ -112,15 +106,15 @@ async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, res
         result.cachedTokens || 0, weightedTokens,
         provider?.id || null, requestType,
         JSON.stringify(redactMediaForStorage(requestBody?.contents ?? requestBody?.input ?? null)),
-        result.content || null, realDeduct,
+        result.content || null, 0,
         latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
         pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId,
       teamId: req.apiUser.teamId,
       weightedTokens,
-      pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+      pointsCost: adjustedPointsCost });
     if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
     req._usageRecordId = usageResult.id || null;
-    recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, realDeduct);
+    recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
   } catch (error) {
     Logger.error(`[Bridge/${requestType}] 用量记录错误:`, error);
     if (error.billingFailure) throw error;

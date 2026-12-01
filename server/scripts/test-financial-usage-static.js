@@ -8,7 +8,7 @@ if (calls.length !== 3) throw new Error(`expected 3 handler Responses usage call
 for (const [index, match] of calls.entries()) {
   const block = match[1];
   if (!/userId:\s*req\.apiUser\.userId/.test(block)) throw new Error(`call ${index + 1} missing userId`);
-  if (!/pointsToDeduct\s*:/.test(block)) throw new Error(`call ${index + 1} missing pointsToDeduct`);
+  if (!/pointsCost:\s*adjustedPointsCost/.test(block)) throw new Error(`call ${index + 1} missing adjusted billing cost`);
   const expanded = block.replace(/\$\{usageMetricPlaceholders\((\d+)\)\}/g, (_, start) => {
     const base = Number(start);
     return Array.from({ length: 10 }, (_, i) => `$${base + i}`).join(', ');
@@ -34,7 +34,7 @@ const nativeCalls = [...nativeResponses.matchAll(/const usageResult = await reco
 if (nativeCalls.length !== 1) throw new Error(`expected 1 native Responses usage call, got ${nativeCalls.length}`);
 const nativeBlock = nativeCalls[0][1];
 if (!/userId:\s*req\.apiUser\.userId/.test(nativeBlock)) throw new Error('native Responses usage call missing userId');
-if (!/pointsToDeduct:\s*realDeduct/.test(nativeBlock)) throw new Error('native Responses usage call missing pre-decided realDeduct');
+if (!/pointsCost:\s*adjustedPointsCost/.test(nativeBlock)) throw new Error('native Responses usage call missing adjusted billing cost');
 if (!/if \(!usageResult\.ok\)[\s\S]*?throw new Error/.test(nativeResponses)) throw new Error('native Responses does not stop on usage failure');
 if (!/if \(err\.billingFailure\)[\s\S]*?(?:res\.status\(500\)|res\.destroy\(err\))/.test(nativeResponses)) throw new Error('native Responses catch swallows billing failure');
 console.log(`Financial usage static assertions passed (${calls.length} handler calls, ${nativeCalls.length} native Responses call, parameter counts and failure propagation).`);

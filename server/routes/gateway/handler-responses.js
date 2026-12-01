@@ -23,7 +23,7 @@ const {
   scrubAnthropicResponse,
   scrubResponsesApiResult,
 } = require('../../utils/inject-prompt-scrub');
-const { canConsumePoints, calculatePointsToDeduct } = require('../../utils/points-deduct');
+const { canConsumePoints } = require('../../utils/points-deduct');
 const { recordUsageAndDeduct } = require('../../utils/balance');
 const {
   resolveSignatureConfig,
@@ -79,7 +79,7 @@ const nativeResponsesServices = {
   canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
   captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
   relaySignatureStream, forwardUpstreamHeaders, recordQuotaData, calculateCost,
-  adjustBillingCost, calculatePointsToDeduct, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
+  adjustBillingCost, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
   pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
 };
 
@@ -280,15 +280,13 @@ async function handleResponses(req, res) {
         const calculated = calculateCost(modelConfig, { promptTokens, completionTokens, cachedTokens }, req.body);
         if (totalTokens > 0) {
           try {
-            const pointsToDeduct = await adjustBillingCost(calculated.weightedTokens, calculated.pointsCost, {
+            const adjustedPointsCost = await adjustBillingCost(calculated.weightedTokens, calculated.pointsCost, {
               userId: req.apiUser.userId,
               teamId: req.apiUser.teamId,
               model: modelConfig.id || model,
               provider: pwk?.id || null,
               requestType: 'responses',
             });
-            // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-            const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: pointsToDeduct });
             const pluginMeta = await buildUsagePluginMeta({
               userId: req.apiUser.userId,
               model: modelConfig.id || model,
@@ -302,12 +300,12 @@ async function handleResponses(req, res) {
                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
                promptTokens, completionTokens, cachedTokens, calculated.weightedTokens,
                pwk?.id || null, 'responses',
-               typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), responseData.output_text || null, realDeduct,
+               typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), responseData.output_text || null, 0,
                null, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(passthroughMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(passthroughMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: calculated.weightedTokens, pointsCost: adjustedPointsCost });
             if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
             req._usageRecordId = usageResult.id || null;
-            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, realDeduct);
+            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, calculated.weightedTokens, usageResult.pointsToDeduct);
           } catch (err) {
             Logger.error('[Responses/Passthru] 用量记录错误:', err);
             if (err.billingFailure) {
@@ -406,15 +404,13 @@ async function handleResponses(req, res) {
 
         if (pointsCost > 0 || totalTokens > 0) {
           try {
-            const pointsToDeduct = await adjustBillingCost(weightedTokens, pointsCost, {
+            const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
               userId: req.apiUser.userId,
               teamId: req.apiUser.teamId,
               model: modelConfig.id || model,
               provider: provider?.id || null,
               requestType: 'responses',
             });
-            // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-            const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: pointsToDeduct });
             const pluginMeta = await buildUsagePluginMeta({
               userId: req.apiUser.userId,
               model: modelConfig.id || model,
@@ -430,12 +426,12 @@ async function handleResponses(req, res) {
                result.promptTokens || 0, result.completionTokens || 0,
                result.cachedTokens || 0, weightedTokens,
                provider?.id || null, 'responses',
-               typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, realDeduct,
+               typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, 0,
                latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+               pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
-            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, realDeduct);
+            recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
           } catch (err) {
             Logger.error('[Responses] 用量记录错误:', err);
             if (err.billingFailure) {
@@ -660,15 +656,13 @@ async function handleResponses(req, res) {
 
     if (pointsCost > 0 || totalTokens > 0) {
       try {
-        const pointsToDeduct = await adjustBillingCost(weightedTokens, pointsCost, {
+        const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
           userId: req.apiUser.userId,
           teamId: req.apiUser.teamId,
           model: modelConfig.id || model,
           provider: provider?.id || null,
           requestType: 'responses',
         });
-        // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-        const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: pointsToDeduct });
         const pluginMeta = await buildUsagePluginMeta({
           userId: req.apiUser.userId,
           model: modelConfig.id || model,
@@ -685,12 +679,12 @@ async function handleResponses(req, res) {
            result.promptTokens || 0, result.completionTokens || 0,
            result.cachedTokens || 0, weightedTokens,
            provider?.id || null, 'responses',
-           typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, realDeduct,
+           typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), result.content || null, 0,
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
-        recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, realDeduct);
+        recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
       } catch (err) {
         Logger.error('[Responses] 用量记录错误:', err);
         if (err.billingFailure) {

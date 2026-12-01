@@ -13,7 +13,7 @@ const {
   normalizeRequestSource,
 } = require('../../utils/request-source');
 const { buildInjectedPrompt, openaiAppend, anthropicAppend, anthropicMessageAppend, responsesAppend } = require('../../utils/inject-prompt');
-const { canConsumePoints, calculatePointsToDeduct } = require('../../utils/points-deduct');
+const { canConsumePoints } = require('../../utils/points-deduct');
 const { suspensionState } = require('../../utils/policy/suspension');
 const { recordSuspensionHit } = require('../../utils/policy/hit-recorder');
 const { sha256Hex } = require('../../utils/key-hash');

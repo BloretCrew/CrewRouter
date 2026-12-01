@@ -20,7 +20,7 @@ const {
   scrubAnthropicResponse,
   scrubResponsesApiResult,
 } = require('../../utils/inject-prompt-scrub');
-const { canConsumePoints, calculatePointsToDeduct } = require('../../utils/points-deduct');
+const { canConsumePoints } = require('../../utils/points-deduct');
 const { recordUsageAndDeduct } = require('../../utils/balance');
 const pluginHooks = require('../../plugins/hooks');
 const {
@@ -389,15 +389,13 @@ async function handleChatCompletion(req, res) {
     if (pointsCost > 0 || totalTokens > 0) {
       try {
         // billing:calculate 钩子可调整单次扣费（倍率/固定额/重写）
-        const pointsToDeduct = await adjustBillingCost(weightedTokens, pointsCost, {
+        const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, {
           userId: req.apiUser.userId,
           teamId: req.apiUser.teamId,
           model: modelConfig.id || userRequestedModel,
           provider: provider?.id || null,
           requestType: 'chat',
         });
-        // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-        const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: pointsToDeduct });
         // stats:record 钩子可附加统计维度（写入 usage_records.plugin_meta）
         const pluginMeta = await buildUsagePluginMeta({
           userId: req.apiUser.userId,
@@ -414,12 +412,12 @@ async function handleChatCompletion(req, res) {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, ${usageMetricPlaceholders(22)}) RETURNING id`, usageValues: [req.apiUser.userId, localModelId, req.apiUser.keyId, totalTokens,
            result.promptTokens || 0, result.completionTokens || 0,
            result.cachedTokens || 0, weightedTokens,
-           provider?.id || null, 'chat', JSON.stringify(redactMediaForStorage(messages)), result.content || null, realDeduct,
+           provider?.id || null, 'chat', JSON.stringify(redactMediaForStorage(messages)), result.content || null, 0,
            latencyMs, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+           pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(result.metrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens, pointsCost: adjustedPointsCost });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
         req._usageRecordId = usageResult.id || null;
-        recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, realDeduct);
+        recordQuotaData(req.apiUser.userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
       } catch (err) {
         Logger.error('[用量记录] 错误:', err);
         if (err.billingFailure) {
