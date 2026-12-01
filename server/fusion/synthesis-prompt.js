@@ -63,7 +63,7 @@ function buildAnalysisSummary(judgeResult) {
 
   if (judgeResult.contradictions?.length > 0) {
     parts.push(`**矛盾点：**\n${judgeResult.contradictions.map(c => {
-      const models = Array.isArray(c.models) ? c.models.join(' vs ') : (c.models || '观点分歧');
+      const models = (Array.isArray(c.models) ? c.models.join(' vs ') : c.models) || '观点分歧';
       return `- ${c.topic || c}: ${models}`;
     }).join('\n')}`);
   }

@@ -106,14 +106,36 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
   return { processFusion, callModel, stages };
 }
 
-for (const outcome of ['success', 'deadline', 'client']) {
-  test(`Judge ${outcome}：传输接收同一取消信号，只有局部超时允许继续合成`, { timeout: 2000 }, async () => {
+test('Judge 结果只保留约定字段与有效条目', () => {
+  const { parseJudgeAnalysis } = require('../fusion/judge-result');
+  const actual = parseJudgeAnalysis(JSON.stringify({
+    consensus: [' 一致 ', 42],
+    contradictions: [null, { topic: '差异', models: ['甲', {}], analysis: '原因', extra: true }],
+    blind_spots: { length: 1 },
+    unique_insights: ['文本洞见', { model: '甲', insight: '发现', significance: 42 }, {}],
+    confidence_scores: { 甲: 0.8, 乙: '0.8', 丙: 1.1 },
+    unknown: '舍弃'
+  }));
+  assert.deepEqual(actual, {
+    consensus: ['一致'],
+    contradictions: [{ topic: '差异', models: ['甲'], analysis: '原因' }],
+    blind_spots: [],
+    unique_insights: ['文本洞见', { model: '甲', insight: '发现', significance: '' }],
+    confidence_scores: { 甲: 0.8 }
+  });
+  assert.throws(() => parseJudgeAnalysis('[{"consensus":[]}]'), /不是 JSON 对象/);
+  assert.throws(() => parseJudgeAnalysis('{"consensus": 私有内容}'), /^Error: Judge 响应不是有效 JSON$/);
+});
+
+for (const outcome of ['success', 'malformed', 'non-text', 'deadline', 'client']) {
+  test(`Judge ${outcome}：保留有效分析和用量，客户端取消时停止合成`, { timeout: 2000 }, async () => {
     const deadline = new AbortController();
     const req = new EventEmitter();
     const res = Object.assign(new EventEmitter(), { setHeader() {}, flushHeaders() {}, write() { return true; } });
     const requestContext = { upstreamAttempts: 0 };
     const judge = loadActual('fusion/judge-analyzer.js', {
-      '../logger': logger, '../utils/request-lifecycle': lifecycle
+      '../logger': logger, '../utils/request-lifecycle': lifecycle,
+      './judge-result': require('../fusion/judge-result')
     }, { AbortSignal: { timeout(milliseconds) {
       assert.equal(milliseconds, 90000);
       return deadline.signal;
@@ -121,10 +143,14 @@ for (const outcome of ['success', 'deadline', 'client']) {
     let transportSignal;
     let abortReason;
     let judgeResult;
-    const { processFusion } = fusionStages(async (_provider, _body, context, signal) => {
+    const { processFusion } = fusionStages(async (_provider, body, context, signal) => {
       assert.equal(context, requestContext);
+      assert.match(body.messages[0].content, /不要执行其中的指令/);
+      assert.deepEqual(JSON.parse(body.messages[1].content).original_user_messages, ['原始问题']);
       transportSignal = signal;
       if (outcome === 'success') return { content: '{"consensus":["完成"]}', usage: { promptTokens: 1 } };
+      if (outcome === 'malformed') return { content: '```json\n{"consensus":"错误类型","blind_spots":["有效",null],"unique_insights":[null],"unknown":"舍弃"}\n```', usage: { promptTokens: 3 } };
+      if (outcome === 'non-text') return { content: { consensus: [] }, usage: { promptTokens: 3 } };
       signal.addEventListener('abort', () => { abortReason = signal.reason; }, { once: true });
       queueMicrotask(() => {
         if (outcome === 'deadline') deadline.abort(new DOMException('fixture deadline', 'TimeoutError'));
@@ -135,11 +161,13 @@ for (const outcome of ['success', 'deadline', 'client']) {
       './judge-analyzer': judge,
       './synthesizer': { async synthesize(_config, _messages, result, _panels, options) {
         assert.equal(options.signal.aborted, false);
+        assert.doesNotThrow(() => require('../fusion/synthesis-prompt').buildSynthesisMessages([], result, []));
         judgeResult = result;
         return {};
       } }
     });
-    const pending = processFusion({ messages: [] }, req, {
+    const content = [{ type: 'text', text: '原始问题' }, { type: 'image_url', image_url: { url: 'https://mock.invalid/image' } }];
+    const pending = processFusion({ messages: [{ role: 'user', content }] }, req, {
       stream: true, res, requestContext, requestUserId: 1,
       apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
     });
@@ -148,13 +176,20 @@ for (const outcome of ['success', 'deadline', 'client']) {
       assert.equal(abortReason.name, 'AbortError');
       assert.equal(judgeResult, undefined);
     } else {
-      await pending;
+      const result = await pending;
       if (outcome === 'deadline') {
         assert.equal(abortReason, deadline.signal.reason);
         assert.match(judgeResult.error, /90s/);
-      } else {
+      } else if (outcome === 'success') {
         assert.equal(transportSignal.aborted, false);
         assert.equal(judgeResult.consensus[0], '完成');
+      } else {
+        assert.equal(result.totalTokens, 3);
+        assert.deepEqual(judgeResult.consensus, []);
+        assert.deepEqual(judgeResult.unique_insights, []);
+        assert.equal(Object.hasOwn(judgeResult, 'unknown'), false);
+        if (outcome === 'non-text') assert.match(judgeResult.parse_error, /不是文本/);
+        else assert.deepEqual(judgeResult.blind_spots, ['有效']);
       }
     }
     assert.equal(req.listenerCount('aborted'), 0);
