@@ -59,13 +59,14 @@ mock('middleware/oauth-bearer.js', {
 mock('utils/trace-session.js', { recordEvent: asyncNoop });
 mock('utils/billing.js', { calculateCost: () => ({ weightedTokens: 0, pointsCost: 0 }) });
 mock('utils/quota-data.js', { recordQuotaData: noop });
-mock('utils/model-uptime.js', { recordModelCall: noop });
+mock('utils/model-uptime.js', { recordModelCall: (_model, ok) => state.modelCalls.push(ok) });
 mock('utils/model-test.js', { recordLiveCallTest: noop });
 mock('utils/error-records.js', { captureCallError: noop, clientIp: () => '127.0.0.1' });
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
 mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
 mock('utils/balance.js', {
   async recordUsageAndDeduct() {
+    state.billingAttempts++;
     if (state.billingFailure) throw Object.assign(new Error('fixture billing rollback'), { billingFailure: true });
     return { ok: true, id: 1 };
   },
@@ -212,7 +213,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
             clearInterval(interval);
             timers.delete(interval);
             entry.completed = true;
-            res.end(frames.end);
+            res.end(mode === 'stream-error' ? frame({ error: { message: 'fixture stream failed' } }) : frames.end);
           }, 130);
           timers.add(timer);
         }
@@ -233,6 +234,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.requestModelBindings = [];
   state.modelOverrides = modelOverrides;
   state.billingFailure = billingFailure;
+  state.billingAttempts = 0;
+  state.modelCalls = [];
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
   if (mode === 'native-endpoint-fallback') {
@@ -328,6 +331,20 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  for (const [route, body] of [['/chat/completions', chatBody], ['/messages', chatBody]]) {
+    test(`Gemini bridge failure on ${route} is not recorded as a successful call`, {
+      format: 'gemini', mode: 'stream-error',
+    }, async f => {
+      const result = await post(f, route, { ...body, stream: true });
+      assert.equal(result.status, 200);
+      assert.match(result.text, /local-text/);
+      assert.match(result.text, /fixture stream failed/);
+      assert.doesNotMatch(result.text, /"type":"message_stop"|"finish_reason":"stop"/);
+      assert.deepEqual(state.modelCalls, [false]);
+      assert.equal(state.billingAttempts, 0);
+      assert.equal(f.received.length, 1);
+    });
+  }
   for (const format of ['openai', 'anthropic', 'gemini']) {
     test(`Responses conversion from ${format} waits for downstream drain`, { format, simulateBackpressure: true }, async f => {
       const result = await post(f, '/responses', responsesBody);

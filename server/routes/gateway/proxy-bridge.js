@@ -32,6 +32,14 @@ const { clientErrorBody, injectPromptIntoIr, irText, scrubPromptFromBlocks } = r
 const { fetchWithModelIdentity } = require('./identity');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
+async function startBridgeStream(response, ...writers) {
+  try {
+    for (const writer of writers) await writer?.start?.();
+  } catch (error) {
+    try { await response.body?.cancel(); } finally { throw error; }
+  }
+}
+
 /**
  * Generic protocol bridge proxy.
  *
@@ -142,10 +150,10 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       : 'text/event-stream; charset=utf-8');
     res.flushHeaders();
 
-    const writeWithDrain = async (data) => {
-      if (res.writableEnded) return;
-      const ok = res.write(data);
-      if (!ok) await waitForResponseDrain(res, req._requestLifecycle?.signal);
+    const signal = req._requestLifecycle?.signal;
+    const clientClosed = () => signal?.aborted || res.destroyed || res.writableEnded || res.writableFinished;
+    const writeWithDrain = async data => {
+      if (clientClosed() || !res.write(data)) await waitForResponseDrain(res, signal);
     };
     const writer = createStreamWriter(clientDialect, {
       model,
@@ -161,9 +169,8 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     const trailingEvents = [];
     let hasToolCalls = false;
     try {
-      if (writer.start) await writer.start();
-      if (historyWriter?.start) await historyWriter.start();
-      for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal: req._requestLifecycle?.signal })) {
+      await startBridgeStream(response, writer, historyWriter);
+      for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal })) {
         geminiSignatures.rememberBlocks(event.delta?.blocks);
         scrubPromptFromBlocks(event.delta?.blocks, scrubPrompt);
         if (historyWriter) await historyWriter.push(structuredClone(event));
@@ -217,9 +224,13 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       await writer.end({ finishReason: lastFinish || 'stop', usage: lastUsage });
     } catch (error) {
       Logger.warn(`[Bridge] stream error: ${error.message}`);
-      try { await writer.error(error); } catch { /* ignore */ }
+      attempt.finish({ completed: false });
+      if (!clientClosed()) {
+        try { await writer.error(error); } catch { /* ignore */ }
+      }
+      throw error;
     } finally {
-      if (!res.writableEnded) res.end();
+      if (!res.destroyed && !res.writableEnded) res.end();
     }
     const usage = lastUsage || writer.getUsage() || {};
     const metrics = attempt.finish({
@@ -298,15 +309,7 @@ async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, r
   let finishReason;
   let content = '';
   let hasToolCalls = false;
-  try {
-    if (writer.start) await writer.start();
-  } catch (error) {
-    try {
-      await response.body?.cancel();
-    } finally {
-      throw error;
-    }
-  }
+  await startBridgeStream(response, writer);
   for await (const event of bridgeProxy.readUpstreamEvents(response, upstreamFormat, { signal: req._requestLifecycle?.signal })) {
     geminiSignatures.rememberBlocks(event.delta?.blocks);
     scrubPromptFromBlocks(event.delta?.blocks, req.apiUser?.injectPrompt);

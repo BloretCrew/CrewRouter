@@ -91,11 +91,13 @@ async function* readUpstreamEvents(response, format, options = {}) {
   const parser = createUpstreamSSEParser();
   try {
     while (true) {
+      options.signal?.throwIfAborted();
       const { value, done } = await reader.read();
+      options.signal?.throwIfAborted();
       if (done) break;
-      if (options.signal?.aborted) break;
       const frames = parser.push(decoder.decode(value, { stream: true }));
       for (const frame of frames) {
+        options.signal?.throwIfAborted();
         const parsed = parseFrame(format, frame);
         if (!parsed) continue;
         if (parsed.done) return;
@@ -103,12 +105,13 @@ async function* readUpstreamEvents(response, format, options = {}) {
       }
     }
     for (const frame of parser.end()) {
+      options.signal?.throwIfAborted();
       const parsed = parseFrame(format, frame);
       if (!parsed || parsed.done) continue;
       if (parsed.event) yield parsed.event;
     }
   } finally {
-    try { reader.cancel(); } catch { /* ignore */ }
+    try { await reader.cancel(); } catch { /* ignore */ }
     try { reader.releaseLock(); } catch { /* ignore */ }
   }
 }

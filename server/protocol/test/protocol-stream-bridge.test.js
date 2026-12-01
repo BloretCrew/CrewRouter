@@ -4,6 +4,29 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createStreamWriter } = require('../stream-writers');
 const { createSSEParser } = require('../sse');
+const { readUpstreamEvents } = require('../../gateway/bridge-proxy');
+
+test('upstream bridge aborts between frames in one chunk and releases the reader', async () => {
+  const controller = new AbortController();
+  const cancellation = new Error('fixture cancelled');
+  const cleanup = [];
+  const reader = {
+    async read() {
+      const value = Buffer.from('data: {"choices":[{"delta":{"content":"first"}}]}\n\ndata: [DONE]\n\n');
+      return { value, done: false };
+    },
+    async cancel() {
+      cleanup.push('cancel');
+      throw new Error('fixture upstream already closed');
+    },
+    releaseLock() { cleanup.push('release'); },
+  };
+  const events = readUpstreamEvents({ body: { getReader: () => reader } }, 'openai', { signal: controller.signal });
+  assert.equal((await events.next()).value.delta.blocks[0].text, 'first');
+  controller.abort(cancellation);
+  await assert.rejects(events.next(), error => error === cancellation);
+  assert.deepEqual(cleanup, ['cancel', 'release']);
+});
 
 async function collect(dialect, events, options = {}) {
   let output = '';

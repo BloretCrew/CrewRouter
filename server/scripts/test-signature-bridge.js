@@ -23,8 +23,8 @@ const moduleContext = { module: { exports: {} }, Buffer, require(id) {
 vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/api-signature.js'), 'utf8'), moduleContext);
 const { finalizeStreamSignature } = moduleContext.module.exports;
 const source = require('./test-support/gateway-source').source;
-const start = source.indexOf('async function proxyViaBridge(');
-const end = source.indexOf('\n}', start);
+const start = source.indexOf('async function startBridgeStream(');
+const end = source.indexOf('\n}', source.indexOf('async function proxyViaBridge('));
 assert(start >= 0 && end > start, '提取实际 proxyViaBridge 函数');
 const declaration = source.slice(start, end + 2);
 const usage = { inputTokens: 7, outputTokens: 3, cachedInputTokens: 2 };
