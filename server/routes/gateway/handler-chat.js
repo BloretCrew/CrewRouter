@@ -492,7 +492,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
       result.content = scrubInjectedEcho(result.content, { exactText: req.apiUser.injectPrompt });
     }
 
-    // 非流式模式：返回完整响应
+    let jsonResponse;
     if (!stream) {
       if (format === 'anthropic') {
         const response = {
@@ -509,20 +509,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
           },
           fusion: result.fusion
         };
-        // 对外 usage 用外层合成模型的 token；全链路汇总仅用于内部计费
-        try {
-          await finalizeJsonSignature(req, res, 'anthropic', response, {
-            model: 'fusion',
-            normalized: {
-              promptTokens: result.usage?.promptTokens || 0,
-              completionTokens: result.usage?.completionTokens || 0,
-              cachedTokens: result.usage?.cachedTokens || 0
-            }
-          });
-        } catch (e) {
-          Logger.warn(`[Fusion] 签名生成失败: ${e.message}`);
-        }
-        res.json(response);
+        jsonResponse = response;
       } else {
         const response = {
           id: 'chatcmpl-fusion-' + Date.now(),
@@ -544,19 +531,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
           },
           fusion: result.fusion
         };
-        try {
-          await finalizeJsonSignature(req, res, 'openai', response, {
-            model: 'fusion',
-            normalized: {
-              promptTokens: result.usage?.promptTokens || 0,
-              completionTokens: result.usage?.completionTokens || 0,
-              cachedTokens: result.usage?.cachedTokens || 0
-            }
-          });
-        } catch (e) {
-          Logger.warn(`[Fusion] 签名生成失败: ${e.message}`);
-        }
-        res.json(response);
+        jsonResponse = response;
       }
     }
 
@@ -566,6 +541,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
     const fusionPointsCost = totalWeightedTokens / 1000000;
 
     if (fusionPointsCost > 0 || totalTokens > 0) {
+      let billingCommitted = false;
       try {
         const pointsToDeduct = await adjustBillingCost(totalWeightedTokens, fusionPointsCost, {
           userId: req.apiUser.userId,
@@ -587,7 +563,16 @@ async function handleFusionRequest(req, res, format = 'openai') {
         const fusionMetrics = getRequestMetrics(req).fallbackSnapshot({
           stream: !!stream, promptTokens: fusionPromptTokens, completionTokens: fusionCompletionTokens
         });
-        const usageResult = await recordUsageAndDeduct({ pool, usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
+        const writeUsageDetail = (client, { pointsToDeduct: actualDeduct }) => client.query(
+          `INSERT INTO fusion_usage_records (user_id, api_key_id, config_id, panel_results, judge_result,
+           final_content, total_tokens, total_cost, latency_ms)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [req.apiUser.userId, req.apiUser.keyId, null,
+           JSON.stringify(result.panelResults || []),
+           JSON.stringify(result.judgeResult || {}),
+           result.content || null, totalTokens, actualDeduct, result.fusion?.total_latency || 0]
+        );
+        const usageResult = await recordUsageAndDeduct({ pool, writeUsageDetail, usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
            weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, ${usageMetricPlaceholders(20)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
            fusionPromptTokens, fusionCompletionTokens,
@@ -596,22 +581,13 @@ async function handleFusionRequest(req, res, format = 'openai') {
            Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
            pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
         if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
+        billingCommitted = true;
         req._usageRecordId = usageResult.id || null;
 
-        // 记录 Fusion 专用用量
-        await pool.query(
-          `INSERT INTO fusion_usage_records (user_id, api_key_id, config_id, panel_results, judge_result,
-           final_content, total_tokens, total_cost, latency_ms)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [req.apiUser.userId, req.apiUser.keyId, null,
-           JSON.stringify(result.panelResults || []),
-           JSON.stringify(result.judgeResult || {}),
-           result.content || null, totalTokens, pointsToDeduct, result.fusion?.total_latency || 0]
-        );
-        recordQuotaData(req.apiUser.userId, 'fusion', totalTokens, totalWeightedTokens, realDeduct);
+        recordQuotaData(req.apiUser.userId, 'fusion', totalTokens, totalWeightedTokens, usageResult.pointsToDeduct);
       } catch (err) {
         Logger.error('[Fusion] 用量记录错误:', err);
-        if (err.billingFailure) {
+        if (!billingCommitted) {
           if (!res.headersSent) return sendFusionError(500, 'server_error', 'Billing failed; request was not charged.');
           res.destroy(err);
           return;
@@ -619,6 +595,21 @@ async function handleFusionRequest(req, res, format = 'openai') {
       }
     }
 
+    if (jsonResponse && !res.destroyed && !req._requestLifecycle?.signal.aborted) {
+      try {
+        await finalizeJsonSignature(req, res, format, jsonResponse, {
+          model: 'fusion',
+          normalized: {
+            promptTokens: result.usage?.promptTokens || 0,
+            completionTokens: result.usage?.completionTokens || 0,
+            cachedTokens: result.usage?.cachedTokens || 0
+          }
+        });
+      } catch (error) {
+        Logger.warn(`[Fusion] 签名生成失败: ${error.message}`);
+      }
+      if (!res.destroyed && !req._requestLifecycle?.signal.aborted) res.json(jsonResponse);
+    }
     Logger.info(`[Fusion] 完成: latency=${Date.now() - startTime}ms, tokens=${totalTokens}, weightedTokens=${totalWeightedTokens}`);
   } catch (error) {
     const denied = error?.code === 'model_access_denied';

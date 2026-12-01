@@ -42,7 +42,6 @@ const pool = {
       return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0], upstream_model_id: `upstream-${values[0]}`, provider: 'local-provider', enabled: true }] : [] };
     }
     if (/SELECT \* FROM providers WHERE id/.test(sql)) return { rows: [{ ...state.provider }] };
-    if (/INSERT INTO fusion_usage_records/.test(sql)) return { rows: [] };
     if (/FROM settings/.test(sql)) return { rows: [] };
     throw new Error(`Unexpected database query in isolated route test: ${sql}`);
   },
@@ -74,7 +73,13 @@ mock('utils/balance.js', {
     state.billingAttempts++;
     state.lastBilling = options;
     if (state.billingFailure) throw Object.assign(new Error('fixture billing rollback'), { billingFailure: true });
-    return { ok: true, id: 1 };
+    const pointsToDeduct = options.writeUsageDetail ? 0.000007 : 0;
+    await options.writeUsageDetail?.({ async query(sql, values) {
+      assert.match(sql, /INSERT INTO fusion_usage_records/);
+      state.fusionDetail = values;
+      return { rows: [] };
+    } }, { id: 1, pointsToDeduct });
+    return { ok: true, id: 1, pointsToDeduct };
   },
 });
 mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
@@ -83,6 +88,10 @@ mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async 
 mock('fusion/index.js', {
   async processFusion(body, req, { res, format, signal, requestContext }) {
     const mode = req.headers['x-test-fusion'];
+    if (mode === 'buffered') {
+      return { content: 'buffered-fusion', usage: { completionTokens: 1 },
+        billing: { promptTokens: 0, completionTokens: 1, totalTokens: 1, weightedTokens: 7 } };
+    }
     if (mode !== 'before-headers') {
       res.setHeader('Content-Type', 'text/event-stream');
       res.flushHeaders();
@@ -270,6 +279,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.billingFailure = billingFailure;
   state.billingAttempts = 0;
   state.lastBilling = null;
+  state.fusionDetail = null;
   state.fusionFailures = 0;
   state.modelCalls = [];
   state.userRateLimitRpm = userRateLimitRpm;
@@ -368,6 +378,20 @@ async function main() {
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
+    test(`Fusion buffered success waits for billing detail on ${route}`, {}, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: false }, false, { 'x-test-fusion': 'buffered' });
+      assert.equal(result.status, 200);
+      assert.match(result.text, /buffered-fusion/);
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.fusionDetail[7], 0.000007);
+    });
+    test(`Fusion buffered billing rollback returns an error on ${route}`, { billingFailure: true }, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: false }, false, { 'x-test-fusion': 'buffered' });
+      assert.equal(result.status, 500);
+      assert.deepEqual(JSON.parse(result.text).error, { type, message: 'Billing failed; request was not charged.' });
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.fusionDetail, null);
+    });
     test(`Fusion bills the executed local model without looking up its upstream name on ${route}`, {
       format: route === '/messages' ? 'anthropic' : 'openai'
     }, async f => {

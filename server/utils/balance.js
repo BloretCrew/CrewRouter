@@ -589,10 +589,11 @@ async function getUserPoints(userId) {
   }
 }
 
-async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValues, userId, pointsToDeduct = 0, teamId = null, weightedTokens = 0, pointsCost = null }) {
-  const client = await dbPool.connect();
+async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValues, userId, pointsToDeduct = 0, teamId = null, weightedTokens = 0, pointsCost = null, writeUsageDetail }) {
+  let client;
   let billingResult;
   try {
+    client = await dbPool.connect();
     await client.query('BEGIN');
     const inserted = await client.query(usageQuery, usageValues);
     // deductPoints 已在事务内持有用户行锁，并会基于锁内最新 quota 决策实际扣款。
@@ -607,15 +608,16 @@ async function recordUsageAndDeduct({ pool: dbPool = pool, usageQuery, usageValu
     if (inserted.rows[0]?.id != null && Number(pointsToDeduct) !== Number(actualDeduct)) {
       await client.query('UPDATE usage_records SET cost = $1 WHERE id = $2', [actualDeduct, inserted.rows[0].id]);
     }
-    await client.query('COMMIT');
     billingResult = { ok: true, id: inserted.rows[0]?.id || null, pointsToDeduct: actualDeduct };
+    await writeUsageDetail?.(client, billingResult);
+    await client.query('COMMIT');
   } catch (error) {
-    try { await client.query('ROLLBACK'); } catch (e) { /* ignore */ }
+    try { await client?.query('ROLLBACK'); } catch (e) { /* ignore */ }
     Logger.error(`[recordUsageAndDeduct] 错误: userId=${userId}, error=${error.message}`);
     error.billingFailure = true;
     throw error;
   } finally {
-    client.release();
+    client?.release();
   }
   // Capture may acquire another pool connection; billing has already committed.
   try {

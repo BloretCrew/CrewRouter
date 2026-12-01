@@ -665,6 +665,7 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
   try {
     await db.query(`CREATE TABLE users(id INTEGER PRIMARY KEY,balance NUMERIC(20,6),team_id INTEGER,updated_at TIMESTAMPTZ);
       CREATE TABLE usage_records(id BIGSERIAL PRIMARY KEY,cost NUMERIC(20,6));
+      CREATE TABLE usage_detail(usage_record_id BIGINT PRIMARY KEY REFERENCES usage_records(id), cost NUMERIC(20,6) CHECK (cost >= 0));
       CREATE TABLE attempts(usage_record_id BIGINT PRIMARY KEY,points NUMERIC(20,6));
       INSERT INTO users(id,balance) VALUES(1,10)`);
     const bill = balanceHarness(db, async ({ id, points }) => {
@@ -675,11 +676,14 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
       } finally { client.release(); }
     });
     const args = { usageQuery: 'INSERT INTO usage_records(cost) VALUES($1) RETURNING id', usageValues: [2] };
-    const results = await within(Promise.all([bill(args), bill(args)]));
+    const writeUsageDetail = (client, { id, pointsToDeduct }) => client.query('INSERT INTO usage_detail VALUES($1,$2)', [id, pointsToDeduct]);
+    const results = await within(Promise.all([bill({ ...args, pointsToDeduct: 0, writeUsageDetail }), bill(args)]));
     assert.equal(results.every(result => result.ok && result.pointsToDeduct === 2), true);
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '6.000000');
     assert.equal((await db.query('SELECT SUM(points) AS points FROM attempts')).rows[0].points, '4.000000');
     assert.equal(links, 2);
+    assert.deepEqual((await db.query('SELECT usage_records.cost, usage_detail.cost AS detail_cost FROM usage_detail JOIN usage_records ON usage_records.id=usage_detail.usage_record_id')).rows,
+      [{ cost: '2.000000', detail_cost: '2.000000' }]);
     const failingCapture = balanceHarness(db, async () => {
       const client = await db.connect();
       try { throw new Error('capture fails after commit'); } finally { client.release(); }
@@ -690,10 +694,13 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '4.000000');
     await assert.rejects(within(bill({ ...args, pointsCost: 100, pointsToDeduct: 100 })), error => error.billingFailure === true);
     await assert.rejects(within(bill({ ...args, usageQuery: 'INSERT INTO missing_table VALUES(1)' })), error => error.billingFailure === true);
+    await assert.rejects(within(bill({ ...args, writeUsageDetail: (client, { id }) => client.query('INSERT INTO usage_detail VALUES($1,-1)', [id]) })),
+      error => error.billingFailure === true && error.code === '23514');
     assert.equal((await db.query('SELECT balance FROM users')).rows[0].balance, '4.000000');
     assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_records')).rows[0].count, '3');
     assert.equal(links, 2);
-    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 2);
+    assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 3);
+    assert.equal((await db.query('SELECT COUNT(*) AS count FROM usage_detail')).rows[0].count, '1');
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
   }
