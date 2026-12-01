@@ -70,6 +70,24 @@ test('bounded parser drops oversized lines and cumulative frames without emittin
   assert.deepEqual(parser.end().map(frame => [frame.event, frame.data]), [['message', 'recovered']]);
 });
 
+test('bounded parser drops an unfinished line as soon as the frame budget runs out', () => {
+  let overflows = 0;
+  const parser = createSSEParser({ maxFrameLength: 17, includeFrameLength: true, onOverflow: () => { overflows++; } });
+  assert.deepEqual(parser.push('data: abc\r'), []);
+  assert.deepEqual(parser.push('\ndata: d'), []);
+  assert.equal(overflows, 0);
+  assert.deepEqual(parser.push('e'), []);
+  assert.equal(overflows, 1);
+  for (const chunk of ['f\r', '\ndata: discarded\n', 'event: discarded\r', '\n\r']) {
+    assert.deepEqual(parser.push(chunk), []);
+    assert.equal(overflows, 1);
+  }
+  assert.deepEqual(parser.push('\ndata: abc\r\ndata: d\r\n\r\n'), [
+    { event: 'message', data: 'abc\nd', id: undefined, retry: undefined, done: false, length: 17 },
+  ]);
+  assert.deepEqual(parser.end(), []);
+});
+
 test('upstream data readers reject oversized lines before a delimiter arrives', () => {
   const reader = createSSEDataReader(undefined, { maxLineLength: 12 });
   assert.deepEqual(reader.push(Buffer.from('data: 汉字汉字汉字\n')), ['汉字汉字汉字']);
@@ -81,7 +99,8 @@ test('upstream event readers reject oversized lines and cumulative frames instea
   const parser = createUpstreamSSEParser({ maxFrameLength: 17 });
   assert.deepEqual(parser.push('data: abcdefghijk\n\n').map(frame => frame.data), ['abcdefghijk']);
   assert.deepEqual(parser.push('data: abc\r'), []);
-  assert.throws(() => parser.push('\ndata: def\n'), { code: 'upstream_sse_frame_too_large' });
+  assert.deepEqual(parser.push('\ndata: d'), []);
+  assert.throws(() => parser.push('e'), { code: 'upstream_sse_frame_too_large' });
   const lineParser = createUpstreamSSEParser({ maxFrameLength: 17 });
   assert.deepEqual(lineParser.push('data: abcdefghijk'), []);
   assert.throws(() => lineParser.push('l'), { code: 'upstream_sse_frame_too_large' });

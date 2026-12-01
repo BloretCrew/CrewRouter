@@ -18,7 +18,7 @@ function rejectOversizedFrame() {
   throw Object.assign(new Error('Upstream SSE frame exceeds the length limit'), { code: 'upstream_sse_frame_too_large' });
 }
 
-function createSSELineParser(onLine, maxLineLength = Infinity, onOverflow) {
+function createSSELineParser(onLine, getLineLimit, onOverflow) {
   let bufferedLength = 0;
   let fragments = [];
   let batches = [];
@@ -28,7 +28,7 @@ function createSSELineParser(onLine, maxLineLength = Infinity, onOverflow) {
 
   function fits(length) {
     if (oversized) return false;
-    if (bufferedLength + length > maxLineLength) {
+    if (bufferedLength + length > getLineLimit()) {
       clearBuffer();
       oversized = true;
       onOverflow?.();
@@ -100,7 +100,7 @@ function createSSEDataReader(decoder = new TextDecoder(), { maxLineLength = MAX_
   let data = [];
   const lines = createSSELineParser(line => {
     if (line.startsWith('data:')) data.push(line.slice(5).trim());
-  }, maxLineLength, rejectOversizedFrame);
+  }, () => maxLineLength, rejectOversizedFrame);
   const collect = () => {
     const result = data;
     data = [];
@@ -157,15 +157,9 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
 
   function processLine(line) {
     if (line === '') return flushFrame();
-    if (dropping) return null;
+    if (line === null || dropping) return null;
     if (maxFrameLength !== Infinity || includeFrameLength) {
-      frameLength += line === null ? Infinity : line.length + (frameLength ? 1 : 0);
-      if (frameLength > maxFrameLength) {
-        resetFrame();
-        dropping = true;
-        onOverflow?.();
-        return null;
-      }
+      frameLength += line.length + (frameLength ? 1 : 0);
     }
     if (line.startsWith(':')) return null;
     const colon = line.indexOf(':');
@@ -198,7 +192,16 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
   const lines = createSSELineParser(line => {
     const frame = processLine(line);
     if (frame) frames.push(frame);
-  }, maxFrameLength, onOverflow);
+  }, () => {
+    if (dropping) return 0;
+    const separatorLength = frameLength ? 1 : 0;
+    return Math.max(0, maxFrameLength - frameLength - separatorLength);
+  }, () => {
+    if (dropping) return;
+    dropping = true;
+    resetFrame();
+    onOverflow?.();
+  });
   const collect = () => {
     const result = frames;
     frames = [];
