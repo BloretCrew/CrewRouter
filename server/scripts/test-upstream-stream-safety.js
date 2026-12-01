@@ -247,11 +247,13 @@ async function main() {
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel', 'reader-signal-cancel');
+    if (name === 'proxyOpenAIStreamToAnthropic') modes.push('initial-drain-cancel', 'reader-signal-cancel');
     for (const mode of modes) {
       total++;
       let f;
       const readerStart = readers.length;
-      const res = new Response(mode === 'done-drain-cancel' ? 'data: [DONE]' : mode === 'initial-drain-cancel' ? 'response.created' : mode === 'drain-cancel' ? 'local-text' : '');
+      const firstEvent = name === 'proxyOpenAIStreamToAnthropic' ? 'event: message_start' : 'response.created';
+      const res = new Response(mode === 'done-drain-cancel' ? 'data: [DONE]' : mode === 'initial-drain-cancel' ? firstEvent : mode === 'drain-cancel' ? 'local-text' : '');
       try {
         let frames = protocol.start + (mode === 'success' || mode === 'success-zstd' || mode === 'success-mixed-lines' || mode === 'done-drain-cancel' ? protocol.stop + protocol.terminal
           : mode === 'success-no-space-terminal' ? protocol.stop + protocol.terminalNoSpace
