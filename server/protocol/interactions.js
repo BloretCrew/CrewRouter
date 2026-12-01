@@ -510,7 +510,7 @@ function decodeStreamEvent(event) {
     model,
     eventType: type,
     index: eventData.index,
-    ...(type === 'step.stop' ? { completedTool: { index: eventData.index } } : {}),
+    ...(type === 'step.stop' ? { completedTools: [{ index: eventData.index }] } : {}),
     delta,
     finishReason,
     usage,

@@ -55,14 +55,15 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     await historyWriter?.start();
   };
   for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal, onStart })) {
-    const blocks = event.delta?.blocks;
-    const completions = event.completedTools || (event.completedTool ? [event.completedTool] : []);
+    const { completedTools, delta } = event;
+    const blocks = delta?.blocks;
     geminiSignatures.rememberBlocks(blocks);
     scrubPromptFromBlocks(blocks, scrubPrompt);
     if (historyWriter) {
-      const historyEvent = structuredClone(event);
-      await historyWriter.push(historyEvent);
-      for (const completion of completions) await historyWriter.completeTool?.(completion);
+      await historyWriter.push(structuredClone(event));
+      if (completedTools && historyWriter.completeTool) {
+        for (const completion of completedTools) await historyWriter.completeTool(completion);
+      }
     }
     if (event.usage) usage = event.usage;
     if (event.finishReason) finishReason = event.finishReason;
@@ -77,8 +78,8 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
         else await pushBlock(block);
       }
     }
-    if (writer.completeTool) {
-      for (const completion of completions) {
+    if (completedTools && writer.completeTool) {
+      for (const completion of completedTools) {
         if (trailingEvents.length) trailingEvents.push({ completion });
         else await writer.completeTool(completion);
       }

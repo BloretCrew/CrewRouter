@@ -223,7 +223,7 @@ for (const [dialect, completionEvent] of [
 ]) {
   test(`${dialect} bridge forwards tool completion early only when signature ordering permits it`, async () => {
     const events = [irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '' }]),
-      { completedTool: { index: 0, argumentsText: JSON.stringify(args) } }];
+      { completedTools: [{ index: 0, argumentsText: JSON.stringify(args) }] }];
     for (const enabled of [false, true]) {
       let toolCompletedBeforeTerminal;
       const { data } = await run(dialect, {
@@ -361,7 +361,7 @@ test('Interactions relays multiple Responses terminal snapshots after the signat
 test('Interactions writes the completed tool arguments to both the client stream and unsigned history', async () => {
   const events = [
     irEvent([text('ANSWER'), { ...tool(), streamDelta: true, argumentsText: '{"city":' }]),
-    { completedTool: { index: 0, argumentsText: JSON.stringify(args) } },
+    { completedTools: [{ index: 0, argumentsText: JSON.stringify(args) }] },
   ];
   for (const enabled of [false, true]) {
     let argumentFramesBeforeTerminal;

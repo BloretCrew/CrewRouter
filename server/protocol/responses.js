@@ -234,15 +234,15 @@ function encodeResponse(ir) {
   return withPassthrough(body, ir.passthrough?.responses);
 }
 
-function decodeToolCompletion(type, event) {
+function decodeToolCompletions(type, event) {
   const index = event.output_index ?? 0;
   if (type === 'response.function_call_arguments.done' && typeof event.arguments === 'string') {
-    return { index, argumentsText: event.arguments };
+    return [{ index, argumentsText: event.arguments }];
   }
   if (type === 'response.output_item.done' && event.item?.type === 'function_call') {
-    return { index, argumentsText: event.item.arguments };
+    return [{ index, argumentsText: event.item.arguments }];
   }
-  return undefined;
+  return decodeTerminalToolCompletions(type, event.response?.output);
 }
 
 function decodeTerminalToolCompletions(type, output) {
@@ -276,8 +276,7 @@ function decodeStreamEvent(event) {
     }
   }
   const response = event.response || {};
-  const completedTool = decodeToolCompletion(type, event);
-  const completedTools = decodeTerminalToolCompletions(type, response.output);
+  const completedTools = decodeToolCompletions(type, event);
   const finishReason = type === 'response.completed'
     ? 'stop'
     : (type === 'response.incomplete'
@@ -290,7 +289,6 @@ function decodeStreamEvent(event) {
     model: response.model,
     eventType: type,
     index: event.output_index,
-    ...(completedTool ? { completedTool } : {}),
     ...(completedTools ? { completedTools } : {}),
     delta,
     finishReason,

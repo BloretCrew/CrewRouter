@@ -180,7 +180,7 @@ async function collect(dialect, events, options = {}) {
   if (writer.start) await writer.start();
   for (const event of events) {
     await writer.push(event);
-    for (const completion of event.completedTools || (event.completedTool ? [event.completedTool] : [])) {
+    for (const completion of event.completedTools || []) {
       await writer.completeTool?.(completion);
     }
   }
@@ -376,7 +376,7 @@ test('Gemini writer releases complete calls in order before Responses output ite
     const writer = createStreamWriter('gemini', { alt, write: async chunk => { output += chunk; } });
     for (const [index, event] of upstream.slice(0, -1).entries()) {
       await writer.push(event);
-      if (event.completedTool) await writer.completeTool?.(event.completedTool);
+      for (const completion of event.completedTools || []) await writer.completeTool(completion);
       if (index === 6) assert.doesNotMatch(output, /"functionCall"|"text":"between"/);
       if (index === 7) assert.match(output, /"text":"before"[\s\S]+"id":"first"[\s\S]+"text":"between"[\s\S]+"id":"second"/);
     }
@@ -523,10 +523,10 @@ test('Anthropic writer drains completed tools in queue order before message comp
   const writer = createStreamWriter('anthropic', { write: async chunk => { wire += chunk; } });
   for (const event of upstream.slice(0, 4)) {
     await writer.push(event);
-    await writer.completeTool(event.completedTool);
+    for (const completion of event.completedTools || []) await writer.completeTool(completion);
   }
   assert.equal(wire, '');
-  await writer.completeTool(upstream[4].completedTool);
+  await writer.completeTool(upstream[4].completedTools[0]);
   assert.match(wire, /"id":"first"[\s\S]+"id":"second"[\s\S]+"text":"tail"/);
   assert.doesNotMatch(wire, /message_stop/);
   const args = frames(wire).map(frame => JSON.parse(frame.data).delta?.partial_json).filter(Boolean);
