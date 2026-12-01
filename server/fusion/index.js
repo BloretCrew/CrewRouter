@@ -15,7 +15,7 @@ const { decryptSecret } = require('../utils/secret-crypto');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { pool } = require('../models/database');
 const { upstreamUrl } = require('../utils/url-validator');
-const { combineAbortSignals } = require('../utils/request-lifecycle');
+const { combineAbortSignals, waitForResponseDrain, watchResponseStream } = require('../utils/request-lifecycle');
 const proxyPool = require('../proxy-pool');
 const { canRetryUpstreamError } = require('../utils/upstream-retry-policy');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
@@ -299,72 +299,63 @@ function cleanBaseUrl(base) {
 
 // 发送 Anthropic 流式响应头：发送 message_start 并开启 index 0 的 text block
 // 状态消息和最终回答共用这一个 block，与 OpenAI 格式行为保持一致
-function sendAnthropicStreamHeader(res, model = 'fusion') {
-  if (!res) return;
-  try {
-    const responseId = `msg_fusion_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+async function sendAnthropicStreamHeader(write) {
+  const messageStart = JSON.stringify({
+    type: 'message_start',
+    message: {
+      id: `msg_fusion_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      type: 'message',
+      role: 'assistant',
+      content: [],
+      model: 'fusion',
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 0, output_tokens: 0 }
+    }
+  });
+  await write(`event: message_start\ndata: ${messageStart}\n\n`);
 
-    // message_start
-    const messageStart = JSON.stringify({
-      type: 'message_start',
-      message: {
-        id: responseId,
-        type: 'message',
-        role: 'assistant',
-        content: [],
-        model: model,
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 0, output_tokens: 0 }
-      }
-    });
-    Logger.info(`[Fusion] 发�� message_start: ${messageStart.substring(0, 100)}...`);
-    res.write(`event: message_start\ndata: ${messageStart}\n\n`);
-
-    // 开启 index 0 的 text block，后续所有状态消息和最终回答都写入此 block
-    const contentBlockStart = JSON.stringify({
-      type: 'content_block_start',
-      index: 0,
-      content_block: { type: 'text', text: '' }
-    });
-    Logger.info(`[Fusion] 发送 content_block_start: ${contentBlockStart.substring(0, 100)}...`);
-    res.write(`event: content_block_start\ndata: ${contentBlockStart}\n\n`);
-
-    return responseId;
-  } catch (e) {
-    Logger.error(`[Fusion] sendAnthropicStreamHeader 错误: ${e.message}`);
-    return null;
-  }
+  const contentBlockStart = JSON.stringify({
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'text', text: '' }
+  });
+  await write(`event: content_block_start\ndata: ${contentBlockStart}\n\n`);
 }
 
 // 发送 SSE 状态消息（Anthropic 格式作为 index 0 的 text_delta）
 // OpenAI 格式必须带完整 chat.completion.chunk envelope（id/object/created/model），否则严格 SDK 会反序列化失败
-function sendFusionStatus(res, message, format = 'openai') {
-  if (!res || res.writableEnded || res.destroyed) return;
-  try {
-    if (format === 'anthropic') {
-      res.write(`event: content_block_delta\ndata: ${JSON.stringify({
-        type: 'content_block_delta',
-        index: 0,
-        delta: { type: 'text_delta', text: message }
-      })}\n\n`);
-    } else {
-      const meta = getOrCreateStreamMeta(res, { model: 'fusion', prefix: 'chatcmpl-fusion' });
-      const chunk = buildChatCompletionChunk({
-        id: meta.id,
-        created: meta.created,
-        model: meta.model,
-        delta: { content: message }
-      });
-      res.write(`data: ${JSON.stringify(chunk)}\n\n`);
-    }
-  } catch (e) {
-    Logger.warn(`[Fusion] sendFusionStatus 写入失败: ${e.message}`);
+function formatFusionStatus(res, message, format) {
+  if (format === 'anthropic') {
+    return `event: content_block_delta\ndata: ${JSON.stringify({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: message }
+    })}\n\n`;
   }
+  const meta = getOrCreateStreamMeta(res, { model: 'fusion', prefix: 'chatcmpl-fusion' });
+  const chunk = buildChatCompletionChunk({
+    id: meta.id,
+    created: meta.created,
+    model: meta.model,
+    delta: { content: message }
+  });
+  return `data: ${JSON.stringify(chunk)}\n\n`;
 }
 
 // 处理 Fusion 请求
 async function processFusion(body, req, options = {}) {
+  const response = options.stream ? options.res : null;
+  const signal = options.signal || options.requestContext?.signal || req?._requestLifecycle?.signal;
+  const downstream = response && watchResponseStream(response, signal);
+  try {
+    return await runFusion(body, req, options, downstream?.signal || signal);
+  } finally {
+    downstream?.dispose();
+  }
+}
+
+async function runFusion(body, req, options, signal) {
   const startTime = Date.now();
   const { messages, temperature, max_tokens, fusion_preset, tools, tool_choice, response_format } = body;
   const { res, format = 'openai' } = options;
@@ -372,14 +363,20 @@ async function processFusion(body, req, options = {}) {
   await assertModelAccessForUser([], requestUserId);
   const requestContext = options.requestContext || { upstreamAttempts: 0 };
   requestContext.purpose = 'fusion';
-  const signal = options.signal || requestContext.signal;
   const throwIfAborted = () => {
-    if (signal?.aborted) {
+    if (signal?.aborted || (options.stream && res &&
+      (req?.aborted || res.destroyed || res.writableEnded || res.writableFinished))) {
       const err = new Error('Client disconnected');
       err.name = 'AbortError';
       throw err;
     }
   };
+  const write = async wire => {
+    throwIfAborted();
+    if (res.write(wire) === false) await waitForResponseDrain(res, signal);
+    throwIfAborted();
+  };
+  const sendStatus = message => write(formatFusionStatus(res, message, format));
   const budgetedCallModel = (modelId, messages, callOptions = {}) => {
     throwIfAborted();
     return callModel(modelId, messages, { ...callOptions, requestContext, signal, requestUserId });
@@ -437,6 +434,7 @@ async function processFusion(body, req, options = {}) {
 
   // 2. 如果是流式模式，发送 SSE 头和初始状态
   if (options.stream && res) {
+    throwIfAborted();
     Logger.info(`[Fusion] 设置 SSE 头...`);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-store');
@@ -448,7 +446,7 @@ async function processFusion(body, req, options = {}) {
     // 如果是 Anthropic 格式，发送 message_start 并开启 index 0 的 text block
     if (format === 'anthropic') {
       Logger.info(`[Fusion] 发送 Anthropic 流式响应头...`);
-      sendAnthropicStreamHeader(res, 'fusion');
+      await sendAnthropicStreamHeader(write);
     } else {
       // OpenAI 流式：预生成 stream meta，并发送 role 首包（兼容严格 SDK）
       const meta = getOrCreateStreamMeta(res, { model: 'fusion', prefix: 'chatcmpl-fusion' });
@@ -459,29 +457,29 @@ async function processFusion(body, req, options = {}) {
         model: meta.model,
         delta: { role: 'assistant', content: '' }
       });
-      res.write(`data: ${JSON.stringify(roleChunk)}\n\n`);
+      await write(`data: ${JSON.stringify(roleChunk)}\n\n`);
     }
 
     // 发送初始状态消息
     Logger.info(`[Fusion] 发送初始状态消息...`);
-    sendFusionStatus(res, '\n**🔍 Fusion 正在进行问题评估...**\n\n', format);
+    await sendStatus('\n**🔍 Fusion 正在进行问题评估...**\n\n');
     Logger.info(`[Fusion] 初始状态消息已发送`);
 
     // 发送配置信息
-    sendFusionStatus(res, `📋 **配置**: ${fusionConfig.name} | **Panel**: ${fusionConfig.panel_models.join(', ')}\n\n`, format);
+    await sendStatus(`📋 **配置**: ${fusionConfig.name} | **Panel**: ${fusionConfig.panel_models.join(', ')}\n\n`);
   } else {
     Logger.info(`[Fusion] 非流式模式或无 res 对象`);
   }
 
   // 3. 并行执行 Panel 模型
   if (options.stream && res) {
-    sendFusionStatus(res, `🔄 **正在并行调用 ${fusionConfig.panel_models.length} 个 Panel 模型...**\n`, format);
-    await new Promise(r => setTimeout(r, 50));
+    await sendStatus(`🔄 **正在并行调用 ${fusionConfig.panel_models.length} 个 Panel 模型...**\n`);
   }
 
   // 限制 max_tokens 避免超出模型限制（大多数模型上限 4096-8192）
   const safeMaxTokens = Math.min(max_tokens || 4096, 4096);
 
+  throwIfAborted();
   const panelResults = await runPanels(fusionConfig, messages, {
     temperature: temperature || fusionConfig.temperature,
     max_tokens: safeMaxTokens,
@@ -501,12 +499,12 @@ async function processFusion(body, req, options = {}) {
     const panelSummary = panelResults.map(r =>
       `  - ${r.model_id}: ${r.success ? '✅' : '❌'} (${r.latency}ms, ${r.content?.length || 0} chars)`
     ).join('\n');
-    sendFusionStatus(res, `\n✅ **Panel 完成**: ${panelSuccess}/${panelResults.length} 成功\n${panelSummary}\n\n`, format);
+    await sendStatus(`\n✅ **Panel 完成**: ${panelSuccess}/${panelResults.length} 成功\n${panelSummary}\n\n`);
   }
 
   // 5. Judge 分析
   if (options.stream && res) {
-    sendFusionStatus(res, `🔍 **正在使用 ${fusionConfig.judge_model_id} 进行 Judge 分析...**\n`, format);
+    await sendStatus(`🔍 **正在使用 ${fusionConfig.judge_model_id} 进行 Judge 分析...**\n`);
   }
 
   throwIfAborted();
@@ -519,14 +517,15 @@ async function processFusion(body, req, options = {}) {
 
   // 6. 发送 Judge 完成状态
   if (options.stream && res) {
-    sendFusionStatus(res, `\n✅ **Judge 分析完成**: 共识=${judgeResult.consensus?.length || 0}, 矛盾=${judgeResult.contradictions?.length || 0}, 盲点=${judgeResult.blind_spots?.length || 0}\n\n`, format);
+    await sendStatus(`\n✅ **Judge 分析完成**: 共识=${judgeResult.consensus?.length || 0}, 矛盾=${judgeResult.contradictions?.length || 0}, 盲点=${judgeResult.blind_spots?.length || 0}\n\n`);
   }
 
   // 7. 最终合成
   if (options.stream && res) {
-    sendFusionStatus(res, `✨ **正在使用 ${fusionConfig.outer_model_id} 生成最终回答...**\n\n---\n\n`, format);
+    await sendStatus(`✨ **正在使用 ${fusionConfig.outer_model_id} 生成最终回答...**\n\n---\n\n`);
   }
 
+  throwIfAborted();
   const finalResult = await synthesize(fusionConfig, messages, judgeResult, panelResults, {
     temperature: temperature || fusionConfig.temperature,
     max_tokens: safeMaxTokens,

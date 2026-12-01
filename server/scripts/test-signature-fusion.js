@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
 const sse = require('../protocol/sse');
+const lifecycle = require('../utils/request-lifecycle');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
@@ -36,6 +37,82 @@ const names = [
 const frame = obj => `data: ${JSON.stringify(obj)}\n\n`;
 const oaChoice = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
 const oaUsage = { prompt_tokens: 7, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 2 } };
+
+function fusionStages() {
+  const stages = [];
+  const { processFusion } = loadActual('fusion/index.js', {
+    './panel-runner': { async runPanels() { stages.push('panel'); return []; } },
+    './judge-analyzer': { async runJudge() { stages.push('judge'); return {}; } },
+    './synthesizer': { async synthesize() { stages.push('synthesis'); return {}; } },
+    '../logger': logger,
+    '../utils/secret-crypto': { decryptSecret: value => value },
+    '../utils/request-policy': {},
+    '../models/database': { pool: { async query() { return { rows: [{ id: 'provider' }] }; } } },
+    '../utils/url-validator': {},
+    '../utils/request-lifecycle': lifecycle,
+    '../proxy-pool': {},
+    '../utils/upstream-retry-policy': {},
+    '../utils/provider-selector': {},
+    '../utils/openai-response-normalize': normalize,
+    '../utils/resolved-model-access': {
+      async getAuthorizedModelInputs(_pool, _user, models) { return new Set(models); },
+      async resolveAuthorizedModelConfig() { return { provider: 'provider' }; }
+    }
+  });
+  return { processFusion, stages };
+}
+
+for (const format of ['openai', 'anthropic']) {
+  const initialFrame = format === 'openai' ? '"role":"assistant"' : 'event: message_start';
+  for (const [label, marker, previousStages] of [
+    ['首帧', initialFrame, []],
+    ['Panel 前', '正在并行调用', []],
+    ['Judge 前', '进行 Judge 分析', ['panel']],
+    ['合成前', '生成最终回答', ['panel', 'judge']]
+  ]) {
+    for (const disconnect of [false, true]) {
+      test(`${format} ${label}背压：${disconnect ? '断开即停止' : '排空后继续'}`, { timeout: 2000 }, async () => {
+        const { processFusion, stages } = fusionStages();
+        const writes = [];
+        let reachedBackpressure;
+        const blocked = new Promise(resolve => { reachedBackpressure = resolve; });
+        const res = Object.assign(new EventEmitter(), {
+          setHeader() {},
+          flushHeaders() {},
+          write(wire) {
+            writes.push(wire);
+            if (!wire.includes(marker)) return true;
+            this.writableNeedDrain = true;
+            reachedBackpressure(writes.length);
+            return false;
+          }
+        });
+        const pending = processFusion({ messages: [] }, {}, {
+          stream: true, res, format, requestUserId: 1,
+          apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
+        });
+        const count = await Promise.race([blocked, pending.then(() => assert.fail('未写出目标帧'))]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(writes.length, count);
+        assert.deepEqual(stages, previousStages);
+
+        if (disconnect) {
+          res.destroyed = true;
+          res.emit('close');
+          await assert.rejects(pending, { name: 'AbortError' });
+          assert.equal(writes.length, count);
+          assert.deepEqual(stages, previousStages);
+        } else {
+          res.writableNeedDrain = false;
+          res.emit('drain');
+          await pending;
+          assert.deepEqual(stages, ['panel', 'judge', 'synthesis']);
+        }
+        for (const event of ['drain', 'close', 'finish', 'error']) assert.equal(res.listenerCount(event), 0);
+      });
+    }
+  }
+}
 
 function upstream(anthropic, { text = '正文', tool = false, sameFrame = false, stopReason } = {}) {
   if (!anthropic) {
