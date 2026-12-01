@@ -57,7 +57,9 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
     const blocks = delta?.blocks;
     geminiSignatures.rememberBlocks(blocks);
     scrubPromptFromBlocks(blocks, scrubPrompt);
-    if (historyWriter) await historyWriter.push(structuredClone(event));
+    if (historyWriter && (blocks?.length || completedTools?.length)) {
+      await historyWriter.push(structuredClone({ delta: blocks?.length ? { blocks } : undefined, completedTools }));
+    }
     if (event.usage) usage = event.usage;
     if (event.finishReason) finishReason = event.finishReason;
     for (const block of blocks || []) {
@@ -230,7 +232,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       write: writeWithDrain
     });
     const historyWriter = clientDialect === 'interactions'
-      ? createStreamWriter('interactions', { model, id: options.clientResponseId, write: async () => {} }) : null;
+      ? createStreamWriter('interactions') : null;
     let result;
     try {
       result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, signal: streamSignal });

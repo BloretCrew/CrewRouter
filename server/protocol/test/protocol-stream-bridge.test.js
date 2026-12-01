@@ -513,6 +513,15 @@ test('Interactions writer emits the documented step event sequence', async () =>
   assert.equal(steps.some(step => step.type === 'function_call'), true);
 });
 
+test('Interactions writer can record history without serializing SSE payloads', async () => {
+  const metadata = { toJSON() { assert.fail('history recording must not serialize content'); } };
+  const writer = createStreamWriter('interactions');
+  await writer.start();
+  await writer.push({ delta: { blocks: [{ type: 'text', text: 'answer', passthrough: { interactions: { metadata } } }] } });
+  await writer.end();
+  assert.deepEqual(writer.getSteps(), [{ type: 'model_output', content: [{ type: 'text', text: 'answer', metadata }] }]);
+});
+
 test('Interactions bridge keeps interleaved function steps separate in SSE and history', async () => {
   const upstream = await readBridgeFrames('interactions',
     { event_type: 'step.start', index: 4, step: { type: 'function_call', id: 'first', name: 'one' } },

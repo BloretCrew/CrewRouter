@@ -17,6 +17,7 @@ function createInteractionsWriter(options = {}) {
   let toolCalls = 0;
 
   async function emit(eventType, payload = {}) {
+    if (!write) return;
     const data = { ...payload, event_type: eventType };
     await write(formatSSE({ event: eventType, data }));
   }
@@ -158,11 +159,11 @@ function createInteractionsWriter(options = {}) {
       else if (finalFinish === 'length' || finalFinish === 'max_tokens' || finalFinish === 'content_filter') status = 'incomplete';
       else if (finalFinish === 'error') status = 'failed';
       await emit('interaction.completed', { interaction: interactionBase(status) });
-      await write(formatSSE({ event: 'done', data: '[DONE]' }));
+      await write?.(formatSSE({ event: 'done', data: '[DONE]' }));
     },
     async error(error) {
       await emit('error', { error: { code: 'server_error', message: error?.message || String(error) } });
-      await write(formatSSE({ event: 'done', data: '[DONE]' }));
+      await write?.(formatSSE({ event: 'done', data: '[DONE]' }));
     },
     getUsage() {
       return usage;

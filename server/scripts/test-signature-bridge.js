@@ -38,7 +38,8 @@ const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
   enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError,
-  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, upstreamFormat = 'gemini', onMetrics, onResponse } = {}) {
+  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, upstreamFormat = 'gemini', onMetrics, onResponse,
+  onHistoryClone } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
@@ -60,7 +61,11 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
   });
   onResponse?.(res);
   const context = {
-    protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, structuredClone, AbortSignal,
+    protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, AbortSignal,
+    structuredClone(value) {
+      onHistoryClone?.(value);
+      return structuredClone(value);
+    },
     Logger: logger, UPSTREAM_STREAM_TIMEOUT: 300000, UPSTREAM_TIMEOUT: 300000,
     injectPromptIntoIr() {}, scrubPromptFromBlocks() {},
     geminiSignatures: { attachToRequest() {}, rememberBlocks() {} },
@@ -352,7 +357,13 @@ test('Interactions relays multiple Responses terminal snapshots after the signat
     { type: 'response.completed', response: { output: [{ type: 'message' }, ...tools], usage: { input_tokens: 7, output_tokens: 3 } } },
   ];
   const upstreamBody = new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')).body;
-  const { data, result } = await run('interactions', { upstreamBody, upstreamFormat: 'responses' });
+  const historyInputs = [];
+  const { data, result } = await run('interactions', {
+    upstreamBody, upstreamFormat: 'responses', onHistoryClone: event => historyInputs.push(event),
+  });
+  assert.equal(historyInputs.length, 3);
+  assert.ok(historyInputs.every(event => Object.keys(event).every(key => key === 'delta' || key === 'completedTools')));
+  assert.equal(historyInputs.at(-1).completedTools.length, 2);
   assert.deepEqual(wireOrder('interactions', data), ['ANSWER', '\n\nSIG 10 tokens', 'TOOL', 'TOOL']);
   assert.deepEqual(data.filter(event => event.delta?.type === 'arguments_delta').map(event => JSON.parse(event.delta.arguments)), [args, { key: 1 }]);
   assert.deepEqual(result.interactionSteps.map(step => step.arguments ?? step.content.map(part => part.text).join('')), ['ANSWER', args, { key: 1 }]);
