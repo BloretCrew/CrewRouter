@@ -11,7 +11,7 @@ const {
 } = require('../../utils/api-signature');
 const { canAppendStreamSignature } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
-const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
+const requestLifecycle = require('../../utils/request-lifecycle');
 const protocolBridge = require('../../protocol/bridge');
 const bridgeProxy = require('../../gateway/bridge-proxy');
 const { createStreamWriter } = require('../../protocol/stream-writers');
@@ -33,8 +33,7 @@ const { clientErrorBody, injectPromptIntoIr, irText, scrubPromptFromBlocks } = r
 const { fetchWithModelIdentity } = require('./identity');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
-async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter }) {
-  const signal = req._requestLifecycle?.signal;
+async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, signal = req._requestLifecycle?.signal }) {
   const mayAppendSignature = canAppendStreamSignature(req, body);
   const trailingBlocks = [];
   let usage;
@@ -158,7 +157,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       method: 'POST',
       headers,
       body: JSON.stringify(upstreamBody),
-      signal: combineAbortSignals(
+      signal: requestLifecycle.combineAbortSignals(
         AbortSignal.timeout(stream ? UPSTREAM_STREAM_TIMEOUT : UPSTREAM_TIMEOUT),
         req._requestLifecycle?.signal,
         req._interactionController?.signal
@@ -208,10 +207,14 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       : 'text/event-stream; charset=utf-8');
     res.flushHeaders();
 
-    const signal = req._requestLifecycle?.signal;
-    const clientClosed = () => signal?.aborted || res.destroyed || res.writableEnded || res.writableFinished;
+    const clientSignal = req._requestLifecycle?.signal;
+    const interactionSignal = req._interactionController?.signal;
+    const streamSignal = requestLifecycle.combineAbortSignals(clientSignal, interactionSignal);
+    const clientClosed = () => clientSignal?.aborted || res.destroyed || res.writableEnded || res.writableFinished;
+    let reportingFailure = false;
     const writeWithDrain = async data => {
-      if (clientClosed() || !res.write(data)) await waitForResponseDrain(res, signal);
+      if (!reportingFailure) streamSignal?.throwIfAborted();
+      if (clientClosed() || !res.write(data)) await requestLifecycle.waitForResponseDrain(res, streamSignal);
     };
     const writer = createStreamWriter(clientDialect, {
       model,
@@ -223,15 +226,19 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       ? createStreamWriter('interactions', { model, id: options.clientResponseId, write: async () => {} }) : null;
     let result;
     try {
-      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter });
+      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, signal: streamSignal });
     } catch (error) {
-      Logger.warn(`[Bridge] stream error: ${error.message}`);
+      const failure = streamSignal?.aborted ? streamSignal.reason : error;
+      Logger.warn(`[Bridge] stream error: ${failure.message}`);
       attempt.finish({ completed: false });
-      if (!clientClosed()) {
-        try { await writer.error(error); } catch { /* ignore */ }
+      if (!clientClosed() && !(interactionSignal?.aborted && res.writableNeedDrain)) {
+        reportingFailure = true;
+        try { await writer.error(failure); } catch { /* ignore */ }
       }
-      throw error;
+      if (interactionSignal?.aborted && res.writableNeedDrain && !clientClosed()) res.destroy();
+      throw failure;
     } finally {
+      requestLifecycle.releaseCombinedAbortSignal(streamSignal);
       if (!clientClosed()) res.end();
     }
     const metrics = attempt.finish({

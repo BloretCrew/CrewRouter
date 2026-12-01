@@ -7,9 +7,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+const { EventEmitter } = require('node:events');
+const requestLifecycle = require('../utils/request-lifecycle');
 const { createStreamWriter } = require('../protocol/stream-writers');
 const { createSSEParser } = require('../protocol/sse');
 const protocolBridge = require('../protocol/bridge');
+const { readUpstreamEvents } = require('../gateway/bridge-proxy');
 const root = path.join(__dirname, '..');
 const logger = { info() {}, warn() {}, error() {} };
 const moduleContext = { module: { exports: {} }, Buffer, require(id) {
@@ -34,26 +37,27 @@ const tool = () => ({ type: 'tool_call', index: 0, id: 'call_weather', name: 'we
 const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
-  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError, onWrite, onEnd, signal } = {}) {
+  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError,
+  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, onMetrics } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
     body, headers: header ? { 'x-crewrouter-signature-mode': 'header' } : {},
     apiUser: { signature: { enabled, template } },
     _signaturePreloadPromise: Promise.resolve({}),
-    _requestLifecycle: { signal }
+    _requestLifecycle: { signal }, _interactionController: interactionController
   };
-  const res = {
+  const res = Object.assign(new EventEmitter(), {
     writableEnded: false, destroyed: false, headersSent: false,
     setHeader() {}, flushHeaders() { this.headersSent = true; },
     write(value) {
       if (writeError && value.includes('SIG 10 tokens')) throw writeError;
       wire.push(value);
-      onWrite?.(value);
-      return true;
+      return onWrite?.(value, this) ?? true;
     },
-    end() { onEnd?.(); this.writableEnded = true; }
-  };
+    end() { onEnd?.(); this.writableEnded = true; },
+    destroy() { this.destroyed = true; onDestroy?.(this); this.emit('close'); }
+  });
   const context = {
     protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, structuredClone, AbortSignal,
     Logger: logger, UPSTREAM_STREAM_TIMEOUT: 300000, UPSTREAM_TIMEOUT: 300000,
@@ -62,7 +66,7 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     bridgeProxy: {
       async materializeMedia() {}, buildUpstreamPayload: () => ({}),
       buildUpstreamEndpoint: () => ({ url: 'https://mock.invalid/generateContent' }), providerAuthHeaders: () => ({}),
-      async *readUpstreamEvents(_response, _format, { onStart }) {
+      readUpstreamEvents: upstreamBody ? readUpstreamEvents : async function* (_response, _format, { onStart }) {
         await onStart();
         yield* structuredClone(events);
         onBeforeTerminal?.(wire.join(''));
@@ -71,10 +75,10 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
       }
     },
     proxyPool: { getProxyAgent: async () => null }, affinityKeyForRequest: () => 'test',
-    buildUpstreamHeaders: () => ({}), combineAbortSignals: () => undefined,
-    getRequestMetrics: () => ({ beginAttempt: () => ({ finish: metrics => metrics }) }),
-    fetchWithModelIdentity: async () => ({ ok: true, headers: {} }),
-    forwardUpstreamHeaders() {}, waitForResponseDrain: async () => {},
+    buildUpstreamHeaders: () => ({}), requestLifecycle,
+    getRequestMetrics: () => ({ beginAttempt: () => ({ finish: metrics => { onMetrics?.(metrics); return metrics; } }) }),
+    fetchWithModelIdentity: async () => ({ ok: true, headers: {}, body: upstreamBody }),
+    forwardUpstreamHeaders() {},
     module: { exports: {} }
   };
   vm.runInNewContext(`${declaration}\n${extract('streamBridgeAsClient')}\nmodule.exports = { proxyViaBridge, streamBridgeAsClient };`, context, { filename: 'routes/api.js:proxyViaBridge' });
@@ -108,6 +112,79 @@ test('Bridge rejects cancellation during the final write without ending the resp
     onEnd() { assert.fail('must not end a canceled response'); },
   }), error => error === controller.signal.reason);
 });
+
+test('Interactions cancellation interrupts a blocked downstream without waiting for drain', { timeout: 1500 }, async () => {
+  const client = new AbortController();
+  const interaction = new AbortController();
+  const cancellation = Object.assign(new Error('Interaction cancelled'), { code: 'interaction_cancelled' });
+  const wire = [];
+  const completion = [];
+  let destroyed = false;
+  await assert.rejects(run('interactions', {
+    signal: client.signal, interactionController: interaction,
+    onMetrics: metrics => completion.push(metrics.completed),
+    onWrite(chunk, res) {
+      wire.push(chunk);
+      if (!chunk.includes('event: step.delta')) return true;
+      res.writableNeedDrain = true;
+      setImmediate(() => interaction.abort(cancellation));
+      return false;
+    },
+    onDestroy(res) {
+      assert.equal(res.listenerCount('drain'), 0);
+      destroyed = true;
+    },
+    onEnd() { assert.fail('must not end a canceled, blocked response'); },
+  }), error => error === cancellation);
+  assert.equal(client.signal.aborted, false);
+  assert.equal(destroyed, true);
+  assert.deepEqual(completion, [false]);
+  assert.doesNotMatch(wire.join(''), /event: interaction\.completed|event: error|\[DONE\]/);
+});
+
+test('Interactions cancellation releases a silent upstream reader even after headers', { timeout: 1500 }, async () => {
+  const interaction = new AbortController();
+  const cancellation = Object.assign(new Error('Interaction cancelled'), { code: 'interaction_cancelled' });
+  let notifyRead;
+  const reading = new Promise(resolve => { notifyRead = resolve; });
+  const reasons = [];
+  const upstreamBody = new ReadableStream({
+    pull() { notifyRead(); },
+    cancel(reason) { reasons.push(reason); },
+  }, { highWaterMark: 0 });
+  const rejected = assert.rejects(run('interactions', { interactionController: interaction, upstreamBody }), error => error === cancellation);
+  await reading;
+  interaction.abort(cancellation);
+  await rejected;
+  assert.deepEqual(reasons, [cancellation]);
+  assert.equal(upstreamBody.locked, false);
+});
+
+for (const blockErrorFrame of [false, true]) {
+  test(`Interactions cancellation reports an error without hanging (error frame blocked=${blockErrorFrame})`, { timeout: 1500 }, async () => {
+    const interaction = new AbortController();
+    const cancellation = Object.assign(new Error('Interaction cancelled'), { code: 'interaction_cancelled' });
+    const wire = [];
+    let ended = false;
+    let destroyed = false;
+    await assert.rejects(run('interactions', {
+      interactionController: interaction,
+      onWrite(chunk, res) {
+        wire.push(chunk);
+        if (chunk.includes('event: interaction.created')) interaction.abort(cancellation);
+        if (!blockErrorFrame || !chunk.includes('event: error')) return true;
+        res.writableNeedDrain = true;
+        return false;
+      },
+      onEnd() { ended = true; },
+      onDestroy() { destroyed = true; },
+    }), error => error === cancellation);
+    assert.match(wire.join(''), /event: error[\s\S]+Interaction cancelled/);
+    assert.doesNotMatch(wire.join(''), /event: interaction\.completed/);
+    assert.equal(ended, !blockErrorFrame);
+    assert.equal(destroyed, blockErrorFrame);
+  });
+}
 
 function textSegments(dialect, data) {
   if (dialect === 'openai') return data.flatMap(e => typeof e.choices?.[0]?.delta?.content === 'string' ? [e.choices[0].delta.content] : []);
