@@ -386,13 +386,49 @@ test('Gemini streamGenerateContent defaults to a JSON array', async () => {
 
 test('countTokens falls back to an estimate for non-Gemini upstreams', async () => {
   await withGateway(async server => {
+    const before = state.received.length;
     const out = await request(server, 'POST', '/v1beta/models/route-primary:countTokens', {
       contents: [{ role: 'user', parts: [{ text: 'hello world' }] }]
     }, { 'x-goog-api-key': 'local-key-primary' });
     assert.equal(out.status, 200);
     assert.ok(out.body.totalTokens > 0);
     assert.equal(out.body.promptTokensDetails[0].modality, 'TEXT');
+    assert.equal(state.received.length, before);
   });
+});
+
+test('countTokens skips incompatible endpoints and cancels an unfinished Gemini error', async () => {
+  await withGateway(async server => {
+    const origin = `http://127.0.0.1:${state.upstreamPort}`;
+    state.provider.endpoints = [{ url: `${origin}/unused/v1`, format: 'openai' }, { url: `${origin}/v1beta`, format: 'gemini' }];
+    const body = { generateContentRequest: { contents: [{ role: 'user', parts: [{ text: 'hello' }] }] } };
+    const before = state.received.length;
+    const out = await request(server, 'POST', '/v1beta/models/route-primary:countTokens', body);
+    assert.equal(out.status, 200, out.text);
+    assert.deepEqual(out.body, { totalTokens: 42 });
+    assert.equal(out.headers['retry-after'], undefined);
+    const attempts = state.received.slice(before);
+    assert.deepEqual(attempts.map(entry => entry.url), [
+      '/unfinished/v1beta/models/upstream-route-primary:countTokens', '/v1beta/models/upstream-route-primary:countTokens',
+    ]);
+    for (const entry of attempts) {
+      assert.deepEqual(entry.body, body);
+      assert.equal(entry.headers['x-goog-api-key'], 'local-key-primary');
+    }
+    assert.equal(attempts[0].closed, true);
+  }, 'gemini', '/unfinished/v1beta');
+});
+
+test('countTokens returns the final Gemini error instead of a local estimate', async () => {
+  await withGateway(async server => {
+    const before = state.received.length;
+    const out = await request(server, 'POST', '/v1beta/models/route-primary:countTokens', {});
+    assert.equal(out.status, 429, out.text);
+    assert.equal(out.headers['retry-after'], '7');
+    assert.equal(out.body.error.status, 'RESOURCE_EXHAUSTED');
+    assert.equal(out.body.error.message, 'upstream limit');
+    assert.equal(state.received.length, before + 1);
+  }, 'gemini', '/limited/v1beta');
 });
 
 test('Gemini provider serves OpenAI Chat clients', async () => {

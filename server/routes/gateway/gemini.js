@@ -5,24 +5,21 @@
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
 const pluginHooks = require('../../plugins/hooks');
-const {
-  endpointCandidatesFor,
-  makeEndpointProvider,
-  isEndpointRetryableStatus,
-  normalizeProviderEndpoints
-} = require('../../utils/provider-endpoints');
+const { endpointCandidatesFor } = require('../../utils/provider-endpoints');
 const protocolBridge = require('../../protocol/bridge');
 const bridgeProxy = require('../../gateway/bridge-proxy');
 const googleError = require('../../utils/google-error');
 const swallowImages = require('../../utils/swallow-images');
+const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
 
 const { buildUpstreamHeaders } = require('./auth');
 const { runBridgeModelQueue } = require('./bridge-usage');
 const { collectDiscoverableKeyModels } = require('./handler-chat');
 const { fetchWithModelIdentity } = require('./identity');
+const { discardEndpointErrorForFallback, runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { getModelConfig, getProviderForRequest } = require('./providers');
-const { UPSTREAM_TIMEOUT } = require('./upstream');
+const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, isProxyErrorResult } = require('./upstream');
 
 function geminiModelResource(id) {
   const raw = String(id || '').replace(/^models\//, '');
@@ -121,6 +118,35 @@ function estimateGeminiCount(ir) {
   return Math.max(1, tokens);
 }
 
+async function proxyGeminiCountTokens(req, res, provider, upstreamModel) {
+  const { text, metadata: bodyMetadata } = prepareUpstreamJsonBody(req.body || {});
+  const result = await runWithEndpointFallback(provider, req, res, false, 'gemini', async (endpointProvider, { hasMoreEndpoints }) => {
+    const { url } = bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { action: 'countTokens' });
+    const headers = buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, 'gemini');
+    Object.assign(headers, bridgeProxy.providerAuthHeaders(endpointProvider));
+    const response = await fetchWithModelIdentity(url, {
+      quotaProvider: endpointProvider,
+      quotaKey: endpointProvider.api_key,
+      method: 'POST',
+      headers,
+      body: text,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
+      requestContext: req._upstreamAttemptContext
+    }, bodyMetadata);
+    if (response.ok) return { body: await response.json() };
+    const fallback = await discardEndpointErrorForFallback(response, req, res, hasMoreEndpoints, 'gemini');
+    if (fallback) return fallback;
+    const errorText = await response.text().catch(() => '');
+    let errorBody = errorText;
+    try { errorBody = JSON.parse(errorText); } catch {}
+    forwardUpstreamRetryAfter(res, response.status, response);
+    return { __proxyError: true, status: response.status, body: googleError.normalizeUpstreamErrorBody('gemini', response.status, errorBody), retryable: false };
+  }, endpoint => endpoint.format === 'gemini');
+  if (req._upstreamAttemptContext?.signal?.aborted || res.headersSent) return;
+  if (isProxyErrorResult(result)) res.status(result.status);
+  return res.json(result.body);
+}
+
 async function handleGeminiCountTokens(req, res) {
   if (!await refreshApiUserForRequest(req, res)) return;
   try {
@@ -137,28 +163,8 @@ async function handleGeminiCountTokens(req, res) {
     }
     const modelConfig = await getModelConfig(queueModelId, req.apiUser.userId);
     const provider = modelConfig ? await getProviderForRequest(modelConfig.provider) : null;
-    const endpoint = provider ? endpointCandidatesFor(provider, 'gemini').find(item => item.format === 'gemini') : null;
-    if (provider && endpoint) {
-      const endpointProvider = makeEndpointProvider(provider, endpoint);
-      const upstreamModel = modelConfig.upstream_model_id || modelConfig.id;
-      const url = bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { action: 'countTokens' }).url;
-      const headers = buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, 'gemini');
-      Object.assign(headers, bridgeProxy.providerAuthHeaders(endpointProvider));
-      const response = await fetchWithModelIdentity(url, {
-        quotaProvider: endpointProvider,
-        quotaKey: endpointProvider.api_key,
-        method: 'POST',
-        headers,
-        body: JSON.stringify(req.body || {}),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-        requestContext: req._upstreamAttemptContext
-      });
-      if (response?.ok) {
-        const data = await response.json();
-        return res.json(data);
-      }
-      const text = response ? await response.text().catch(() => '') : '';
-      return googleError.sendGoogleError(res, response?.status || 502, text || 'Upstream countTokens failed', { reason: 'UPSTREAM_ERROR' });
+    if (provider && endpointCandidatesFor(provider, 'gemini').some(endpoint => endpoint.format === 'gemini')) {
+      return await proxyGeminiCountTokens(req, res, provider, modelConfig.upstream_model_id || modelConfig.id);
     }
     const ir = protocolBridge.decodeRequest('gemini', {
       ...(req.body?.generateContentRequest || req.body || {}),
@@ -170,6 +176,7 @@ async function handleGeminiCountTokens(req, res) {
       promptTokensDetails: [{ modality: 'TEXT', tokenCount: totalTokens }]
     });
   } catch (error) {
+    if (req._upstreamAttemptContext?.signal?.aborted) return;
     Logger.error('[Gemini/countTokens] 错误:', error);
     return googleError.sendGoogleError(res, 500, 'Internal error');
   }
