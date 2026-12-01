@@ -14,9 +14,9 @@ const clientStreamModule = require('../fusion/client-stream');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
-function loadActual(file, mocks) {
+function loadActual(file, mocks, globals = {}) {
   const context = {
-    module: { exports: {} }, console, Buffer, TextDecoder, AbortController, AbortSignal,
+    module: { exports: {} }, console, Buffer, TextDecoder, AbortController, AbortSignal, ...globals,
     require(name) {
       assert(Object.hasOwn(mocks, name), `未预期依赖 ${name}`);
       return mocks[name];
@@ -179,6 +179,8 @@ function upstream(anthropic, { text = '正文', tool = false, sameFrame = false,
 
 async function run(name, settings = {}) {
   const anthropic = name.startsWith('streamAnthropic');
+  const deadline = settings.timeoutAt ? new AbortController() : null;
+  const expire = () => deadline.abort(new DOMException('fixture deadline', 'TimeoutError'));
   const req = new EventEmitter();
   req.body = settings.body || {};
   req.headers = settings.header ? { 'x-crewrouter-signature-mode': 'header' } : {};
@@ -198,9 +200,12 @@ async function run(name, settings = {}) {
         const snapshot = { writes: writes.length, reads };
         setImmediate(() => {
           blockedWrites.push({ extraWrites: writes.length - snapshot.writes, extraReads: reads - snapshot.reads, ended: this.writableEnded });
-          this.writableNeedDrain = false;
-          if (settings.closeDuringDrain) req.emit('close');
-          else this.emit('drain');
+          if (settings.timeoutAt === 'drain') expire();
+          else {
+            this.writableNeedDrain = false;
+            if (settings.closeDuringDrain) req.emit('close');
+            else this.emit('drain');
+          }
         });
         return false;
       }
@@ -243,6 +248,10 @@ async function run(name, settings = {}) {
         body: { getReader: () => ({
           async read() {
             if (reads < parts.length) return { done: false, value: parts[reads++] };
+            if (settings.timeoutAt === 'read') {
+              queueMicrotask(expire);
+              return blockedRead;
+            }
             if (settings.disconnectDuringRead) {
               queueMicrotask(() => {
                 if (settings.disconnectDuringRead === 'response') res.emit('close');
@@ -261,7 +270,10 @@ async function run(name, settings = {}) {
           async cancel() {
             cancelled = true;
             finishRead({ done: true });
-            if (settings.disconnectDuringRead) await new Promise(() => {});
+            if (settings.timeoutAt === 'cleanup') queueMicrotask(expire);
+            if (settings.disconnectDuringRead || settings.timeoutAt === 'read' || settings.timeoutAt === 'cleanup') {
+              await new Promise(() => {});
+            }
           },
           releaseLock() { released = true; }
         }) }
@@ -271,7 +283,10 @@ async function run(name, settings = {}) {
     './client-stream': borrowedClient ? { createFusionClientStream() { assert.fail('不得重复创建连接监听'); } } : clientStreamModule,
     '../utils/request-policy': { buildAuthHeaders: (format, key) => ({ Authorization: `${format} ${key}` }) },
     '../utils/url-validator': { upstreamUrl: (base, suffix) => base + suffix }
-  });
+  }, deadline ? { AbortSignal: { timeout(milliseconds) {
+    assert.equal(milliseconds, 300000);
+    return deadline.signal;
+  } } } : {});
   const { streamSynthesis } = loadActual('fusion/synthesis-relay.js', {
     '../logger': logger,
     './synthesis-upstream': synthesisUpstream,
@@ -316,12 +331,14 @@ async function run(name, settings = {}) {
   }
   const cancelledByClient = settings.disconnectAtEOF || settings.disconnectOnWrite || settings.disconnectDuringSignature
     || settings.abortDuringSignature || settings.closeDuringDrain || settings.disconnectDuringRead || settings.disconnectAsHeadersArrive;
-  const expectedFailure = settings.expectedReadFailure || (cancelledByClient && { name: 'AbortError' });
+  const expectedFailure = settings.expectedReadFailure || (deadline && { name: 'TimeoutError', message: 'fixture deadline' })
+    || (cancelledByClient && { name: 'AbortError' });
   const result = expectedFailure
     ? await assert.rejects(invoke(), expectedFailure)
     : await invoke();
   if (borrowedClient) {
     assert.equal(res.listenerCount('finish'), 1, '合成不得释放借用的连接监听');
+    if (deadline) assert.equal(borrowedClient.signal.aborted, false, '局部超时不能取消客户端连接');
     borrowedClient.dispose();
   }
   assert(cancelled && released, 'reader 应取消并释放');
@@ -496,6 +513,15 @@ for (const name of names) {
     assert.equal(calls, 1);
     assert.doesNotMatch(output, /event: message_stop|data: \[DONE\]/);
   });
+  for (const timeoutAt of ['read', 'cleanup', 'drain']) {
+    test(`${name}: 合成超时中断 ${timeoutAt}，保留连接供网关处理错误`, { timeout: 2000 }, async () => {
+      const { output, calls } = await run(name, {
+        timeoutAt, borrowClient: true, backpressure: timeoutAt === 'drain' ? /正文/ : undefined
+      });
+      assert.equal(calls, 0);
+      assert.doesNotMatch(output, /SIG |event: message_stop|data: \[DONE\]/);
+    });
+  }
   for (const source of ['response', 'signal']) {
     test(`${name}: ${source} 关闭唤醒静默上游且不等待取消完成`, { timeout: 2000 }, async () => {
       const { output, calls, res } = await run(name, {

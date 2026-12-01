@@ -23,19 +23,22 @@ function createFusionClientStream(res, req = res.req, externalSignal) {
     signal,
     isClosed,
     assertConnected,
-    async write(wire) {
+    async write(wire, operationSignal = signal) {
       assertConnected();
+      operationSignal.throwIfAborted();
       try {
         const ready = res.write(wire);
         assertConnected();
         if (ready === false) {
-          await waitForResponseDrain(res, signal);
+          await waitForResponseDrain(res, operationSignal);
           assertConnected();
         }
       } catch (error) {
+        if (operationSignal.aborted) throw operationSignal.reason;
         controller.abort(error);
         throw error;
       }
+      operationSignal.throwIfAborted();
     },
     dispose() {
       req?.removeListener?.('close', onRequestClose);

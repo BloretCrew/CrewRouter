@@ -97,9 +97,18 @@ async function withSynthesisStream(format, baseUrl, provider, model, messages, r
   const ownedClient = options.clientStream ? null : createFusionClientStream(res, res.req, options.signal);
   const client = options.clientStream || ownedClient;
   const signal = combineAbortSignals(client.signal, AbortSignal.timeout(300000));
+  const relay = {
+    signal,
+    isClosed: () => signal.aborted || client.isClosed(),
+    assertConnected() {
+      signal.throwIfAborted();
+      client.assertConnected();
+    },
+    write: wire => client.write(wire, signal)
+  };
   try {
     const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, options, signal);
-    return await consume(reader, client);
+    return await consume(reader, relay);
   } finally {
     releaseCombinedAbortSignal(signal);
     ownedClient?.dispose();
