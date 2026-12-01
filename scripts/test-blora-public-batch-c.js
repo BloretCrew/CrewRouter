@@ -58,30 +58,12 @@ assert.match(serverJs, /reader\.cancel\(\)/);
 assert.match(serverJs, /streamFailed/);
 assert.match(serverJs, /timeoutAborted/);
 assert.match(serverJs, /streamCompleted = true/);
-assert.match(serverJs, /consumePlaygroundSseLines\([\s\S]*provider\.format/);
-assert.match(streamState.consumePlaygroundSseLines ? serverJs + ' consumePlaygroundSseLines' : serverJs, /consumePlaygroundSseLines/);
-assert.match(serverJs, /if \(frame\.kind === 'ignore' \|\| frame\.kind === 'event'\) continue/);
+assert.match(serverJs, /createPlaygroundSseReader\(provider\.format\)/);
+assert.match(serverJs, /waitForResponseDrain\(res, streamSignal\)/);
 assert.match(serverJs, /recordPlaygroundUsageIfCompleted/);
-const streamedResults = [];
-const productionLoop = streamState.consumePlaygroundSseLines({ clientDisconnected: false, timeoutAborted: false, streamCompleted: false, streamFailed: false, pendingEvent: '' }, ['event: message_stop', 'data: {}', 'data: [DONE]'], 'anthropic', result => streamedResults.push(result));
-assert.strictEqual(streamedResults.length, 2);
-assert.strictEqual(productionLoop.terminal, 'completed');
-assert.strictEqual(productionLoop.output[0].kind, 'event');
-assert.strictEqual(productionLoop.output[1].kind, 'done');
-const anthropicState = { clientDisconnected: false, timeoutAborted: false, streamCompleted: false, streamFailed: false };
-const messageStop = streamState.consumePlaygroundSseLine(anthropicState, 'event: message_stop', 'anthropic');
-const messageStopData = streamState.consumePlaygroundSseLine(anthropicState, 'data: {}', 'anthropic');
-const routeState = { clientDisconnected: false, timeoutAborted: false, streamCompleted: false, streamFailed: false, pendingEvent: '' };
-const routeEvent = streamState.consumePlaygroundSseLine(routeState, 'event: message_stop', 'anthropic');
-const routeData = streamState.consumePlaygroundSseLine(routeState, 'data: {}', 'anthropic');
-assert.strictEqual(routeEvent.kind, 'event');
-assert.strictEqual(routeData.kind, 'done');
-assert.strictEqual(streamState.finalizePlaygroundStream(routeState), 'completed');
-assert.strictEqual(messageStop.kind, 'event');
-assert.strictEqual(messageStopData.kind, 'done');
-assert.strictEqual(anthropicState.streamCompleted, true);
-assert.strictEqual(streamState.finalizePlaygroundStream(anthropicState), 'completed');
-assert.strictEqual(streamState.shouldRecordPlaygroundUsage(anthropicState), true);
+const readAnthropicChunk = streamState.createPlaygroundSseReader('anthropic');
+assert.deepEqual([...readAnthropicChunk(Buffer.from('event: message_stop\r'))], []);
+assert.deepEqual([...readAnthropicChunk(Buffer.from('\n\r\ndata: {bad-json}\r\n\r\n'))], [{ kind: 'done' }]);
 assert.match(serverJs, /upstream_stream_error/);
 assert.match(serverJs, /recordPlaygroundUsageIfCompleted/);
 assert.doesNotMatch(serverJs, /shouldRecordPlaygroundUsage\(/);
@@ -108,10 +90,8 @@ for (const failure of [
 ]) assert.strictEqual(streamState.shouldRecordPlaygroundUsage(failure), false);
 assert.match(serverJs, /recordPlaygroundUsageIfCompleted/);
 assert.doesNotMatch(serverJs, /shouldRecordPlaygroundUsage\(/);
-assert.match(serverJs, /!streamCompleted && !clientDisconnected/);
-assert.match(serverJs, /setTimeout\(\(\) => \{ timeoutAborted = true; streamAbortController\.abort\(\); \}, UPSTREAM_STREAM_TIMEOUT\)/);
+assert.match(serverJs, /timeoutAborted = true;\s*streamAbortController\.abort\(new DOMException\([^\n]*'TimeoutError'/);
 assert.match(serverJs, /for \(let ki = 0; ki < keyAttempts\.length; ki\+\+\) \{[\s\S]*streamAbortController\?\.signal\.aborted/);
-assert.match(serverJs, /streamFailed = true;[\s\S]*不可恢复的 SSE JSON 解析失败/);
 assert.match(playgroundJs, /const stopped = fullContent \|\| ''/);
 assert.match(playgroundJs, /data-id="\$\{Number\.isSafeInteger\(convId\)/);
 
@@ -119,9 +99,16 @@ assert.match(playgroundJs, /data-id="\$\{Number\.isSafeInteger\(convId\)/);
 function executeSse(frames, mode = 'normal') {
   const out = [];
   const state = { clientDisconnected: mode === 'disconnect', timeoutAborted: mode === 'timeout', streamCompleted: false, streamFailed: false };
-  const loop = streamState.consumePlaygroundSseLines(state, frames.map(frame => `data: ${frame}`), 'openai', result => out.push(result));
-  const terminal = loop.terminal;
-  if (terminal === 'completed' && !out.some((item) => item.kind === 'done')) out.push({ kind: 'done' });
+  if (!state.clientDisconnected && !state.timeoutAborted) {
+    const readChunk = streamState.createPlaygroundSseReader('openai');
+    try {
+      for (const result of readChunk(Buffer.from(frames.map(frame => `data: ${frame}\n\n`).join('')))) {
+        out.push(result);
+        if (result.kind === 'done') state.streamCompleted = true;
+      }
+    } catch { state.streamFailed = true; }
+  }
+  const terminal = streamState.finalizePlaygroundStream(state);
   if (terminal === 'failed' && !out.some((item) => item.kind === 'error')) out.push({ kind: 'error', terminal: true });
   if (terminal === 'timeout') out.push({ kind: 'error', terminal: true });
   return { out, state, terminal };
@@ -140,7 +127,7 @@ const normalEof = executeSse(['{"choices":[]}']);
 assert.strictEqual(normalEof.terminal, 'failed');
 const disconnected = executeSse(['{"choices":[]}', '[DONE]'], 'disconnect');
 assert.strictEqual(disconnected.terminal, 'client-disconnected');
-assert.strictEqual(disconnected.out.every(item => item.kind === 'ignore'), true);
+assert.deepEqual(disconnected.out, []);
 
 // Execute the production retry payload helper; UI changes must not mutate it.
 const originalMessages = [{ role: 'user', content: 'original' }];

@@ -302,6 +302,17 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
           : (['compat-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) ? 'openai' : format);
         const frames = streamFrames(streamFormat, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        if (mode === 'playground-sse-framing') {
+          res.write(frames.start + ': keepalive\r');
+          res.end('\n' + (format === 'anthropic'
+            ? frames.delta + 'event: message_stop'
+            : 'data: {"choices":\r\ndata: [{"delta":{"content":"local-text"}}]}\r\n\r\ndata:[DONE]'));
+          return;
+        }
+        if (mode === 'playground-sse-error-event') {
+          res.end(frames.delta + 'event: error\r\n\r\n' + frames.end);
+          return;
+        }
         res.write(frames.start);
         const interval = setInterval(() => res.write(frames.delta), 25);
         timers.add(interval);
@@ -483,6 +494,20 @@ async function main() {
       assert.deepEqual(state.quotaEntries, []);
     });
   }
+  for (const format of ['openai', 'anthropic']) {
+    test(`Playground ${format} handles SSE framing and an EOF terminal`, { format, mode: 'playground-sse-framing' }, async f => {
+      const result = await post(f, '/playground/chat', { ...playgroundBody, stream: true });
+      assert.equal(result.status, 200);
+      assert.match(result.text, /local-text[\s\S]*data: \[DONE\]/);
+      assert.equal(state.billingAttempts, 1);
+    });
+  }
+  test('Playground never bills a stream that reports an SSE error before its terminal', { mode: 'playground-sse-error-event' }, async f => {
+    const result = await post(f, '/playground/chat', { ...playgroundBody, stream: true });
+    assert.match(result.text, /local-text[\s\S]*upstream_stream_error/);
+    assert.doesNotMatch(result.text, /data: \[DONE\]/);
+    assert.equal(state.billingAttempts, 0);
+  });
   test('Playground resolves alias and provider group in one lookup each', { provider: { grp: 'playground-group' } }, async f => {
     state.providerPeers = [{ ...state.provider, id: 'peer', api_keys: ['local-key-peer'] }];
     state.provider.cooldownUntil = Date.now() + 60_000;

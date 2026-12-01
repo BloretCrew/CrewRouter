@@ -1,56 +1,19 @@
 'use strict';
 
-function consumePlaygroundSseLines(state, lines, providerFormat, onResult) {
-  const output = [];
-  for (const line of Array.isArray(lines) ? lines : []) {
-    const result = consumePlaygroundSseLine(state, line, providerFormat);
-    output.push(result);
-    if (typeof onResult === 'function') onResult(result);
-    if (result.kind === 'done' || result.kind === 'error') break;
-  }
-  return { state, output, terminal: finalizePlaygroundStream({ ...state }) };
-}
+const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 
-function consumePlaygroundSseLine(state, line, providerFormat) {
-  const value = String(line || '').replace(/\\r$/, '');
-  if (value.startsWith('event:')) {
-    state.pendingEvent = value.slice(6).trim();
-    return { kind: 'event', state };
-  }
-  if (!value.startsWith('data:')) return { kind: 'ignore', state };
-  const data = value.slice(5).trim();
-  if (state.pendingEvent === 'message_stop') {
-    state.pendingEvent = '';
-    state.streamCompleted = true;
-    return { kind: 'done', state, providerMessageStop: true };
-  }
-  state.pendingEvent = '';
-  return consumePlaygroundSseFrame(state, data, providerFormat);
-}
-
-function consumePlaygroundSseFrame(state, data, providerFormat) {
-  if (state.clientDisconnected || state.streamCompleted || state.streamFailed || state.timeoutAborted) {
-    return { kind: 'ignore', state };
-  }
-  if (data === '[DONE]' || (providerFormat === 'anthropic' && data === 'message_stop')) {
-    state.streamCompleted = true;
-    return { kind: 'done', state };
-  }
-  try {
+function createPlaygroundSseReader(providerFormat) {
+  const anthropic = providerFormat === 'anthropic';
+  return createUpstreamSSEChunkReader(({ event, data, done }) => {
+    if (event === 'error') throw new Error('上游流式响应失败');
+    if (done || (anthropic && (event === 'message_stop' || data.trim() === 'message_stop'))) {
+      return { stop: true, value: { kind: 'done' } };
+    }
     const parsed = JSON.parse(data);
-    if (providerFormat === 'anthropic' && parsed?.type === 'message_stop') {
-      state.streamCompleted = true;
-      return { kind: 'done', state, providerMessageStop: true };
-    }
-    if (parsed && parsed.error) {
-      state.streamFailed = true;
-      return { kind: 'error', terminal: true, message: String(parsed.error.message || '上游流式响应失败'), parsed, state };
-    }
-    return { kind: 'data', parsed, state };
-  } catch (error) {
-    state.streamFailed = true;
-    return { kind: 'error', terminal: true, message: '上游流式响应失败', error, state };
-  }
+    if (parsed?.error || parsed?.type === 'error') throw new Error('上游流式响应失败');
+    if (anthropic && parsed?.type === 'message_stop') return { stop: true, value: { kind: 'done' } };
+    return { value: { kind: 'data', parsed } };
+  }, { acceptEventOnly: event => event === 'error' || (anthropic && event === 'message_stop') });
 }
 
 function shouldRecordPlaygroundUsage(state) {
@@ -74,4 +37,4 @@ function finalizePlaygroundStream(state) {
   return 'completed';
 }
 
-module.exports = { consumePlaygroundSseLines, consumePlaygroundSseLine, consumePlaygroundSseFrame, finalizePlaygroundStream, shouldRecordPlaygroundUsage, recordPlaygroundUsageIfCompleted };
+module.exports = { createPlaygroundSseReader, finalizePlaygroundStream, shouldRecordPlaygroundUsage, recordPlaygroundUsageIfCompleted };

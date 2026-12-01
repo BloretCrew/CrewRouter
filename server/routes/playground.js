@@ -22,7 +22,7 @@ const { notifyUser, NOTIFICATION_TYPES } = require('../utils/notifications');
 const { resolveModelConfig } = require('../utils/resolved-model-access');
 const { readProviderCandidates } = require('../utils/provider-candidates');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
-const { consumePlaygroundSseLines, finalizePlaygroundStream, recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
+const { createPlaygroundSseReader, finalizePlaygroundStream, recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
@@ -239,7 +239,10 @@ router.post('/chat', requireAuth, async (req, res) => {
 
     // 多 Key：顺序 / 权重尝试，失败后 fallback
     streamAbortController = isStream ? new AbortController() : null;
-    streamTimeout = isStream ? setTimeout(() => { timeoutAborted = true; streamAbortController.abort(); }, UPSTREAM_STREAM_TIMEOUT) : null;
+    streamTimeout = isStream ? setTimeout(() => {
+      timeoutAborted = true;
+      streamAbortController.abort(new DOMException('Upstream stream timed out', 'TimeoutError'));
+    }, UPSTREAM_STREAM_TIMEOUT) : null;
     let response = null;
     let lastErrText = '';
     let lastStatus = 502;
@@ -318,8 +321,8 @@ router.post('/chat', requireAuth, async (req, res) => {
       const streamStartTime = Date.now();
 
       const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+      const readSseChunk = createPlaygroundSseReader(provider.format);
+      const streamSignal = AbortSignal.any([lifecycle.signal, streamAbortController.signal]);
       let totalContent = '';
       let totalReasoning = '';
       let lastUsage = null;
@@ -327,14 +330,12 @@ router.post('/chat', requireAuth, async (req, res) => {
       let completionTokens = 0;
       let finishReason = null;
       let chunkCount = 0;
-      let sseLineCount = 0;
-      let jsonParseErrors = 0;
+      let sseFrameCount = 0;
       let firstChunkTime = null;
       let clientDisconnected = false;
       let streamCompleted = false;
       let streamFailed = false;
       const identityStream = createModelIdentityStream(modelIdentity);
-      const streamState = { clientDisconnected, timeoutAborted, streamCompleted, streamFailed, pendingEvent: '' };
       let backpressureCount = 0;
 
       // 检测客户端断开连接
@@ -342,7 +343,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         clientDisconnected = true;
         streamAbortController?.abort();
         reader.cancel().catch(() => {});
-        Logger.stream(`[Playground] 客户端断开连接: provider=${provider.id}, model=${model}, 已接收 ${chunkCount} 个chunk, ${sseLineCount} 行SSE`);
+        Logger.stream(`[Playground] 客户端断开连接: provider=${provider.id}, model=${model}, 已接收 ${chunkCount} 个chunk, ${sseFrameCount} 帧SSE`);
       };
       lifecycle.signal.addEventListener('abort', onDisconnect, { once: true });
       if (lifecycle.signal.aborted) onDisconnect();
@@ -360,112 +361,65 @@ router.post('/chat', requireAuth, async (req, res) => {
         return ok;
       };
 
-      const waitForDrain = () => {
-        return new Promise((resolve) => {
-          if (clientDisconnected) { resolve(); return; }
-          const onDrain = () => { cleanup(); resolve(); };
-          const onClose = () => { cleanup(); resolve(); };
-          const cleanup = () => { res.removeListener('drain', onDrain); lifecycle.signal.removeEventListener('abort', onClose); };
-          res.once('drain', onDrain);
-          lifecycle.signal.addEventListener('abort', onClose, { once: true });
-        });
-      };
+      const waitForDrain = () => waitForResponseDrain(res, streamSignal);
 
       try {
         while (true) {
           const { done, value } = await reader.read();
-          if (done) break;
-          identityStream.push(value);
-          if (clientDisconnected) {
-            Logger.stream(`[Playground] 客户端已断开, 停止读取上游: provider=${provider.id}, model=${model}`);
-            break;
-          }
-
-          if (!firstChunkTime) {
+          streamSignal.throwIfAborted();
+          if (!done) identityStream.push(value);
+          if (!done && !firstChunkTime) {
             firstChunkTime = Date.now();
             Logger.stream(`[Playground] 收到首个上游chunk: 等待耗时=${firstChunkTime - streamStartTime}ms, chunk大小=${value.length}bytes`);
           }
-          chunkCount++;
+          if (!done) chunkCount++;
 
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            if (!line.startsWith('data: ') && !line.startsWith('event:')) continue;
-            sseLineCount++;
-            streamState.clientDisconnected = clientDisconnected;
-            streamState.timeoutAborted = timeoutAborted;
-            streamState.streamCompleted = streamCompleted;
-            streamState.streamFailed = streamFailed;
-            const frameResult = consumePlaygroundSseLines(streamState, [line], provider.format);
-            const frame = frameResult.output[0];
-            streamCompleted = streamState.streamCompleted;
-            streamFailed = streamState.streamFailed;
-            if (frame.kind === 'ignore' || frame.kind === 'event') continue;
+          for (const frame of readSseChunk(value, done)) {
+            streamSignal.throwIfAborted();
+            sseFrameCount++;
             if (frame.kind === 'done') {
               Logger.stream(`[Playground] 收到上游完成事件`);
               streamCompleted = true;
               break;
             }
-            if (frame.kind === 'error') {
-              streamFailed = true;
-              Logger.error(`[Playground] 不可恢复的 SSE 错误: ${frame.message}`);
-              break;
-            }
-            try {
-              const parsed = frame.parsed;
-
-              if (provider.format === 'anthropic') {
-                if (parsed.type === 'content_block_delta') {
-                  if (parsed.delta?.type === 'thinking') {
-                    const thinkingChunk = parsed.delta?.thinking || '';
-                    totalReasoning += thinkingChunk;
-                    const ok = writeWithDrain(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: thinkingChunk }, index: 0 }] })}\n\n`);
-                    if (!ok) await waitForDrain();
-                  } else {
-                    const chunk = parsed.delta?.text || '';
-                    totalContent += chunk;
-                    const ok = writeWithDrain(`data: ${JSON.stringify({ choices: [{ delta: { content: chunk }, index: 0 }] })}\n\n`);
-                    if (!ok) await waitForDrain();
-                  }
-                } else if (parsed.type === 'content_block_start' && parsed.content_block?.type === 'thinking') {
-                  const ok = writeWithDrain(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '' }, index: 0 }] })}\n\n`);
-                  if (!ok) await waitForDrain();
-                } else if (parsed.type === 'message_start' && parsed.message?.usage) {
-                  anthropicUsage = parsed.message.usage;
-                } else if (parsed.type === 'message_delta' && parsed.usage) {
-                  completionTokens = parsed.usage.output_tokens || 0;
-                  finishReason = parsed.delta?.stop_reason || finishReason;
-                } else if (parsed.type === 'message_stop') {
-                  Logger.stream(`[Playground] 收到上游 message_stop 事件`);
+            const { parsed } = frame;
+            let delta;
+            if (provider.format === 'anthropic') {
+              if (parsed.type === 'content_block_delta') {
+                if (parsed.delta?.type === 'thinking') {
+                  const reasoning = parsed.delta.thinking || '';
+                  totalReasoning += reasoning;
+                  delta = { reasoning_content: reasoning };
+                } else {
+                  const content = parsed.delta?.text || '';
+                  totalContent += content;
+                  delta = { content };
                 }
-              } else {
-                const content = parsed.choices?.[0]?.delta?.content || '';
-                const reasoningContent = parsed.choices?.[0]?.delta?.reasoning_content || '';
-                totalContent += content;
-                totalReasoning += reasoningContent;
-                if (parsed.usage) {
-                  lastUsage = parsed.usage;
-                }
-                const finish = parsed.choices?.[0]?.finish_reason;
-                if (finish) finishReason = finish;
-                const forward = {};
-                if (content) forward.content = content;
-                if (reasoningContent) forward.reasoning_content = reasoningContent;
-                if (Object.keys(forward).length > 0) {
-                  const ok = writeWithDrain(`data: ${JSON.stringify({ choices: [{ delta: forward, index: 0 }] })}\n\n`);
-                  if (!ok) await waitForDrain();
-                }
+              } else if (parsed.type === 'content_block_start' && parsed.content_block?.type === 'thinking') {
+                delta = { reasoning_content: '' };
+              } else if (parsed.type === 'message_start' && parsed.message?.usage) {
+                anthropicUsage = parsed.message.usage;
+              } else if (parsed.type === 'message_delta' && parsed.usage) {
+                completionTokens = parsed.usage.output_tokens || 0;
+                finishReason = parsed.delta?.stop_reason || finishReason;
               }
-            } catch (e) {
-              jsonParseErrors++;
-              streamFailed = true;
-              Logger.error(`[Playground] 不可恢复的 SSE JSON 解析失败: data=${data.substring(0, 200)}, error=${e.message}`);
-              break;
+            } else {
+              const choice = parsed.choices?.[0];
+              const content = choice?.delta?.content || '';
+              const reasoning = choice?.delta?.reasoning_content || '';
+              totalContent += content;
+              totalReasoning += reasoning;
+              if (parsed.usage) lastUsage = parsed.usage;
+              if (choice?.finish_reason) finishReason = choice.finish_reason;
+              if (content || reasoning) {
+                delta = {};
+                if (content) delta.content = content;
+                if (reasoning) delta.reasoning_content = reasoning;
+              }
             }
+            if (delta && !writeWithDrain(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }] })}\n\n`)) await waitForDrain();
           }
-          if (streamFailed || streamCompleted) break;
+          if (done || streamCompleted) break;
         }
       } catch (err) {
         if (!clientDisconnected && !timeoutAborted) streamFailed = true;
@@ -523,7 +477,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         pointsCost = calculated.pointsCost;
       }
 
-      Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${backpressureCount}`);
+      Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseFrameCount=${sseFrameCount}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${backpressureCount}`);
       Logger.info(`[Playground] 流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
       await recordPlaygroundUsageIfCompleted({ streamCompleted, clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal]);
