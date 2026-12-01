@@ -482,6 +482,22 @@ test('quota and identity share a response while preserving their distinct frame 
   assert.equal(h.ends.at(-1).input_tokens, 2);
 });
 
+test('Responses quota snapshots retain explicit totals and merge cache-only frames', async () => {
+  const h = harness();
+  const frames = [
+    { usage: { input_tokens: 12, input_tokens_details: { cached_tokens: 8 } }, response: { usage: { output_tokens: 3, total_tokens: 19 } } },
+    { usage: { cached_tokens: 0, input_tokens_details: { cache_write_tokens: 4 }, output_tokens: '3' } },
+    { type: 'response.completed', response: { usage: { output_tokens: -1 } } },
+  ];
+  for (const [tail, expected] of [[[], [12, 3, 0, 4, 19]], [[{ usage: { completion_tokens: 5 } }], [12, 5, 0, 4, 17]]]) {
+    const wire = [...frames, ...tail].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('');
+    const response = await h.quotaFetch('mock', options('key', { quotaProvider: { ...provider, format: 'responses' } }), async () => new Response(wire));
+    await response.body.pipeTo(new WritableStream());
+    const { input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens } = h.ends.at(-1);
+    assert.deepEqual([input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_tokens], expected);
+  }
+});
+
 test('Gemini buffered usage records reasoning, cached tokens and upstream total', async () => {
   const h = harness();
   const payload = { usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 2, thoughtsTokenCount: 3, cachedContentTokenCount: 4, totalTokenCount: 16 } };

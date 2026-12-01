@@ -11,17 +11,32 @@ function observedTokenCount(value) {
 
 function usageMetadata(usage) {
   if (!usage || typeof usage !== 'object') return { usage_quality: 'unknown' };
-  const input = usage.input_tokens ?? usage.prompt_tokens;
-  const output = usage.output_tokens ?? usage.completion_tokens;
+  const input = usage.prompt_tokens ?? usage.input_tokens;
+  const output = usage.completion_tokens ?? usage.output_tokens;
   if (input == null && output == null) return { usage_quality: 'unknown' };
   return {
     input_tokens: input ?? null,
     output_tokens: output ?? null,
-    cache_read_tokens: usage.cache_read_input_tokens ?? usage.input_tokens_details?.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? null,
-    cache_creation_tokens: usage.cache_creation_input_tokens ?? null,
+    cache_read_tokens: usage.cached_tokens ?? usage.cache_read_input_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? null,
+    cache_creation_tokens: usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens ?? null,
     total_tokens: usage.total_tokens ?? (Number(input || 0) + Number(output || 0)),
     usage_quality: 'actual',
   };
+}
+
+function mergeOpenAIQuotaUsage(counts, usage) {
+  const input = observedTokenCount(usage.prompt_tokens ?? usage.input_tokens);
+  const output = observedTokenCount(usage.completion_tokens ?? usage.output_tokens);
+  const total = observedTokenCount(usage.total_tokens);
+  const cacheRead = observedTokenCount(usage.cached_tokens ?? usage.cache_read_input_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
+  const cacheWrite = observedTokenCount(usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens);
+  const changed = (input != null && input !== counts.input_tokens) || (output != null && output !== counts.output_tokens);
+  if (input != null) counts.input_tokens = input;
+  if (output != null) counts.output_tokens = output;
+  if (total != null || changed) counts.total_tokens = total;
+  if (cacheRead != null) counts.cached_tokens = cacheRead;
+  if (cacheWrite != null) counts.cache_creation_input_tokens = cacheWrite;
+  return counts.total_tokens == null && (counts.input_tokens ?? 0) + (counts.output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT ? null : counts;
 }
 
 function mergeGeminiUsage(counts, usage) {
@@ -68,10 +83,17 @@ function mergeAnthropicUsage(counts, usage) {
 function createQuotaUsageObserver(format, destination) {
   const anthropicCounts = format === 'anthropic' ? {} : null;
   let geminiCounts;
+  let openAIQuotaCounts;
   return value => {
-    let usage = value?.usage || value?.response?.usage || value?.message?.usage;
+    const directUsage = value?.usage;
+    const responseUsage = value?.response?.usage;
+    let usage = directUsage || responseUsage || value?.message?.usage;
     if (usage && anthropicCounts) {
       usage = mergeAnthropicUsage(anthropicCounts, usage);
+    } else if (usage) {
+      openAIQuotaCounts ??= {};
+      if (directUsage && responseUsage) mergeOpenAIQuotaUsage(openAIQuotaCounts, directUsage);
+      usage = mergeOpenAIQuotaUsage(openAIQuotaCounts, responseUsage || usage);
     } else if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
       geminiCounts ??= {};
       usage = mergeGeminiUsage(geminiCounts, value.usageMetadata);
@@ -80,9 +102,6 @@ function createQuotaUsageObserver(format, destination) {
     if (metadata?.usage_quality !== 'actual') return;
     for (const [key, value] of Object.entries(metadata)) {
       if (value != null) destination[key] = value;
-    }
-    if (usage.total_tokens == null) {
-      destination.total_tokens = Number(destination.input_tokens || 0) + Number(destination.output_tokens || 0);
     }
   };
 }
