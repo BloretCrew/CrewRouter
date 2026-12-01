@@ -96,19 +96,20 @@ async function validateApiKey(req, res, next, boundKey = null) {
     if (cached) {
       // 缓存命中：直接使用缓存的数据，但仍需检查额度
       Logger.debug(`[API密钥验证] 缓存命中: user=${cached.username}`);
+      const apiUser = { ...cached };
 
       let injectPrompt = null;
       try {
-        injectPrompt = await buildInjectedPrompt(cached.userId, cached.keyId);
+        injectPrompt = await buildInjectedPrompt(apiUser.userId, apiUser.keyId);
       } catch (err) {
         Logger.warn('[API密钥验证] 注入提示词查询失败:', err.message);
       }
 
       // Cached fields never substitute for current credential lifecycle state.
-      await refreshApiUserModelAuthorization(cached);
+      await refreshApiUserModelAuthorization(apiUser);
 
       // 检查密钥是否被禁用
-      if (cached.enabled === false) {
+      if (apiUser.enabled === false) {
         return sendAuthError(403, 'authentication_error', 'API key is disabled. Enable it in your console to resume access.', { code: 'key_disabled' });
       }
 
@@ -117,33 +118,34 @@ async function validateApiKey(req, res, next, boundKey = null) {
         `SELECT team_id, balance, is_admin, tags, timezone, policy_bypass, policy_bypass_until,
                 suspended_at, suspended_until, suspended_reason, suspended_scope
            FROM users WHERE id = $1`,
-        [cached.userId]
+        [apiUser.userId]
       );
       const member = membership.rows[0] || {};
-      cached.teamId = member.team_id || null;
-      cached.balance = member.balance || 0;
-      cached.isAdmin = member.is_admin === true;
-      cached.tags = Array.isArray(member.tags) ? member.tags : [];
-      cached.timezone = member.timezone || null;
-      cached.policyBypass = member.policy_bypass === true;
-      cached.policyBypassUntil = member.policy_bypass_until || null;
+      apiUser.teamId = member.team_id || null;
+      apiUser.balance = member.balance || 0;
+      apiUser.isAdmin = member.is_admin === true;
+      apiUser.tags = Array.isArray(member.tags) ? member.tags : [];
+      apiUser.timezone = member.timezone || null;
+      apiUser.policyBypass = member.policy_bypass === true;
+      apiUser.policyBypassUntil = member.policy_bypass_until || null;
       const suspended = suspensionState(member);
       if (suspended.suspended) {
-        return rejectSuspendedApiUser(req, sendAuthError, cached, suspended);
+        return rejectSuspendedApiUser(req, sendAuthError, apiUser, suspended);
       }
-      if (!await canConsumePoints({ userId: cached.userId, teamId: cached.teamId, balance: cached.balance })) {
-        notifyUser(cached.userId, NOTIFICATION_TYPES.QUOTA_INSUFFICIENT, '配额已用尽且积分不足，请及时充值或调整额度。', { source: 'api_key_validation' }).catch(() => {});
+      if (!await canConsumePoints(apiUser)) {
+        notifyUser(apiUser.userId, NOTIFICATION_TYPES.QUOTA_INSUFFICIENT, '配额已用尽且积分不足，请及时充值或调整额度。', { source: 'api_key_validation' }).catch(() => {});
         return sendAuthError(429, 'insufficient_quota', '配额已用尽且积分不足', { code: 'insufficient_quota' });
       }
 
       // 异步更新 last_used_at（不阻塞请求）
       pool.query(
         'UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE id = $1',
-        [cached.keyId]
+        [apiUser.keyId]
       ).catch(err => Logger.warn('[API密钥验证] 更新 last_used_at 失败:', err.message));
 
-      // Keep this request's prompt snapshot out of the shared credential cache.
-      req.apiUser = { ...cached, permissions: Array.isArray(cached.permissions) ? cached.permissions : [], injectPrompt };
+      apiUser.permissions = Array.isArray(apiUser.permissions) ? apiUser.permissions : [];
+      apiUser.injectPrompt = injectPrompt;
+      req.apiUser = apiUser;
       return next();
     }
 
@@ -225,14 +227,16 @@ async function validateApiKey(req, res, next, boundKey = null) {
       Logger.warn('[API密钥验证] 注入提示词查询失败:', err.message);
     }
 
+    const cacheEntry = boundKey ? null : { ...apiUser };
     await refreshApiUserModelAuthorization(apiUser);
     // Do not repopulate the cache until the current lifecycle check succeeds.
-    if (!boundKey) setCachedApiKey(apiKey, apiUser);
+    if (cacheEntry) setCachedApiKey(apiKey, cacheEntry);
     pool.query(
       'UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE id = $1',
       [keyData.id]
     ).catch(err => Logger.warn('[API密钥验证] 更新 last_used_at 失败:', err.message));
-    req.apiUser = { ...apiUser, injectPrompt };
+    apiUser.injectPrompt = injectPrompt;
+    req.apiUser = apiUser;
     next();
   } catch (error) {
     if (error instanceof ApiKeyLifecycleError) {

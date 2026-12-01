@@ -19,19 +19,22 @@ function worker(state) {
     Map, Date, setInterval() { return { unref() {} }; }, sha256Hex: value => value,
     Logger: { debug() {}, warn() {}, error() {} },
     pluginHooks: { hasSubscribers: () => false },
-    canConsumePoints: async () => true,
+    canConsumePoints: async account => state.checkQuota ? state.checkQuota(account) : true,
     isAnthropicApiPath: () => false,
     buildApiErrorBody: (_req, type, message, extra) => ({ type, message, ...extra }),
     ApiKeyLifecycleError: class extends Error {},
     suspensionState: () => ({ suspended: false }),
-    refreshApiUserModelAuthorization: async () => { if (state.pause) await state.pause; },
+    refreshApiUserModelAuthorization: async apiUser => {
+      if (state.pause) await state.pause;
+      apiUser.currentModelId = state.modelId || 'default-model';
+    },
     buildInjectedPrompt: async (user, id) => {
       assert.equal(user, 10);
       return state.fail ? Promise.reject(new Error('fake query failure')) : state.prompt(id);
     },
     pool: { query: async sql => ({ rows: sql.includes('SELECT ak.*') ? [key]
       : sql.includes('SELECT signature_enabled') ? [{ signature_enabled: null }]
-        : sql.includes('SELECT team_id') ? [{ team_id: null }] : [] }) },
+        : sql.includes('SELECT team_id') ? [state.member || { team_id: null }] : [] }) },
   });
   vm.runInContext(`${cache}\n${middleware}\nthis.api = { validateApiKey, getCachedApiKey, invalidateUserApiKeyCache };`, context);
   return {
@@ -44,6 +47,7 @@ function worker(state) {
       assert.equal(req.apiUser.userId, 10);
       assert.equal(req.apiUser.keyId, 1);
       assert.equal(Object.hasOwn(context.api.getCachedApiKey('test-key'), 'injectPrompt'), false);
+      assert.equal(Object.hasOwn(context.api.getCachedApiKey('test-key'), 'currentModelId'), false);
       return req.apiUser;
     },
   };
@@ -80,8 +84,40 @@ function worker(state) {
   assert.equal((await inFlight).injectPrompt, 'before-revocation', 'in-flight prompt snapshot');
   assert.equal((await third.request()).injectPrompt, null, 'no stale refill');
   state.pause = null;
+  const originalCache = { ...first.getCachedApiKey('test-key') };
+  let enterQuota;
+  let releaseQuota;
+  const quotaStarted = new Promise(resolve => { enterQuota = resolve; });
+  const quotaPaused = new Promise(resolve => { releaseQuota = resolve; });
+  state.member = { team_id: 7, balance: '0.000000' };
+  state.modelId = 'first-model';
+  state.checkQuota = async account => {
+    if (account.teamId === 7) {
+      enterQuota();
+      await quotaPaused;
+    }
+    return true;
+  };
+  const firstRequest = first.request();
+  try {
+    await quotaStarted;
+    state.member = { team_id: 8, balance: '2.000000' };
+    state.modelId = 'second-model';
+    const secondSnapshot = await first.request();
+    assert.equal(secondSnapshot.teamId, 8);
+    assert.equal(secondSnapshot.balance, '2.000000');
+    assert.equal(secondSnapshot.currentModelId, 'second-model');
+  } finally {
+    releaseQuota();
+  }
+  const firstSnapshot = await firstRequest;
+  assert.equal(firstSnapshot.teamId, 7, 'request keeps the team used by its quota check');
+  assert.equal(firstSnapshot.balance, '0.000000');
+  assert.equal(firstSnapshot.currentModelId, 'first-model');
+  assert.deepEqual({ ...first.getCachedApiKey('test-key') }, originalCache, 'request refreshes never update the shared cache');
+  state.checkQuota = null;
   state.fail = true;
   assert.equal((await first.request()).injectPrompt, null, 'warm query failure remains nonfatal');
   assert.equal((await worker(state).request()).injectPrompt, null, 'cold query failure remains nonfatal');
-  console.log('PASS inject prompt cache lifecycle: binding transitions, disable/delete, worker isolation, in-flight refill, query failures');
+  console.log('PASS inject prompt cache lifecycle: binding transitions, disable/delete, worker isolation, in-flight refill, concurrent snapshots, query failures');
 })().catch(error => { console.error(error); process.exitCode = 1; });
