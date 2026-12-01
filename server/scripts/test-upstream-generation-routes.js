@@ -509,6 +509,22 @@ async function main() {
     assert.doesNotMatch(result.text, /data: \[DONE\]/);
     assert.equal(state.billingAttempts, 0);
   });
+  test('Playground resumes forwarding after downstream drain', { simulateBackpressure: 'local-text' }, async f => {
+    const result = await post(f, '/playground/chat', { ...playgroundBody, stream: true });
+    assert.match(result.text, /local-text[\s\S]*data: \[DONE\]/);
+    assert.deepEqual(f.backpressure, { paused: true, resumed: true, earlyWrites: 0 });
+    assert.equal(state.billingAttempts, 1);
+  });
+  test('Playground closes upstream when the client disconnects during drain', { mode: 'endless', cancelOnEvent: 'local-text' }, async f => {
+    await assert.rejects(post(f, '/playground/chat', { ...playgroundBody, stream: true }), error => {
+      assert.match(error.responseText, /local-text/);
+      assert.doesNotMatch(error.responseText, /data: \[DONE\]/);
+      return true;
+    });
+    await eventually(() => f.received[0]?.closed, 'Playground must close the unfinished upstream');
+    assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
+    assert.equal(state.billingAttempts, 0);
+  });
   test('Playground resolves alias and provider group in one lookup each', { provider: { grp: 'playground-group' } }, async f => {
     state.providerPeers = [{ ...state.provider, id: 'peer', api_keys: ['local-key-peer'] }];
     state.provider.cooldownUntil = Date.now() + 60_000;

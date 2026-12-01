@@ -1,6 +1,7 @@
 const express = require('express');
 const { createModelIdentity } = require('../utils/model-identity');
 const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');
+const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const router = express.Router();
 const { requestMiddleware: quotaRequestMiddleware, quotaFetch } = require('../utils/quota-request-context');
 router.use(quotaRequestMiddleware);
@@ -333,40 +334,18 @@ router.post('/chat', requireAuth, async (req, res) => {
       let chunkCount = 0;
       let sseFrameCount = 0;
       let firstChunkTime = null;
-      let clientDisconnected = false;
       let streamCompleted = false;
       let streamFailed = false;
-      let backpressureCount = 0;
-
-      // 检测客户端断开连接
-      const onDisconnect = () => {
-        clientDisconnected = true;
-        streamAbortController?.abort();
-        reader.cancel().catch(() => {});
-        Logger.stream(`[Playground] 客户端断开连接: provider=${provider.id}, model=${model}, 已接收 ${chunkCount} 个chunk, ${sseFrameCount} 帧SSE`);
-      };
-      lifecycle.signal.addEventListener('abort', onDisconnect, { once: true });
-      if (lifecycle.signal.aborted) onDisconnect();
-
-      // 背压处理
-      const writeWithDrain = (data) => {
-        if (clientDisconnected) return false;
-        const ok = res.write(data);
-        if (!ok) {
-          backpressureCount++;
-          if (backpressureCount <= 3 || backpressureCount % 10 === 0) {
-            Logger.warn(`[Playground] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${backpressureCount}次`);
-          }
-        }
-        return ok;
-      };
-
-      const waitForDrain = () => waitForResponseDrain(res, streamSignal);
+      const upstream = watchClientStreamReader(reader, res, streamSignal, count => {
+        Logger.warn(`[Playground] 背压等待drain: provider=${provider.id}, model=${model}, 累计=${count}次`);
+      });
+      const isClientDisconnected = () => lifecycle.aborted || res.destroyed || res.writableEnded;
 
       try {
         while (true) {
+          upstream.assertConnected();
           const { done, value } = await reader.read();
-          streamSignal.throwIfAborted();
+          upstream.assertConnected();
           if (!done && !firstChunkTime) {
             firstChunkTime = Date.now();
             Logger.stream(`[Playground] 收到首个上游chunk: 等待耗时=${firstChunkTime - streamStartTime}ms, chunk大小=${value.length}bytes`);
@@ -374,7 +353,7 @@ router.post('/chat', requireAuth, async (req, res) => {
           if (!done) chunkCount++;
 
           for (const frame of readSseChunk(value, done)) {
-            streamSignal.throwIfAborted();
+            upstream.assertConnected();
             sseFrameCount++;
             if (frame.kind === 'done') {
               Logger.stream(`[Playground] 收到上游完成事件`);
@@ -416,31 +395,28 @@ router.post('/chat', requireAuth, async (req, res) => {
                 if (reasoning) delta.reasoning_content = reasoning;
               }
             }
-            if (delta && !writeWithDrain(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }] })}\n\n`)) await waitForDrain();
+            if (delta) await upstream.write(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }] })}\n\n`);
           }
           if (done || streamCompleted) break;
         }
       } catch (err) {
-        if (!clientDisconnected && !timeoutAborted) streamFailed = true;
-        if (timeoutAborted) {
+        if (isClientDisconnected()) {
+          Logger.stream(`[Playground] 客户端已断开: provider=${provider.id}, model=${model}, 已接收 ${chunkCount} 个chunk, ${sseFrameCount} 帧SSE`);
+        } else if (timeoutAborted || err.name === 'TimeoutError') {
+          timeoutAborted = true;
           Logger.error(`[Playground] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
-        } else if (err.name === 'AbortError' || err.name === 'TimeoutError') {
-          Logger.error(`[Playground] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
-        } else if (clientDisconnected) {
-          Logger.warn(`[Playground] 上游读取中断(客户端已断开): url=${url}, model=${model}, error=${err.message}`);
         } else {
+          streamFailed = true;
           Logger.error(`[Playground] 流式读取错误: ${err.message}, chunkCount=${chunkCount}`);
         }
       } finally {
-        lifecycle.signal.removeEventListener('abort', onDisconnect);
-        if (!streamSignal.aborted) {
+        if (!upstream.isDisconnected()) {
           void response.finishQuotaAttempt?.(streamCompleted && !streamFailed);
         }
-        await reader.cancel().catch(() => {});
-        reader.releaseLock();
+        await upstream.close();
       }
 
-      clientDisconnected ||= lifecycle.signal.aborted;
+      const clientDisconnected = isClientDisconnected();
       modelIdentity.finish();
       const streamTerminal = finalizePlaygroundStream({ clientDisconnected, timeoutAborted, streamCompleted, streamFailed });
       if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
@@ -476,7 +452,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         pointsCost = calculated.pointsCost;
       }
 
-      Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseFrameCount=${sseFrameCount}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${backpressureCount}`);
+      Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseFrameCount=${sseFrameCount}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${upstream.backpressureCount}`);
       Logger.info(`[Playground] 流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
       await recordPlaygroundUsageIfCompleted({ streamCompleted, clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal]);
