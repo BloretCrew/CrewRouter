@@ -247,100 +247,104 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     };
 
     try {
-      while (true) {
-        assertClientConnected();
-        const { done, value } = await reader.read();
-        assertClientConnected();
-
-        if (!done && !firstChunkTime) {
-          firstChunkTime = Date.now();
-          attempt.markFirstByte();
-          Logger.stream(`[proxyOpenAI] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
-        }
-        if (!done) chunkCount++;
-        for (const data of done ? dataReader.end() : dataReader.push(value)) {
-          assertClientConnected();
-          sseLineCount++;
-          if (data === '[DONE]') {
-            Logger.stream(`[proxyOpenAI] 收到上游 [DONE] 事件`);
-            gotDone = true;
-            continue;
-          }
-          await writeNormalizedChunk(data);
-        }
-        if (done) break;
-      }
-      if (!gotDone) {
-        const failure = new Error('Upstream stream ended without a completion event');
-        failure.code = 'upstream_stream_incomplete';
-        throw failure;
-      }
-    } catch (err) {
-      if (upstream.isDisconnected()) {
-        Logger.warn(`[proxyOpenAI] 上游读取中断(客户端已断开): url=${url}, model=${model}, error=${err.message}`);
-      } else if (err.name === 'AbortError' || err.name === 'TimeoutError') {
-        Logger.error(`[proxyOpenAI] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
-      } else {
-        Logger.error(`[proxyOpenAI] 流式读取错误: url=${url}, model=${model}, error=${err.message}, chunkCount=${chunkCount}`);
-      }
-      if (!upstream.isDisconnected()) {
-        const failure = { type: 'error', error: { type: 'api_error', message: 'Upstream stream interrupted', code: 'upstream_stream_interrupted' } };
-        res.write(`event: error\ndata: ${JSON.stringify(failure)}\n\n`);
-        res.end();
-      }
-      throw err;
-    } finally {
-      await upstream.close();
-    }
-
-    assertClientConnected();
-    const residualScrubbed = streamScrubber.flush();
-    if (residualScrubbed) {
-      await write(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
-      totalContent += residualScrubbed;
-    }
-    const latency = Date.now() - startTime;
-    const normalized = normalizeUsageTokens(lastUsage, 'openai');
-
-    // 流式签名：headers 已 flush，仅按智能跳过决定是否追加 content
-    if (gotDone) {
-      let suffix;
       try {
-        await finalizeStreamSignature(req, { model, normalized, providerName: provider.name, provider }, {
-          format: 'openai',
-          requestBody: body,
-          hasTextContent: totalContent.length > 0,
-          hasToolCalls,
-          finishReason,
-          emitText: async text => { suffix = text; }
-        });
-      } catch (e) {
-        Logger.warn(`[proxyOpenAI] 签名生成失败: ${e.message}`);
-      }
-      assertClientConnected();
-      if (suffix) {
-        const sigChunk = JSON.stringify(buildChatCompletionChunk({
-          id: streamChunkId, created: streamCreated, model, delta: { content: suffix }
-        }));
-        await write(`data: ${sigChunk}\n\n`);
-      }
-      for (const chunk of pendingFinishChunks) {
-        await write(`data: ${JSON.stringify(chunk)}\n\n`);
-      }
-      await write('data: [DONE]\n\n');
-    }
+        while (true) {
+          assertClientConnected();
+          const { done, value } = await reader.read();
+          assertClientConnected();
 
-    assertClientConnected();
-    res.end();
-    Logger.stream(`[proxyOpenAI] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, 背压次数=${upstream.backpressureCount}`);
-    const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;
-    Logger.info(`[proxyOpenAI] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${normalized.promptTokens || 0}, completion_tokens=${normalized.completionTokens || 0}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
-    const metricsSnapshot = attempt.finish({
-      promptTokens: normalized.promptTokens,
-      completionTokens: normalized.completionTokens,
-      completed: gotDone
-    });
-    return { ...normalized, content: totalContent, metrics: metricsSnapshot };
+          if (!done && !firstChunkTime) {
+            firstChunkTime = Date.now();
+            attempt.markFirstByte();
+            Logger.stream(`[proxyOpenAI] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
+          }
+          if (!done) chunkCount++;
+          for (const data of done ? dataReader.end() : dataReader.push(value)) {
+            assertClientConnected();
+            sseLineCount++;
+            if (data === '[DONE]') {
+              Logger.stream(`[proxyOpenAI] 收到上游 [DONE] 事件`);
+              gotDone = true;
+              continue;
+            }
+            await writeNormalizedChunk(data);
+          }
+          if (done) break;
+        }
+        if (!gotDone) {
+          const failure = new Error('Upstream stream ended without a completion event');
+          failure.code = 'upstream_stream_incomplete';
+          throw failure;
+        }
+      } catch (err) {
+        if (upstream.isDisconnected()) {
+          Logger.warn(`[proxyOpenAI] 上游读取中断(客户端已断开): url=${url}, model=${model}, error=${err.message}`);
+        } else if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+          Logger.error(`[proxyOpenAI] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
+        } else {
+          Logger.error(`[proxyOpenAI] 流式读取错误: url=${url}, model=${model}, error=${err.message}, chunkCount=${chunkCount}`);
+        }
+        if (!upstream.isDisconnected()) {
+          const failure = { type: 'error', error: { type: 'api_error', message: 'Upstream stream interrupted', code: 'upstream_stream_interrupted' } };
+          res.write(`event: error\ndata: ${JSON.stringify(failure)}\n\n`);
+          res.end();
+        }
+        throw err;
+      } finally {
+        await upstream.closeReader();
+      }
+
+      assertClientConnected();
+      const residualScrubbed = streamScrubber.flush();
+      if (residualScrubbed) {
+        await write(`data: ${JSON.stringify(buildChatCompletionChunk({ id: streamChunkId, created: streamCreated, model, delta: { content: residualScrubbed } }))}\n\n`);
+        totalContent += residualScrubbed;
+      }
+      const latency = Date.now() - startTime;
+      const normalized = normalizeUsageTokens(lastUsage, 'openai');
+
+      // 流式签名：headers 已 flush，仅按智能跳过决定是否追加 content
+      if (gotDone) {
+        let suffix;
+        try {
+          await finalizeStreamSignature(req, { model, normalized, providerName: provider.name, provider }, {
+            format: 'openai',
+            requestBody: body,
+            hasTextContent: totalContent.length > 0,
+            hasToolCalls,
+            finishReason,
+            emitText: async text => { suffix = text; }
+          });
+        } catch (e) {
+          Logger.warn(`[proxyOpenAI] 签名生成失败: ${e.message}`);
+        }
+        assertClientConnected();
+        if (suffix) {
+          const sigChunk = JSON.stringify(buildChatCompletionChunk({
+            id: streamChunkId, created: streamCreated, model, delta: { content: suffix }
+          }));
+          await write(`data: ${sigChunk}\n\n`);
+        }
+        for (const chunk of pendingFinishChunks) {
+          await write(`data: ${JSON.stringify(chunk)}\n\n`);
+        }
+        await write('data: [DONE]\n\n');
+      }
+
+      assertClientConnected();
+      res.end();
+      Logger.stream(`[proxyOpenAI] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, 背压次数=${upstream.backpressureCount}`);
+      const cacheHitRate = normalized.promptTokens > 0 ? (normalized.cachedTokens / normalized.promptTokens * 100).toFixed(1) : 0;
+      Logger.info(`[proxyOpenAI] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${normalized.promptTokens || 0}, completion_tokens=${normalized.completionTokens || 0}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
+      const metricsSnapshot = attempt.finish({
+        promptTokens: normalized.promptTokens,
+        completionTokens: normalized.completionTokens,
+        completed: gotDone
+      });
+      return { ...normalized, content: totalContent, metrics: metricsSnapshot };
+    } finally {
+      upstream.dispose();
+    }
   } else {
     // 非流式请求：带代理重试的 fetch
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(

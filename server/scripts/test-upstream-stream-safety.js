@@ -50,7 +50,8 @@ mock('utils/error-records.js', { captureCallError: noop, clientIp: () => '127.0.
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
 mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
 mock('utils/balance.js', { recordUsageAndDeduct: async () => ({ ok: true, id: 1 }) });
-mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
+let onStreamSignature;
+mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => { onStreamSignature?.(); return { appended: false, reason: 'empty' }; } });
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
 mock('fusion.js', { processFusion: async () => { throw new Error('Fusion is outside this test'); } });
@@ -240,7 +241,7 @@ async function main() {
   for (const [name, protocol] of cases) {
     const modes = ['success', 'error', 'error-residual', 'error-then-terminal', 'missing-terminal', 'drain-cancel', 'read-cancel'];
     if (name.startsWith('stream')) modes.push('initial-drain-cancel', 'terminal-drain-cancel', 'reader-signal-cancel');
-    if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
+    if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines', 'signature-close-cancel');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel', 'reader-signal-cancel');
     if (name === 'proxyAnthropicToAnthropic') modes.push('terminal-drain-cancel', 'reader-signal-cancel');
@@ -249,25 +250,34 @@ async function main() {
       total++;
       let f;
       const readerStart = readers.length;
+      const closeDuringSignature = mode === 'signature-close-cancel';
       const firstEvent = name === 'proxyOpenAIStreamToAnthropic' ? 'event: message_start' : 'response.created';
       const terminalWrite = mode === 'done-drain-cancel' ? 'data: [DONE]'
         : mode === 'terminal-drain-cancel' ? (name.startsWith('stream') ? 'event: response.completed' : 'event: message_stop') : '';
       const res = new Response(terminalWrite || (mode === 'initial-drain-cancel' ? firstEvent : mode === 'drain-cancel' ? 'local-text' : ''));
       try {
-        let frames = protocol.start + (mode.startsWith('success') && mode !== 'success-no-space-terminal' || terminalWrite ? protocol.stop + protocol.terminal
+        let frames = protocol.start + (mode.startsWith('success') && mode !== 'success-no-space-terminal' || terminalWrite || closeDuringSignature ? protocol.stop + protocol.terminal
           : mode === 'success-no-space-terminal' ? protocol.stop + protocol.terminalNoSpace
           : mode === 'error' ? protocol.error
           : mode === 'error-residual' ? protocol.error.trimEnd()
           : mode === 'error-then-terminal' ? protocol.error + protocol.terminal
           : mode === 'missing-terminal' ? protocol.stop : '');
         if (mode === 'success-mixed-lines') frames = frames.trimEnd().replaceAll('data: ', 'data:').replaceAll('\n\n', '\r\r\n');
-        f = await fixture(frames, mode.endsWith('-cancel') && !terminalWrite, mode === 'success-zstd' ? 'zstd' : null);
+        f = await fixture(frames, mode.endsWith('-cancel') && !terminalWrite && !closeDuringSignature, mode === 'success-zstd' ? 'zstd' : null);
         let error;
-        const readerCancellation = mode === 'reader-signal-cancel' ? new AbortController() : null;
-        if (readerCancellation) onReaderRead = () => readerCancellation.abort();
+        const readerCancellation = mode === 'reader-signal-cancel';
+        const isolatedSignal = readerCancellation || closeDuringSignature ? new AbortController() : null;
+        if (readerCancellation) onReaderRead = () => isolatedSignal.abort();
+        let signatureReached = false;
+        if (closeDuringSignature) {
+          onStreamSignature = () => {
+            signatureReached = readers[readerStart]?.released === 1;
+            res.emit('close');
+          };
+        }
         if (mode === 'read-cancel') onReaderRead = () => { res.destroyed = true; res.emit('close'); };
-        try { await bounded(invoke(name, f, res, readerCancellation?.signal)); } catch (caught) { error = caught; }
-        finally { onReaderRead = undefined; }
+        try { await bounded(invoke(name, f, res, isolatedSignal?.signal)); } catch (caught) { error = caught; }
+        finally { onReaderRead = undefined; onStreamSignature = undefined; }
         if (mode.startsWith('success')) {
           assert.equal(error, undefined, error?.stack);
           assert.ok(res.text.includes(name.startsWith('stream') ? 'response.completed' : name.includes('ToAnthropic') ? '"type":"message_stop"' : 'data: [DONE]'), 'Normal terminal must produce success');
@@ -276,9 +286,15 @@ async function main() {
           if (mode.startsWith('error')) assert.ok(error.code === 'upstream_stream_error' || error.message === 'Upstream stream reported an error', error.stack);
           if (mode === 'missing-terminal') assert.equal(error.code, 'upstream_stream_incomplete');
           if (mode.endsWith('-cancel')) assert.ok(error.name === 'AbortError' || error.code === 'ERR_STREAM_PREMATURE_CLOSE' || error.code === 'ERR_CANCELED', error.stack);
-          if (readerCancellation) {
+          if (closeDuringSignature) {
+            assert.equal(signatureReached, true, 'Reader must already be released during signature generation');
+            assert.equal(isolatedSignal.signal.aborted, false);
+            assert.equal(error.code, 'ERR_CANCELED');
+            assert.equal(res.writableEnded, false);
+            assert.equal(res.listenerCount('close'), 0);
+          } else if (readerCancellation) {
             if (name === 'proxyAnthropicToAnthropic') assert.equal(error.code, 'ERR_CANCELED');
-            else assert.equal(error, readerCancellation.signal.reason);
+            else assert.equal(error, isolatedSignal.signal.reason);
             assert.doesNotMatch(res.text, /event: error/);
             assert.equal(res.writableEnded, false);
             assert.equal(res.listenerCount('close'), 0);

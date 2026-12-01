@@ -391,132 +391,136 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   };
 
   try {
-    await emitSSE(messageStart);
-    while (true) {
-      upstream.assertConnected();
-      const { done, value } = await reader.read();
-      upstream.assertConnected();
-
-      if (!done && !firstChunkTime) {
-        firstChunkTime = Date.now();
-        attempt.markFirstByte();
-        Logger.stream(`[proxyOpenAIToAnthropic] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
-      }
-      if (!done) chunkCount++;
-      for (const data of done ? dataReader.end() : dataReader.push(value)) {
+    try {
+      await emitSSE(messageStart);
+      while (true) {
         upstream.assertConnected();
-        sseLineCount++;
-        if (data === '[DONE]') {
-          gotDone = true;
-          Logger.stream(`[proxyOpenAIToAnthropic] 收到上游 [DONE] 事件`);
-          break;
-        }
+        const { done, value } = await reader.read();
+        upstream.assertConnected();
 
-        try {
-          await handleOpenAIChunk(JSON.parse(data));
-        } catch (e) {
-          if (e?.name !== 'SyntaxError') throw e;
-          jsonParseErrors++;
-          Logger.warn(`[proxyOpenAIToAnthropic] JSON解析失败: data=${data.substring(0, 200)}, error=${e.message}`);
+        if (!done && !firstChunkTime) {
+          firstChunkTime = Date.now();
+          attempt.markFirstByte();
+          Logger.stream(`[proxyOpenAIToAnthropic] 收到首个上游chunk: 等待耗时=${firstChunkTime - startTime}ms, chunk大小=${value.length}bytes`);
         }
+        if (!done) chunkCount++;
+        for (const data of done ? dataReader.end() : dataReader.push(value)) {
+          upstream.assertConnected();
+          sseLineCount++;
+          if (data === '[DONE]') {
+            gotDone = true;
+            Logger.stream(`[proxyOpenAIToAnthropic] 收到上游 [DONE] 事件`);
+            break;
+          }
+
+          try {
+            await handleOpenAIChunk(JSON.parse(data));
+          } catch (e) {
+            if (e?.name !== 'SyntaxError') throw e;
+            jsonParseErrors++;
+            Logger.warn(`[proxyOpenAIToAnthropic] JSON解析失败: data=${data.substring(0, 200)}, error=${e.message}`);
+          }
+        }
+        if (done) break;
       }
-      if (done) break;
+      if (!gotDone) {
+        const failure = new Error('Upstream stream ended without a completion event');
+        failure.code = 'upstream_stream_incomplete';
+        throw failure;
+      }
+    } catch (err) {
+      if (upstream.isDisconnected()) {
+        Logger.warn(`[proxyOpenAIToAnthropic] 上游读取中断(客户端已断开): url=${url}, model=${model}, error=${err.message}`);
+      } else if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+        Logger.error(`[proxyOpenAIToAnthropic] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
+      } else {
+        Logger.error(`[proxyOpenAIToAnthropic] 流式读取错误: ${err.message}, chunkCount=${chunkCount}`);
+      }
+      if (!upstream.isDisconnected()) {
+        const failure = { type: 'error', error: { type: 'api_error', message: 'Upstream stream interrupted', code: 'upstream_stream_interrupted' } };
+        res.write(`event: error\ndata: ${JSON.stringify(failure)}\n\n`);
+        res.end();
+      }
+      throw err;
+    } finally {
+      await upstream.closeReader();
     }
-    if (!gotDone) {
-      const failure = new Error('Upstream stream ended without a completion event');
-      failure.code = 'upstream_stream_incomplete';
-      throw failure;
-    }
-  } catch (err) {
-    if (upstream.isDisconnected()) {
-      Logger.warn(`[proxyOpenAIToAnthropic] 上游读取中断(客户端已断开): url=${url}, model=${model}, error=${err.message}`);
-    } else if (err.name === 'AbortError' || err.name === 'TimeoutError') {
-      Logger.error(`[proxyOpenAIToAnthropic] 流式超时 (${UPSTREAM_STREAM_TIMEOUT}ms): url=${url}, model=${model}, 已接收 ${chunkCount} chunks`);
-    } else {
-      Logger.error(`[proxyOpenAIToAnthropic] 流式读取错误: ${err.message}, chunkCount=${chunkCount}`);
-    }
-    if (!upstream.isDisconnected()) {
-      const failure = { type: 'error', error: { type: 'api_error', message: 'Upstream stream interrupted', code: 'upstream_stream_interrupted' } };
-      res.write(`event: error\ndata: ${JSON.stringify(failure)}\n\n`);
-      res.end();
-    }
-    throw err;
-  } finally {
-    await upstream.close();
-  }
-  upstream.assertConnected();
+    upstream.assertConnected();
 
-  for (const event of toolAssembler.finish()) await emitSSE(event);
-  const stopReason = wireShapes.anthropicStopReason(rawFinish);
-  const promptTokens = lastUsage?.prompt_tokens || 0;
-  const completionTokens = lastUsage?.completion_tokens || 0;
-  const normalizedForSig = normalizeUsageTokens(lastUsage, 'openai');
+    for (const event of toolAssembler.finish()) await emitSSE(event);
+    const stopReason = wireShapes.anthropicStopReason(rawFinish);
+    const promptTokens = lastUsage?.prompt_tokens || 0;
+    const completionTokens = lastUsage?.completion_tokens || 0;
+    const normalizedForSig = normalizeUsageTokens(lastUsage, 'openai');
 
-  // 流式签名：有正文才追加；纯 tool 跳过，避免凭空 ensureTextBlockStarted
-  let suffix;
-  try {
-    await finalizeStreamSignature(req, {
-      model,
-      normalized: normalizedForSig,
-      providerName: provider.name,
-      provider
-    }, {
-      format: 'anthropic',
-      requestBody: openaiBody,
-      hasTextContent: totalContent.length > 0 || textBlockStarted,
-      hasToolCalls: toolAssembler.entries.size > 0,
-      stopReason,
-      emitText: async text => { suffix = text; }
+    // 流式签名：有正文才追加；纯 tool 跳过，避免凭空 ensureTextBlockStarted
+    let suffix;
+    try {
+      await finalizeStreamSignature(req, {
+        model,
+        normalized: normalizedForSig,
+        providerName: provider.name,
+        provider
+      }, {
+        format: 'anthropic',
+        requestBody: openaiBody,
+        hasTextContent: totalContent.length > 0 || textBlockStarted,
+        hasToolCalls: toolAssembler.entries.size > 0,
+        stopReason,
+        emitText: async text => { suffix = text; }
+      });
+    } catch (e) {
+      Logger.warn(`[proxyOpenAIToAnthropic] 签名生成失败: ${e.message}`);
+    }
+    if (suffix) {
+      await ensureTextBlockStarted();
+      await emitSSE({ type: 'content_block_delta', index: textBlockIndex, delta: { type: 'text_delta', text: suffix } });
+    }
+
+    // Close thinking content block if started
+    if (thinkingBlockIndex !== null) {
+      await emitSSE({ type: 'content_block_stop', index: thinkingBlockIndex });
+    }
+
+    // Close text content block if started
+    if (textBlockStarted) {
+      await emitSSE({ type: 'content_block_stop', index: textBlockIndex });
+    }
+
+    const sortedTools = [...toolAssembler.entries.values()].filter(entry => entry.opened).sort((a, b) => (b.blockIndex || 0) - (a.blockIndex || 0));
+    for (const entry of sortedTools) {
+      await emitSSE({ type: 'content_block_stop', index: entry.blockIndex });
+    }
+
+    const messageDelta = {
+      type: 'message_delta',
+      delta: { stop_reason: stopReason, stop_sequence: null },
+      usage: wireShapes.anthropicUsage(lastUsage)
+    };
+    await emitSSE(messageDelta);
+
+    const messageStop = { type: 'message_stop' };
+    await emitSSE(messageStop);
+
+    upstream.assertConnected();
+    res.end();
+    const latency = Date.now() - startTime;
+    const normalized = normalizeUsageTokens(lastUsage, 'openai');
+    if (currentProxyInfo?.proxyId) {
+      proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
+    }
+    Logger.stream(`[proxyOpenAIToAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, toolCalls=${toolAssembler.entries.size}, 背压次数=${upstream.backpressureCount}`);
+    const cacheHitRate = promptTokens > 0 ? ((normalized.cachedTokens || 0) / promptTokens * 100).toFixed(1) : 0;
+    Logger.info(`[proxyOpenAIToAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${promptTokens || 0}, completion_tokens=${completionTokens}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
+    const metricsSnapshot = attempt.finish({
+      promptTokens: promptTokens || normalized.promptTokens,
+      completionTokens: completionTokens || normalized.completionTokens,
+      completed: true
     });
-  } catch (e) {
-    Logger.warn(`[proxyOpenAIToAnthropic] 签名生成失败: ${e.message}`);
+    return { ...normalized, promptTokens, completionTokens, content: totalContent, metrics: metricsSnapshot };
+  } finally {
+    upstream.dispose();
   }
-  if (suffix) {
-    await ensureTextBlockStarted();
-    await emitSSE({ type: 'content_block_delta', index: textBlockIndex, delta: { type: 'text_delta', text: suffix } });
-  }
-
-  // Close thinking content block if started
-  if (thinkingBlockIndex !== null) {
-    await emitSSE({ type: 'content_block_stop', index: thinkingBlockIndex });
-  }
-
-  // Close text content block if started
-  if (textBlockStarted) {
-    await emitSSE({ type: 'content_block_stop', index: textBlockIndex });
-  }
-
-  const sortedTools = [...toolAssembler.entries.values()].filter(entry => entry.opened).sort((a, b) => (b.blockIndex || 0) - (a.blockIndex || 0));
-  for (const entry of sortedTools) {
-    await emitSSE({ type: 'content_block_stop', index: entry.blockIndex });
-  }
-
-  const messageDelta = {
-    type: 'message_delta',
-    delta: { stop_reason: stopReason, stop_sequence: null },
-    usage: wireShapes.anthropicUsage(lastUsage)
-  };
-  await emitSSE(messageDelta);
-
-  const messageStop = { type: 'message_stop' };
-  await emitSSE(messageStop);
-
-  upstream.assertConnected();
-  res.end();
-  const latency = Date.now() - startTime;
-  const normalized = normalizeUsageTokens(lastUsage, 'openai');
-  if (currentProxyInfo?.proxyId) {
-    proxyPool.markProxySuccess(provider.id, currentProxyInfo.proxyId, latency);
-  }
-  Logger.stream(`[proxyOpenAIToAnthropic] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - startTime : '-'}ms, toolCalls=${toolAssembler.entries.size}, 背压次数=${upstream.backpressureCount}`);
-  const cacheHitRate = promptTokens > 0 ? ((normalized.cachedTokens || 0) / promptTokens * 100).toFixed(1) : 0;
-  Logger.info(`[proxyOpenAIToAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${promptTokens || 0}, completion_tokens=${completionTokens}, cached_tokens=${normalized.cachedTokens || 0}, cache_hit_rate=${cacheHitRate}%`);
-  const metricsSnapshot = attempt.finish({
-    promptTokens: promptTokens || normalized.promptTokens,
-    completionTokens: completionTokens || normalized.completionTokens,
-    completed: true
-  });
-  return { ...normalized, promptTokens, completionTokens, content: totalContent, metrics: metricsSnapshot };
 }
 
 // OpenAI 非流式响应 -> Anthropic 格式

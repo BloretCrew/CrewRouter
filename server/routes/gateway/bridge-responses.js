@@ -173,109 +173,113 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   };
 
   try {
-    await emit({ type: 'response.created', response: baseResponse });
-    await emit({ type: 'response.in_progress', response: baseResponse });
-    while (true) {
-      upstream.assertConnected();
-      const { done, value } = await reader.read();
-      upstream.assertConnected();
-      if (!done) {
-        if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
-        chunkCount++;
-      }
-      for (const data of done ? dataReader.end() : dataReader.push(value)) {
+    try {
+      await emit({ type: 'response.created', response: baseResponse });
+      await emit({ type: 'response.in_progress', response: baseResponse });
+      while (true) {
         upstream.assertConnected();
-        sseLineCount++;
-        if (data === '[DONE]') { gotDone = true; continue; }
-        try {
-          await handleParsed(JSON.parse(data));
-        } catch (e) {
-          if (e?.name !== 'SyntaxError') throw e;
-          jsonParseErrors++;
+        const { done, value } = await reader.read();
+        upstream.assertConnected();
+        if (!done) {
+          if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
+          chunkCount++;
         }
+        for (const data of done ? dataReader.end() : dataReader.push(value)) {
+          upstream.assertConnected();
+          sseLineCount++;
+          if (data === '[DONE]') { gotDone = true; continue; }
+          try {
+            await handleParsed(JSON.parse(data));
+          } catch (e) {
+            if (e?.name !== 'SyntaxError') throw e;
+            jsonParseErrors++;
+          }
+        }
+        if (done) break;
       }
-      if (done) break;
+      if (!gotDone) {
+        const failure = new Error('Upstream stream ended without a completion event');
+        failure.code = 'upstream_stream_incomplete';
+        throw failure;
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
+        Logger.error(`[Responses/OpenAI] 流式读取错误: model=${model}, error=${err.message}`);
+      }
+      throw err;
+    } finally {
+      await upstream.closeReader();
     }
-    if (!gotDone) {
-      const failure = new Error('Upstream stream ended without a completion event');
-      failure.code = 'upstream_stream_incomplete';
-      throw failure;
+    upstream.assertConnected();
+
+    await closeReasoning();
+    const recordedContent = totalContent;
+    try {
+      await finalizeStreamSignature(req, {
+        model,
+        normalized: normalizeUsageTokens(lastUsage, 'openai'),
+        ...signatureMeta
+      }, {
+        format: 'responses',
+        requestBody: body,
+        hasTextContent: totalContent.length > 0,
+        hasToolCalls,
+        finishReason: rawFinish,
+        emitText: async text => {
+          totalContent += text;
+          await emit({ type: 'response.output_text.delta', item_id: `msg_${respId}`, output_index: textOutputIndex, content_index: 0, delta: text });
+        }
+      });
+    } catch (e) {
+      Logger.warn(`[Responses/OpenAI] 签名生成失败: ${e.message}`);
     }
-  } catch (err) {
-    if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
-      Logger.error(`[Responses/OpenAI] 流式读取错误: model=${model}, error=${err.message}`);
+    await closeText();
+
+    const toolCatalog = wireShapes.createResponsesToolCatalog(wireShapes.collectResponsesTools(body));
+    const toolCallIndices = Object.keys(toolCalls).map(Number).sort((a, b) => a - b);
+    const pendingTools = [];
+    for (const idx of toolCallIndices) {
+      const tc = toolCalls[idx];
+      if (!tc.name) continue;
+      pendingTools.push({ tc, idx });
     }
-    throw err;
+    const terminal = wireShapes.responsesTerminal(rawFinish, pendingTools.length > 0);
+    const truncated = terminal.status === 'incomplete';
+    for (const { tc, idx } of pendingTools) {
+      const outputIdx = nextOutputIndex++;
+      const built = wireShapes.responsesToolWire({
+        name: tc.name,
+        arguments: tc.arguments,
+        callId: tc.id,
+        respId,
+        index: idx,
+        truncated,
+        catalog: toolCatalog,
+        outputIndex: outputIdx
+      });
+      for (const event of built.events) await emit(event);
+      outputItems.push({ index: outputIdx, item: built.item });
+    }
+    const emittedTools = pendingTools.length;
+
+    const finalOutput = outputItems.sort((a, b) => a.index - b.index).map(entry => entry.item);
+    const normalized = normalizeUsageTokens(lastUsage, 'openai');
+    const completedResponse = {
+      ...baseResponse,
+      status: terminal.status,
+      incomplete_details: terminal.incomplete_details,
+      output: finalOutput,
+      usage: wireShapes.responsesUsage(lastUsage, normalized),
+      output_text: totalContent
+    };
+    await emit({ type: terminal.event, response: completedResponse });
+
+    const latency = Date.now() - startTime;
+    Logger.info(`[Responses/OpenAI] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
+    return { ...normalized, content: recordedContent };
   } finally {
-    await upstream.close();
+    upstream.dispose();
   }
-  upstream.assertConnected();
-
-  await closeReasoning();
-  const recordedContent = totalContent;
-  try {
-    await finalizeStreamSignature(req, {
-      model,
-      normalized: normalizeUsageTokens(lastUsage, 'openai'),
-      ...signatureMeta
-    }, {
-      format: 'responses',
-      requestBody: body,
-      hasTextContent: totalContent.length > 0,
-      hasToolCalls,
-      finishReason: rawFinish,
-      emitText: async text => {
-        totalContent += text;
-        await emit({ type: 'response.output_text.delta', item_id: `msg_${respId}`, output_index: textOutputIndex, content_index: 0, delta: text });
-      }
-    });
-  } catch (e) {
-    Logger.warn(`[Responses/OpenAI] 签名生成失败: ${e.message}`);
-  }
-  await closeText();
-
-  const toolCatalog = wireShapes.createResponsesToolCatalog(wireShapes.collectResponsesTools(body));
-  const toolCallIndices = Object.keys(toolCalls).map(Number).sort((a, b) => a - b);
-  const pendingTools = [];
-  for (const idx of toolCallIndices) {
-    const tc = toolCalls[idx];
-    if (!tc.name) continue;
-    pendingTools.push({ tc, idx });
-  }
-  const terminal = wireShapes.responsesTerminal(rawFinish, pendingTools.length > 0);
-  const truncated = terminal.status === 'incomplete';
-  for (const { tc, idx } of pendingTools) {
-    const outputIdx = nextOutputIndex++;
-    const built = wireShapes.responsesToolWire({
-      name: tc.name,
-      arguments: tc.arguments,
-      callId: tc.id,
-      respId,
-      index: idx,
-      truncated,
-      catalog: toolCatalog,
-      outputIndex: outputIdx
-    });
-    for (const event of built.events) await emit(event);
-    outputItems.push({ index: outputIdx, item: built.item });
-  }
-  const emittedTools = pendingTools.length;
-
-  const finalOutput = outputItems.sort((a, b) => a.index - b.index).map(entry => entry.item);
-  const normalized = normalizeUsageTokens(lastUsage, 'openai');
-  const completedResponse = {
-    ...baseResponse,
-    status: terminal.status,
-    incomplete_details: terminal.incomplete_details,
-    output: finalOutput,
-    usage: wireShapes.responsesUsage(lastUsage, normalized),
-    output_text: totalContent
-  };
-  await emit({ type: terminal.event, response: completedResponse });
-
-  const latency = Date.now() - startTime;
-  Logger.info(`[Responses/OpenAI] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
-  return { ...normalized, content: recordedContent };
 }
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
@@ -417,117 +421,121 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   };
 
   try {
-    await emit({ type: 'response.created', response: baseResponse });
-    await emit({ type: 'response.in_progress', response: baseResponse });
-    while (true) {
-      upstream.assertConnected();
-      const { done, value } = await reader.read();
-      upstream.assertConnected();
-      if (!done) {
-        if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
-        chunkCount++;
-      }
-      for (const data of done ? dataReader.end() : dataReader.push(value)) {
+    try {
+      await emit({ type: 'response.created', response: baseResponse });
+      await emit({ type: 'response.in_progress', response: baseResponse });
+      while (true) {
         upstream.assertConnected();
-        sseLineCount++;
-        try {
-          await handleParsed(JSON.parse(data));
-        } catch (e) {
-          if (e?.name !== 'SyntaxError') throw e;
-          jsonParseErrors++;
+        const { done, value } = await reader.read();
+        upstream.assertConnected();
+        if (!done) {
+          if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
+          chunkCount++;
         }
+        for (const data of done ? dataReader.end() : dataReader.push(value)) {
+          upstream.assertConnected();
+          sseLineCount++;
+          try {
+            await handleParsed(JSON.parse(data));
+          } catch (e) {
+            if (e?.name !== 'SyntaxError') throw e;
+            jsonParseErrors++;
+          }
+        }
+        if (done) break;
       }
-      if (done) break;
+      if (!gotDone) {
+        const failure = new Error('Upstream stream ended without a completion event');
+        failure.code = 'upstream_stream_incomplete';
+        throw failure;
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
+        Logger.error(`[Responses/Anthropic] 流式读取错误: model=${model}, error=${err.message}`);
+      }
+      throw err;
+    } finally {
+      await upstream.closeReader();
     }
-    if (!gotDone) {
-      const failure = new Error('Upstream stream ended without a completion event');
-      failure.code = 'upstream_stream_incomplete';
-      throw failure;
+    upstream.assertConnected();
+
+    if (reasoningOpen) {
+      reasoningOpen = false;
+      for (const event of wireShapes.reasoningDoneEvents(`rs_${respId}`, reasoningIndex, reasoningText)) await emit(event);
+      outputItems.push({ index: reasoningIndex, item: wireShapes.reasoningItem(`rs_${respId}`, reasoningText) });
     }
-  } catch (err) {
-    if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
-      Logger.error(`[Responses/Anthropic] 流式读取错误: model=${model}, error=${err.message}`);
+    const recordedContent = totalContent;
+    try {
+      await finalizeStreamSignature(req, {
+        model,
+        normalized: normalizeUsageTokens({
+          input_tokens: anthropicUsage.input_tokens || 0,
+          output_tokens: completionTokens,
+          cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
+          cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
+        }, 'anthropic'),
+        ...signatureMeta
+      }, {
+        format: 'responses',
+        requestBody: body,
+        hasTextContent: totalContent.length > 0,
+        hasToolCalls: toolUseBlocks.length > 0,
+        finishReason: stopReason,
+        emitText: async text => {
+          totalContent += text;
+          await emit({ type: 'response.output_text.delta', item_id: `msg_${respId}`, output_index: textOutputIndex, content_index: 0, delta: text });
+        }
+      });
+    } catch (e) {
+      Logger.warn(`[Responses/Anthropic] 签名生成失败: ${e.message}`);
     }
-    throw err;
+    await closeText();
+
+    const toolCatalog = wireShapes.createResponsesToolCatalog(wireShapes.collectResponsesTools(body));
+    const pendingTools = toolUseBlocks.filter(tool => tool.name);
+    const terminal = wireShapes.responsesTerminal(stopReason, pendingTools.length > 0);
+    const truncated = terminal.status === 'incomplete';
+    for (let index = 0; index < pendingTools.length; index++) {
+      const tool = pendingTools[index];
+      const outputIdx = nextOutputIndex++;
+      const built = wireShapes.responsesToolWire({
+        name: tool.name,
+        arguments: tool.arguments,
+        callId: tool.id,
+        respId,
+        index,
+        truncated,
+        catalog: toolCatalog,
+        outputIndex: outputIdx
+      });
+      for (const event of built.events) await emit(event);
+      outputItems.push({ index: outputIdx, item: built.item });
+    }
+    const emittedTools = pendingTools.length;
+
+    const finalOutput = outputItems.sort((a, b) => a.index - b.index).map(entry => entry.item);
+    const syntheticUsage = {
+      input_tokens: anthropicUsage.input_tokens || 0, output_tokens: completionTokens,
+      cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
+      cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
+    };
+    const normalized = normalizeUsageTokens(syntheticUsage, 'anthropic');
+    const completedResponse = {
+      ...baseResponse,
+      status: terminal.status,
+      incomplete_details: terminal.incomplete_details,
+      output: finalOutput,
+      usage: wireShapes.responsesUsage(syntheticUsage, normalized),
+      output_text: totalContent
+    };
+    await emit({ type: terminal.event, response: completedResponse });
+
+    const latency = Date.now() - startTime;
+    Logger.info(`[Responses/Anthropic] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
+    return { ...normalized, content: recordedContent };
   } finally {
-    await upstream.close();
+    upstream.dispose();
   }
-  upstream.assertConnected();
-
-  if (reasoningOpen) {
-    reasoningOpen = false;
-    for (const event of wireShapes.reasoningDoneEvents(`rs_${respId}`, reasoningIndex, reasoningText)) await emit(event);
-    outputItems.push({ index: reasoningIndex, item: wireShapes.reasoningItem(`rs_${respId}`, reasoningText) });
-  }
-  const recordedContent = totalContent;
-  try {
-    await finalizeStreamSignature(req, {
-      model,
-      normalized: normalizeUsageTokens({
-        input_tokens: anthropicUsage.input_tokens || 0,
-        output_tokens: completionTokens,
-        cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
-        cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
-      }, 'anthropic'),
-      ...signatureMeta
-    }, {
-      format: 'responses',
-      requestBody: body,
-      hasTextContent: totalContent.length > 0,
-      hasToolCalls: toolUseBlocks.length > 0,
-      finishReason: stopReason,
-      emitText: async text => {
-        totalContent += text;
-        await emit({ type: 'response.output_text.delta', item_id: `msg_${respId}`, output_index: textOutputIndex, content_index: 0, delta: text });
-      }
-    });
-  } catch (e) {
-    Logger.warn(`[Responses/Anthropic] 签名生成失败: ${e.message}`);
-  }
-  await closeText();
-
-  const toolCatalog = wireShapes.createResponsesToolCatalog(wireShapes.collectResponsesTools(body));
-  const pendingTools = toolUseBlocks.filter(tool => tool.name);
-  const terminal = wireShapes.responsesTerminal(stopReason, pendingTools.length > 0);
-  const truncated = terminal.status === 'incomplete';
-  for (let index = 0; index < pendingTools.length; index++) {
-    const tool = pendingTools[index];
-    const outputIdx = nextOutputIndex++;
-    const built = wireShapes.responsesToolWire({
-      name: tool.name,
-      arguments: tool.arguments,
-      callId: tool.id,
-      respId,
-      index,
-      truncated,
-      catalog: toolCatalog,
-      outputIndex: outputIdx
-    });
-    for (const event of built.events) await emit(event);
-    outputItems.push({ index: outputIdx, item: built.item });
-  }
-  const emittedTools = pendingTools.length;
-
-  const finalOutput = outputItems.sort((a, b) => a.index - b.index).map(entry => entry.item);
-  const syntheticUsage = {
-    input_tokens: anthropicUsage.input_tokens || 0, output_tokens: completionTokens,
-    cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
-    cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
-  };
-  const normalized = normalizeUsageTokens(syntheticUsage, 'anthropic');
-  const completedResponse = {
-    ...baseResponse,
-    status: terminal.status,
-    incomplete_details: terminal.incomplete_details,
-    output: finalOutput,
-    usage: wireShapes.responsesUsage(syntheticUsage, normalized),
-    output_text: totalContent
-  };
-  await emit({ type: terminal.event, response: completedResponse });
-
-  const latency = Date.now() - startTime;
-  Logger.info(`[Responses/Anthropic] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
-  return { ...normalized, content: recordedContent };
 }
 
 async function proxyOpenAIForResponses(provider, model, chatBody, res, req, respId, body, options = {}) {
