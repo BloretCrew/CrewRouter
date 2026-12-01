@@ -386,6 +386,23 @@ test('relay matches snapshots by item ID or output position without changing the
   assert.deepEqual(output.map(item => item.content[0].text), snapshots.map((_, index) => `正文${index}${index === snapshots.length - 1 ? '\n\nSIG' : ''}`));
 });
 
+test('relay closes named and unbound parts in arrival order without closing unrelated parts', async () => {
+  for (const namedFirst of [true, false]) {
+    const named = { type: 'response.output_text.delta', item_id: 'one', output_index: 0, content_index: 0, delta: 'named' };
+    const unbound = { type: 'response.output_text.delta', output_index: 0, content_index: 1, delta: 'unbound' };
+    const unrelated = { type: 'response.output_text.delta', output_index: 1, content_index: 0, delta: 'other' };
+    const item = textItem('one', []);
+    const fixture = await relayCase('responses', { enabled: false, injectPrompt: 'configured', events: [
+      ...(namedFirst ? [named, unrelated, unbound] : [unbound, unrelated, named]),
+      { type: 'response.output_item.done', output_index: 0, item },
+      { ...unrelated, delta: ' next' }, completed([item]),
+    ] });
+    await fixture.relay.finish();
+    const text = fixture.data().filter(event => event.type === 'response.output_text.delta').map(event => event.delta).filter(Boolean);
+    assert.deepEqual(text, namedFirst ? ['named', 'unbound', 'other next'] : ['unbound', 'named', 'other next']);
+  }
+});
+
 test('relay regression responses: content_part.added 不得越过前一 part 的 pending done', async () => {
   const item = textItem('msg_1', ['first', 'second']);
   const f = await relayCase('responses', { events: [

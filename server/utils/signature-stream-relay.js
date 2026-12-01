@@ -17,7 +17,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const parts = new Map();
   const partsByItem = new Map();
   const partsByOutput = new Map();
-  const unboundOutputs = new Set();
+  const unboundPartsByOutput = new Map();
   const responseItems = new Set();
   const responseParts = new Set();
   const responseDoneItems = new Set();
@@ -77,11 +77,17 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const responsePart = data => {
     const key = keyFor(data);
     if (!parts.has(key)) {
-      const part = makePart({ item_id: data.item_id, output_index: data.output_index ?? 0, content_index: data.content_index ?? 0 });
+      const part = makePart({
+        item_id: data.item_id, output_index: data.output_index ?? 0, content_index: data.content_index ?? 0,
+        order: parts.size,
+      });
       parts.set(key, part);
       indexPart(partsByItem, part.item_id, part);
       indexPart(partsByOutput, part.output_index, part);
-      if (!part.item_id) unboundOutputs.add(part.output_index);
+      if (!part.item_id) {
+        if (!unboundPartsByOutput.has(part.output_index)) unboundPartsByOutput.set(part.output_index, []);
+        unboundPartsByOutput.get(part.output_index).push(part);
+      }
     }
     return parts.get(key);
   };
@@ -113,6 +119,24 @@ async function relaySignatureStream({ response, req, res, format, model, provide
     if (residual) await route(deltaFor(part, residual));
     part.closed = true;
     if (candidate === part) buffering = true;
+  };
+  const closeItemParts = async (itemId, outputIndex) => {
+    const byId = partsByItem.get(itemId)?.ordered || [];
+    const byPosition = unboundPartsByOutput.get(outputIndex) || [];
+    let itemIndex = 0;
+    let positionIndex = 0;
+    while (itemIndex < byId.length || positionIndex < byPosition.length) {
+      const named = byId[itemIndex];
+      const unbound = byPosition[positionIndex];
+      if (unbound && (!named || unbound.order <= named.order)) {
+        positionIndex++;
+        if (unbound === named) itemIndex++;
+        await closePart(unbound);
+      } else {
+        itemIndex++;
+        await closePart(named);
+      }
+    }
   };
   const cleanSnapshot = text => injectPrompt ? scrubInjectedEcho(text, { exactText: injectPrompt }) : text;
   const findPart = (item, outputIndex, contentIndex) => (item?.id ? partsByItem.get(item.id) : partsByOutput.get(outputIndex))?.byContent.get(contentIndex);
@@ -267,12 +291,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         if (data.type === 'response.output_item.done') {
           await restoreItem(data.item, data.output_index, true);
           responseDoneItems.add(data.item.id || data.output_index);
-          const itemParts = unboundOutputs.has(data.output_index)
-            ? parts.values()
-            : (partsByItem.get(data.item.id)?.ordered || []);
-          for (const part of itemParts) {
-            if (part.item_id === data.item.id || (!part.item_id && part.output_index === data.output_index)) await closePart(part);
-          }
+          await closeItemParts(data.item.id, data.output_index);
         }
         patchResponseEvent(data);
       }
