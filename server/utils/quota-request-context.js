@@ -253,7 +253,7 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
     },
     onCancel: () => end('cancelled'),
     onCancelStart: () => { attempt.cancelling = true; },
-    metadata: { quotaAttempt: attempt },
+    metadata: { quotaAttempt: attempt, finishQuotaAttempt: finish },
   });
 }
 

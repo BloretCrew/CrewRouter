@@ -137,6 +137,22 @@ test('HTTP body EOF, cancel, actual key fallback and billing isolation', async t
   });
 });
 
+test('a recognized SSE terminal can preserve attempt success when the remaining body is cancelled', async () => {
+  const h = harness();
+  const body = new ReadableStream({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('data: {"usage":{"prompt_tokens":2,"completion_tokens":3}}\n\ndata: [DONE]\n\n'));
+  } });
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(body));
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).done, false);
+  await response.finishQuotaAttempt();
+  await reader.cancel();
+  await h.linkUsage({ id: 31, attempt: response.quotaAttempt });
+  assert.equal(h.ends.at(-1).status, 'success');
+  assert.equal(h.ends.at(-1).usage_record_id, 31);
+  assert.equal(h.ends.at(-1).total_tokens, 5);
+});
+
 test('network failure, timeout, abort before send and non-LLM exclusion', async () => {
   const h = harness();
   const state = { id: 'logical', attempts: [], skips: [] };

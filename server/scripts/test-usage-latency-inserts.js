@@ -26,7 +26,7 @@ test('every gateway usage insert carries latency metric columns and values', () 
 
 test('playground usage inserts carry latency metric columns and values', () => {
   const inserts = count(playgroundSource, /INSERT INTO usage_records/g);
-  assert.equal(inserts, 2);
+  assert.equal(inserts, 1);
   assert.ok(count(playgroundSource, /USAGE_METRIC_COLUMNS/g) >= inserts);
   assert.ok(count(playgroundSource, /usageMetricPlaceholders\(/g) >= inserts);
   assert.ok(count(playgroundSource, /usageMetricValues\(/g) >= inserts);

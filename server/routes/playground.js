@@ -1,7 +1,8 @@
 const express = require('express');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
+const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');
 const router = express.Router();
-const { requestMiddleware: quotaRequestMiddleware, quotaFetch, linkUsage } = require('../utils/quota-request-context');
+const { requestMiddleware: quotaRequestMiddleware, quotaFetch } = require('../utils/quota-request-context');
 router.use(quotaRequestMiddleware);
 const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
@@ -13,7 +14,9 @@ const { redactMediaForStorage } = require('../utils/media-redact');
 const { recordQuotaData } = require('../utils/quota-data');
 const { recordModelCall } = require('../utils/model-uptime');
 const { recordLiveCallTest } = require('../utils/model-test');
-const { canConsumePoints, calculatePointsToDeduct } = require('../utils/points-deduct');
+const { canConsumePoints } = require('../utils/points-deduct');
+const { recordUsageAndDeduct } = require('../utils/balance');
+const { adjustBillingCost } = require('./gateway/billing-hook');
 const { clientMetaFromReq } = require('../utils/request-source');
 const { notifyUser, NOTIFICATION_TYPES } = require('../utils/notifications');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
@@ -75,6 +78,7 @@ router.post('/chat', requireAuth, async (req, res) => {
   let streamAbortController = null;
   let streamTimeout = null;
   let timeoutAborted = false;
+  const lifecycle = createRequestLifecycle(req, res);
   try {
     const userResult = await pool.query('SELECT balance, team_id FROM users WHERE id = $1', [userId]);
     const account = userResult.rows[0];
@@ -274,7 +278,7 @@ router.post('/chat', requireAuth, async (req, res) => {
           method: 'POST',
           headers,
           body: JSON.stringify(upstreamBody),
-          signal: streamAbortController?.signal || AbortSignal.timeout(UPSTREAM_TIMEOUT),
+          signal: AbortSignal.any([lifecycle.signal, streamAbortController?.signal || AbortSignal.timeout(UPSTREAM_TIMEOUT)]),
           redirect: 'manual'
         });
       } catch (fetchErr) {
@@ -344,12 +348,14 @@ router.post('/chat', requireAuth, async (req, res) => {
       let backpressureCount = 0;
 
       // 检测客户端断开连接
-      req.on('close', () => {
+      const onDisconnect = () => {
         clientDisconnected = true;
         streamAbortController?.abort();
         reader.cancel().catch(() => {});
         Logger.stream(`[Playground] 客户端断开连接: provider=${provider.id}, model=${model}, 已接收 ${chunkCount} 个chunk, ${sseLineCount} 行SSE`);
-      });
+      };
+      lifecycle.signal.addEventListener('abort', onDisconnect, { once: true });
+      if (lifecycle.signal.aborted) onDisconnect();
 
       // 背压处理
       const writeWithDrain = (data) => {
@@ -369,9 +375,9 @@ router.post('/chat', requireAuth, async (req, res) => {
           if (clientDisconnected) { resolve(); return; }
           const onDrain = () => { cleanup(); resolve(); };
           const onClose = () => { cleanup(); resolve(); };
-          const cleanup = () => { res.removeListener('drain', onDrain); req.removeListener('close', onClose); };
+          const cleanup = () => { res.removeListener('drain', onDrain); lifecycle.signal.removeEventListener('abort', onClose); };
           res.once('drain', onDrain);
-          req.once('close', onClose);
+          lifecycle.signal.addEventListener('abort', onClose, { once: true });
         });
       };
 
@@ -410,10 +416,6 @@ router.post('/chat', requireAuth, async (req, res) => {
             if (frame.kind === 'done') {
               Logger.stream(`[Playground] 收到上游完成事件`);
               streamCompleted = true;
-              if (!clientDisconnected && !res.writableEnded) {
-                const ok = writeWithDrain('data: [DONE]\n\n');
-                if (!ok) await waitForDrain();
-              }
               break;
             }
             if (frame.kind === 'error') {
@@ -486,21 +488,23 @@ router.post('/chat', requireAuth, async (req, res) => {
         } else {
           Logger.error(`[Playground] 流式读取错误: ${err.message}, chunkCount=${chunkCount}`);
         }
+      } finally {
+        lifecycle.signal.removeEventListener('abort', onDisconnect);
+        if (streamCompleted && !lifecycle.aborted && !streamFailed && !timeoutAborted) {
+          void response.finishQuotaAttempt?.();
+        }
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
       }
 
+      clientDisconnected ||= lifecycle.signal.aborted;
       identityStream.finish();
       const streamTerminal = finalizePlaygroundStream({ clientDisconnected, timeoutAborted, streamCompleted, streamFailed });
-      if (streamTerminal === 'failed') streamFailed = true;
       if (streamTimeout) { clearTimeout(streamTimeout); streamTimeout = null; }
-      if ((streamFailed || timeoutAborted) && !clientDisconnected && !res.writableEnded) {
-        const errorPayload = { error: { message: '上游流式响应失败', type: 'upstream_stream_error', terminal: true } };
-        if (!res.writableEnded) res.write(`data: ${JSON.stringify(errorPayload)}\n\n`);
-      } else if (!streamCompleted && !clientDisconnected && !res.writableEnded) {
-        res.write('data: [DONE]\n\n');
-      }
-      if (!res.writableEnded) res.end();
-
       if (streamTerminal !== 'completed') {
+        if (!clientDisconnected && !res.writableEnded) {
+          res.end(playgroundStreamError('上游流式响应失败', 'upstream_stream_error'));
+        }
         streamAbortController?.abort();
         recordModelCall(model, false);
         recordLiveCallTest(model, { ok: false, error: clientDisconnected ? 'client disconnected' : timeoutAborted ? 'upstream timeout' : 'upstream stream error' });
@@ -511,13 +515,12 @@ router.post('/chat', requireAuth, async (req, res) => {
       let normalized;
       if (provider.format === 'anthropic') {
         const syntheticUsage = {
-          input_tokens: anthropicUsage.input_tokens || 0,
+          ...anthropicUsage,
           output_tokens: completionTokens
         };
         normalized = normalizeUsageTokens(syntheticUsage, 'anthropic');
       } else {
         normalized = normalizeUsageTokens(lastUsage, 'openai');
-        normalized.completionTokens = completionTokens;
       }
 
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
@@ -533,11 +536,10 @@ router.post('/chat', requireAuth, async (req, res) => {
       Logger.stream(`[Playground] 流式传输统计: chunkCount=${chunkCount}, sseLineCount=${sseLineCount}, jsonParseErrors=${jsonParseErrors}, contentLength=${totalContent.length}, reasoningLength=${totalReasoning.length}, 首chunk耗时=${firstChunkTime ? firstChunkTime - streamStartTime : '-'}ms, 客户端断开=${clientDisconnected}, 背压次数=${backpressureCount}`);
       Logger.info(`[Playground] 流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
-      try {
-        await recordPlaygroundUsageIfCompleted({ streamCompleted: streamTerminal === 'completed', clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot()]);
-      } catch (e) {
-        Logger.error(`[Playground] 记录使用量异常: ${e.message}`);
-      }
+      await recordPlaygroundUsageIfCompleted({ streamCompleted, clientDisconnected, timeoutAborted, streamFailed }, recordUsage, [userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, totalContent, normalized, totalReasoning, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal]);
+      lifecycle.signal.throwIfAborted();
+      if (res.write('data: [DONE]\n\n') === false) await waitForResponseDrain(res, lifecycle.signal);
+      res.end();
       recordModelCall(model, true);
       recordLiveCallTest(model, {
         ok: true,
@@ -551,9 +553,10 @@ router.post('/chat', requireAuth, async (req, res) => {
       modelIdentity.finish();
 
       let normalized;
+      let reply = data;
       if (provider.format === 'anthropic') {
         normalized = normalizeUsageTokens(data.usage, 'anthropic');
-        const openaiResp = {
+        reply = {
           id: data.id || 'chatcmpl-' + Date.now(),
           choices: [{
             message: { role: 'assistant', content: data.content?.[0]?.text || '' },
@@ -561,10 +564,8 @@ router.post('/chat', requireAuth, async (req, res) => {
           }],
           usage: { prompt_tokens: normalized.promptTokens, completion_tokens: normalized.completionTokens, total_tokens: normalized.totalTokens }
         };
-        res.json(openaiResp);
       } else {
         normalized = normalizeUsageTokens(data.usage, 'openai');
-        res.json(data);
       }
 
       const totalTokens = (normalized.promptTokens || 0) + (normalized.completionTokens || 0);
@@ -582,11 +583,9 @@ router.post('/chat', requireAuth, async (req, res) => {
       const finishReason = data.choices?.[0]?.finish_reason || data.stop_reason || null;
       Logger.info(`[Playground] 非流式完成: model=${model}, promptTokens=${normalized.promptTokens}, completionTokens=${normalized.completionTokens}, totalTokens=${totalTokens}, points=${pointsCost}`);
       const requestParams = { temperature, max_tokens, top_p, thinking: effectiveThinking, thinking_budget, reasoning_effort };
-      try {
-        await recordUsage(userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, responseContent, normalized, reasoningContent, requestParams, finishReason, req, modelIdentity.snapshot());
-      } catch (e) {
-        Logger.error(`[Playground] 记录使用量异常: ${e.message}`);
-      }
+      await recordUsage(userId, modelConfig.id, totalTokens, weightedTokens, pointsCost, messages, responseContent, normalized, reasoningContent, requestParams, finishReason, req, modelIdentity.snapshot(), lifecycle.signal);
+      lifecycle.signal.throwIfAborted();
+      res.json(reply);
       recordModelCall(model, true);
       recordLiveCallTest(model, {
         ok: true,
@@ -602,129 +601,55 @@ router.post('/chat', requireAuth, async (req, res) => {
       recordModelCall(model, false);
       recordLiveCallTest(model, { ok: false, error: error.message });
     }
+    if (lifecycle.aborted || res.destroyed || res.writableEnded) return;
     if (!res.headersSent) {
-      res.status(500).json({ error: '服务器错误: ' + error.message });
+      res.status(500).json({ error: error.billingFailure ? '用量结算失败，请稍后重试' : '服务器错误: ' + error.message });
+    } else {
+      res.end(error.billingFailure ? playgroundStreamError('用量结算失败，请稍后重试', 'billing_error')
+        : playgroundStreamError('上游流式响应失败', 'upstream_stream_error'));
     }
+  } finally {
+    lifecycle.dispose();
   }
 });
 
-async function recordUsage(userId, modelId, totalTokens, weightedTokens, pointsCost, messages, response, normalized, reasoningContent, requestParams, finishReason, req, identity = {}) {
+function playgroundStreamError(message, type) {
+  return `data: ${JSON.stringify({ error: { message, type, terminal: true } })}\n\n`;
+}
+
+async function recordUsage(userId, modelId, totalTokens, weightedTokens, pointsCost, messages, response, normalized, reasoningContent, requestParams, finishReason, req, identity, signal) {
+  const pluginHooks = require('../plugins/hooks');
+  const pluginContext = { userId, modelId, provider: null, requestType: 'playground' };
+  const adjustedPointsCost = await adjustBillingCost(weightedTokens, pointsCost, pluginContext);
+  let pluginMeta = null;
   try {
-    // 与 API 一致：组配额未耗尽时实扣可为 0
-    let teamId = null;
-    try {
-      const membership = await pool.query('SELECT team_id FROM users WHERE id = $1', [userId]);
-      teamId = membership.rows[0]?.team_id || null;
-    } catch (_) { /* ignore */ }
-    const pluginHooks = require('../plugins/hooks');
-    // billing:calculate 钩子可调整单次扣费
-    const billCost = await (async () => {
-      if (!pluginHooks.hasSubscribers('billing:calculate')) return pointsCost;
-      try {
-        const out = await pluginHooks.apply('billing:calculate', { cost: pointsCost, ratio: 1, weightedTokens }, {
-          userId, modelId, provider: null, requestType: 'playground',
-        });
-        let ratio = Number(out?.ratio);
-        if (!Number.isFinite(ratio) || ratio < 0) ratio = 1;
-        const c = Number(out?.cost);
-        if (Number.isFinite(c) && c >= 0) return c;
-        return Number(pointsCost) * ratio;
-      } catch (e) {
-        Logger.warn(`[billing:calculate] 钩子异常: ${e.message}`);
-        return pointsCost;
-      }
-    })();
-    const pointsToDeduct = await calculatePointsToDeduct({
-      userId,
-      teamId,
-      weightedTokens,
-      pointsCost: billCost
-    });
-    // stats:record 钩子可附加统计维度
-    let pluginMeta = null;
-    try {
-      const meta = await pluginHooks.applyStatsRecord({}, { userId, modelId, provider: null, requestType: 'playground' });
-      if (meta && Object.keys(meta).length) pluginMeta = meta;
-    } catch (e) {
-      Logger.warn(`[stats:record] 钩子异常: ${e.message}`);
-    }
-    const clientMeta = clientMetaFromReq(req || {});
+    const meta = await pluginHooks.applyStatsRecord({}, pluginContext);
+    if (meta && Object.keys(meta).length) pluginMeta = meta;
+  } catch (error) {
+    Logger.warn(`[stats:record] 钩子异常: ${error.message}`);
+  }
 
-    Logger.info(`[Playground计费] 准备记录: userId=${userId}, modelId=${modelId}, tokens=${totalTokens}, theory=${pointsCost}, deduct=${pointsToDeduct}`);
-    const messagesJson = messages ? JSON.stringify(redactMediaForStorage(messages)) : null;
-    const responseText = response || null;
-    const promptTokens = normalized?.promptTokens || 0;
-    const completionTokens = normalized?.completionTokens || 0;
-    const reasoningText = reasoningContent || null;
-    const paramsJson = requestParams ? JSON.stringify(requestParams) : null;
-    const finish = finishReason || null;
-    const metricsSnapshot = getRequestMetrics(req).fallbackSnapshot({
-      stream: !!req?.body?.stream,
-      promptTokens,
-      completionTokens
-    });
-    // 解析供应商：modelId 应为本地 models.id
-    let providerId = null;
-    try {
-      const pr = await pool.query('SELECT provider FROM models WHERE id = $1', [modelId]);
-      providerId = pr.rows[0]?.provider || null;
-    } catch (_) { /* ignore */ }
-
-    const usageResult = await pool.query(
-      `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens,
-       provider_id, request_type, messages, response, cost, reasoning_content, request_params, finish_reason, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, ${usageMetricPlaceholders(21)}) RETURNING id`,
-      [userId, modelId, totalTokens, weightedTokens, promptTokens, completionTokens,
-       providerId, 'playground', messagesJson, responseText, pointsToDeduct, reasoningText, paramsJson, finish,
-       clientMeta.requestSource, clientMeta.userAgent, pluginMeta, identity.requested_model ?? null, identity.resolved_model ?? null, identity.response_model ?? null,
-       ...usageMetricValues(metricsSnapshot)]
-    );
-    Logger.info(`[Playground计费] 记录成功`);
-    if (pointsToDeduct > 0) {
-      const { deductPoints } = require('../utils/balance');
-      await deductPoints(userId, pointsToDeduct);
-    }
-    await linkUsage({ req, id: usageResult.rows[0]?.id, points: pointsToDeduct, weightedTokens });
-    recordQuotaData(userId, modelId, totalTokens, weightedTokens, pointsToDeduct);
-  } catch (err) {
-    Logger.error(`[Playground计费] 完整INSERT失败: ${err.message}, 尝试简化INSERT`);
-    try {
-      const promptTokens = normalized?.promptTokens || 0;
-      const completionTokens = normalized?.completionTokens || 0;
-      // 简化路径同样走配额实扣
-      let teamId = null;
-      try {
-        const membership = await pool.query('SELECT team_id FROM users WHERE id = $1', [userId]);
-        teamId = membership.rows[0]?.team_id || null;
-      } catch (_) { /* ignore */ }
-      const pointsToDeduct = await calculatePointsToDeduct({
-        userId, teamId, weightedTokens, pointsCost
-      });
-      const clientMeta = clientMetaFromReq(req || {});
-      const fallbackMetrics = getRequestMetrics(req).fallbackSnapshot({
-        stream: !!req?.body?.stream,
-        promptTokens,
-        completionTokens
-      });
-      const usageResult = await pool.query(
-        `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens, cost, request_type, provider_id, request_source, user_agent, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'playground',
-           (SELECT provider FROM models WHERE id = $2 LIMIT 1), $8, $9, $10, $11, $12, ${usageMetricPlaceholders(13)}) RETURNING id`,
-        [userId, modelId, totalTokens, weightedTokens, promptTokens, completionTokens, pointsToDeduct,
-         clientMeta.requestSource, clientMeta.userAgent, identity.requested_model ?? null, identity.resolved_model ?? null, identity.response_model ?? null,
-         ...usageMetricValues(fallbackMetrics)]
-      );
-      Logger.info(`[Playground计费] 简化INSERT成功`);
-      if (pointsToDeduct > 0) {
-        const { deductPoints } = require('../utils/balance');
-        await deductPoints(userId, pointsToDeduct);
-      }
-      await linkUsage({ req, id: usageResult.rows[0]?.id, points: pointsToDeduct, weightedTokens });
-      recordQuotaData(userId, modelId, totalTokens, weightedTokens, pointsToDeduct);
-    } catch (err2) {
-      Logger.error(`[Playground计费] 简化INSERT也失败: ${err2.message}`);
-      Logger.error(`[Playground计费] 堆栈: ${err2.stack}`);
-    }
+  const clientMeta = clientMetaFromReq(req || {});
+  const promptTokens = normalized?.promptTokens || 0;
+  const completionTokens = normalized?.completionTokens || 0;
+  const metricsSnapshot = getRequestMetrics(req).fallbackSnapshot({ stream: req.body.stream !== false, promptTokens, completionTokens });
+  const usageResult = await recordUsageAndDeduct({
+    pool, userId, weightedTokens, pointsCost: adjustedPointsCost, signal,
+    usageQuery: `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens,
+      provider_id, request_type, messages, response, cost, reasoning_content, request_params, finish_reason, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
+      VALUES ($1, $2, $3, $4, $5, $6, (SELECT provider FROM models WHERE id = $2), 'playground', $7, $8, 0,
+        $9, $10, $11, $12, $13, $14, $15, $16, $17, ${usageMetricPlaceholders(18)}) RETURNING id`,
+    usageValues: [userId, modelId, totalTokens, weightedTokens, promptTokens, completionTokens,
+      messages ? JSON.stringify(redactMediaForStorage(messages)) : null, response || null,
+      reasoningContent || null, requestParams ? JSON.stringify(requestParams) : null, finishReason || null,
+      clientMeta.requestSource, clientMeta.userAgent, pluginMeta,
+      identity.requested_model ?? null, identity.resolved_model ?? null, identity.response_model ?? null,
+      ...usageMetricValues(metricsSnapshot)],
+  });
+  try {
+    recordQuotaData(userId, modelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
+  } catch (error) {
+    Logger.warn(`[Playground计费] 统计缓冲更新失败: ${error.message}`);
   }
 }
 

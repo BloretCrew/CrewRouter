@@ -113,10 +113,11 @@ async function main() {
 
   const playgroundSrc = fs.readFileSync(path.join(__dirname, '../routes/playground.js'), 'utf8');
   assert.ok(playgroundSrc.includes("require('../utils/points-deduct')"));
-  assert.ok(playgroundSrc.includes('calculatePointsToDeduct'));
+  assert.ok(playgroundSrc.includes('await recordUsageAndDeduct('));
+  assert.doesNotMatch(playgroundSrc, /await (?:calculatePointsToDeduct|deductPoints)\(/);
   assert.ok(playgroundSrc.includes('SET history_hidden = TRUE'));
   assert.ok(!/DELETE\s+FROM\s+usage_records/i.test(playgroundSrc));
-  ok('playground uses points-deduct and soft-hides history');
+  ok('playground settles usage atomically and soft-hides history');
 
   const apiSrc = require('./test-support/gateway-source').source;
   assert.ok(apiSrc.includes("require('../utils/points-deduct')"));

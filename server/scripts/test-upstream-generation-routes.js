@@ -20,6 +20,10 @@ const mock = (relative, exports) => mocks.set(path.resolve(__dirname, '..', rela
 const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop };
 const pool = {
   async query(sql, values = []) {
+    if (sql === 'SELECT balance, team_id FROM users WHERE id = $1') return { rows: [{ balance: 100 }] };
+    if (sql === 'SELECT * FROM models WHERE id = $1 AND enabled = TRUE') {
+      return { rows: [{ id: 'route-primary', provider: 'local-provider', upstream_model_id: 'upstream-route-primary' }] };
+    }
     if (sql.startsWith('SELECT requested.input,')) {
       assert.equal(values[1], 1, 'model authorization belongs to the synthetic Key owner');
       assert.equal(values[2], true, 'gateway preflight can resolve Fusion upstream names');
@@ -50,7 +54,7 @@ mock('models/database.js', { pool });
 mock('logger.js', logger);
 mock('config-loader.js', { gateway: { fourth_cache_breakpoint: false } });
 mock('provider-lookup.js', { getCacheStatus: () => ({}), resetCacheStats: noop });
-mock('middleware/auth.js', { requireAuth: (_req, _res, next) => next(), requireAdmin: (_req, _res, next) => next() });
+mock('middleware/auth.js', { requireAuth: (req, _res, next) => { req.authUser = { id: 1 }; next(); }, requireAdmin: (_req, _res, next) => next() });
 mock('middleware/oauth-bearer.js', {
   oauthBearer(req, _res, next) {
     req.apiUser = { userId: 1, keyId: 1, username: 'isolated-test', balance: 100, signature: { enabled: false, template: '' }, injectPrompt: '', fusionEnabled: Boolean(req.headers['x-test-fusion']), userRateLimitRpm: state.userRateLimitRpm };
@@ -67,13 +71,13 @@ mock('utils/error-records.js', { captureCallError: (_req, context) => {
   if (context.requestType === 'fusion') state.fusionFailures++;
 }, clientIp: () => '127.0.0.1' });
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
-mock('utils/points-deduct.js', { checkQuotaRules: async () => [] });
+mock('utils/points-deduct.js', { checkQuotaRules: async () => [], canConsumePoints: async () => true });
 mock('utils/balance.js', {
   async recordUsageAndDeduct(options) {
     state.billingAttempts++;
     state.lastBilling = options;
     if (state.cancelBeforeBillingCommit) {
-      assert(options.signal, 'Fusion must forward the request lifecycle to billing');
+      assert(options.signal, 'The route must forward the request lifecycle to billing');
       await new Promise(resolve => {
         if (options.signal.aborted) resolve();
         else options.signal.addEventListener('abort', resolve, { once: true });
@@ -344,6 +348,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
     next();
   });
   app.use('/v1', router);
+  app.use('/v1/playground', require('../routes/playground'));
   app.use((err, _req, res, _next) => {
     if (res.headersSent) return res.destroy(err);
     res.status(500).json({ error: { message: err.message } });
@@ -400,6 +405,36 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  for (const stream of [false, true]) {
+    test(`Playground stream=${stream} records one committed usage`, {}, async f => {
+      const result = await post(f, '/playground/chat', { ...chatBody, stream });
+      assert.equal(result.status, 200, result.text);
+      assert.match(result.text, /local-text/);
+      if (stream) assert.match(result.text, /data: \[DONE\]/);
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.lastBilling.signal.aborted, false);
+      assert.deepEqual(state.quotaEntries, [[1, 'route-primary', 0, 0, 0.000007]]);
+    });
+    test(`Playground stream=${stream} never reports success after billing fails`, { billingFailure: true }, async f => {
+      const result = await post(f, '/playground/chat', { ...chatBody, stream });
+      assert.equal(result.status, stream ? 200 : 500, result.text);
+      assert.match(result.text, /用量结算失败/);
+      if (stream) assert.match(result.text, /local-text.*[\s\S]*billing_error/);
+      assert.doesNotMatch(result.text, /\[DONE\]/);
+      assert.equal(state.billingAttempts, 1);
+      assert.deepEqual(state.quotaEntries, []);
+    });
+  }
+  test('Playground disconnect during settlement aborts billing without sending DONE', { cancelBeforeBillingCommit: true }, async f => {
+    await assert.rejects(post(f, '/playground/chat', { ...chatBody, stream: true }), error => {
+      assert.match(error.responseText, /local-text/);
+      assert.doesNotMatch(error.responseText, /\[DONE\]/);
+      return true;
+    });
+    assert.equal(state.billingAttempts, 1);
+    await eventually(() => state.lastBilling.signal.aborted, 'the server must observe the client disconnect');
+    assert.deepEqual(state.quotaEntries, []);
+  });
   test('Responses Fusion normalizes input and uses the shared billing path', {}, async f => {
     const result = await post(f, '/responses', { model: 'fusion', input: 'hello', max_output_tokens: 8 }, false, { 'x-test-fusion': 'buffered' });
     assert.equal(result.status, 200);
