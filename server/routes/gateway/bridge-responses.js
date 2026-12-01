@@ -3,8 +3,6 @@
 // 网关实现：streamOpenAIAsResponses, streamAnthropicAsResponses, proxyOpenAIForResponses, proxyAnthropicForResponses
 
 const Logger = require('../../logger');
-const { createSSEDataReader } = require('../../protocol/sse');
-const { watchClientStreamReader } = require('../../utils/stream-reader-cleanup');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
@@ -24,7 +22,6 @@ const wireShapes = require('../../protocol/wire-shapes');
 const {
   USAGE_METRIC_COLUMNS,
   getRequestMetrics,
-  markActiveFirstByte,
   markActiveToken,
   usageMetricPlaceholders,
   usageMetricValues,
@@ -38,18 +35,13 @@ const { affinityKeyForRequest } = require('./cache-control');
 const { safeParseJson } = require('./errors');
 const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./formats-messages');
 const { convertChatCompletionToResponse } = require('./formats-responses');
+const { createResponsesBridgeStream } = require('./responses-bridge-stream');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
 async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
-  const readData = createSSEDataReader(decoder);
   let totalContent = '';
   let lastUsage = null;
-  let chunkCount = 0;
-  let sseLineCount = 0;
-  let jsonParseErrors = 0;
-  let firstChunkTime = null;
-  let gotDone = false;
   const startTime = Date.now();
   let textStarted = false;
   let textDone = false;
@@ -64,23 +56,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   const toolCalls = {};
   const outputItems = [];
 
-  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
-
-  const emit = payload => upstream.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
-
-  const baseResponse = {
-    id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),
-    status: 'in_progress', error: null, incomplete_details: null,
-    instructions: body.instructions || null, max_output_tokens: body.max_output_tokens || null,
-    model, output: [], parallel_tool_calls: body.parallel_tool_calls !== false,
-    previous_response_id: body.previous_response_id || null,
-    reasoning: body.reasoning || { effort: null, summary: null },
-    store: false, temperature: body.temperature ?? 1.0,
-    text: body.text || { format: { type: 'text' } },
-    tool_choice: body.tool_choice || 'auto', tools: body.tools || [],
-    top_p: body.top_p ?? 1.0, truncation: body.truncation || 'disabled',
-    usage: null, user: body.user || null, metadata: body.metadata || {}
-  };
+  const { baseResponse, emit, read, dispose } = createResponsesBridgeStream(reader, decoder, res, req, respId, model, body, 'OpenAI');
   const closeReasoning = async () => {
     if (!sawReasoning || reasoningDone) return;
     reasoningDone = true;
@@ -173,44 +149,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   };
 
   try {
-    try {
-      await emit({ type: 'response.created', response: baseResponse });
-      await emit({ type: 'response.in_progress', response: baseResponse });
-      while (true) {
-        upstream.assertConnected();
-        const { done, value } = await reader.read();
-        upstream.assertConnected();
-        if (!done) {
-          if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
-          chunkCount++;
-        }
-        for (const data of readData(value, done)) {
-          upstream.assertConnected();
-          sseLineCount++;
-          if (data === '[DONE]') { gotDone = true; continue; }
-          try {
-            await handleParsed(JSON.parse(data));
-          } catch (e) {
-            if (e?.name !== 'SyntaxError') throw e;
-            jsonParseErrors++;
-          }
-        }
-        if (done) break;
-      }
-      if (!gotDone) {
-        const failure = new Error('Upstream stream ended without a completion event');
-        failure.code = 'upstream_stream_incomplete';
-        throw failure;
-      }
-    } catch (err) {
-      if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
-        Logger.error(`[Responses/OpenAI] 流式读取错误: model=${model}, error=${err.message}`);
-      }
-      throw err;
-    } finally {
-      await upstream.closeReader();
-    }
-    upstream.assertConnected();
+    const chunkCount = await read(handleParsed);
 
     await closeReasoning();
     const recordedContent = totalContent;
@@ -278,24 +217,18 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
     Logger.info(`[Responses/OpenAI] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
     return { ...normalized, content: recordedContent };
   } finally {
-    upstream.dispose();
+    dispose();
   }
 }
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
 async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
-  const readData = createSSEDataReader(decoder);
   let totalContent = '';
   let anthropicUsage = { input_tokens: 0 };
   let completionTokens = 0;
   let currentBlockType = null;
   const toolUseBlocks = [];
   let currentToolIndex = -1;
-  let chunkCount = 0;
-  let sseLineCount = 0;
-  let jsonParseErrors = 0;
-  let firstChunkTime = null;
-  let gotDone = false;
   const startTime = Date.now();
   let textStarted = false;
   let textDone = false;
@@ -307,23 +240,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   let stopReason = null;
   const outputItems = [];
 
-  const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
-
-  const emit = payload => upstream.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
-
-  const baseResponse = {
-    id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),
-    status: 'in_progress', error: null, incomplete_details: null,
-    instructions: body.instructions || null, max_output_tokens: body.max_output_tokens || null,
-    model, output: [], parallel_tool_calls: body.parallel_tool_calls !== false,
-    previous_response_id: body.previous_response_id || null,
-    reasoning: body.reasoning || { effort: null, summary: null },
-    store: false, temperature: body.temperature ?? 1.0,
-    text: body.text || { format: { type: 'text' } },
-    tool_choice: body.tool_choice || 'auto', tools: body.tools || [],
-    top_p: body.top_p ?? 1.0, truncation: body.truncation || 'disabled',
-    usage: null, user: body.user || null, metadata: body.metadata || {}
-  };
+  const { baseResponse, emit, read, dispose } = createResponsesBridgeStream(reader, decoder, res, req, respId, model, body, 'Anthropic');
   const closeText = async () => {
     if (!textStarted || textDone) return;
     textDone = true;
@@ -415,49 +332,11 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
         };
       }
       if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
-    } else if (parsed.type === 'message_stop') {
-      gotDone = true;
     }
   };
 
   try {
-    try {
-      await emit({ type: 'response.created', response: baseResponse });
-      await emit({ type: 'response.in_progress', response: baseResponse });
-      while (true) {
-        upstream.assertConnected();
-        const { done, value } = await reader.read();
-        upstream.assertConnected();
-        if (!done) {
-          if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
-          chunkCount++;
-        }
-        for (const data of readData(value, done)) {
-          upstream.assertConnected();
-          sseLineCount++;
-          try {
-            await handleParsed(JSON.parse(data));
-          } catch (e) {
-            if (e?.name !== 'SyntaxError') throw e;
-            jsonParseErrors++;
-          }
-        }
-        if (done) break;
-      }
-      if (!gotDone) {
-        const failure = new Error('Upstream stream ended without a completion event');
-        failure.code = 'upstream_stream_incomplete';
-        throw failure;
-      }
-    } catch (err) {
-      if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
-        Logger.error(`[Responses/Anthropic] 流式读取错误: model=${model}, error=${err.message}`);
-      }
-      throw err;
-    } finally {
-      await upstream.closeReader();
-    }
-    upstream.assertConnected();
+    const chunkCount = await read(handleParsed);
 
     if (reasoningOpen) {
       reasoningOpen = false;
@@ -534,7 +413,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
     Logger.info(`[Responses/Anthropic] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
     return { ...normalized, content: recordedContent };
   } finally {
-    upstream.dispose();
+    dispose();
   }
 }
 

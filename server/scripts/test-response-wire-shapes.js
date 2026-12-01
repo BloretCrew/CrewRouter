@@ -74,11 +74,7 @@ const context = vm.createContext({
   pluginHooks: { hasSubscribers: () => false },
   normalizeUsageTokens,
   wireShapes,
-  createSSEDataReader: require('../protocol/sse').createSSEDataReader,
-  ...require('../utils/stream-reader-cleanup'),
-  // api.js 从 utils/request-metrics 导入这两个埋点函数；vm 切片只取函数体，
-  // 不会带进导入语句，因此在此提供空实现。
-  markActiveFirstByte: () => {},
+  createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
   markActiveToken: () => {},
   getRequestMetrics: () => ({ beginAttempt: () => ({ markFirstByte() {}, markToken() {}, finish() { return {}; } }) })
 });

@@ -240,7 +240,7 @@ async function main() {
   ];
   for (const [name, protocol] of cases) {
     const modes = ['success', 'error', 'error-residual', 'error-then-terminal', 'missing-terminal', 'drain-cancel', 'read-cancel'];
-    if (name.startsWith('stream')) modes.push('initial-drain-cancel', 'terminal-drain-cancel', 'reader-signal-cancel');
+    if (name.startsWith('stream')) modes.push('initial-drain-cancel', 'terminal-drain-cancel', 'reader-signal-cancel', 'success-open-after-terminal');
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines', 'signature-close-cancel');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel', 'reader-signal-cancel');
@@ -263,7 +263,8 @@ async function main() {
           : mode === 'error-then-terminal' ? protocol.error + protocol.terminal
           : mode === 'missing-terminal' ? protocol.stop : '');
         if (mode === 'success-mixed-lines') frames = frames.trimEnd().replaceAll('data: ', 'data:').replaceAll('\n\n', '\r\r\n');
-        f = await fixture(frames, mode.endsWith('-cancel') && !terminalWrite && !closeDuringSignature, mode === 'success-zstd' ? 'zstd' : null);
+        const keepOpen = mode === 'success-open-after-terminal' || (mode.endsWith('-cancel') && !terminalWrite && !closeDuringSignature);
+        f = await fixture(frames, keepOpen, mode === 'success-zstd' ? 'zstd' : null);
         let error;
         const readerCancellation = mode === 'reader-signal-cancel';
         const isolatedSignal = readerCancellation || closeDuringSignature ? new AbortController() : null;

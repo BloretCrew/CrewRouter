@@ -23,10 +23,9 @@ function load(name) {
     finalizeStreamSignature: core.exports.finalizeStreamSignature,
     normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
     wireShapes: require('../protocol/wire-shapes'),
-    createSSEDataReader: require('../protocol/sse').createSSEDataReader,
-    ...require('../utils/stream-reader-cleanup'),
+    createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
     pluginHooks: { hasSubscribers() { return false; } },
-    markActiveToken() {}, markActiveFirstByte() {},
+    markActiveToken() {},
     mediaPlaceholder() { return '[image]'; }
   });
 }

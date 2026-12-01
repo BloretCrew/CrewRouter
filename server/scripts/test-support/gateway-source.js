@@ -33,6 +33,7 @@ const ORDER = [
   'handler-messages',
   'bridge-anthropic',
   'formats-responses',
+  'responses-bridge-stream',
   'bridge-responses',
   'handler-responses',
   'native-responses',

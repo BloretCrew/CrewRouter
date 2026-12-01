@@ -308,6 +308,7 @@ function loadProxyMatrix(wire) {
     ResponsesUpstream: require('../utils/responses-upstream'), protocolBridge: bridge,
     wireShapes: require('../protocol/wire-shapes'),
     createSSEDataReader: require('../protocol/sse').createSSEDataReader,
+    createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
     ...require('../utils/stream-reader-cleanup'),
     normalizeMessageRole: role => role,
     convertOpenAIContentToAnthropic: value => value,
