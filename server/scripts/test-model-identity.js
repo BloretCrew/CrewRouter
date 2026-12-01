@@ -275,7 +275,7 @@ test('all gateway usage INSERTs append identity with matching placeholders; fusi
   req._upstreamAttemptContext.modelIdentity.observe({ model: 'child-response' });
   assert.deepEqual(Array.from(context.modelIdentityValues(req, true)), ['fusion', null, null]);
   assert.equal((source.match(/proxyPool\.proxyFetch\(/g) || []).length, 2);
-  assert.equal((source.match(/await fetchWithModelIdentity\(/g) || []).length, 6);
+  assert.match(extract('openResponsesUpstreamStream'), /await fetchWithModelIdentity\(/);
 });
 
 test('existing error detail retains identity without changing error message or number of records', () => {

@@ -27,14 +27,8 @@ const {
 } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
-const {
-  endpointCandidatesFor,
-  makeEndpointProvider,
-} = require('../../utils/provider-endpoints');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
-const protocolBridge = require('../../protocol/bridge');
 const wireShapes = require('../../protocol/wire-shapes');
-const bridgeProxy = require('../../gateway/bridge-proxy');
 const {
   getRequestMetrics,
   forwardUpstreamHeaders,
@@ -45,18 +39,19 @@ const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { buildUpstreamHeaders } = require('./auth');
 const { relayNativeResponses } = require('./native-responses');
+const { openResponsesUpstreamStream } = require('./responses-stream-upstream');
 const { persistResponsesUsage } = require('./responses-usage');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
 const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
 const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError, fetchWithModelIdentity } = require('./identity');
-const { beginEndpointAttempt, getEffectiveApiKey, runWithEndpointFallback, shouldFallbackEndpoint } = require('./key-fallback');
+const { runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
-const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
+const { UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
 
 async function handleResponses(req, res) {
   if (!await refreshApiUserForRequest(req, res)) return;
@@ -372,78 +367,10 @@ async function handleResponses(req, res) {
 
   const liveCallStart = Date.now();
   try {
-    // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
-    const streamCandidates = endpointCandidatesFor(provider, 'responses');
-    const providerWithKey = { ...provider, api_key: await getEffectiveApiKey(provider) };
-    let streamAttempt = null;
-    let response = null;
-    let selectedProvider = null;
-    let streamErrText = null;
-    const payloadByFormat = new Map();
-    let decodedChatBody;
-    for (let ei = 0; ei < streamCandidates.length; ei++) {
-      const endpoint = streamCandidates[ei];
-      const endpointProvider = makeEndpointProvider(providerWithKey, endpoint);
-      const hasMoreEndpoints = ei < streamCandidates.length - 1;
-      beginEndpointAttempt(req, provider, endpoint, ei, streamCandidates.length, 'responses');
-      const { url, format } = bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { stream: true });
-      const isNative = format === 'responses';
-      if (!payloadByFormat.has(format)) {
-        let payload = chatBody;
-        if (isNative) {
-          payload = buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
-          if (!payload.input) return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
-        } else if (format !== 'openai') {
-          decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
-          payload = bridgeProxy.buildUpstreamPayload(endpointProvider, decodedChatBody, { stream: true });
-        }
-        payloadByFormat.set(format, { text: JSON.stringify(payload), reasoning: payload.reasoning });
-      }
-      const { text: payloadText, reasoning: upstreamReasoning } = payloadByFormat.get(format);
-      const headers = buildUpstreamHeaders(endpointProvider, req, {
-        'Content-Type': 'application/json',
-        ...(format === 'anthropic' ? { 'anthropic-version': '2023-06-01' } : {}),
-      }, format);
-      if (endpointProvider.api_key) Object.assign(headers, bridgeProxy.providerAuthHeaders(endpointProvider));
-      if (isNative) filterResponsesLiteHeader(headers, format, { reasoning: upstreamReasoning });
-      streamAttempt = getRequestMetrics(req).beginAttempt({
-        stream: true, model: upstreamModel, providerId: endpointProvider.id, format,
-        serviceTier: isNative ? body.service_tier : undefined,
-      });
-      try {
-        response = await fetchWithModelIdentity(url, {
-          quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
-          method: 'POST', headers, body: payloadText,
-          signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
-          agent: currentProxyInfo?.agent,
-          requestContext: req._upstreamAttemptContext
-        });
-      } catch (error) {
-        if (shouldFallbackEndpoint({ error, req, res, hasMore: hasMoreEndpoints })) {
-          Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} 异常，切换下一端点: ${error.message}`);
-          continue;
-        }
-        throw error;
-      }
-      selectedProvider = endpointProvider;
-      if (response.ok) break;
-      streamErrText = await response.text();
-      const result = { __proxyError: true, status: response.status };
-      if (shouldFallbackEndpoint({ result, req, res, hasMore: hasMoreEndpoints })) {
-        Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} status=${response.status}，切换下一端点`);
-        continue;
-      }
-      break;
-    }
-    if (!response) {
-      const error = new Error('Upstream request failed: no response');
-      lastError = buildUpstreamExceptionError(error, 'openai');
-      captureCallError(req, {
-        modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
-        status: lastError.status, error, isFinal: true
-      });
-      return res.status(lastError.status).json(lastError.body);
-    }
+    const { response, selectedProvider, streamAttempt, streamErrText, invalidInput } = await openResponsesUpstreamStream({
+      req, res, provider, upstreamModel, modelConfig, body, chatBody, agent: currentProxyInfo?.agent,
+    });
+    if (invalidInput) return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
     if (!response.ok) {
       forwardUpstreamRetryAfter(res, response.status, response);
       Logger.error(`[Responses/${selectedProvider.format}] 上游错误: status=${response.status}`);

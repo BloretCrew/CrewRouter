@@ -251,7 +251,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       if ((['native-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) && req.url === '/v1/responses') ||
           (mode === 'compat-endpoint-fallback' && !req.url.startsWith('/backup/'))) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end('{"error":{"message":"fixture primary unavailable"}}');
+        if (mode === 'native-to-chat-fallback') res.write('{"error":');
+        else res.end('{"error":{"message":"fixture primary unavailable"}}');
         return;
       }
       const httpFailure = /^(rate-limit|server-error)-(text|empty|json|json-null|json-string)-(seconds|date|invalid)$/.exec(mode);
@@ -664,6 +665,7 @@ async function main() {
     assert.equal(result.status, 200, result.text);
     assert.match(result.text, /event: response\.completed/);
     assert.deepEqual(f.received.map(entry => entry.path), ['/v1/responses', '/backup/v1/chat/completions']);
+    await eventually(() => f.received[0].closed, 'Fallback must cancel the primary response without waiting for its body');
     assert.ok(f.received[0].body.input);
     assert.equal(f.received[0].body.messages, undefined);
     assert.ok(f.received[1].body.messages.length);

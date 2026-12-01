@@ -35,6 +35,7 @@ const ORDER = [
   'formats-responses',
   'responses-bridge-stream',
   'bridge-responses',
+  'responses-stream-upstream',
   'handler-responses',
   'native-responses',
   'responses-usage',
