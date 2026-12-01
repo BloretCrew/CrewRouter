@@ -196,33 +196,44 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const historicalCoverage = await pool.query(`SELECT a.id AS account_id, a.provider_id, MIN(d.first_observed_at) AS first_observed_at
     FROM ${DAILY_RELATION} d JOIN ${ACCOUNT_RELATION} a ON a.id = d.account_id LEFT JOIN providers p ON p.id = a.provider_id
     WHERE ${coverageScope}${coverageFilter} GROUP BY a.id, a.provider_id`, coverageParams);
-  let usage = await queryUsageContribution(pool, options, scope, userId);
+  const usage = await queryUsageContribution(pool, options, scope, userId);
   const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
-  const related = new Set(usage.map(row => String(row.provider_id)));
-  const accounts = latest.rows.filter(row => (!contributionFiltered || related.has(String(row.provider_id))) && (options.status !== 'stale' || !row.observed_at || Date.now() - Date.parse(row.observed_at) > 86400000 || row.last_attempt_status === 'failed')).map(row => {
+  const contributionByProvider = new Map();
+  for (const row of usage) {
+    const providerId = String(row.provider_id);
+    const total = contributionByProvider.get(providerId) || { requests: 0, tokens: 0, cost: 0 };
+    total.requests += row.requests;
+    total.tokens += row.tokens;
+    total.cost += row.cost;
+    contributionByProvider.set(providerId, total);
+  }
+  const hasContribution = row => contributionByProvider.has(String(row.provider_id));
+  const staleBefore = Date.now() - 86400000;
+  const rangeStart = Date.parse(`${options.start}T00:00:00+08:00`);
+  const accounts = latest.rows.filter(row => (!contributionFiltered || hasContribution(row)) && (options.status !== 'stale' || !row.observed_at || Date.parse(row.observed_at) < staleBefore || row.last_attempt_status === 'failed')).map(row => {
     const item = publicItem(row);
     item.status = row.last_attempt_status || row.status || 'unknown';
-    item.stale = !row.observed_at || Date.now() - Date.parse(row.observed_at) > 86400000 || Date.parse(row.observed_at) < Date.parse(`${options.start}T00:00:00+08:00`) || ['failed', 'error'].includes(item.status);
+    const observedAt = Date.parse(row.observed_at);
+    item.stale = !row.observed_at || observedAt < staleBefore || observedAt < rangeStart || ['failed', 'error'].includes(item.status);
     if (options.status === 'stale') item.status = 'stale';
     // Contribution is provider-wide context, not attributable account consumption.
-    const contribution = usage.filter(u => String(u.provider_id) === String(row.provider_id));
-    for (const key of ['requests', 'tokens', 'cost']) item[key] = contribution.reduce((sum, u) => sum + u[key], 0);
-    return item;
+    const contribution = contributionByProvider.get(String(row.provider_id));
+    return Object.assign(item, contribution || { requests: 0, tokens: 0, cost: 0 });
   });
   const allowedProviders = new Set(accounts.map(a => String(a.provider_id)));
-  usage = usage.filter(row => allowedProviders.has(String(row.provider_id)));
+  const usageTrend = usage.filter(row => allowedProviders.has(String(row.provider_id)));
   const ids = new Set(accounts.map(a => String(a.account_id)));
   const selectedAccounts = new Set(accounts.map(row => JSON.stringify([String(row.account_id), String(row.provider_id)])));
   const matchesSelectedStatus = row => !options.status || selectedAccounts.has(JSON.stringify([String(row.account_id), String(row.provider_id)]));
   const trendSeen = new Set();
   const trendRows = daily.rows.filter(row => {
     if (!matchesSelectedStatus(row)) return false;
-    if (contributionFiltered && !related.has(String(row.provider_id))) return false;
+    if (contributionFiltered && !hasContribution(row)) return false;
     const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date, row.provider_id]);
     if (trendSeen.has(key)) return false;
     trendSeen.add(key); return true;
   });
-  const firstObserved = historicalCoverage.rows.filter(row => matchesSelectedStatus(row) && (!contributionFiltered || related.has(String(row.provider_id)))).map(row => row.first_observed_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null;
+  const firstObserved = historicalCoverage.rows.filter(row => matchesSelectedStatus(row) && (!contributionFiltered || hasContribution(row))).map(row => row.first_observed_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null;
   const sequences = new Map();
   for (const row of [...new Map(trendRows.map(row => [JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date]), row])).values()]) {
     const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]);
@@ -257,7 +268,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     groups: groupItems(accounts).map(group => {
       const consumption = uniqueTrend.filter(row => row.kind === group.kind && row.unit === group.unit && row.window_key === group.window_key && row.observed_consumption != null);
       return { ...group, observed_consumption: group.aggregatable && consumption.length ? consumption.reduce((sum, row) => sum + Number(row.observed_consumption), 0) : null };
-    }), accounts, trend: trendRows.map(publicItem), usage_trend: usage, coverage
+    }), accounts, trend: trendRows.map(publicItem), usage_trend: usageTrend, coverage
   };
 }
 

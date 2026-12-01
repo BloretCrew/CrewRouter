@@ -104,6 +104,25 @@ test('无可见账户时概览不会泄漏请求或趋势', async () => {
   assert.equal(result.usage_trend.length, 0);
 });
 
+test('供应商用量在多个账户间复用，但趋势只返回可见供应商的原始日期行', async () => {
+  const latest = [sample, { ...sample, account_id: 'a2', window_key: 'monthly' }, { ...sample, account_id: 'a3', provider_id: 'p2' }];
+  const usage = [
+    { provider_id: 'p1', date: '2026-01-20', requests: '3', tokens: '10', cost: '0.25' },
+    { provider_id: 'p1', date: '2026-01-21', requests: '2', tokens: '20', cost: '0.50' },
+    { provider_id: 'p3', date: '2026-01-21', requests: '99', tokens: '99', cost: '99' }
+  ];
+  const overview = await queryProviderQuotaOverview(mockPool([latest, [], [], usage]), range);
+  const metrics = ({ requests, tokens, cost }) => ({ requests, tokens, cost });
+  assert.deepEqual(overview.accounts.map(metrics), [
+    { requests: 5, tokens: 30, cost: 0.75 }, { requests: 5, tokens: 30, cost: 0.75 }, { requests: 0, tokens: 0, cost: 0 }
+  ]);
+  assert.deepEqual(overview.usage_trend.map(row => [row.date, row.requests]), [['2026-01-20', 3], ['2026-01-21', 2]]);
+
+  const filtered = await queryProviderQuotaOverview(mockPool([latest, [], [], usage]), { ...range, model_id: 'model' });
+  assert.deepEqual(filtered.accounts.map(row => row.account_id), ['a1', 'a2']);
+  assert.deepEqual(filtered.usage_trend, overview.usage_trend);
+});
+
 test('历史分页使用同一权限和筛选，不返回错误详情、凭据或原始响应', async () => {
   const pool = mockPool([[{ total: 123 }], [{ ...sample, observation_id: 'obs1', error: 'secret', token: 'secret' }]]);
   const result = await queryProviderQuotaHistory(pool, { ...range, page: 2, limit: 10, account_id: 'a1', window_key: 'month', status: 'failed' }, 'user', 9);
