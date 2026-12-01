@@ -4,6 +4,7 @@ const Logger = require('../logger');
 // In-memory buffer for quota data, flushed periodically
 const quotaBuffer = new Map();
 const FLUSH_INTERVAL = 60000; // 1 minute
+const FLUSH_BATCH_SIZE = 500;
 let flushPromise = null;
 let flushTimer = null;
 
@@ -21,25 +22,37 @@ function recordQuotaData(userId, modelName, tokensUsed, weightedTokens, cost) {
   // Truncate to hour boundary
   const now = new Date();
   const hourKey = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours());
-  const key = `${userId}:${modelName}:${hourKey.getTime()}`;
+  mergeQuotaEntry({ user_id: userId, model_name: modelName, created_at: hourKey,
+    token_used: tokensUsed, weighted_tokens: weightedTokens ?? tokensUsed, count: 1, quota: cost });
+}
 
+function mergeQuotaEntry(entry) {
+  const key = `${entry.user_id}:${entry.model_name}:${entry.created_at.getTime()}`;
   const existing = quotaBuffer.get(key);
   if (existing) {
-    existing.token_used += tokensUsed;
-    existing.count += 1;
-    existing.quota += cost;
-    existing.weighted_tokens = (existing.weighted_tokens || 0) + (weightedTokens || tokensUsed);
+    existing.token_used += entry.token_used;
+    existing.count += entry.count;
+    existing.quota += entry.quota;
+    existing.weighted_tokens += entry.weighted_tokens;
   } else {
-    quotaBuffer.set(key, {
-      user_id: userId,
-      model_name: modelName,
-      created_at: hourKey,
-      token_used: tokensUsed,
-      count: 1,
-      quota: cost,
-      weighted_tokens: weightedTokens || tokensUsed
-    });
+    quotaBuffer.set(key, entry);
   }
+}
+
+function writeQuotaBatch(client, entries) {
+  const values = [];
+  const tuples = entries.map(entry => {
+    const start = values.length + 1;
+    values.push(entry.user_id, entry.model_name, entry.created_at, entry.token_used, entry.weighted_tokens, entry.count, entry.quota);
+    return `(${Array.from({ length: 7 }, (_, offset) => `$${start + offset}`).join(', ')})`;
+  });
+  return client.query(`INSERT INTO quota_data (user_id, model_name, created_at, token_used, weighted_tokens, count, quota)
+    VALUES ${tuples.join(', ')}
+    ON CONFLICT (user_id, model_name, created_at) DO UPDATE SET
+      token_used = quota_data.token_used + EXCLUDED.token_used,
+      weighted_tokens = quota_data.weighted_tokens + EXCLUDED.weighted_tokens,
+      count = quota_data.count + EXCLUDED.count,
+      quota = quota_data.quota + EXCLUDED.quota`, values);
 }
 
 /**
@@ -48,32 +61,29 @@ function recordQuotaData(userId, modelName, tokensUsed, weightedTokens, cost) {
 async function flushQuotaData() {
   if (flushPromise) return flushPromise;
   if (quotaBuffer.size === 0) return { flushed: 0 };
-  const entries = Array.from(quotaBuffer.values());
+  const entries = Array.from(quotaBuffer.keys()).sort().map(key => quotaBuffer.get(key));
   quotaBuffer.clear();
   flushPromise = (async () => {
-    const client = await pool.connect();
+    let client;
+    let transactionOpen = false;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
-      for (const entry of entries) {
-        await client.query(`
-          INSERT INTO quota_data (user_id, model_name, created_at, token_used, weighted_tokens, count, quota)
-          VALUES ($1, $2, $3, $4, $5, $6, $7)
-          ON CONFLICT (user_id, model_name, created_at) DO UPDATE SET
-            token_used = quota_data.token_used + EXCLUDED.token_used,
-            weighted_tokens = quota_data.weighted_tokens + EXCLUDED.weighted_tokens,
-            count = quota_data.count + EXCLUDED.count,
-            quota = quota_data.quota + EXCLUDED.quota
-        `, [entry.user_id, entry.model_name, entry.created_at, entry.token_used, entry.weighted_tokens || entry.token_used, entry.count, entry.quota]);
+      transactionOpen = true;
+      for (let offset = 0; offset < entries.length; offset += FLUSH_BATCH_SIZE) {
+        await writeQuotaBatch(client, entries.slice(offset, offset + FLUSH_BATCH_SIZE));
       }
       await client.query('COMMIT');
-      Logger.info(`[QuotaData] 已刷新 ${entries.length} 条聚合记录`);
-      return { flushed: entries.length };
     } catch (err) {
-      try { await client.query('ROLLBACK'); } catch (_) {}
-      for (const entry of entries) recordQuotaData(entry.user_id, entry.model_name, entry.token_used, entry.weighted_tokens, entry.quota);
+      if (transactionOpen) {
+        try { await client.query('ROLLBACK'); } catch (_) {}
+      }
+      for (const entry of entries) mergeQuotaEntry(entry);
       Logger.error(`[QuotaData] 刷新失败，已将 ${entries.length} 条记录放回缓冲区: ${err.message}`);
       throw err;
-    } finally { client.release(); }
+    } finally { client?.release(); }
+    Logger.info(`[QuotaData] 已刷新 ${entries.length} 条聚合记录`);
+    return { flushed: entries.length };
   })();
   try { return await flushPromise; } finally { flushPromise = null; }
 }
@@ -90,27 +100,25 @@ startQuotaDataFlush();
 // Graceful shutdown：flush 后必须退出，否则 SIGINT/SIGTERM 处理器会吞掉默认终止行为，
 // 进程带着监听端口继续存活（MCSM 优雅重启卡 busy 的根因）
 let shuttingDown = false;
-async function shutdown(signal) {
+async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   const forceExit = setTimeout(() => process.exit(0), 5000);
   if (forceExit.unref) forceExit.unref();
-  try {
-    await flushQuotaData();
-  } catch (err) { /* flushQuotaData 内部已捕获 */ }
+  await stopQuotaData();
   process.exit(0);
 }
 // Embedded hosts own their process lifecycle; never install exit handlers there.
 if (process.env.CR_EMBEDDED !== '1') {
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 async function stopQuotaData() {
   if (flushTimer) clearInterval(flushTimer);
   flushTimer = null;
   try {
-    await flushQuotaData();
+    do { await flushQuotaData(); } while (quotaBuffer.size > 0);
   } catch (err) {
     // flushQuotaData already logs and re-buffers failures
   }
