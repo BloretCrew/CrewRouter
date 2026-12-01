@@ -11,6 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
+const { readUserUsageBreakdown } = require('../../utils/user-usage-breakdown');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -147,55 +148,7 @@ router.get('/stats', requireAuth, async (req, res) => {
     const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
     const overviewQuery = readUsageOverview(pool, where, params, { user: true });
 
-    const modelQuery = pool.query(`
-      SELECT
-        u.model_id,
-        m.name as model_name,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.prompt_tokens) as prompt_tokens,
-        SUM(u.completion_tokens) as completion_tokens,
-        SUM(u.cached_tokens) as cached_tokens,
-        SUM(u.cost) as cost,
-        AVG(u.latency_ms) as avg_latency
-      FROM usage_records u
-      LEFT JOIN models m ON u.model_id = m.id
-      ${where}
-      GROUP BY u.model_id, m.name
-      ORDER BY requests DESC
-    `, params);
-
-    const apiKeyQuery = pool.query(`
-      SELECT
-        ak.id as key_id,
-        ak.name as key_name,
-        ak.key_prefix,
-        COUNT(u.id) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cached_tokens) as cached_tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      JOIN api_keys ak ON u.api_key_id = ak.id
-      ${where}
-      GROUP BY ak.id, ak.name, ak.key_prefix
-      ORDER BY requests DESC
-    `, params);
-
-    const sourceModelQuery = pool.query(`
-      SELECT
-        COALESCE(NULLIF(u.request_source, ''), 'unknown') as request_source,
-        u.model_id,
-        m.name as model_name,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      LEFT JOIN models m ON u.model_id = m.id
-      ${where}
-      GROUP BY COALESCE(NULLIF(u.request_source, ''), 'unknown'), u.model_id, m.name
-      ORDER BY requests DESC
-      LIMIT 80
-    `, params);
+    const breakdownQuery = readUserUsageBreakdown(pool, where, params);
 
     // 插件维度：stats:record 写入的 plugin_meta 中，约定包含 name 的维度键按
     // `plugin:xxx` 或 `dim:xxx` 形式聚合（扩展统计维度展示）
@@ -213,8 +166,8 @@ router.get('/stats', requireAuth, async (req, res) => {
       LIMIT 50
     `, params);
 
-    const [overview, modelResult, apiKeyResult, sourceModelResult, pluginResult] = await Promise.all([
-      overviewQuery, modelQuery, apiKeyQuery, sourceModelQuery, pluginQuery
+    const [overview, breakdown, pluginResult] = await Promise.all([
+      overviewQuery, breakdownQuery, pluginQuery
     ]);
 
     const { buildSourceStats } = require('../../utils/source-stats');
@@ -251,12 +204,12 @@ router.get('/stats', requireAuth, async (req, res) => {
 
     res.json({
       daily,
-      byModel: modelResult.rows,
+      byModel: breakdown.byModel,
       hourly: overview.hourly,
-      byApiKey: apiKeyResult.rows,
+      byApiKey: breakdown.byApiKey,
       bySource,
       dailyBySource: overview.dailyBySource,
-      bySourceModel: sourceModelResult.rows,
+      bySourceModel: breakdown.bySourceModel,
       byPlugin: pluginResult.rows,
       sourceSummary,
       summary

@@ -9,6 +9,7 @@ const filters = require('../utils/usage-logs-filter');
 const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
+const { readUserUsageBreakdown } = require('../utils/user-usage-breakdown');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
@@ -500,6 +501,8 @@ async function testUsageOverviews(client) {
       (30004, 41, 'local', 'primary', '',      '2026-11-02 09:00', NULL, NULL, NULL, NULL, NULL, NULL),
       (30005, 42, 'local', 'primary', 'codex', '2026-11-01 09:00', 99, 99, 99, 99, 99, 99),
       (30006, 41, 'local', 'primary', 'codex', '2026-11-03 00:00', 99, 99, 99, 99, 99, 99);
+    UPDATE usage_records SET api_key_id = 4 WHERE id IN (30001, 30002, 30005);
+    UPDATE usage_records SET api_key_id = 999 WHERE id = 30003;
   `);
   const calls = [];
   let pending = Promise.resolve();
@@ -511,6 +514,7 @@ async function testUsageOverviews(client) {
   } };
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
+    readUserUsageBreakdown,
     require(name) {
       if (name === '../../utils/usage-agg') return { computeDualPlan: async () => null };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -523,7 +527,7 @@ async function testUsageOverviews(client) {
     const res = response();
     await handler({ authUser: { id: 41 }, query: { start: '2026-11-01', end: '2026-11-02', ...query } }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 3);
     return res.data;
   }
 
@@ -540,6 +544,17 @@ async function testUsageOverviews(client) {
     { date: '2026-11-01', request_source: 'codex', requests: '2', tokens: '30', cost: '0.75' },
     { date: '2026-11-02', request_source: 'unknown', requests: '2', tokens: '30', cost: '1.25' }
   ]);
+  assert.deepStrictEqual(result.byModel, [{
+    model_id: 'local', model_name: 'Resolved model', requests: '4', tokens: '60', cost: '2.00',
+    prompt_tokens: '38', completion_tokens: '22', cached_tokens: '6', avg_latency: '7.5000000000000000'
+  }]);
+  assert.deepStrictEqual(result.bySourceModel, [
+    { request_source: 'codex', model_id: 'local', model_name: 'Resolved model', requests: '2', tokens: '30', cost: '0.75' },
+    { request_source: 'unknown', model_id: 'local', model_name: 'Resolved model', requests: '2', tokens: '30', cost: '1.25' }
+  ]);
+  assert.deepStrictEqual(result.byApiKey, [{
+    key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test', requests: '2', tokens: '30', cost: '0.75', cached_tokens: '6'
+  }]);
   assert.equal(result.bySource.find(source => source.request_source === 'codex').avg_latency, 7.5);
   assert.equal(result.summary.total_tokens, '60');
   assert.equal(result.summary.total_cost, '2.00');
@@ -558,14 +573,36 @@ async function testUsageOverviews(client) {
     assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
   }
   await assertSingleOverviewScan();
+  const breakdown = calls.find(({ sql }) => sql.includes('WITH grouped_usage'));
+  const breakdownPlan = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${breakdown.sql}`, breakdown.params);
+  assert.equal(usageScans(breakdownPlan.rows[0]['QUERY PLAN'][0].Plan), 1);
 
   const filtered = await overview({ model_id: 'local', provider_id: 'primary', team_id: '9', request_source: 'unknown' });
   assert.equal(filtered.summary.total_requests, '1');
   assert.equal(filtered.summary.unknown_requests, 1);
+  assert.equal(filtered.byModel[0].requests, '1');
+  assert.deepStrictEqual(filtered.byApiKey, []);
   const empty = await overview({ model_id: 'missing' });
   assert.deepStrictEqual(empty.daily, []);
   assert.deepStrictEqual(empty.hourly, []);
   assert.deepStrictEqual(empty.dailyBySource, []);
+  assert.deepStrictEqual(empty.byModel, []);
+  assert.deepStrictEqual(empty.bySourceModel, []);
+
+  await client.query(`
+    INSERT INTO usage_records (id, user_id, model_id, request_source, created_at)
+      SELECT number, 41, 'missing-' || number, 'codex', '2026-11-05 09:00'
+      FROM generate_series(50001, 50081) AS number;
+    INSERT INTO usage_records (id, user_id, model_id, request_source, created_at)
+      VALUES (50082, 41, NULL, 'codex', '2026-11-05 09:00');
+  `);
+  const ranked = await overview({ start: '2026-11-05', end: '2026-11-05' });
+  assert.equal(ranked.byModel.length, 82);
+  assert.equal(ranked.bySourceModel.length, 80);
+  assert.deepStrictEqual(ranked.bySourceModel.at(-1), {
+    request_source: 'codex', model_id: 'missing-50080', model_name: null, requests: '1', tokens: null, cost: null
+  });
+  assert.equal(ranked.byModel.at(-1).model_id, null);
   assert.equal(empty.summary.total_requests, '0');
   assert.equal(empty.summary.total_cost, null);
   assert.equal(empty.summary.first_request, null);
