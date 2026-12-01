@@ -225,6 +225,38 @@ test('all buffered and stream consumers terminate without eager body reads', asy
   }
 });
 
+test('response adapter preserves the reader lock and releases it after a pending read is cancelled', async () => {
+  const h = harness();
+  let markStarted;
+  const started = new Promise(resolve => { markStarted = resolve; });
+  let reason;
+  const raw = new ReadableStream({
+    pull() { markStarted(); },
+    cancel(value) { reason = value; },
+  }, { highWaterMark: 0 });
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(raw));
+  const direct = response.body.getReader();
+  assert.equal(direct.read, direct.read);
+  assert.throws(() => response.body.values(), TypeError);
+  await assert.rejects(response.body.pipeTo(new WritableStream()), TypeError);
+  await assert.rejects(response.body.cancel('locked'), TypeError);
+  assert.equal(h.ends.length, 0);
+  direct.releaseLock();
+
+  const controller = new AbortController();
+  const pipe = response.body.pipeTo(new WritableStream(), { signal: controller.signal });
+  assert.equal(response.body.locked, true);
+  await started;
+  await assert.rejects(response.body.cancel('also locked'), TypeError);
+  assert.equal(h.ends.length, 0);
+  controller.abort('stopped');
+  await assert.rejects(pipe, error => error === 'stopped');
+  assert.equal(reason, 'stopped');
+  assert.equal(raw.locked, false);
+  assert.equal(response.body.locked, false);
+  assert.equal(h.ends.at(-1).status, 'cancelled');
+});
+
 test('duplicate terminal callbacks are serialized and usage corrections are retained', async () => {
   const h = harness();
   let active = 0;

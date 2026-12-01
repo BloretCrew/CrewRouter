@@ -3,6 +3,13 @@
 const { createSSEParser } = require('../protocol/sse');
 
 const observations = new WeakMap();
+const bufferedMethods = new Set(['json', 'text', 'arrayBuffer', 'bytes', 'blob', 'formData']);
+const streamMethods = new Set(['pipeTo', 'pipeThrough', 'values', 'tee', Symbol.asyncIterator]);
+
+function boundProperty(target, property) {
+  const value = Reflect.get(target, property, target);
+  return typeof value === 'function' ? value.bind(target) : value;
+}
 
 function createResponseObservation(primary) {
   const observers = [primary];
@@ -66,4 +73,118 @@ function createResponseObservation(primary) {
   };
 }
 
-module.exports = { createResponseObservation, observations };
+function wrapObservedResponse(response, observation, { onEnd, onError, onCancel, onCancelStart, metadata }) {
+  let cancellationPending = false;
+  const cancel = async operation => {
+    cancellationPending = true;
+    onCancelStart();
+    observation.finish(false);
+    try { return await operation(); } finally { await onCancel(); }
+  };
+  const wrapReader = reader => {
+    const read = async (...args) => {
+      try {
+        const result = await reader.read(...args);
+        if (result.done) {
+          observation.finish(true);
+          if (!cancellationPending) await onEnd();
+        } else observation.push(result.value);
+        return result;
+      } catch (error) {
+        observation.finish(false);
+        if (!cancellationPending) await onError(error);
+        throw error;
+      }
+    };
+    const cancelReader = (...args) => cancel(() => reader.cancel(...args));
+    return new Proxy(reader, {
+      get(target, property) {
+        if (property === 'read') return read;
+        if (property === 'cancel') return cancelReader;
+        return boundProperty(target, property);
+      },
+    });
+  };
+
+  const rawBody = response.body;
+  let adaptedBody;
+  function lazyBody() {
+    if (adaptedBody) return adaptedBody;
+    let reader;
+    let cancelling = false;
+    function releaseReader() {
+      reader?.releaseLock();
+      reader = undefined;
+    }
+    adaptedBody = new ReadableStream({
+      async pull(controller) {
+        try {
+          reader ||= wrapReader(rawBody.getReader());
+          const result = await reader.read();
+          if (cancelling) return;
+          if (result.done) {
+            controller.close();
+            releaseReader();
+          } else controller.enqueue(result.value);
+        } catch (error) {
+          if (cancelling) return;
+          controller.error(error);
+          releaseReader();
+        }
+      },
+      async cancel(reason) {
+        cancelling = true;
+        reader ||= wrapReader(rawBody.getReader());
+        try { await reader.cancel(reason); } finally { releaseReader(); }
+      },
+    }, { highWaterMark: 0 });
+    return adaptedBody;
+  }
+
+  const body = rawBody && new Proxy(rawBody, {
+    get(target, property) {
+      if (streamMethods.has(property)) return (...args) => {
+        const stream = !adaptedBody && target.locked ? target : lazyBody();
+        return stream[property](...args);
+      };
+      if (property === 'locked' && adaptedBody) return adaptedBody.locked;
+      if (property === 'getReader') return (...args) => adaptedBody ? adaptedBody.getReader(...args) : wrapReader(target.getReader(...args));
+      if (property === 'cancel') return (...args) => {
+        const stream = adaptedBody || target;
+        return stream.locked || adaptedBody ? stream.cancel(...args) : cancel(() => stream.cancel(...args));
+      };
+      return boundProperty(target, property);
+    },
+  });
+
+  const wrapped = new Proxy(response, {
+    get(target, property) {
+      if (metadata && Object.hasOwn(metadata, property)) return metadata[property];
+      if (property === 'body') return body;
+      if (bufferedMethods.has(property) && typeof target[property] === 'function') return async (...args) => {
+        try {
+          const value = await target[property](...args);
+          if (property === 'json') observation.observeBuffered(value, property);
+          else if (property !== 'formData') {
+            let text = value;
+            if (property === 'arrayBuffer' || property === 'bytes') text = new TextDecoder().decode(value);
+            if (property === 'blob') text = await value.text();
+            let parsed;
+            try { parsed = JSON.parse(text); } catch { /* Non-JSON bodies do not contain usage records. */ }
+            observation.observeBuffered(parsed, property);
+          }
+          await onEnd();
+          return value;
+        } catch (error) {
+          await onError(error);
+          throw error;
+        } finally { observation.finishBuffered(property); }
+      };
+      return boundProperty(target, property);
+    },
+  });
+  observations.set(wrapped, observation);
+  return wrapped;
+}
+
+module.exports = { createResponseObservation, observations, wrapObservedResponse };

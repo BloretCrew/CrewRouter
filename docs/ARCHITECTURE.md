@@ -316,6 +316,8 @@ dropping or rewriting bytes delivered to the downstream consumer.
 For quota-wrapped gateway responses, model identity registers with the same
 observer so each frame is decoded and its JSON parsed only once for telemetry.
 Each observer retains its own frame limit and cancellation behavior.
+The response adapter owns lazy body consumption and stream locks; quota
+persistence only receives completion, error and cancellation notifications.
 
 ## Gateway Rate Limits
 

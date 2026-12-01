@@ -2,7 +2,7 @@
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomUUID, createHash } = require('node:crypto');
-const { createResponseObservation, observations } = require('./response-observation');
+const { createResponseObservation, wrapObservedResponse } = require('./response-observation');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
 const { validateUrl } = require('./url-validator');
 const storage = new AsyncLocalStorage();
@@ -225,7 +225,6 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch) {
   try { response = await dispatch(url, { ...options, quotaOnTerminal: (status, error) => { void end(attempt.cancelling ? 'cancelled' : status, error); } }); }
   catch (error) { await end(failureStatus(error, signal), error); throw error; }
   attempt.responseOk = response.ok;
-  const terminal = () => end(response.ok ? 'success' : 'rejected');
   const observe = value => {
     const usage = value?.usage || value?.response?.usage || value?.message?.usage;
     if (usage) {
@@ -243,91 +242,14 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch) {
   };
   const observation = createResponseObservation({ maxFrameLength: 256 * 1024, observe });
   const finish = () => end(attempt.protocolFailed ? 'failed' : (response.ok ? 'success' : 'rejected'));
-  const wrapReader = reader => new Proxy(reader, {
-    get(target, property) {
-      if (property === 'read') return async (...args) => {
-        try {
-          const result = await target.read(...args);
-          if (result.done) {
-            observation.finish(true);
-            await finish();
-          } else observation.push(result.value);
-          return result;
-        } catch (error) { observation.finish(false); await end(failureStatus(error, signal), error); throw error; }
-      };
-      if (property === 'cancel') return async (...args) => {
-        attempt.cancelling = true;
-        observation.finish(false);
-        try { return await target.cancel(...args); } finally { await end('cancelled'); }
-      };
-      const value = Reflect.get(target, property, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    }
+  if (!response.body) await finish();
+  return wrapObservedResponse(response, observation, {
+    onEnd: finish,
+    onError: error => end(failureStatus(error, signal), error),
+    onCancel: () => end('cancelled'),
+    onCancelStart: () => { attempt.cancelling = true; },
+    metadata: { quotaAttempt: attempt },
   });
-  let adaptedBody;
-  const lazyBody = () => {
-    if (adaptedBody) return adaptedBody;
-    let reader;
-    adaptedBody = new ReadableStream({
-      async pull(controller) {
-        reader ||= wrapReader(response.body.getReader());
-        try {
-          const result = await reader.read();
-          if (result.done) { controller.close(); reader.releaseLock(); }
-          else controller.enqueue(result.value);
-        } catch (error) { controller.error(error); reader.releaseLock(); }
-      },
-      async cancel(reason) {
-        reader ||= wrapReader(response.body.getReader());
-        try { await reader.cancel(reason); } finally { reader.releaseLock(); }
-      }
-    }, { highWaterMark: 0 });
-    return adaptedBody;
-  };
-  const body = response.body && new Proxy(response.body, {
-    get(target, property) {
-      if (['pipeTo', 'pipeThrough', 'values', 'tee'].includes(property) || property === Symbol.asyncIterator) {
-        const stream = lazyBody();
-        return stream[property].bind(stream);
-      }
-      if (property === 'getReader') return (...args) => adaptedBody ? adaptedBody.getReader(...args) : wrapReader(target.getReader(...args));
-      if (property === 'cancel') return async (...args) => {
-        attempt.cancelling = true;
-        observation.finish(false);
-        try { return await (adaptedBody || target).cancel(...args); } finally { await end('cancelled'); }
-      };
-      const value = Reflect.get(target, property, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    }
-  });
-  if (!response.body) await terminal();
-  const observedResponse = new Proxy(response, {
-    get(target, property) {
-      if (property === 'quotaAttempt') return attempt;
-      if (property === 'body') return body;
-      if (['json', 'text', 'arrayBuffer', 'bytes', 'blob', 'formData'].includes(property) && typeof target[property] === 'function') return async (...args) => {
-        try {
-          const value = await target[property](...args);
-          if (property === 'json') observation.observeBuffered(value, property);
-          else {
-            let text = value;
-            if (property === 'arrayBuffer' || property === 'bytes') text = new TextDecoder().decode(value);
-            if (property === 'blob') text = await value.text();
-            let parsed;
-            try { parsed = JSON.parse(text); } catch (_) { /* Non-JSON bodies do not imply token usage. */ }
-            observation.observeBuffered(parsed, property);
-          }
-          await finish();
-          return value;
-        } catch (error) { await end(failureStatus(error, signal), error); throw error; }
-        finally { observation.finishBuffered(property); }
-      };
-      const value = Reflect.get(target, property, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    }
-  });
-  observations.set(observedResponse, observation);
-  return observedResponse;
 }
 
 async function linkUsage({ id, points, weightedTokens, attempt, attempts, req, modelConfig } = {}) {
