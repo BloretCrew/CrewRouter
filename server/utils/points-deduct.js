@@ -41,15 +41,15 @@ async function readQuotaTotals(db, client, userId, windows) {
 async function checkQuotaRules(userId, teamId, client = null) {
   if (!teamId) return null;
   const db = client || pool;
-  let rules = [];
-  try {
-    const result = await db.query('SELECT quota_rules FROM teams WHERE id = $1', [teamId]);
-    const raw = result.rows[0]?.quota_rules;
-    if (Array.isArray(raw)) rules = raw;
-    else if (typeof raw === 'string') rules = JSON.parse(raw || '[]');
-  } catch (_) { return null; }
-  if (!rules.length) return null;
+  const result = await db.query('SELECT quota_rules FROM teams WHERE id = $1', [teamId]);
+  const rules = await evaluateQuotaRules(userId, result.rows[0]?.quota_rules, client);
+  return rules.length ? rules : null;
+}
 
+async function evaluateQuotaRules(userId, raw, client = null) {
+  const rules = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (rules == null) return [];
+  if (!Array.isArray(rules)) throw new TypeError('团队配额规则必须为数组');
   const windows = [];
   const windowIndexes = new Map();
   const normalized = rules.map(({ rule_type, rule_value, duration_hours }) => {
@@ -67,7 +67,7 @@ async function checkQuotaRules(userId, teamId, client = null) {
     return { rule_type, limit: Number(rule_value) || 0, duration_hours: hours, windowIndex };
   });
 
-  const totals = windows.length ? await readQuotaTotals(db, client, userId, windows) : {};
+  const totals = windows.length ? await readQuotaTotals(client || pool, client, userId, windows) : {};
   return normalized.map(({ rule_type, limit, duration_hours, windowIndex }) => {
     const used = parseInt(totals[`total_${windowIndex}`], 10) || 0;
     return {
@@ -107,4 +107,4 @@ async function calculatePointsToDeduct(
   return moneyToApiNumber(moneyToString(Math.max(0, (weightedTokens || 0) / 1000000)));
 }
 
-module.exports = { checkQuotaRules, hasAvailableQuota, canConsumePoints, calculatePointsToDeduct };
+module.exports = { checkQuotaRules, evaluateQuotaRules, hasAvailableQuota, canConsumePoints, calculatePointsToDeduct };

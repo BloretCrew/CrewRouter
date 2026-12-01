@@ -2,8 +2,10 @@
 
 // Dependency mocks keep this test independent of databases and upstreams.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const state = {};
 const calls = [];
@@ -14,6 +16,7 @@ const mocks = new Map([
 ]);
 const originalLoad = Module._load;
 let checkQuotaRules;
+let evaluateQuotaRules;
 let calculatePointsToDeduct;
 let canConsumePoints;
 try {
@@ -21,7 +24,7 @@ try {
     const resolved = Module._resolveFilename(request, parent, isMain);
     return mocks.has(resolved) ? mocks.get(resolved) : originalLoad.call(this, request, parent, isMain);
   };
-  ({ checkQuotaRules, calculatePointsToDeduct, canConsumePoints } = require('../utils/points-deduct'));
+  ({ checkQuotaRules, evaluateQuotaRules, calculatePointsToDeduct, canConsumePoints } = require('../utils/points-deduct'));
 } finally {
   Module._load = originalLoad;
 }
@@ -78,6 +81,51 @@ const now = new Date();
 const record = (weight = 10) => ({ user_id: 1, created_at: now, weighted_tokens: weight });
 const probe = (overrides = {}) => ({ user_id: 1, created_at: now, status: 'reserved', quota_covered: true, reserved_weight: 20, ...overrides });
 const points = () => calculatePointsToDeduct({ userId: 1, teamId: 2, weightedTokens: 2000000, pointsCost: 99 });
+
+async function verifyUserQuotaRoutes() {
+  const routes = new Map();
+  const source = fs.readFileSync(path.join(__dirname, '../routes/user/balance.js'), 'utf8');
+  const start = source.indexOf("router.get('/balance'");
+  const end = source.indexOf('\n});', source.indexOf("router.post('/usage'", start));
+  const team = { id: 2, name: 'Team', description: 'Description' };
+  reset({ rules: [
+    { id: 'short', rule_type: 'requests', rule_value: 3, duration_hours: 1 },
+    { id: 'long', rule_type: 'tokens', rule_value: 100, duration_hours: 24 },
+  ], records: [record(10)], probes: [probe()] });
+  vm.runInNewContext(source.slice(start, end + 4), {
+    router: { get: (route, _auth, handler) => routes.set(route, handler), post: (route, _auth, handler) => routes.set(route, handler) },
+    requireAuth() {}, evaluateQuotaRules, Logger: { error() {} },
+    pool: { async query(sql, values) {
+      if (sql.includes('FROM users')) return { rows: [{ id: 1, username: 'tester', team_id: 2, balance: '1.5' }] };
+      if (sql.includes('FROM teams')) {
+        assert.equal(values[0], 2);
+        return { rows: [{ ...team, [sql.includes('AS rules') ? 'rules' : 'quota_rules']: JSON.stringify(state.rules) }] };
+      }
+      if (sql.includes('net_refundable')) return { rows: [{ net_refundable: '0' }] };
+      assert.match(sql, /AS total_requests/);
+      return { rows: [{ total_requests: 1, total_tokens: '10', total_cost: '0' }] };
+    } },
+  });
+  async function invoke(route) {
+    const result = { status: 200 };
+    await routes.get(route)({ authUser: { id: 1 } }, {
+      status(code) { result.status = code; return this; },
+      json(body) { result.body = JSON.parse(JSON.stringify(body)); },
+    });
+    return result;
+  }
+  assert.deepEqual((await invoke('/balance')).body.group,
+    { ...team, rules: [{ ...state.rules[0], current: 2 }, { ...state.rules[1], current: 30 }] });
+  const usage = await invoke('/usage');
+  assert.equal(usage.body.total_requests, 1, 'reservations are not settled usage');
+  assert.deepEqual(usage.body.group.rules, [
+    { type: 'requests', limit: 3, used: 2, remaining: 1, window: '1小时' },
+    { type: 'tokens', limit: 100, used: 30, remaining: 70, window: '1天' },
+  ]);
+  assert.equal(calls.filter(call => call.sql.includes('FROM usage_records')).length, 2);
+  state.error = new Error('quota unavailable');
+  for (const route of routes.keys()) assert.equal((await invoke(route)).status, 500);
+}
 
 async function main() {
   reset();
@@ -140,8 +188,14 @@ async function main() {
     }
   }
 
-  reset({ teamError: new Error('existing team lookup failure') });
-  assert.equal(await checkQuotaRules(1, 2), null, 'retain existing team lookup fallback');
+  const teamError = new Error('team lookup failure');
+  reset({ teamError });
+  await assert.rejects(checkQuotaRules(1, 2), error => error === teamError);
+  await assert.rejects(checkQuotaRules(1, 2, { query }), error => error === teamError);
+  await assert.rejects(points(), error => error === teamError);
+  assert.equal(calls.filter(call => call.sql.includes('FROM usage_records')).length, 0);
+  reset({ rules: '{}' });
+  await assert.rejects(points(), /团队配额规则必须为数组/);
   reset({ rules: [] });
   assert.equal(await points(), 99);
 
@@ -169,6 +223,7 @@ async function main() {
   const client = { query };
   assert.equal(await calculatePointsToDeduct({ userId: 1, teamId: 2, weightedTokens: 2000000, pointsCost: 99 }, { client }), 0);
   assert.equal(calls.filter(call => call.sql.startsWith('SAVEPOINT')).length, 1, 'billing forwards its transaction client');
+  await verifyUserQuotaRoutes();
   console.log('PASS ModelTrace shared quota: free/paid reservations, requests/tokens, boundaries, migration fallback, errors, settlement snapshots');
 }
 

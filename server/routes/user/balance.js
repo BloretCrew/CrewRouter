@@ -10,6 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { compareMoney } = require('../../utils/money');
+const { evaluateQuotaRules } = require('../../utils/points-deduct');
 const { normalizeEmail, isUniqueViolation } = require('../../utils/user-identity');
 const { invalidateApiKeyCacheByKeyId, invalidateUserApiKeyCache } = require('../api');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
@@ -70,37 +71,12 @@ router.get('/balance', requireAuth, async (req, res) => {
         [row.team_id]
       );
       if (teamResult.rows.length > 0) {
-        let teamRules = teamResult.rows[0].rules || [];
-        if (typeof teamRules === 'string') teamRules = JSON.parse(teamRules || '[]');
-        const rulesResult = { rows: Array.isArray(teamRules) ? teamRules : [] };
-
-        // 计算每个规则的当前用量
-        const rulesWithUsage = await Promise.all(rulesResult.rows.map(async (rule) => {
-          let current = 0;
-          try {
-            const hours = rule.duration_hours || 24;
-            if (rule.rule_type === 'requests') {
-              const r = await pool.query(
-                `SELECT COUNT(*)::int AS cnt FROM usage_records WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour' * $2`,
-                [req.authUser.id, hours]
-              );
-              current = r.rows[0]?.cnt || 0;
-            } else if (rule.rule_type === 'tokens') {
-              const r = await pool.query(
-                `SELECT COALESCE(SUM(weighted_tokens), 0)::bigint AS cnt FROM usage_records WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour' * $2`,
-                [req.authUser.id, hours]
-              );
-              current = parseInt(r.rows[0]?.cnt || 0);
-            }
-          } catch (e) {
-            Logger.warn(`[用量查询] ${rule.rule_type} 失败: ${e.message}`);
-          }
-          return { ...rule, current };
-        }));
-
+        const team = teamResult.rows[0];
+        const rawRules = typeof team.rules === 'string' ? JSON.parse(team.rules) : team.rules;
+        const rules = await evaluateQuotaRules(req.authUser.id, rawRules);
         group = {
-          ...teamResult.rows[0],
-          rules: rulesWithUsage
+          ...team,
+          rules: rules.map(({ used }, index) => ({ ...rawRules[index], current: used })),
         };
       }
     }
@@ -138,38 +114,15 @@ router.post('/usage', requireAuth, async (req, res) => {
         [user.team_id]
       );
       if (teamResult.rows.length > 0) {
-        let teamRules = teamResult.rows[0].quota_rules || [];
-        if (typeof teamRules === 'string') teamRules = JSON.parse(teamRules || '[]');
-        const rules = await Promise.all((Array.isArray(teamRules) ? teamRules : []).map(async (rule) => {
-          const hours = rule.duration_hours || 24;
-          let used = 0;
-          try {
-            if (rule.rule_type === 'requests') {
-              const r = await pool.query(
-                'SELECT COUNT(*)::int AS cnt FROM usage_records WHERE user_id = $1 AND created_at > NOW() - INTERVAL \'1 hour\' * $2',
-                [user.id, hours]
-              );
-              used = r.rows[0]?.cnt || 0;
-            } else if (rule.rule_type === 'tokens') {
-              const r = await pool.query(
-                'SELECT COALESCE(SUM(weighted_tokens), 0)::bigint AS cnt FROM usage_records WHERE user_id = $1 AND created_at > NOW() - INTERVAL \'1 hour\' * $2',
-                [user.id, hours]
-              );
-              used = parseInt(r.rows[0]?.cnt || 0);
-            }
-          } catch (e) { /* ignore */ }
-
-          const label = hours >= 24 ? `${hours / 24}天` : `${hours}小时`;
-          return {
-            type: rule.rule_type,
-            limit: parseInt(rule.rule_value),
-            used,
-            remaining: Math.max(0, parseInt(rule.rule_value) - used),
-            window: label
-          };
-        }));
-
-        groupInfo = { id: teamResult.rows[0].id, name: teamResult.rows[0].name, rules };
+        const team = teamResult.rows[0];
+        const rules = await evaluateQuotaRules(user.id, team.quota_rules);
+        groupInfo = { id: team.id, name: team.name, rules: rules.map(rule => ({
+          type: rule.rule_type,
+          limit: rule.limit,
+          used: rule.used,
+          remaining: rule.remaining,
+          window: rule.duration_hours >= 24 ? `${rule.duration_hours / 24}天` : `${rule.duration_hours}小时`,
+        })) };
       }
     }
 
