@@ -265,6 +265,7 @@ function formatSSE({ event, data, id, retry } = {}) {
   if (id !== undefined && id !== null && id !== '') out += `id: ${id}\n`;
   if (retry !== undefined && retry !== null) out += `retry: ${retry}\n`;
   const payload = typeof data === 'string' ? data : JSON.stringify(data == null ? {} : data);
+  if (!payload.includes('\n')) return `${out}data: ${payload}\n\n`;
   for (const line of payload.split('\n')) out += `data: ${line}\n`;
   return `${out}\n`;
 }

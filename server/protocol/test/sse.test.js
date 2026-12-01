@@ -2,7 +2,15 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createSSEDataReader } = require('../sse');
+const { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createSSEDataReader, formatSSE } = require('../sse');
+
+test('SSE output preserves metadata, JSON escapes and empty data lines', () => {
+  assert.equal(formatSSE({ event: 'delta', data: { text: '第一行\n第二行' }, id: 0, retry: 0 }),
+    'event: delta\nid: 0\nretry: 0\ndata: {"text":"第一行\\n第二行"}\n\n');
+  assert.equal(formatSSE({ data: '' }), 'data: \n\n');
+  assert.equal(formatSSE({ data: '\nline\n' }), 'data: \ndata: line\ndata: \n\n');
+  assert.equal(formatSSE({ data: null }), 'data: {}\n\n');
+});
 
 test('SSE frames are identical across every two-chunk boundary', () => {
   const wire = ': ping\r\nid: packet\rretry: 500\nevent: delta\r\ndata: 第一行\r\ndata: second\n\r\ndata: [DONE]\rdata: tail';
