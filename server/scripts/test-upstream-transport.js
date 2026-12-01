@@ -10,7 +10,7 @@ const { createRequire } = require('node:module');
 const { EventEmitter, getEventListeners } = require('node:events');
 const { Writable } = require('node:stream');
 const { combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain } = require('../utils/request-lifecycle');
-const { watchClientStreamReader } = require('../utils/stream-reader-cleanup');
+const { createStreamReaderCleanup, watchClientStreamReader } = require('../utils/stream-reader-cleanup');
 const { canRetryUpstreamError, isTerminalUpstreamError } = require('../utils/upstream-retry-policy');
 
 const filename = path.resolve(__dirname, '../proxy-pool.js');
@@ -290,6 +290,33 @@ test('ending a backpressured writable without close rejects the drain wait', { t
   assert.equal(res.writableFinished, true);
   assert.equal(res.destroyed, false);
   for (const name of ['drain', 'close', 'finish', 'error']) assert.equal(res.listenerCount(name), 0);
+});
+
+test('concurrent reader cleanup shares cancellation and releases the lock once', { timeout: 1500 }, async () => {
+  let settleCancellation;
+  let startCancellation;
+  const cancellationStarted = new Promise(resolve => { startCancellation = resolve; });
+  const cancellation = new Promise(resolve => { settleCancellation = resolve; });
+  let canceled = 0;
+  let released = 0;
+  const cleanup = createStreamReaderCleanup({
+    cancel() { canceled++; startCancellation(); return cancellation; },
+    releaseLock() { released++; },
+  });
+  try {
+    const first = cleanup.close();
+    const second = cleanup.close();
+    assert.equal(first, second);
+    await cancellationStarted;
+    assert.equal(released, 0);
+    cleanup.interrupt();
+    await Promise.all([first, second]);
+    assert.equal(cleanup.close(), first);
+    assert.equal(canceled, 1);
+    assert.equal(released, 1);
+  } finally {
+    settleCancellation();
+  }
 });
 
 test('stream writer waits for drain and samples backpressure without counting accepted writes', async () => {

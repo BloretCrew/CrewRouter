@@ -4,11 +4,25 @@ const { waitForResponseDrain } = require('./request-lifecycle');
 
 function createStreamReaderCleanup(reader) {
   let cancellation;
+  let closing;
   let interrupted = false;
   let stopWaiting;
   const cancel = reason => {
     cancellation ||= Promise.resolve().then(() => reader.cancel?.(reason)).catch(() => {});
     return cancellation;
+  };
+  const closeReader = async () => {
+    const pending = cancel();
+    try {
+      if (interrupted) await Promise.resolve();
+      else await new Promise(resolve => {
+        stopWaiting = resolve;
+        void pending.then(resolve);
+      });
+    } finally {
+      stopWaiting = undefined;
+      try { reader.releaseLock?.(); } catch { /* ignore */ }
+    }
   };
 
   return {
@@ -17,25 +31,15 @@ function createStreamReaderCleanup(reader) {
       stopWaiting?.();
       void cancel(reason);
     },
-    async close() {
-      const pending = cancel();
-      try {
-        if (interrupted) await Promise.resolve();
-        else await new Promise(resolve => {
-          stopWaiting = resolve;
-          void pending.then(resolve);
-        });
-      } finally {
-        stopWaiting = undefined;
-        try { reader.releaseLock?.(); } catch { /* ignore */ }
-      }
+    close() {
+      closing ||= closeReader();
+      return closing;
     },
   };
 }
 
 function watchClientStreamReader(reader, res, signal, onBackpressure) {
   const cleanup = createStreamReaderCleanup(reader);
-  let readerClosing;
   let backpressureCount = 0;
   let closed = false;
   const onClose = () => {
@@ -54,8 +58,7 @@ function watchClientStreamReader(reader, res, signal, onBackpressure) {
   signal?.addEventListener('abort', onClose, { once: true });
   const closeReader = () => {
     if (isDisconnected()) onClose();
-    readerClosing ||= cleanup.close();
-    return readerClosing;
+    return cleanup.close();
   };
   const dispose = () => {
     res.removeListener?.('close', onClose);
