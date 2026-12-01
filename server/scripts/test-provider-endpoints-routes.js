@@ -50,7 +50,7 @@ mock('utils/error-records.js', { captureCallError: noop, clientIp: () => '127.0.
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
 mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
 mock('utils/balance.js', { recordUsageAndDeduct: async () => ({ ok: true, id: 1 }) });
-mock('utils/api-signature.js', { buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
+mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
 mock('fusion.js', { processFusion: async () => { throw new Error('Fusion is outside this test'); } });

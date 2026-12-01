@@ -9,6 +9,7 @@ const {
   finalizeJsonSignature,
   finalizeStreamSignature
 } = require('../../utils/api-signature');
+const { canAppendStreamSignature } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
 const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const protocolBridge = require('../../protocol/bridge');
@@ -166,6 +167,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     let content = '';
     const historyWriter = clientDialect === 'interactions'
       ? createStreamWriter('interactions', { model, id: options.clientResponseId, write: async () => {} }) : null;
+    const mayAppendSignature = canAppendStreamSignature(req, body);
     const trailingEvents = [];
     let hasToolCalls = false;
     try {
@@ -177,18 +179,18 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
         if (event.usage) lastUsage = event.usage;
         if (event.finishReason) lastFinish = event.finishReason;
         const blocks = event.delta?.blocks || [];
-        if (blocks.some(block => block.type === 'text' && block.text)) {
-          for (const pending of trailingEvents.splice(0)) await writer.push(pending);
-        }
         for (const block of blocks) {
           const single = { delta: { ...event.delta, blocks: [block] } };
           if (block.type === 'text' && block.text) {
-            for (const pending of trailingEvents.splice(0)) await writer.push(pending);
+            if (trailingEvents.length) {
+              for (const pending of trailingEvents) await writer.push(pending);
+              trailingEvents.length = 0;
+            }
             content += block.text;
             await writer.push(single);
           } else {
             if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
-            if (content.length > 0) trailingEvents.push(single);
+            if (mayAppendSignature && content.length > 0) trailingEvents.push(single);
             else await writer.push(single);
           }
         }

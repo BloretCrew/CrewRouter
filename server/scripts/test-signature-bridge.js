@@ -21,7 +21,7 @@ const moduleContext = { module: { exports: {} }, Buffer, require(id) {
   return mocks[id];
 } };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/api-signature.js'), 'utf8'), moduleContext);
-const { finalizeStreamSignature } = moduleContext.module.exports;
+const { finalizeStreamSignature, canAppendStreamSignature } = moduleContext.module.exports;
 const source = require('./test-support/gateway-source').source;
 const start = source.indexOf('async function startBridgeStream(');
 const end = source.indexOf('\n}', source.indexOf('async function proxyViaBridge('));
@@ -34,12 +34,12 @@ const tool = () => ({ type: 'tool_call', index: 0, id: 'call_weather', name: 'we
 const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
-  enabled = true, clientAlt } = {}) {
+  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
     body, headers: header ? { 'x-crewrouter-signature-mode': 'header' } : {},
-    apiUser: { signature: { enabled, template: 'SIG {tokens}' } },
+    apiUser: { signature: { enabled, template } },
     _signaturePreloadPromise: Promise.resolve({})
   };
   const res = {
@@ -47,16 +47,19 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     setHeader() {}, flushHeaders() { this.headersSent = true; },
     write(value) { wire.push(value); return true; }, end() { this.writableEnded = true; }
   };
-  const allEvents = [...structuredClone(events), { usage, finishReason: 'stop' }];
   const context = {
-    protocolBridge, createStreamWriter, finalizeStreamSignature, structuredClone, AbortSignal,
+    protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, structuredClone, AbortSignal,
     Logger: logger, UPSTREAM_STREAM_TIMEOUT: 300000, UPSTREAM_TIMEOUT: 300000,
     injectPromptIntoIr() {}, scrubPromptFromBlocks() {},
     geminiSignatures: { attachToRequest() {}, rememberBlocks() {} },
     bridgeProxy: {
       async materializeMedia() {}, buildUpstreamPayload: () => ({}),
       buildUpstreamEndpoint: () => ({ url: 'https://mock.invalid/generateContent' }), providerAuthHeaders: () => ({}),
-      async *readUpstreamEvents() { for (const event of allEvents) yield event; }
+      async *readUpstreamEvents() {
+        yield* structuredClone(events);
+        onBeforeTerminal?.(wire.join(''));
+        yield { usage, finishReason: 'stop' };
+      }
     },
     proxyPool: { getProxyAgent: async () => null }, affinityKeyForRequest: () => 'test',
     buildUpstreamHeaders: () => ({}), combineAbortSignals: () => undefined,
@@ -130,7 +133,7 @@ for (const dialect of ['gemini', 'openai', 'anthropic', 'responses', 'interactio
       assert.equal(result.content, 'FIRSTSECOND');
     });
   }
-  for (const settings of [{ header: true }, { json: true }, { enabled: false }]) {
+  for (const settings of [{ header: true }, { json: true }, { enabled: false }, { template: '' }]) {
     test(`Bridge ${dialect}: ${JSON.stringify(settings)}不签名但保留tool`, async () => {
       const { data, result, raw } = await run(dialect, settings);
       assert(!raw.includes('SIG '));
@@ -156,6 +159,19 @@ test('Bridge Gemini JSON alt数组流有效，签名在tool之前', async () => 
   assert.deepEqual(toolArguments('gemini', data), args);
   assert.equal(result.content, 'ANSWER');
 });
+
+for (const settings of [{}, { header: true }, { json: true }, { enabled: false }, { template: '' }]) {
+  test(`Bridge Responses: ${JSON.stringify(settings)} only holds tool frames when signing is possible`, async () => {
+    const signing = Object.keys(settings).length === 0;
+    let toolSeenBeforeTerminal;
+    const { data } = await run('responses', {
+      ...settings,
+      onBeforeTerminal(raw) { toolSeenBeforeTerminal = raw.includes('call_weather'); },
+    });
+    assert.equal(toolSeenBeforeTerminal, !signing);
+    assert.deepEqual(wireOrder('responses', data), signing ? ['ANSWER', '\n\nSIG 10 tokens', 'TOOL'] : ['ANSWER', 'TOOL']);
+  });
+}
 
 for (const events of [
   [irEvent([text('ANSWER'), tool()])],

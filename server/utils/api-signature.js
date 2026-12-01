@@ -425,6 +425,11 @@ function isStructuredOutputRequest(requestBody = {}) {
   )) || requestBody.response_format?.type === 'json';
 }
 
+function canAppendStreamSignature(req, requestBody = req?.body) {
+  const config = req?.apiUser?.signature;
+  return Boolean(config?.enabled && config.template && resolveSignatureMode(req) !== 'header' && !isStructuredOutputRequest(requestBody));
+}
+
 /**
  * 判断是否应把签名追加进 content。
  * 只追加到已存在的正文结构，绝不新建 message/text block。
@@ -778,6 +783,7 @@ module.exports = {
   SIGNATURE_HEADER,
   SIGNATURE_HEADER_B64,
   resolveSignatureMode,
+  canAppendStreamSignature,
   setSignatureHeaders,
   shouldAppendSignatureToContent,
   planStreamSignatureInjection,
