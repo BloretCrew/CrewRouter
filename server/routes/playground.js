@@ -268,6 +268,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         response = await quotaFetch(urlCheck.url.toString(), {
           quotaProvider: { ...provider, api_key: apiKey },
           quotaKey: apiKey,
+          quotaObserveParsedStream: isStream,
           method: 'POST',
           headers,
           body: JSON.stringify(upstreamBody),
@@ -321,7 +322,7 @@ router.post('/chat', requireAuth, async (req, res) => {
       const streamStartTime = Date.now();
 
       const reader = response.body.getReader();
-      const readSseChunk = createPlaygroundSseReader(provider.format, modelIdentity);
+      const readSseChunk = createPlaygroundSseReader(provider.format, modelIdentity, response.observeQuotaFrame);
       const streamSignal = AbortSignal.any([lifecycle.signal, streamAbortController.signal]);
       let totalContent = '';
       let totalReasoning = '';
@@ -432,8 +433,8 @@ router.post('/chat', requireAuth, async (req, res) => {
         }
       } finally {
         lifecycle.signal.removeEventListener('abort', onDisconnect);
-        if (streamCompleted && !lifecycle.aborted && !streamFailed && !timeoutAborted) {
-          void response.finishQuotaAttempt?.();
+        if (!streamSignal.aborted) {
+          void response.finishQuotaAttempt?.(streamCompleted && !streamFailed);
         }
         await reader.cancel().catch(() => {});
         reader.releaseLock();

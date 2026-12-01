@@ -58,7 +58,7 @@ assert.match(serverJs, /reader\.cancel\(\)/);
 assert.match(serverJs, /streamFailed/);
 assert.match(serverJs, /timeoutAborted/);
 assert.match(serverJs, /streamCompleted = true/);
-assert.match(serverJs, /createPlaygroundSseReader\(provider\.format, modelIdentity\)/);
+assert.match(serverJs, /createPlaygroundSseReader\(provider\.format, modelIdentity, response\.observeQuotaFrame\)/);
 assert.match(serverJs, /waitForResponseDrain\(res, streamSignal\)/);
 assert.match(serverJs, /recordPlaygroundUsageIfCompleted/);
 const readAnthropicChunk = streamState.createPlaygroundSseReader('anthropic');

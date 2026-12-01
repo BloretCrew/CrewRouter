@@ -153,6 +153,46 @@ test('a recognized SSE terminal can preserve attempt success when the remaining 
   assert.equal(h.ends.at(-1).total_tokens, 5);
 });
 
+test('parsed Playground streams use delivered frames and settle only after protocol validation', async () => {
+  const { createPlaygroundSseReader } = require('../utils/playground-stream-state');
+  for (const terminal of ['data: [DONE]', 'data: [DONE]\n\ndata: {"usage":{"prompt_tokens":777}}\n\n', '', 'event: error\n\n']) {
+    const h = harness();
+    const wire = 'data: {"usage":{"prompt_tokens":2,"completion_tokens":3}}\n\n'
+      + `data: {"usage":{"prompt_tokens":999},"padding":"${'x'.repeat(256 * 1024)}"}\n\n${terminal}`;
+    const response = await h.quotaFetch('mock', options('key', { quotaObserveParsedStream: true }), async () => new Response(wire));
+    const reader = response.body.getReader();
+    const readFrame = createPlaygroundSseReader('openai', null, response.observeQuotaFrame);
+    const chunk = await reader.read();
+    assert.equal(response.quotaAttempt.metadata.usage_quality, 'unknown');
+    let completed = false;
+    try {
+      for (const frame of readFrame(chunk.value)) completed ||= frame.kind === 'done';
+      const eof = await reader.read();
+      assert.equal(eof.done, true);
+      assert.equal(h.ends.length, 0);
+      for (const frame of readFrame(eof.value, eof.done)) completed ||= frame.kind === 'done';
+    } catch (error) {
+      assert.equal(terminal, 'event: error\n\n');
+      assert.match(error.message, /上游流式响应失败/);
+    }
+    await response.finishQuotaAttempt(completed);
+    await reader.cancel();
+    reader.releaseLock();
+    assert.equal(h.ends.length, 1);
+    assert.equal(h.ends[0].status, terminal.startsWith('data: [DONE]') ? 'success' : 'failed');
+    assert.equal(h.ends[0].error_class, terminal.startsWith('data: [DONE]') ? null : 'protocol_error');
+    assert.equal(h.ends[0].total_tokens, 5);
+  }
+});
+
+test('parsed stream opt-in preserves automatic quota settlement on rejected responses', async () => {
+  const h = harness();
+  const response = await h.quotaFetch('mock', options('key', { quotaObserveParsedStream: true }), async () => new Response('rate limited', { status: 429 }));
+  assert.equal(response.observeQuotaFrame, undefined);
+  assert.equal(await response.text(), 'rate limited');
+  assert.equal(h.ends[0].status, 'rejected');
+});
+
 test('network failure, timeout, abort before send and non-LLM exclusion', async () => {
   const h = harness();
   const state = { id: 'logical', attempts: [], skips: [] };

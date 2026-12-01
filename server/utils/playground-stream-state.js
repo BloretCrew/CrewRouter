@@ -3,7 +3,7 @@
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { MAX_FRAME_LENGTH: MAX_IDENTITY_FRAME_LENGTH } = require('./model-identity');
 
-function createPlaygroundSseReader(providerFormat, identity) {
+function createPlaygroundSseReader(providerFormat, identity, observeQuotaFrame) {
   const anthropic = providerFormat === 'anthropic';
   return createUpstreamSSEChunkReader(({ event, data, done, length }) => {
     const eventName = event.trim();
@@ -13,6 +13,7 @@ function createPlaygroundSseReader(providerFormat, identity) {
       return { stop: true, value: { kind: 'done' } };
     }
     const parsed = JSON.parse(data);
+    observeQuotaFrame?.(parsed, length);
     if (parsed?.error || parsed?.type === 'error') throw new Error('上游流式响应失败');
     if (anthropic && parsed?.type === 'message_stop') {
       identity?.finish();
@@ -21,7 +22,7 @@ function createPlaygroundSseReader(providerFormat, identity) {
     if (identity && length <= MAX_IDENTITY_FRAME_LENGTH) identity.observe(parsed, eventName);
     return { value: { kind: 'data', parsed } };
   }, {
-    includeFrameLength: Boolean(identity),
+    includeFrameLength: Boolean(identity || observeQuotaFrame),
     acceptEventOnly(event) {
       const name = event.trim();
       return name === 'error' || (anthropic && name === 'message_stop');

@@ -211,6 +211,8 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   try { response = await dispatch(url, { ...options, quotaOnTerminal: (status, error) => { void end(attempt.cancelling ? 'cancelled' : status, error); } }); }
   catch (error) { await end(failureStatus(error, signal), error); throw error; }
   attempt.responseOk = response.ok;
+  const consumerObservesStream = options.quotaObserveParsedStream === true && response.ok && !!response.body;
+  const maxFrameLength = 256 * 1024;
   const observeUsage = createQuotaUsageObserver(provider.format, attempt.metadata);
   const observe = value => {
     observeUsage(value);
@@ -218,11 +220,15 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
       attempt.protocolFailed = true;
     }
   };
-  const observation = createResponseObservation({ maxFrameLength: 256 * 1024, observe });
-  const finish = () => end(attempt.protocolFailed ? 'failed' : (response.ok ? 'success' : 'rejected'));
+  const observation = createResponseObservation({ maxFrameLength, observe,
+    ...(consumerObservesStream ? { isActive: () => false } : {}) });
+  const finish = (completed = true) => {
+    if (consumerObservesStream && !completed && !attempt.ended) attempt.protocolFailed = true;
+    return end(attempt.protocolFailed ? 'failed' : (response.ok ? 'success' : 'rejected'));
+  };
   if (!response.body) await finish();
   return wrapObservedResponse(response, observation, {
-    onEnd: finish,
+    onEnd: consumerObservesStream ? undefined : finish,
     onError: (error, method) => {
       if (method === 'json' && error?.name === 'SyntaxError' && !signal?.aborted) {
         attempt.protocolFailed = true;
@@ -232,7 +238,13 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
     },
     onCancel: () => end('cancelled'),
     onCancelStart: () => { attempt.cancelling = true; },
-    metadata: { quotaAttempt: attempt, finishQuotaAttempt: finish },
+    metadata: {
+      quotaAttempt: attempt,
+      finishQuotaAttempt: finish,
+      ...(consumerObservesStream ? { observeQuotaFrame(value, length) {
+        if (!attempt.ended && length <= maxFrameLength) observe(value);
+      } } : {})
+    },
   });
 }
 
