@@ -29,6 +29,7 @@ const ORDER = [
   'formats-ir',
   'proxy-anthropic',
   'handler-chat',
+  'handler-fusion',
   'handler-messages',
   'bridge-anthropic',
   'formats-responses',
@@ -68,15 +69,21 @@ function isScaffolding(node) {
 // 本地模块（拆分出来的 gateway/*）的 require 属于文件边界，合并视图里丢弃。
 function split(text) {
   const ast = acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'script', locations: true });
-  const requires = new Set();
+  const requires = [];
   let body = '';
   let pos = 0;
   for (const node of ast.body) {
     if (!isScaffolding(node)) continue;
     if (node.type === 'VariableDeclaration') {
-      const line = text.slice(node.start, node.end).trim();
-      const target = /require\(['"]([^'"]+)['"]\)/.exec(line);
-      if (target && !target[1].startsWith('./')) requires.add(line);
+      for (const { id, init } of node.declarations) {
+        if (!isRequireCall(init)) continue;
+        const target = init.arguments[0].value;
+        if (target.startsWith('./')) continue;
+        const bindings = id.type === 'Identifier'
+          ? [{ name: id.name, property: null }]
+          : id.properties.map(({ key, value }) => ({ name: value.name, property: key.name }));
+        requires.push({ target: target.replace(/^\.\.\/\.\.\//, '../'), bindings });
+      }
     }
     body += text.slice(pos, node.start);
     pos = node.end;
@@ -96,6 +103,7 @@ for (const name of ORDER) {
 const entry = fs.readFileSync(path.join(routesDir, 'api.js'), 'utf8');
 
 const requireLines = [];
+const importedNames = new Set();
 const bodies = [];
 const functions = new Map();
 for (const text of [entry, ...modules.values()]) {
@@ -105,10 +113,17 @@ for (const text of [entry, ...modules.values()]) {
       functions.set(declaration.id.name, text.slice(declaration.start, declaration.end));
     }
   }
-  // 先还原拆分前的相对层级，再去重（同一依赖会以 '../../x' 与 '../x' 两种写法出现）
-  for (const line of requires) {
-    const normalized = line.replace(/require\('\.\.\/\.\.\//g, "require('../");
-    if (!requireLines.includes(normalized)) requireLines.push(normalized);
+  for (const { target, bindings } of requires) {
+    const unique = bindings.filter(({ name, property }) => {
+      const key = `${target}:${property ?? ''}:${name}`;
+      if (importedNames.has(key)) return false;
+      importedNames.add(key);
+      return true;
+    });
+    if (!unique.length) continue;
+    const names = unique[0].property === null ? unique[0].name
+      : `{ ${unique.map(({ name, property }) => name === property ? name : `${property}: ${name}`).join(', ')} }`;
+    requireLines.push(`const ${names} = require('${target}');`);
   }
   bodies.push(body);
 }

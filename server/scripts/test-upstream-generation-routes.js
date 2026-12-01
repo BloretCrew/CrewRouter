@@ -399,6 +399,15 @@ async function main() {
   finally { global.setInterval = originalSetInterval; }
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
+  test('Responses Fusion normalizes input and uses the shared billing path', {}, async f => {
+    const result = await post(f, '/responses', { model: 'fusion', input: 'hello', max_output_tokens: 8 }, false, { 'x-test-fusion': 'buffered' });
+    assert.equal(result.status, 200);
+    assert.match(result.text, /buffered-fusion/);
+    assert.equal(state.billingAttempts, 1);
+    assert.equal(state.lastBilling.linkAllSuccessfulAttempts, true);
+    assert.deepEqual(JSON.parse(state.lastBilling.usageValues[8]), [{ role: 'user', content: 'hello' }]);
+    assert.equal(state.fusionDetail[7], 0.000007);
+  });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
     test(`Fusion buffered success waits for billing detail on ${route}`, {}, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: false }, false, { 'x-test-fusion': 'buffered' });
@@ -421,6 +430,7 @@ async function main() {
       assert.match(result.text, /local-text/);
       await eventually(() => state.billingAttempts === 1, 'Fusion must record successful usage');
       assert.equal(state.lastBilling.weightedTokens, 7);
+      assert.equal(state.lastBilling.linkAllSuccessfulAttempts, true);
       assert.deepEqual(state.lastBilling.usageValues.slice(2, 6), [1, 0, 1, 7]);
     });
     test(`Fusion accounts for Anthropic cache reads and writes on ${route}`, { format: 'anthropic', mode: 'fusion-cached' }, async f => {

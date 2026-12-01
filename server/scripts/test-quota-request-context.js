@@ -831,7 +831,7 @@ test('committed fusion billing returns while its selected attempt links are pend
   }, { storage, warn: message => warnings.push(message) });
   const nextTurn = () => new Promise(resolve => setImmediate(resolve));
   const result = await Promise.race([
-    storage.run({ attempts }, () => bill({ usageValues: ['fusion'], weightedTokens: 7 })),
+    storage.run({ attempts }, () => bill({ linkAllSuccessfulAttempts: true, weightedTokens: 7 })),
     nextTurn()
   ]);
   assert.ok(result, 'billing must return without waiting for capture');
@@ -843,6 +843,21 @@ test('committed fusion billing returns while its selected attempt links are pend
   rejectCapture(new Error('late capture failure'));
   await nextTurn();
   assert.deepEqual(warnings, ['[QuotaRequestDegraded] operation=link_usage reason=capture_unavailable']);
+});
+
+test('ordinary billing leaves attempt selection to quota capture even when an SQL value is fusion', async () => {
+  const { storage } = harness();
+  const attempts = [{ ended: true, metadata: { status: 'success' } }];
+  const db = { async connect() {
+    return { async query(sql) {
+      return { rows: [sql.startsWith('SELECT balance') ? { balance: 10 } : { id: 1 }] };
+    }, release() {} };
+  } };
+  const captures = [];
+  const bill = balanceHarness(db, usage => captures.push(usage), { storage });
+  await storage.run({ attempts }, () => bill({ usageValues: ['fusion'] }));
+  assert.equal(captures.length, 1);
+  assert.equal(captures[0].attempts, undefined);
 });
 
 test('real rejected logical request never persists credential text in project/session', async context => {

@@ -47,7 +47,7 @@ const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { adjustBillingCost } = require('./billing-hook');
 const { proxyAnthropicToAnthropic, proxyOpenAIToAnthropic } = require('./bridge-anthropic');
-const { handleFusionRequest } = require('./handler-chat');
+const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { TEST_MODEL_TEXT, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
