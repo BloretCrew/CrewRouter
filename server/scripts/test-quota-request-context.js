@@ -579,7 +579,9 @@ test('finish persistence is asynchronous, once-only and uses authentication set 
   assert.equal(req._quotaRequestContext.signal.aborted, false);
 });
 
-function balanceHarness(db, linkUsage, { storage = { getStore() {} }, warn = () => {} } = {}) {
+function balanceHarness(db, linkUsage, {
+  storage = { getStore() {} }, warn = () => {}, calculatePointsToDeduct = async ({ pointsCost }) => pointsCost,
+} = {}) {
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve('../utils/balance'), 'utf8'), {
     module, exports: module.exports, setTimeout, clearTimeout,
@@ -587,7 +589,7 @@ function balanceHarness(db, linkUsage, { storage = { getStore() {} }, warn = () 
       if (name === '../models/database') return { pool: { async query() { return { rows: [] }; } } };
       if (name === '../logger') return { info() {}, warn, error() {} };
       if (name === './money') return require('../utils/money');
-      if (name === './points-deduct') return { async calculatePointsToDeduct({ pointsCost }) { return pointsCost; } };
+      if (name === './points-deduct') return { calculatePointsToDeduct };
       if (name === './quota-request-context') return { linkUsage, storage };
       throw new Error(`Unexpected dependency: ${name}`);
     }
@@ -746,6 +748,49 @@ test('PostgreSQL max1 concurrent billing and attempt correction complete with ex
     assert.equal(statements.filter(sql => sql === 'ROLLBACK').length, rollbackBefore + 4);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+  }
+});
+
+test('PostgreSQL concurrent billing locks the account once before inserting usage with a user foreign key', async context => {
+  const { Pool } = require('pg');
+  const cluster = createIsolatedPostgresFixture(context, 'billing-lock-order');
+  const db = cluster.track(new Pool({ ...cluster.connection, max: 2, options: '-c statement_timeout=2500' }));
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE users(id INTEGER PRIMARY KEY, balance NUMERIC(20,6), team_id INTEGER, updated_at TIMESTAMPTZ);
+    CREATE TABLE usage_records(id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+      cost NUMERIC(20,6), created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE teams(id INTEGER PRIMARY KEY, quota_rules JSONB);
+    INSERT INTO teams VALUES(7, '[{"rule_type":"requests","rule_value":2,"duration_hours":24}]');
+    INSERT INTO users(id, balance, team_id) VALUES(1, 5, 7)`);
+  const quotaModule = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../utils/points-deduct'), 'utf8'), {
+    module: quotaModule,
+    require(name) {
+      if (name === '../models/database') return { pool: db };
+      if (name === './money') return require('../utils/money');
+      if (name === './quota-data') return { getUserQuotaBuffer: () => [] };
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  });
+  const connections = [];
+  const bill = balanceHarness({ async connect() {
+    const client = await db.connect();
+    const statements = [];
+    connections.push(statements);
+    return {
+      query(sql, values) { statements.push(sql); return client.query(sql, values); },
+      release() { client.release(); },
+    };
+  } }, () => {}, quotaModule.exports);
+  const args = { usageQuery: 'INSERT INTO usage_records(user_id, cost) VALUES($1, $2) RETURNING id', usageValues: [1, 2], weightedTokens: 2000000 };
+  const results = await within(Promise.all([bill(args), bill(args)]));
+  assert.deepEqual(results.map(result => result.pointsToDeduct).sort(), [0, 2]);
+  assert.deepEqual((await db.query('SELECT cost FROM usage_records ORDER BY id')).rows.map(row => row.cost), ['0.000000', '2.000000']);
+  assert.equal((await db.query('SELECT balance FROM users WHERE id = 1')).rows[0].balance, '3.000000');
+  for (const statements of connections) {
+    assert.match(statements[1], /^SELECT balance, team_id .* FOR NO KEY UPDATE$/);
+    assert.equal(statements[2], args.usageQuery);
+    assert.equal(statements.filter(sql => sql.startsWith('SELECT balance')).length, 1);
   }
 });
 

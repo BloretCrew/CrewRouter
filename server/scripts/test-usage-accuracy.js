@@ -133,7 +133,6 @@ async function main() {
   assert.strictEqual(preDeductCalls, usageCalls, 'all recordUsageAndDeduct callers pass pre-decided realDeduct');
   assert.strictEqual((apiSrc.match(/const realDeduct = await calculatePointsToDeduct\(/g) || []).length, usageCalls);
   assert.ok(balanceSrc.includes('UPDATE usage_records SET cost = $1 WHERE id = $2'));
-  assert.ok(balanceSrc.includes('return { ok: true, pointsToDeduct: points }'));
   ok('api billing inserts pre-decided realDeduct with in-lock cost backfill');
 
   // Fusion 分项汇总

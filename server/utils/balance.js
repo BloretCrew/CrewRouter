@@ -513,6 +513,38 @@ async function refundBalance(userId, amount) {
   }
 }
 
+async function lockPointsAccount(client, userId) {
+  const result = await client.query(
+    'SELECT balance, team_id FROM users WHERE id = $1 FOR NO KEY UPDATE',
+    [userId]
+  );
+  return result.rows[0];
+}
+
+async function deductLockedPoints(client, userId, account, requestedPoints, quota) {
+  let normalizedPoints = requestedPoints;
+  if (quota) {
+    const { calculatePointsToDeduct } = require('./points-deduct');
+    normalizedPoints = moneyToString(await calculatePointsToDeduct({
+      userId,
+      teamId: quota.teamId ?? account.team_id,
+      weightedTokens: quota.weightedTokens || 0,
+      pointsCost: quota.pointsCost ?? requestedPoints,
+    }, { client }));
+    if (compareMoney(normalizedPoints, 0) <= 0) return { ok: true, pointsToDeduct: 0 };
+  }
+
+  const currentPoints = moneyToString(account.balance || 0);
+  if (compareMoney(currentPoints, normalizedPoints) < 0) {
+    return { ok: false, remaining: moneyToApiNumber(subtractMoney(normalizedPoints, currentPoints)), error: '积分不足' };
+  }
+  await client.query(
+    'UPDATE users SET balance = balance - $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+    [normalizedPoints, userId]
+  );
+  return { ok: true, pointsToDeduct: moneyToApiNumber(normalizedPoints) };
+}
+
 /**
  * 扣除用户积分（倍率模式）
  *
@@ -527,45 +559,12 @@ async function deductPoints(userId, points, existingClient = null, quota = {}) {
   const client = existingClient || await pool.connect();
   try {
     if (!existingClient) await client.query('BEGIN');
-    const result = await client.query(
-      'SELECT balance, team_id FROM users WHERE id = $1 FOR UPDATE',
-      [userId]
-    );
-    if (result.rows.length === 0) {
-      if (!existingClient) await client.query('ROLLBACK');
-      return { ok: false, error: '用户不存在' };
-    }
-    let currentPoints = moneyToString(result.rows[0].balance || 0);
-    if (hasQuotaDecision) {
-      const { calculatePointsToDeduct } = require('./points-deduct');
-      // 用户行已 FOR UPDATE；在锁内查询 quota，避免并发请求依据旧额度重复消费。
-      points = await calculatePointsToDeduct({
-        userId,
-        teamId: quota.teamId == null ? result.rows[0].team_id : quota.teamId,
-        weightedTokens: quota.weightedTokens || 0,
-        pointsCost: quota.pointsCost == null ? requestedPoints : quota.pointsCost
-      }, { client });
-      const refreshed = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [userId]);
-      currentPoints = moneyToString(refreshed.rows[0]?.balance || 0);
-
-      if (compareMoney(points, 0) <= 0) {
-        if (!existingClient) await client.query('COMMIT');
-        return { ok: true, pointsToDeduct: 0 };
-      }
-    }
-    const normalizedPoints = moneyToString(points);
-    points = moneyToApiNumber(normalizedPoints);
-    if (compareMoney(currentPoints, normalizedPoints) < 0) {
-      if (!existingClient) await client.query('ROLLBACK');
-      return { ok: false, remaining: moneyToApiNumber(subtractMoney(normalizedPoints, currentPoints)), error: '积分不足' };
-    }
-    await client.query(
-      'UPDATE users SET balance = balance - $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
-      [normalizedPoints, userId]
-    );
-    if (!existingClient) await client.query('COMMIT');
-    // 返回锁内最终实扣值，供调用方回填 usage_records.cost
-    return { ok: true, pointsToDeduct: points };
+    const account = await lockPointsAccount(client, userId);
+    const result = account
+      ? await deductLockedPoints(client, userId, account, requestedPoints, hasQuotaDecision ? quota : null)
+      : { ok: false, error: '用户不存在' };
+    if (!existingClient) await client.query(result.ok ? 'COMMIT' : 'ROLLBACK');
+    return result;
   } catch (err) {
     if (!existingClient) {
       try { await client.query('ROLLBACK'); } catch (e) { /* ignore */ }
@@ -615,14 +614,12 @@ async function recordUsageAndDeduct({
     await client.query('BEGIN');
     transactionOpen = true;
     signal?.throwIfAborted();
+    const account = await lockPointsAccount(client, userId);
+    signal?.throwIfAborted();
+    if (!account) throw new Error('用户不存在');
     const inserted = await client.query(usageQuery, usageValues);
     signal?.throwIfAborted();
-    // deductPoints 已在事务内持有用户行锁，并会基于锁内最新 quota 决策实际扣款。
-    const result = await deductPoints(userId, pointsToDeduct, client, {
-      teamId,
-      weightedTokens,
-      pointsCost: pointsCost == null ? pointsToDeduct : pointsCost
-    });
+    const result = await deductLockedPoints(client, userId, account, moneyToString(pointsToDeduct), { teamId, weightedTokens, pointsCost });
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');
     const actualDeduct = result.pointsToDeduct ?? pointsToDeduct;
