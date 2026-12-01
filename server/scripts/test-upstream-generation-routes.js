@@ -61,7 +61,9 @@ mock('utils/billing.js', { calculateCost: () => ({ weightedTokens: 0, pointsCost
 mock('utils/quota-data.js', { recordQuotaData: noop });
 mock('utils/model-uptime.js', { recordModelCall: (_model, ok) => state.modelCalls.push(ok) });
 mock('utils/model-test.js', { recordLiveCallTest: noop });
-mock('utils/error-records.js', { captureCallError: noop, clientIp: () => '127.0.0.1' });
+mock('utils/error-records.js', { captureCallError: (_req, context) => {
+  if (context.requestType === 'fusion') state.fusionFailures++;
+}, clientIp: () => '127.0.0.1' });
 mock('utils/notifications.js', { notifyUser: asyncNoop, NOTIFICATION_TYPES: {} });
 mock('utils/points-deduct.js', { checkQuotaRules: async () => [], calculatePointsToDeduct: async () => 0 });
 mock('utils/balance.js', {
@@ -154,7 +156,7 @@ async function closeServer(server) {
 function frame(data, event) {
   return `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`;
 }
-function streamFrames(format, safeguards = false) {
+function streamFrames(format, safeguards = false, outputTokens = 0) {
   const safeguardResults = safeguards ? { safeguard_results: SAFEGUARD_RESULTS } : {};
   if (format === 'gemini') return {
     start: '',
@@ -169,12 +171,12 @@ function streamFrames(format, safeguards = false) {
   if (format === 'anthropic') return {
     start: frame({ type: 'message_start', message: { id: 'msg_local', type: 'message', role: 'assistant', model: 'local', content: [], usage: { input_tokens: 0, output_tokens: 0 } } }, 'message_start') + frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
     delta: frame({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'local-text' } }, 'content_block_delta'),
-    end: frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop') + frame({ type: 'message_delta', delta: { stop_reason: 'end_turn', ...safeguardResults }, usage: { output_tokens: 0 } }, 'message_delta') + frame({ type: 'message_stop' }, 'message_stop'),
+    end: frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop') + frame({ type: 'message_delta', delta: { stop_reason: 'end_turn', ...safeguardResults }, usage: { output_tokens: outputTokens } }, 'message_delta') + frame({ type: 'message_stop' }, 'message_stop'),
   };
   return {
     start: frame({ id: 'chatcmpl-local', object: 'chat.completion.chunk', model: 'local', choices: [{ index: 0, delta: { role: 'assistant' } }] }),
     delta: frame({ id: 'chatcmpl-local', object: 'chat.completion.chunk', model: 'local', choices: [{ index: 0, delta: { content: 'local-text' } }] }),
-    end: frame({ id: 'chatcmpl-local', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0 } }) + 'data: [DONE]\n\n',
+    end: frame({ id: 'chatcmpl-local', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: outputTokens } }) + 'data: [DONE]\n\n',
   };
 }
 
@@ -220,7 +222,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         return;
       }
       if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
-        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards);
+        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, entry.body.model === 'outer' ? 1 : 0);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
         const interval = setInterval(() => res.write(frames.delta), 25);
@@ -254,6 +256,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.modelOverrides = modelOverrides;
   state.billingFailure = billingFailure;
   state.billingAttempts = 0;
+  state.fusionFailures = 0;
   state.modelCalls = [];
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
@@ -351,6 +354,22 @@ async function main() {
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
+    test(`Fusion disconnect during terminal backpressure skips successful billing on ${route}`, {
+      format: route === '/messages' ? 'anthropic' : 'openai',
+      cancelOnEvent: route === '/messages' ? 'event: message_stop' : 'data: [DONE]'
+    }, async f => {
+      await assert.rejects(post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' }), error => {
+        assert.equal(error.code, 'ECONNRESET');
+        assert.match(error.responseText, /local-text/);
+        assert.match(error.responseText, route === '/messages' ? /"output_tokens":1/ : /"completion_tokens":1/);
+        assert.doesNotMatch(error.responseText, /Fusion processing failed/);
+        return true;
+      });
+      await eventually(() => state.fusionFailures === 1, 'Fusion cancellation must settle through the failure path');
+      assert.equal(state.billingAttempts, 0);
+      assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
+      assert.equal(f.received.length, 1);
+    });
     for (const mode of ['stream-error', 'stream-missing-terminal']) {
       test(`Fusion ${mode} reaches the gateway error path on ${route}`, {
         mode, format: route === '/messages' ? 'anthropic' : 'openai'

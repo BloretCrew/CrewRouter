@@ -36,6 +36,10 @@ function watchFusionClient(res, options) {
   return {
     isClosed,
     signal,
+    assertConnected() {
+      signal.throwIfAborted();
+      if (isClosed()) throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
+    },
     async write(wire) {
       if (isClosed()) return;
       try {
@@ -411,7 +415,8 @@ async function withSynthesisStream(format, baseUrl, provider, model, messages, r
 }
 
 function requireSynthesisTerminal(client, completed) {
-  if (!completed && !client.isClosed()) {
+  client.assertConnected();
+  if (!completed) {
     throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
   }
 }
@@ -424,29 +429,25 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
   let sawDone = false;
   let chunkCount = 0;
 
-  try {
-    for await (const { data, done } of readFusionStreamEvents(reader, res, client)) {
-      chunkCount++;
-      if (done) {
-        if (sawDone) throw new Error('重复的 OpenAI DONE');
-        sawDone = true;
-        continue;
-      }
-      const parsed = JSON.parse(data);
-      if (parsed?.error) throw new Error('上游 OpenAI 错误事件');
-      if (!Array.isArray(parsed?.choices) || parsed.choices.length > 1) throw new Error('无效的 Fusion OpenAI choices');
-      if (sawDone || (finishReason != null && parsed.choices.length)) throw new Error('OpenAI 终止后仍有正文');
-      const choice = parsed.choices[0];
-      const delta = choice?.delta;
-      const afterFinish = finishReason != null;
-      if (choice?.finish_reason != null) finishReason = choice.finish_reason;
-      if (typeof delta?.content === 'string') totalContent += delta.content;
-      if (delta?.tool_calls?.length || delta?.function_call) hasToolCalls = true;
-      if (parsed.usage) lastUsage = parsed.usage;
-      await emitChunk(parsed, choice, afterFinish);
+  for await (const { data, done } of readFusionStreamEvents(reader, res, client)) {
+    chunkCount++;
+    if (done) {
+      if (sawDone) throw new Error('重复的 OpenAI DONE');
+      sawDone = true;
+      continue;
     }
-  } catch (error) {
-    if (!client.isClosed()) throw error;
+    const parsed = JSON.parse(data);
+    if (parsed?.error) throw new Error('上游 OpenAI 错误事件');
+    if (!Array.isArray(parsed?.choices) || parsed.choices.length > 1) throw new Error('无效的 Fusion OpenAI choices');
+    if (sawDone || (finishReason != null && parsed.choices.length)) throw new Error('OpenAI 终止后仍有正文');
+    const choice = parsed.choices[0];
+    const delta = choice?.delta;
+    const afterFinish = finishReason != null;
+    if (choice?.finish_reason != null) finishReason = choice.finish_reason;
+    if (typeof delta?.content === 'string') totalContent += delta.content;
+    if (delta?.tool_calls?.length || delta?.function_call) hasToolCalls = true;
+    if (parsed.usage) lastUsage = parsed.usage;
+    await emitChunk(parsed, choice, afterFinish);
   }
 
   const completed = sawDone || finishReason != null;
@@ -536,7 +537,8 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
       if (lastUsage) await writeChunk(buildChunk({ choices: [], usage: lastUsage }));
       await write('data: [DONE]\n\n');
     }
-    if (!isClosed()) res.end();
+    client.assertConnected();
+    res.end();
     const latency = Date.now() - startTime;
     Logger.info(`[Synthesizer] ${format}->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}, stream_id=${streamMeta.id}`);
     return { content: totalContent, usage, model_id: model, latency };
@@ -593,7 +595,8 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
       });
       await writeEvent({ type: 'message_stop' });
     }
-    if (!isClosed()) res.end();
+    client.assertConnected();
+    res.end();
     const latency = Date.now() - startTime;
     Logger.info(`[Synthesizer] ${format}->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
     return { content: totalContent, usage, model_id: model, latency };
@@ -617,51 +620,47 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
   let stopReason = null;
   let currentBlockType = null;
   let currentBlockIndex = null;
-  try {
-    for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
-      chunkCount++;
-      const parsed = JSON.parse(data);
-      if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
-      if (parsed.type === 'ping') continue;
-      if (sawStop) throw new Error('Anthropic message_stop 后仍有数据');
-      if (stopReason && parsed.type !== 'message_stop' && parsed.type !== 'message_delta') throw new Error('Anthropic message_delta 后仍有正文');
-      if (parsed.type === 'message_start') {
-        inputTokens = parsed.message?.usage?.input_tokens || 0;
-        cachedTokens = parsed.message?.usage?.cache_read_input_tokens || 0;
-      } else if (parsed.type === 'content_block_start') {
-        if (currentBlockType !== null) throw new Error('Anthropic block 尚未关闭');
-        currentBlockType = parsed.content_block?.type || null;
-        currentBlockIndex = parsed.index;
-        if (currentBlockType === 'tool_use') hasToolCalls = true;
-        const text = parsed.content_block?.text;
-        if (currentBlockType === 'text' && typeof text === 'string' && text.length) {
-          totalContent += text;
-          await emitText(text);
-        }
-      } else if (parsed.type === 'content_block_delta') {
-        if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic delta 无对应 block');
-        if (currentBlockType === 'text' && parsed.delta?.type === 'text_delta') {
-          const text = parsed.delta.text || '';
-          totalContent += text;
-          await emitText(text);
-        } else if (currentBlockType === 'thinking' && parsed.delta?.type === 'thinking_delta' && emitThinking) {
-          await emitThinking(parsed.delta.thinking);
-        }
-      } else if (parsed.type === 'content_block_stop') {
-        if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic stop 无对应 block');
-        currentBlockType = null;
-        currentBlockIndex = null;
-      } else if (parsed.type === 'message_delta') {
-        if (currentBlockType) throw new Error('Anthropic message_delta 时 block 尚未关闭');
-        if (parsed.usage?.output_tokens != null) outputTokens = parsed.usage.output_tokens;
-        if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
-      } else if (parsed.type === 'message_stop') {
-        if (currentBlockType) throw new Error('Anthropic message_stop 时 block 尚未关闭');
-        sawStop = true;
+  for await (const { event, data } of readFusionStreamEvents(reader, res, client)) {
+    chunkCount++;
+    const parsed = JSON.parse(data);
+    if (event === 'error' || parsed.type === 'error' || parsed.error) throw new Error('上游 Anthropic 错误事件');
+    if (parsed.type === 'ping') continue;
+    if (sawStop) throw new Error('Anthropic message_stop 后仍有数据');
+    if (stopReason && parsed.type !== 'message_stop' && parsed.type !== 'message_delta') throw new Error('Anthropic message_delta 后仍有正文');
+    if (parsed.type === 'message_start') {
+      inputTokens = parsed.message?.usage?.input_tokens || 0;
+      cachedTokens = parsed.message?.usage?.cache_read_input_tokens || 0;
+    } else if (parsed.type === 'content_block_start') {
+      if (currentBlockType !== null) throw new Error('Anthropic block 尚未关闭');
+      currentBlockType = parsed.content_block?.type || null;
+      currentBlockIndex = parsed.index;
+      if (currentBlockType === 'tool_use') hasToolCalls = true;
+      const text = parsed.content_block?.text;
+      if (currentBlockType === 'text' && typeof text === 'string' && text.length) {
+        totalContent += text;
+        await emitText(text);
       }
+    } else if (parsed.type === 'content_block_delta') {
+      if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic delta 无对应 block');
+      if (currentBlockType === 'text' && parsed.delta?.type === 'text_delta') {
+        const text = parsed.delta.text || '';
+        totalContent += text;
+        await emitText(text);
+      } else if (currentBlockType === 'thinking' && parsed.delta?.type === 'thinking_delta' && emitThinking) {
+        await emitThinking(parsed.delta.thinking);
+      }
+    } else if (parsed.type === 'content_block_stop') {
+      if (!currentBlockType || parsed.index !== currentBlockIndex) throw new Error('Anthropic stop 无对应 block');
+      currentBlockType = null;
+      currentBlockIndex = null;
+    } else if (parsed.type === 'message_delta') {
+      if (currentBlockType) throw new Error('Anthropic message_delta 时 block 尚未关闭');
+      if (parsed.usage?.output_tokens != null) outputTokens = parsed.usage.output_tokens;
+      if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
+    } else if (parsed.type === 'message_stop') {
+      if (currentBlockType) throw new Error('Anthropic message_stop 时 block 尚未关闭');
+      sawStop = true;
     }
-  } catch (error) {
-    if (!client.isClosed()) throw error;
   }
 
   const completed = sawStop && Boolean(stopReason);

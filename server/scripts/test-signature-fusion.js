@@ -181,8 +181,11 @@ async function run(name, settings = {}) {
     assert.equal(res.listenerCount('finish'), 0);
     return {};
   }
-  const result = settings.expectedReadFailure
-    ? await assert.rejects(invoke(), settings.expectedReadFailure)
+  const cancelledByClient = settings.disconnectAtEOF || settings.disconnectOnWrite || settings.disconnectDuringSignature
+    || settings.abortDuringSignature || settings.closeDuringDrain || settings.disconnectDuringRead || settings.disconnectAsHeadersArrive;
+  const expectedFailure = settings.expectedReadFailure || (cancelledByClient && { name: 'AbortError' });
+  const result = expectedFailure
+    ? await assert.rejects(invoke(), expectedFailure)
     : await invoke();
   assert(cancelled && released, 'reader 应取消并释放');
   assert.equal(req.listenerCount('close'), 0, '关闭监听器应清理');
@@ -190,7 +193,7 @@ async function run(name, settings = {}) {
   assert.equal(res.listenerCount('close'), 0);
   assert.equal(res.listenerCount('finish'), 0);
   assert.equal(res.listenerCount('drain'), 0);
-  if (settings.expectedReadFailure) assert.equal(res.writableEnded, false);
+  if (expectedFailure) assert.equal(res.writableEnded, false);
   else assert(Number.isFinite(result.latency), '返回有限 latency');
   const output = writes.join('');
   const events = output.split('\n').filter(line => line.startsWith('data: ')).map(line => {
@@ -336,6 +339,12 @@ for (const name of names) {
     const { output, blockedWrites, res } = await run(name, { backpressure: /SIG /, closeDuringDrain: true });
     assert.equal(blockedWrites.length, 1);
     assert.doesNotMatch(output, /event: message_stop|data: \[DONE\]/);
+    assert.equal(res.writableEnded, false);
+  });
+  test(`${name}: 等待最后一帧 drain 时断开，不返回成功结果`, { timeout: 2000 }, async () => {
+    const { blockedWrites, res, calls } = await run(name, { backpressure: /event: message_stop|data: \[DONE\]/, closeDuringDrain: true });
+    assert.equal(blockedWrites.length, 1);
+    assert.equal(calls, 1);
     assert.equal(res.writableEnded, false);
   });
   for (const source of ['response', 'signal']) {
