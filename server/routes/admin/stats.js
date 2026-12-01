@@ -87,15 +87,7 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
       LEFT JOIN users usr ON usr.id = u.user_id
       LEFT JOIN teams t ON t.id = usr.team_id
       LEFT JOIN providers p ON p.id = u.provider_id
-      LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id
-      LEFT JOIN LATERAL (
-        SELECT m0.id, m0.name, m0.provider
-        FROM models m0
-        WHERE m0.id = u.model_id
-           OR (u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id)
-        ORDER BY CASE WHEN m0.id = u.model_id THEN 0 ELSE 1 END
-        LIMIT 1
-      ) mdl ON TRUE`;
+      LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id`;
     const association = req.query.data_source === 'association';
     const pluginExpression = association ? "'__unavailable__'::text" : `COALESCE((
       SELECT key FROM jsonb_object_keys(CASE WHEN jsonb_typeof(u.plugin_meta) = 'object' THEN u.plugin_meta END) AS key LIMIT 1
@@ -107,35 +99,53 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
       where = where.replace(/u\.created_at/g, 'u.agg_date');
     }
     const requestCount = association ? 'SUM(request_count)' : 'COUNT(*)';
+    const modelJoin = `
+      LEFT JOIN models exact ON exact.id = logged.model_id
+      LEFT JOIN LATERAL (
+        SELECT candidate.id, candidate.name
+        FROM models candidate
+        WHERE exact.id IS NULL
+          AND candidate.provider = logged.provider_id
+          AND candidate.upstream_model_id = logged.model_id
+        ORDER BY candidate.id
+        LIMIT 1
+      ) upstream ON TRUE`;
     const { rows: statsRows } = await pool.query(`
       WITH details AS MATERIALIZED (
         SELECT u.user_id, usr.username, usr.team_id, t.name AS team_name,
           NULLIF(TRIM(uma.workspace_path), '') AS project,
           COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
-          u.model_id, COALESCE(mdl.id, u.model_id) AS resolved_model_id,
-          COALESCE(NULLIF(mdl.name, ''), '未知模型') AS model_name,
+          u.model_id,
           u.provider_id, COALESCE(NULLIF(p.name, ''), '未知供应商') AS provider_name,
           ${pluginExpression} AS plugin_dim,
           ${association ? 'u.request_count, NULL::numeric' : 'u.latency_ms'} AS latency_ms,
           u.tokens_used, u.cost, ${association ? 'u.agg_date' : 'u.created_at'} AS activity
         ${from} ${where}
-      ), combinations AS (
+      ), top_combinations AS (
         SELECT user_id, COALESCE(username, '未知成员') AS user_name, team_id,
           COALESCE(team_name, '未分配 Team') AS team_name,
-          COALESCE(project, '__unknown__') AS workspace_path, request_source, model_id, model_name,
+          COALESCE(project, '__unknown__') AS workspace_path, request_source, model_id,
           provider_id, provider_name, plugin_dim, ${requestCount}::bigint AS requests,
           COALESCE(SUM(tokens_used), 0)::bigint AS tokens, COALESCE(SUM(cost), 0)::numeric AS cost,
           AVG(latency_ms)::numeric AS avg_latency, MAX(activity) AS last_activity
         FROM details
         GROUP BY user_id, username, team_id, details.team_name, COALESCE(project, '__unknown__'),
-          request_source, model_id, model_name, provider_id, provider_name, plugin_dim
+          request_source, model_id, provider_id, provider_name, plugin_dim
         ORDER BY requests DESC
         LIMIT 500
+      ), combinations AS (
+        SELECT logged.*, COALESCE(NULLIF(CASE WHEN exact.id IS NOT NULL THEN exact.name ELSE upstream.name END, ''), '未知模型') AS model_name
+        FROM top_combinations logged
+        ${modelJoin}
+      ), active_models AS (
+        SELECT COUNT(DISTINCT COALESCE(exact.id, upstream.id, logged.model_id))::int AS total
+        FROM (SELECT DISTINCT model_id, provider_id FROM details WHERE model_id IS NOT NULL) logged
+        ${modelJoin}
       ), summary AS (
         SELECT ${requestCount}::bigint::text AS requests, COALESCE(SUM(tokens_used), 0)::bigint::text AS tokens,
           COALESCE(SUM(cost), 0)::numeric::text AS cost, AVG(latency_ms)::numeric::text AS avg_latency,
           COUNT(DISTINCT user_id)::int AS active_users, COUNT(DISTINCT team_id)::int AS active_teams,
-          COUNT(DISTINCT project)::int AS active_projects, COUNT(DISTINCT resolved_model_id)::int AS active_models,
+          COUNT(DISTINCT project)::int AS active_projects, (SELECT total FROM active_models) AS active_models,
           COUNT(DISTINCT provider_id)::int AS active_providers, COUNT(DISTINCT request_source)::int AS active_sources
         FROM details
       )

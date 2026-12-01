@@ -547,6 +547,24 @@ async function testAdminMultiStats(client) {
   const emptyAssociation = await stats({ data_source: 'association', workspace_path: 'missing' });
   assert.equal(emptyAssociation.summary.requests, null);
   assert.deepStrictEqual(emptyAssociation.combinations, []);
+
+  await client.query(`
+    INSERT INTO models (id, name, provider, upstream_model_id) VALUES
+      ('alias-local', 'Alias target', 'primary', 'alias-upstream'),
+      ('alias-second', 'Second target', 'primary', 'alias-upstream');
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, created_at) VALUES
+      (62001, 41, 'upstream', 'primary', '2026-11-08 09:00+08'),
+      (62002, 41, 'alias-upstream', 'primary', '2026-11-08 09:00+08'),
+      (62003, 41, 'alias-local', 'primary', '2026-11-08 09:00+08'),
+      (62004, 41, 'alias-upstream', NULL, '2026-11-08 09:00+08'),
+      (62005, 41, NULL, 'primary', '2026-11-08 09:00+08');
+  `);
+  const historical = await stats({ start: '2026-11-08', end: '2026-11-08' });
+  assert.equal(historical.summary.active_models, 3);
+  assert.deepStrictEqual(historical.combinations.find(row => row.model_id === 'upstream').model_name, 'Exact');
+  assert.deepStrictEqual(historical.combinations.find(row => row.model_id === 'alias-upstream' && row.provider_id === 'primary').model_name, 'Alias target');
+  assert.deepStrictEqual(historical.combinations.find(row => row.model_id === 'alias-upstream' && row.provider_id === null).model_name, '未知模型');
+  assert.deepStrictEqual(historical.combinations.find(row => row.model_id === null).model_name, '未知模型');
 }
 
 async function testUsageFilterOptions(client) {
