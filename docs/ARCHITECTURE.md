@@ -322,6 +322,11 @@ Each observer retains its own frame limit and cancellation behavior.
 The response adapter owns lazy body consumption and stream locks; quota
 persistence only receives completion, error and cancellation notifications.
 
+User and admin latency reports share concurrent reads only for the same
+database, caller scope and normalized filters, including the requested window
+length. Successful results are cached for 60 seconds; failed reads can be
+retried immediately.
+
 ## Gateway Rate Limits
 
 `server/routes/gateway/rate-limit.js` applies the strictest positive model, user,

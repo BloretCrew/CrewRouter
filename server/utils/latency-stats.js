@@ -9,7 +9,7 @@ const CACHE_TTL_MS = 60_000;
 const CACHE_MAX_ENTRIES = 100;
 const QUERY_TIMEOUT_MS = 20_000;
 
-const cache = new Map();
+let cachesByDatabase = new WeakMap();
 
 const PERCENTILES = [
   ['p50', 0.5],
@@ -230,6 +230,7 @@ function cacheKey(scope, userId, parsed) {
     userId: scope === 'user' ? userId : null,
     start: parsed.start,
     end: parsed.end,
+    requestedDays: parsed.requestedDays,
     modelId: parsed.modelId,
     providerId: parsed.providerId,
     requestSource: parsed.requestSource,
@@ -237,7 +238,7 @@ function cacheKey(scope, userId, parsed) {
   });
 }
 
-function getCached(key) {
+function getCached(cache, key) {
   const hit = cache.get(key);
   if (!hit) return null;
   if (Date.now() - hit.at > CACHE_TTL_MS) {
@@ -247,7 +248,7 @@ function getCached(key) {
   return hit.value;
 }
 
-function setCached(key, value) {
+function setCached(cache, key, value) {
   if (cache.size >= CACHE_MAX_ENTRIES) {
     const oldest = cache.keys().next().value;
     if (oldest) cache.delete(oldest);
@@ -256,11 +257,10 @@ function setCached(key, value) {
 }
 
 function clearLatencyStatsCache() {
-  cache.clear();
+  cachesByDatabase = new WeakMap();
 }
 
 async function withTimeoutTransaction(db, fn) {
-  if (!db || typeof db.query !== 'function') throw new Error('数据库连接不可用');
   if (typeof db.connect !== 'function') return fn(db);
 
   const client = await db.connect();
@@ -280,10 +280,30 @@ async function withTimeoutTransaction(db, fn) {
 
 async function queryLatencyStats(db, query = {}, scope = 'user', userId = null) {
   const parsed = parseLatencyQuery(query);
+  if (!db || typeof db.query !== 'function') throw new Error('数据库连接不可用');
+  let state = cachesByDatabase.get(db);
+  if (!state) {
+    state = { cache: new Map(), pending: new Map() };
+    cachesByDatabase.set(db, state);
+  }
   const key = cacheKey(scope, userId, parsed);
-  const cached = getCached(key);
+  const cached = getCached(state.cache, key);
   if (cached) return cached;
+  const pending = state.pending.get(key);
+  if (pending) return pending;
 
+  const load = loadLatencyStats(db, parsed, scope, userId);
+  state.pending.set(key, load);
+  try {
+    const payload = await load;
+    setCached(state.cache, key, payload);
+    return payload;
+  } finally {
+    state.pending.delete(key);
+  }
+}
+
+async function loadLatencyStats(db, parsed, scope, userId) {
   const { params, where } = buildWhere(parsed, scope, userId);
 
   const summarySql = `
@@ -416,7 +436,6 @@ async function queryLatencyStats(db, query = {}, scope = 'user', userId = null) 
     ? null
     : '所选范围内没有带限流响应头的记录；上游未返回 x-ratelimit-* / anthropic-ratelimit-* 时无法采集。';
 
-  setCached(key, payload);
   return payload;
 }
 

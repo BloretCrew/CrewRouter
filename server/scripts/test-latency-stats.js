@@ -139,3 +139,67 @@ test('query timeout maps to a 503 error', async () => {
     error => error.status === 503 && /缩小时间范围/.test(error.message)
   );
 });
+
+test('concurrent requests share one read per database, scope and user', async () => {
+  const firstLog = [];
+  const secondLog = [];
+  const firstDb = fakeDb(firstLog);
+  const secondDb = fakeDb(secondLog);
+  const results = await Promise.all([
+    queryLatencyStats(firstDb, {}, 'user', 42),
+    queryLatencyStats(firstDb, { days: '7' }, 'user', 42),
+    queryLatencyStats(firstDb, {}, 'user', 43),
+    queryLatencyStats(firstDb, {}, 'admin'),
+    queryLatencyStats(secondDb, {}, 'user', 42),
+  ]);
+  assert.equal(firstLog.length, 15);
+  assert.equal(secondLog.length, 5);
+  assert.equal(results[0], results[1]);
+  assert.ok(results.slice(2).every(result => result !== results[0]));
+});
+
+test('clipped windows do not share payload metadata with an exact range', async () => {
+  const db = fakeDb();
+  const clipped = await queryLatencyStats(db, { start: '2026-01-01', end: '2026-04-30' }, 'admin');
+  const exact = await queryLatencyStats(db, { start: clipped.window.start, end: clipped.window.end }, 'admin');
+  assert.equal(clipped.window.clipped, true);
+  assert.equal(clipped.window.requestedDays, 120);
+  assert.equal(exact.window.clipped, false);
+  assert.equal(exact.window.requestedDays, 90);
+});
+
+test('a failed shared read is not cached and the next request retries', async () => {
+  let reads = 0;
+  const fallback = fakeDb();
+  const db = { async query(...args) {
+    if (++reads === 1) throw Object.assign(new Error('statement timeout'), { code: '57014' });
+    return fallback.query(...args);
+  } };
+  const results = await Promise.allSettled([queryLatencyStats(db), queryLatencyStats(db)]);
+  assert.ok(results.every(result => result.status === 'rejected' && result.reason.status === 503));
+  assert.equal(reads, 1);
+  assert.equal((await queryLatencyStats(db)).summary.requests, 100);
+  assert.equal(reads, 6);
+});
+
+test('clearing the cache prevents an older in-flight response from repopulating it', async () => {
+  const log = [];
+  const fallback = fakeDb(log);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let first = true;
+  const db = { async query(...args) {
+    if (first) {
+      first = false;
+      await gate;
+    }
+    return fallback.query(...args);
+  } };
+  const older = queryLatencyStats(db);
+  clearLatencyStatsCache();
+  const newer = await queryLatencyStats(db);
+  release();
+  assert.notEqual(await older, newer);
+  assert.equal(await queryLatencyStats(db), newer);
+  assert.equal(log.length, 10);
+});
