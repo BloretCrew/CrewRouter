@@ -30,16 +30,12 @@ const pool = {
       return { rows: values[0].filter(id => state.authorizedModels.includes(id)).map(id => ({ id, enabled: true, provider: 'local-provider', upstream_model_id: `upstream-${id}` })) };
     }
     if (/SELECT DISTINCT p\.format/.test(sql)) return { rows: [{ format: state.provider.format }] };
-    if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };
-    if (/FROM api_key_request_model_bindings/.test(sql)) {
-      return { rows: state.requestModelBindings.map(binding => ({ request_model_name: binding.requestModelName, harness: binding.harness, model_id: binding.modelId })) };
-    }
-    if (/FROM api_key_models/.test(sql)) return { rows: state.queue.map(model_id => ({ model_id })) };
     if (/SELECT ak\.current_model_id/.test(sql)) {
       assert.deepEqual(values, [1, 1], 'lifecycle lookup requires both synthetic Key and owner');
       assert.match(sql, /JOIN users u ON u\.id = ak\.user_id/);
       assert.match(sql, /ak\.enabled, ak\.expires_at/);
-      return { rows: [{ current_model_id: state.queue[0], enabled: true, expires_at: null }] };
+      return { rows: [{ current_model_id: state.queue[0], model_queue: state.queue, enabled: true, expires_at: null,
+        request_bindings: state.requestModelBindings.map(binding => ({ request_model_name: binding.requestModelName, harness: binding.harness, model_id: binding.modelId })) }] };
     }
     if (/SELECT \* FROM models WHERE id/.test(sql)) {
       return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0], upstream_model_id: `upstream-${values[0]}`, provider: 'local-provider', enabled: true }] : [] };

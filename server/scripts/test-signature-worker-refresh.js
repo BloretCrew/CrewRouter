@@ -20,7 +20,10 @@ function declaration(name, prefix) {
 }
 function worker(pool) {
   const context = vm.createContext({ pool, Date, Map, Set,
-    getAuthorizedModelIds: async () => new Set(), invalidateApiKeyCacheByKeyId() {} });
+    require(id) {
+      assert.equal(id, '../utils/resolved-model-access');
+      return require(id);
+    }, invalidateApiKeyCacheByKeyId() {} });
   vm.runInContext(declaration('ApiKeyLifecycleError', 'class') + '\n'
     + declarationFrom(signatureSource, 'normalizeSignatureTemplate', 'function') + '\n'
     + declarationFrom(signatureSource, 'resolveSignatureConfig', 'function') + '\n'

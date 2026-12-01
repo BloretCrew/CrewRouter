@@ -13,11 +13,12 @@ const access = require('../utils/resolved-model-access');
 function loadAccessFunctions(pool) {
   const { source: api, extract } = require('./test-support/gateway-source');
   const fusion = fs.readFileSync(path.resolve(__dirname, '../fusion/index.js'), 'utf8');
-  const context = { pool, Logger: { error() {} }, resolveSignatureConfig: () => ({}), require(id) {
+  const context = { pool, Logger: { error() {} }, invalidateApiKeyCacheByKeyId() {}, resolveSignatureConfig: () => ({}), require(id) {
     assert.ok(['../utils/resolved-model-access', '../../utils/resolved-model-access'].includes(id), id);
     return access;
   } };
-  const source = extract('getAuthorizedModelIds') + '\n' + extract('refreshApiUserModelAuthorization') + '\n'
+  const lifecycleError = api.slice(api.indexOf('class ApiKeyLifecycleError'), api.indexOf('function resolveModelQueueForRequest'));
+  const source = lifecycleError + extract('getAuthorizedModelIds') + '\n' + extract('refreshApiUserModelAuthorization') + '\n'
     + api.slice(api.indexOf('async function getModelConfig('), api.indexOf('// 用量落库前的统计元数据'));
   vm.runInNewContext(source, context);
   const apiAccess = { authorize: context.getAuthorizedModelIds, resolve: context.getModelConfig, refresh: context.refreshApiUserModelAuthorization };
@@ -59,7 +60,7 @@ async function main() {
       INSERT INTO user_teams VALUES(7,1),(8,2),(7,3);
       INSERT INTO users(id) VALUES(7);
       INSERT INTO api_keys(id,user_id,current_model_id,fusion_panel_models,enabled) VALUES(5,7,'legal','["legal-upstream"]',true);
-      INSERT INTO api_key_models VALUES(1,5,'legal',true,0);
+      INSERT INTO api_key_models VALUES(1,5,'z-allowed',true,1),(2,5,'legal',null,0),(3,5,'blocked',false,0),(4,5,'allowed',true,1);
       INSERT INTO api_key_harness_models VALUES(5,'codex','legal-alias');
       INSERT INTO api_key_request_model_bindings VALUES
         (5,'Exact',null,'legal'),(5,'Alias','codex','legal-alias'),(5,'Upstream',null,'legal-upstream'),(5,'Denied',null,'blocked');
@@ -119,10 +120,26 @@ async function main() {
     const { api } = loadAccessFunctions(measured);
     const refreshed = await api.refresh({ keyId: 5, userId: 7 });
     assert.deepEqual(Array.from(refreshed.modelAuthorization.deniedModelIds), []);
-    assert.deepEqual(Array.from(refreshed.modelAuthorization.requestModelIds), ['legal', 'legal-alias']);
+    assert.deepEqual(Array.from(refreshed.modelQueue), ['legal', 'z-allowed', 'allowed']);
+    assert.equal(refreshed.harnessModels.codex, 'legal-alias');
+    assert.deepEqual(Array.from(refreshed.modelAuthorization.requestModelIds).sort(), ['legal', 'legal-alias']);
     assert.deepEqual(Array.from(refreshed.modelAuthorization.deniedRequestModelBindings).sort(), ['[null,"denied"]', '[null,"upstream"]']);
-    assert.equal(queries.length, 5, 'four key/binding reads and one combined model authorization');
+    assert.equal(queries.length, 2, 'one key/binding snapshot and one combined model authorization');
+    const authorizationQuery = queries.at(-1);
     console.log('PASS batched preflight and scoped execution each use one SQL statement; request mappings reject upstream-only names');
+
+    queries.length = 0;
+    await assert.rejects(api.refresh({ keyId: 5, userId: 8 }), error => error.status === 401);
+    assert.equal(queries.length, 1, 'a foreign key must not reach model authorization');
+    await pool.query('DROP TABLE api_key_request_model_bindings');
+    queries.length = 0;
+    const legacy = await api.refresh({ keyId: 5, userId: 7 });
+    assert.equal(legacy.requestModelBindings.length, 0);
+    assert.deepEqual(Array.from(legacy.modelQueue), ['legal', 'z-allowed', 'allowed']);
+    assert.equal(queries.length, 3, 'retry without only the optional binding table, then authorize');
+    await pool.query('DROP TABLE api_key_harness_models');
+    await assert.rejects(api.refresh({ keyId: 5, userId: 7 }), error => error.code === '42P01');
+    console.log('PASS legacy schemas tolerate only the missing optional mapping table');
 
     const migrationSource = fs.readFileSync(path.resolve(__dirname, '../db/migrations/model-library.js'), 'utf8');
     const migrationOrder = fs.readFileSync(path.resolve(__dirname, '../db/migrations/index.js'), 'utf8').split('const STARTUP_MIGRATIONS = [')[1];
@@ -136,7 +153,7 @@ async function main() {
         FROM generate_series(1, 20000) AS number;
       ANALYZE models;
     `);
-    const plan = (await pool.query(`EXPLAIN (ANALYZE, COSTS OFF) ${queries.at(-1)}`,
+    const plan = (await pool.query(`EXPLAIN (ANALYZE, COSTS OFF) ${authorizationQuery}`,
       [['legal-alias', 'legal-upstream', 'missing'], 7, true])).rows.map(row => row['QUERY PLAN']).join('\n');
     assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_alias_id/);
     assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_upstream_id/);

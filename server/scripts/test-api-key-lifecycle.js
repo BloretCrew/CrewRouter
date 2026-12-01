@@ -51,7 +51,7 @@ function fixture() {
         if (state.transportError) throw new Error('synthetic database failure');
         assert(sql.includes('ak.enabled') && sql.includes('ak.expires_at'));
         return { rows: state.exists && state.ownerExists ? [{ current_model_id: 'fixture-model',
-          fusion_panel_models: [], enabled: state.enabled, expires_at: state.expires_at,
+          model_queue: ['fixture-model'], fusion_panel_models: [], enabled: state.enabled, expires_at: state.expires_at,
           api_signature_enabled: state.optIn }] : [] };
       }
       if (sql.includes('SELECT ak.*, u.id as user_id')) {
@@ -59,9 +59,6 @@ function fixture() {
           expires_at: state.expires_at, crewrouter_commands: state.optIn, quota_warning_enabled: state.optIn, api_signature_enabled: state.optIn, balance: state.balance, refund_balance: state.refund, team_id: state.teamId, current_model_id: 'fixture-model' }] : [] };
       }
       if (sql.includes('SELECT signature_enabled')) return { rows: [{ signature_enabled: null }] };
-      if (sql.includes('FROM api_key_models')) return { rows: [{ model_id: 'fixture-model' }] };
-      if (sql.includes('FROM api_key_harness_models')) return { rows: [] };
-      if (sql.includes('FROM api_key_request_model_bindings')) return { rows: [] };
       if (sql.startsWith('SELECT team_id, balance')) return { rows: [{ team_id: state.teamId, balance: state.balance }] };
       if (sql.startsWith('UPDATE api_keys SET last_used_at')) { state.writes++; return { rows: [] }; }
       throw new Error(`Unexpected isolated query: ${sql}`);

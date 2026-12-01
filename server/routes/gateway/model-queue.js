@@ -39,33 +39,27 @@ async function getAuthorizedModelIds(userId, modelIds) {
 }
 
 async function refreshApiUserModelAuthorization(apiUser) {
-  const [keyResult, queueResult, harnessResult, requestModelResult] = await Promise.all([
-    pool.query(
-      `SELECT ak.current_model_id, ak.fusion_panel_models, ak.fusion_judge_model_id, ak.fusion_outer_model_id,
-              ak.enabled, ak.expires_at, ak.signature_enabled, ak.signature_template,
-              u.api_signature_enabled, u.api_signature_template
-         FROM api_keys ak JOIN users u ON u.id = ak.user_id
-        WHERE ak.id = $1 AND ak.user_id = $2`,
-      [apiUser.keyId, apiUser.userId]
-    ),
-    pool.query(
-      `SELECT model_id FROM api_key_models
-         WHERE api_key_id = $1 AND enabled IS DISTINCT FROM FALSE
-         ORDER BY sort_order ASC, id ASC`,
-      [apiUser.keyId]
-    ),
-    pool.query(
-      `SELECT harness, model_id FROM api_key_harness_models WHERE api_key_id = $1`,
-      [apiUser.keyId]
-    ),
-    pool.query(
-      `SELECT request_model_name, harness, model_id FROM api_key_request_model_bindings WHERE api_key_id = $1`,
-      [apiUser.keyId]
-    ).catch(error => {
-      if (error.code === '42P01') return { rows: [] };
-      throw error;
-    }),
-  ]);
+  const readSnapshot = includeRequestBindings => pool.query(
+    `SELECT ak.current_model_id, ak.fusion_panel_models, ak.fusion_judge_model_id, ak.fusion_outer_model_id,
+            ak.enabled, ak.expires_at, ak.signature_enabled, ak.signature_template,
+            u.api_signature_enabled, u.api_signature_template,
+            ARRAY(SELECT model_id FROM api_key_models
+                   WHERE api_key_id = ak.id AND enabled IS DISTINCT FROM FALSE
+                   ORDER BY sort_order ASC, id ASC) AS model_queue,
+            (SELECT json_agg(harness_binding) FROM (
+               SELECT harness, model_id FROM api_key_harness_models WHERE api_key_id = ak.id
+             ) harness_binding) AS harness_bindings,
+            ${includeRequestBindings ? `(SELECT json_agg(request_binding) FROM (
+               SELECT request_model_name, harness, model_id FROM api_key_request_model_bindings WHERE api_key_id = ak.id
+             ) request_binding)` : 'NULL::json'} AS request_bindings
+       FROM api_keys ak JOIN users u ON u.id = ak.user_id
+      WHERE ak.id = $1 AND ak.user_id = $2`,
+    [apiUser.keyId, apiUser.userId]
+  );
+  const keyResult = await readSnapshot(true).catch(error => {
+    if (error.code !== '42P01') throw error;
+    return readSnapshot(false);
+  });
   const key = keyResult.rows[0];
   let lifecycleError;
   if (!key) lifecycleError = new ApiKeyLifecycleError(401, 'Invalid API key');
@@ -79,12 +73,12 @@ async function refreshApiUserModelAuthorization(apiUser) {
     invalidateApiKeyCacheByKeyId(apiUser.keyId);
     throw lifecycleError;
   }
-  const queue = queueResult.rows.map(row => String(row.model_id || '').trim()).filter(Boolean);
+  const queue = key.model_queue.map(id => String(id || '').trim()).filter(Boolean);
   const currentModelId = key.current_model_id || null;
-  const requestModelBindings = requestModelResult.rows
+  const requestModelBindings = (key.request_bindings || [])
     .filter(row => row.request_model_name && row.model_id)
     .map(row => ({ requestModelName: String(row.request_model_name).trim().toLowerCase(), harness: row.harness || null, modelId: String(row.model_id).trim() }));
-  const harnessModels = Object.fromEntries(harnessResult.rows
+  const harnessModels = Object.fromEntries((key.harness_bindings || [])
     .filter(row => row.harness && row.model_id)
     .map(row => [row.harness, row.model_id]));
   const fusionPanelModels = Array.isArray(key.fusion_panel_models) ? key.fusion_panel_models : [];

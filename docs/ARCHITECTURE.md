@@ -297,8 +297,9 @@ never to an alternative match. Request-name bindings only accept ID or alias
 matches. Execution resolves and authorizes the selected model again in a
 separate statement, so it does not reuse a stale preflight result. Partial
 indexes support enabled alias and upstream lookups in model-ID order.
-Cold API Key authentication loads queue, Harness and request-name bindings
-only through the shared authorization refresh.
+The shared authorization refresh reads key lifecycle, signature policy, queue,
+Harness and request-name bindings in one PostgreSQL snapshot, then authorizes
+the configured model inputs as one batch.
 
 ## Gateway Rate Limits
 

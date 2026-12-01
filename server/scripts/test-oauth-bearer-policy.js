@@ -36,13 +36,8 @@ function fixture() {
     }
     if (sql.includes('JOIN users u ON u.id = ak.user_id')) {
       state.refreshes++;
-      return { rows: state.key ? [state.key] : [] };
-    }
-    if (/FROM api_key_(models|harness_models|request_model_bindings)\b/.test(sql)) {
-      state.bindingReads = (state.bindingReads || 0) + 1;
-      if (sql.includes('FROM api_key_models')) return { rows: [{ model_id: 'model' }] };
-      if (sql.includes('FROM api_key_harness_models')) return { rows: [{ harness: 'codex', model_id: 'model' }] };
-      return { rows: [] };
+      assert.match(sql, /AS model_queue,[\s\S]*AS harness_bindings,[\s\S]*AS request_bindings/);
+      return { rows: state.key ? [{ ...state.key, model_queue: ['model'], harness_bindings: [{ harness: 'codex', model_id: 'model' }] }] : [] };
     }
     if (sql.startsWith('UPDATE ')) { state.updates++; return { rows: [] }; }
     throw new Error(`Unexpected synthetic OAuth query: ${sql}`);
@@ -117,7 +112,6 @@ test('OAuth hydrates ordinary key policy including model access, limits, Fusion,
   assert(req.apiUser.modelAuthorization.deniedModelIds.includes('model'));
   assert.equal(req.apiUser.viaOAuth, true);
   assert.equal(f.state.refreshes, 1);
-  assert.equal(f.state.bindingReads, 3, 'cold authentication must not read bindings twice');
   assert.equal(f.state.cacheCalls, 0);
 });
 

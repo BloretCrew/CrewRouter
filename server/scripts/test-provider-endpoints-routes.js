@@ -18,12 +18,10 @@ const mock = (relative, exports) => mocks.set(path.resolve(__dirname, '..', rela
 const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop };
 const pool = {
   async query(sql, values = []) {
-    if (/SELECT DISTINCT m\.id/.test(sql)) return { rows: state.queue.filter(id => values[0].includes(id)).map(id => ({ id })) };
-    if (/SELECT m\.id FROM models m/.test(sql)) return { rows: state.queue.includes(values[0]) ? [{ id: values[0] }] : [] };
+    if (sql.startsWith('SELECT requested.input,')) return { rows: state.queue.filter(id => values[0].includes(id)).map(input => ({ input, upstream_only: false })) };
+    if (sql.startsWith('SELECT model.*')) return { rows: values[0].filter(id => state.queue.includes(id)).map(id => ({ id, upstream_model_id: `upstream-${id}`, provider: 'local-provider', enabled: true })) };
     if (/SELECT DISTINCT p\.format/.test(sql)) return { rows: [{ format: state.provider.format }] };
-    if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };
-    if (/FROM api_key_models/.test(sql)) return { rows: state.queue.map(model_id => ({ model_id })) };
-    if (/SELECT ak\.current_model_id/.test(sql)) return { rows: [{ current_model_id: state.queue[0], enabled: true, expires_at: null }] };
+    if (/SELECT ak\.current_model_id/.test(sql)) return { rows: [{ current_model_id: state.queue[0], model_queue: state.queue, enabled: true, expires_at: null }] };
     if (/SELECT \* FROM models WHERE id/.test(sql)) {
       return { rows: state.queue.includes(values[0]) ? [{ id: values[0], upstream_model_id: `upstream-${values[0]}`, provider: 'local-provider', enabled: true }] : [] };
     }

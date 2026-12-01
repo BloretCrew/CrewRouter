@@ -19,13 +19,10 @@ const state = { queue: ['route-primary'], provider: null, ports: new Set(), rece
 const intervals = new Set();
 const logger = { info: noop, warn: noop, error: (...args) => state.errors.push(args.join(' ')), debug: noop, stream: noop };
 const pool = { async query(sql, values = []) {
-  if (/SELECT DISTINCT m\.id/.test(sql)) return { rows: state.queue.filter(id => values[0].includes(id)).map(id => ({ id })) };
-  if (/SELECT m\.id FROM models m/.test(sql)) return { rows: state.queue.includes(values[0]) ? [{ id: values[0] }] : [] };
+  if (sql.startsWith('SELECT requested.input,')) return { rows: state.queue.filter(id => values[0].includes(id)).map(input => ({ input, upstream_only: false })) };
+  if (sql.startsWith('SELECT model.*')) return { rows: values[0].filter(id => state.queue.includes(id)).map(id => ({ id, upstream_model_id: 'upstream-route-primary', provider: 'local-provider', enabled: true })) };
   if (/SELECT DISTINCT p\.format/.test(sql)) return { rows: [{ format: state.provider.format }] };
-  if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };
-  if (/FROM api_key_request_model_bindings/.test(sql)) return { rows: [] };
-  if (/FROM api_key_models/.test(sql)) return { rows: state.queue.map(model_id => ({ model_id })) };
-  if (/SELECT ak\.current_model_id/.test(sql)) return { rows: [{ current_model_id: state.queue[0], enabled: true, expires_at: null, ...state.user, ...state.key }] };
+  if (/SELECT ak\.current_model_id/.test(sql)) return { rows: [{ current_model_id: state.queue[0], model_queue: state.queue, enabled: true, expires_at: null, ...state.user, ...state.key }] };
   if (/SELECT \* FROM models WHERE id/.test(sql)) return { rows: [{ id: values[0], upstream_model_id: 'upstream-route-primary', provider: 'local-provider', enabled: true }] };
   if (/SELECT \* FROM providers WHERE id/.test(sql)) return { rows: [{ ...state.provider }] };
   if (/FROM settings/.test(sql)) return { rows: [] };

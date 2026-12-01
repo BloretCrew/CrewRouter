@@ -25,11 +25,8 @@ const pool = {
     if (sql.startsWith('SELECT model.*')) {
       return { rows: values[0].filter(id => state.queue.includes(id)).map(id => ({ id, upstream_model_id: `upstream-${id}`, provider: 'local-provider', enabled: true })) };
     }
-    if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };
-    if (/FROM api_key_request_model_bindings/.test(sql)) return { rows: [] };
-    if (/FROM api_key_models/.test(sql)) return { rows: state.queue.map(model_id => ({ model_id })) };
     if (/SELECT ak\.current_model_id/.test(sql)) {
-      return { rows: [{ current_model_id: state.queue[0], enabled: true, expires_at: null }] };
+      return { rows: [{ current_model_id: state.queue[0], model_queue: state.queue, enabled: true, expires_at: null }] };
     }
     if (/SELECT \* FROM models WHERE id/.test(sql)) {
       return { rows: state.queue.includes(values[0]) ? [{ id: values[0], upstream_model_id: `upstream-${values[0]}`, provider: 'local-provider', enabled: true }] : [] };
