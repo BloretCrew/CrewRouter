@@ -22,7 +22,7 @@ const { createResponsesBridgeStream } = require('./responses-bridge-stream');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
-async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
+async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, { beforeSuccess, ...signatureMeta } = {}) {
   let totalContent = '';
   let lastUsage = null;
   const startTime = Date.now();
@@ -194,18 +194,20 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
       usage: wireShapes.responsesUsage(lastUsage, normalized),
       output_text: totalContent
     };
+    const result = { ...normalized, content: recordedContent };
+    await beforeSuccess?.(result);
     await emit({ type: terminal.event, response: completedResponse });
 
     const latency = Date.now() - startTime;
     Logger.info(`[Responses/OpenAI] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
-    return { ...normalized, content: recordedContent };
+    return result;
   } finally {
     dispose();
   }
 }
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
-async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
+async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, { beforeSuccess, ...signatureMeta } = {}) {
   let totalContent = '';
   let anthropicUsage = { input_tokens: 0 };
   let completionTokens = 0;
@@ -390,11 +392,13 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
       usage: wireShapes.responsesUsage(syntheticUsage, normalized),
       output_text: totalContent
     };
+    const result = { ...normalized, content: recordedContent };
+    await beforeSuccess?.(result);
     await emit({ type: terminal.event, response: completedResponse });
 
     const latency = Date.now() - startTime;
     Logger.info(`[Responses/Anthropic] 流式完成: model=${model}, latency=${latency}ms, content=${totalContent.length}, chunks=${chunkCount}, tools=${emittedTools}`);
-    return { ...normalized, content: recordedContent };
+    return result;
   } finally {
     dispose();
   }

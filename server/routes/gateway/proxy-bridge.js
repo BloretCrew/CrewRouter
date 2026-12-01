@@ -33,7 +33,7 @@ const { clientErrorBody, injectPromptIntoIr, irText, scrubPromptFromBlocks } = r
 const { fetchWithModelIdentity } = require('./identity');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
-async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, signal = req._requestLifecycle?.signal }) {
+async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, beforeSuccess, signal = req._requestLifecycle?.signal }) {
   const mayAppendSignature = canAppendStreamSignature(req, body);
   const trailingEvents = [];
   let usage;
@@ -106,9 +106,14 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
   }
   if (trailingEvents.length) await flushTrailingEvents();
   signal?.throwIfAborted();
+  const result = { ...normalized, content };
+  if (beforeSuccess) {
+    await beforeSuccess(result);
+    signal?.throwIfAborted();
+  }
   await writer.end(terminal);
   signal?.throwIfAborted();
-  return { ...normalized, content };
+  return result;
 }
 
 /**
@@ -322,7 +327,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
   };
 }
 
-async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, res, id, model, alt, provider }) {
+async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, res, id, model, alt, provider, beforeSuccess }) {
   const downstream = requestLifecycle.watchResponseStream(res, req._requestLifecycle?.signal);
   const { signal } = downstream;
   try {
@@ -333,7 +338,7 @@ async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, r
     };
     const writer = createStreamWriter(clientDialect, { model, id, alt, write });
     const result = await relayBridgeStream({
-      response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer, signal,
+      response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer, signal, beforeSuccess,
     });
     return { ...result, interactionSteps: writer.getSteps?.() };
   } finally {

@@ -50,7 +50,7 @@ const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { buildUpstreamHeaders } = require('./auth');
 const { handleNativeResponses } = require('./native-responses');
-const { recordResponsesUsage } = require('./responses-usage');
+const { persistResponsesUsage, recordResponsesUsage } = require('./responses-usage');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
 const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
@@ -390,148 +390,129 @@ async function handleResponses(req, res) {
   try {
     if (await handleNativeResponses({ req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream, services: nativeResponsesServices }) !== false) return;
 
-    let result;
-    if (stream) {
-      // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
-      const streamCandidates = endpointCandidatesFor(provider, 'responses');
-      let streamAttempt = null;
-      let response = null;
-      let streamEndpoint = null;
-      let lastStreamError = null;
-      let streamErrText = null;
-      const bodyTextByFormat = new Map();
-      let decodedChatBody;
-      for (let ei = 0; ei < streamCandidates.length; ei++) {
-        const endpoint = streamCandidates[ei];
-        const endpointProvider = makeEndpointProvider(provider, endpoint);
-        const hasMoreEndpoints = ei < streamCandidates.length - 1;
-        beginEndpointAttempt(req, provider, endpoint, ei, streamCandidates.length, 'responses');
-        const isAnthropic = endpoint.format === 'anthropic';
-        const isGemini = endpoint.format === 'gemini';
-        const url = isGemini
-          ? bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { stream: true }).url
-          : upstreamUrl(cleanBaseUrl(endpoint.url), isAnthropic ? '/messages' : '/chat/completions');
-        const headers = isAnthropic
-          ? buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' })
-          : buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, isGemini ? 'gemini' : undefined);
-        if (endpointProvider.api_key) {
-          if (isAnthropic) headers['x-api-key'] = endpointProvider.api_key;
-          else if (isGemini) headers['x-goog-api-key'] = endpointProvider.api_key;
-          else headers['Authorization'] = `Bearer ${endpointProvider.api_key}`;
+    // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
+    const streamCandidates = endpointCandidatesFor(provider, 'responses');
+    let streamAttempt = null;
+    let response = null;
+    let streamEndpoint = null;
+    let lastStreamError = null;
+    let streamErrText = null;
+    const bodyTextByFormat = new Map();
+    let decodedChatBody;
+    for (let ei = 0; ei < streamCandidates.length; ei++) {
+      const endpoint = streamCandidates[ei];
+      const endpointProvider = makeEndpointProvider(provider, endpoint);
+      const hasMoreEndpoints = ei < streamCandidates.length - 1;
+      beginEndpointAttempt(req, provider, endpoint, ei, streamCandidates.length, 'responses');
+      const isAnthropic = endpoint.format === 'anthropic';
+      const isGemini = endpoint.format === 'gemini';
+      const url = isGemini
+        ? bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { stream: true }).url
+        : upstreamUrl(cleanBaseUrl(endpoint.url), isAnthropic ? '/messages' : '/chat/completions');
+      const headers = isAnthropic
+        ? buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' })
+        : buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, isGemini ? 'gemini' : undefined);
+      if (endpointProvider.api_key) {
+        if (isAnthropic) headers['x-api-key'] = endpointProvider.api_key;
+        else if (isGemini) headers['x-goog-api-key'] = endpointProvider.api_key;
+        else headers['Authorization'] = `Bearer ${endpointProvider.api_key}`;
+      }
+      const payloadFormat = isGemini ? 'gemini' : isAnthropic ? 'anthropic' : 'openai';
+      if (!bodyTextByFormat.has(payloadFormat)) {
+        let payload = chatBody;
+        if (payloadFormat !== 'openai') {
+          decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
+          payload = bridgeProxy.buildUpstreamPayload({ format: payloadFormat }, decodedChatBody, { stream: true });
         }
-        const payloadFormat = isGemini ? 'gemini' : isAnthropic ? 'anthropic' : 'openai';
-        if (!bodyTextByFormat.has(payloadFormat)) {
-          let payload = chatBody;
-          if (payloadFormat !== 'openai') {
-            decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
-            payload = bridgeProxy.buildUpstreamPayload({ format: payloadFormat }, decodedChatBody, { stream: true });
-          }
-          bodyTextByFormat.set(payloadFormat, JSON.stringify(payload));
-        }
-        streamAttempt = getRequestMetrics(req).beginAttempt({
-          stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format
+        bodyTextByFormat.set(payloadFormat, JSON.stringify(payload));
+      }
+      streamAttempt = getRequestMetrics(req).beginAttempt({
+        stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format
+      });
+      try {
+        response = await fetchWithModelIdentity(url, {
+          quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
+          method: 'POST', headers, body: bodyTextByFormat.get(payloadFormat),
+          signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
+          agent: currentProxyInfo?.agent,
+          requestContext: req._upstreamAttemptContext
         });
-        try {
-          response = await fetchWithModelIdentity(url, {
-            quotaProvider: endpointProvider, quotaKey: endpointProvider.api_key,
-            method: 'POST', headers, body: bodyTextByFormat.get(payloadFormat),
-            signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
-            agent: currentProxyInfo?.agent,
-            requestContext: req._upstreamAttemptContext
-          });
-        } catch (error) {
-          response = null;
-          lastStreamError = error;
-          if (hasMoreEndpoints && !res.headersSent && canRetryUpstreamError(error, req._upstreamAttemptContext)) {
-            Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} 异常，切换下一端点: ${error.message}`);
-            continue;
-          }
-          throw error;
-        }
-        if (response.ok) { streamEndpoint = endpoint; break; }
-        streamErrText = await response.text();
-        if (hasMoreEndpoints && !res.headersSent && isEndpointRetryableStatus(response.status)) {
-          Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} status=${response.status}，切换下一端点`);
-          response = null;
+      } catch (error) {
+        response = null;
+        lastStreamError = error;
+        if (hasMoreEndpoints && !res.headersSent && canRetryUpstreamError(error, req._upstreamAttemptContext)) {
+          Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} 异常，切换下一端点: ${error.message}`);
           continue;
         }
-        break;
+        throw error;
       }
-      if (!response) {
-        const error = lastStreamError || new Error('Upstream request failed: no response');
-        lastError = buildUpstreamExceptionError(error, 'openai');
-        captureCallError(req, {
-          modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
-          status: lastError.status, error, isFinal: true
-        });
-        return res.status(lastError.status).json(lastError.body);
+      if (response.ok) { streamEndpoint = endpoint; break; }
+      streamErrText = await response.text();
+      if (hasMoreEndpoints && !res.headersSent && isEndpointRetryableStatus(response.status)) {
+        Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} status=${response.status}，切换下一端点`);
+        response = null;
+        continue;
       }
-      if (!response.ok) {
-        forwardUpstreamRetryAfter(res, response.status, response);
-        Logger.error(`[Responses/${streamEndpoint?.format === 'anthropic' ? 'Anthropic' : 'OpenAI'}] 上游错误: status=${response.status}`);
-        captureCallError(req, {
-          modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
-          status: response.status, body: streamErrText, isFinal: true
-        });
-        sendGenerationFailure(res, respId, response.status, streamErrText);
-        return;
-      }
-
-      res.setHeader('Content-Type', 'text/event-stream');
-      res.setHeader('Cache-Control', 'no-cache, no-store');
-      res.setHeader('Connection', 'keep-alive');
-      res.setHeader('X-Accel-Buffering', 'no');
-      forwardUpstreamHeaders(res, response.headers);
-      res.flushHeaders();
-      if (streamEndpoint?.format === 'gemini') {
-        result = await streamBridgeAsClient({
-          response,
-          upstreamFormat: 'gemini',
-          clientDialect: 'responses',
-          req,
-          res,
-          id: respId,
-          model: upstreamModel,
-          provider: providerWithKey
-        });
-      } else {
-        const convertStream = streamEndpoint?.format === 'anthropic' ? streamAnthropicAsResponses : streamOpenAIAsResponses;
-        result = await convertStream(response.body.getReader(), new TextDecoder(), res, req, respId, upstreamModel, body, {
-          provider: providerWithKey,
-          providerName: providerWithKey.name
-        });
-      }
-
-      const streamMetrics = streamAttempt.finish({
-        promptTokens: result?.promptTokens,
-        completionTokens: result?.completionTokens,
-        completed: true
-      });
-      if (result) result.metrics = streamMetrics;
-      res.end();
-    } else {
-      // 非流式在循环内已处理并 return，这里只在极端情况下兜底。
-      // 兜底也走端点回退，确保多端点供应商不会退回只读主端点的旧路径。
-      const fallbackEndpoint = endpointCandidatesFor(provider, 'responses')[0];
-      const fallbackProvider = fallbackEndpoint ? makeEndpointProvider(provider, fallbackEndpoint) : provider;
-      if (fallbackProvider.format === 'gemini') {
-        result = await proxyViaBridge({
-          provider: fallbackProvider,
-          model: upstreamModel,
-          body: chatBody,
-          sourceDialect: 'openai',
-          clientDialect: 'responses',
-          stream: false,
-          res,
-          req,
-          options: { requestType: 'responses', clientResponseId: respId, scrubPrompt: req.apiUser?.injectPrompt || '' }
-        });
-      } else if (fallbackProvider.format === 'anthropic') {
-        result = await proxyAnthropicForResponses(fallbackProvider, upstreamModel, chatBody, res, req, respId, body);
-      } else {
-        result = await proxyOpenAIForResponses(fallbackProvider, upstreamModel, chatBody, res, req, respId, body);
-      }
+      break;
     }
+    if (!response) {
+      const error = lastStreamError || new Error('Upstream request failed: no response');
+      lastError = buildUpstreamExceptionError(error, 'openai');
+      captureCallError(req, {
+        modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
+        status: lastError.status, error, isFinal: true
+      });
+      return res.status(lastError.status).json(lastError.body);
+    }
+    if (!response.ok) {
+      forwardUpstreamRetryAfter(res, response.status, response);
+      Logger.error(`[Responses/${streamEndpoint?.format === 'anthropic' ? 'Anthropic' : 'OpenAI'}] 上游错误: status=${response.status}`);
+      captureCallError(req, {
+        modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
+        status: response.status, body: streamErrText, isFinal: true
+      });
+      sendGenerationFailure(res, respId, response.status, streamErrText);
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-store');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    forwardUpstreamHeaders(res, response.headers);
+    res.flushHeaders();
+    const beforeSuccess = async usage => {
+      const metrics = streamAttempt.finish({
+        promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, completed: true,
+      });
+      await persistResponsesUsage(req, {
+        modelConfig, model, provider, input, result: { ...usage, metrics }, liveCallStart,
+        signal: req._requestLifecycle?.signal,
+      });
+    };
+    let result;
+    if (streamEndpoint?.format === 'gemini') {
+      result = await streamBridgeAsClient({
+        response,
+        upstreamFormat: 'gemini',
+        clientDialect: 'responses',
+        req,
+        res,
+        id: respId,
+        model: upstreamModel,
+        provider: providerWithKey,
+        beforeSuccess,
+      });
+    } else {
+      const convertStream = streamEndpoint?.format === 'anthropic' ? streamAnthropicAsResponses : streamOpenAIAsResponses;
+      result = await convertStream(response.body.getReader(), new TextDecoder(), res, req, respId, upstreamModel, body, {
+        provider: providerWithKey,
+        providerName: providerWithKey.name,
+        beforeSuccess,
+      });
+    }
+
+    res.end();
 
     if (!result) {
       recordModelCall(modelConfig.id || model, false);
@@ -550,10 +531,13 @@ async function handleResponses(req, res) {
       promptTokens: result.promptTokens,
       completionTokens: result.completionTokens
     });
-
-    await recordResponsesUsage(req, res, { modelConfig, model, provider, input, result, liveCallStart });
   } catch (error) {
     if (req.aborted || req._requestLifecycle?.signal.aborted || res.destroyed || res.writableEnded || res.writableFinished) return;
+    if (error.billingFailure) {
+      Logger.error('[Responses] 用量记录错误:', error);
+      res.destroy(error);
+      return;
+    }
     Logger.error(`[Responses] 代理错误: provider=${provider.id}, model=${model}, error=${error.message}`);
     recordModelCall(modelConfig.id || model, false);
     recordLiveCallTest(modelConfig.id || model, {

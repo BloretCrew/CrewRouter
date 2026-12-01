@@ -12,7 +12,8 @@ const { adjustBillingCost } = require('./billing-hook');
 const { modelIdentityValues } = require('./identity');
 const { buildUsagePluginMeta } = require('./providers');
 
-async function persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, requestParams }) {
+async function persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, requestParams, signal }) {
+  signal?.throwIfAborted();
   const { promptTokens = 0, completionTokens = 0, cachedTokens = 0, content, metrics } = result;
   const totalTokens = promptTokens + completionTokens;
   if (totalTokens <= 0 && !(requestParams && content)) return;
@@ -35,8 +36,8 @@ async function persistResponsesUsage(req, { modelConfig, model, provider, input,
   usageValues: [userId, localModelId, keyId, totalTokens, promptTokens, completionTokens, cachedTokens, weightedTokens, providerId, 'responses',
     typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), content || null, 0,
     latencyMs, clientIp(req), requestParams ? JSON.stringify(requestParams) : null, requestSource, userAgent,
-    pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metrics)], userId, weightedTokens, pointsCost: adjustedPointsCost });
-  if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
+    pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metrics)], userId, weightedTokens, pointsCost: adjustedPointsCost, signal });
+  if (!usageResult.ok) throw Object.assign(new Error(usageResult.error || '用量记录与扣款失败'), { billingFailure: true });
   req._usageRecordId = usageResult.id || null;
   recordQuotaData(userId, localModelId, totalTokens, weightedTokens, usageResult.pointsToDeduct);
 }
@@ -54,4 +55,4 @@ async function recordResponsesUsage(req, res, usage) {
   }
 }
 
-module.exports = { recordResponsesUsage };
+module.exports = { persistResponsesUsage, recordResponsesUsage };

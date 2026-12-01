@@ -639,9 +639,9 @@ async function main() {
       await eventually(() => f.received[0]?.closed, 'initial writer cancellation must close upstream');
     });
   }
-  for (const format of ['responses', 'openai', 'anthropic']) {
+  for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {
     test(`Responses from ${format} does not end normally or emit a failure frame on terminal drain cancellation`, {
-      format, cancelOnEvent: 'event: response.completed',
+      format, mode: 'responses-billed', cancelOnEvent: 'event: response.completed',
     }, async f => {
       await assert.rejects(post(f, '/responses', responsesBody), error => {
         assert.equal(error.code, 'ECONNRESET');
@@ -651,7 +651,8 @@ async function main() {
       });
       assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
       assert.equal(f.received.length, 1);
-      if (format !== 'responses') assert.equal(state.billingAttempts, 0);
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.quotaEntries.length, 1);
     });
   }
   for (const stream of [false, true]) {
@@ -691,6 +692,27 @@ async function main() {
     assert.equal(f.received[0].completed, true);
     assert.deepEqual(state.quotaEntries, []);
   });
+  for (const format of ['openai', 'anthropic', 'gemini']) {
+    for (const failure of ['rollback', 'disconnect']) {
+      test(`Responses ${format} suppresses stream success on billing ${failure}`, {
+        format, mode: 'responses-billed', fallback: true,
+        billingFailure: failure === 'rollback', cancelBeforeBillingCommit: failure === 'disconnect',
+      }, async f => {
+        await assert.rejects(post(f, '/responses', responsesBody), error => {
+          assert.equal(error.code, 'ECONNRESET');
+          assert.match(error.responseText, /local-text/);
+          assert.doesNotMatch(error.responseText, /response\.completed|response\.incomplete|\[DONE\]/);
+          return true;
+        });
+        assert.equal(state.billingAttempts, 1);
+        assert.deepEqual(state.quotaEntries, []);
+        assert.equal(f.received.length, 1);
+        if (failure === 'disconnect') {
+          await eventually(() => state.lastBilling.signal.aborted, 'Responses must cancel billing on disconnect');
+        }
+      });
+    }
+  }
   for (const format of ['responses', 'openai', 'anthropic']) {
     for (const stream of [false, true]) {
       const usage = format === 'openai' ? { prompt_tokens: 0, completion_tokens: 5 } : { input_tokens: 0, output_tokens: 5 };
