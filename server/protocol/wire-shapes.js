@@ -65,7 +65,7 @@ function anthropicUsage(usage) {
     };
   }
   const prompt = num(usage.prompt_tokens ?? usage.input_tokens);
-  const cached = num(usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens);
+  const cached = num(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
   const created = num(usage.prompt_tokens_details?.cache_creation_tokens ?? usage.cache_creation_input_tokens);
   return {
     input_tokens: Math.max(0, prompt - cached - created),
@@ -100,7 +100,7 @@ function chatUsage(usage) {
   }
   const prompt = num(usage.prompt_tokens ?? usage.input_tokens);
   const completion = num(usage.completion_tokens ?? usage.output_tokens);
-  const cached = num(usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens);
+  const cached = num(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
   const reasoning = num(usage.completion_tokens_details?.reasoning_tokens ?? usage.output_tokens_details?.reasoning_tokens);
   return {
     prompt_tokens: prompt,

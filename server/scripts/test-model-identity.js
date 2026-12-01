@@ -342,7 +342,7 @@ function loadProxyMatrix(wire) {
     relaySignatureStream: require('../utils/signature-stream-relay').relaySignatureStream,
     buildSignatureForRequest: async () => null,
     createStreamScrubber: require('../utils/inject-prompt-stream').createStreamScrubber,
-    normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
+    ...require('../utils/token-normalize'),
     ResponsesUpstream: require('../utils/responses-upstream'), protocolBridge: bridge,
     wireShapes: require('../protocol/wire-shapes'),
     createSSEDataReader: require('../protocol/sse').createSSEDataReader,

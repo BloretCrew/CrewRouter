@@ -72,7 +72,7 @@ function sliceFunction(name) {
 const context = vm.createContext({
   Logger: { warn() {}, info() {}, error() {}, stream() {} },
   pluginHooks: { hasSubscribers: () => false },
-  normalizeUsageTokens,
+  ...require('../utils/token-normalize'),
   wireShapes,
   createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
   markActiveToken: () => {},

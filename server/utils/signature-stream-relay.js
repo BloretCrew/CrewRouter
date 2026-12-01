@@ -4,7 +4,7 @@ const { createUpstreamSSEChunkReader, formatSSE } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 const { finalizeStreamSignature } = require('./api-signature');
 const { createStreamScrubber } = require('./inject-prompt-stream');
-const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('./token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeResponsesUsageEvent } = require('./token-normalize');
 const { scrubInjectedEcho, scrubResponsesApiResult } = require('./inject-prompt-scrub');
 const Logger = require('../logger');
 
@@ -23,7 +23,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   const responseParts = new Set();
   const responseDoneItems = new Set();
   let content = '';
-  let usage = {};
+  const usage = {};
   let terminal = null;
   let candidate = null;
   let activeBlock = null;
@@ -274,6 +274,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         return;
       }
     } else {
+      mergeResponsesUsageEvent(usage, data);
       if (['response.completed', 'response.incomplete'].includes(data.type)) {
         for (const [outputIndex, item] of (data.response?.output || []).entries()) {
           await restoreItem(item, outputIndex, true);
@@ -287,13 +288,11 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         }
         // 部分兼容上游省略 text.done；终态本身封闭已观测到的正文。
         for (const part of parts.values()) await closePart(part);
-        usage = { ...usage, ...data.response?.usage };
         terminal = data;
         return;
       }
       if (data.type === 'response.output_item.added') responseItems.add(data.item?.id || data.output_index);
       if (data.type === 'response.content_part.added') responseParts.add(keyFor(data));
-      if (data.usage) usage = { ...usage, ...data.usage };
       if (data.type === 'response.function_call_arguments.delta' || data.item?.type === 'function_call') hasToolCalls = true;
       if (data.type === 'response.content_part.added' && data.part?.type === 'output_text') {
         data.part.text = await feedText(responsePart(data), data.part.text || '');

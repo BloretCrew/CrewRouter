@@ -34,6 +34,11 @@ function mergeAnthropicUsageSnapshot(target, update) {
   if (imageTokens != null) target.image_tokens = imageTokens;
 }
 
+function mergeResponsesUsageEvent(target, event) {
+  mergeOpenAIUsageSnapshot(target, event.usage);
+  mergeOpenAIUsageSnapshot(target, event.response?.usage);
+}
+
 function normalizeTokenCount(value, field) {
   if (value == null) return 0;
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value.trim()))) {
@@ -137,4 +142,4 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
   };
 }
 
-module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot };
+module.exports = { normalizeUsageTokens, mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot, mergeResponsesUsageEvent };

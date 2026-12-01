@@ -13,6 +13,7 @@ const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
+const { mergeResponsesUsageEvent, normalizeUsageTokens } = require('./token-normalize');
 
 /**
  * 将 Chat Completions 的 messages 数组转换为 Responses API 的 input。
@@ -422,6 +423,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
 
   // 处理单个解析后的 SSE data 对象
   const handleEvent = async obj => {
+    if (obj.usage || obj.response?.usage) mergeResponsesUsageEvent(streamUsage ||= {}, obj);
     switch (obj.type) {
       case 'response.output_text.delta': {
         const original = obj.delta || '';
@@ -486,7 +488,6 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
       case 'response.incomplete':
       case 'response.completed':
         terminalReceived = true;
-        streamUsage = obj.response?.usage || streamUsage;
         if (obj.type === 'response.incomplete' || obj.response?.status === 'incomplete') terminalStatus = 'incomplete';
         if (obj.response?.status) terminalStatus = obj.response.status;
         if (obj.response?.incomplete_details?.reason) incompleteReason = obj.response.incomplete_details.reason;
@@ -534,13 +535,15 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
 
     // 收尾前允许调用方追加内容（例如签名页脚），仍作为普通 content chunk 发送。
     const finishReason = wireShapes.chatFinishReason(terminalStatus, null, sawToolCall, incompleteReason);
+    const normalized = normalizeUsageTokens(streamUsage);
     upstream.assertConnected();
     if (typeof opts.onBeforeFinish === 'function') {
       const extra = await opts.onBeforeFinish({
         hasTextContent: content.length > 0,
         hasToolCalls: sawToolCall,
         finishReason,
-        usage: streamUsage
+        usage: streamUsage,
+        normalized
       });
       if (extra) await sendChunk({ content: extra });
     }
@@ -568,7 +571,8 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     return {
       content: sawContentDelta ? content : (sawReasoningDelta ? '' : content),
       reasoning,
-      usage: streamUsage
+      usage: streamUsage,
+      normalized
     };
   } finally {
     upstream.dispose();

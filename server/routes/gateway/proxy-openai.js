@@ -514,20 +514,14 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
     res.flushHeaders();
     Logger.stream(`[proxyChatToResponses] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
-    const { content, usage } = await ResponsesUpstream.streamResponsesAsChatCompletion(response.body, res, {
+    const { content, normalized } = await ResponsesUpstream.streamResponsesAsChatCompletion(response.body, res, {
       model,
       signal: req._requestLifecycle?.signal,
       logPrefix: 'proxyChatToResponses',
       scrubber: createStreamScrubber(req.apiUser?.injectPrompt),
       onFirstByte: () => attempt.markFirstByte(),
       onToken: kind => attempt.markToken(kind),
-      onBeforeFinish: async ({ hasTextContent, hasToolCalls, finishReason, usage: finalUsage }) => {
-        const u = finalUsage || {};
-        const normalized = {
-          promptTokens: u.input_tokens || 0,
-          completionTokens: u.output_tokens || 0,
-          cachedTokens: u.cached_tokens || u.input_tokens_details?.cached_tokens || 0
-        };
+      onBeforeFinish: async ({ hasTextContent, hasToolCalls, finishReason, normalized }) => {
         let captured = null;
         try {
           await finalizeStreamSignature(req, { model, normalized, providerName: provider.name, provider }, {
@@ -545,15 +539,9 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
       }
     });
 
-    const streamUsage = usage || {};
-    const promptTokens = streamUsage.input_tokens || 0;
-    const completionTokens = streamUsage.output_tokens || 0;
-    const cachedTokens = streamUsage.cached_tokens
-      || streamUsage.input_tokens_details?.cached_tokens
-      || streamUsage.prompt_tokens_details?.cached_tokens
-      || 0;
+    const { promptTokens, completionTokens } = normalized;
     const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
-    return { promptTokens, completionTokens, cachedTokens, content, metrics: metricsSnapshot };
+    return { ...normalized, content, metrics: metricsSnapshot };
   }
 
   // 非流式：Responses → chat.completion

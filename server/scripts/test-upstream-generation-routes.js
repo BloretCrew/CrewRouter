@@ -303,6 +303,14 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
           : (['compat-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) ? 'openai' : format);
         const frames = streamFrames(streamFormat, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        if (mode === 'responses-usage-snapshots') {
+          res.end(frames.start + frames.delta
+            + frame({ type: 'response.in_progress', usage: { input_tokens: 12, cached_tokens: 0, input_tokens_details: { cached_tokens: 8, image_tokens: 2 } } }, 'response.in_progress')
+            + frame({ type: 'response.completed', response: { id: 'resp_local', status: 'completed', output: [], usage: {
+              output_tokens: 3, input_tokens_details: { image_tokens: null }, output_tokens_details: { reasoning_tokens: 1 },
+            } } }, 'response.completed'));
+          return;
+        }
         if (mode === 'openai-usage-snapshots') {
           res.end(frames.start + frames.delta
             + frame({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 12, prompt_tokens_details: { cached_tokens: 2 } } })
@@ -859,6 +867,25 @@ async function main() {
         await eventually(() => f.received.slice(0, -1).every(entry => entry.closed), 'Fallback must close each discarded response');
       });
     }
+  }
+  for (const route of ['/responses', '/chat/completions']) {
+    test(`${route} bills cumulative Responses usage without overriding explicit zeroes`, { format: 'responses', mode: 'responses-usage-snapshots' }, async f => {
+      const result = await post(f, route, route === '/responses' ? responsesBody : { ...chatBody, stream: true });
+      assert.match(result.text, /local-text/);
+      await eventually(() => state.billingAttempts === 1, 'Responses usage must be billed');
+      assert.deepEqual(state.lastBilling.usageValues.slice(3, 7), [15, 12, 3, 0]);
+      const chunks = result.text.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+      if (route === '/responses') {
+        assert.deepEqual(chunks.find(chunk => chunk.type === 'response.completed').response.usage, {
+          output_tokens: 3, input_tokens_details: { image_tokens: null }, output_tokens_details: { reasoning_tokens: 1 },
+        });
+      } else {
+        const { usage } = chunks.find(chunk => chunk.usage);
+        assert.equal(usage.total_tokens, 15);
+        assert.equal(usage.prompt_tokens_details.cached_tokens, 0);
+        assert.equal(usage.completion_tokens_details.reasoning_tokens, 1);
+      }
+    });
   }
   test('Native Responses bills and completes without waiting for upstream EOF', {
     format: 'responses', mode: 'responses-open-after-terminal',

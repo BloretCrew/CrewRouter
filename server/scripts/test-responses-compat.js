@@ -37,6 +37,7 @@ const context = vm.createContext({
   Logger: { error() {}, info() {}, warn() {} },
   finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }),
   pluginHooks: { hasSubscribers: () => false },
+  ...require('../utils/token-normalize'),
   normalizeUsageTokens: () => ({ promptTokens: 0, completionTokens: 0, cachedTokens: 0 }),
   wireShapes: require('../protocol/wire-shapes'),
   createResponsesBridgeStream: require('../routes/gateway/responses-bridge-stream').createResponsesBridgeStream,
