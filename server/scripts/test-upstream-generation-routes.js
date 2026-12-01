@@ -295,7 +295,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
         return;
       }
       if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
-        const cacheUsage = mode === 'fusion-cached' ? { input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 } : {};
+        const cacheUsage = mode === 'fusion-cached' ? { input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 }
+          : mode === 'anthropic-usage-snapshots' ? { input_tokens: 7 } : {};
         const outputTokens = mode === 'responses-no-usage' ? null : ['responses-billed', 'native-to-chat-fallback'].includes(mode) ? 5 : entry.body.model === 'outer' ? 1 : 0;
         const streamFormat = mode === 'unfinished-compat-fallback'
           ? (req.url.endsWith('/messages') ? 'anthropic' : 'openai')
@@ -307,7 +308,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
             + frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop')
             + frame({ type: 'message_delta', usage: { output_tokens: 3 } }, 'message_delta')
             + frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {
-              input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4,
+              input_tokens: 0, output_tokens: null, cache_read_input_tokens: 10, cache_creation_input_tokens: 4,
             } }, 'message_delta')
             + frame({ type: 'message_stop' }, 'message_stop'));
           return;
@@ -519,19 +520,28 @@ async function main() {
     assert.doesNotMatch(result.text, /data: \[DONE\]/);
     assert.equal(state.billingAttempts, 0);
   });
-  for (const route of ['/playground/chat', '/chat/completions']) {
+  for (const route of ['/playground/chat', '/chat/completions', '/messages', '/responses']) {
     test(`${route} retains all Anthropic stream usage snapshots`, { format: 'anthropic', mode: 'anthropic-usage-snapshots' }, async f => {
-      const result = await post(f, route, { ...playgroundBody, stream: true });
-      assert.match(result.text, /local-text[\s\S]*data: \[DONE\]/);
+      const body = route === '/responses' ? responsesBody : { ...playgroundBody, stream: true };
+      const result = await post(f, route, body);
+      assert.match(result.text, /local-text/);
       await eventually(() => state.billingAttempts === 1, 'Anthropic usage must be billed');
       const values = state.lastBilling.usageValues;
-      if (route === '/playground/chat') assert.deepEqual([values[2], values[4], values[5]], [24, 21, 3]);
-      else {
-        assert.deepEqual(values.slice(3, 7), [24, 21, 3, 10]);
-        const usageChunk = result.text.split('\n').filter(line => line.startsWith('data: {'))
-          .map(line => JSON.parse(line.slice(6))).find(chunk => chunk.usage);
-        assert.equal(usageChunk.usage.total_tokens, 24);
+      if (route === '/playground/chat') assert.deepEqual([values[2], values[4], values[5]], [17, 14, 3]);
+      else assert.deepEqual(values.slice(3, 7), [17, 14, 3, 10]);
+      const chunks = result.text.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
+      if (route === '/chat/completions') {
+        const usageChunk = chunks.find(chunk => chunk.usage);
+        assert.equal(usageChunk.usage.total_tokens, 17);
         assert.equal(usageChunk.usage.prompt_tokens_details.cached_tokens, 10);
+      } else if (route === '/responses') {
+        const { usage } = chunks.find(chunk => chunk.type === 'response.completed').response;
+        assert.equal(usage.total_tokens, 17);
+        assert.equal(usage.input_tokens_details.cached_tokens, 10);
+      } else if (route === '/messages') {
+        const deltas = chunks.filter(chunk => chunk.type === 'message_delta');
+        assert.deepEqual(deltas.map(chunk => chunk.usage.output_tokens), [3, null]);
+        assert.equal(chunks.at(-1).type, 'message_stop');
       }
     });
   }

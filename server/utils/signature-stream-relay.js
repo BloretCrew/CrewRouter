@@ -4,7 +4,7 @@ const { createUpstreamSSEChunkReader, formatSSE } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 const { finalizeStreamSignature } = require('./api-signature');
 const { createStreamScrubber } = require('./inject-prompt-stream');
-const { normalizeUsageTokens } = require('./token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('./token-normalize');
 const { scrubInjectedEcho, scrubResponsesApiResult } = require('./inject-prompt-scrub');
 const Logger = require('../logger');
 
@@ -241,7 +241,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
       if (sawMessageDelta && !['message_delta', 'message_stop', 'ping'].includes(data.type)) throw new Error('Anthropic data after message delta');
       if (data.type === 'message_start') {
         if (sawMessageDelta || activeBlock || parts.size) throw new Error('Unexpected message_start');
-        usage = { ...usage, ...data.message?.usage };
+        mergeAnthropicUsageSnapshot(usage, data.message?.usage);
       } else if (data.type === 'content_block_start') {
         if (activeBlock || sawMessageDelta || parts.has(data.index)) throw new Error('Unexpected content block start');
         activeBlock = { index: data.index, type: data.content_block?.type };
@@ -266,7 +266,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
         if (activeBlock) throw new Error('Message delta before block stop');
         sawMessageDelta = true;
         if (data.delta?.stop_reason) messageStopReason = data.delta.stop_reason;
-        usage = { ...usage, ...data.usage };
+        mergeAnthropicUsageSnapshot(usage, data.usage);
         buffering = true;
       } else if (data.type === 'message_stop') {
         if (activeBlock || !sawMessageDelta || !messageStopReason) throw new Error('Unexpected message stop');

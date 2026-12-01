@@ -148,7 +148,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     const cacheHitRate = promptTokens > 0 ? (cachedTokens / promptTokens * 100).toFixed(1) : 0;
     Logger.info(`[proxyAnthropicToAnthropic] 流式完成: provider=${provider.id}(${provider.name}), model=${model}, latency=${latency}ms, prompt_tokens=${promptTokens}, completion_tokens=${completionTokens}, cached_tokens=${cachedTokens}, cache_hit_rate=${cacheHitRate}%`);
     const metricsSnapshot = attempt.finish({ promptTokens, completionTokens, completed: true });
-    return { promptTokens, completionTokens, cachedTokens, content: totalContent, metrics: metricsSnapshot };
+    return { ...normalized, content: totalContent, metrics: metricsSnapshot };
   } else {
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
       { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },

@@ -3,7 +3,7 @@
 // 网关实现：streamOpenAIAsResponses, streamAnthropicAsResponses, proxyOpenAIForResponses, proxyAnthropicForResponses
 
 const Logger = require('../../logger');
-const { normalizeUsageTokens } = require('../../utils/token-normalize');
+const { normalizeUsageTokens, mergeAnthropicUsageSnapshot } = require('../../utils/token-normalize');
 const { scrubResponsesApiResult } = require('../../utils/inject-prompt-scrub');
 const { finalizeJsonSignature, finalizeStreamSignature } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
@@ -210,8 +210,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
 async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, { beforeSuccess, ...signatureMeta } = {}) {
   let totalContent = '';
-  let anthropicUsage = { input_tokens: 0 };
-  let completionTokens = 0;
+  const anthropicUsage = {};
   let currentBlockType = null;
   const toolUseBlocks = [];
   let currentToolIndex = -1;
@@ -306,17 +305,10 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
         outputItems.push({ index: reasoningIndex, item: wireShapes.reasoningItem(`rs_${respId}`, reasoningText) });
       }
       currentBlockType = null;
-    } else if (parsed.type === 'message_start' && parsed.message?.usage) {
-      anthropicUsage = parsed.message.usage;
+    } else if (parsed.type === 'message_start') {
+      mergeAnthropicUsageSnapshot(anthropicUsage, parsed.message?.usage);
     } else if (parsed.type === 'message_delta') {
-      if (parsed.usage) {
-        if (parsed.usage.output_tokens != null) completionTokens = parsed.usage.output_tokens || 0;
-        anthropicUsage = {
-          ...anthropicUsage,
-          ...parsed.usage,
-          input_tokens: parsed.usage.input_tokens > 0 ? parsed.usage.input_tokens : anthropicUsage.input_tokens
-        };
-      }
+      mergeAnthropicUsageSnapshot(anthropicUsage, parsed.usage);
       if (parsed.delta?.stop_reason) stopReason = parsed.delta.stop_reason;
     }
   };
@@ -330,15 +322,11 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
       outputItems.push({ index: reasoningIndex, item: wireShapes.reasoningItem(`rs_${respId}`, reasoningText) });
     }
     const recordedContent = totalContent;
+    const normalized = normalizeUsageTokens(anthropicUsage, 'anthropic');
     try {
       await finalizeStreamSignature(req, {
         model,
-        normalized: normalizeUsageTokens({
-          input_tokens: anthropicUsage.input_tokens || 0,
-          output_tokens: completionTokens,
-          cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
-          cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
-        }, 'anthropic'),
+        normalized,
         ...signatureMeta
       }, {
         format: 'responses',
@@ -379,18 +367,12 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
     const emittedTools = pendingTools.length;
 
     const finalOutput = outputItems.sort((a, b) => a.index - b.index).map(entry => entry.item);
-    const syntheticUsage = {
-      input_tokens: anthropicUsage.input_tokens || 0, output_tokens: completionTokens,
-      cache_read_input_tokens: anthropicUsage.cache_read_input_tokens || 0,
-      cache_creation_input_tokens: anthropicUsage.cache_creation_input_tokens || 0
-    };
-    const normalized = normalizeUsageTokens(syntheticUsage, 'anthropic');
     const completedResponse = {
       ...baseResponse,
       status: terminal.status,
       incomplete_details: terminal.incomplete_details,
       output: finalOutput,
-      usage: wireShapes.responsesUsage(syntheticUsage, normalized),
+      usage: wireShapes.responsesUsage(anthropicUsage, normalized),
       output_text: totalContent
     };
     const result = { ...normalized, content: recordedContent };
