@@ -310,6 +310,10 @@ preserves split UTF-8 sequences and passes EOF fragments to the same handler as
 complete lines. Protocol adapters still own completion checks and downstream
 backpressure.
 
+Model identity and quota telemetry use the same frame parser with separate
+size caps. They discard oversized frames through the next blank line, without
+dropping or rewriting bytes delivered to the downstream consumer.
+
 ## Gateway Rate Limits
 
 `server/routes/gateway/rate-limit.js` applies the strictest positive model, user,

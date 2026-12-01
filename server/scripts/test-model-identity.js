@@ -81,6 +81,15 @@ test('Chat SSE handles every byte boundary, CRLF, multiple events, UTF-8 and tra
   assert.equal(sse(createModelIdentity(), [...bytes].map(byte => Buffer.from([byte]))), '最终');
 });
 
+test('model identity handles mixed SSE delimiters without reading beyond the terminal frame', () => {
+  const identity = createModelIdentity();
+  const stream = createModelIdentityStream(identity);
+  stream.push('data: {"model":"first"}\r');
+  stream.push('\n\rdata: [DONE]\n\r\ndata: {"model":"ignored"}\r\r');
+  stream.finish();
+  assert.equal(identity.snapshot().response_model, 'first');
+});
+
 test('Anthropic message_start and stop freeze captured model', () => {
   const wire = 'event: message_start\ndata: {"message":{"model":"claude-upstream"}}\n\n'
     + 'data: {"type":"message_stop"}\n\n'

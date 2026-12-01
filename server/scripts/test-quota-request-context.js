@@ -246,6 +246,31 @@ test('duplicate terminal callbacks are serialized and usage corrections are reta
   assert.equal(h.ends.at(-1).total_tokens, 5);
 });
 
+test('quota observation passes through every byte and recovers after an oversized SSE frame', async () => {
+  const h = harness();
+  const encoder = new TextEncoder();
+  const chunks = [
+    'data: ' + ' '.repeat(256 * 1024),
+    '{"type":"error"}\rdata: {"type":"error"}\r',
+    '\n\r\ndata: {"usage":{"input_tokens":2,\r',
+    '\ndata: "output_tokens":3}}\r\rdata: {"usage":{"output_tokens":4}}',
+  ];
+  let index = 0;
+  const body = new ReadableStream({ pull(controller) {
+    if (index === chunks.length) controller.close();
+    else controller.enqueue(encoder.encode(chunks[index++]));
+  } });
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response(body));
+  const reader = response.body.getReader();
+  for (const chunk of chunks) assert.deepEqual((await reader.read()).value, encoder.encode(chunk));
+  assert.equal((await reader.read()).done, true);
+  reader.releaseLock();
+  assert.equal(h.ends.at(-1).status, 'success');
+  assert.equal(h.ends.at(-1).input_tokens, 2);
+  assert.equal(h.ends.at(-1).output_tokens, 4);
+  assert.equal(h.ends.at(-1).total_tokens, 6);
+});
+
 test('unknown usage receives estimated residual billing with exact cost conservation', async () => {
   const h = harness();
   const attempts = [];

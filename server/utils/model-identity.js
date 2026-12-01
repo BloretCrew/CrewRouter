@@ -1,5 +1,7 @@
 'use strict';
 
+const { createSSEParser } = require('../protocol/sse');
+
 const MAX_MODEL_LENGTH = 1024;
 const MAX_FRAME_LENGTH = 1024 * 1024;
 
@@ -40,43 +42,24 @@ function createModelIdentity(requestedModel, resolvedModel) {
 
 function createModelIdentityStream(identity) {
   const decoder = new TextDecoder();
-  let buffer = '';
-  let dropping = false;
-  const observeFrame = frame => {
-    let eventName = '';
-    const data = [];
-    for (const line of frame.split(/\r\n|\n|\r/)) {
-      if (line.startsWith('event:')) eventName = line.slice(6).trim();
-      if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
-    }
-    const payload = data.join('\n').trim();
-    if (payload === '[DONE]') return identity.finish();
-    try { identity.observe(JSON.parse(payload), eventName); } catch { /* ignore malformed events */ }
-  };
-  const drain = final => {
-    let match;
-    while ((match = /\r\n\r\n|\n\n|\r\r/.exec(buffer))) {
-      const frame = buffer.slice(0, match.index);
-      buffer = buffer.slice(match.index + match[0].length);
-      if (!dropping && frame.length <= MAX_FRAME_LENGTH) observeFrame(frame);
-      dropping = false;
-    }
-    if (buffer.length > MAX_FRAME_LENGTH) {
-      buffer = buffer.slice(-3);
-      dropping = true;
-    }
-    if (final) {
-      if (!dropping && buffer) observeFrame(buffer);
-      buffer = '';
-      identity.finish();
+  const parser = createSSEParser({ maxFrameLength: MAX_FRAME_LENGTH });
+  const observeFrames = frames => {
+    for (const { data, event, done } of frames) {
+      if (done) identity.finish();
+      else if (data) {
+        try { identity.observe(JSON.parse(data), event.trim()); } catch { /* ignore malformed events */ }
+      }
     }
   };
   return {
     push(chunk) {
-      buffer += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
-      drain(false);
+      observeFrames(parser.push(typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true })));
     },
-    finish() { buffer += decoder.decode(); drain(true); },
+    finish() {
+      observeFrames(parser.push(decoder.decode()));
+      observeFrames(parser.end());
+      identity.finish();
+    },
   };
 }
 

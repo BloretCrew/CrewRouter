@@ -11,10 +11,27 @@
  * This module only handles framing; protocol semantics stay in the codecs.
  */
 
-function createSSELineParser(onLine) {
+function createSSELineParser(onLine, maxLineLength = Infinity) {
   let buffer = '';
+  let oversized = false;
   let skipLeadingLf = false;
   const lineBreak = /\r\n?|\n/g;
+
+  function append(text, start, end) {
+    if (oversized) return;
+    if (buffer.length + end - start > maxLineLength) {
+      buffer = '';
+      oversized = true;
+    } else {
+      buffer += text.slice(start, end);
+    }
+  }
+
+  function emitLine() {
+    onLine(oversized ? null : buffer);
+    buffer = '';
+    oversized = false;
+  }
 
   return {
     push(text) {
@@ -24,15 +41,14 @@ function createSSELineParser(onLine) {
       lineBreak.lastIndex = start;
       let match;
       while ((match = lineBreak.exec(text)) !== null) {
-        onLine(buffer + text.slice(start, match.index));
-        buffer = '';
+        append(text, start, match.index);
+        emitLine();
         start = lineBreak.lastIndex;
       }
-      buffer += text.slice(start);
+      append(text, start, text.length);
     },
     end() {
-      if (buffer) onLine(buffer);
-      buffer = '';
+      if (buffer || oversized) emitLine();
       skipLeadingLf = false;
     },
   };
@@ -61,11 +77,13 @@ function createSSEDataReader(decoder = new TextDecoder()) {
   };
 }
 
-function createSSEParser() {
+function createSSEParser({ maxFrameLength = Infinity } = {}) {
   let eventName = '';
   let dataLines = [];
   let lastEventId;
   let retry;
+  let frameLength = 0;
+  let dropping = false;
 
   function resetFrame() {
     eventName = '';
@@ -75,6 +93,11 @@ function createSSEParser() {
   }
 
   function flushFrame() {
+    frameLength = 0;
+    if (dropping) {
+      dropping = false;
+      return null;
+    }
     if (dataLines.length === 0 && !eventName) return null;
     const data = dataLines.join('\n');
     const frame = {
@@ -90,6 +113,15 @@ function createSSEParser() {
 
   function processLine(line) {
     if (line === '') return flushFrame();
+    if (dropping) return null;
+    if (maxFrameLength !== Infinity) {
+      frameLength += line === null ? Infinity : line.length + (frameLength ? 1 : 0);
+      if (frameLength > maxFrameLength) {
+        resetFrame();
+        dropping = true;
+        return null;
+      }
+    }
     if (line.startsWith(':')) return null;
     const colon = line.indexOf(':');
     const field = colon === -1 ? line : line.slice(0, colon);
@@ -121,7 +153,7 @@ function createSSEParser() {
   const lines = createSSELineParser(line => {
     const frame = processLine(line);
     if (frame) frames.push(frame);
-  });
+  }, maxFrameLength);
   const collect = () => {
     const result = frames;
     frames = [];

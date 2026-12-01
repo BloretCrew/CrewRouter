@@ -45,3 +45,13 @@ test('byte reader handles split UTF-8 and mixed line breaks without waiting for 
   assert.deepEqual(dataReader.end(), ['[DONE]']);
   assert.deepEqual(dataReader.end(), []);
 });
+
+test('bounded parser drops oversized lines and cumulative frames without emitting partial data', () => {
+  const parser = createSSEParser({ maxFrameLength: 32 });
+  assert.deepEqual(parser.push('event: bad\ndata: ' + 'x'.repeat(40)), []);
+  assert.deepEqual(parser.push('y\rdata: false-positive\r'), []);
+  assert.deepEqual(parser.push('\n\rdata: first-part\ndata: second-part\ndata: last-part\n\n'), []);
+  assert.deepEqual(parser.push('data: ' + 'x'.repeat(26) + '\n\n').map(frame => frame.data), ['x'.repeat(26)]);
+  assert.deepEqual(parser.push('data: recovered'), []);
+  assert.deepEqual(parser.end().map(frame => [frame.event, frame.data]), [['message', 'recovered']]);
+});

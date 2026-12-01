@@ -2,6 +2,7 @@
 
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { randomUUID, createHash } = require('node:crypto');
+const { createSSEParser } = require('../protocol/sse');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('./request-lifecycle');
 const { validateUrl } = require('./url-validator');
 const storage = new AsyncLocalStorage();
@@ -241,30 +242,12 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch) {
     }
   };
   const decoder = new TextDecoder();
-  let buffer = '';
-  let dropping = false;
-  let frameData = [];
-  let frameSize = 0;
-  const push = chunk => {
-    buffer += decoder.decode(chunk, { stream: true });
-    let index;
-    while ((index = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, index).trim();
-      buffer = buffer.slice(index + 1);
-      if (!line) {
-        if (!dropping && frameData.length) {
-          try { observe(JSON.parse(frameData.join('\n'))); } catch (_) { /* Non-JSON SSE markers. */ }
-        }
-        frameData = [];
-        frameSize = 0;
-        dropping = false;
-      } else if (!dropping && line.startsWith('data:')) {
-        frameSize += line.length;
-        if (frameSize <= 262144) frameData.push(line.slice(5).trim());
-        else { frameData = []; dropping = true; }
-      }
+  const parser = createSSEParser({ maxFrameLength: 256 * 1024 });
+  const observeFrames = frames => {
+    for (const { data, done } of frames) {
+      if (!data || done) continue;
+      try { observe(JSON.parse(data)); } catch (_) { /* Non-JSON SSE markers. */ }
     }
-    if (buffer.length > 262144) { buffer = ''; dropping = true; }
   };
   const finish = () => end(attempt.protocolFailed ? 'failed' : (response.ok ? 'success' : 'rejected'));
   const wrapReader = reader => new Proxy(reader, {
@@ -272,8 +255,11 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch) {
       if (property === 'read') return async (...args) => {
         try {
           const result = await target.read(...args);
-          if (result.done) { push(new TextEncoder().encode('\n\n')); await finish(); }
-          else push(result.value);
+          observeFrames(parser.push(decoder.decode(result.value, { stream: !result.done })));
+          if (result.done) {
+            observeFrames(parser.end());
+            await finish();
+          }
           return result;
         } catch (error) { await end(failureStatus(error, signal), error); throw error; }
       };
