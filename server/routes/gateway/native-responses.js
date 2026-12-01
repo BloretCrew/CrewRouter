@@ -9,7 +9,7 @@ async function handleNativeResponses(context) {
     buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
     canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
     captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
-    relaySignatureStream, waitForResponseDrain, forwardUpstreamHeaders, recordQuotaData, calculateCost,
+    relaySignatureStream, forwardUpstreamHeaders, recordQuotaData, calculateCost,
     adjustBillingCost, calculatePointsToDeduct, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
     pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
   } = context.services;
@@ -93,9 +93,6 @@ async function handleNativeResponses(context) {
         relay = await relaySignatureStream({
           response: upstreamResp, req, res, format: 'responses', model: upstreamModel,
           provider: providerWithKey,
-          write: async data => {
-            if (!res.write(data)) await waitForResponseDrain(res, req._requestLifecycle?.signal);
-          },
           onEvent: event => {
             attempt.markFirstByte();
             if (event.type === 'response.output_text.delta' && event.delta) attempt.markToken('content');

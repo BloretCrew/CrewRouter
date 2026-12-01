@@ -59,6 +59,24 @@ test('signature relay rejects a disconnect during reader cleanup before handing 
   }
 });
 
+test('native relay retains its response watcher after releasing the reader', { timeout: 1500 }, async () => {
+  const req = new EventEmitter();
+  const res = new EventEmitter();
+  const body = new Response('data: {"type":"response.completed","response":{"output":[]}}\n\n').body;
+  const relay = await relaySignatureStream({ response: { body }, req, res, format: 'responses' });
+  assert.equal(body.locked, false);
+  assert.equal(res.listenerCount('close'), 1);
+  res.write = chunk => {
+    assert.match(chunk, /^event: response\.completed/);
+    res.emit('close');
+    return false;
+  };
+  await assert.rejects(relay.finish(), { code: 'ERR_CANCELED' });
+  assert.equal(res.listenerCount('drain'), 0);
+  assert.equal(res.listenerCount('close'), 0);
+  assert.equal(req.listenerCount('close'), 0);
+});
+
 for (const source of ['request', 'request-aborted', 'response', 'signal']) {
   test(`signature relay wakes a pending read on ${source} cancellation`, { timeout: 1500 }, async () => {
     const controller = new AbortController();

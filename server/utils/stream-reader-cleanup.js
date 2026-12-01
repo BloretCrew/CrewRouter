@@ -35,6 +35,7 @@ function createStreamReaderCleanup(reader) {
 
 function watchClientStreamReader(reader, res, signal, onBackpressure) {
   const cleanup = createStreamReaderCleanup(reader);
+  let readerClosing;
   let backpressureCount = 0;
   let closed = false;
   const onClose = () => {
@@ -50,9 +51,21 @@ function watchClientStreamReader(reader, res, signal, onBackpressure) {
   };
   res.once?.('close', onClose);
   signal?.addEventListener('abort', onClose, { once: true });
+  const closeReader = () => {
+    if (isDisconnected()) onClose();
+    readerClosing ||= cleanup.close();
+    return readerClosing;
+  };
+  const dispose = () => {
+    res.removeListener?.('close', onClose);
+    signal?.removeEventListener('abort', onClose);
+  };
   return {
     isDisconnected,
     assertConnected,
+    disconnect: onClose,
+    closeReader,
+    dispose,
     get backpressureCount() { return backpressureCount; },
     async write(data) {
       assertConnected();
@@ -66,12 +79,10 @@ function watchClientStreamReader(reader, res, signal, onBackpressure) {
       }
     },
     async close() {
-      if (isDisconnected()) onClose();
       try {
-        await cleanup.close();
+        await closeReader();
       } finally {
-        res.removeListener?.('close', onClose);
-        signal?.removeEventListener('abort', onClose);
+        dispose();
       }
     },
   };

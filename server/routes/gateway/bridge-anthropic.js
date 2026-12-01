@@ -19,7 +19,6 @@ const {
 } = require('../../utils/api-signature');
 const proxyPool = require('../../proxy-pool');
 const pluginHooks = require('../../plugins/hooks');
-const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const { watchClientStreamReader } = require('../../utils/stream-reader-cleanup');
 const protocolBridge = require('../../protocol/bridge');
 const wireShapes = require('../../protocol/wire-shapes');
@@ -110,14 +109,10 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
 
     Logger.stream(`[proxyAnthropicToAnthropic] SSE 头已发送, 开始流式传输: provider=${provider.id}(${provider.name}), model=${model}, url=${url}`);
 
-    const writeWithDrain = async data => {
-      if (!res.write(data)) await waitForResponseDrain(res, req._requestLifecycle?.signal);
-    };
     let relay;
     try {
       relay = await relaySignatureStream({
         response, req, res, format: 'anthropic', model, provider,
-        write: writeWithDrain,
         rewriteEvent: async data => {
           if (!pluginHooks.hasSubscribers('gateway:responseChunk')) return data;
           const rewritten = await pluginHooks.maybeRewriteChunk(JSON.stringify(data), {

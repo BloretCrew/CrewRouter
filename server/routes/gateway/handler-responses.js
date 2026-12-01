@@ -79,7 +79,7 @@ const nativeResponsesServices = {
   buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
   canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
   captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
-  relaySignatureStream, waitForResponseDrain, forwardUpstreamHeaders, recordQuotaData, calculateCost,
+  relaySignatureStream, forwardUpstreamHeaders, recordQuotaData, calculateCost,
   adjustBillingCost, calculatePointsToDeduct, buildUsagePluginMeta, redactMediaForStorage, recordUsageAndDeduct,
   pool, USAGE_METRIC_COLUMNS, usageMetricPlaceholders, clientIp, clientMetaFromReq, modelIdentityValues, usageMetricValues,
 };

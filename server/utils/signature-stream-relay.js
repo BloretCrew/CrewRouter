@@ -1,7 +1,7 @@
 'use strict';
 
 const { createUpstreamSSEParser, formatSSE } = require('../protocol/sse');
-const { createStreamReaderCleanup } = require('./stream-reader-cleanup');
+const { watchClientStreamReader } = require('./stream-reader-cleanup');
 const { finalizeStreamSignature } = require('./api-signature');
 const { createStreamScrubber } = require('./inject-prompt-stream');
 const { normalizeUsageTokens } = require('./token-normalize');
@@ -32,31 +32,23 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   let messageStopReason = null;
   let sawDone = false;
   let hasToolCalls = false;
-  let disconnected = false;
   let finished = false;
   let released = false;
   let sequence = -1;
   let sequenced = false;
   let buffering = false;
   const tail = [];
-  let readerCleanup = createStreamReaderCleanup(reader);
-  const onClose = () => {
-    disconnected = true;
-    readerCleanup?.interrupt(signal?.reason);
-  };
-  const onRequestClose = () => { if (!req.complete) onClose(); };
-  req.once?.('aborted', onClose);
+  const upstream = watchClientStreamReader(reader, res, signal);
+  const onRequestClose = () => { if (!req.complete) upstream.disconnect(); };
+  req.once?.('aborted', upstream.disconnect);
   req.on?.('close', onRequestClose);
-  res.on?.('close', onClose);
-  signal?.addEventListener('abort', onClose, { once: true });
-  const isDisconnected = () => disconnected || req.aborted || res.destroyed || res.writableEnded || signal?.aborted;
+  const isDisconnected = () => req.aborted || upstream.isDisconnected();
   const release = () => {
     if (released) return;
     released = true;
-    req.removeListener?.('aborted', onClose);
+    req.removeListener?.('aborted', upstream.disconnect);
     req.removeListener?.('close', onRequestClose);
-    res.removeListener?.('close', onClose);
-    signal?.removeEventListener('abort', onClose);
+    upstream.dispose();
     tail.length = 0;
     terminal = null;
     candidate = null;
@@ -76,7 +68,7 @@ async function relaySignatureStream({ response, req, res, format, model, provide
   };
   const writeFrame = async frame => {
     assertConnected();
-    await write(frame);
+    await (write || upstream.write)(frame);
     assertConnected();
   };
   const send = async data => {
@@ -382,9 +374,8 @@ async function relaySignatureStream({ response, req, res, format, model, provide
       }
     };
   } finally {
-    if (isDisconnected()) readerCleanup.interrupt(signal?.reason);
-    await readerCleanup.close();
-    readerCleanup = null;
+    if (req.aborted) upstream.disconnect();
+    await upstream.closeReader();
     if (isDisconnected()) {
       try { assertConnected(); } finally { release(); }
     }
