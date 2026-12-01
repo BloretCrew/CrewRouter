@@ -14,7 +14,7 @@ const { createFusionClientStream } = require('./client-stream');
 const { billingModel, summarizeFusionUsage } = require('./billing');
 const { callBufferedModel } = require('./model-upstream');
 const Logger = require('../logger');
-const { decryptSecret } = require('../utils/secret-crypto');
+const { readProviderCandidates } = require('../utils/provider-candidates');
 const { pool } = require('../models/database');
 const { getFusionProviderFormat } = require('./upstream-transport');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
@@ -76,22 +76,11 @@ async function assertModelAccessForUser(modelIds, userId) {
 
 async function getProviderForRequest(providerId, { selectGroup = true } = {}) {
   try {
-    const provider = await pool.query('SELECT * FROM providers WHERE id = $1 AND enabled = TRUE', [providerId]);
-    if (!provider.rows[0]) return null;
-    provider.rows[0].api_key = decryptSecret(provider.rows[0].api_key);
-
-    const group = provider.rows[0].grp;
-    if (!selectGroup || !group) return provider.rows[0];
-
-    const groupResult = await pool.query(
-      'SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE',
-      [group]
-    );
-
-    if (groupResult.rows.length <= 1) return provider.rows[0];
-    for (const candidate of groupResult.rows) candidate.api_key = decryptSecret(candidate.api_key);
-
-    const candidates = groupResult.rows;
+    const snapshot = await readProviderCandidates(pool, providerId, { selectGroup });
+    if (!snapshot) return null;
+    const { provider, candidates } = snapshot;
+    if (candidates.length === 1) return provider;
+    const group = provider.grp;
     const selected = selectHealthyWeighted(candidates, `provider:${group}`);
     Logger.info(`[Fusion] 负载均衡: 供应商组 "${group}" 从 ${candidates.length} 个中选择 ${selected.id}`);
     return selected;

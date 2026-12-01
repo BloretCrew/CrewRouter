@@ -334,6 +334,11 @@ fallback.
 
 ## Provider Multi-Endpoint Fallback
 
+The gateway and Fusion read the configured provider and its enabled group
+peers in one PostgreSQL statement. A missing or disabled configured provider
+does not fall back to peers. Fusion rechecks its selected synthesis provider
+before sending, without selecting from the group again.
+
 A provider row keeps `base_url` + `format` as its **primary endpoint**. The
 optional `endpoints` JSONB column holds additional endpoints
 (`[{ url, format, enabled, label }]`); an empty array means single-endpoint

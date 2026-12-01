@@ -14,35 +14,23 @@ const pluginHooks = require('../../plugins/hooks');
 const { extractAttribution, classifyCompaction } = require('../../utils/attribution');
 const { extractRequestIdentity } = require('../../utils/session-identity');
 const { classifyRequestSemantics } = require('../../utils/request-semantics');
-const { decryptSecret } = require('../../utils/secret-crypto');
+const { readProviderCandidates } = require('../../utils/provider-candidates');
 const { selectHealthyWeighted } = require('../../utils/provider-selector');
 
 async function getProvider(providerId) {
-  const result = await pool.query('SELECT * FROM providers WHERE id = $1 AND enabled = TRUE', [providerId]);
-  const provider = result.rows[0] || null;
-  if (provider) provider.api_key = decryptSecret(provider.api_key);
-  return provider;
+  return (await readProviderCandidates(pool, providerId, { selectGroup: false }))?.provider ?? null;
 }
 
 // 获取供应商（支持同组负载均衡）
 async function getProviderForRequest(providerId) {
-  const provider = await getProvider(providerId);
-  if (!provider) return null;
-
+  const snapshot = await readProviderCandidates(pool, providerId);
+  if (!snapshot) return null;
+  const { provider } = snapshot;
+  let { candidates } = snapshot;
   const group = provider.grp;
-  if (!group) return applyProviderSelect(provider);
+  if (candidates.length === 1) return applyProviderSelect(provider);
 
-  // 查找同组所有启用的供应商
-  const groupResult = await pool.query(
-    'SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE',
-    [group]
-  );
-
-  if (groupResult.rows.length <= 1) return applyProviderSelect(provider);
-  for (const candidate of groupResult.rows) candidate.api_key = decryptSecret(candidate.api_key);
-
-  // 默认随机选择；插件 provider:select 钩子可过滤/排序候选供应商
-  let candidates = groupResult.rows;
+  // 加权轮询前，插件 provider:select 可过滤或重排候选供应商。
   if (pluginHooks.hasSubscribers('provider:select')) {
     try {
       const out = await pluginHooks.apply('provider:select', { candidates: candidates.map(r => ({ ...r })) }, { providerId: provider.id, group });

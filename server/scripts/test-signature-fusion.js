@@ -112,7 +112,9 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
     } },
     './model-upstream': { callBufferedModel },
     '../logger': logger,
-    '../utils/secret-crypto': { decryptSecret: value => value },
+    '../utils/provider-candidates': loadActual('utils/provider-candidates.js', {
+      './secret-crypto': { decryptSecret: value => value }
+    }),
     '../models/database': { pool: { async query() { return { rows: [{ ...provider }] }; } } },
     './upstream-transport': fusionTransport({}),
     '../utils/provider-selector': {},
@@ -252,15 +254,18 @@ for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint'
       './synthesizer': synthesizer,
       '../models/database': { pool: { async query(sql, [id]) {
         lookups.push(id);
-        if (sql.includes('WHERE grp')) return { rows: [{ ...provider }, { id: 'other' }] };
-        if (id === model.provider) return { rows: [{ id, grp: 'group' }] };
+        if (id === model.provider) {
+          assert.match(sql, /UNION ALL/);
+          return { rows: [{ id, grp: 'group' }, { ...provider }] };
+        }
         assert.equal(id, provider.id);
+        assert.doesNotMatch(sql, /UNION ALL/);
         if (change === 'provider') return { rows: [] };
         if (change === 'endpoint') return { rows: [{ ...freshProvider, base_url: 'https://other.invalid' }] };
         if (change === 'group') return { rows: [{ ...freshProvider, grp: 'other-group' }] };
         return { rows: [freshProvider] };
       } } },
-      '../utils/provider-selector': { selectHealthyWeighted: candidates => candidates[0] }
+      '../utils/provider-selector': { selectHealthyWeighted: candidates => candidates.find(candidate => candidate.id === provider.id) }
     });
     const res = Object.assign(new EventEmitter(), { setHeader() {}, flushHeaders() {}, write() { return true; } });
     const pending = processFusion({ messages: [] }, new EventEmitter(), {
@@ -276,7 +281,7 @@ for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint'
     if (change === 'unchanged') assert.equal(await pending, billedResult);
     else await assert.rejects(pending, /未找到|未配置|配置已变更/);
     assert.equal(modelReads, 2);
-    assert.deepEqual(lookups, ['group-root', 'group', ...(['model', 'permission'].includes(change) ? [] : ['selected'])]);
+    assert.deepEqual(lookups, ['group-root', ...(['model', 'permission'].includes(change) ? [] : ['selected'])]);
     assert.equal(sends, change === 'unchanged' ? 1 : 0);
   });
 }
