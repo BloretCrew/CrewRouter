@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const http = require('node:http');
+const { zstdCompressSync } = require('node:zlib');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -116,6 +117,14 @@ async function withServer(run) {
     received.emit('request', req.url);
     if (req.url.startsWith('/redirect')) { res.writeHead(307, { Location: '/target' }); res.end(); return; }
     if (req.url.startsWith('/pending')) return;
+    if (['/zstd', '/zstd-pending', '/zstd-invalid'].includes(req.url)) {
+      res.once('close', () => received.emit('upstream-close', req.url));
+      res.writeHead(200, { 'Content-Encoding': 'zstd' });
+      const frame = req.url === '/zstd-invalid' ? Buffer.from('invalid zstd frame') : zstdCompressSync('compressed upstream body');
+      if (req.url === '/zstd') res.end(frame);
+      else res.write(frame);
+      return;
+    }
     if (req.url.startsWith('/truncate')) {
       res.writeHead(200, { 'Content-Length': '1000' });
       res.write('partial');
@@ -206,6 +215,35 @@ test('2xx truncated body is terminal for buffered and reader consumption', async
       assert.equal(context.lastAttempt.phase, 'failed');
       assert.equal(context.upstreamAttempts, 1);
     }
+  });
+});
+
+test('Zstd decoding drains completed responses and closes the source on body cancellation', { skip: !zstdCompressSync, timeout: 2000 }, async () => {
+  await withServer(async ({ base, agent, received }) => {
+    const response = await proxyFetch(base + '/zstd', { agent });
+    assert.equal(response.headers.get('content-encoding'), null);
+    assert.equal(await response.text(), 'compressed upstream body');
+
+    const closed = new Promise(resolve => received.on('upstream-close', url => {
+      if (url === '/zstd-pending') resolve();
+    }));
+    const context = {};
+    const pending = await proxyFetch(base + '/zstd-pending', { agent, requestContext: context });
+    await pending.body.cancel();
+    await closed;
+    assert.equal(context.lastAttempt.phase, 'failed');
+  });
+});
+
+test('invalid Zstd closes the source and reports a terminal body error', { skip: !zstdCompressSync, timeout: 2000 }, async () => {
+  await withServer(async ({ base, agent, received, count }) => {
+    const closed = new Promise(resolve => received.once('upstream-close', resolve));
+    const context = {};
+    const response = await proxyFetch(base + '/zstd-invalid', { agent, requestContext: context });
+    await assert.rejects(response.text(), error => assertTerminal(error, context));
+    assert.equal(await closed, '/zstd-invalid');
+    assert.equal(context.lastAttempt.phase, 'failed');
+    assert.equal(count(), 1);
   });
 });
 

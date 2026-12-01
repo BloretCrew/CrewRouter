@@ -12,7 +12,7 @@ const { HttpsProxyAgent } = require('https-proxy-agent');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const { v4: uuidv4 } = require('uuid');
 const axios = require('axios');
-const { Readable } = require('stream');
+const { Readable, pipeline } = require('stream');
 const zlib = require('node:zlib');
 const net = require('node:net');
 const Logger = require('./logger');
@@ -649,14 +649,12 @@ async function proxyFetchTransport(url, options = {}) {
   const sourceStream = axiosResponse.data;
   const contentEncoding = String(axiosResponse.headers?.['content-encoding'] || '').trim().toLowerCase();
   const stream = contentEncoding === 'zstd' && typeof zlib.createZstdDecompress === 'function'
-    ? sourceStream.pipe(zlib.createZstdDecompress())
+    ? zlib.createZstdDecompress()
     : sourceStream;
   if (stream !== sourceStream) {
     delete axiosResponse.headers['content-encoding'];
     // 解压后长度不再等于压缩体长度，避免下游按 content-length 截断
     delete axiosResponse.headers['content-length'];
-    // pipe 不会自动转发源流的错误，手动转给解压流以便统一走 onError
-    sourceStream.once('error', (error) => stream.destroy(error));
   }
   const onEnd = () => {
     attempt.phase = 'completed';
@@ -682,6 +680,7 @@ async function proxyFetchTransport(url, options = {}) {
   stream.once('end', onEnd);
   stream.once('error', onError);
   stream.once('close', onClose);
+  if (stream !== sourceStream) pipeline(sourceStream, stream, () => {});
 
   const responseHeaders = new Headers();
   const rawHeaders = axiosResponse.headers.toJSON?.() || axiosResponse.headers;
@@ -700,11 +699,11 @@ async function proxyFetchTransport(url, options = {}) {
     });
     Object.defineProperty(response, 'url', { value: axiosResponse.config.url, enumerable: true });
   } catch (error) {
-    axiosResponse.data.destroy?.();
+    stream.destroy();
     cleanupSignal();
     throw error;
   }
-  if (bodyless) axiosResponse.data.resume?.();
+  if (bodyless) stream.resume();
   return response;
 }
 
