@@ -207,7 +207,7 @@ async function runFusion(body, req, options, clientStream, signal) {
   const sendStatus = message => write(formatFusionStatus(res, message, format));
   const budgetedCallModel = (modelId, messages, callOptions = {}) => {
     throwIfAborted();
-    return callModel(modelId, messages, { ...callOptions, requestContext, signal, requestUserId });
+    return callModel(modelId, messages, { ...callOptions, requestContext, signal: callOptions.signal || signal, requestUserId });
   };
 
   Logger.info(`[Fusion] 开始处理: preset=${fusion_preset || 'default'}, messages=${messages?.length}, format=${format}, stream=${options.stream}, hasRes=${!!res}`);
@@ -353,7 +353,8 @@ async function runFusion(body, req, options, clientStream, signal) {
 
   throwIfAborted();
   const judgeResult = await runJudge(fusionConfig, messages, panelResults, {
-    callModel: budgetedCallModel
+    callModel: budgetedCallModel,
+    signal
   });
   throwIfAborted();
 

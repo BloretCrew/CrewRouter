@@ -106,6 +106,61 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
   return { processFusion, callModel, stages };
 }
 
+for (const outcome of ['success', 'deadline', 'client']) {
+  test(`Judge ${outcome}：传输接收同一取消信号，只有局部超时允许继续合成`, { timeout: 2000 }, async () => {
+    const deadline = new AbortController();
+    const req = new EventEmitter();
+    const res = Object.assign(new EventEmitter(), { setHeader() {}, flushHeaders() {}, write() { return true; } });
+    const requestContext = { upstreamAttempts: 0 };
+    const judge = loadActual('fusion/judge-analyzer.js', {
+      '../logger': logger, '../utils/request-lifecycle': lifecycle
+    }, { AbortSignal: { timeout(milliseconds) {
+      assert.equal(milliseconds, 90000);
+      return deadline.signal;
+    } } });
+    let transportSignal;
+    let abortReason;
+    let judgeResult;
+    const { processFusion } = fusionStages(async (_provider, _body, context, signal) => {
+      assert.equal(context, requestContext);
+      transportSignal = signal;
+      if (outcome === 'success') return { content: '{"consensus":["完成"]}', usage: { promptTokens: 1 } };
+      signal.addEventListener('abort', () => { abortReason = signal.reason; }, { once: true });
+      queueMicrotask(() => {
+        if (outcome === 'deadline') deadline.abort(new DOMException('fixture deadline', 'TimeoutError'));
+        else req.emit('aborted');
+      });
+      return new Promise(() => {});
+    }, undefined, undefined, requestContext, {
+      './judge-analyzer': judge,
+      './synthesizer': { async synthesize(_config, _messages, result, _panels, options) {
+        assert.equal(options.signal.aborted, false);
+        judgeResult = result;
+        return {};
+      } }
+    });
+    const pending = processFusion({ messages: [] }, req, {
+      stream: true, res, requestContext, requestUserId: 1,
+      apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
+    });
+    if (outcome === 'client') {
+      await assert.rejects(pending, { name: 'AbortError' });
+      assert.equal(abortReason.name, 'AbortError');
+      assert.equal(judgeResult, undefined);
+    } else {
+      await pending;
+      if (outcome === 'deadline') {
+        assert.equal(abortReason, deadline.signal.reason);
+        assert.match(judgeResult.error, /90s/);
+      } else {
+        assert.equal(transportSignal.aborted, false);
+        assert.equal(judgeResult.consensus[0], '完成');
+      }
+    }
+    assert.equal(req.listenerCount('aborted'), 0);
+  });
+}
+
 for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint', 'group']) {
   test(`合成发送前复核 ${change}，不重复选择供应商组`, async () => {
     const model = { id: 'outer', provider: 'group-root', upstream_model_id: 'outer-upstream' };

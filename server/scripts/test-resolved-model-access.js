@@ -167,7 +167,7 @@ async function main() {
     assert.match(fixtures.source.fusion, /getModelConfig\(modelId, options\.requestUserId \?\? null\)/);
     assert.match(fixtures.source.fusion, /getModelConfig: modelId => getModelConfig\(modelId, requestUserId \?\? null\)/);
     assert.match(fixtures.source.fusion, /getModelConfig\(fusionConfig\.outer_model_id, requestUserId \?\? null\)/);
-    assert.match(fixtures.source.fusion, /return callModel\(modelId, messages, \{ \.\.\.callOptions, requestContext, signal, requestUserId \}\)/);
+    assert.match(fixtures.source.fusion, /return callModel\(modelId, messages, \{ \.\.\.callOptions, requestContext, signal: callOptions\.signal \|\| signal, requestUserId \}\)/);
     console.log('PASS OpenAI, Anthropic, Responses and both Fusion execution modes use scoped resolution');
   } finally {
     await pool.end();

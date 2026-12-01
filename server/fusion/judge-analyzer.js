@@ -7,6 +7,7 @@
  */
 
 const Logger = require('../logger');
+const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 
 // Judge 分析 Prompt 模板
 const JUDGE_PROMPT_TEMPLATE = `你是一个专业的 AI 输出分析专家。请分析以下多个 AI 模型对同一问题的回答，找出：
@@ -62,7 +63,8 @@ function buildJudgeMessages(originalMessages, panelResults) {
 
 // 运行 Judge 分析
 async function runJudge(fusionConfig, originalMessages, panelResults, options = {}) {
-  const { callModel } = options;
+  const { callModel, signal } = options;
+  signal?.throwIfAborted();
   const judgeModelId = fusionConfig.judge_model_id;
 
   if (!judgeModelId) {
@@ -84,15 +86,8 @@ async function runJudge(fusionConfig, originalMessages, panelResults, options = 
     const judgeMessages = buildJudgeMessages(originalMessages, panelResults);
     Logger.info(`[Judge] 请求已构建: ${judgeMessages.length} 条消息`);
 
-    // 调用 Judge 模型（带 90 秒超时）
     const judgeStart = Date.now();
-    const judgeTimeout = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Judge 调用超时 (90s)')), 90000)
-    );
-    const result = await Promise.race([
-      callModel(judgeModelId, judgeMessages, { temperature: 0.3, max_tokens: 4096 }),
-      judgeTimeout
-    ]);
+    const result = await callJudgeModel(callModel, judgeModelId, judgeMessages, signal);
     Logger.info(`[Judge] 模型调用完成: latency=${Date.now() - judgeStart}ms, content_length=${result.content?.length || 0}`);
 
     // 解析 JSON 响应
@@ -125,6 +120,7 @@ async function runJudge(fusionConfig, originalMessages, panelResults, options = 
       model_id: judgeModelId
     };
   } catch (err) {
+    signal?.throwIfAborted();
     Logger.error(`[Judge] 分析失败: ${err.message}`);
     return {
       consensus: [],
@@ -134,6 +130,35 @@ async function runJudge(fusionConfig, originalMessages, panelResults, options = 
       confidence_scores: {},
       error: err.message
     };
+  }
+}
+
+async function callJudgeModel(callModel, modelId, messages, parentSignal) {
+  const deadline = AbortSignal.timeout(90000);
+  const signal = combineAbortSignals(parentSignal, deadline);
+  let onAbort;
+  try {
+    signal.throwIfAborted();
+    const aborted = new Promise((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    const result = await Promise.race([
+      aborted,
+      Promise.resolve().then(() => {
+        signal.throwIfAborted();
+        return callModel(modelId, messages, { temperature: 0.3, max_tokens: 4096, signal });
+      })
+    ]);
+    signal.throwIfAborted();
+    return result;
+  } catch (error) {
+    parentSignal?.throwIfAborted();
+    if (deadline.aborted) throw new Error('Judge 调用超时 (90s)', { cause: deadline.reason });
+    throw error;
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+    releaseCombinedAbortSignal(signal);
   }
 }
 
