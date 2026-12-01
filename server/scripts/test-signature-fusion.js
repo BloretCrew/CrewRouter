@@ -47,6 +47,7 @@ test('合成编排使用独立的供应商快照，上游格式不受客户端�
   const synthesisResult = { content: '最终回答' };
   const { synthesize } = loadActual('fusion/synthesizer.js', {
     '../logger': logger,
+    './upstream-transport': fusionTransport({}),
     './synthesis-prompt': require('../fusion/synthesis-prompt'),
     './synthesis-relay': { async streamSynthesis(clientFormat, upstreamFormat, url, selectedProvider, upstreamModel, messages, res) {
       assert.equal(clientFormat, 'openai');
@@ -91,8 +92,7 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
     '../logger': logger,
     '../utils/secret-crypto': { decryptSecret: value => value },
     '../models/database': { pool: { async query() { return { rows: [{ ...provider }] }; } } },
-    '../utils/provider-keys': { buildKeyAttemptOrder: () => ['primary', 'backup'] },
-    '../utils/upstream-retry-policy': require('../utils/upstream-retry-policy'),
+    './upstream-transport': fusionTransport({}),
     '../utils/provider-selector': {},
     '../utils/openai-response-normalize': normalize,
     '../utils/resolved-model-access': {
@@ -105,7 +105,10 @@ function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveM
 
 function fusionTransport(proxyPool) {
   return loadActual('fusion/upstream-transport.js', {
+    '../logger': logger,
     '../proxy-pool': proxyPool,
+    '../utils/provider-keys': require('../utils/provider-keys'),
+    '../utils/upstream-retry-policy': require('../utils/upstream-retry-policy'),
     '../utils/request-policy': require('../utils/request-policy'),
     '../utils/url-validator': require('../utils/url-validator')
   });
@@ -119,6 +122,18 @@ function bufferedModel(proxyPool) {
     './request-body': requestBodyModule
   }).callBufferedModel;
 }
+
+test('流式融合在写入 SSE 或启动 Panel 前拒绝不支持的合成协议', async () => {
+  const { processFusion, stages } = fusionStages(undefined, { id: 'provider', format: 'gemini' });
+  const req = new EventEmitter();
+  const res = Object.assign(new EventEmitter(), { setHeader() { assert.fail('不得写入 SSE 响应头'); } });
+  await assert.rejects(processFusion({ messages: [] }, req, {
+    stream: true, res, requestUserId: 1,
+    apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: 'outer' }
+  }), { code: 'unsupported_provider_format' });
+  assert.deepEqual(stages, []);
+  assert.equal(res.listenerCount('close'), 0);
+});
 
 for (const format of ['openai', 'anthropic']) {
   test(`${format} 非流式共用传输、记录实际重试密钥和归一化用量`, async () => {
@@ -157,7 +172,9 @@ for (const format of ['openai', 'anthropic']) {
         } };
       }
     });
-    const { callModel } = fusionStages(callBufferedModel, { id: 'provider', base_url: 'https://mock.invalid/api/v1', format }, async () => model);
+    const { callModel } = fusionStages(callBufferedModel, {
+      id: 'provider', base_url: 'https://mock.invalid/api/v1', format, api_keys: ['primary', 'backup']
+    }, async () => model);
     const result = await callModel(model.id, [{ role: 'system', content: '规则' }], { requestContext, tool_choice: 'required' });
     assert.deepEqual(calls, ['primary', 'backup']);
     assert.equal(result.content, '结果');
@@ -194,7 +211,7 @@ test('非流式收到上游 HTTP 响应后不切换密钥', async () => {
       keys.push(options.quotaKey);
       return { ok: false, status: 429, async json() { return { error: { message: '上游限流' } }; } };
     }
-  }), { id: 'provider', base_url: 'https://mock.invalid' });
+  }), { id: 'provider', base_url: 'https://mock.invalid', api_keys: ['primary', 'backup'] });
   await assert.rejects(callModel('panel', []), /上游调用失败: 上游限流/);
   assert.deepEqual(keys, ['primary']);
 });
@@ -334,6 +351,11 @@ async function run(name, settings = {}) {
         const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
         const request = { url, method, headers, body: JSON.parse(body), quotaProvider, quotaModel, quotaKey };
         requests.push(JSON.parse(JSON.stringify(request)));
+        if (settings.rejectFirstKey && requests.length === 1) {
+          throw Object.assign(new Error('连接失败'), {
+            code: 'ECONNREFUSED', upstreamAttempt: { responseStarted: settings.rejectFirstKey === 'after-headers' }
+          });
+        }
         assert(signal instanceof AbortSignal);
         if (settings.disconnectBeforeHeaders) {
           return new Promise((resolve, reject) => {
@@ -416,10 +438,11 @@ async function run(name, settings = {}) {
   if (options.signalController) options.signal = options.signalController.signal;
   const clientFormat = name === 'streamAnthropicSynthesis' || name === 'streamOpenAIToAnthropicSynthesis' ? 'anthropic' : 'openai';
   const upstreamFormat = anthropic ? 'anthropic' : 'openai';
-  const provider = { api_key: 'test', _quotaModel: { id: 'quota-model' } };
+  const provider = { format: upstreamFormat, api_key: 'test', _quotaModel: { id: 'quota-model' }, ...settings.provider };
   const invoke = () => streamSynthesis(clientFormat, upstreamFormat, 'https://mock.invalid', provider, 'fusion-test', settings.messages || [], res, options);
-  if (settings.httpError || settings.disconnectBeforeHeaders || options.signal?.aborted) {
-    const expected = settings.httpError ? /上游调用失败/ : { name: 'AbortError' };
+  if (settings.httpError || settings.disconnectBeforeHeaders || options.signal?.aborted || settings.rejectFirstKey === 'after-headers') {
+    const expected = settings.httpError ? /上游调用失败/
+      : settings.rejectFirstKey === 'after-headers' ? { code: 'ECONNREFUSED' } : { name: 'AbortError' };
     await assert.rejects(invoke(), expected);
     assert.equal(writes.length, 0);
     assert.equal(calls, 0);
@@ -479,7 +502,7 @@ test('Fusion upstream request shape depends on the provider protocol, not the cl
       headers: anthropic
         ? { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': 'test' }
         : { 'Content-Type': 'application/json', Authorization: 'Bearer test' },
-      quotaProvider: { api_key: 'test', _quotaModel: { id: 'quota-model' } },
+      quotaProvider: { format: anthropic ? 'anthropic' : 'openai', api_key: 'test', _quotaModel: { id: 'quota-model' } },
       quotaModel: { id: 'quota-model' },
       quotaKey: 'test',
       body: {
@@ -500,6 +523,23 @@ test('Fusion upstream request shape depends on the provider protocol, not the cl
 for (const name of names) {
   const anthropic = name.startsWith('streamAnthropic');
   const outputAnthropic = name === 'streamAnthropicSynthesis' || name === 'streamOpenAIToAnthropicSynthesis';
+  test(`${name}: 只在未发送时切换有效密钥，计量绑定实际密钥`, async () => {
+    const { requests, result } = await run(name, {
+      rejectFirstKey: true,
+      provider: { api_keys: [{ key: 'disabled', enabled: false }, 'primary', 'backup'] }
+    });
+    assert.deepEqual(requests.map(request => request.quotaKey), ['primary', 'backup']);
+    for (const request of requests) {
+      assert.equal(request.quotaProvider.api_key, request.quotaKey);
+      assert.equal(anthropic ? request.headers['x-api-key'] : request.headers.Authorization,
+        anthropic ? request.quotaKey : `Bearer ${request.quotaKey}`);
+    }
+    assert.equal(result.content, '正文');
+  });
+  test(`${name}: 上游已开始响应时不切换密钥`, async () => {
+    await run(name, { rejectFirstKey: 'after-headers', provider: { api_keys: ['primary', 'backup'] } });
+    await run(name, { httpError: true, provider: { api_keys: ['primary', 'backup'] } });
+  });
   test(`${name}: 正文后签名先于终止，返回正文及 usage 无污染（含分片与 EOF 残余）`, async () => {
     const { events, result, calls } = await run(name, { fragmented: true, noFinalNewline: true, sameFrame: true });
     assert.equal(result.content, '正文');

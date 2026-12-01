@@ -3,7 +3,7 @@
 const Logger = require('../logger');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 const { buildAnthropicRequestBody } = require('./request-body');
-const { sendFusionRequest } = require('./upstream-transport');
+const { getFusionProviderFormat, sendFusionRequest } = require('./upstream-transport');
 
 function readOpenAIResult(data, latency) {
   return {
@@ -30,14 +30,14 @@ function readAnthropicResult(data, latency) {
 }
 
 async function callBufferedModel(provider, body, requestContext, clientSignal) {
-  const format = provider.format || 'openai';
+  const format = getFusionProviderFormat(provider);
   const anthropic = format === 'anthropic';
   const requestBody = anthropic ? buildAnthropicRequestBody(body.model, body.messages, body, false) : body;
   const startTime = Date.now();
   const signal = combineAbortSignals(clientSignal, requestContext?.signal, AbortSignal.timeout(120000));
 
   try {
-    const response = await sendFusionRequest(format, provider.base_url, provider, requestBody, requestContext, signal);
+    const response = await sendFusionRequest(provider.base_url, provider, requestBody, requestContext, signal);
     const data = await response.json();
     signal.throwIfAborted();
     if (!response.ok) {

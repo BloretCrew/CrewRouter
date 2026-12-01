@@ -26,7 +26,7 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, o
     ? buildAnthropicRequestBody(model, messages, options, true)
     : buildOpenAISynthesisBody(model, messages, options);
   Logger.info(`[Synthesizer] 调用上游 ${format}: model=${model}`);
-  const response = await sendFusionRequest(format, baseUrl, provider, body, options.requestContext, signal);
+  const response = await sendFusionRequest(baseUrl, provider, body, options.requestContext, signal);
 
   if (!response.ok) {
     const err = await response.text();

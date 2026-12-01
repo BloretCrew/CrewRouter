@@ -10,6 +10,7 @@
 const Logger = require('../logger');
 const { buildSynthesisMessages } = require('./synthesis-prompt');
 const { streamSynthesis } = require('./synthesis-relay');
+const { getFusionProviderFormat } = require('./upstream-transport');
 
 async function synthesizeNonStream(fusionConfig, originalMessages, judgeResult, panelResults, options = {}) {
   const { callModel, temperature, max_tokens, tools, tool_choice, response_format } = options;
@@ -74,7 +75,7 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
 
     const upstreamProvider = { ...provider, _quotaModel: modelConfig };
     const upstreamModelId = modelConfig.upstream_model_id || modelConfig.id;
-    const upstreamFormat = provider.format === 'anthropic' ? 'anthropic' : 'openai';
+    const upstreamFormat = getFusionProviderFormat(provider);
     const synthesisMessages = buildSynthesisMessages(originalMessages, judgeResult, panelResults, options);
     return await streamSynthesis(clientFormat, upstreamFormat, provider.base_url, upstreamProvider, upstreamModelId, synthesisMessages, res, options);
   } catch (err) {

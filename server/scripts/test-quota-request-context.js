@@ -230,9 +230,9 @@ test('all API transport calls explicitly bind the selected provider and key', ()
   assert.match(retry, /const fetchOpts = \{[^;]*quotaProvider: provider,\s*quotaKey: provider\.api_key,[^;]*\};/);
   assert.match(retry, /fetchWithModelIdentity\(url, fetchOpts\)/);
   const fusion = fs.readFileSync(require.resolve('../fusion/upstream-transport'), 'utf8');
-  const fusionOptions = fusion.match(/proxyPool\.proxyFetch\(url, \{([\s\S]*?)\n  \}\);/)?.[1];
+  const fusionOptions = fusion.match(/proxyPool\.proxyFetch\(url, \{([\s\S]*?)\n\s*\}\);/)?.[1];
   assert.ok(fusionOptions);
-  assert.match(fusionOptions, /quotaProvider: provider,\s*quotaModel: provider\._quotaModel,\s*quotaKey: provider\.api_key/);
+  assert.match(fusionOptions, /quotaProvider: selectedProvider,\s*quotaModel: selectedProvider\._quotaModel,\s*quotaKey: apiKey/);
   for (const file of ['../fusion/model-upstream', '../fusion/synthesis-upstream']) {
     const code = fs.readFileSync(require.resolve(file), 'utf8');
     assert.match(code, /await sendFusionRequest\(/);

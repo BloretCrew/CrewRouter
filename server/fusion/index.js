@@ -15,7 +15,7 @@ const { callBufferedModel } = require('./model-upstream');
 const Logger = require('../logger');
 const { decryptSecret } = require('../utils/secret-crypto');
 const { pool } = require('../models/database');
-const { canRetryUpstreamError } = require('../utils/upstream-retry-policy');
+const { getFusionProviderFormat } = require('./upstream-transport');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
 const {
   buildChatCompletionChunk,
@@ -118,11 +118,6 @@ async function callModel(modelId, messages, options = {}) {
   if (!provider) {
     throw new Error(`模型 ${modelId} 的供应商未配置`);
   }
-  if (!['openai', 'anthropic'].includes(provider.format || 'openai')) {
-    const error = new Error(`Fusion 暂不支持供应商协议: ${provider.format || 'unknown'}`);
-    error.code = 'unsupported_provider_format';
-    throw error;
-  }
 
   const upstreamModelId = modelConfig.upstream_model_id || modelConfig.id;
 
@@ -138,20 +133,7 @@ async function callModel(modelId, messages, options = {}) {
   if (tool_choice) requestBody.tool_choice = tool_choice;
   if (response_format) requestBody.response_format = response_format;
 
-  const { buildKeyAttemptOrder, getPrimaryApiKey } = require('../utils/provider-keys');
-  const keyAttempts = buildKeyAttemptOrder(provider);
-  const keys = keyAttempts.length ? keyAttempts : [getPrimaryApiKey(provider) || ''];
-
-  for (const [index, apiKey] of keys.entries()) {
-    const providerWithKey = { ...provider, api_key: apiKey, _quotaModel: modelConfig };
-    try {
-      return await callBufferedModel(providerWithKey, requestBody, requestContext, signal);
-    } catch (err) {
-      if (index === keys.length - 1 || !canRetryUpstreamError(err, requestContext)) throw err;
-      Logger.warn(`[Fusion] Key ${index + 1}/${keys.length} 失败，切换下一 Key: ${err.message}`);
-    }
-  }
-  throw new Error(`模型 ${modelId} 调用失败`);
+  return callBufferedModel({ ...provider, _quotaModel: modelConfig }, requestBody, requestContext, signal);
 }
 
 // 发送 Anthropic 流式响应头：发送 message_start 并开启 index 0 的 text block
@@ -275,6 +257,7 @@ async function runFusion(body, req, options, clientStream, signal) {
     if (!outerProvider) {
       throw new Error(`Fusion 外层合成模型 ${fusionConfig.outer_model_id} 的供应商未配置`);
     }
+    getFusionProviderFormat(outerProvider);
     Logger.info(`[Fusion] 外层模型校验通过: ${fusionConfig.outer_model_id}, provider=${outerProvider.id}`);
   }
 
