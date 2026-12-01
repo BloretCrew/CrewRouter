@@ -264,6 +264,14 @@
           'Cursor 把该地址保存在应用持久化存储（state.vscdb）中，',
           '不读取 settings.json；因此这里不生成可执行写入命令。'
         ].join('\n'), false, 'Cursor 将自定义端点保存在应用持久化存储（state.vscdb）中，不读取 settings.json；请在 Settings → Models 中手动填写 API Key 与 Base URL。');
+      case 'unify_chat_provider':
+        return result('Unify Chat Provider 配置', 'VS Code → Unify Chat Provider → Import From Config Content', json({
+          type: 'openai-chat-completion',
+          name: 'CrewRouter',
+          baseUrl: v1,
+          auth: { method: 'api-key', apiKey },
+          models: [model]
+        }), false, '在 VS Code 命令面板运行 Unify Chat Provider: Import Config From Other Applications，选择 Import From Config Content 并粘贴此 JSON。配置包含 API Key，请妥善保管。');
       case 'zcode':
         return result('ZCode 配置', '~/.zcode/v2/provider_config.json', json(zcodeProviderConfig(v1, apiKey, model)));
       case 'deepseek':

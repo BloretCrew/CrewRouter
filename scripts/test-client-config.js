@@ -10,7 +10,7 @@ const YAML = require('../CrewRouter-Desktop/node_modules/yaml');
 const context = vm.createContext({ window: {} });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/client-config.js'), 'utf8'), context);
 const { generate, generateShellCommand, ccSwitchConfig } = context.window.CrewRouterClientConfig;
-const tools = ['claude', 'claude_desktop', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek', 'gemini_cli', 'agy', 'pi', 'kimi_code', 'qoder_cli', 'zcode', 'cursor'];
+const tools = ['claude', 'claude_desktop', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek', 'gemini_cli', 'agy', 'pi', 'kimi_code', 'qoder_cli', 'zcode', 'cursor', 'unify_chat_provider'];
 const mergeOnly = new Set(['qoder_cli', 'zcode']);
 const parse = (tool, content) => ['codex', 'grok', 'kimi_code'].includes(tool)
   ? TOML.parse(content)
@@ -67,8 +67,8 @@ function checkConfigs(options) {
     assert.deepEqual(Object.keys(output).sort(), ['content', 'path', 'reason', 'supported', 'title']);
     assert.ok(output.title && output.content);
     if (tool !== 'deepseek') assert.ok(output.path);
-    assert.equal(output.supported, !['deepseek', 'claude_desktop', 'cursor'].includes(tool));
-    assert.equal(output.reason.length > 0, ['deepseek', 'agy', 'claude_desktop', 'cursor'].includes(tool));
+    assert.equal(output.supported, !['deepseek', 'claude_desktop', 'cursor', 'unify_chat_provider'].includes(tool));
+    assert.equal(output.reason.length > 0, ['deepseek', 'agy', 'claude_desktop', 'cursor', 'unify_chat_provider'].includes(tool));
     if (tool === 'deepseek') assert.equal(output.path, '无需 CrewRouter 配置');
     checkShellCommand(tool, options, output);
     const shellOutput = generateShellCommand(tool, options);
@@ -200,6 +200,13 @@ function checkConfigs(options) {
         assert.ok(output.content.includes(options.apiKey));
         assert.ok(output.content.includes(v1));
         assert.ok(output.content.includes(model));
+        break;
+      case 'unify_chat_provider':
+        assert.deepEqual(config, {
+          type: 'openai-chat-completion', name: 'CrewRouter', baseUrl: v1,
+          auth: { method: 'api-key', apiKey: options.apiKey }, models: [model]
+        });
+        assert.match(output.path, /Import From Config Content/);
         break;
       case 'zcode':
         assert.equal(output.path, '~/.zcode/v2/provider_config.json');

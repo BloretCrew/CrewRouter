@@ -45,6 +45,8 @@
         const configOutputDesc = document.getElementById('configOutputDesc');
         configOutputDesc.textContent = tool === 'claude_desktop'
           ? t('Claude Desktop 将使用 CrewRouter 原生 gateway profile。完成写入后请完全退出并重新打开 Claude Desktop。')
+          : tool === 'unify_chat_provider'
+            ? t('在 VS Code 命令面板运行 Unify Chat Provider: Import Config From Other Applications，选择 Import From Config Content 并粘贴此 JSON。配置包含 API Key，请妥善保管。')
           : !generated.supported && generated.reason
             ? t(generated.reason)
             : tool === 'agy'
