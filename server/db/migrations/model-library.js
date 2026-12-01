@@ -5,6 +5,13 @@
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
 
+async function ensureModelResolutionIndexes() {
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_models_enabled_alias_id
+    ON models (alias, id) WHERE enabled = TRUE AND alias != ''`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_models_enabled_upstream_id
+    ON models (upstream_model_id, id) WHERE enabled = TRUE`);
+}
+
 // ========== 自动迁移：用户模型库排序 ==========
 async function ensureUserModelLibraryOrderTables() {
   try {
@@ -167,4 +174,4 @@ async function ensureModelUptimeDailyTable() {
   }
 }
 
-module.exports = { ensureUserModelLibraryOrderTables, ensureUserModelLibraryHiddenTables, ensureUserModelLibraryStarredTables, ensureModelTestResultsTable, ensureModelUptimeDailyTable };
+module.exports = { ensureModelResolutionIndexes, ensureUserModelLibraryOrderTables, ensureUserModelLibraryHiddenTables, ensureUserModelLibraryStarredTables, ensureModelTestResultsTable, ensureModelUptimeDailyTable };

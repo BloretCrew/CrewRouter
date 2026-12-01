@@ -1,9 +1,6 @@
 'use strict';
 
-// 网关实现：resolveModelQueue, getAuthorizedModelIds, refreshApiUserModelAuthorization, refreshApiUserForRequest, ApiKeyLifecycleError, resolveModelQueueForRequest, loadModelQueueForKey, loadHarnessModelsForKey, loadRequestModelBindingsForKey, TEST_MODEL_TEXT, TEST_MODEL_THINKING
-
 const { pool } = require('../../models/database');
-const Logger = require('../../logger');
 const {
   clientMetaFromReq,
   isHarnessSource,
@@ -86,32 +83,25 @@ async function refreshApiUserModelAuthorization(apiUser) {
   const currentModelId = key.current_model_id || null;
   const requestModelBindings = requestModelResult.rows
     .filter(row => row.request_model_name && row.model_id)
-    .map(row => ({ requestModelName: String(row.request_model_name).trim().toLowerCase(), harness: row.harness || null, modelId: String(row.model_id) }));
+    .map(row => ({ requestModelName: String(row.request_model_name).trim().toLowerCase(), harness: row.harness || null, modelId: String(row.model_id).trim() }));
   const harnessModels = Object.fromEntries(harnessResult.rows
     .filter(row => row.harness && row.model_id)
     .map(row => [row.harness, row.model_id]));
   const fusionPanelModels = Array.isArray(key.fusion_panel_models) ? key.fusion_panel_models : [];
   const fusionIds = [...fusionPanelModels, key.fusion_judge_model_id, key.fusion_outer_model_id];
-  const allConfiguredIds = [...queue, currentModelId, ...Object.values(harnessModels), ...fusionIds].filter(Boolean).map(String);
-  const configuredMappingIds = [...new Set(requestModelBindings.map(binding => binding.modelId))];
-  const [allowed, allowedMappingIds, requestModelConfigs] = await Promise.all([
-    getAuthorizedModelIds(apiUser.userId, allConfiguredIds),
-    getAuthorizedModelIds(apiUser.userId, configuredMappingIds),
-    Promise.all(configuredMappingIds.map(async id => [id, await require('../../utils/resolved-model-access').resolveAuthorizedModelConfig(pool, apiUser.userId, id)])),
-  ]);
-  const requestModelConfigById = new Map(requestModelConfigs);
-  const requestModelConfigByBinding = new Map(requestModelBindings.map(binding => [
-    JSON.stringify([binding.harness || null, binding.requestModelName]),
-    requestModelConfigById.get(binding.modelId),
-  ]));
+  const allConfiguredIds = [...queue, currentModelId, ...Object.values(harnessModels), ...fusionIds]
+    .filter(Boolean).map(String);
+  const mappingIds = requestModelBindings.map(binding => binding.modelId);
+  const authorized = await require('../../utils/resolved-model-access').getAuthorizedModelMatches(
+    pool, apiUser.userId, [...allConfiguredIds, ...mappingIds], { allowUpstream: true }
+  );
+  const allowedMappingIds = new Set(mappingIds.filter(id => authorized.get(id)?.upstreamOnly === false));
   apiUser.modelAuthorization = {
-    deniedModelIds: allConfiguredIds.filter(id => !allowed.has(id)),
+    deniedModelIds: allConfiguredIds.filter(id => !authorized.has(id.trim())),
     deniedRequestModelBindings: requestModelBindings
       .filter(binding => !allowedMappingIds.has(binding.modelId))
       .map(binding => JSON.stringify([binding.harness || null, binding.requestModelName])),
     requestModelIds: [...allowedMappingIds],
-    requestModelConfigs: [...requestModelConfigById.entries()],
-    requestModelConfigByBinding: [...requestModelConfigByBinding.entries()],
   };
   apiUser.currentModelId = currentModelId;
   apiUser.modelQueue = queue;
@@ -164,23 +154,15 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
     const binding = scopedBinding || generalBinding;
     if (binding) {
       const modelId = String(binding.modelId || '').trim();
-      const denied = apiUser?.modelAuthorization?.deniedModelIds || [];
-      const allowed = [
-        ...(Array.isArray(apiUser?.modelQueue) ? apiUser.modelQueue.map(String) : []),
-        ...(apiUser?.currentModelId ? [String(apiUser.currentModelId)] : []),
-        ...Object.values(apiUser?.harnessModels || {}).map(String),
-        ...(apiUser?.modelAuthorization?.requestModelIds || []).map(String),
-      ];
       const requestBindingKey = JSON.stringify([binding.harness || null, normalizedName]);
       const mappingDenied = (apiUser?.modelAuthorization?.deniedRequestModelBindings || []).includes(requestBindingKey);
-      const requestModelConfig = new Map(apiUser?.modelAuthorization?.requestModelConfigByBinding || []).get(requestBindingKey);
       return {
         queue: modelId ? [modelId] : [],
         requestSource,
         harnessOverride: false,
         requestModelOverride: true,
         requestModelName: requestedModel,
-        mappingDenied: !modelId || mappingDenied || !requestModelConfig || !allowed.includes(modelId),
+        mappingDenied: !modelId || mappingDenied || !(apiUser?.modelAuthorization?.requestModelIds || []).includes(modelId),
       };
     }
   }
@@ -200,54 +182,6 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   };
 }
 
-async function loadModelQueueForKey(keyId, currentModelId) {
-  try {
-    const r = await pool.query(
-      `SELECT model_id FROM api_key_models
-       WHERE api_key_id = $1 AND enabled IS DISTINCT FROM FALSE
-       ORDER BY sort_order ASC, id ASC`,
-      [keyId]
-    );
-    if (r.rows.length > 0) {
-      return r.rows.map(row => row.model_id);
-    }
-  } catch (err) {
-    Logger.warn(`[API密钥验证] 加载模型队列失败 keyId=${keyId}: ${err.message}`);
-  }
-  return currentModelId ? [currentModelId] : [];
-}
-
-async function loadHarnessModelsForKey(keyId) {
-  try {
-    const r = await pool.query(
-      `SELECT harness, model_id FROM api_key_harness_models WHERE api_key_id = $1`,
-      [keyId]
-    );
-    const map = {};
-    for (const row of r.rows) {
-      if (row.harness && row.model_id) map[row.harness] = row.model_id;
-    }
-    return map;
-  } catch (err) {
-    if (err.code !== '42P01') Logger.warn(`[API密钥验证] 加载 Harness 绑定失败 keyId=${keyId}: ${err.message}`);
-    return {};
-  }
-}
-
-async function loadRequestModelBindingsForKey(keyId) {
-  try {
-    const result = await pool.query(
-      `SELECT request_model_name, harness, model_id FROM api_key_request_model_bindings WHERE api_key_id = $1`,
-      [keyId]
-    );
-    return result.rows.map(row => ({ requestModelName: String(row.request_model_name || '').trim().toLowerCase(), harness: row.harness || null, modelId: String(row.model_id || '') }))
-      .filter(row => row.requestModelName && row.modelId);
-  } catch (err) {
-    if (err.code !== '42P01') Logger.warn(`[API密钥验证] 加载请求模型名绑定失败 keyId=${keyId}: ${err.message}`);
-    return [];
-  }
-}
-
 const TEST_MODEL_TEXT = '这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！这是一个测试模型。这里只会返回这段文字。当然了，如果你看到了这段文字，那么应该是 All Done 了。祝你生活愉快！';
 
 const TEST_MODEL_THINKING = '用户想要测试一个模型。这是一个测试模型，它只会返回固定的文本内容。我应该先思考一下如何回复，然后返回预设的文本。这个测试模型主要用于验证系统的流式传输功能是否正常工作，包括思考过程的流式输出和正文的流式输出。思考过程应该先输出，然后再输出正文内容。';
@@ -259,9 +193,6 @@ module.exports = {
   refreshApiUserForRequest,
   ApiKeyLifecycleError,
   resolveModelQueueForRequest,
-  loadModelQueueForKey,
-  loadHarnessModelsForKey,
-  loadRequestModelBindingsForKey,
   TEST_MODEL_TEXT,
   TEST_MODEL_THINKING,
 };

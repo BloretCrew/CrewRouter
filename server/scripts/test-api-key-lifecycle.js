@@ -73,8 +73,6 @@ function fixture() {
     pluginHooks: { hasSubscribers: () => false },
     Logger: { debug() {}, warn() {}, error() {} },
     sha256Hex: () => 'synthetic-hash',
-    loadModelQueueForKey: async () => ['fixture-model'],
-    loadHarnessModelsForKey: async () => ({}),
     buildInjectedPrompt: async () => { if (state.disableDuringColdLoad) state.enabled = false; return null; },
     canConsumePoints: isolatedPoints(state),
     notifyUser: async () => {}, NOTIFICATION_TYPES: { QUOTA_INSUFFICIENT: 'quota' },
@@ -82,8 +80,7 @@ function fixture() {
     require(name) {
       if (name === '../utils/resolved-model-access') {
         return {
-          getAuthorizedModelInputs: async (_db, _userId, modelIds) => new Set((modelIds || []).filter(id => id === 'fixture-model')),
-          resolveAuthorizedModelConfig: async (_db, _userId, modelId) => modelId === 'fixture-model' ? { id: modelId } : null,
+          getAuthorizedModelMatches: async (_db, _userId, modelIds) => new Map(modelIds.filter(id => id === 'fixture-model').map(id => [id, { upstreamOnly: false }])),
         };
       }
       state.downstream++;
@@ -99,7 +96,6 @@ function fixture() {
     ...['refreshApiUserModelAuthorization', 'refreshApiUserForRequest', 'validateApiKey',
       'handleChatCompletion', 'handleAnthropicMessage', 'handleResponses'].map(name => declaration(name, 'async function')),
     ...['isAnthropicApiPath', 'isGeminiApiPath', 'buildApiErrorBody', 'omitOpenAIOnly'].map(name => declaration(name)),
-    ...['loadRequestModelBindingsForKey'].map(name => declaration(name, 'async function')),
   ].join('\n');
   vm.createContext(sandbox);
   vm.runInContext(`${functions}\nthis.fixtureFunctions = { validateApiKey, refreshApiUserForRequest, handleChatCompletion, handleAnthropicMessage, handleResponses };`, sandbox);

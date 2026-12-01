@@ -25,7 +25,7 @@ function fixture() {
     key: { id: 11, user_id: 7, username: 'offline-owner', balance: 0, team_id: 4, enabled: true, expires_at: null,
       user_rate_limit_rpm: 3, user_rate_limit_tpm: 50, swallow_images: true, crewrouter_commands: false,
       fusion_enabled: false, fusion_synthesis_prompt_enabled: false, current_model_id: 'model', fusion_panel_models: ['denied'],
-      signature_enabled: true, signature_template: 'offline-signature' } };
+      api_signature_enabled: true, signature_enabled: true, signature_template: 'offline-signature' } };
   const pool = { async query(sql, params) {
     if (sql.startsWith('SELECT * FROM oauth_tokens')) return { rows: state.token ? [state.token] : [] };
     if (sql.includes('SELECT ak.*, u.id as user_id')) {
@@ -38,8 +38,12 @@ function fixture() {
       state.refreshes++;
       return { rows: state.key ? [state.key] : [] };
     }
-    if (sql.includes('FROM api_key_models')) return { rows: [{ model_id: 'model' }] };
-    if (sql.includes('FROM api_key_harness_models')) return { rows: [{ harness: 'codex', model_id: 'model' }] };
+    if (/FROM api_key_(models|harness_models|request_model_bindings)\b/.test(sql)) {
+      state.bindingReads = (state.bindingReads || 0) + 1;
+      if (sql.includes('FROM api_key_models')) return { rows: [{ model_id: 'model' }] };
+      if (sql.includes('FROM api_key_harness_models')) return { rows: [{ harness: 'codex', model_id: 'model' }] };
+      return { rows: [] };
+    }
     if (sql.startsWith('UPDATE ')) { state.updates++; return { rows: [] }; }
     throw new Error(`Unexpected synthetic OAuth query: ${sql}`);
   } };
@@ -53,8 +57,14 @@ function fixture() {
     invalidateApiKeyCacheByKeyId() {},
     checkQuotaRules: async () => [{ exceeded: state.quotaExceeded }],
     notifyUser: async () => {}, NOTIFICATION_TYPES: { QUOTA_INSUFFICIENT: 'quota' },
-    loadModelQueueForKey: async () => ['model'], loadHarnessModelsForKey: async () => ({ codex: 'model' }),
-    getAuthorizedModelIds: async () => new Set(state.denyModel ? [] : ['model', 'denied']),
+    require(name) {
+      assert.equal(name, '../utils/resolved-model-access');
+      return {
+        getAuthorizedModelMatches: async (_pool, _userId, inputs) => new Map(inputs
+          .filter(id => !state.denyModel && ['model', 'denied'].includes(id))
+          .map(id => [id, { upstreamOnly: false }])),
+      };
+    },
     buildInjectedPrompt: async () => 'offline-prompt',
     googleError: { googleErrorBody: (code, message, options = {}) => ({ error: { code, message, status: options.status || 'UNKNOWN' } }) },
   };
@@ -107,6 +117,7 @@ test('OAuth hydrates ordinary key policy including model access, limits, Fusion,
   assert(req.apiUser.modelAuthorization.deniedModelIds.includes('model'));
   assert.equal(req.apiUser.viaOAuth, true);
   assert.equal(f.state.refreshes, 1);
+  assert.equal(f.state.bindingReads, 3, 'cold authentication must not read bindings twice');
   assert.equal(f.state.cacheCalls, 0);
 });
 

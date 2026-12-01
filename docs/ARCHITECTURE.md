@@ -287,6 +287,19 @@ Transforms:
 
 ---
 
+## Gateway Model Resolution
+
+`server/utils/resolved-model-access.js` resolves all configured model inputs in
+one PostgreSQL statement per authorization preflight. Each input selects an
+enabled exact ID, then the first enabled alias by model ID, then an upstream
+name where supported. Provider and team checks apply to the selected local row,
+never to an alternative match. Request-name bindings only accept ID or alias
+matches. Execution resolves and authorizes the selected model again in a
+separate statement, so it does not reuse a stale preflight result. Partial
+indexes support enabled alias and upstream lookups in model-ID order.
+Cold API Key authentication loads queue, Harness and request-name bindings
+only through the shared authorization refresh.
+
 ## Gateway Rate Limits
 
 `server/routes/gateway/rate-limit.js` applies the strictest positive model, user,

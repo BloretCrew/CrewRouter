@@ -27,6 +27,7 @@ const {
   ensureModelsThinkingFields,
   ensureModelsForwardReasoningEffort,
   ensureModelsUpstreamIdColumn,
+  ensureModelResolutionIndexes,
   ensureUserGroupsTables,
   ensureAuthModeTables,
   ensureInstanceSettingsTable,
@@ -112,6 +113,7 @@ const STARTUP_MIGRATIONS = [
     ensureModelsThinkingFields,
     ensureModelsForwardReasoningEffort,
     ensureModelsUpstreamIdColumn,
+    ensureModelResolutionIndexes,
     // user_groups 需先于 ensureAuthModeTables（auth_invites.group_id 外键引用）
     ensureUserGroupsTables,
     ensureAuthModeTables,

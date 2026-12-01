@@ -11,16 +11,16 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const access = require('../utils/resolved-model-access');
 
 function loadAccessFunctions(pool) {
-  const api = require('./test-support/gateway-source').source;
+  const { source: api, extract } = require('./test-support/gateway-source');
   const fusion = fs.readFileSync(path.resolve(__dirname, '../fusion/index.js'), 'utf8');
-  const context = { pool, Logger: { error() {} }, require(id) {
-    assert.equal(id, '../utils/resolved-model-access');
+  const context = { pool, Logger: { error() {} }, resolveSignatureConfig: () => ({}), require(id) {
+    assert.ok(['../utils/resolved-model-access', '../../utils/resolved-model-access'].includes(id), id);
     return access;
   } };
-  const source = api.slice(api.indexOf('async function getAuthorizedModelIds('), api.indexOf('\n}\n', api.indexOf('async function getAuthorizedModelIds(')) + 3)
+  const source = extract('getAuthorizedModelIds') + '\n' + extract('refreshApiUserModelAuthorization') + '\n'
     + api.slice(api.indexOf('async function getModelConfig('), api.indexOf('// 用量落库前的统计元数据'));
   vm.runInNewContext(source, context);
-  const apiAccess = { authorize: context.getAuthorizedModelIds, resolve: context.getModelConfig };
+  const apiAccess = { authorize: context.getAuthorizedModelIds, resolve: context.getModelConfig, refresh: context.refreshApiUserModelAuthorization };
   vm.runInNewContext(fusion.slice(fusion.indexOf('async function getModelConfig('), fusion.indexOf('async function getProviderForRequest(')), context);
   return { api: apiAccess, fusion: { authorize: context.assertModelAccessForUser, resolve: context.getModelConfig }, source: { api, fusion } };
 }
@@ -32,9 +32,16 @@ async function main() {
     await cluster.assertIsolation(pool);
     await pool.query(`
       CREATE TABLE providers(id text PRIMARY KEY, enabled boolean);
-      CREATE TABLE models(id text PRIMARY KEY, alias text, upstream_model_id text, provider text REFERENCES providers(id), enabled boolean);
+      CREATE TABLE models(id varchar(100) PRIMARY KEY, alias varchar(100), upstream_model_id varchar(255), provider text REFERENCES providers(id), enabled boolean);
       CREATE TABLE team_models(team_id int, model_id text REFERENCES models(id), enabled boolean);
       CREATE TABLE user_teams(user_id int, team_id int);
+      CREATE TABLE users(id int PRIMARY KEY, api_signature_enabled boolean, api_signature_template text);
+      CREATE TABLE api_keys(id int PRIMARY KEY, user_id int, current_model_id text, fusion_panel_models jsonb,
+        fusion_judge_model_id text, fusion_outer_model_id text, enabled boolean, expires_at timestamptz,
+        signature_enabled boolean, signature_template text);
+      CREATE TABLE api_key_models(id int PRIMARY KEY, api_key_id int, model_id text, enabled boolean, sort_order int);
+      CREATE TABLE api_key_harness_models(api_key_id int, harness text, model_id text);
+      CREATE TABLE api_key_request_model_bindings(api_key_id int, request_model_name text, harness text, model_id text);
       INSERT INTO providers VALUES('public',true),('restricted',true),('disabled',false);
       INSERT INTO models VALUES
         ('allowed','blocked','public-upstream','public',true),
@@ -42,10 +49,20 @@ async function main() {
         ('legal','legal-alias','legal-upstream','public',true),
         ('a-restricted','duplicate-alias','duplicate-upstream','restricted',true),
         ('z-allowed','duplicate-alias','duplicate-upstream','public',true),
-        ('offline','offline-alias','offline-upstream','disabled',true);
+        ('offline','offline-alias','offline-upstream','disabled',true),
+        ('legal-alias','','','public',false),
+        ('a-alias-restricted','also-upstream','','restricted',true),
+        ('z-upstream-allowed','','also-upstream','public',true);
       INSERT INTO team_models VALUES(1,'allowed',true),(1,'legal',true),(1,'z-allowed',true),(1,'offline',true),
-        (2,'blocked',true),(2,'a-restricted',true);
-      INSERT INTO user_teams VALUES(7,1),(8,2);
+        (2,'blocked',true),(2,'a-restricted',true),(2,'a-alias-restricted',true),(1,'z-upstream-allowed',true),
+        (3,'legal',true);
+      INSERT INTO user_teams VALUES(7,1),(8,2),(7,3);
+      INSERT INTO users(id) VALUES(7);
+      INSERT INTO api_keys(id,user_id,current_model_id,fusion_panel_models,enabled) VALUES(5,7,'legal','["legal-upstream"]',true);
+      INSERT INTO api_key_models VALUES(1,5,'legal',true,0);
+      INSERT INTO api_key_harness_models VALUES(5,'codex','legal-alias');
+      INSERT INTO api_key_request_model_bindings VALUES
+        (5,'Exact',null,'legal'),(5,'Alias','codex','legal-alias'),(5,'Upstream',null,'legal-upstream'),(5,'Denied',null,'blocked');
     `);
     const fixtures = loadAccessFunctions(pool);
     for (const userId of [undefined, null, '', 0]) {
@@ -72,6 +89,7 @@ async function main() {
     await assert.rejects(fixtures.fusion.authorize(['duplicate-upstream'], 7), error => error.code === 'model_access_denied');
     assert.equal(await fixtures.fusion.resolve('duplicate-upstream', 7), null);
     assert.equal((await fixtures.fusion.resolve('legal-upstream', 7)).id, 'legal');
+    assert.equal(await fixtures.fusion.resolve('also-upstream', 7), null, 'a denied alias must not fall through to an authorized upstream name');
     assert((await fixtures.api.authorize(7, ['legal-upstream'])).has('legal-upstream'), 'shared preflight preserves Fusion upstream bindings');
     assert.equal(await fixtures.api.resolve('legal-upstream', 7), null, 'ordinary API keeps its existing id/alias contract');
     console.log('PASS Fusion upstream-name fallback checks the exact resolved local model');
@@ -84,19 +102,45 @@ async function main() {
     assert.equal(await fixtures.fusion.resolve('legal-alias', 7), null);
     console.log('PASS changing an alias after preflight cannot switch execution to an unauthorized model');
 
-    // Even if the alias changes during the final permission lookup, the returned
-    // object remains the row that was actually checked, with no second resolution.
     await pool.query("UPDATE models SET alias='' WHERE id='blocked'; UPDATE models SET alias='legal-alias' WHERE id='legal'");
-    let switched = false;
-    const changingCatalog = { async query(sql, args) {
-      if (!switched && sql.startsWith('SELECT m.id FROM models m')) {
-        switched = true;
-        await pool.query("UPDATE models SET alias='' WHERE id='legal'; UPDATE models SET alias='legal-alias' WHERE id='blocked'");
-      }
-      return pool.query(sql, args);
-    } };
-    assert.equal((await access.resolveAuthorizedModelConfig(changingCatalog, 7, 'legal-alias')).id, 'legal');
-    console.log('PASS the final permission check returns the same concrete model object');
+    const queries = [];
+    const measured = { query(sql, args) { queries.push(sql); return pool.query(sql, args); } };
+    const matches = await access.getAuthorizedModelMatches(measured, 7,
+      ['legal-upstream', ' legal ', 'legal-alias', 'legal', 'blocked', 'also-upstream', ...Array.from({ length: 64 }, (_, index) => `missing-${index}`)],
+      { allowUpstream: true });
+    assert.deepEqual([...matches], [['legal-upstream', { upstreamOnly: true }], ['legal', { upstreamOnly: false }], ['legal-alias', { upstreamOnly: false }]]);
+    assert.equal(queries.length, 1, 'batch resolution and membership checks must use one SQL statement');
+    assert.equal((await access.resolveAuthorizedModelConfig(measured, 7, 'legal-alias')).id, 'legal');
+    assert.equal(queries.length, 2, 'scoped execution must use one independent SQL statement');
+    assert.equal(await access.resolveAuthorizedModelConfig(measured, null, 'legal'), null);
+    assert.equal(queries.length, 2, 'missing owner must not query the catalog');
+
+    queries.length = 0;
+    const { api } = loadAccessFunctions(measured);
+    const refreshed = await api.refresh({ keyId: 5, userId: 7 });
+    assert.deepEqual(Array.from(refreshed.modelAuthorization.deniedModelIds), []);
+    assert.deepEqual(Array.from(refreshed.modelAuthorization.requestModelIds), ['legal', 'legal-alias']);
+    assert.deepEqual(Array.from(refreshed.modelAuthorization.deniedRequestModelBindings).sort(), ['[null,"denied"]', '[null,"upstream"]']);
+    assert.equal(queries.length, 5, 'four key/binding reads and one combined model authorization');
+    console.log('PASS batched preflight and scoped execution each use one SQL statement; request mappings reject upstream-only names');
+
+    const migrationSource = fs.readFileSync(path.resolve(__dirname, '../db/migrations/model-library.js'), 'utf8');
+    const migrationOrder = fs.readFileSync(path.resolve(__dirname, '../db/migrations/index.js'), 'utf8').split('const STARTUP_MIGRATIONS = [')[1];
+    assert.match(migrationOrder, /ensureModelsAliasColumn,[\s\S]*ensureModelsUpstreamIdColumn,\s*ensureModelResolutionIndexes,/);
+    const migrate = vm.runInNewContext(`(${migrationSource.match(/async function ensureModelResolutionIndexes\(\) \{[\s\S]*?\n\}/)[0]})`, { pool });
+    await migrate();
+    await migrate();
+    await pool.query(`
+      INSERT INTO models
+      SELECT 'extra-' || number, 'alias-' || number, 'upstream-' || number, 'public', true
+        FROM generate_series(1, 20000) AS number;
+      ANALYZE models;
+    `);
+    const plan = (await pool.query(`EXPLAIN (ANALYZE, COSTS OFF) ${queries.at(-1)}`,
+      [['legal-alias', 'legal-upstream', 'missing'], 7, true])).rows.map(row => row['QUERY PLAN']).join('\n');
+    assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_alias_id/);
+    assert.match(plan, /Index(?: Only)? Scan using idx_models_enabled_upstream_id/);
+    console.log('PASS PostgreSQL uses both lookup indexes with 20,000 additional catalog rows');
 
     // Verify every actual gateway model execution and Fusion streaming synthesis
     // uses the scoped resolver; metadata-only billing lookups are intentionally separate.

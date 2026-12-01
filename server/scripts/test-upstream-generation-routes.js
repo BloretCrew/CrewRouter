@@ -19,20 +19,15 @@ const mock = (relative, exports) => mocks.set(path.resolve(__dirname, '..', rela
 const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop };
 const pool = {
   async query(sql, values = []) {
-    if (/SELECT m\.id FROM models m[\s\S]*WHERE m\.id = \$1 AND m\.enabled = TRUE LIMIT 1/.test(sql)) {
-      assert.equal(values[1], 1, 'request mapping authorization belongs to the synthetic Key owner');
-      return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0] }] : [] };
-    }
-    if (/SELECT \* FROM models WHERE id = \$1 AND enabled = TRUE/.test(sql)) {
-      return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0], enabled: true, provider: 'local-provider', upstream_model_id: `upstream-${values[0]}` }] : [] };
-    }
-    if (/SELECT DISTINCT m\.id[\s\S]*WHERE m\.id = ANY\(\$1::text\[\]\)/.test(sql)) {
+    if (sql.startsWith('SELECT requested.input,')) {
       assert.equal(values[1], 1, 'model authorization belongs to the synthetic Key owner');
-      return { rows: state.authorizedModels.filter(id => values[0].includes(id)).map(id => ({ id })) };
+      assert.equal(values[2], true, 'gateway preflight can resolve Fusion upstream names');
+      return { rows: values[0].filter(id => state.authorizedModels.includes(id)).map(input => ({ input, upstream_only: false })) };
     }
-    if (/SELECT m\.id FROM models m/.test(sql)) {
+    if (sql.startsWith('SELECT model.*')) {
       assert.equal(values[1], 1, 'the final resolved model is checked for the same owner');
-      return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0] }] : [] };
+      assert.equal(values[2], false, 'ordinary gateway execution only accepts IDs and aliases');
+      return { rows: values[0].filter(id => state.authorizedModels.includes(id)).map(id => ({ id, enabled: true, provider: 'local-provider', upstream_model_id: `upstream-${id}` })) };
     }
     if (/SELECT DISTINCT p\.format/.test(sql)) return { rows: [{ format: state.provider.format }] };
     if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };

@@ -19,11 +19,11 @@ const mock = (relative, exports) => mocks.set(path.resolve(__dirname, '..', rela
 const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop };
 const pool = {
   async query(sql, values = []) {
-    if (/SELECT DISTINCT m\.id/.test(sql)) {
-      return { rows: state.queue.filter(id => values[0].includes(id)).map(id => ({ id })) };
+    if (sql.startsWith('SELECT requested.input,')) {
+      return { rows: state.queue.filter(id => values[0].includes(id)).map(input => ({ input, upstream_only: false })) };
     }
-    if (/SELECT m\.id FROM models m/.test(sql)) {
-      return { rows: state.queue.includes(values[0]) ? [{ id: values[0] }] : [] };
+    if (sql.startsWith('SELECT model.*')) {
+      return { rows: values[0].filter(id => state.queue.includes(id)).map(id => ({ id, upstream_model_id: `upstream-${id}`, provider: 'local-provider', enabled: true })) };
     }
     if (/FROM api_key_harness_models/.test(sql)) return { rows: [] };
     if (/FROM api_key_request_model_bindings/.test(sql)) return { rows: [] };

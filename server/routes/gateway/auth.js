@@ -23,7 +23,7 @@ const crypto = require('crypto');
 
 const { buildApiErrorBody, isAnthropicApiPath, isGeminiApiPath } = require('./errors');
 const { getCachedApiKey, setCachedApiKey } = require('./api-key-cache');
-const { ApiKeyLifecycleError, loadHarnessModelsForKey, loadModelQueueForKey, loadRequestModelBindingsForKey, refreshApiUserModelAuthorization } = require('./model-queue');
+const { ApiKeyLifecycleError, refreshApiUserModelAuthorization } = require('./model-queue');
 
 // 验证API密钥中间件（带缓存优化；按路径返回 OpenAI/Anthropic 标准错误形）
 function rejectSuspendedApiUser(req, sendAuthError, apiUser, suspended) {
@@ -190,11 +190,6 @@ async function validateApiKey(req, res, next, boundKey = null) {
       return sendAuthError(429, 'insufficient_quota', '配额已用尽且积分不足', { code: 'insufficient_quota' });
     }
 
-    const currentModelId = keyData.current_model_id || null;
-    const modelQueue = await loadModelQueueForKey(keyData.id, currentModelId);
-    const harnessModels = await loadHarnessModelsForKey(keyData.id);
-    const requestModelBindings = await loadRequestModelBindingsForKey(keyData.id);
-
     // 构建用户信息对象
     const apiUser = {
       userId: keyData.user_id,
@@ -212,13 +207,6 @@ async function validateApiKey(req, res, next, boundKey = null) {
       keyCreatedAt: keyData.created_at || null,
       keyShared: false,
       customModelName: keyData.custom_model_name || 'claude-fable-5',
-      currentModelId,
-      modelQueue,
-      harnessModels,
-      requestModelBindings,
-      fusionPanelModels: keyData.fusion_panel_models || [],
-      fusionJudgeModelId: keyData.fusion_judge_model_id || '',
-      fusionOuterModelId: keyData.fusion_outer_model_id || '',
       fusionEnabled: keyData.fusion_enabled !== false,
       fusionSynthesisPromptEnabled: keyData.fusion_synthesis_prompt_enabled !== false,
       quotaWarningEnabled: keyData.quota_warning_enabled === true,

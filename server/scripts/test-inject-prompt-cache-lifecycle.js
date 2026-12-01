@@ -6,8 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = require('./test-support/gateway-source').source;
-const cache = source.slice(source.indexOf('const apiKeyCache = new Map();'), source.indexOf('async function getProvider(providerId)'));
+const { source, modules } = require('./test-support/gateway-source');
+const cache = modules.get('api-key-cache').split('module.exports = {')[0];
 const middlewareStart = source.indexOf('async function validateApiKey(');
 const middlewareEnd = source.indexOf('/**\n * 根据供应商配置构建上游请求头', middlewareStart);
 assert.ok(middlewareStart >= 0 && middlewareEnd > middlewareStart, 'API key middleware fixture boundaries must exist');
@@ -25,7 +25,6 @@ function worker(state) {
     ApiKeyLifecycleError: class extends Error {},
     suspensionState: () => ({ suspended: false }),
     refreshApiUserModelAuthorization: async () => { if (state.pause) await state.pause; },
-    loadModelQueueForKey: async () => [], loadHarnessModelsForKey: async () => ({}), loadRequestModelBindingsForKey: async () => [],
     buildInjectedPrompt: async (user, id) => {
       assert.equal(user, 10);
       return state.fail ? Promise.reject(new Error('fake query failure')) : state.prompt(id);
