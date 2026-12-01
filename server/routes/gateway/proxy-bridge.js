@@ -41,6 +41,64 @@ async function startBridgeStream(response, ...writers) {
   }
 }
 
+async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter }) {
+  const mayAppendSignature = canAppendStreamSignature(req, body);
+  const trailingBlocks = [];
+  let usage;
+  let finishReason;
+  let content = '';
+  let hasToolCalls = false;
+  const pushBlock = block => writer.push({ delta: { blocks: [block] } });
+  const flushTrailingBlocks = async () => {
+    for (const block of trailingBlocks) await pushBlock(block);
+    trailingBlocks.length = 0;
+  };
+
+  await startBridgeStream(response, writer, historyWriter);
+  for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal: req._requestLifecycle?.signal })) {
+    const blocks = event.delta?.blocks;
+    geminiSignatures.rememberBlocks(blocks);
+    scrubPromptFromBlocks(blocks, scrubPrompt);
+    if (historyWriter) await historyWriter.push(structuredClone(event));
+    if (event.usage) usage = event.usage;
+    if (event.finishReason) finishReason = event.finishReason;
+    for (const block of blocks || []) {
+      if (block.type === 'text' && block.text) {
+        if (trailingBlocks.length) await flushTrailingBlocks();
+        content += block.text;
+        await pushBlock(block);
+      } else {
+        if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
+        if (mayAppendSignature && content.length > 0) trailingBlocks.push(block);
+        else await pushBlock(block);
+      }
+    }
+  }
+
+  const terminal = { finishReason: finishReason || 'stop', usage };
+  if (historyWriter) await historyWriter.end(terminal);
+  const normalized = {
+    promptTokens: usage?.inputTokens || 0,
+    completionTokens: usage?.outputTokens || 0,
+    cachedTokens: usage?.cachedInputTokens || 0,
+  };
+  if (mayAppendSignature && content) {
+    let suffix;
+    try {
+      await finalizeStreamSignature(req, { model, normalized, providerName: provider?.name, provider }, {
+        format: 'ir', requestBody: body, hasTextContent: true, hasToolCalls, finishReason,
+        emitText: async text => { suffix = text; },
+      });
+    } catch (error) {
+      Logger.warn(`[Bridge] 签名生成失败: ${error.message}`);
+    }
+    if (suffix) await pushBlock({ type: 'text', text: suffix });
+  }
+  if (trailingBlocks.length) await flushTrailingBlocks();
+  await writer.end(terminal);
+  return { ...normalized, content };
+}
+
 /**
  * Generic protocol bridge proxy.
  *
@@ -162,68 +220,11 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       alt,
       write: writeWithDrain
     });
-    let lastUsage;
-    let lastFinish;
-    let content = '';
     const historyWriter = clientDialect === 'interactions'
       ? createStreamWriter('interactions', { model, id: options.clientResponseId, write: async () => {} }) : null;
-    const mayAppendSignature = canAppendStreamSignature(req, body);
-    const trailingEvents = [];
-    let hasToolCalls = false;
+    let result;
     try {
-      await startBridgeStream(response, writer, historyWriter);
-      for await (const event of bridgeProxy.readUpstreamEvents(response, format, { signal })) {
-        geminiSignatures.rememberBlocks(event.delta?.blocks);
-        scrubPromptFromBlocks(event.delta?.blocks, scrubPrompt);
-        if (historyWriter) await historyWriter.push(structuredClone(event));
-        if (event.usage) lastUsage = event.usage;
-        if (event.finishReason) lastFinish = event.finishReason;
-        const blocks = event.delta?.blocks || [];
-        for (const block of blocks) {
-          const single = { delta: { ...event.delta, blocks: [block] } };
-          if (block.type === 'text' && block.text) {
-            if (trailingEvents.length) {
-              for (const pending of trailingEvents) await writer.push(pending);
-              trailingEvents.length = 0;
-            }
-            content += block.text;
-            await writer.push(single);
-          } else {
-            if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
-            if (mayAppendSignature && content.length > 0) trailingEvents.push(single);
-            else await writer.push(single);
-          }
-        }
-        const metadata = { ...event, delta: event.delta ? { ...event.delta, blocks: [] } : undefined };
-        if (trailingEvents.length) trailingEvents.push(metadata);
-        else await writer.push(metadata);
-      }
-      if (historyWriter) await historyWriter.end({ finishReason: lastFinish || 'stop', usage: lastUsage });
-      try {
-        await finalizeStreamSignature(req, {
-          model,
-          normalized: {
-            promptTokens: lastUsage?.inputTokens || 0,
-            completionTokens: lastUsage?.outputTokens || 0,
-            cachedTokens: lastUsage?.cachedInputTokens || 0
-          },
-          providerName: provider.name,
-          provider
-        }, {
-          format: 'ir',
-          requestBody: body,
-          hasTextContent: content.length > 0,
-          hasToolCalls,
-          finishReason: lastFinish,
-          emitText: async text => {
-            await writer.push({ delta: { blocks: [{ type: 'text', text }] } });
-          }
-        });
-      } catch (e) {
-        Logger.warn(`[Bridge] 签名生成失败: ${e.message}`);
-      }
-      for (const event of trailingEvents) await writer.push(event);
-      await writer.end({ finishReason: lastFinish || 'stop', usage: lastUsage });
+      result = await relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter });
     } catch (error) {
       Logger.warn(`[Bridge] stream error: ${error.message}`);
       attempt.finish({ completed: false });
@@ -234,17 +235,13 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     } finally {
       if (!res.destroyed && !res.writableEnded) res.end();
     }
-    const usage = lastUsage || writer.getUsage() || {};
     const metrics = attempt.finish({
-      promptTokens: usage.inputTokens || 0,
-      completionTokens: usage.outputTokens || 0,
+      promptTokens: result.promptTokens,
+      completionTokens: result.completionTokens,
       completed: true
     });
     return {
-      promptTokens: usage.inputTokens || 0,
-      completionTokens: usage.outputTokens || 0,
-      cachedTokens: usage.cachedInputTokens || 0,
-      content,
+      ...result,
       metrics,
       interactionSteps: historyWriter?.getSteps()
     };
@@ -305,53 +302,13 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
   };
 }
 
-async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, res, id, model, write, alt, provider }) {
+async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, id, model, write, alt, provider }) {
   const writer = createStreamWriter(clientDialect, { model, id, alt, write });
-  let usage;
-  let finishReason;
-  let content = '';
-  let hasToolCalls = false;
-  await startBridgeStream(response, writer);
-  for await (const event of bridgeProxy.readUpstreamEvents(response, upstreamFormat, { signal: req._requestLifecycle?.signal })) {
-    geminiSignatures.rememberBlocks(event.delta?.blocks);
-    scrubPromptFromBlocks(event.delta?.blocks, req.apiUser?.injectPrompt);
-    for (const block of event.delta?.blocks || []) {
-      if (block.type === 'text') content += block.text || '';
-      else if (block.type && /tool/i.test(block.type)) hasToolCalls = true;
-    }
-    if (event.usage) usage = event.usage;
-    if (event.finishReason) finishReason = event.finishReason;
-    await writer.push(event);
-  }
-  try {
-    await finalizeStreamSignature(req, {
-      model,
-      normalized: {
-        promptTokens: usage?.inputTokens || 0,
-        completionTokens: usage?.outputTokens || 0,
-        cachedTokens: usage?.cachedInputTokens || 0
-      },
-      providerName: provider?.name,
-      provider
-    }, {
-      format: 'ir',
-      requestBody: req.body,
-      hasTextContent: content.length > 0,
-      hasToolCalls,
-      finishReason,
-      emitText: async text => {
-        await writer.push({ delta: { blocks: [{ type: 'text', text }] } });
-      }
-    });
-  } catch (e) {
-    Logger.warn(`[Bridge] 签名生成失败: ${e.message}`);
-  }
-  await writer.end({ finishReason: finishReason || 'stop', usage });
+  const result = await relayBridgeStream({
+    response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer,
+  });
   return {
-    promptTokens: usage?.inputTokens || 0,
-    completionTokens: usage?.outputTokens || 0,
-    cachedTokens: usage?.cachedInputTokens || 0,
-    content,
+    ...result,
     interactionSteps: writer.getSteps ? writer.getSteps() : undefined
   };
 }

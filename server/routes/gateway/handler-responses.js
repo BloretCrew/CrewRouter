@@ -599,7 +599,6 @@ async function handleResponses(req, res) {
           upstreamFormat: 'gemini',
           clientDialect: 'responses',
           req,
-          res,
           id: respId,
           model: upstreamModel,
           provider: providerWithKey,

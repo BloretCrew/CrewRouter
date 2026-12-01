@@ -87,11 +87,12 @@ test('api.js routes every proxy through the shared finalize helpers', () => {
     ['proxyAnthropicForResponses', 'async function'],
     ['handleFusionRequest', 'async function'],
     ['streamBridgeAsClient', 'async function'],
+    ['relayBridgeStream', 'async function'],
   ];
   for (const [name, prefix] of expected) {
     const body = declarationFrom(api, name, prefix);
     assert(
-      body.includes('finalizeJsonSignature(') || body.includes('finalizeStreamSignature(') || body.includes('relaySignatureStream('),
+      body.includes('finalizeJsonSignature(') || body.includes('finalizeStreamSignature(') || body.includes('relaySignatureStream(') || body.includes('relayBridgeStream('),
       `${name} must use a finalize helper`
     );
   }

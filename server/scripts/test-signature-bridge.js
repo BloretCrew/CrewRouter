@@ -22,7 +22,7 @@ const moduleContext = { module: { exports: {} }, Buffer, require(id) {
 } };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/api-signature.js'), 'utf8'), moduleContext);
 const { finalizeStreamSignature, canAppendStreamSignature } = moduleContext.module.exports;
-const source = require('./test-support/gateway-source').source;
+const { source, extract } = require('./test-support/gateway-source');
 const start = source.indexOf('async function startBridgeStream(');
 const end = source.indexOf('\n}', source.indexOf('async function proxyViaBridge('));
 assert(start >= 0 && end > start, '提取实际 proxyViaBridge 函数');
@@ -34,7 +34,7 @@ const tool = () => ({ type: 'tool_call', index: 0, id: 'call_weather', name: 'we
 const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
-  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal } = {}) {
+  enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
@@ -45,7 +45,12 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
   const res = {
     writableEnded: false, destroyed: false, headersSent: false,
     setHeader() {}, flushHeaders() { this.headersSent = true; },
-    write(value) { wire.push(value); return true; }, end() { this.writableEnded = true; }
+    write(value) {
+      if (writeError && value.includes('SIG 10 tokens')) throw writeError;
+      wire.push(value);
+      return true;
+    },
+    end() { this.writableEnded = true; }
   };
   const context = {
     protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, structuredClone, AbortSignal,
@@ -58,6 +63,7 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
       async *readUpstreamEvents() {
         yield* structuredClone(events);
         onBeforeTerminal?.(wire.join(''));
+        yield { usage: { inputTokens: 1 } };
         yield { usage, finishReason: 'stop' };
       }
     },
@@ -68,12 +74,16 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     forwardUpstreamHeaders() {}, waitForResponseDrain: async () => {},
     module: { exports: {} }
   };
-  vm.runInNewContext(`${declaration}\nmodule.exports = proxyViaBridge;`, context, { filename: 'routes/api.js:proxyViaBridge' });
-  const result = await context.module.exports({
-    provider: { id: 'mock', name: 'mock', format: 'gemini', api_key: 'test' },
+  vm.runInNewContext(`${declaration}\n${extract('streamBridgeAsClient')}\nmodule.exports = { proxyViaBridge, streamBridgeAsClient };`, context, { filename: 'routes/api.js:proxyViaBridge' });
+  const provider = { id: 'mock', name: 'mock', format: 'gemini', api_key: 'test' };
+  const result = await (direct ? context.module.exports.streamBridgeAsClient({
+    response: {}, upstreamFormat: 'gemini', clientDialect, req, id: 'bridge_fixture', model: 'gemini-fixture',
+    write: async value => res.write(value), alt: clientAlt, provider,
+  }) : context.module.exports.proxyViaBridge({
+    provider,
     model: 'gemini-fixture', body, sourceDialect: 'openai', clientDialect,
     stream: true, req, res, options: { clientAlt, clientResponseId: 'bridge_fixture' }
-  });
+  }));
   const raw = wire.join('');
   let data;
   if (clientDialect === 'gemini' && clientAlt === 'json') data = JSON.parse(raw);
@@ -172,6 +182,21 @@ for (const settings of [{}, { header: true }, { json: true }, { enabled: false }
     assert.deepEqual(wireOrder('responses', data), signing ? ['ANSWER', '\n\nSIG 10 tokens', 'TOOL'] : ['ANSWER', 'TOOL']);
   });
 }
+
+test('direct Responses bridge signs the existing text before trailing tools and keeps final usage', async () => {
+  const { data, result } = await run('responses', { direct: true });
+  assert.deepEqual(wireOrder('responses', data), ['ANSWER', '\n\nSIG 10 tokens', 'TOOL']);
+  assert.equal(data.filter(event => event.type === 'response.output_item.added' && event.item?.type === 'message').length, 1);
+  assert.equal(data.at(-1).response.usage.input_tokens, 7);
+  assert.equal(result.content, 'ANSWER');
+});
+
+test('bridge does not treat a signature write failure as a recoverable generation error', async () => {
+  const writeError = new Error('fixture downstream write failed');
+  for (const direct of [false, true]) {
+    await assert.rejects(run('responses', { direct, writeError }), error => error === writeError);
+  }
+});
 
 for (const events of [
   [irEvent([text('ANSWER'), tool()])],
