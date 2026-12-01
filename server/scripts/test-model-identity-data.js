@@ -10,6 +10,7 @@ const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
 const { readUserUsageBreakdown } = require('../utils/user-usage-breakdown');
+const { readUsagePluginBreakdown } = require('../utils/usage-plugin-breakdown');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
@@ -503,6 +504,11 @@ async function testUsageOverviews(client) {
       (30006, 41, 'local', 'primary', 'codex', '2026-11-03 00:00', 99, 99, 99, 99, 99, 99);
     UPDATE usage_records SET api_key_id = 4 WHERE id IN (30001, 30002, 30005);
     UPDATE usage_records SET api_key_id = 999 WHERE id = 30003;
+    UPDATE usage_records SET plugin_meta = '{"plugin:demo": {"nested": [1, 2]}, "dim:label": null}' WHERE id = 30001;
+    UPDATE usage_records SET plugin_meta = '{"plugin:demo": "second"}' WHERE id = 30002;
+    UPDATE usage_records SET plugin_meta = '[]' WHERE id = 30003;
+    UPDATE usage_records SET plugin_meta = 'null' WHERE id = 30004;
+    UPDATE usage_records SET plugin_meta = '{"plugin:demo": "out of scope"}' WHERE id IN (30005, 30006);
   `);
   const calls = [];
   let pending = Promise.resolve();
@@ -515,6 +521,7 @@ async function testUsageOverviews(client) {
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
     readUserUsageBreakdown,
+    readUsagePluginBreakdown,
     require(name) {
       if (name === '../../utils/usage-agg') return { computeDualPlan: async () => null };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -532,6 +539,10 @@ async function testUsageOverviews(client) {
   }
 
   const result = await overview();
+  assert.deepStrictEqual(result.byPlugin, [
+    { plugin_dim: 'plugin:demo', requests: '2', tokens: '30', cost: '0.75' },
+    { plugin_dim: 'dim:label', requests: '1', tokens: '10', cost: '0.25' }
+  ]);
   assert.deepStrictEqual(result.daily, [
     { date: '2026-11-01', requests: '2', tokens: '30', cost: '0.75', prompt_tokens: '20', completion_tokens: '10', cached_tokens: '6', avg_latency: '7.5000000000000000' },
     { date: '2026-11-02', requests: '2', tokens: '30', cost: '1.25', prompt_tokens: '18', completion_tokens: '12', cached_tokens: null, avg_latency: null }
@@ -582,12 +593,15 @@ async function testUsageOverviews(client) {
   assert.equal(filtered.summary.unknown_requests, 1);
   assert.equal(filtered.byModel[0].requests, '1');
   assert.deepStrictEqual(filtered.byApiKey, []);
+  assert.deepStrictEqual(filtered.byPlugin, []);
+  assert.deepStrictEqual((await overview({ request_source: 'codex' })).byPlugin, result.byPlugin);
   const empty = await overview({ model_id: 'missing' });
   assert.deepStrictEqual(empty.daily, []);
   assert.deepStrictEqual(empty.hourly, []);
   assert.deepStrictEqual(empty.dailyBySource, []);
   assert.deepStrictEqual(empty.byModel, []);
   assert.deepStrictEqual(empty.bySourceModel, []);
+  assert.deepStrictEqual(empty.byPlugin, []);
 
   await client.query(`
     INSERT INTO usage_records (id, user_id, model_id, request_source, created_at)
@@ -595,10 +609,15 @@ async function testUsageOverviews(client) {
       FROM generate_series(50001, 50081) AS number;
     INSERT INTO usage_records (id, user_id, model_id, request_source, created_at)
       VALUES (50082, 41, NULL, 'codex', '2026-11-05 09:00');
+    UPDATE usage_records SET plugin_meta = (
+      SELECT jsonb_object_agg('plugin:' || number, true) FROM generate_series(100, 151) AS number
+    ) WHERE id = 50082;
   `);
   const ranked = await overview({ start: '2026-11-05', end: '2026-11-05' });
   assert.equal(ranked.byModel.length, 82);
   assert.equal(ranked.bySourceModel.length, 80);
+  assert.equal(ranked.byPlugin.length, 50);
+  assert.deepStrictEqual(ranked.byPlugin.at(-1), { plugin_dim: 'plugin:149', requests: '1', tokens: null, cost: null });
   assert.deepStrictEqual(ranked.bySourceModel.at(-1), {
     request_source: 'codex', model_id: 'missing-50080', model_name: null, requests: '1', tokens: null, cost: null
   });

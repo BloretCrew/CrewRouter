@@ -12,6 +12,7 @@ const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { readUserUsageBreakdown } = require('../../utils/user-usage-breakdown');
+const { readUsagePluginBreakdown } = require('../../utils/usage-plugin-breakdown');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -146,28 +147,10 @@ router.get('/stats', requireAuth, async (req, res) => {
     }
 
     const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
-    const overviewQuery = readUsageOverview(pool, where, params, { user: true });
-
-    const breakdownQuery = readUserUsageBreakdown(pool, where, params);
-
-    // 插件维度：stats:record 写入的 plugin_meta 中，约定包含 name 的维度键按
-    // `plugin:xxx` 或 `dim:xxx` 形式聚合（扩展统计维度展示）
-    const pluginQuery = pool.query(`
-      SELECT
-        (jsonb_each_text(COALESCE(u.plugin_meta, '{}'::jsonb))).key as plugin_dim,
-        COUNT(*) as requests,
-        SUM(u.tokens_used) as tokens,
-        SUM(u.cost) as cost
-      FROM usage_records u
-      ${where}
-        AND u.plugin_meta IS NOT NULL
-      GROUP BY (jsonb_each_text(COALESCE(u.plugin_meta, '{}'::jsonb))).key
-      ORDER BY requests DESC
-      LIMIT 50
-    `, params);
-
-    const [overview, breakdown, pluginResult] = await Promise.all([
-      overviewQuery, breakdownQuery, pluginQuery
+    const [overview, breakdown, byPlugin] = await Promise.all([
+      readUsageOverview(pool, where, params, { user: true }),
+      readUserUsageBreakdown(pool, where, params),
+      readUsagePluginBreakdown(pool, where, params)
     ]);
 
     const { buildSourceStats } = require('../../utils/source-stats');
@@ -210,7 +193,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       bySource,
       dailyBySource: overview.dailyBySource,
       bySourceModel: breakdown.bySourceModel,
-      byPlugin: pluginResult.rows,
+      byPlugin,
       sourceSummary,
       summary
     });
