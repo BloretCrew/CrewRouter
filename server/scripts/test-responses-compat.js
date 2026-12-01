@@ -40,6 +40,7 @@ const context = vm.createContext({
   normalizeUsageTokens: () => ({ promptTokens: 0, completionTokens: 0, cachedTokens: 0 }),
   wireShapes: require('../protocol/wire-shapes'),
   createSSEDataReader: require('../protocol/sse').createSSEDataReader,
+  ...require('../utils/stream-reader-cleanup'),
   ...require('../utils/request-metrics'),
   isOpenCodeUpstream: () => false,
   openCodeSessionValue: () => "test",
@@ -130,7 +131,7 @@ const liteConverted = context.convertToolsToChatCompletions(context.wireShapes.c
 assert.equal(liteConverted[0].function.name, 'exec');
 assert.deepEqual(liteConverted[0].function.parameters.required, ['input']);
 
-const streamsStart = source.indexOf('async function streamOpenAIAsResponses(');
+const streamsStart = source.indexOf('function watchResponsesReader(');
 const streamsEnd = source.indexOf('\nasync function proxyOpenAIForResponses', streamsStart);
 assert.ok(streamsEnd > streamsStart);
 vm.runInContext(source.slice(streamsStart, streamsEnd), context);

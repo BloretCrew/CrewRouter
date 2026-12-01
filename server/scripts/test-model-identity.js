@@ -308,6 +308,7 @@ function loadProxyMatrix(wire) {
     ResponsesUpstream: require('../utils/responses-upstream'), protocolBridge: bridge,
     wireShapes: require('../protocol/wire-shapes'),
     createSSEDataReader: require('../protocol/sse').createSSEDataReader,
+    ...require('../utils/stream-reader-cleanup'),
     normalizeMessageRole: role => role,
     convertOpenAIContentToAnthropic: value => value,
     isOpenCodeUpstream: () => false,
@@ -326,7 +327,7 @@ function loadProxyMatrix(wire) {
     'convertAnthropicToOpenAI', 'convertOpenAIToAnthropicResponse',
     'proxyAnthropicToAnthropic', 'proxyOpenAIToAnthropic',
     'proxyOpenAIStreamToAnthropic', 'proxyOpenAINonStreamToAnthropic',
-    'convertChatCompletionToResponse', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses',
+    'convertChatCompletionToResponse', 'watchResponsesReader', 'streamOpenAIAsResponses', 'streamAnthropicAsResponses',
     'proxyOpenAIForResponses', 'proxyAnthropicForResponses',
   ]) {
     vm.runInContext(extract(name), context, { filename: name });

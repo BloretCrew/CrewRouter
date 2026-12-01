@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const source = require('./test-support/gateway-source').source;
+const { EventEmitter, getEventListeners } = require('node:events');
+const { source, extract } = require('./test-support/gateway-source');
 const core = { exports: {} };
 const Logger = { info() {}, warn() {}, error() {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.js'), 'utf8'), {
@@ -17,12 +18,13 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../utils/api-signature.
 function load(name) {
   const start = source.indexOf(`async function ${name}(`);
   const end = source.indexOf('\n}', start) + 2;
-  return vm.runInNewContext(`(${source.slice(start, end)})`, {
+  return vm.runInNewContext(`${extract('watchResponsesReader')}\n(${source.slice(start, end)})`, {
     Date, TextDecoder, Logger,
     finalizeStreamSignature: core.exports.finalizeStreamSignature,
     normalizeUsageTokens: require('../utils/token-normalize').normalizeUsageTokens,
     wireShapes: require('../protocol/wire-shapes'),
     createSSEDataReader: require('../protocol/sse').createSSEDataReader,
+    ...require('../utils/stream-reader-cleanup'),
     pluginHooks: { hasSubscribers() { return false; } },
     markActiveToken() {}, markActiveFirstByte() {},
     mediaPlaceholder() { return '[image]'; }
@@ -50,6 +52,31 @@ function upstreamEvents(format, tool) {
   return events;
 }
 for (const [format, name] of [['openai', 'streamOpenAIAsResponses'], ['anthropic', 'streamAnthropicAsResponses']]) {
+  for (const source of ['response close', 'abort signal']) {
+    test(`${name}: ${source} wakes a silent upstream without writing a completion`, { timeout: 3000 }, async () => {
+      const controller = new AbortController();
+      const req = { _requestLifecycle: { signal: controller.signal } };
+      const res = new EventEmitter();
+      const output = [];
+      let notifyPull;
+      const pulling = new Promise(resolve => { notifyPull = resolve; });
+      let cancellations = 0;
+      const body = new ReadableStream({
+        pull() { notifyPull(); },
+        cancel() { cancellations++; },
+      }, { highWaterMark: 0 });
+      const result = load(name)(body.getReader(), new TextDecoder(), res, req, 'resp_test', 'model', {}, async value => output.push(value));
+      await pulling;
+      if (source === 'response close') res.emit('close');
+      else controller.abort();
+      await assert.rejects(result, { name: 'AbortError' });
+      assert.equal(cancellations, 1);
+      assert.equal(body.locked, false);
+      assert.equal(res.listenerCount('close'), 0);
+      assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+      assert.deepEqual(output.map(frame => frame.split('\n')[0]), ['event: response.created', 'event: response.in_progress']);
+    });
+  }
   for (const tool of [false, true]) {
     for (const mode of ['both', 'header']) {
       test(`${name}: tool=${tool}, mode=${mode} 正文与结束快照一致且入库不含签名`, async () => {

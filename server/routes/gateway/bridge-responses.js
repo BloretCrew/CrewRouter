@@ -4,6 +4,7 @@
 
 const Logger = require('../../logger');
 const { createSSEDataReader } = require('../../protocol/sse');
+const { createStreamReaderCleanup } = require('../../utils/stream-reader-cleanup');
 const { normalizeUsageTokens } = require('../../utils/token-normalize');
 const {
   scrubInjectedEcho,
@@ -39,6 +40,37 @@ const { convertOpenAIContentToAnthropic, normalizeMessageRole } = require('./for
 const { convertChatCompletionToResponse } = require('./formats-responses');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
+function watchResponsesReader(reader, req, res) {
+  const signal = req._requestLifecycle?.signal;
+  const cleanup = createStreamReaderCleanup(reader);
+  let closed = false;
+  const onClose = () => {
+    closed = true;
+    cleanup.interrupt(signal?.reason);
+  };
+  res.once?.('close', onClose);
+  signal?.addEventListener('abort', onClose, { once: true });
+  function assertConnected() {
+    signal?.throwIfAborted();
+    if (closed || res.destroyed || res.writableEnded) {
+      throw Object.assign(new Error('Client disconnected'), { name: 'AbortError', code: 'ERR_CANCELED' });
+    }
+  }
+  return {
+    assertConnected,
+    async close() {
+      if (signal?.aborted || res.destroyed || res.writableEnded) onClose();
+      try {
+        await cleanup.close();
+      } finally {
+        res.removeListener?.('close', onClose);
+        signal?.removeEventListener('abort', onClose);
+      }
+      assertConnected();
+    },
+  };
+}
+
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
 async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, signatureMeta = {}) {
   const dataReader = createSSEDataReader(decoder);
@@ -48,7 +80,6 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   let sseLineCount = 0;
   let jsonParseErrors = 0;
   let firstChunkTime = null;
-  let clientDisconnected = false;
   let gotDone = false;
   const startTime = Date.now();
   let textStarted = false;
@@ -64,9 +95,10 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   const toolCalls = {};
   const outputItems = [];
 
-  res.once?.('close', () => { clientDisconnected = true; });
+  const upstream = watchResponsesReader(reader, req, res);
 
   const emit = async (payload) => {
+    upstream.assertConnected();
     await writeWithDrain(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
   };
 
@@ -177,14 +209,16 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
   try {
     await emit({ type: 'response.created', response: baseResponse });
     await emit({ type: 'response.in_progress', response: baseResponse });
-    while (!clientDisconnected) {
+    while (true) {
+      upstream.assertConnected();
       const { done, value } = await reader.read();
-      if (clientDisconnected) break;
+      upstream.assertConnected();
       if (!done) {
         if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
         chunkCount++;
       }
       for (const data of done ? dataReader.end() : dataReader.push(value)) {
+        upstream.assertConnected();
         sseLineCount++;
         if (data === '[DONE]') { gotDone = true; continue; }
         try {
@@ -196,19 +230,18 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
       }
       if (done) break;
     }
-    if (!gotDone && !clientDisconnected) {
+    if (!gotDone) {
       const failure = new Error('Upstream stream ended without a completion event');
       failure.code = 'upstream_stream_incomplete';
       throw failure;
     }
   } catch (err) {
-    if (err.name !== 'AbortError' && err.name !== 'TimeoutError' && !clientDisconnected) {
+    if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
       Logger.error(`[Responses/OpenAI] 流式读取错误: model=${model}, error=${err.message}`);
     }
     throw err;
   } finally {
-    await reader.cancel?.().catch(() => {});
-    reader.releaseLock?.();
+    await upstream.close();
   }
 
   await closeReasoning();
@@ -291,7 +324,6 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   let sseLineCount = 0;
   let jsonParseErrors = 0;
   let firstChunkTime = null;
-  let clientDisconnected = false;
   let gotDone = false;
   const startTime = Date.now();
   let textStarted = false;
@@ -304,9 +336,10 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   let stopReason = null;
   const outputItems = [];
 
-  res.once?.('close', () => { clientDisconnected = true; });
+  const upstream = watchResponsesReader(reader, req, res);
 
   const emit = async (payload) => {
+    upstream.assertConnected();
     await writeWithDrain(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
   };
 
@@ -422,14 +455,16 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
   try {
     await emit({ type: 'response.created', response: baseResponse });
     await emit({ type: 'response.in_progress', response: baseResponse });
-    while (!clientDisconnected) {
+    while (true) {
+      upstream.assertConnected();
       const { done, value } = await reader.read();
-      if (clientDisconnected) break;
+      upstream.assertConnected();
       if (!done) {
         if (!firstChunkTime) { firstChunkTime = Date.now(); markActiveFirstByte(req); }
         chunkCount++;
       }
       for (const data of done ? dataReader.end() : dataReader.push(value)) {
+        upstream.assertConnected();
         sseLineCount++;
         try {
           await handleParsed(JSON.parse(data));
@@ -440,19 +475,18 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
       }
       if (done) break;
     }
-    if (!gotDone && !clientDisconnected) {
+    if (!gotDone) {
       const failure = new Error('Upstream stream ended without a completion event');
       failure.code = 'upstream_stream_incomplete';
       throw failure;
     }
   } catch (err) {
-    if (err.name !== 'AbortError' && err.name !== 'TimeoutError' && !clientDisconnected) {
+    if (err.name !== 'AbortError' && err.name !== 'TimeoutError') {
       Logger.error(`[Responses/Anthropic] 流式读取错误: model=${model}, error=${err.message}`);
     }
     throw err;
   } finally {
-    await reader.cancel?.().catch(() => {});
-    reader.releaseLock?.();
+    await upstream.close();
   }
 
   if (reasoningOpen) {

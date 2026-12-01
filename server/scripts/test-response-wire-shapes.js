@@ -75,6 +75,7 @@ const context = vm.createContext({
   normalizeUsageTokens,
   wireShapes,
   createSSEDataReader: require('../protocol/sse').createSSEDataReader,
+  ...require('../utils/stream-reader-cleanup'),
   // api.js 从 utils/request-metrics 导入这两个埋点函数；vm 切片只取函数体，
   // 不会带进导入语句，因此在此提供空实现。
   markActiveFirstByte: () => {},
@@ -86,6 +87,7 @@ for (const name of [
   'convertResponsesInputToMessages',
   'convertOpenAIToAnthropicResponse',
   'convertChatCompletionToResponse',
+  'watchResponsesReader',
   'streamOpenAIAsResponses',
   'streamAnthropicAsResponses'
 ]) {
