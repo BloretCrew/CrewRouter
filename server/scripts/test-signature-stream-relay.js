@@ -6,7 +6,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const { EventEmitter } = require('node:events');
-const { createSSEParser, formatSSE } = require('../protocol/sse');
+const sse = require('../protocol/sse');
+const { createSSEParser, formatSSE } = sse;
 const normalize = require('../utils/token-normalize');
 const scrub = require('../utils/inject-prompt-stream');
 const logger = { info() {}, warn() {}, error() {} };
@@ -25,10 +26,31 @@ const signature = loadModule('api-signature.js', {
   './quota-data': {}, '../logger': logger, '../proxy-pool': {}
 });
 const { relaySignatureStream } = loadModule('signature-stream-relay.js', {
-  '../protocol/sse': { createSSEParser, formatSSE }, './api-signature': signature,
+  '../protocol/sse': sse, './api-signature': signature,
   './inject-prompt-stream': scrub, './token-normalize': normalize,
   './inject-prompt-scrub': require('../utils/inject-prompt-scrub'), '../logger': logger
 });
+
+test('signature relay cancels and releases upstream after an oversized event', async () => {
+  const { relaySignatureStream: boundedRelay } = loadModule('signature-stream-relay.js', {
+    '../protocol/sse': { ...sse, createUpstreamSSEParser: () => sse.createUpstreamSSEParser({ maxFrameLength: 32 }) },
+    './api-signature': signature, './inject-prompt-stream': scrub, './token-normalize': normalize,
+    './inject-prompt-scrub': require('../utils/inject-prompt-scrub'), '../logger': logger,
+  });
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) { controller.enqueue(Buffer.from('data: ' + 'x'.repeat(32))); },
+    cancel() { cancelled = true; },
+  });
+  const output = [];
+  await assert.rejects(boundedRelay({ response: new Response(body), req: {}, res: new EventEmitter(), format: 'responses', write: value => output.push(value) }), {
+    code: 'upstream_sse_frame_too_large',
+  });
+  assert.equal(cancelled, true);
+  assert.equal(body.locked, false);
+  assert.deepEqual(output, []);
+});
+
 function responseEvents() {
   return [
     { type: 'response.output_text.delta', sequence_number: 1, item_id: 'msg_1', output_index: 0, content_index: 0, delta: 'hello' },

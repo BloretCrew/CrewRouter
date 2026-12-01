@@ -1,7 +1,7 @@
 'use strict';
 
 const protocolBridge = require('../protocol/bridge');
-const { createSSEParser } = require('../protocol/sse');
+const { createUpstreamSSEParser } = require('../protocol/sse');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { parseDataUri, mediaTypeFromMime } = require('../protocol/gemini-schema');
@@ -88,7 +88,7 @@ async function* readUpstreamEvents(response, format, options = {}) {
   if (!body) return;
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const parser = createSSEParser();
+  const parser = createUpstreamSSEParser();
   try {
     while (true) {
       const { value, done } = await reader.read();

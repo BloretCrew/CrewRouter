@@ -11,7 +11,7 @@
 
 const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
-const { createSSEParser } = require('../protocol/sse');
+const { createUpstreamSSEParser } = require('../protocol/sse');
 
 /**
  * 将 Chat Completions 的 messages 数组转换为 Responses API 的 input。
@@ -312,7 +312,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
 
   const reader = upstreamStream.getReader();
   const decoder = new TextDecoder();
-  const parser = createSSEParser();
+  const parser = createUpstreamSSEParser();
 
   let terminalReceived = false;
   let content = '';

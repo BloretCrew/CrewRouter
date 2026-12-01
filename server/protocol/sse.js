@@ -11,7 +11,13 @@
  * This module only handles framing; protocol semantics stay in the codecs.
  */
 
-function createSSELineParser(onLine, maxLineLength = Infinity) {
+const MAX_UPSTREAM_FRAME_LENGTH = 40 * 1024 * 1024;
+
+function rejectOversizedFrame() {
+  throw Object.assign(new Error('Upstream SSE frame exceeds the length limit'), { code: 'upstream_sse_frame_too_large' });
+}
+
+function createSSELineParser(onLine, maxLineLength = Infinity, onOverflow) {
   let buffer = '';
   let oversized = false;
   let skipLeadingLf = false;
@@ -22,6 +28,7 @@ function createSSELineParser(onLine, maxLineLength = Infinity) {
     if (buffer.length + end - start > maxLineLength) {
       buffer = '';
       oversized = true;
+      onOverflow?.();
     } else {
       buffer += text.slice(start, end);
     }
@@ -54,11 +61,11 @@ function createSSELineParser(onLine, maxLineLength = Infinity) {
   };
 }
 
-function createSSEDataReader(decoder = new TextDecoder()) {
+function createSSEDataReader(decoder = new TextDecoder(), { maxLineLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
   let data = [];
   const lines = createSSELineParser(line => {
     if (line.startsWith('data:')) data.push(line.slice(5).trim());
-  });
+  }, maxLineLength, rejectOversizedFrame);
   const collect = () => {
     const result = data;
     data = [];
@@ -77,7 +84,7 @@ function createSSEDataReader(decoder = new TextDecoder()) {
   };
 }
 
-function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false } = {}) {
+function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false, onOverflow } = {}) {
   let eventName = '';
   let dataLines = [];
   let lastEventId;
@@ -121,6 +128,7 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
       if (frameLength > maxFrameLength) {
         resetFrame();
         dropping = true;
+        onOverflow?.();
         return null;
       }
     }
@@ -155,7 +163,7 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
   const lines = createSSELineParser(line => {
     const frame = processLine(line);
     if (frame) frames.push(frame);
-  }, maxFrameLength);
+  }, maxFrameLength, onOverflow);
   const collect = () => {
     const result = frames;
     frames = [];
@@ -176,6 +184,10 @@ function createSSEParser({ maxFrameLength = Infinity, includeFrameLength = false
   };
 }
 
+function createUpstreamSSEParser({ maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
+  return createSSEParser({ maxFrameLength, onOverflow: rejectOversizedFrame });
+}
+
 function formatSSE({ event, data, id, retry } = {}) {
   let out = '';
   if (event) out += `event: ${event}\n`;
@@ -190,4 +202,4 @@ function formatDone() {
   return 'data: [DONE]\n\n';
 }
 
-module.exports = { createSSEParser, createSSEDataReader, formatSSE, formatDone };
+module.exports = { createSSEParser, createUpstreamSSEParser, createSSEDataReader, formatSSE, formatDone };

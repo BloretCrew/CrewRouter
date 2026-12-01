@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createSSEParser, createSSEDataReader } = require('../sse');
+const { createSSEParser, createUpstreamSSEParser, createSSEDataReader } = require('../sse');
 
 test('SSE frames are identical across every two-chunk boundary', () => {
   const wire = ': ping\r\nid: packet\rretry: 500\nevent: delta\r\ndata: 第一行\r\ndata: second\n\r\ndata: [DONE]\rdata: tail';
@@ -54,4 +54,21 @@ test('bounded parser drops oversized lines and cumulative frames without emittin
   assert.deepEqual(parser.push('data: ' + 'x'.repeat(26) + '\n\n').map(frame => frame.data), ['x'.repeat(26)]);
   assert.deepEqual(parser.push('data: recovered'), []);
   assert.deepEqual(parser.end().map(frame => [frame.event, frame.data]), [['message', 'recovered']]);
+});
+
+test('upstream data readers reject oversized lines before a delimiter arrives', () => {
+  const reader = createSSEDataReader(undefined, { maxLineLength: 12 });
+  assert.deepEqual(reader.push(Buffer.from('data: 汉字汉字汉字\n')), ['汉字汉字汉字']);
+  assert.deepEqual(reader.push(Buffer.from('data: 123456')), []);
+  assert.throws(() => reader.push(Buffer.from('7')), { code: 'upstream_sse_frame_too_large' });
+});
+
+test('upstream event readers reject oversized lines and cumulative frames instead of dropping them', () => {
+  const parser = createUpstreamSSEParser({ maxFrameLength: 17 });
+  assert.deepEqual(parser.push('data: abcdefghijk\n\n').map(frame => frame.data), ['abcdefghijk']);
+  assert.deepEqual(parser.push('data: abc\r'), []);
+  assert.throws(() => parser.push('\ndata: def\n'), { code: 'upstream_sse_frame_too_large' });
+  const lineParser = createUpstreamSSEParser({ maxFrameLength: 17 });
+  assert.deepEqual(lineParser.push('data: abcdefghijk'), []);
+  assert.throws(() => lineParser.push('l'), { code: 'upstream_sse_frame_too_large' });
 });

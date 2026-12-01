@@ -1,6 +1,6 @@
 'use strict';
 
-const { createSSEParser, formatSSE } = require('../protocol/sse');
+const { createUpstreamSSEParser, formatSSE } = require('../protocol/sse');
 const { finalizeStreamSignature } = require('./api-signature');
 const { createStreamScrubber } = require('./inject-prompt-stream');
 const { normalizeUsageTokens } = require('./token-normalize');
@@ -10,7 +10,7 @@ const Logger = require('../logger');
 // rewriteEvent(data) may asynchronously return a replacement event or null to drop it.
 // onEvent observes the original validated event synchronously for metrics.
 async function relaySignatureStream({ response, req, res, format, model, provider, onEvent = () => {}, rewriteEvent, write }) {
-  const parser = createSSEParser();
+  const parser = createUpstreamSSEParser();
   const decoder = new TextDecoder();
   const reader = response.body.getReader();
   const injectPrompt = req.apiUser?.injectPrompt;
