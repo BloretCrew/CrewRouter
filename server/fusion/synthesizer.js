@@ -17,7 +17,7 @@ const { upstreamUrl } = require('../utils/url-validator');
 const { finalizeStreamSignature } = require('../utils/api-signature');
 
 function fusionStreamClosed(res, options = {}) {
-  return !res || res.writableEnded || res.destroyed || res.req?.aborted
+  return !res || res.writableEnded || res.writableFinished || res.destroyed || res.req?.aborted
     || options.signal?.aborted || res.req?._requestLifecycle?.signal?.aborted;
 }
 
@@ -27,11 +27,12 @@ function watchFusionClient(res, options) {
   const disconnect = () => controller.abort();
   const onRequestClose = () => { if (!request.complete) disconnect(); };
   const signal = combineAbortSignals(controller.signal, options.signal, request?._requestLifecycle?.signal);
-  const isClosed = () => signal.aborted || fusionStreamClosed(res, options) || res.writableFinished;
+  const isClosed = () => signal.aborted || fusionStreamClosed(res, options);
   request?.on('close', onRequestClose);
   request?.on('aborted', disconnect);
   res.once?.('close', disconnect);
   res.once?.('finish', disconnect);
+  if (isClosed()) disconnect();
   return {
     isClosed,
     signal,
@@ -308,7 +309,8 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
     Logger.error(`[Synthesizer] 流式合成失败: ${err.message}`);
 
     // 若已发送 SSE 头且客户端仍连接，尝试优雅终止 Anthropic 流，避免客户端收到截断响应
-    if (res && res.headersSent && !res.writableEnded && clientFormat === 'anthropic') {
+    if (res?.headersSent && !fusionStreamClosed(res, options) && clientFormat === 'anthropic'
+      && err.name !== 'AbortError' && err.name !== 'TimeoutError' && err.code !== 'ERR_CANCELED') {
       try {
         res.write(`event: content_block_stop\ndata: ${JSON.stringify({ type: 'content_block_stop', index: 0 })}\n\n`);
         res.write(`event: message_delta\ndata: ${JSON.stringify({
@@ -386,7 +388,8 @@ function buildAnthropicSynthesisBody(model, messages, options) {
   return body;
 }
 
-async function openSynthesisStream(format, baseUrl, provider, model, messages, res, options) {
+async function openSynthesisStream(format, baseUrl, provider, model, messages, options, signal) {
+  signal.throwIfAborted();
   const anthropic = format === 'anthropic';
   const url = upstreamUrl(baseUrl, anthropic ? '/messages' : '/chat/completions');
   const headers = anthropic
@@ -403,14 +406,27 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, r
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    signal: combineAbortSignals(options.signal, res.req?._requestLifecycle?.signal, AbortSignal.timeout(300000))
+    signal
   });
 
   if (!response.ok) {
     const err = await response.text();
+    signal.throwIfAborted();
     throw new Error(`上游调用失败: ${response.status} - ${err}`);
   }
   return response.body.getReader();
+}
+
+async function withSynthesisStream(format, baseUrl, provider, model, messages, res, options, consume) {
+  const client = watchFusionClient(res, options);
+  const signal = combineAbortSignals(client.signal, AbortSignal.timeout(300000));
+  try {
+    const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, options, signal);
+    return await consume(reader, client);
+  } finally {
+    releaseCombinedAbortSignal(signal);
+    client.dispose();
+  }
 }
 
 async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
@@ -465,39 +481,37 @@ async function streamOpenAISynthesis(baseUrl, provider, model, messages, res, op
 
 async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, messages, res, options) {
   const startTime = Date.now();
-  const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, res, options);
-  let terminalChunk = null;
-  const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
-  const streamNormLog = { logged: false };
-  const client = watchFusionClient(res, options);
-  const { isClosed, write, dispose } = client;
-  const writeChunk = chunk => write(`data: ${JSON.stringify(chunk)}\n\n`);
-  const buildChunk = fields => buildChatCompletionChunk({ ...streamMeta, ...fields });
-  const emitText = text => writeChunk(buildChunk({ delta: { content: text } }));
+  return withSynthesisStream(format, baseUrl, provider, model, messages, res, options, async (reader, client) => {
+    let terminalChunk = null;
+    const streamMeta = getOrCreateStreamMeta(res, { model: model || 'fusion', prefix: 'chatcmpl-fusion' });
+    const streamNormLog = { logged: false };
+    const { isClosed, write } = client;
+    const writeChunk = chunk => write(`data: ${JSON.stringify(chunk)}\n\n`);
+    const buildChunk = fields => buildChatCompletionChunk({ ...streamMeta, ...fields });
+    const emitText = text => writeChunk(buildChunk({ delta: { content: text } }));
 
-  const emitOpenAIChunk = async (parsed, choice, afterFinish) => {
-    if (afterFinish || (!choice && parsed.usage)) return;
-    const normalized = ensureChatCompletionChunk(parsed, {
-      id: streamMeta.id,
-      created: streamMeta.created,
-      model: streamMeta.model,
-      logPrefix: 'Synthesizer/OpenAI',
-      logOnceRef: streamNormLog
-    });
-    // 只在最终发送一次上游 usage；正文/finish 同帧 usage 也不能被重复统计。
-    delete normalized.usage;
-    if (choice?.finish_reason != null) {
-      // 正文与 finish 可在同一帧，拆开后只暂存结束标记，签名须先于它。
-      if (choice.delta && Object.keys(choice.delta).length) {
-        await writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
+    const emitOpenAIChunk = async (parsed, choice, afterFinish) => {
+      if (afterFinish || (!choice && parsed.usage)) return;
+      const normalized = ensureChatCompletionChunk(parsed, {
+        id: streamMeta.id,
+        created: streamMeta.created,
+        model: streamMeta.model,
+        logPrefix: 'Synthesizer/OpenAI',
+        logOnceRef: streamNormLog
+      });
+      // 只在最终发送一次上游 usage；正文/finish 同帧 usage 也不能被重复统计。
+      delete normalized.usage;
+      if (choice?.finish_reason != null) {
+        // 正文与 finish 可在同一帧，拆开后只暂存结束标记，签名须先于它。
+        if (choice.delta && Object.keys(choice.delta).length) {
+          await writeChunk({ ...normalized, choices: [{ ...normalized.choices[0], finish_reason: null }] });
+        }
+        terminalChunk = { ...normalized, choices: [{ ...normalized.choices[0], delta: {} }] };
+      } else {
+        await writeChunk(normalized);
       }
-      terminalChunk = { ...normalized, choices: [{ ...normalized.choices[0], delta: {} }] };
-    } else {
-      await writeChunk(normalized);
-    }
-  };
+    };
 
-  try {
     const native = format === 'openai';
     const summary = native
       ? await consumeOpenAISynthesis(reader, res, client, emitOpenAIChunk)
@@ -539,9 +553,7 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
     const latency = Date.now() - startTime;
     Logger.info(`[Synthesizer] ${format}->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}, stream_id=${streamMeta.id}`);
     return { content: totalContent, usage, model_id: model, latency };
-  } finally {
-    dispose();
-  }
+  });
 }
 
 function openAIFinishReason(stopReason) {
@@ -560,14 +572,12 @@ async function streamOpenAIToAnthropicSynthesis(baseUrl, provider, model, messag
 async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, messages, res, options) {
   const blockIndex = 0;
   const startTime = Date.now();
-  const reader = await openSynthesisStream(format, baseUrl, provider, model, messages, res, options);
-  const client = watchFusionClient(res, options);
-  const { isClosed, write, dispose } = client;
+  return withSynthesisStream(format, baseUrl, provider, model, messages, res, options, async (reader, client) => {
+    const { isClosed, write } = client;
 
-  const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
-  const emitText = text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } });
-  // 发送 Anthropic 流式结束事件：关闭 index 0 的 text block + message 终止事件
-  try {
+    const writeEvent = obj => write(`event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`);
+    const emitText = text => writeEvent({ type: 'content_block_delta', index: blockIndex, delta: { type: 'text_delta', text } });
+    // 发送 Anthropic 流式结束事件：关闭 index 0 的 text block + message 终止事件
     const summary = format === 'anthropic'
       ? await consumeAnthropicSynthesis(reader, res, client, { emitText })
       : await consumeOpenAISynthesis(reader, res, client, (_chunk, choice) => {
@@ -600,9 +610,7 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
     const latency = Date.now() - startTime;
     Logger.info(`[Synthesizer] ${format}->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
     return { content: totalContent, usage, model_id: model, latency };
-  } finally {
-    dispose();
-  }
+  });
 }
 
 function anthropicStopReason(finishReason) {

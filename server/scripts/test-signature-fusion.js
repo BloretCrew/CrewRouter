@@ -104,6 +104,16 @@ async function run(name, settings = {}) {
       const request = { url, method, headers, body: JSON.parse(body), quotaProvider, quotaModel, quotaKey };
       requests.push(JSON.parse(JSON.stringify(request)));
       assert(signal instanceof AbortSignal);
+      if (settings.disconnectBeforeHeaders) {
+        return new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          queueMicrotask(() => {
+            if (settings.disconnectBeforeHeaders === 'response') res.emit('close');
+            else req.emit('aborted');
+          });
+        });
+      }
+      if (settings.disconnectAsHeadersArrive) res.emit('close');
       return {
         ok: settings.httpError !== true, status: 500, text: async () => 'upstream unavailable',
         body: { getReader: () => ({
@@ -158,13 +168,20 @@ async function run(name, settings = {}) {
   }, `\nmodule.exports = { ${names.join(', ')} };`)[name];
   const options = { ...settings.options };
   if (options.signalController) options.signal = options.signalController.signal;
-  if (settings.httpError) {
-    await assert.rejects(fn('https://mock.invalid', { api_key: 'test' }, 'fusion-test', [], res, options), /上游调用失败/);
+  const invoke = () => fn('https://mock.invalid', { api_key: 'test', _quotaModel: { id: 'quota-model' } }, 'fusion-test', settings.messages || [], res, options);
+  if (settings.httpError || settings.disconnectBeforeHeaders || options.signal?.aborted) {
+    const expected = settings.httpError ? /上游调用失败/ : { name: 'AbortError' };
+    await assert.rejects(invoke(), expected);
     assert.equal(writes.length, 0);
     assert.equal(calls, 0);
+    assert.equal(requests.length, options.signal?.aborted ? 0 : 1);
+    assert.equal(req.listenerCount('close'), 0);
+    assert.equal(req.listenerCount('aborted'), 0);
+    assert.equal(res.listenerCount('close'), 0);
+    assert.equal(res.listenerCount('finish'), 0);
     return {};
   }
-  const result = await fn('https://mock.invalid', { api_key: 'test', _quotaModel: { id: 'quota-model' } }, 'fusion-test', settings.messages || [], res, options);
+  const result = await invoke();
   assert(cancelled && released, 'reader 应取消并释放');
   assert.equal(req.listenerCount('close'), 0, '关闭监听器应清理');
   assert.equal(req.listenerCount('aborted'), 0);
@@ -328,6 +345,20 @@ for (const name of names) {
     });
   }
   test(`${name}: HTTP 错误不签名`, async () => { await run(name, { httpError: true }); });
+  for (const source of ['response', 'request']) {
+    test(`${name}: ${source} 断开会取消等待响应头的请求`, { timeout: 2000 }, async () => {
+      await run(name, { disconnectBeforeHeaders: source });
+    });
+  }
+  test(`${name}: 预先取消时不调用上游`, async () => {
+    await run(name, { options: { signal: AbortSignal.abort() } });
+  });
+  test(`${name}: 断开时刚到达的响应体也会被释放`, async () => {
+    const { res, output, calls } = await run(name, { disconnectAsHeadersArrive: true });
+    assert.equal(output, '');
+    assert.equal(calls, 0);
+    assert.equal(res.writableEnded, false);
+  });
 }
 
 test('Anthropic 两路径签名不依赖 output_tokens 非零，且计入 text block 初始正文', async () => {
