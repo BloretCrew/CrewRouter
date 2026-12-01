@@ -30,7 +30,6 @@ const pluginHooks = require('../../plugins/hooks');
 const {
   endpointCandidatesFor,
   makeEndpointProvider,
-  isEndpointRetryableStatus,
 } = require('../../utils/provider-endpoints');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const protocolBridge = require('../../protocol/bridge');
@@ -52,7 +51,7 @@ const { affinityKeyForRequest } = require('./cache-control');
 const { buildNativeResponsesBody, convertResponsesInputToMessages, convertTextFormatToResponseFormat, convertToolsToChatCompletions } = require('./formats-responses');
 const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError, fetchWithModelIdentity } = require('./identity');
-const { beginEndpointAttempt, getEffectiveApiKey, runWithEndpointFallback } = require('./key-fallback');
+const { beginEndpointAttempt, getEffectiveApiKey, runWithEndpointFallback, shouldFallbackEndpoint } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
@@ -379,7 +378,6 @@ async function handleResponses(req, res) {
     let streamAttempt = null;
     let response = null;
     let selectedProvider = null;
-    let lastStreamError = null;
     let streamErrText = null;
     const bodyTextByFormat = new Map();
     let decodedChatBody;
@@ -427,9 +425,7 @@ async function handleResponses(req, res) {
           requestContext: req._upstreamAttemptContext
         });
       } catch (error) {
-        response = null;
-        lastStreamError = error;
-        if (hasMoreEndpoints && !res.headersSent && canRetryUpstreamError(error, req._upstreamAttemptContext)) {
+        if (shouldFallbackEndpoint({ error, req, res, hasMore: hasMoreEndpoints })) {
           Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} 异常，切换下一端点: ${error.message}`);
           continue;
         }
@@ -438,15 +434,15 @@ async function handleResponses(req, res) {
       selectedProvider = endpointProvider;
       if (response.ok) break;
       streamErrText = await response.text();
-      if (hasMoreEndpoints && !res.headersSent && isEndpointRetryableStatus(response.status)) {
+      const result = { __proxyError: true, status: response.status };
+      if (shouldFallbackEndpoint({ result, req, res, hasMore: hasMoreEndpoints })) {
         Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} status=${response.status}，切换下一端点`);
-        response = null;
         continue;
       }
       break;
     }
     if (!response) {
-      const error = lastStreamError || new Error('Upstream request failed: no response');
+      const error = new Error('Upstream request failed: no response');
       lastError = buildUpstreamExceptionError(error, 'openai');
       captureCallError(req, {
         modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',

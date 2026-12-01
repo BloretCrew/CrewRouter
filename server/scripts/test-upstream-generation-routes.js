@@ -243,6 +243,11 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       const entry = { path: req.url, body: JSON.parse(body), bodyText: body, headers: req.headers, auth: req.headers.authorization || req.headers['x-api-key'], closed: false, completed: false };
       received.push(entry);
       res.on('close', () => { entry.closed = true; });
+      if (mode === 'responses-endpoint-budget') {
+        res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(received.length) });
+        res.end(JSON.stringify({ error: { message: `endpoint ${received.length} is limited`, type: 'rate_limit_error' } }));
+        return;
+      }
       if ((['native-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) && req.url === '/v1/responses') ||
           (mode === 'compat-endpoint-fallback' && !req.url.startsWith('/backup/'))) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
@@ -319,7 +324,11 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
     { id: 'route-primary', provider: 'local-provider', upstream_model_id: 'upstream-route-primary' }]));
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
-  if (mode === 'native-endpoint-fallback') {
+  if (mode === 'responses-endpoint-budget') {
+    state.provider.endpoints = Array.from({ length: 12 }, (_, index) => ({
+      url: `http://127.0.0.1:${upstreamPort}/extra-${index + 1}/v1`, format: 'responses',
+    }));
+  } else if (mode === 'native-endpoint-fallback') {
     state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'responses' }];
   } else if (mode === 'native-to-chat-fallback') {
     state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'openai' }];
@@ -658,6 +667,17 @@ async function main() {
     assert.equal(state.billingAttempts, 1);
     assert.equal(state.lastBilling.usageValues[3], 5);
     assert.equal(state.lastBilling.usageValues[15], null);
+  });
+  test('Streaming Responses preserves the final upstream 429 when its endpoint budget runs out', {
+    format: 'responses', mode: 'responses-endpoint-budget',
+  }, async f => {
+    const result = await post(f, '/responses', responsesBody);
+    assert.equal(f.received.length, 12);
+    assert.equal(f.received.at(-1).path, '/extra-11/v1/responses');
+    assert.equal(result.status, 429, result.text);
+    assert.equal(result.headers['retry-after'], '12');
+    assert.equal(JSON.parse(result.text).error.message, 'endpoint 12 is limited');
+    assert.equal(state.billingAttempts, 0);
   });
   for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {
     test(`Responses from ${format} does not end normally or emit a failure frame on terminal drain cancellation`, {

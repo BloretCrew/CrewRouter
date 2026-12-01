@@ -126,7 +126,7 @@ function endpointBudgetExhausted(req) {
  * - 尚未向客户端提交响应时的 408/429/5xx
  */
 function shouldFallbackEndpoint({ error, result, req, res, hasMore, isOnlyEndpoint }) {
-  if (!hasMore || res.headersSent || endpointBudgetExhausted(req)) return false;
+  if (!hasMore || res.headersSent || req?._upstreamAttemptContext?.signal?.aborted || endpointBudgetExhausted(req)) return false;
   if (error) return canRetryUpstreamError(error, req?._upstreamAttemptContext);
   // 单端点供应商保持历史语义：HTTP 状态错误直接回给客户端，不做任何重发
   if (isOnlyEndpoint) return false;
