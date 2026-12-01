@@ -104,6 +104,25 @@ test('无可见账户时概览不会泄漏请求或趋势', async () => {
   assert.equal(result.usage_trend.length, 0);
 });
 
+test('趋势分组保留供应商展示行，覆盖统计按账户日期去重', async () => {
+  const first = { ...sample, date: '2026-01-20', observed_at: '2026-01-20T00:00:00Z', sample_count: '2', observed_consumption: '100' };
+  const monthly = { ...sample, account_id: 'monthly', kind: 'window', unit: 'percent', window_key: 'month' };
+  const withoutConsumption = { ...sample, account_id: 'eur', unit: 'EUR' };
+  const daily = [
+    first, { ...first, sample_count: '99' },
+    { ...first, provider_id: 'p2', sample_count: '3', observed_consumption: '0' },
+    { ...first, date: '2026-01-22', observed_at: '2026-01-22T00:00:00Z', sample_count: '4', observed_consumption: null, quality: { last_event: 'gap' } },
+    { ...first, date: '2026-01-24', observed_at: '2026-01-24T00:00:00Z', sample_count: '5', observed_consumption: '0' },
+    { ...monthly, date: '2026-01-20', sample_count: '6', observed_consumption: '50' },
+    { ...withoutConsumption, date: '2026-01-20', observed_consumption: null }
+  ];
+  const result = await queryProviderQuotaOverview(mockPool([[sample, monthly, withoutConsumption], daily, [], []]), range);
+  assert.equal(result.trend.length, 6);
+  assert.equal(result.coverage.samples, 18);
+  assert.equal(result.coverage.gaps, 2);
+  assert.deepEqual(result.groups.map(group => [group.unit, group.observed_consumption]), [['USD', 0], ['percent', null], ['EUR', null]]);
+});
+
 test('供应商用量在多个账户间复用，但趋势只返回可见供应商的原始日期行', async () => {
   const latest = [sample, { ...sample, account_id: 'a2', window_key: 'monthly' }, { ...sample, account_id: 'a3', provider_id: 'p2' }];
   const usage = [

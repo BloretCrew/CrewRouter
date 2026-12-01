@@ -102,6 +102,8 @@ function publicItem(row) {
   return item;
 }
 
+const quotaGroupKey = item => JSON.stringify([item.kind, item.unit, item.window_key]);
+
 function groupItems(accounts) {
   const groups = new Map();
   const seen = new Set();
@@ -109,7 +111,7 @@ function groupItems(accounts) {
     const identity = JSON.stringify([item.account_id, item.kind, item.unit, item.window_key]);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    const key = JSON.stringify([item.kind, item.unit, item.window_key]);
+    const key = quotaGroupKey(item);
     if (!groups.has(key)) groups.set(key, { kind: item.kind, unit: item.unit, window_key: item.window_key, accounts: 0, total: null, used: null, remaining: null, aggregatable: item.kind === 'balance' && !!item.unit && item.unit !== 'unknown' });
     const group = groups.get(key); group.accounts++;
     if (group.aggregatable) for (const field of ['total', 'used', 'remaining']) {
@@ -117,6 +119,39 @@ function groupItems(accounts) {
     }
   }
   return [...groups.values()];
+}
+
+function summarizeQuotaTrend(trendRows) {
+  const uniqueByAccountDate = new Map();
+  for (const row of trendRows) {
+    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date]);
+    uniqueByAccountDate.set(key, row);
+  }
+  const sequences = new Map();
+  const consumptionByGroup = new Map();
+  let samples = 0;
+  for (const row of uniqueByAccountDate.values()) {
+    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]);
+    if (!sequences.has(key)) sequences.set(key, []);
+    sequences.get(key).push(row);
+    samples += Number(row.sample_count || 0);
+    if (row.observed_consumption != null) {
+      const groupKey = quotaGroupKey(row);
+      consumptionByGroup.set(groupKey, (consumptionByGroup.get(groupKey) ?? 0) + Number(row.observed_consumption));
+    }
+  }
+  let gaps = 0;
+  for (const rows of sequences.values()) {
+    rows.sort((left, right) => Date.parse(left.date) - Date.parse(right.date));
+    let previous;
+    for (const row of rows) {
+      const quality = row.quality || {};
+      if ((quality.last_event || quality.event) === 'gap' ||
+          (previous && Date.parse(row.first_observed_at || row.observed_at) - Date.parse(previous.observed_at) > 86400000)) gaps++;
+      previous = row;
+    }
+  }
+  return { samples, gaps, consumptionByGroup };
 }
 
 async function queryUsageContribution(pool, options, scope, userId) {
@@ -234,29 +269,14 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     trendSeen.add(key); return true;
   });
   const firstObserved = historicalCoverage.rows.filter(row => matchesSelectedStatus(row) && (!contributionFiltered || hasContribution(row))).map(row => row.first_observed_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null;
-  const sequences = new Map();
-  for (const row of [...new Map(trendRows.map(row => [JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date]), row])).values()]) {
-    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]);
-    if (!sequences.has(key)) sequences.set(key, []);
-    sequences.get(key).push(row);
-  }
-  let gaps = 0;
-  for (const rows of sequences.values()) {
-    rows.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-    for (let index = 0; index < rows.length; index++) {
-      const quality = rows[index].quality || {};
-      if ((quality.last_event || quality.event) === 'gap') gaps++;
-      else if (index && Date.parse(rows[index].first_observed_at || rows[index].observed_at) - Date.parse(rows[index - 1].observed_at) > 86400000) gaps++;
-    }
-  }
-  const uniqueTrend = [...new Map(trendRows.map(row => [JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date]), row])).values()];
+  const { gaps, samples, consumptionByGroup } = summarizeQuotaTrend(trendRows);
   const coverage = {
     start: options.start, end: options.end, timezone: 'Asia/Shanghai',
     first_observed_at: firstObserved,
     started_at: firstObserved,
     last_observed_at: accounts.map(row => row.observed_at).filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null,
     gaps, gap_threshold_hours: 24, gap_semantics: 'observed_sampling_intervals_not_exact_consumption',
-    samples: uniqueTrend.reduce((sum, row) => sum + Number(row.sample_count || 0), 0),
+    samples,
     usage_source: 'provider_usage_daily_agg_and_unarchived_records', usage_complete: false,
     caveats: ['请求贡献按供应商去重；账户行中的请求贡献不可相加。', '额度观测可能包含平台外使用，不等同于账单；仅余额且同类型、单位、窗口可汇总。', '请求关联覆盖已归档和保留明细；启用归档前已删除的历史不可恢复，筛选后的额度为上下文，不是分摊成本。']
   };
@@ -265,10 +285,10 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
       failed: new Set(accounts.filter(a => ['failed', 'error'].includes(a.status)).map(a => a.account_id)).size,
       stale: new Set(accounts.filter(a => a.stale).map(a => a.account_id)).size,
       low: new Set(accounts.filter(a => a.used_percent >= 90 || a.remaining === 0).map(a => a.account_id)).size },
-    groups: groupItems(accounts).map(group => {
-      const consumption = uniqueTrend.filter(row => row.kind === group.kind && row.unit === group.unit && row.window_key === group.window_key && row.observed_consumption != null);
-      return { ...group, observed_consumption: group.aggregatable && consumption.length ? consumption.reduce((sum, row) => sum + Number(row.observed_consumption), 0) : null };
-    }), accounts, trend: trendRows.map(publicItem), usage_trend: usageTrend, coverage
+    groups: groupItems(accounts).map(group => ({
+      ...group,
+      observed_consumption: group.aggregatable ? consumptionByGroup.get(quotaGroupKey(group)) ?? null : null
+    })), accounts, trend: trendRows.map(publicItem), usage_trend: usageTrend, coverage
   };
 }
 
