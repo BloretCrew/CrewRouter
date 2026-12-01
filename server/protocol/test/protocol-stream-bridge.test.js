@@ -36,32 +36,49 @@ test('bridge recognizes Gemini prompt blocks and preserves usage after the finis
 });
 
 test('bridge releases definitive terminal streams without waiting for another upstream read', async () => {
+  const oversizedFrame = Buffer.alloc(40 * 1024 * 1024 + 1, 'x');
+  oversizedFrame.write('data: ');
   for (const [format, terminal] of [
     ['anthropic', { type: 'message_stop' }],
     ['responses', { type: 'response.completed', response: { usage: { input_tokens: 3 } } }],
     ['responses', { type: 'response.incomplete', response: { usage: { input_tokens: 3 } } }],
     ['interactions', { event_type: 'interaction.completed', interaction: { status: 'completed' } }],
   ]) {
+    const eventType = terminal.type || terminal.event_type;
+    const terminalFrame = Buffer.from(`event: ${eventType}\ndata: ${JSON.stringify(terminal)}\n\n`);
     let cancellations = 0;
     const body = new ReadableStream({
-      start(stream) { stream.enqueue(Buffer.from(`data: ${JSON.stringify(terminal)}\n\n`)); },
+      start(stream) { stream.enqueue(Buffer.concat([terminalFrame, oversizedFrame])); },
       pull() { assert.fail(`must not read past ${format} completion`); },
       cancel() { cancellations++; },
     }, { highWaterMark: 0 });
     const events = [];
     for await (const event of readUpstreamEvents({ body }, format)) events.push(event);
     assert.equal(events.length, 1, format);
-    assert.equal(events[0].eventType, terminal.type || terminal.event_type);
+    assert.equal(events[0].eventType, eventType);
     if (format === 'responses') assert.equal(events[0].usage.inputTokens, 3);
     assert.equal(cancellations, 1, format);
     assert.equal(body.locked, false, format);
   }
+
+  const trailingTerminal = Buffer.from('\n\ndata: {"type":"message_stop"}\n\n');
+  const response = new Response(Buffer.concat([oversizedFrame, trailingTerminal]));
+  await assert.rejects(readUpstreamEvents(response, 'anthropic').next(), { code: 'upstream_sse_frame_too_large' });
+  assert.equal(response.body.locked, false);
 });
 
 test('bridge propagates upstream failure events instead of accepting a later terminal marker', async () => {
   await assert.rejects(readBridgeFrames('responses', { type: 'response.failed', response: { error: { message: 'fixture failed' } } }, '[DONE]'), /fixture failed/);
   await assert.rejects(readBridgeFrames('anthropic', { type: 'error', message: 'fixture failed' }, { type: 'message_stop' }), /fixture failed/);
   await assert.rejects(readBridgeFrames('interactions', { event_type: 'interaction.completed', interaction: { status: 'failed' } }), { code: 'upstream_stream_error' });
+});
+
+test('bridge delivers preceding frames before a failure carried by a completion event', async () => {
+  const wire = 'data: {"type":"response.in_progress"}\n\n'
+    + 'event: response.completed\ndata: {"type":"response.completed","response":{"error":{"message":"fixture failed"}}}\n\n';
+  const events = readUpstreamEvents(new Response(wire), 'responses');
+  assert.equal((await events.next()).value.eventType, 'response.in_progress');
+  await assert.rejects(events.next(), /fixture failed/);
 });
 
 test('bridge rejects a named failure even when its payload is a terminal marker', async () => {

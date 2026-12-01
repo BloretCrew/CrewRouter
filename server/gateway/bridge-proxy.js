@@ -1,7 +1,7 @@
 'use strict';
 
 const protocolBridge = require('../protocol/bridge');
-const { createUpstreamSSEParser } = require('../protocol/sse');
+const { createUpstreamSSEFrameReader } = require('../protocol/sse');
 const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
@@ -113,10 +113,26 @@ async function* readUpstreamEvents(response, format, options = {}) {
   if (!body) throw incompleteStream();
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const parser = createUpstreamSSEParser({ stopAtDone: true });
   const cleanup = createStreamReaderCleanup(reader);
   const onAbort = () => cleanup.interrupt(signal.reason);
+  let events = [];
   let terminal = false;
+  let finished = false;
+  const parser = createUpstreamSSEFrameReader(frame => {
+    const parsed = parseFrame(format, frame);
+    if (!parsed) return;
+    if (parsed.done) {
+      if (format !== 'openai' && !terminal) throw incompleteStream();
+      finished = true;
+      return false;
+    }
+    terminal ||= parsed.terminal;
+    events.push(parsed.event);
+    if (parsed.terminal && format !== 'gemini') {
+      finished = true;
+      return false;
+    }
+  });
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
     signal?.throwIfAborted();
@@ -125,20 +141,21 @@ async function* readUpstreamEvents(response, format, options = {}) {
       signal?.throwIfAborted();
       const { value, done } = await reader.read();
       signal?.throwIfAborted();
-      const frames = done ? [...parser.push(decoder.decode()), ...parser.end()] : parser.push(decoder.decode(value, { stream: true }));
-      for (const frame of frames) {
-        signal?.throwIfAborted();
-        const parsed = parseFrame(format, frame);
-        if (!parsed) continue;
-        if (parsed.done) {
-          if (format !== 'openai' && !terminal) throw incompleteStream();
-          return;
-        }
-        terminal ||= parsed.terminal;
-        if (parsed.event) yield parsed.event;
-        if (parsed.terminal && format !== 'gemini') return;
+      let frameError;
+      try {
+        parser.push(done ? decoder.decode() : decoder.decode(value, { stream: true }));
+        if (done) parser.end();
+      } catch (error) {
+        frameError = error;
       }
+      for (const event of events) {
+        signal?.throwIfAborted();
+        yield event;
+      }
+      if (frameError) throw frameError;
+      if (finished) return;
       if (done) break;
+      events = [];
     }
     signal?.throwIfAborted();
     if (!terminal) throw incompleteStream();

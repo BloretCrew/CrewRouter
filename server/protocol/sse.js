@@ -259,6 +259,10 @@ function createUpstreamSSEParser({ maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH, s
   return createSSEParser({ maxFrameLength, onOverflow: rejectOversizedFrame, stopAtDone });
 }
 
+function createUpstreamSSEFrameReader(onFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
+  return createSSEFrameReader(onFrame, { maxFrameLength, onOverflow: rejectOversizedFrame });
+}
+
 function formatSSE({ event, data, id, retry } = {}) {
   let out = '';
   if (event) out += `event: ${event}\n`;
@@ -274,4 +278,4 @@ function formatDone() {
   return 'data: [DONE]\n\n';
 }
 
-module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createSSEDataReader, formatSSE, formatDone };
+module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEParser, createUpstreamSSEFrameReader, createSSEDataReader, formatSSE, formatDone };
