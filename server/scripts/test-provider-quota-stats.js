@@ -143,18 +143,32 @@ test('供应商用量在多个账户间复用，但趋势只返回可见供应�
 });
 
 test('历史分页使用同一权限和筛选，不返回错误详情、凭据或原始响应', async () => {
-  const pool = mockPool([[{ total: 123 }], [{ ...sample, observation_id: 'obs1', error: 'secret', token: 'secret' }]]);
+  const pool = mockPool([[{ ...sample, matched_total: '123', observation_id: 'obs1', error: 'secret', token: 'secret', raw_response: 'secret' }]]);
   const result = await queryProviderQuotaHistory(pool, { ...range, page: 2, limit: 10, account_id: 'a1', window_key: 'month', status: 'failed' }, 'user', 9);
   assert.equal(result.total, 123);
   assert.equal(result.page, 2);
   assert.equal(result.limit, 10);
   assert.equal(result.rows[0].error, undefined);
   assert.equal(result.rows[0].token, undefined);
+  assert.equal(result.rows[0].raw_response, undefined);
+  assert.equal(result.rows[0].matched_total, undefined);
+  assert.equal(result.rows[0].total, 100);
   assert.equal(result.rows[0].observation_id, 'obs1');
-  assert.deepEqual(pool.calls[1].params.slice(-2), [10, 10]);
-  assert.match(pool.calls[0].sql, /hide_provider_quota/);
-  assert.match(pool.calls[0].sql, /a.id::text/);
-  assert.match(pool.calls[1].sql, /o.checked_at DESC, o.id DESC, i.kind, i.unit, i.window_key/);
+  assert.equal(pool.calls.length, 1);
+  const { sql, params } = pool.calls[0];
+  assert.deepEqual(params, [range.start, range.end, 9, 'a1', 'month', 'failed', 10, 10]);
+  assert.match(sql, /COUNT\(\*\) AS matched_total/);
+  assert.equal([...sql.matchAll(/hide_provider_quota/g)].length, 2);
+  assert.equal([...sql.matchAll(/a\.id::text = \$4/g)].length, 2);
+  assert.match(sql, /o.checked_at DESC, o.id DESC, i.kind, i.unit, i.window_key/);
+  assert.match(sql, /page_rows.checked_at DESC, page_rows.observation_id DESC, page_rows.kind, page_rows.unit, page_rows.window_key/);
+});
+
+test('历史分页保留总数但不返回空页占位行', async () => {
+  const pool = mockPool([[{ matched_total: '123', observation_id: null }]]);
+  assert.deepEqual(await queryProviderQuotaHistory(pool, { ...range, page: 10 }), {
+    rows: [], total: 123, page: 10, limit: 50,
+  });
 });
 
 test('请求关联的筛选从长期源读取，不通过当前模型推断历史供应商', async () => {

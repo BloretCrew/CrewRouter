@@ -45,9 +45,11 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       INSERT INTO provider_quota_account_providers(account_id,provider_id,last_attempt_at,last_attempt_status) VALUES
         ('00000000-0000-0000-0000-000000000001','p1','2026-01-02T00:00:00Z','success'),
         ('00000000-0000-0000-0000-000000000002','p2',NULL,NULL);
-      INSERT INTO provider_quota_batches VALUES('batch1','p1','2026-01-02T00:00:00Z','manual','success');
+      INSERT INTO provider_quota_batches VALUES('batch1','p1','2026-01-02T00:00:00Z','manual','success'),
+        ('batch2','p2','2026-01-02T01:00:00Z','manual','failed');
       INSERT INTO provider_quota_observations(id,batch_id,provider_id,account_id,provider_name,source,checked_at,observed_at,status) VALUES
-        ('00000000-0000-0000-0000-000000000011','batch1','p1','00000000-0000-0000-0000-000000000001','供应商','manual','2026-01-02T00:00:00Z','2026-01-02T00:00:00Z','success');
+        ('00000000-0000-0000-0000-000000000011','batch1','p1','00000000-0000-0000-0000-000000000001','供应商','manual','2026-01-02T00:00:00Z','2026-01-02T00:00:00Z','success'),
+        ('00000000-0000-0000-0000-000000000012','batch2','p2','00000000-0000-0000-0000-000000000002','隐藏供应商','manual','2026-01-02T01:00:00Z','2026-01-02T01:00:00Z','failed');
       INSERT INTO provider_quota_observation_items(observation_id,account_id,provider_id,observed_at,kind,unit,window_key,total,used,remaining) VALUES
         ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','p1','2026-01-02T00:00:00Z','balance','USD','',100,20,80);
       INSERT INTO provider_quota_daily_agg(account_id,provider_id,provider_name,date,kind,unit,window_key,sample_count,success_count,first_observed_at,last_observed_at,last_total,last_used,last_remaining,observed_consumption) VALUES
@@ -60,11 +62,27 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.equal(overview.accounts[0].tokens, 10);
     assert.equal(overview.groups[0].observed_consumption, 5);
     assert.equal(overview.trend[0].date, '2026-01-02');
+    await db.query(`INSERT INTO provider_quota_observation_items(observation_id,account_id,provider_id,observed_at,kind,unit,window_key,used_percent)
+      VALUES('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','p1','2026-01-02T00:00:00Z','window','percent','monthly',20)`);
     const history = await queryProviderQuotaHistory(db, { ...range, limit: 1 }, 'user', 1);
-    assert.equal(history.total, 1);
-    assert.equal(history.rows.length, 1);
+    assert.equal(history.total, 2);
+    assert.deepEqual(history.rows.map(row => row.kind), ['balance']);
+    assert.equal(history.rows[0].total, 100);
+    const secondPage = await queryProviderQuotaHistory(db, { ...range, page: 2, limit: 1 }, 'user', 1);
+    assert.equal(secondPage.total, 2);
+    assert.deepEqual(secondPage.rows.map(row => row.kind), ['window']);
+    assert.equal(secondPage.rows[0].observation_id, history.rows[0].observation_id);
+    const filteredHistory = await queryProviderQuotaHistory(db, { ...range, status: 'success', window_key: 'monthly' }, 'user', 1);
+    assert.equal(filteredHistory.total, 1);
+    assert.deepEqual(filteredHistory.rows.map(row => row.kind), ['window']);
+    const outOfRange = await queryProviderQuotaHistory(db, { ...range, page: 3, limit: 1 }, 'user', 1);
+    assert.deepEqual(outOfRange, { rows: [], total: 2, page: 3, limit: 1 });
     const denied = await queryProviderQuotaHistory(db, { ...range, account_id: '00000000-0000-0000-0000-000000000002' }, 'user', 1);
     assert.equal(denied.total, 0);
+    assert.deepEqual(denied.rows, []);
+    const adminHistory = await queryProviderQuotaHistory(db, range, 'admin');
+    assert.equal(adminHistory.total, 3);
+    assert.deepEqual(adminHistory.rows.map(row => row.kind), [null, 'balance', 'window']);
     const quota = await queryMultiDimensionStats(db, { ...range, data_source: 'quota', dimensions: 'account,date', metric: 'observed_consumption' }, 'user', 1);
     assert.equal(quota.rows[0].value, 5);
     const association = await queryMultiDimensionStats(db, { ...range, data_source: 'association' }, 'user', 1);

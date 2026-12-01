@@ -310,12 +310,24 @@ async function queryProviderQuotaHistory(pool, query, scope = 'admin', userId) {
     AND o.checked_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')${filters}${options.status ? (options.status === 'stale' ? ` AND o.observed_at < NOW() - INTERVAL '1 day' AND $${params.length}::text = 'stale'` : ` AND o.status = $${params.length}`) : ''}`;
   const from = `FROM provider_quota_observations o JOIN ${ACCOUNT_RELATION} a ON a.id = o.account_id AND a.provider_id = o.provider_id
     LEFT JOIN provider_quota_observation_items i ON i.observation_id = o.id WHERE ${where}`;
-  const count = await pool.query(`SELECT COUNT(*)::int AS total ${from}`, params);
-  const rows = await pool.query(`SELECT o.id AS observation_id, a.provider_id, o.provider_name, a.id AS account_id, a.label,
-    o.checked_at, o.observed_at, o.status, i.kind, i.unit, i.window_key, i.total, i.used, i.remaining, i.used_percent, i.resets_at
-    ${from} ORDER BY o.checked_at DESC, o.id DESC, i.kind, i.unit, i.window_key LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-  [...params, options.limit, (options.page - 1) * options.limit]);
-  return { rows: rows.rows.map(row => ({ observation_id: row.observation_id, ...publicItem(row) })), total: Number(count.rows[0]?.total || 0), page: options.page, limit: options.limit };
+  const { rows } = await pool.query(`
+    SELECT totals.matched_total, page_rows.*
+    FROM (SELECT COUNT(*) AS matched_total ${from}) totals
+    LEFT JOIN (
+      SELECT o.id AS observation_id, a.provider_id, o.provider_name, a.id AS account_id, a.label,
+        o.checked_at, o.observed_at, o.status, i.kind, i.unit, i.window_key, i.total, i.used, i.remaining, i.used_percent, i.resets_at
+      ${from}
+      ORDER BY o.checked_at DESC, o.id DESC, i.kind, i.unit, i.window_key
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    ) page_rows ON TRUE
+    ORDER BY page_rows.checked_at DESC, page_rows.observation_id DESC, page_rows.kind, page_rows.unit, page_rows.window_key
+  `, [...params, options.limit, (options.page - 1) * options.limit]);
+  return {
+    rows: rows.filter(row => row.observation_id != null).map(row => ({ observation_id: row.observation_id, ...publicItem(row) })),
+    total: Number(rows[0].matched_total),
+    page: options.page,
+    limit: options.limit,
+  };
 }
 
 module.exports = { invalid, parseQuotaQuery, accountScope, publicItem, groupItems, queryUsageContribution, queryProviderQuotaOverview, queryProviderQuotaHistory };
