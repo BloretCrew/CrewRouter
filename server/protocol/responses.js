@@ -8,6 +8,11 @@ const {
 const REQUEST_KEYS = new Set(['model', 'input', 'instructions', 'max_output_tokens', 'temperature', 'top_p', 'stream', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning', 'metadata', 'store', 'text']);
 const RESPONSE_KEYS = new Set(['id', 'object', 'created_at', 'status', 'model', 'output', 'usage', 'error', 'incomplete_details', 'metadata']);
 const EVENT_KEYS = new Set(['type', 'sequence_number', 'response', 'item_id', 'output_index', 'content_index', 'summary_index', 'delta', 'item', 'part', 'arguments', 'arguments_delta', 'refusal', 'text']);
+const COMPLETION_EVENT_TYPES = new Set([
+  'response.function_call_arguments.done', 'response.output_item.done',
+  'response.completed', 'response.incomplete', 'response.failed',
+]);
+const EVENT_TYPE_KEY = new Set(['type']);
 
 function decodeContent(content) {
   if (typeof content === 'string') return [{ type: 'text', text: content }];
@@ -308,10 +313,17 @@ function decodeStreamEvent(event) {
     delta,
     finishReason,
     usage: decodeUsage(response.usage),
-    passthrough: { responses: omitKnown(event, EVENT_KEYS) }
+    passthrough: {
+      responses: omitKnown(event, EVENT_KEYS),
+      ...(COMPLETION_EVENT_TYPES.has(type) ? { responsesCompletion: omitKnown(event, EVENT_TYPE_KEY) } : {}),
+    }
   };
 }
 function encodeStreamEvent(ir) {
+  const completion = ir.passthrough?.responsesCompletion;
+  if (ir.sourceDialect === 'responses' && completion && COMPLETION_EVENT_TYPES.has(ir.eventType)) {
+    return { ...completion, type: ir.eventType };
+  }
   let event;
   const block = ir.delta?.blocks?.[0];
   if (block?.type === 'text') event = { type: 'response.output_text.delta', delta: block.text || '', item_id: ir.id, output_index: ir.index || 0, content_index: 0 };

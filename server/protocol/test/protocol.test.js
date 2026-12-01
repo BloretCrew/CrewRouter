@@ -119,6 +119,22 @@ test('Responses codec handles input, output and stream deltas', () => {
   assert.equal(transforms.hasTransform('responses', 'anthropic'), true);
 });
 
+test('Responses stream round trips preserve completion frames alongside tool recovery data', () => {
+  const { decodeStreamEvent, encodeStreamEvent } = protocol.codecs.responses;
+  const item = { type: 'function_call', id: 'item_lookup', call_id: 'call_lookup', name: 'lookup', arguments: '{"key":1}', status: 'completed' };
+  const snapshots = [
+    { type: 'response.function_call_arguments.done', item_id: item.id, output_index: 4, arguments: item.arguments },
+    { type: 'response.output_item.done', output_index: 4, item },
+    { type: 'response.completed', response: { id: 'resp', status: 'completed', output: [item], usage: { input_tokens: 1 } } },
+    { type: 'response.incomplete', response: { id: 'resp', status: 'incomplete', output: [item], incomplete_details: { reason: 'max_output_tokens' } } },
+    { type: 'response.failed', response: { id: 'resp', status: 'failed', error: { message: 'fixture' } } },
+  ];
+  for (const [sequence, snapshot] of snapshots.entries()) {
+    const event = { ...snapshot, sequence_number: sequence, provider_field: true };
+    assert.deepEqual(encodeStreamEvent(decodeStreamEvent(event)), event, event.type);
+  }
+});
+
 test('Gemini codec maps contents, tools, response and stream chunks', () => {
   assert.equal(transforms.detectResponseFormat({ candidates: [] }), 'gemini');
   const ir = protocol.codecs.gemini.decodeRequest({ contents: [{ role: 'user', parts: [{ text: 'hello' }] }], generationConfig: { maxOutputTokens: 20 }, unknown: { keep: true } });
