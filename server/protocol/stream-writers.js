@@ -205,6 +205,7 @@ function createAnthropicWriter(options = {}) {
   let current = null;
   const tools = createToolStateIndex();
   const toolStates = tools.states;
+  const pendingBlocks = [];
 
   async function emit(type, payload) {
     const data = { type, ...payload };
@@ -238,14 +239,16 @@ function createAnthropicWriter(options = {}) {
     const index = tools.resolve(block);
     let state = toolStates.get(index);
     if (!state) {
-      state = { index, id: undefined, name: '', argumentsText: '', opened: false };
+      state = { index, id: undefined, name: '', argumentsText: '', opened: false, queued: false };
       toolStates.set(index, state);
     }
     tools.assignId(state, block.id);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call') {
-      if (block.streamDelta) state.argumentsText += block.argumentsText || '';
-      else state.argumentsText = block.argumentsText || JSON.stringify(block.input || {});
+      if (block.streamDelta) {
+        state.argumentsText += block.argumentsText || '';
+        if (block.input && Object.keys(block.input).length) state.input = block.input;
+      } else state.argumentsText = block.argumentsText || JSON.stringify(block.input || {});
     } else {
       state.argumentsText += block.argumentsText || '';
     }
@@ -259,12 +262,44 @@ function createAnthropicWriter(options = {}) {
     if (!state.id) tools.assignId(state, genId('toolu'));
     state.name = state.name || 'tool';
     await openBlock('tool_use', { type: 'tool_use', id: state.id, name: state.name, input: {} }, 'tool');
-    if (state.argumentsText) {
+    const argumentsText = state.argumentsText || (state.input && JSON.stringify(state.input));
+    if (argumentsText) {
       await emit('content_block_delta', {
         index: current.index,
-        delta: { type: 'input_json_delta', partial_json: state.argumentsText }
+        delta: { type: 'input_json_delta', partial_json: argumentsText }
       });
       state.argumentsText = '';
+    }
+  }
+
+  async function emitBlock(block) {
+    if (block.type === 'text') {
+      await ensureTextBlock();
+      await emit('content_block_delta', { index: current.index, delta: { type: 'text_delta', text: block.text || '' } });
+    } else if (block.type === 'thinking') {
+      if (block.signature && !block.thinking) {
+        if (current?.kind === 'thinking') {
+          await emit('content_block_delta', { index: current.index, delta: { type: 'signature_delta', signature: block.signature } });
+        }
+        return;
+      }
+      await ensureThinkingBlock();
+      if (block.thinking) {
+        await emit('content_block_delta', { index: current.index, delta: { type: 'thinking_delta', thinking: block.thinking } });
+      }
+      if (block.signature) {
+        await emit('content_block_delta', { index: current.index, delta: { type: 'signature_delta', signature: block.signature } });
+      }
+    } else if (block.type === 'media' || block.type === 'image') {
+      const source = block.type === 'image'
+        ? block.source
+        : (block.fileUri
+          ? { type: 'url', url: block.fileUri }
+          : { type: 'base64', media_type: block.mimeType || 'image/png', data: block.data || '' });
+      if (block.type === 'image' || block.mediaType === 'image') {
+        await openBlock('image', { type: 'image', source }, 'image');
+        await closeBlock();
+      }
     }
   }
 
@@ -274,47 +309,31 @@ function createAnthropicWriter(options = {}) {
       if (event.usage) usage = snapshotUsage(event.usage);
       if (event.finishReason) finishReason = event.finishReason;
       for (const block of event.delta?.blocks || []) {
-        if (block.type === 'text') {
-          await ensureTextBlock();
-          await emit('content_block_delta', { index: current.index, delta: { type: 'text_delta', text: block.text || '' } });
-        } else if (block.type === 'thinking') {
-          if (block.signature && !block.thinking) {
-            if (current?.kind === 'thinking') {
-              await emit('content_block_delta', { index: current.index, delta: { type: 'signature_delta', signature: block.signature } });
-            }
-            continue;
-          }
-          await ensureThinkingBlock();
-          if (block.thinking) {
-            await emit('content_block_delta', { index: current.index, delta: { type: 'thinking_delta', thinking: block.thinking } });
-          }
-          if (block.signature) {
-            await emit('content_block_delta', { index: current.index, delta: { type: 'signature_delta', signature: block.signature } });
-          }
-        } else if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
+        if (block.type === 'tool_call' || block.type === 'tool_call_delta') {
           const state = toolState(block);
-          await openTool(state);
-        } else if (block.type === 'media' || block.type === 'image') {
-          const source = block.type === 'image'
-            ? block.source
-            : (block.fileUri
-              ? { type: 'url', url: block.fileUri }
-              : { type: 'base64', media_type: block.mimeType || 'image/png', data: block.data || '' });
-          if (block.type === 'image' || block.mediaType === 'image') {
-            await openBlock('image', { type: 'image', source }, 'image');
-            await closeBlock();
+          if (state.opened) {
+            if (state.argumentsText) throw new Error('Tool arguments arrived after the Anthropic block was closed');
+          } else if (state.queued) {
+            continue;
+          } else if (pendingBlocks.length || block.streamDelta || block.type === 'tool_call_delta' || (!state.id && !state.name)) {
+            state.queued = true;
+            pendingBlocks.push({ tool: state });
+          } else {
+            await openTool(state);
           }
+        } else if (pendingBlocks.length) {
+          pendingBlocks.push({ block });
+        } else {
+          await emitBlock(block);
         }
       }
     },
     async end(finalEvent = {}) {
-      for (const state of toolStates.values()) {
-        if (!state.opened) await openTool(state);
-        if (state.opened && state.argumentsText) {
-          await emit('content_block_delta', { index: current?.index ?? 0, delta: { type: 'input_json_delta', partial_json: state.argumentsText } });
-          state.argumentsText = '';
-        }
+      for (const entry of pendingBlocks) {
+        if (entry.tool) await openTool(entry.tool);
+        else await emitBlock(entry.block);
       }
+      pendingBlocks.length = 0;
       await closeBlock();
       const finalUsage = finalEvent.usage || usage;
       const mapped = wireShapes.anthropicStopReason(finalEvent.finishReason || finishReason || (toolStates.size ? 'tool_calls' : 'stop'));

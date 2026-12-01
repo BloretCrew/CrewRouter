@@ -245,7 +245,10 @@ function decodeStreamEvent(event) {
   } else if (type === 'response.output_item.added') {
     delta = decodeItem(event.item);
     for (const block of delta?.blocks || []) {
-      if (block.type === 'tool_call') block.streamDelta = true;
+      if (block.type === 'tool_call') {
+        block.index = event.output_index ?? 0;
+        block.streamDelta = true;
+      }
     }
   }
   const response = event.response || {};

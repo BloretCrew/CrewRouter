@@ -191,7 +191,14 @@ function encodeResponse(ir) {
 
 function decodeStreamEvent(event) {
   let delta = null;
-  if (event.type === 'content_block_start') delta = { role: 'assistant', blocks: [decodeBlock(event.content_block)] };
+  if (event.type === 'content_block_start') {
+    const block = decodeBlock(event.content_block);
+    if (block.type === 'tool_call') {
+      block.index = event.index ?? 0;
+      block.streamDelta = true;
+    }
+    delta = { role: 'assistant', blocks: [block] };
+  }
   else if (event.type === 'content_block_delta') {
     if (event.delta?.type === 'text_delta') delta = { role: 'assistant', blocks: [{ type: 'text', text: event.delta.text || '' }] };
     else if (event.delta?.type === 'thinking_delta') delta = { role: 'assistant', blocks: [{ type: 'thinking', thinking: event.delta.thinking || '' }] };

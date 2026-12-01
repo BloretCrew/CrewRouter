@@ -305,6 +305,37 @@ test('OpenAI and Anthropic writers keep an unindexed tool distinct from an expli
     .map(event => event.delta.partial_json).join('')), ['{"first":true}', '{"second":true}']);
 });
 
+test('Anthropic writer serializes interleaved tool fragments into the original tool blocks', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_item.added', output_index: 4, item: { type: 'function_call', id: 'item_first', call_id: 'first', name: 'one' } },
+    { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '{"first":' },
+    { type: 'response.output_item.added', output_index: 8, item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
+    { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '{"second":' },
+    { type: 'response.output_text.delta', delta: 'tail' },
+    { type: 'response.function_call_arguments.delta', output_index: 4, item_id: 'item_first', delta: '1}' },
+    { type: 'response.function_call_arguments.delta', output_index: 8, item_id: 'item_second', delta: '2}' },
+    { type: 'response.completed' });
+  const { output } = await collect('anthropic', upstream);
+  const blocks = frames(output).map(frame => JSON.parse(frame.data)).filter(event => event.type.startsWith('content_block_'));
+  assert.deepEqual(blocks.map(event => [event.type, event.index, event.content_block?.id ?? event.delta?.partial_json ?? event.delta?.text]), [
+    ['content_block_start', 0, 'first'], ['content_block_delta', 0, '{"first":1}'], ['content_block_stop', 0, undefined],
+    ['content_block_start', 1, 'second'], ['content_block_delta', 1, '{"second":2}'], ['content_block_stop', 1, undefined],
+    ['content_block_start', 2, undefined], ['content_block_delta', 2, 'tail'], ['content_block_stop', 2, undefined],
+  ]);
+});
+
+test('Anthropic stream codec keeps tool start indexes and does not prefix partial JSON with an empty object', async () => {
+  const upstream = await readBridgeFrames('anthropic',
+    { type: 'content_block_start', index: 3, content_block: { type: 'tool_use', id: 'call', name: 'lookup', input: {} } },
+    { type: 'content_block_delta', index: 3, delta: { type: 'input_json_delta', partial_json: '{"key":1}' } },
+    { type: 'content_block_stop', index: 3 }, { type: 'message_stop' });
+  const { output } = await collect('anthropic', upstream);
+  const blocks = frames(output).map(frame => JSON.parse(frame.data)).filter(event => event.type.startsWith('content_block_'));
+  assert.deepEqual(blocks.map(event => [event.type, event.index, event.content_block?.id ?? event.delta?.partial_json]), [
+    ['content_block_start', 0, 'call'], ['content_block_delta', 0, '{"key":1}'], ['content_block_stop', 0, undefined],
+  ]);
+});
+
 test('OpenAI writer renders model media as a text placeholder', async () => {
   const { output } = await collect('openai', [
     { delta: { blocks: [{ type: 'media', mediaType: 'image', mimeType: 'image/png', data: 'AAAA' }] } }
