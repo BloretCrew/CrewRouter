@@ -73,6 +73,15 @@ test('quota capture reuses attempt body metadata or parses standalone bodies onc
   }
 });
 
+test('invalid buffered JSON records a protocol failure and preserves the parse error', async () => {
+  const h = harness();
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response('{invalid'));
+  await assert.rejects(response.json(), SyntaxError);
+  assert.equal(h.ends.length, 1);
+  assert.equal(h.ends[0].status, 'failed');
+  assert.equal(h.ends[0].error_class, 'protocol_error');
+});
+
 async function mockServer(t) {
   const server = http.createServer((req, res) => {
     if (req.url === '/retry') { res.writeHead(429); res.end('limited'); return; }
@@ -194,9 +203,12 @@ test('authentication rejection and no upstream requests record skip facts', () =
 test('HTTP truncated body and cancellation after headers terminate the actual attempt', async t => {
   const h = harness();
   const base = await mockServer(t);
-  const broken = await h.quotaFetch(`${base}/truncated`, options('key-A', { body: undefined }));
-  await assert.rejects(broken.text());
-  assert.equal(h.ends.at(-1).status, 'failed');
+  for (const method of ['text', 'json']) {
+    const broken = await h.quotaFetch(`${base}/truncated`, options('key-A', { body: undefined }));
+    await assert.rejects(broken[method]());
+    assert.equal(h.ends.at(-1).status, 'failed');
+    assert.equal(h.ends.at(-1).error_class, 'network_error');
+  }
   const controller = new AbortController();
   const stream = await h.quotaFetch(`${base}/stream`, options('key-B', { body: undefined, signal: controller.signal }));
   const reader = stream.body.getReader();

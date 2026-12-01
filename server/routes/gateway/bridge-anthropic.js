@@ -618,8 +618,7 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
 
   let data;
   try {
-    const text = await response.text();
-    data = JSON.parse(text);
+    data = await response.json();
   } catch (parseErr) {
     Logger.error(`[proxyOpenAIToAnthropic] 上游响应解析失败: provider=${provider.id}(${provider.name}), status=${response.status}, latency=${latency}ms, error=${parseErr.message}`);
     return respondProxyError(res, 502, {

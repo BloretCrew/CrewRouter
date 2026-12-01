@@ -152,7 +152,7 @@ const SAFEGUARDS_REQUEST = [{ type: 'dangerous_tool_use', classifier_context: { 
 const SAFEGUARD_RESULTS = [{ type: 'dangerous_tool_use', status: { type: 'available', tool_uses: { toolu_1: { type: 'evaluated', outcome: 'not_flagged' } } } }];
 const SAFEGUARDS_BETA = 'dangerous-tool-use-2026-09-03';
 
-async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0 } = {}) {
+async function fixture(router, { format = 'openai', mode = 'success', fallback = false, safeguards = false, provider = {}, queue = null, userRateLimitRpm = 0, responseBody } = {}) {
   const received = [];
   const timers = new Set();
   const sockets = new Set();
@@ -204,7 +204,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       }
       entry.completed = true;
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(format === 'anthropic'
+      res.end(responseBody ?? JSON.stringify(format === 'anthropic'
         ? { id: 'msg_local', type: 'message', role: 'assistant', model: 'local', content: [{ type: 'text', text: 'local-text' }], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, ...(safeguards ? { safeguard_results: SAFEGUARD_RESULTS } : {}) }
         : { id: 'chatcmpl-local', object: 'chat.completion', model: 'local', choices: [{ index: 0, message: { role: 'assistant', content: 'local-text' }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }));
     });
@@ -289,6 +289,33 @@ async function main() {
     assert.equal(f.received[0].path, '/v1/chat/completions');
     assert.equal(f.received[0].body.model, 'upstream-route-primary');
   });
+  const upstreamJson = JSON.stringify({
+    id: 'chatcmpl-parse-once', object: 'chat.completion', model: 'raw-upstream',
+    choices: [{ index: 0, message: { role: 'assistant', content: 'local-text' }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 },
+  });
+  for (const route of ['/chat/completions', '/messages']) {
+    test(`${route} parses successful OpenAI JSON once`, { responseBody: upstreamJson }, async f => {
+      const parse = JSON.parse;
+      let count = 0;
+      let result;
+      JSON.parse = function (...args) {
+        if (args[0] === upstreamJson) count++;
+        return parse(...args);
+      };
+      try { result = await post(f, route, chatBody); }
+      finally { JSON.parse = parse; }
+      assert.equal(result.status, 200, result.text);
+      assert.match(result.text, /local-text/);
+      assert.equal(count, 1);
+    });
+    test(`${route} preserves the 502 for malformed OpenAI JSON`, { responseBody: '{invalid', fallback: true }, async f => {
+      const result = await post(f, route, chatBody);
+      assert.equal(result.status, 502, result.text);
+      assert.match(JSON.parse(result.text).error.message, /invalid JSON/);
+      assert.equal(f.received.length, 1);
+    });
+  }
   test('SDK chat stream parses SSE events through the gateway route', {}, async f => {
     const handle = f.client.gateway.chat.completions.stream({ ...chatBody, stream: true });
     const response = await handle.response;

@@ -176,7 +176,7 @@ function wrapObservedResponse(response, observation, { onEnd, onError, onCancel,
           await onEnd();
           return value;
         } catch (error) {
-          await onError(error);
+          await onError(error, property);
           throw error;
         } finally { observation.finishBuffered(property); }
       };

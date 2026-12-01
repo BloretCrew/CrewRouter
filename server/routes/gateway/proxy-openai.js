@@ -407,7 +407,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
 
     let data;
     try {
-      data = JSON.parse(await response.text());
+      data = await response.json();
     } catch (parseErr) {
       Logger.error(`[proxyOpenAI] 上游响应解析失败: provider=${provider.id}(${provider.name}), url=${url}, status=${response.status}, latency=${latency}ms, error=${parseErr.message}`);
       return respondProxyError(res, 502, {

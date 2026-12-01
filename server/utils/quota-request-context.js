@@ -244,7 +244,13 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
   if (!response.body) await finish();
   return wrapObservedResponse(response, observation, {
     onEnd: finish,
-    onError: error => end(failureStatus(error, signal), error),
+    onError: (error, method) => {
+      if (method === 'json' && error?.name === 'SyntaxError' && !signal?.aborted) {
+        attempt.protocolFailed = true;
+        return end('failed');
+      }
+      return end(failureStatus(error, signal), error);
+    },
     onCancel: () => end('cancelled'),
     onCancelStart: () => { attempt.cancelling = true; },
     metadata: { quotaAttempt: attempt },
