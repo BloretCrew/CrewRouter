@@ -79,11 +79,12 @@ function incompleteStream() {
 }
 
 function parseFrame(format, frame) {
-  if (!frame.data && frame.event !== 'error' && frame.event !== 'response.failed') return null;
-  if (frame.done) return { done: true, event: null };
+  const namedFailure = frame.event === 'error' || frame.event === 'response.failed';
+  if (!frame.data && !namedFailure) return null;
+  if (frame.done && !namedFailure) return { done: true, event: null };
   let parsed;
   try {
-    parsed = frame.data ? JSON.parse(frame.data) : null;
+    parsed = frame.data && !frame.done ? JSON.parse(frame.data) : null;
   } catch (error) {
     const wrapped = new Error(`Invalid JSON in ${format} SSE frame: ${error.message}`);
     wrapped.code = 'invalid_upstream_stream';
@@ -93,7 +94,7 @@ function parseFrame(format, frame) {
   const interaction = (parsed?.data || parsed)?.interaction;
   const upstreamError = parsed?.error || parsed?.response?.error || interaction?.error;
   const failedInteraction = type === 'interaction.completed' && ['failed', 'cancelled'].includes(interaction?.status);
-  if (upstreamError || failedInteraction || frame.event === 'error' || frame.event === 'response.failed' || type === 'error' || type === 'response.failed') {
+  if (upstreamError || failedInteraction || namedFailure || type === 'error' || type === 'response.failed') {
     const error = new Error(upstreamError?.message || parsed?.message || 'Upstream stream error');
     error.code = upstreamError?.code || upstreamError?.status || 'upstream_stream_error';
     error.status = Number(upstreamError?.code) || 502;
@@ -112,7 +113,7 @@ async function* readUpstreamEvents(response, format, options = {}) {
   if (!body) throw incompleteStream();
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const parser = createUpstreamSSEParser();
+  const parser = createUpstreamSSEParser({ stopAtDone: true });
   const cleanup = createStreamReaderCleanup(reader);
   const onAbort = () => cleanup.interrupt(signal.reason);
   let terminal = false;

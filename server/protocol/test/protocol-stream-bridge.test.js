@@ -41,6 +41,13 @@ test('bridge propagates upstream failure events instead of accepting a later ter
   await assert.rejects(readBridgeFrames('interactions', { event_type: 'interaction.completed', interaction: { status: 'failed' } }), { code: 'upstream_stream_error' });
 });
 
+test('bridge rejects a named failure even when its payload is a terminal marker', async () => {
+  for (const event of ['error', 'response.failed']) {
+    const wire = `event: ${event}\ndata: [DONE]\n\n`;
+    await assert.rejects(readUpstreamEvents(new Response(wire), 'openai').next(), { code: 'upstream_stream_error' });
+  }
+});
+
 test('upstream bridge aborts between frames in one chunk and releases the reader', async () => {
   const controller = new AbortController();
   const cancellation = new Error('fixture cancelled');

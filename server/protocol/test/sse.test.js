@@ -170,3 +170,15 @@ test('upstream event readers reject oversized lines and cumulative frames instea
   assert.deepEqual(lineParser.push('data: abcdefghijk'), []);
   assert.throws(() => lineParser.push('l'), { code: 'upstream_sse_frame_too_large' });
 });
+
+test('opt-in terminal scanning skips the remainder of a chunk without weakening earlier frame limits', () => {
+  const options = { maxFrameLength: 16, stopAtDone: true };
+  const parser = createUpstreamSSEParser(options);
+  assert.deepEqual(parser.push('data: [DONE]\r'), []);
+  assert.equal(parser.push('\n\r\ndata: ' + 'x'.repeat(20))[0].done, true);
+  assert.deepEqual(parser.push('data: later\n\n'), []);
+  assert.deepEqual(parser.end(), []);
+  assert.throws(() => createUpstreamSSEParser(options).push('data: ' + 'x'.repeat(20) + '\n\ndata: [DONE]\n\n'), {
+    code: 'upstream_sse_frame_too_large',
+  });
+});

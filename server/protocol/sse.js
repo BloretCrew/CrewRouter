@@ -230,9 +230,13 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
   };
 }
 
-function createSSEParser(options) {
+function createSSEParser(options = {}) {
+  const { stopAtDone = false } = options;
   let frames = [];
-  const reader = createSSEFrameReader(frame => { frames.push(frame); }, options);
+  const reader = createSSEFrameReader(frame => {
+    frames.push(frame);
+    if (stopAtDone && frame.done) return false;
+  }, options);
   const collect = () => {
     const result = frames;
     frames = [];
@@ -251,8 +255,8 @@ function createSSEParser(options) {
   };
 }
 
-function createUpstreamSSEParser({ maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
-  return createSSEParser({ maxFrameLength, onOverflow: rejectOversizedFrame });
+function createUpstreamSSEParser({ maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH, stopAtDone = false } = {}) {
+  return createSSEParser({ maxFrameLength, onOverflow: rejectOversizedFrame, stopAtDone });
 }
 
 function formatSSE({ event, data, id, retry } = {}) {
