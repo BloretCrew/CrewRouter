@@ -2,9 +2,21 @@
 
 const MAX_TAIL = 256;
 const START_TAG = '<system-reminder>';
+const END_TAG = '</system-reminder>';
 const END_TAG_RE = /<\/system-reminder>/i;
+const OLD_END = '\n\n---\n\n';
 const OLD_HEADER_RE = /(?:^|\n\n|\r\n\r\n)[ \t]*#\s*User Custom Instructions \(CrewRouter\)[ \t]*\r?\n/i;
 const OLD_FULL_RE = /(?:^|\n|\r\n)[ \t]*\[System-injected reference notes[^\n]*\r?\n[ \t]*\r?\n[ \t]*# User Custom Instructions \(CrewRouter\)[ \t]*\r?\n/i;
+
+function partialEnd(text, marker, ignoreCase) {
+  const tail = text.slice(-(marker.length - 1));
+  const comparable = ignoreCase ? tail.toLowerCase() : tail;
+  for (let length = comparable.length; length > 0; length--) {
+    const prefix = marker.slice(0, length);
+    if (comparable.endsWith(prefix)) return prefix;
+  }
+  return '';
+}
 
 function createStreamScrubber(injectPrompt) {
   if (!injectPrompt) return { feed: text => text, flush: () => '' };
@@ -28,9 +40,13 @@ function createStreamScrubber(injectPrompt) {
     let out = '';
     while (pending) {
       if (swallowing) {
-        const end = newFormat ? END_TAG_RE.exec(pending) : /\n\n---\n\n/.exec(pending);
-        if (!end) { if (final) pending = ''; break; }
-        pending = pending.slice(end.index + end[0].length);
+        const marker = newFormat ? END_TAG : OLD_END;
+        const end = newFormat ? pending.search(END_TAG_RE) : pending.indexOf(marker);
+        if (end === -1) {
+          pending = final ? '' : partialEnd(pending, marker, newFormat);
+          break;
+        }
+        pending = pending.slice(end + marker.length);
         swallowing = false;
         newFormat = false;
         continue;

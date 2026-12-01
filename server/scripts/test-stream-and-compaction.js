@@ -51,6 +51,26 @@ output += splitEnd.feed('reminder>after');
 output += splitEnd.flush();
 assert.strictEqual(output, 'before\nafter');
 
+for (const [open, close, nearMatch] of [
+  ['\n<system-reminder>', '</SyStEm-ReMiNdEr>', '</system-remindX>'],
+  ['\n\n# User Custom Instructions (CrewRouter)\n', '\n\n---\n\n', '\n\n--x\n'],
+]) {
+  for (let offset = 0; offset <= close.length; offset++) {
+    const scrubber = createStreamScrubber(newPrompt);
+    assert.strictEqual(scrubber.feed(`before${open}`), 'before\n');
+    for (let count = 0; count < 16; count++) {
+      assert.strictEqual(scrubber.feed('秘密'.repeat(4096) + nearMatch), '');
+    }
+    output = scrubber.feed(close.slice(0, offset));
+    output += scrubber.feed(`${close.slice(offset)}after`);
+    output += scrubber.flush();
+    assert.strictEqual(output, 'after', `closing marker split at ${offset}`);
+  }
+  const incomplete = createStreamScrubber(newPrompt);
+  assert.strictEqual(incomplete.feed(open + '秘密' + close.slice(0, -1)), '');
+  assert.strictEqual(incomplete.flush(), '');
+}
+
 const passthrough = createStreamScrubber(oldPrompt);
 assert.strictEqual(passthrough.feed('plain'), '');
 assert.strictEqual(passthrough.flush(), 'plain');
