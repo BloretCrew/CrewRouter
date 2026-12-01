@@ -21,8 +21,11 @@ const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop 
 const pool = {
   async query(sql, values = []) {
     if (sql === 'SELECT balance, team_id FROM users WHERE id = $1') return { rows: [{ balance: 100 }] };
-    if (sql === 'SELECT * FROM models WHERE id = $1 AND enabled = TRUE') {
-      return { rows: [{ id: 'route-primary', provider: 'local-provider', upstream_model_id: 'upstream-route-primary' }] };
+    if (sql.startsWith('SELECT model.* FROM (VALUES')) {
+      assert.equal(values[1], false, 'Playground accepts IDs and aliases but not upstream names');
+      state.catalogLookups.push(values[0]);
+      const model = state.catalogModels.get(values[0]);
+      return { rows: model ? [model] : [] };
     }
     if (sql.startsWith('SELECT requested.input,')) {
       assert.equal(values[1], 1, 'model authorization belongs to the synthetic Key owner');
@@ -45,7 +48,12 @@ const pool = {
     if (/SELECT \* FROM models WHERE id/.test(sql)) {
       return { rows: state.authorizedModels.includes(values[0]) ? [{ id: values[0], upstream_model_id: `upstream-${values[0]}`, provider: 'local-provider', enabled: true }] : [] };
     }
-    if (/SELECT \* FROM providers WHERE id/.test(sql)) return { rows: [{ ...state.provider }] };
+    if (/SELECT \* FROM providers WHERE id/.test(sql)) {
+      state.providerLookups.push(values[0]);
+      const root = state.provider.enabled && state.provider.id === values[0] ? [state.provider] : [];
+      const peers = root.length && state.provider.grp && sql.includes('UNION ALL') ? state.providerPeers : [];
+      return { rows: [...root, ...peers].map(row => ({ ...row })) };
+    }
     if (/FROM settings/.test(sql)) return { rows: [] };
     throw new Error(`Unexpected database query in isolated route test: ${sql}`);
   },
@@ -300,6 +308,11 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.fusionDetail = null;
   state.fusionFailures = 0;
   state.modelCalls = [];
+  state.catalogLookups = [];
+  state.providerLookups = [];
+  state.providerPeers = [];
+  state.catalogModels = new Map(['route-primary', 'playground-alias'].map(input => [input,
+    { id: 'route-primary', provider: 'local-provider', upstream_model_id: 'upstream-route-primary' }]));
   state.userRateLimitRpm = userRateLimitRpm;
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
   if (mode === 'native-endpoint-fallback') {
@@ -397,6 +410,7 @@ function post(f, route, body, cancelOnText = false, extraHeaders = {}) {
 }
 
 const chatBody = { model: 'client-requested', messages: [{ role: 'user', content: 'hello' }], max_tokens: 8 };
+const playgroundBody = { ...chatBody, model: 'route-primary' };
 const responsesBody = { model: 'client-requested', input: 'hello', max_output_tokens: 8, stream: true };
 
 async function main() {
@@ -407,7 +421,7 @@ async function main() {
   const test = (name, options, run) => tests.push({ name, options, run });
   for (const stream of [false, true]) {
     test(`Playground stream=${stream} records one committed usage`, {}, async f => {
-      const result = await post(f, '/playground/chat', { ...chatBody, stream });
+      const result = await post(f, '/playground/chat', { ...playgroundBody, stream });
       assert.equal(result.status, 200, result.text);
       assert.match(result.text, /local-text/);
       if (stream) assert.match(result.text, /data: \[DONE\]/);
@@ -416,7 +430,7 @@ async function main() {
       assert.deepEqual(state.quotaEntries, [[1, 'route-primary', 0, 0, 0.000007]]);
     });
     test(`Playground stream=${stream} never reports success after billing fails`, { billingFailure: true }, async f => {
-      const result = await post(f, '/playground/chat', { ...chatBody, stream });
+      const result = await post(f, '/playground/chat', { ...playgroundBody, stream });
       assert.equal(result.status, stream ? 200 : 500, result.text);
       assert.match(result.text, /用量结算失败/);
       if (stream) assert.match(result.text, /local-text.*[\s\S]*billing_error/);
@@ -425,8 +439,25 @@ async function main() {
       assert.deepEqual(state.quotaEntries, []);
     });
   }
+  test('Playground resolves alias and provider group in one lookup each', { provider: { grp: 'playground-group' } }, async f => {
+    state.providerPeers = [{ ...state.provider, id: 'peer', api_keys: ['local-key-peer'] }];
+    state.provider.cooldownUntil = Date.now() + 60_000;
+    const result = await post(f, '/playground/chat', { ...playgroundBody, model: 'playground-alias', stream: false });
+    assert.equal(result.status, 200, result.text);
+    assert.deepEqual(state.catalogLookups, ['playground-alias']);
+    assert.deepEqual(state.providerLookups, ['local-provider']);
+    assert.deepEqual(f.received.map(entry => entry.body.model), ['upstream-route-primary']);
+    assert.deepEqual(f.received.map(entry => entry.auth), ['Bearer local-key-peer']);
+  });
+  test('Playground rejects an upstream name without selecting a provider', {}, async f => {
+    const result = await post(f, '/playground/chat', { ...playgroundBody, model: 'upstream-route-primary', stream: false });
+    assert.equal(result.status, 404, result.text);
+    assert.deepEqual(state.catalogLookups, ['upstream-route-primary']);
+    assert.deepEqual(state.providerLookups, []);
+    assert.equal(f.received.length, 0);
+  });
   test('Playground disconnect during settlement aborts billing without sending DONE', { cancelBeforeBillingCommit: true }, async f => {
-    await assert.rejects(post(f, '/playground/chat', { ...chatBody, stream: true }), error => {
+    await assert.rejects(post(f, '/playground/chat', { ...playgroundBody, stream: true }), error => {
       assert.match(error.responseText, /local-text/);
       assert.doesNotMatch(error.responseText, /\[DONE\]/);
       return true;

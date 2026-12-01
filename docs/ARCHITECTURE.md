@@ -295,6 +295,7 @@ enabled exact ID, then the first enabled alias by model ID, then an upstream
 name where supported. Provider and team checks apply to the selected local row,
 never to an alternative match. Catalog-only lookups share this precedence and
 resolve in one statement without applying provider or team authorization.
+Playground uses the catalog resolver for IDs and aliases, not upstream names.
 Request-name bindings only accept ID or alias matches. Execution resolves and
 authorizes the selected model again in a separate statement rather than reusing
 the preflight result. Partial indexes support enabled alias and upstream lookups
@@ -334,8 +335,8 @@ fallback.
 
 ## Provider Multi-Endpoint Fallback
 
-The gateway and Fusion read the configured provider and its enabled group
-peers in one PostgreSQL statement. A missing or disabled configured provider
+The gateway, Playground and Fusion read the configured provider and its
+enabled group peers in one PostgreSQL statement. A missing or disabled provider
 does not fall back to peers. Fusion rechecks its selected synthesis provider
 before sending, without selecting from the group again.
 

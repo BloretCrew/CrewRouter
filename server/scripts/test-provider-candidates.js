@@ -42,6 +42,9 @@ test('provider root and enabled peers are read in one snapshot', async context =
   assert.equal(grouped.provider.id, 'root');
   assert.equal(grouped.provider.api_key, 'decoded:root-key');
   assert.deepEqual(decrypted, ['peer-key', 'root-key']);
+  const raw = await read('root', { decryptApiKey: false });
+  assert.deepEqual(Array.from(raw.candidates, row => row.api_key), ['peer-key', 'root-key']);
+  assert.equal(decrypted.length, 0);
   for (const id of ['root', 'blank', 'ungrouped']) {
     const snapshot = await read(id, id === 'root' ? { selectGroup: false } : undefined);
     assert.equal(snapshot.provider.id, id);

@@ -19,6 +19,8 @@ const { recordUsageAndDeduct } = require('../utils/balance');
 const { adjustBillingCost } = require('./gateway/billing-hook');
 const { clientMetaFromReq } = require('../utils/request-source');
 const { notifyUser, NOTIFICATION_TYPES } = require('../utils/notifications');
+const { resolveModelConfig } = require('../utils/resolved-model-access');
+const { readProviderCandidates } = require('../utils/provider-candidates');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
 const { consumePlaygroundSseLines, finalizePlaygroundStream, recordPlaygroundUsageIfCompleted } = require('../utils/playground-stream-state');
 const {
@@ -87,14 +89,10 @@ router.post('/chat', requireAuth, async (req, res) => {
       return res.status(402).json({ error: '配额已用尽且积分不足' });
     }
 
-    let modelResult = await pool.query('SELECT * FROM models WHERE id = $1 AND enabled = TRUE', [model]);
-    if (modelResult.rows.length === 0) {
-      modelResult = await pool.query('SELECT * FROM models WHERE alias = $1 AND enabled = TRUE', [model]);
-    }
-    if (modelResult.rows.length === 0) {
+    const modelConfig = await resolveModelConfig(pool, model);
+    if (!modelConfig) {
       return res.status(404).json({ error: `模型 '${model}' 不存在或已禁用` });
     }
-    const modelConfig = modelResult.rows[0];
     // 使用 upstream_model_id 作为发给上游的模型名
     model = modelConfig.upstream_model_id || modelConfig.id;
 
@@ -161,23 +159,16 @@ router.post('/chat', requireAuth, async (req, res) => {
     }
 
     // 获取供应商（支持同组负载均衡）
-    let providerResult = await pool.query('SELECT * FROM providers WHERE id = $1 AND enabled = TRUE', [modelConfig.provider]);
-    if (providerResult.rows.length === 0) {
+    const snapshot = await readProviderCandidates(pool, modelConfig.provider, { decryptApiKey: false });
+    if (!snapshot) {
       return res.status(500).json({ error: '供应商未配置' });
     }
-    let provider = providerResult.rows[0];
-
-    // 同组负载均衡：查找同组其他可用供应商
-    if (provider.grp) {
-      const groupResult = await pool.query(
-        'SELECT * FROM providers WHERE grp = $1 AND enabled = TRUE',
-        [provider.grp]
-      );
-      if (groupResult.rows.length > 1) {
-        const candidates = groupResult.rows;
-        provider = selectHealthyWeighted(candidates, `provider:${provider.grp}`);
-        Logger.info(`[Playground] 供应商组 "${provider.grp}": 从 ${candidates.length} 个中选择 ${provider.id}`);
-      }
+    const { candidates, provider: configuredProvider } = snapshot;
+    const provider = candidates.length === 1
+      ? configuredProvider
+      : selectHealthyWeighted(candidates, `provider:${configuredProvider.grp}`);
+    if (candidates.length > 1) {
+      Logger.info(`[Playground] 供应商组 "${configuredProvider.grp}": 从 ${candidates.length} 个中选择 ${provider.id}`);
     }
 
     if (['gemini', 'google'].includes(String(provider.format || '').toLowerCase())) {
@@ -260,7 +251,6 @@ router.post('/chat', requireAuth, async (req, res) => {
         break;
       }
       const apiKey = keyAttempts[ki];
-      provider = { ...provider, api_key: apiKey };
       const headers = provider.format === 'anthropic'
         ? {
             'Content-Type': 'application/json',
@@ -273,7 +263,7 @@ router.post('/chat', requireAuth, async (req, res) => {
           };
       try {
         response = await quotaFetch(urlCheck.url.toString(), {
-          quotaProvider: provider,
+          quotaProvider: { ...provider, api_key: apiKey },
           quotaKey: apiKey,
           method: 'POST',
           headers,

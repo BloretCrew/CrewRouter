@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const source = fs.readFileSync(path.join(__dirname, '../routes/playground.js'), 'utf8');
 const start = source.indexOf('    const userResult = await pool.query(');
-const end = source.indexOf('    let modelResult', start);
+const end = source.indexOf('    const modelConfig = await resolveModelConfig(', start);
 assert(start > 0 && end > start);
 function pointsPolicy(checkQuotaRules) {
   const module = { exports: {} };

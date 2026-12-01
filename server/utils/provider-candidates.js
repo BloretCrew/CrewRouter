@@ -10,11 +10,11 @@ const PROVIDER_GROUP = `WITH root AS (${ROOT_PROVIDER})
    WHERE root.grp <> '' AND peer.enabled = TRUE
   ORDER BY id`;
 
-async function readProviderCandidates(db, providerId, { selectGroup = true } = {}) {
+async function readProviderCandidates(db, providerId, { selectGroup = true, decryptApiKey = true } = {}) {
   const { rows } = await db.query(selectGroup ? PROVIDER_GROUP : ROOT_PROVIDER, [providerId]);
   const rootIndex = rows.findIndex(row => row.id === providerId);
   if (rootIndex === -1) return null;
-  const candidates = rows.map(row => ({ ...row, api_key: decryptSecret(row.api_key) }));
+  const candidates = decryptApiKey ? rows.map(row => ({ ...row, api_key: decryptSecret(row.api_key) })) : rows;
   return { provider: candidates[rootIndex], candidates };
 }
 
