@@ -11,13 +11,10 @@ const { runPanels } = require('./panel-runner');
 const { runJudge } = require('./judge-analyzer');
 const { synthesize } = require('./synthesizer');
 const { createFusionClientStream } = require('./client-stream');
+const { callBufferedModel } = require('./model-upstream');
 const Logger = require('../logger');
 const { decryptSecret } = require('../utils/secret-crypto');
-const { buildAuthHeaders } = require('../utils/request-policy');
 const { pool } = require('../models/database');
-const { upstreamUrl } = require('../utils/url-validator');
-const { combineAbortSignals } = require('../utils/request-lifecycle');
-const proxyPool = require('../proxy-pool');
 const { canRetryUpstreamError } = require('../utils/upstream-retry-policy');
 const { selectHealthyWeighted } = require('../utils/provider-selector');
 const {
@@ -105,12 +102,19 @@ async function getProviderForRequest(providerId) {
 
 // 调用单个模型（非流式）
 async function callModel(modelId, messages, options = {}) {
+  const {
+    temperature = 0.7, max_tokens = 4096, tools, tool_choice, response_format,
+    requestContext, signal = requestContext?.signal
+  } = options;
+  signal?.throwIfAborted();
   const modelConfig = await getModelConfig(modelId, options.requestUserId ?? null);
+  signal?.throwIfAborted();
   if (!modelConfig) {
     throw new Error(`模型 ${modelId} 未找到或未启用`);
   }
 
   const provider = await getProviderForRequest(modelConfig.provider);
+  signal?.throwIfAborted();
   if (!provider) {
     throw new Error(`模型 ${modelId} 的供应商未配置`);
   }
@@ -121,7 +125,6 @@ async function callModel(modelId, messages, options = {}) {
   }
 
   const upstreamModelId = modelConfig.upstream_model_id || modelConfig.id;
-  const { temperature = 0.7, max_tokens = 4096, tools, tool_choice, response_format, signal } = options;
 
   // 构建请求体
   const requestBody = {
@@ -135,157 +138,20 @@ async function callModel(modelId, messages, options = {}) {
   if (tool_choice) requestBody.tool_choice = tool_choice;
   if (response_format) requestBody.response_format = response_format;
 
-  const baseUrl = provider.base_url;
   const { buildKeyAttemptOrder, getPrimaryApiKey } = require('../utils/provider-keys');
   const keyAttempts = buildKeyAttemptOrder(provider);
-  const keys = keyAttempts.length ? keyAttempts : (getPrimaryApiKey(provider) ? [getPrimaryApiKey(provider)] : ['']);
+  const keys = keyAttempts.length ? keyAttempts : [getPrimaryApiKey(provider) || ''];
 
-  let lastErr = null;
-  for (let ki = 0; ki < keys.length; ki++) {
-    const providerWithKey = { ...provider, api_key: keys[ki], _quotaModel: modelConfig };
+  for (const [index, apiKey] of keys.entries()) {
+    const providerWithKey = { ...provider, api_key: apiKey, _quotaModel: modelConfig };
     try {
-      if (provider.format === 'anthropic') {
-        return await callAnthropicModel(baseUrl, providerWithKey, requestBody, options.requestContext, signal);
-      }
-      return await callOpenAIModel(baseUrl, providerWithKey, requestBody, options.requestContext, signal);
+      return await callBufferedModel(providerWithKey, requestBody, requestContext, signal);
     } catch (err) {
-      if (!canRetryUpstreamError(err, options.requestContext)) throw err;
-      lastErr = err;
-      if (ki < keys.length - 1) {
-        Logger.warn(`[Fusion] Key ${ki + 1}/${keys.length} 失败，切换下一 Key: ${err.message}`);
-        continue;
-      }
+      if (index === keys.length - 1 || !canRetryUpstreamError(err, requestContext)) throw err;
+      Logger.warn(`[Fusion] Key ${index + 1}/${keys.length} 失败，切换下一 Key: ${err.message}`);
     }
   }
-  throw lastErr || new Error(`模型 ${modelId} 调用失败`);
-}
-
-// 调用 OpenAI 格式模型
-async function callOpenAIModel(baseUrl, provider, body, requestContext = null, signal = null) {
-  const url = `${upstreamUrl(baseUrl, '/chat/completions')}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeaders('openai', provider.api_key)
-  };
-
-  Logger.info(`[Fusion] OpenAI 调用开始: url=${url}, model=${body.model}, stream=false`);
-  const startTime = Date.now();
-
-  const proxyInfo = await proxyPool.getProxyAgent(provider);
-  const response = await proxyPool.proxyFetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: combineAbortSignals(signal, AbortSignal.timeout(120000)), // 2 分钟超时
-    agent: proxyInfo?.agent,
-    requestContext,
-    quotaProvider: provider,
-    quotaModel: provider._quotaModel,
-    quotaKey: provider.api_key
-  });
-
-  const data = await response.json();
-  const latency = Date.now() - startTime;
-
-  if (!response.ok) {
-    Logger.error(`[Fusion] OpenAI 调用失败: status=${response.status}, body=${JSON.stringify(data).substring(0, 500)}`);
-    throw new Error(`上游调用失败: ${data.error?.message || 'Unknown error'}`);
-  }
-
-  Logger.info(`[Fusion] OpenAI 调用成功: latency=${latency}ms, tokens=${data.usage?.total_tokens || 0}`);
-
-  return {
-    content: data.choices?.[0]?.message?.content || '',
-    usage: {
-      promptTokens: data.usage?.prompt_tokens || 0,
-      completionTokens: data.usage?.completion_tokens || 0,
-      cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens || 0
-    },
-    latency
-  };
-}
-
-// 调用 Anthropic 格式模型
-async function callAnthropicModel(baseUrl, provider, body, requestContext = null, signal = null) {
-  const url = `${upstreamUrl(baseUrl, '/messages')}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeaders('anthropic', provider.api_key)
-  };
-
-  // 转换 OpenAI 格式到 Anthropic 格式
-  const systemMessage = body.messages.find(m => m.role === 'system');
-  const nonSystemMessages = body.messages.filter(m => m.role !== 'system');
-
-  const anthropicBody = {
-    model: body.model,
-    max_tokens: body.max_tokens || 4096,
-    messages: nonSystemMessages.map(m => ({
-      role: m.role,
-      content: m.content
-    })),
-    stream: false
-  };
-
-  if (systemMessage) {
-    anthropicBody.system = systemMessage.content;
-  }
-
-  if (body.temperature !== undefined) {
-    anthropicBody.temperature = body.temperature;
-  }
-
-  // 透传工具调用定义（OpenAI 格式 -> Anthropic 格式）
-  if (body.tools) {
-    anthropicBody.tools = body.tools.map(t => ({
-      name: t.function?.name || t.name,
-      description: t.function?.description || t.description,
-      input_schema: t.function?.parameters || t.input_schema
-    }));
-  }
-  if (body.tool_choice) {
-    const tc = body.tool_choice;
-    if (tc === 'auto') anthropicBody.tool_choice = { type: 'auto' };
-    else if (tc === 'required') anthropicBody.tool_choice = { type: 'any' };
-    else if (tc === 'none') anthropicBody.tool_choice = { type: 'none' };
-    else if (tc.type === 'function') anthropicBody.tool_choice = { type: 'tool', name: tc.function?.name };
-    else anthropicBody.tool_choice = tc;
-  }
-
-  const startTime = Date.now();
-
-  const proxyInfo = await proxyPool.getProxyAgent(provider);
-  const response = await proxyPool.proxyFetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(anthropicBody),
-    signal: combineAbortSignals(signal, AbortSignal.timeout(120000)),
-    agent: proxyInfo?.agent,
-    requestContext,
-    quotaProvider: provider,
-    quotaModel: provider._quotaModel,
-    quotaKey: provider.api_key
-  });
-
-  const data = await response.json();
-  const latency = Date.now() - startTime;
-
-  if (!response.ok) {
-    Logger.error(`[Fusion] Anthropic 调用失败: status=${response.status}, body=${JSON.stringify(data).substring(0, 500)}`);
-    throw new Error(`上游调用失败: ${data.error?.message || 'Unknown error'}`);
-  }
-
-  Logger.info(`[Fusion] Anthropic 调用成功: latency=${latency}ms, tokens=${(data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0)}`);
-
-  return {
-    content: data.content?.[0]?.text || '',
-    usage: {
-      promptTokens: data.usage?.input_tokens || 0,
-      completionTokens: data.usage?.output_tokens || 0,
-      cachedTokens: data.usage?.cache_read_input_tokens || 0
-    },
-    latency
-  };
+  throw new Error(`模型 ${modelId} 调用失败`);
 }
 
 // 发送 Anthropic 流式响应头：发送 message_start 并开启 index 0 的 text block

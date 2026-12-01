@@ -11,6 +11,7 @@ const { test } = require('node:test');
 const sse = require('../protocol/sse');
 const lifecycle = require('../utils/request-lifecycle');
 const clientStreamModule = require('../fusion/client-stream');
+const requestBodyModule = require('../fusion/request-body');
 const logger = { info() {}, warn() {}, error() {}, stream() {} };
 const root = path.join(__dirname, '..');
 
@@ -68,10 +69,10 @@ test('合成编排使用独立的供应商快照，上游格式不受客户端�
   assert.equal(Object.hasOwn(provider, '_quotaModel'), false);
 });
 
-function fusionStages() {
+function fusionStages(callBufferedModel, provider = { id: 'provider' }, resolveModel) {
   const stages = [];
   let trackedClient;
-  const { processFusion } = loadActual('fusion/index.js', {
+  const { processFusion, callModel } = loadActual('fusion/index.js', {
     './panel-runner': { async runPanels() { stages.push('panel'); return []; } },
     './judge-analyzer': { async runJudge() { stages.push('judge'); return {}; } },
     './synthesizer': { async synthesize(_config, _messages, _judge, _panels, options) {
@@ -85,23 +86,111 @@ function fusionStages() {
       trackedClient = clientStreamModule.createFusionClientStream(...args);
       return trackedClient;
     } },
+    './model-upstream': { callBufferedModel },
     '../logger': logger,
     '../utils/secret-crypto': { decryptSecret: value => value },
-    '../utils/request-policy': {},
-    '../models/database': { pool: { async query() { return { rows: [{ id: 'provider' }] }; } } },
-    '../utils/url-validator': {},
-    '../utils/request-lifecycle': lifecycle,
-    '../proxy-pool': {},
-    '../utils/upstream-retry-policy': {},
+    '../models/database': { pool: { async query() { return { rows: [{ ...provider }] }; } } },
+    '../utils/provider-keys': { buildKeyAttemptOrder: () => ['primary', 'backup'] },
+    '../utils/upstream-retry-policy': require('../utils/upstream-retry-policy'),
     '../utils/provider-selector': {},
     '../utils/openai-response-normalize': normalize,
     '../utils/resolved-model-access': {
       async getAuthorizedModelInputs(_pool, _user, models) { return new Set(models); },
-      async resolveAuthorizedModelConfig() { return { provider: 'provider' }; }
+      resolveAuthorizedModelConfig: resolveModel || (async () => ({ provider: 'provider' }))
     }
   });
-  return { processFusion, stages };
+  return { processFusion, callModel, stages };
 }
+
+function bufferedModel(proxyPool) {
+  return loadActual('fusion/model-upstream.js', {
+    '../logger': logger,
+    '../proxy-pool': proxyPool,
+    '../utils/request-policy': require('../utils/request-policy'),
+    '../utils/request-lifecycle': lifecycle,
+    '../utils/url-validator': require('../utils/url-validator'),
+    './request-body': requestBodyModule
+  }).callBufferedModel;
+}
+
+for (const format of ['openai', 'anthropic']) {
+  test(`${format} 非流式共用传输、记录实际重试密钥和归一化用量`, async () => {
+    const model = { id: 'panel', provider: 'provider', upstream_model_id: 'upstream-panel' };
+    const calls = [];
+    const agent = {};
+    const requestContext = { upstreamAttempts: 0 };
+    const anthropic = format === 'anthropic';
+    const callBufferedModel = bufferedModel({
+      async getProxyAgent() { return { agent }; },
+      async proxyFetch(url, options) {
+        calls.push(options.quotaKey);
+        assert.equal(options.quotaProvider.api_key, calls.at(-1));
+        assert.equal(options.quotaModel, model);
+        assert.equal(options.requestContext, requestContext);
+        assert.equal(options.agent, agent);
+        assert.equal(url, `https://mock.invalid/api/v1/${anthropic ? 'messages' : 'chat/completions'}`);
+        const body = JSON.parse(options.body);
+        assert.equal(body.model, model.upstream_model_id);
+        assert.equal(body.stream, false);
+        if (anthropic) {
+          assert.equal(options.headers['x-api-key'], calls.at(-1));
+          assert.equal(options.headers['anthropic-version'], '2023-06-01');
+          assert.equal(body.system, '规则');
+          assert.deepEqual(body.tool_choice, { type: 'any' });
+        } else {
+          assert.equal(options.headers.Authorization, `Bearer ${calls.at(-1)}`);
+          assert.equal(body.messages[0].role, 'system');
+          assert.equal(body.tool_choice, 'required');
+        }
+        if (calls.length === 1) throw Object.assign(new Error('未连接'), { code: 'ECONNREFUSED' });
+        return { ok: true, async json() {
+          return anthropic
+            ? { content: [{ text: '结果' }], usage: { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 2 } }
+            : { choices: [{ message: { content: '结果' } }], usage: oaUsage };
+        } };
+      }
+    });
+    const { callModel } = fusionStages(callBufferedModel, { id: 'provider', base_url: 'https://mock.invalid/api/v1', format }, async () => model);
+    const result = await callModel(model.id, [{ role: 'system', content: '规则' }], { requestContext, tool_choice: 'required' });
+    assert.deepEqual(calls, ['primary', 'backup']);
+    assert.equal(result.content, '结果');
+    assert.deepEqual({ ...result.usage }, { promptTokens: 7, completionTokens: 3, cachedTokens: 2 });
+  });
+}
+
+for (const stage of ['proxy', 'body']) {
+  test(`非流式 ${stage} 阶段取消，不继续发送或重试`, async () => {
+    const controller = new AbortController();
+    let proxyCalls = 0;
+    let fetchCalls = 0;
+    const { callModel } = fusionStages(bufferedModel({
+      async getProxyAgent() {
+        proxyCalls++;
+        if (stage === 'proxy') controller.abort();
+      },
+      async proxyFetch() {
+        fetchCalls++;
+        return { ok: true, async json() { controller.abort(); return {}; } };
+      }
+    }), { id: 'provider', base_url: 'https://mock.invalid' });
+    await assert.rejects(callModel('panel', [], { signal: controller.signal }), { name: 'AbortError' });
+    assert.equal(proxyCalls, 1);
+    assert.equal(fetchCalls, stage === 'proxy' ? 0 : 1);
+  });
+}
+
+test('非流式收到上游 HTTP 响应后不切换密钥', async () => {
+  const keys = [];
+  const { callModel } = fusionStages(bufferedModel({
+    async getProxyAgent() {},
+    async proxyFetch(_url, options) {
+      keys.push(options.quotaKey);
+      return { ok: false, status: 429, async json() { return { error: { message: '上游限流' } }; } };
+    }
+  }), { id: 'provider', base_url: 'https://mock.invalid' });
+  await assert.rejects(callModel('panel', []), /上游调用失败: 上游限流/);
+  assert.deepEqual(keys, ['primary']);
+});
 
 for (const format of ['openai', 'anthropic']) {
   const initialFrame = format === 'openai' ? '"role":"assistant"' : 'event: message_start';
@@ -228,6 +317,7 @@ async function run(name, settings = {}) {
   const blockedRead = new Promise(resolve => { finishRead = resolve; });
   const synthesisUpstream = loadActual('fusion/synthesis-upstream.js', {
     '../logger': logger,
+    './request-body': requestBodyModule,
     '../utils/quota-request-context': { quotaFetch: async (url, options) => {
       const { method, headers, body, quotaProvider, quotaModel, quotaKey, signal } = options;
       const request = { url, method, headers, body: JSON.parse(body), quotaProvider, quotaModel, quotaKey };

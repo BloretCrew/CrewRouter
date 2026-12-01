@@ -4,6 +4,7 @@ const Logger = require('../logger');
 const { quotaFetch } = require('../utils/quota-request-context');
 const { combineAbortSignals, releaseCombinedAbortSignal } = require('../utils/request-lifecycle');
 const { createFusionClientStream } = require('./client-stream');
+const { buildAnthropicRequestBody } = require('./request-body');
 const { buildAuthHeaders } = require('../utils/request-policy');
 const { upstreamUrl } = require('../utils/url-validator');
 
@@ -22,47 +23,6 @@ function buildOpenAISynthesisBody(model, messages, options) {
   return body;
 }
 
-function buildAnthropicSynthesisBody(model, messages, options) {
-  const systemMessage = messages.find(m => m.role === 'system');
-  const nonSystemMessages = messages.filter(m => m.role !== 'system');
-
-  const body = {
-    model,
-    max_tokens: options.max_tokens || 4096,
-    messages: nonSystemMessages.map(m => ({
-      role: m.role,
-      content: m.content
-    })),
-    stream: true
-  };
-
-  // 透传工具调用定义（OpenAI 格式 -> Anthropic 格式）
-  if (options.tools) {
-    body.tools = options.tools.map(t => ({
-      name: t.function?.name || t.name,
-      description: t.function?.description || t.description,
-      input_schema: t.function?.parameters || t.input_schema
-    }));
-  }
-  if (options.tool_choice) {
-    const tc = options.tool_choice;
-    if (tc === 'auto') body.tool_choice = { type: 'auto' };
-    else if (tc === 'required') body.tool_choice = { type: 'any' };
-    else if (tc === 'none') body.tool_choice = { type: 'none' };
-    else if (tc.type === 'function') body.tool_choice = { type: 'tool', name: tc.function?.name };
-    else body.tool_choice = tc;
-  }
-
-  if (systemMessage) {
-    body.system = systemMessage.content;
-  }
-
-  if (options.temperature !== undefined) {
-    body.temperature = options.temperature;
-  }
-
-  return body;
-}
 
 async function openSynthesisStream(format, baseUrl, provider, model, messages, options, signal) {
   signal.throwIfAborted();
@@ -72,7 +32,7 @@ async function openSynthesisStream(format, baseUrl, provider, model, messages, o
     ? { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': provider.api_key || '' }
     : { 'Content-Type': 'application/json', ...buildAuthHeaders('openai', provider.api_key) };
   const body = anthropic
-    ? buildAnthropicSynthesisBody(model, messages, options)
+    ? buildAnthropicRequestBody(model, messages, options, true)
     : buildOpenAISynthesisBody(model, messages, options);
   Logger.info(`[Synthesizer] 调用上游 ${format}: url=${url}, model=${model}`);
   const response = await quotaFetch(url, {
