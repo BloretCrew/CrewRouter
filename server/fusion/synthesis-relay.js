@@ -147,7 +147,10 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
         emitThinking: text => writeChunk(buildChunk({ delta: { reasoning_content: text } }))
       });
     const { totalContent, hasToolCalls, completed, usage } = summary;
+    const result = { content: totalContent, usage, model_id: model, latency: Date.now() - startTime };
     if (completed && !isClosed()) {
+      await options.beforeSuccess?.(result);
+      client.assertConnected();
       let { finishReason, lastUsage } = summary;
       if (!native) {
         finishReason = openAIFinishReason(summary.stopReason);
@@ -177,7 +180,7 @@ async function streamSynthesisAsOpenAI(format, baseUrl, provider, model, message
     res.end();
     const latency = Date.now() - startTime;
     Logger.info(`[Synthesizer] ${format}->OpenAI 流式完成: latency=${latency}ms, content_length=${totalContent.length}, stream_id=${streamMeta.id}`);
-    return { content: totalContent, usage, model_id: model, latency };
+    return result;
   });
 }
 
@@ -203,7 +206,10 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
         if (typeof text === 'string') return emitText(text);
       });
     const { totalContent, usage, hasToolCalls, completed, chunkCount } = summary;
+    const result = { content: totalContent, usage, model_id: model, latency: Date.now() - startTime };
     if (completed && !isClosed()) {
+      await options.beforeSuccess?.(result);
+      client.assertConnected();
       const stopReason = format === 'anthropic' ? summary.stopReason : anthropicStopReason(summary.finishReason);
       await injectFusionSignature(res, {
         format: 'anthropic',
@@ -228,7 +234,7 @@ async function streamSynthesisAsAnthropic(format, baseUrl, provider, model, mess
     res.end();
     const latency = Date.now() - startTime;
     Logger.info(`[Synthesizer] ${format}->Anthropic 流式完成: latency=${latency}ms, chunks=${chunkCount}, content_length=${totalContent.length}`);
-    return { content: totalContent, usage, model_id: model, latency };
+    return result;
   });
 }
 

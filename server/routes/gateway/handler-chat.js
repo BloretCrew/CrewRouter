@@ -446,7 +446,67 @@ async function handleChatCompletion(req, res) {
   }
 }
 
-// Fusion 模型请求处理
+async function persistFusionUsage(req, result, messages, startTime, stream) {
+  const { promptTokens: fusionPromptTokens, completionTokens: fusionCompletionTokens,
+    weightedTokens: totalWeightedTokens, totalTokens } = result.billing;
+
+  if (totalWeightedTokens <= 0 && totalTokens <= 0) return;
+  const fusionPointsCost = totalWeightedTokens / 1000000;
+  const signal = req._requestLifecycle?.signal;
+  let usageResult;
+  try {
+    signal?.throwIfAborted();
+    const pointsToDeduct = await adjustBillingCost(totalWeightedTokens, fusionPointsCost, {
+      userId: req.apiUser.userId,
+      teamId: req.apiUser.teamId,
+      model: 'fusion',
+      provider: null,
+      requestType: 'fusion',
+    });
+    // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
+    const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct });
+    const pluginMeta = await buildUsagePluginMeta({
+      userId: req.apiUser.userId,
+      model: 'fusion',
+      provider: null,
+      requestType: 'fusion',
+      apiKeyId: req.apiUser.keyId,
+    }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
+
+    const fusionMetrics = getRequestMetrics(req).fallbackSnapshot({
+      stream: !!stream, promptTokens: fusionPromptTokens, completionTokens: fusionCompletionTokens
+    });
+    const writeUsageDetail = (client, { pointsToDeduct: actualDeduct }) => client.query(
+      `INSERT INTO fusion_usage_records (user_id, api_key_id, config_id, panel_results, judge_result,
+       final_content, total_tokens, total_cost, latency_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [req.apiUser.userId, req.apiUser.keyId, null,
+       JSON.stringify(result.panelResults || []),
+       JSON.stringify(result.judgeResult || {}),
+       result.content || null, totalTokens, actualDeduct, result.fusion?.total_latency || 0]
+    );
+    signal?.throwIfAborted();
+    usageResult = await recordUsageAndDeduct({ pool, writeUsageDetail, usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
+       weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, ${usageMetricPlaceholders(20)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
+       fusionPromptTokens, fusionCompletionTokens,
+       totalWeightedTokens, null, 'fusion',
+       JSON.stringify(redactMediaForStorage(messages)), result.content || null, realDeduct,
+       Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
+       pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
+    if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw Object.assign(new Error('Billing failed; request was not charged.', { cause: error }), { code: 'fusion_billing_failed' });
+  }
+  req._usageRecordId = usageResult.id || null;
+  try {
+    recordQuotaData(req.apiUser.userId, 'fusion', totalTokens, totalWeightedTokens, usageResult.pointsToDeduct);
+  } catch (error) {
+    Logger.error('[Fusion] 配额缓存记录错误:', error);
+  }
+}
+
 async function handleFusionRequest(req, res, format = 'openai') {
   const { messages, temperature, max_tokens, stream, fusion_preset, tools, tool_choice, response_format } = req.body;
 
@@ -478,6 +538,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
         requestContext: req._upstreamAttemptContext,
         signal: req._requestLifecycle?.signal,
         requestUserId: req.apiUser.userId,
+        beforeStreamSuccess: result => persistFusionUsage(req, result, messages, startTime, true),
         apiKeyFusionConfig: {
           panel_models: req.apiUser.fusionPanelModels || [],
           judge_model_id: req.apiUser.fusionJudgeModelId || '',
@@ -535,65 +596,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
       }
     }
 
-    const { promptTokens: fusionPromptTokens, completionTokens: fusionCompletionTokens,
-      weightedTokens: totalWeightedTokens, totalTokens } = result.billing;
-
-    const fusionPointsCost = totalWeightedTokens / 1000000;
-
-    if (fusionPointsCost > 0 || totalTokens > 0) {
-      let billingCommitted = false;
-      try {
-        const pointsToDeduct = await adjustBillingCost(totalWeightedTokens, fusionPointsCost, {
-          userId: req.apiUser.userId,
-          teamId: req.apiUser.teamId,
-          model: 'fusion',
-          provider: null,
-          requestType: 'fusion',
-        });
-        // 前置配额决策：usage_records.cost 写实扣值（任一配额有余量 → 0；全部耗尽 → 加权 token 费用）
-        const realDeduct = await calculatePointsToDeduct({ userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct });
-        const pluginMeta = await buildUsagePluginMeta({
-          userId: req.apiUser.userId,
-          model: 'fusion',
-          provider: null,
-          requestType: 'fusion',
-          apiKeyId: req.apiUser.keyId,
-        }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
-
-        const fusionMetrics = getRequestMetrics(req).fallbackSnapshot({
-          stream: !!stream, promptTokens: fusionPromptTokens, completionTokens: fusionCompletionTokens
-        });
-        const writeUsageDetail = (client, { pointsToDeduct: actualDeduct }) => client.query(
-          `INSERT INTO fusion_usage_records (user_id, api_key_id, config_id, panel_results, judge_result,
-           final_content, total_tokens, total_cost, latency_ms)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [req.apiUser.userId, req.apiUser.keyId, null,
-           JSON.stringify(result.panelResults || []),
-           JSON.stringify(result.judgeResult || {}),
-           result.content || null, totalTokens, actualDeduct, result.fusion?.total_latency || 0]
-        );
-        const usageResult = await recordUsageAndDeduct({ pool, writeUsageDetail, usageQuery: `INSERT INTO usage_records (user_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
-           weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, ${usageMetricPlaceholders(20)}) RETURNING id`, usageValues: [req.apiUser.userId, req.apiUser.keyId, totalTokens,
-           fusionPromptTokens, fusionCompletionTokens,
-           totalWeightedTokens, null, 'fusion',
-           JSON.stringify(redactMediaForStorage(messages)), result.content || null, realDeduct,
-           Date.now() - startTime, clientIp(req), clientMetaFromReq(req).requestSource, clientMetaFromReq(req).userAgent,
-           pluginMeta, ...modelIdentityValues(req, true), ...usageMetricValues(fusionMetrics)], userId: req.apiUser.userId, teamId: req.apiUser.teamId, weightedTokens: totalWeightedTokens, pointsCost: pointsToDeduct, pointsToDeduct: realDeduct });
-        if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
-        billingCommitted = true;
-        req._usageRecordId = usageResult.id || null;
-
-        recordQuotaData(req.apiUser.userId, 'fusion', totalTokens, totalWeightedTokens, usageResult.pointsToDeduct);
-      } catch (err) {
-        Logger.error('[Fusion] 用量记录错误:', err);
-        if (!billingCommitted) {
-          if (!res.headersSent) return sendFusionError(500, 'server_error', 'Billing failed; request was not charged.');
-          res.destroy(err);
-          return;
-        }
-      }
-    }
+    if (!stream) await persistFusionUsage(req, result, messages, startTime, false);
 
     if (jsonResponse && !res.destroyed && !req._requestLifecycle?.signal.aborted) {
       try {
@@ -610,9 +613,10 @@ async function handleFusionRequest(req, res, format = 'openai') {
       }
       if (!res.destroyed && !req._requestLifecycle?.signal.aborted) res.json(jsonResponse);
     }
-    Logger.info(`[Fusion] 完成: latency=${Date.now() - startTime}ms, tokens=${totalTokens}, weightedTokens=${totalWeightedTokens}`);
+    Logger.info(`[Fusion] 完成: latency=${Date.now() - startTime}ms, tokens=${result.billing.totalTokens}, weightedTokens=${result.billing.weightedTokens}`);
   } catch (error) {
     const denied = error?.code === 'model_access_denied';
+    const billingFailed = error?.code === 'fusion_billing_failed';
     const status = denied ? 403 : 500;
     Logger.error(`[Fusion] 处理失败: ${error.message}, code=${error.code || 'unknown'}, stack=${error.stack}`);
     captureCallError(req, {
@@ -623,7 +627,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
     if (res.headersSent && stream) {
       const downstream = requestLifecycle.watchResponseStream(res, req._requestLifecycle?.signal);
       try {
-        const message = 'Fusion processing failed';
+        const message = billingFailed ? error.message : 'Fusion processing failed';
         const frame = format === 'anthropic'
           ? { event: 'error', data: { type: 'error', error: { type: 'api_error', message } } }
           : { data: { error: { type: 'server_error', message } } };
@@ -639,6 +643,7 @@ async function handleFusionRequest(req, res, format = 'openai') {
       return;
     }
     if (!res.headersSent) {
+      if (billingFailed) return sendFusionError(500, 'server_error', error.message);
       if (format === 'anthropic') {
         res.status(status).json({ type: 'error', error: { type: denied ? 'permission_error' : 'api_error', message: error.message, ...(denied ? { code: 'model_access_denied' } : {}) } });
       } else {

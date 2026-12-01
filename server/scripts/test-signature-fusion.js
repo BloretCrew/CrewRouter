@@ -219,25 +219,28 @@ for (const outcome of ['success', 'malformed', 'non-text', 'deadline', 'client']
 
 for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint', 'group']) {
   test(`合成发送前复核 ${change}，不重复选择供应商组`, async () => {
-    const model = { id: 'outer', provider: 'group-root', upstream_model_id: 'outer-upstream' };
+    const model = { id: 'outer', provider: 'group-root', upstream_model_id: 'outer-upstream', model_multiplier: 3 };
     const provider = { id: 'selected', format: 'anthropic', base_url: 'https://mock.invalid', grp: 'group' };
     const freshProvider = { ...provider, api_key: 'rotated' };
     const lookups = [];
     let modelReads = 0;
     let sends = 0;
+    let billedResult;
     const synthesizer = loadActual('fusion/synthesizer.js', {
       '../logger': logger,
       './billing': fusionBilling,
       './upstream-transport': fusionTransport({}),
       './synthesis-prompt': require('../fusion/synthesis-prompt'),
-      './synthesis-relay': { async streamSynthesis(_clientFormat, format, url, selected, upstreamModel) {
+      './synthesis-relay': { async streamSynthesis(_clientFormat, format, url, selected, upstreamModel, _messages, _res, options) {
         sends++;
         assert.equal(format, provider.format);
         assert.equal(url, provider.base_url);
         assert.equal(selected.id, provider.id);
         assert.equal(selected.api_key, 'rotated');
         assert.equal(upstreamModel, model.upstream_model_id);
-        return {};
+        const result = { content: 'test', usage: { promptTokens: 2, completionTokens: 1 } };
+        await options.beforeSuccess(result);
+        return result;
       } }
     });
     const { processFusion } = fusionStages(undefined, provider, async (_pool, userId) => {
@@ -262,9 +265,15 @@ for (const change of ['unchanged', 'model', 'permission', 'provider', 'endpoint'
     const res = Object.assign(new EventEmitter(), { setHeader() {}, flushHeaders() {}, write() { return true; } });
     const pending = processFusion({ messages: [] }, new EventEmitter(), {
       stream: true, res, requestUserId: 1,
+      async beforeStreamSuccess(result) {
+        assert.equal(billedResult, undefined);
+        assert.equal(result.billing.weightedTokens, 9);
+        assert.equal(result.billing.totalTokens, 3);
+        billedResult = result;
+      },
       apiKeyFusionConfig: { panel_models: ['panel'], judge_model_id: 'judge', outer_model_id: model.id }
     });
-    if (change === 'unchanged') await pending;
+    if (change === 'unchanged') assert.equal(await pending, billedResult);
     else await assert.rejects(pending, /未找到|未配置|配置已变更/);
     assert.equal(modelReads, 2);
     assert.deepEqual(lookups, ['group-root', 'group', ...(['model', 'permission'].includes(change) ? [] : ['selected'])]);

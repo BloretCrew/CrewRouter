@@ -86,7 +86,7 @@ mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSig
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
 mock('fusion/index.js', {
-  async processFusion(body, req, { res, format, signal, requestContext }) {
+  async processFusion(body, req, { res, format, signal, requestContext, beforeStreamSuccess }) {
     const mode = req.headers['x-test-fusion'];
     if (mode === 'buffered') {
       return { content: 'buffered-fusion', usage: { completionTokens: 1 },
@@ -103,6 +103,10 @@ mock('fusion/index.js', {
       const { synthesizeStream } = require('../fusion/synthesizer');
       return synthesizeStream({ outer_model_id: 'outer' }, body.messages, {}, [], res, {
         format, signal, requestContext,
+        beforeSuccess: result => {
+          const { summarizeFusionUsage } = require('../fusion/billing');
+          return beforeStreamSuccess({ ...result, billing: summarizeFusionUsage([], null, result) });
+        },
         getModelConfig: async () => ({ id: 'local-outer', upstream_model_id: 'outer', provider: state.provider.id, model_multiplier: 7 }),
         getProviderForRequest: async () => ({ ...state.provider })
       }).then(result => {
@@ -416,7 +420,7 @@ async function main() {
       assert.equal(f.received.length, 0);
       assert.equal(state.billingAttempts, 0);
     });
-    test(`Fusion disconnect during terminal backpressure skips successful billing on ${route}`, {
+    test(`Fusion disconnect during terminal backpressure keeps the committed billing on ${route}`, {
       format: route === '/messages' ? 'anthropic' : 'openai',
       cancelOnEvent: route === '/messages' ? 'event: message_stop' : 'data: [DONE]'
     }, async f => {
@@ -428,9 +432,21 @@ async function main() {
         return true;
       });
       await eventually(() => state.fusionFailures === 1, 'Fusion cancellation must settle through the failure path');
-      assert.equal(state.billingAttempts, 0);
+      assert.equal(state.billingAttempts, 1);
+      assert.ok(state.fusionDetail);
       assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
       assert.equal(f.received.length, 1);
+    });
+    test(`Fusion streaming rollback emits an error instead of a success terminal on ${route}`, {
+      format: route === '/messages' ? 'anthropic' : 'openai', billingFailure: true
+    }, async f => {
+      const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' });
+      assert.equal(result.status, 200);
+      assert.match(result.text, /local-text/);
+      assert.match(result.text, /Billing failed; request was not charged/);
+      assert.doesNotMatch(result.text, /message_stop|"finish_reason":"stop"|\[DONE\]/);
+      assert.equal(state.billingAttempts, 1);
+      assert.equal(state.fusionDetail, null);
     });
     for (const mode of ['stream-error', 'stream-missing-terminal']) {
       test(`Fusion ${mode} reaches the gateway error path on ${route}`, {

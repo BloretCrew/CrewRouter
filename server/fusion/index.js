@@ -373,6 +373,26 @@ async function runFusion(body, req, options, clientStream, signal) {
   }
 
   throwIfAborted();
+  const completeResult = finalResult => {
+    const totalLatency = Date.now() - startTime;
+    const billing = summarizeFusionUsage(panelResults, judgeResult, finalResult);
+    return {
+      ...finalResult,
+      fusion: {
+        config: fusionConfig.name,
+        panel_count: panelResults.length,
+        panel_success: panelSuccess,
+        judge_consensus: judgeResult.consensus?.length || 0,
+        judge_contradictions: judgeResult.contradictions?.length || 0,
+        total_latency: totalLatency
+      },
+      totalTokens: billing.totalTokens,
+      billing,
+      panelResults,
+      judgeResult
+    };
+  };
+  let completedResult;
   const finalResult = await synthesize(fusionConfig, messages, judgeResult, panelResults, {
     temperature: temperature || fusionConfig.temperature,
     max_tokens: safeMaxTokens,
@@ -389,32 +409,13 @@ async function runFusion(body, req, options, clientStream, signal) {
     synthesisTarget,
     clientStream,
     requestContext,
+    beforeSuccess: options.beforeStreamSuccess && (async result => {
+      completedResult = completeResult(result);
+      await options.beforeStreamSuccess(completedResult);
+    }),
     signal
   });
-
-  const totalLatency = Date.now() - startTime;
-
-  // 计算总 token 和成本
-  const billing = summarizeFusionUsage(panelResults, judgeResult, finalResult);
-  const { totalTokens } = billing;
-
-  Logger.info(`[Fusion] 完成: latency=${totalLatency}ms, totalTokens=${totalTokens}`);
-
-  return {
-    ...finalResult,
-    fusion: {
-      config: fusionConfig.name,
-      panel_count: panelResults.length,
-      panel_success: panelResults.filter(r => r.success).length,
-      judge_consensus: judgeResult.consensus?.length || 0,
-      judge_contradictions: judgeResult.contradictions?.length || 0,
-      total_latency: totalLatency
-    },
-    totalTokens,
-    billing,
-    panelResults,
-    judgeResult
-  };
+  return completedResult || completeResult(finalResult);
 }
 
 module.exports = {

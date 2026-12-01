@@ -97,8 +97,12 @@ async function synthesizeStream(fusionConfig, originalMessages, judgeResult, pan
       throw Object.assign(new Error('Fusion 外层合成供应商配置已变更，请重试'), { code: 'fusion_synthesis_target_changed' });
     }
     const synthesisMessages = buildSynthesisMessages(originalMessages, judgeResult, panelResults, options);
-    const result = await streamSynthesis(clientFormat, upstreamFormat, provider.base_url, upstreamProvider, upstreamModelId, synthesisMessages, res, options);
-    return { ...result, [billingModel]: modelConfig };
+    const attachBilling = result => ({ ...result, [billingModel]: modelConfig });
+    const relayOptions = options.beforeSuccess ? {
+      ...options, beforeSuccess: result => options.beforeSuccess(attachBilling(result))
+    } : options;
+    const result = await streamSynthesis(clientFormat, upstreamFormat, provider.base_url, upstreamProvider, upstreamModelId, synthesisMessages, res, relayOptions);
+    return attachBilling(result);
   } catch (err) {
     Logger.error(`[Synthesizer] 流式合成失败: ${err.message}`);
     throw err;
