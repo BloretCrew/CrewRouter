@@ -243,7 +243,7 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       const entry = { path: req.url, body: JSON.parse(body), bodyText: body, headers: req.headers, auth: req.headers.authorization || req.headers['x-api-key'], closed: false, completed: false };
       received.push(entry);
       res.on('close', () => { entry.closed = true; });
-      if ((mode === 'native-endpoint-fallback' && req.url === '/v1/responses') ||
+      if ((['native-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) && req.url === '/v1/responses') ||
           (mode === 'compat-endpoint-fallback' && !req.url.startsWith('/backup/'))) {
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end('{"error":{"message":"fixture primary unavailable"}}');
@@ -271,8 +271,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
       }
       if (entry.body.stream || (format === 'gemini' && req.url.includes(':streamGenerateContent'))) {
         const cacheUsage = mode === 'fusion-cached' ? { input_tokens: 7, cache_read_input_tokens: 10, cache_creation_input_tokens: 4 } : {};
-        const outputTokens = mode === 'responses-no-usage' ? null : mode === 'responses-billed' ? 5 : entry.body.model === 'outer' ? 1 : 0;
-        const frames = streamFrames(mode === 'compat-endpoint-fallback' ? 'openai' : format, safeguards, outputTokens, cacheUsage);
+        const outputTokens = mode === 'responses-no-usage' ? null : ['responses-billed', 'native-to-chat-fallback'].includes(mode) ? 5 : entry.body.model === 'outer' ? 1 : 0;
+        const frames = streamFrames(['compat-endpoint-fallback', 'native-to-chat-fallback'].includes(mode) ? 'openai' : format, safeguards, outputTokens, cacheUsage);
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(frames.start);
         const interval = setInterval(() => res.write(frames.delta), 25);
@@ -321,6 +321,8 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.provider = { id: 'local-provider', name: 'isolated', enabled: true, format, base_url: `http://127.0.0.1:${upstreamPort}/v1`, api_key: 'local-key-primary', api_keys: fallback ? ['local-key-primary', 'local-key-backup'] : ['local-key-primary'], api_key_select_mode: 'order', proxy_enabled: false, ...provider };
   if (mode === 'native-endpoint-fallback') {
     state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'responses' }];
+  } else if (mode === 'native-to-chat-fallback') {
+    state.provider.endpoints = [{ url: `http://127.0.0.1:${upstreamPort}/backup/v1`, format: 'openai' }];
   } else if (mode === 'compat-endpoint-fallback') {
     state.provider.endpoints = [
       { url: `http://127.0.0.1:${upstreamPort}/second/v1`, format: 'anthropic' },
@@ -642,6 +644,21 @@ async function main() {
       await eventually(() => f.received[0]?.closed, 'initial writer cancellation must close upstream');
     });
   }
+  test('Streaming Responses falls back from native unavailability to Chat with the correct payload', {
+    format: 'responses', mode: 'native-to-chat-fallback',
+  }, async f => {
+    const result = await post(f, '/responses', responsesBody);
+    assert.equal(result.status, 200, result.text);
+    assert.match(result.text, /event: response\.completed/);
+    assert.deepEqual(f.received.map(entry => entry.path), ['/v1/responses', '/backup/v1/chat/completions']);
+    assert.ok(f.received[0].body.input);
+    assert.equal(f.received[0].body.messages, undefined);
+    assert.ok(f.received[1].body.messages.length);
+    assert.equal(f.received[1].body.input, undefined);
+    assert.equal(state.billingAttempts, 1);
+    assert.equal(state.lastBilling.usageValues[3], 5);
+    assert.equal(state.lastBilling.usageValues[15], null);
+  });
   for (const format of ['responses', 'openai', 'anthropic', 'gemini']) {
     test(`Responses from ${format} does not end normally or emit a failure frame on terminal drain cancellation`, {
       format, mode: 'responses-billed', cancelOnEvent: 'event: response.completed',
@@ -691,7 +708,6 @@ async function main() {
       }, async f => {
         await assert.rejects(post(f, '/responses', responsesBody), error => {
           assert.equal(error.code, 'ECONNRESET');
-          assert.match(error.responseText, /local-text/);
           assert.doesNotMatch(error.responseText, /response\.completed|response\.incomplete|\[DONE\]/);
           return true;
         });

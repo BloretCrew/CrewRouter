@@ -2,7 +2,7 @@
 
 // 网关实现：handleResponses
 
-const { filterResponsesLiteHeader, sendResponsesFailure } = require('../../utils/responses-compat');
+const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
 const { sendGenerationFailure } = require('../../utils/generation-failure');
 const Logger = require('../../logger');
 const { recordModelCall } = require('../../utils/model-uptime');
@@ -31,17 +31,13 @@ const {
   endpointCandidatesFor,
   makeEndpointProvider,
   isEndpointRetryableStatus,
-  normalizeProviderEndpoints
 } = require('../../utils/provider-endpoints');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const protocolBridge = require('../../protocol/bridge');
 const wireShapes = require('../../protocol/wire-shapes');
 const bridgeProxy = require('../../gateway/bridge-proxy');
-const { relaySignatureStream } = require('../../utils/signature-stream-relay');
 const {
   getRequestMetrics,
-  markActiveFirstByte,
-  markActiveToken,
   forwardUpstreamHeaders,
 } = require('../../utils/request-metrics');
 const swallowImages = require('../../utils/swallow-images');
@@ -49,7 +45,7 @@ const { applySwallowImagesIfEnabled } = swallowImages;
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
 const { buildUpstreamHeaders } = require('./auth');
-const { handleNativeResponses } = require('./native-responses');
+const { relayNativeResponses } = require('./native-responses');
 const { persistResponsesUsage } = require('./responses-usage');
 const { proxyAnthropicForResponses, proxyOpenAIForResponses, streamAnthropicAsResponses, streamOpenAIAsResponses } = require('./bridge-responses');
 const { affinityKeyForRequest } = require('./cache-control');
@@ -62,14 +58,6 @@ const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, buildUpstreamExceptionError, forwardUpstreamRetryAfter, isProxyErrorResult, readUpstreamErrorBody } = require('./upstream');
-
-const nativeResponsesServices = {
-  endpointCandidatesFor, makeEndpointProvider, beginEndpointAttempt, cleanBaseUrl, upstreamUrl,
-  buildUpstreamHeaders, getRequestMetrics, fetchWithModelIdentity, UPSTREAM_STREAM_TIMEOUT,
-  canRetryUpstreamError, Logger, isEndpointRetryableStatus, recordModelCall, recordLiveCallTest,
-  captureCallError, forwardUpstreamRetryAfter, sendGenerationFailure, buildUpstreamExceptionError,
-  relaySignatureStream, forwardUpstreamHeaders,
-};
 
 async function handleResponses(req, res) {
   if (!await refreshApiUserForRequest(req, res)) return;
@@ -139,7 +127,6 @@ async function handleResponses(req, res) {
   let modelConfig = null;
   let upstreamModel = null;
   let provider = null;
-  let providerWithKey = null;
   let currentProxyInfo = null;
   let chatBody = null;
   let selectedQueueIndex = -1;
@@ -177,9 +164,6 @@ async function handleResponses(req, res) {
     model = queueModelId;
     provider = prov;
     currentProxyInfo = await proxyPool.getProxyAgent(provider, affinityKeyForRequest(req, req.body));
-    // 主 Key 预置；非流式/流式实际调用会再走多 Key fallback
-    const effectiveApiKey = await getEffectiveApiKey(provider);
-    providerWithKey = { ...provider, api_key: effectiveApiKey };
     chatBody = {
       model: upstreamModel, messages, temperature, max_tokens: max_output_tokens, top_p,
       tools: chatTools, tool_choice, response_format: responseFormat, stream: !!stream
@@ -280,7 +264,6 @@ async function handleResponses(req, res) {
 
       try {
         const result = await runWithEndpointFallback(provider, req, res, hasMore, 'responses', async (pwk, keyOpts) => {
-          providerWithKey = pwk;
           const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse, beforeSuccess: usage => beforeSuccess(pwk, usage) };
           if (pwk.format === 'responses') return runNativeResponses(pwk, keyOpts);
           if (pwk.format === 'gemini') {
@@ -390,46 +373,50 @@ async function handleResponses(req, res) {
 
   const liveCallStart = Date.now();
   try {
-    if (await handleNativeResponses({ req, res, provider, providerWithKey, modelConfig, model, upstreamModel, body, currentProxyInfo, respId, input, stream, services: nativeResponsesServices }) !== false) return;
-
     // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
     const streamCandidates = endpointCandidatesFor(provider, 'responses');
+    const providerWithKey = { ...provider, api_key: await getEffectiveApiKey(provider) };
     let streamAttempt = null;
     let response = null;
-    let streamEndpoint = null;
+    let selectedProvider = null;
     let lastStreamError = null;
     let streamErrText = null;
     const bodyTextByFormat = new Map();
     let decodedChatBody;
     for (let ei = 0; ei < streamCandidates.length; ei++) {
       const endpoint = streamCandidates[ei];
-      const endpointProvider = makeEndpointProvider(provider, endpoint);
+      const endpointProvider = makeEndpointProvider(providerWithKey, endpoint);
       const hasMoreEndpoints = ei < streamCandidates.length - 1;
       beginEndpointAttempt(req, provider, endpoint, ei, streamCandidates.length, 'responses');
       const isAnthropic = endpoint.format === 'anthropic';
       const isGemini = endpoint.format === 'gemini';
+      const isNative = endpoint.format === 'responses';
       const url = isGemini
         ? bridgeProxy.buildUpstreamEndpoint(endpointProvider, upstreamModel, { stream: true }).url
-        : upstreamUrl(cleanBaseUrl(endpoint.url), isAnthropic ? '/messages' : '/chat/completions');
+        : upstreamUrl(cleanBaseUrl(endpoint.url), isNative ? '/responses' : isAnthropic ? '/messages' : '/chat/completions');
       const headers = isAnthropic
         ? buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' })
-        : buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, isGemini ? 'gemini' : undefined);
+        : buildUpstreamHeaders(endpointProvider, req, { 'Content-Type': 'application/json' }, isGemini || isNative ? endpoint.format : undefined);
       if (endpointProvider.api_key) {
         if (isAnthropic) headers['x-api-key'] = endpointProvider.api_key;
         else if (isGemini) headers['x-goog-api-key'] = endpointProvider.api_key;
         else headers['Authorization'] = `Bearer ${endpointProvider.api_key}`;
       }
-      const payloadFormat = isGemini ? 'gemini' : isAnthropic ? 'anthropic' : 'openai';
+      const payloadFormat = endpoint.format;
       if (!bodyTextByFormat.has(payloadFormat)) {
         let payload = chatBody;
-        if (payloadFormat !== 'openai') {
+        if (isNative) {
+          payload = buildNativeResponsesBody(body, upstreamModel, modelConfig.forward_reasoning_effort);
+          if (!payload.input) return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
+        } else if (isGemini || isAnthropic) {
           decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
           payload = bridgeProxy.buildUpstreamPayload({ format: payloadFormat }, decodedChatBody, { stream: true });
         }
         bodyTextByFormat.set(payloadFormat, JSON.stringify(payload));
       }
       streamAttempt = getRequestMetrics(req).beginAttempt({
-        stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format
+        stream: true, model: upstreamModel, providerId: endpointProvider.id, format: endpoint.format,
+        serviceTier: isNative ? body.service_tier : undefined,
       });
       try {
         response = await fetchWithModelIdentity(url, {
@@ -448,7 +435,8 @@ async function handleResponses(req, res) {
         }
         throw error;
       }
-      if (response.ok) { streamEndpoint = endpoint; break; }
+      selectedProvider = endpointProvider;
+      if (response.ok) break;
       streamErrText = await response.text();
       if (hasMoreEndpoints && !res.headersSent && isEndpointRetryableStatus(response.status)) {
         Logger.warn(`[EndpointFallback] provider=${provider.id} responses-stream endpoint=${ei + 1}/${streamCandidates.length} status=${response.status}，切换下一端点`);
@@ -468,7 +456,9 @@ async function handleResponses(req, res) {
     }
     if (!response.ok) {
       forwardUpstreamRetryAfter(res, response.status, response);
-      Logger.error(`[Responses/${streamEndpoint?.format === 'anthropic' ? 'Anthropic' : 'OpenAI'}] 上游错误: status=${response.status}`);
+      Logger.error(`[Responses/${selectedProvider.format}] 上游错误: status=${response.status}`);
+      recordModelCall(modelConfig.id || model, false);
+      recordLiveCallTest(modelConfig.id || model, { ok: false, error: `HTTP ${response.status}` });
       captureCallError(req, {
         modelId: modelConfig.id || model, providerId: provider?.id, requestType: 'responses',
         status: response.status, body: streamErrText, isFinal: true
@@ -492,7 +482,12 @@ async function handleResponses(req, res) {
       });
     };
     let result;
-    if (streamEndpoint?.format === 'gemini') {
+    if (selectedProvider.format === 'responses') {
+      result = await relayNativeResponses({
+        req, res, provider: selectedProvider, modelConfig, model, upstreamModel, upstreamResp: response,
+        attempt: streamAttempt, input, liveCallStart,
+      });
+    } else if (selectedProvider.format === 'gemini') {
       result = await streamBridgeAsClient({
         response,
         upstreamFormat: 'gemini',
@@ -501,14 +496,14 @@ async function handleResponses(req, res) {
         res,
         id: respId,
         model: upstreamModel,
-        provider: providerWithKey,
+        provider: selectedProvider,
         beforeSuccess,
       });
     } else {
-      const convertStream = streamEndpoint?.format === 'anthropic' ? streamAnthropicAsResponses : streamOpenAIAsResponses;
+      const convertStream = selectedProvider.format === 'anthropic' ? streamAnthropicAsResponses : streamOpenAIAsResponses;
       result = await convertStream(response.body.getReader(), new TextDecoder(), res, req, respId, upstreamModel, body, {
-        provider: providerWithKey,
-        providerName: providerWithKey.name,
+        provider: selectedProvider,
+        providerName: selectedProvider.name,
         beforeSuccess,
       });
     }
