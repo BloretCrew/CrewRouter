@@ -81,6 +81,7 @@ const proxyPool = require('../proxy-pool');
 const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');
 
 const readers = [];
+let onReaderRead;
 const originalGetReader = ReadableStream.prototype.getReader;
 ReadableStream.prototype.getReader = function getReader(...args) {
   const reader = originalGetReader.apply(this, args);
@@ -88,6 +89,14 @@ ReadableStream.prototype.getReader = function getReader(...args) {
   readers.push(stats);
   const cancel = reader.cancel.bind(reader);
   const release = reader.releaseLock.bind(reader);
+  const read = reader.read.bind(reader);
+  const onRead = onReaderRead;
+  let reads = 0;
+  reader.read = (...values) => {
+    const pending = read(...values);
+    if (++reads === 2) onRead?.();
+    return pending;
+  };
   reader.cancel = (...values) => { stats.canceled++; return cancel(...values); };
   reader.releaseLock = () => { stats.released++; return release(); };
   return reader;
@@ -249,10 +258,9 @@ async function main() {
           : mode === 'missing-terminal' ? protocol.stop : '');
         f = await fixture(frames, mode.endsWith('-cancel'), mode === 'success-zstd' ? 'zstd' : null);
         let error;
-        let cancelTimer;
-        if (mode === 'read-cancel') cancelTimer = setTimeout(() => { res.destroyed = true; res.emit('close'); }, 50);
+        if (mode === 'read-cancel') onReaderRead = () => { res.destroyed = true; res.emit('close'); };
         try { await bounded(invoke(name, f, res)); } catch (caught) { error = caught; }
-        finally { clearTimeout(cancelTimer); }
+        finally { onReaderRead = undefined; }
         if (mode === 'success' || mode === 'success-no-space-terminal' || mode === 'success-zstd') {
           assert.equal(error, undefined, error?.stack);
           assert.ok(res.text.includes(name.startsWith('stream') ? 'response.completed' : name.includes('ToAnthropic') ? '"type":"message_stop"' : 'data: [DONE]'), 'Normal terminal must produce success');

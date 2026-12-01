@@ -11,10 +11,10 @@
  * This module only handles framing; protocol semantics stay in the codecs.
  */
 
-const CRLF = /\r\n?/g;
-
 function createSSEParser() {
   let buffer = '';
+  let skipLeadingLf = false;
+  const lineBreak = /\r\n?|\n/g;
   let eventName = '';
   let dataLines = [];
   let lastEventId;
@@ -72,24 +72,30 @@ function createSSEParser() {
 
   return {
     push(chunk) {
-      buffer += String(chunk == null ? '' : chunk).replace(CRLF, '\n');
       const frames = [];
-      let index;
-      while ((index = buffer.indexOf('\n')) !== -1) {
-        const line = buffer.slice(0, index);
-        buffer = buffer.slice(index + 1);
-        const frame = processLine(line);
+      const text = String(chunk ?? '');
+      if (!text) return frames;
+      let start = skipLeadingLf && text[0] === '\n' ? 1 : 0;
+      skipLeadingLf = text.endsWith('\r');
+      lineBreak.lastIndex = start;
+      let match;
+      while ((match = lineBreak.exec(text)) !== null) {
+        const frame = processLine(buffer + text.slice(start, match.index));
+        buffer = '';
+        start = lineBreak.lastIndex;
         if (frame) frames.push(frame);
       }
+      buffer += text.slice(start);
       return frames;
     },
     end() {
       const frames = [];
       if (buffer) {
-        const frame = processLine(buffer.replace(/\r/g, ''));
+        const frame = processLine(buffer);
         if (frame) frames.push(frame);
         buffer = '';
       }
+      skipLeadingLf = false;
       const frame = flushFrame();
       if (frame) frames.push(frame);
       return frames;
