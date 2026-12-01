@@ -500,7 +500,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
       await handleEvent(event);
     }
   };
-  try {
+  const readUpstream = async () => {
     while (true) {
       upstream.assertConnected();
       const { done, value } = await reader.read();
@@ -514,60 +514,68 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     if (!terminalReceived) {
       throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
     }
-  } catch (err) {
-    Logger.warn(`[${logPrefix}] 上游流读取异常: ${err.message}`);
-    if (!upstream.isDisconnected()) res.end();
-    throw err;
-  } finally {
-    await upstream.close();
-  }
-  upstream.assertConnected();
+  };
+  try {
+    try {
+      await readUpstream();
+    } catch (err) {
+      Logger.warn(`[${logPrefix}] 上游流读取异常: ${err.message}`);
+      if (!upstream.isDisconnected()) res.end();
+      throw err;
+    } finally {
+      await upstream.closeReader();
+    }
+    upstream.assertConnected();
 
-  const residual = opts.scrubber ? opts.scrubber.flush() : '';
-  if (residual) {
-    content += residual;
-    await sendChunk({ content: residual });
-  }
+    const residual = opts.scrubber ? opts.scrubber.flush() : '';
+    if (residual) {
+      content += residual;
+      await sendChunk({ content: residual });
+    }
 
-  for (const row of toolBuffer.forceRemaining()) await emitToolRow(row);
+    for (const row of toolBuffer.forceRemaining()) await emitToolRow(row);
 
-  // 收尾前允许调用方追加内容（例如签名页脚），仍作为普通 content chunk 发送。
-  const finishReason = wireShapes.chatFinishReason(terminalStatus, null, sawToolCall, incompleteReason);
-  if (typeof opts.onBeforeFinish === 'function' && !res.writableEnded) {
-    const extra = await opts.onBeforeFinish({
-      hasTextContent: content.length > 0,
-      hasToolCalls: sawToolCall,
-      finishReason,
+    // 收尾前允许调用方追加内容（例如签名页脚），仍作为普通 content chunk 发送。
+    const finishReason = wireShapes.chatFinishReason(terminalStatus, null, sawToolCall, incompleteReason);
+    upstream.assertConnected();
+    if (typeof opts.onBeforeFinish === 'function') {
+      const extra = await opts.onBeforeFinish({
+        hasTextContent: content.length > 0,
+        hasToolCalls: sawToolCall,
+        finishReason,
+        usage: streamUsage
+      });
+      if (extra) await sendChunk({ content: extra });
+    }
+
+    // 流结束：发送带 finish_reason 的收尾 chunk + usage（须在 res.end() 之前）
+    const finishChunk = {
+      id,
+      object: 'chat.completion.chunk',
+      created,
+      model,
+      choices: [{
+        index: 0,
+        delta: {},
+        finish_reason: finishReason
+      }]
+    };
+    if (streamUsage && (streamUsage.input_tokens != null || streamUsage.output_tokens != null || streamUsage.total_tokens != null || streamUsage.prompt_tokens != null)) {
+      finishChunk.usage = wireShapes.chatUsage(streamUsage);
+    }
+    await write(`data: ${JSON.stringify(finishChunk)}\n\n`);
+    await write('data: [DONE]\n\n');
+    upstream.assertConnected();
+    res.end();
+
+    return {
+      content: sawContentDelta ? content : (sawReasoningDelta ? '' : content),
+      reasoning,
       usage: streamUsage
-    });
-    if (extra) await sendChunk({ content: extra });
+    };
+  } finally {
+    upstream.dispose();
   }
-
-  // 流结束：发送带 finish_reason 的收尾 chunk + usage（须在 res.end() 之前）
-  const finishChunk = {
-    id,
-    object: 'chat.completion.chunk',
-    created,
-    model,
-    choices: [{
-      index: 0,
-      delta: {},
-      finish_reason: finishReason
-    }]
-  };
-  if (streamUsage && (streamUsage.input_tokens != null || streamUsage.output_tokens != null || streamUsage.total_tokens != null || streamUsage.prompt_tokens != null)) {
-    finishChunk.usage = wireShapes.chatUsage(streamUsage);
-  }
-  await write(`data: ${JSON.stringify(finishChunk)}\n\n`);
-  await write('data: [DONE]\n\n');
-  upstream.assertConnected();
-  res.end();
-
-  return {
-    content: sawContentDelta ? content : (sawReasoningDelta ? '' : content),
-    reasoning,
-    usage: streamUsage
-  };
 }
 
 module.exports = {

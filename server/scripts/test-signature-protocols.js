@@ -62,6 +62,35 @@ test('Responses→Chat pauses within a chunk until drain and aborts a blocked te
   assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
 });
 
+test('Responses→Chat still detects a close during the signature hook after releasing the reader', { timeout: 3000 }, async () => {
+  const stream = new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n').body;
+  const res = new EventEmitter();
+  res.write = () => assert.fail('must not write a signature or terminal frame after close');
+  res.end = () => assert.fail('must not end after close');
+  await assert.rejects(ResponsesUpstream.streamResponsesAsChatCompletion(stream, res, {
+    async onBeforeFinish() {
+      assert.equal(stream.locked, false);
+      res.emit('close');
+      return 'signature';
+    },
+  }), { code: 'ERR_CANCELED' });
+  assert.equal(res.listenerCount('close'), 0);
+});
+
+test('Responses→Chat removes its watcher when the signature hook fails', async () => {
+  const stream = new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n').body;
+  const controller = new AbortController();
+  const res = new EventEmitter();
+  const failure = new Error('signature hook failed');
+  await assert.rejects(ResponsesUpstream.streamResponsesAsChatCompletion(stream, res, {
+    signal: controller.signal,
+    async onBeforeFinish() { throw failure; },
+  }), error => error === failure);
+  assert.equal(stream.locked, false);
+  assert.equal(res.listenerCount('close'), 0);
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});
+
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 function declarationFrom(code, name, prefix = 'async function') {
