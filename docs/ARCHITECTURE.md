@@ -326,6 +326,7 @@ User and admin latency reports share concurrent reads only for the same
 database, caller scope and normalized filters, including the requested window
 length. Each report reads totals, breakdowns, and rate-limit observations in
 one PostgreSQL statement so concurrent writes cannot split their snapshots.
+Each metric computes p50, p75, p95 and p99 in one ordered aggregate.
 Successful results are cached for 60 seconds; failed reads can be retried
 immediately.
 

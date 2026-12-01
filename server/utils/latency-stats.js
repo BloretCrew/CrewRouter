@@ -17,6 +17,7 @@ const PERCENTILES = [
   ['p95', 0.95],
   ['p99', 0.99],
 ];
+const PERCENTILE_FRACTIONS = PERCENTILES.map(([, fraction]) => fraction).join(', ');
 
 function badRequest(message) {
   const error = new Error(message);
@@ -132,10 +133,9 @@ function buildWhere(parsed, scope, userId) {
   return { params, where: clauses.join(' AND ') };
 }
 
-function percentileSelect(expression, aliasBase = expression) {
-  return PERCENTILES.map(([name, fraction]) =>
-    `percentile_cont(${fraction}) WITHIN GROUP (ORDER BY ${expression}) FILTER (WHERE ${expression} IS NOT NULL) AS ${aliasBase}_${name}`
-  ).join(',\n    ');
+function percentileSelect(column) {
+  return `percentile_cont(ARRAY[${PERCENTILE_FRACTIONS}]::double precision[])
+    WITHIN GROUP (ORDER BY ur.${column}) AS ${column}`;
 }
 
 function toNumber(value) {
@@ -152,11 +152,8 @@ function round(value, digits = 3) {
 }
 
 function mapPercentiles(row, field, digits = 0) {
-  const out = {};
-  for (const [name] of PERCENTILES) {
-    out[name] = round(row[`${field}_${name}`], digits);
-  }
-  return out;
+  const values = row[field];
+  return Object.fromEntries(PERCENTILES.map(([name], index) => [name, round(values?.[index], digits)]));
 }
 
 function mapSummary(row) {
@@ -331,10 +328,10 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       ${nameField} AS ${labelField === 'model_id' ? 'model_name' : 'provider_name'},
       COUNT(*) AS requests,
       COUNT(ur.e2e_ms) AS measured,
-      ${percentileSelect('ur.ttft_ms', 'ttft_ms')},
-      ${percentileSelect('ur.e2e_ms', 'e2e_ms')},
-      ${percentileSelect('ur.tpot_ms', 'tpot_ms')},
-      ${percentileSelect('ur.output_tps', 'output_tps')},
+      ${percentileSelect('ttft_ms')},
+      ${percentileSelect('e2e_ms')},
+      ${percentileSelect('tpot_ms')},
+      ${percentileSelect('output_tps')},
       SUM(ur.prompt_tokens) AS prompt_tokens,
       SUM(ur.cached_tokens) AS cached_tokens
     FROM measured_usage ur
@@ -349,9 +346,9 @@ async function loadLatencyStats(db, parsed, scope, userId) {
       to_char(ur.created_at, 'YYYY-MM-DD') AS date,
       COUNT(*) AS requests,
       COUNT(ur.e2e_ms) AS measured,
-      ${percentileSelect('ur.ttft_ms', 'ttft_ms')},
-      ${percentileSelect('ur.e2e_ms', 'e2e_ms')},
-      ${percentileSelect('ur.output_tps', 'output_tps')}
+      ${percentileSelect('ttft_ms')},
+      ${percentileSelect('e2e_ms')},
+      ${percentileSelect('output_tps')}
     FROM measured_usage ur
     GROUP BY to_char(ur.created_at, 'YYYY-MM-DD')
     ORDER BY date ASC
