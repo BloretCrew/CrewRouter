@@ -13,6 +13,7 @@
 
 const MAX_UPSTREAM_FRAME_LENGTH = 40 * 1024 * 1024;
 const LINE_FRAGMENT_BATCH = 64;
+const PAUSE_SCAN = Symbol('pause SSE scan');
 
 function rejectOversizedFrame() {
   throw Object.assign(new Error('Upstream SSE frame exceeds the length limit'), { code: 'upstream_sse_frame_too_large' });
@@ -79,15 +80,17 @@ function createSSELineParser(onLine, getLineLimit, onOverflow) {
     checkLimit() {
       if (bufferedLength) fits(0);
     },
-    push(text) {
+    push(text, offset) {
       if (!text) return;
-      let start = skipLeadingLf && text[0] === '\n' ? 1 : 0;
-      skipLeadingLf = text.endsWith('\r');
+      let start = offset ?? (skipLeadingLf && text[0] === '\n' ? 1 : 0);
+      if (offset === undefined) skipLeadingLf = text.endsWith('\r');
       lineBreak.lastIndex = start;
       while (lineBreak.test(text)) {
         const next = lineBreak.lastIndex;
         const crlf = next - start > 1 && text.charCodeAt(next - 1) === 10 && text.charCodeAt(next - 2) === 13;
-        if (emitLine(text, start, next - (crlf ? 2 : 1)) === false) return;
+        const action = emitLine(text, start, next - (crlf ? 2 : 1));
+        if (action === false) return;
+        if (action === PAUSE_SCAN) return next;
         start = next;
       }
       append(text, start);
@@ -193,10 +196,10 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
   }
 
   function deliver(frame) {
-    if (frame && onFrame(frame) === false) {
-      stopped = true;
-      return false;
-    }
+    if (!frame) return;
+    const action = onFrame(frame);
+    if (action === false) stopped = true;
+    return action;
   }
 
   function dropFrame() {
@@ -219,8 +222,8 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
       if (frameLength > limit) dropFrame();
       lines.checkLimit();
     },
-    push(chunk) {
-      if (!stopped) lines.push(String(chunk ?? ''));
+    push(chunk, offset) {
+      if (!stopped) return lines.push(String(chunk ?? ''), offset);
     },
     end() {
       if (stopped) return;
@@ -253,31 +256,48 @@ function createSSEParser(options = {}) {
   };
 }
 
-function createUpstreamSSEBatchReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
+function createUpstreamSSEChunkReader(mapFrame, { maxFrameLength = MAX_UPSTREAM_FRAME_LENGTH } = {}) {
   const decoder = new TextDecoder();
-  const values = [];
+  let pendingFrame;
+  let stopped = false;
   const parser = createSSEFrameReader(frame => {
-    if (!mapFrame) {
-      values.push(frame);
-      return;
-    }
-    const result = mapFrame(frame);
-    if (result?.value !== undefined) values.push(result.value);
-    if (result?.stop) return false;
+    pendingFrame = frame;
+    return PAUSE_SCAN;
   }, { maxFrameLength, onOverflow: rejectOversizedFrame });
 
+  function takeValue() {
+    const frame = pendingFrame;
+    pendingFrame = undefined;
+    if (!mapFrame) return frame;
+    const result = mapFrame(frame);
+    if (result?.stop) stopped = true;
+    return result?.value;
+  }
+
   return function* readChunk(chunk, done = false) {
+    if (stopped) return;
+    let consumed = false;
     try {
-      try {
-        parser.push(done ? decoder.decode() : decoder.decode(chunk, { stream: true }));
-        if (done) parser.end();
-      } catch (error) {
-        yield* values;
-        throw error;
+      const text = done ? decoder.decode() : decoder.decode(chunk, { stream: true });
+      let offset;
+      do {
+        offset = parser.push(text, offset);
+        if (pendingFrame) {
+          const value = takeValue();
+          if (value !== undefined) yield value;
+        }
+      } while (!stopped && offset !== undefined && offset < text.length);
+      if (done && !stopped) {
+        parser.end();
+        if (pendingFrame) {
+          const value = takeValue();
+          if (value !== undefined) yield value;
+        }
+        stopped = true;
       }
-      yield* values;
+      consumed = true;
     } finally {
-      values.length = 0;
+      if (!consumed) stopped = true;
     }
   };
 }
@@ -297,4 +317,4 @@ function formatDone() {
   return 'data: [DONE]\n\n';
 }
 
-module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEBatchReader, createSSEDataReader, formatSSE, formatDone };
+module.exports = { createSSEParser, createSSEFrameReader, createUpstreamSSEChunkReader, createSSEDataReader, formatSSE, formatDone };

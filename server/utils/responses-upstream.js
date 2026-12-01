@@ -11,7 +11,7 @@
 
 const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
-const { createUpstreamSSEBatchReader } = require('../protocol/sse');
+const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 
 /**
@@ -313,7 +313,7 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
 
   const reader = upstreamStream.getReader();
   const upstream = watchClientStreamReader(reader, res, opts.signal);
-  const readChunk = createUpstreamSSEBatchReader(frame => {
+  const readChunk = createUpstreamSSEChunkReader(frame => {
     if (frame.event === 'error' || frame.event === 'response.failed') throw upstreamStreamError();
     if (frame.done || !frame.data) return;
     let event;

@@ -1,7 +1,7 @@
 'use strict';
 
 const protocolBridge = require('../protocol/bridge');
-const { createUpstreamSSEBatchReader } = require('../protocol/sse');
+const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
 const { buildAuthHeaders } = require('../utils/request-policy');
@@ -116,7 +116,7 @@ async function* readUpstreamEvents(response, format, options = {}) {
   const onAbort = () => cleanup.interrupt(signal.reason);
   let terminal = false;
   let finished = false;
-  const readChunk = createUpstreamSSEBatchReader(frame => {
+  const readChunk = createUpstreamSSEChunkReader(frame => {
     const parsed = parseFrame(format, frame);
     if (!parsed) return;
     if (parsed.done) {
@@ -139,6 +139,7 @@ async function* readUpstreamEvents(response, format, options = {}) {
       for (const event of readChunk(value, done)) {
         signal?.throwIfAborted();
         yield event;
+        signal?.throwIfAborted();
       }
       if (finished) return;
       if (done) break;

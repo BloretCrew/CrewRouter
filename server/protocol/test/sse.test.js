@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createSSEParser, createSSEFrameReader, createUpstreamSSEBatchReader, createSSEDataReader, formatSSE } = require('../sse');
+const { createSSEParser, createSSEFrameReader, createUpstreamSSEChunkReader, createSSEDataReader, formatSSE } = require('../sse');
 
 test('SSE output preserves metadata, JSON escapes and empty data lines', () => {
   assert.equal(formatSSE({ event: 'delta', data: { text: '第一行\n第二行' }, id: 0, retry: 0 }),
@@ -169,18 +169,18 @@ test('upstream data readers reject oversized lines before a delimiter arrives', 
 });
 
 test('upstream event readers reject oversized lines and cumulative frames instead of dropping them', () => {
-  const readChunk = createUpstreamSSEBatchReader(undefined, { maxFrameLength: 17 });
+  const readChunk = createUpstreamSSEChunkReader(undefined, { maxFrameLength: 17 });
   assert.deepEqual([...readChunk(Buffer.from('data: abcdefghijk\n\n'))].map(frame => frame.data), ['abcdefghijk']);
   assert.deepEqual([...readChunk(Buffer.from('data: abc\r'))], []);
   assert.deepEqual([...readChunk(Buffer.from('\ndata: d'))], []);
   assert.throws(() => [...readChunk(Buffer.from('e'))], { code: 'upstream_sse_frame_too_large' });
-  const readLine = createUpstreamSSEBatchReader(undefined, { maxFrameLength: 17 });
+  const readLine = createUpstreamSSEChunkReader(undefined, { maxFrameLength: 17 });
   assert.deepEqual([...readLine(Buffer.from('data: abcdefghijk'))], []);
   assert.throws(() => [...readLine(Buffer.from('l'))], { code: 'upstream_sse_frame_too_large' });
 });
 
 test('opt-in terminal scanning skips the remainder of a chunk without weakening earlier frame limits', () => {
-  const makeReader = () => createUpstreamSSEBatchReader(frame => ({ value: frame, stop: frame.done }), { maxFrameLength: 16 });
+  const makeReader = () => createUpstreamSSEChunkReader(frame => ({ value: frame, stop: frame.done }), { maxFrameLength: 16 });
   const readChunk = makeReader();
   assert.deepEqual([...readChunk(Buffer.from('data: [DONE]\r'))], []);
   assert.equal([...readChunk(Buffer.from(`\n\r\ndata: ${'x'.repeat(20)}`))][0].done, true);
@@ -191,21 +191,45 @@ test('opt-in terminal scanning skips the remainder of a chunk without weakening 
   });
 });
 
-test('upstream batch readers decode split bytes, flush at EOF and stop only when requested', () => {
-  const readChunk = createUpstreamSSEBatchReader(frame => ({ value: frame.data, stop: frame.data === 'stop' }), { maxFrameLength: 16 });
+test('upstream chunk readers decode split bytes, flush at EOF and stop only when requested', () => {
+  const readChunk = createUpstreamSSEChunkReader(frame => ({ value: frame.data, stop: frame.data === 'stop' }), { maxFrameLength: 16 });
   const split = Buffer.from('data: 汉');
   assert.deepEqual([...readChunk(split.subarray(0, -1))], []);
   assert.deepEqual([...readChunk(split.subarray(-1))], []);
   assert.deepEqual([...readChunk(undefined, true)], ['汉']);
 
-  const readUntilStop = createUpstreamSSEBatchReader(frame => ({ value: frame.data, stop: frame.data === 'stop' }), { maxFrameLength: 16 });
+  const readUntilStop = createUpstreamSSEChunkReader(frame => ({ value: frame.data, stop: frame.data === 'stop' }), { maxFrameLength: 16 });
   assert.deepEqual([...readUntilStop(Buffer.from(`data: first\n\ndata: stop\n\ndata: ${'x'.repeat(20)}`))], ['first', 'stop']);
   assert.deepEqual([...readUntilStop(undefined, true)], []);
 });
 
-test('upstream batch readers yield earlier frames before surfacing the same chunk error', () => {
-  const readChunk = createUpstreamSSEBatchReader(undefined, { maxFrameLength: 16 });
+test('upstream chunk readers yield earlier frames before surfacing the same chunk error', () => {
+  const readChunk = createUpstreamSSEChunkReader(undefined, { maxFrameLength: 16 });
   const frames = readChunk(Buffer.from(`data: first\n\ndata: ${'x'.repeat(20)}`));
   assert.equal(frames.next().value.data, 'first');
   assert.throws(() => frames.next(), { code: 'upstream_sse_frame_too_large' });
+});
+
+test('upstream readers do not map unread frames when the consumer pauses or stops', () => {
+  const mapped = [];
+  const readChunk = createUpstreamSSEChunkReader(frame => {
+    mapped.push(frame.data);
+    return { value: frame.data };
+  });
+  const frames = readChunk(Buffer.from('data: first\r\n\r\ndata: second\r\n\r\ndata: third\n\n'));
+  assert.deepEqual(frames.next(), { value: 'first', done: false });
+  assert.deepEqual(mapped, ['first']);
+  assert.deepEqual(frames.next(), { value: 'second', done: false });
+  frames.return();
+  assert.deepEqual(mapped, ['first', 'second']);
+  assert.deepEqual([...readChunk(Buffer.from('data: another\n\n'))], []);
+});
+
+test('resuming a paused chunk preserves CRLF and UTF-8 across every byte boundary', () => {
+  const wire = Buffer.from('data: 第一帧\r\n\r\ndata: 第二帧\r\r\ndata: 第三帧');
+  for (let split = 0; split <= wire.length; split++) {
+    const readChunk = createUpstreamSSEChunkReader();
+    const frames = [...readChunk(wire.subarray(0, split)), ...readChunk(wire.subarray(split)), ...readChunk(undefined, true)];
+    assert.deepEqual(frames.map(frame => frame.data), ['第一帧', '第二帧', '第三帧'], `split at ${split}`);
+  }
 });
