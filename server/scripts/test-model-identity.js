@@ -136,6 +136,42 @@ test('reader wrapper preserves bytes and collects before plugin/conversion, incl
   }
 });
 
+test('identity-only async iteration observes bytes lazily and cancels the original body', async () => {
+  const bytes = Buffer.from('data: {"model":"raw"}');
+  let pulls = 0;
+  let cancellations = 0;
+  const rawBody = new ReadableStream({
+    pull(controller) {
+      pulls++;
+      controller.enqueue(bytes);
+    },
+    cancel() { cancellations++; },
+  }, { highWaterMark: 0 });
+  const identity = createModelIdentity();
+  const response = observeModelResponse(new Response(rawBody), identity);
+  assert.equal(response.body.locked, false);
+  assert.equal(pulls, 0);
+  for await (const chunk of response.body) {
+    assert.equal(chunk, bytes);
+    break;
+  }
+  assert.equal(pulls, 1);
+  assert.equal(cancellations, 1);
+  assert.equal(rawBody.locked, false);
+  assert.equal(identity.snapshot().response_model, 'raw');
+});
+
+test('identity-only buffered binary reads do not parse or observe JSON', async () => {
+  const text = '{"model":"raw"}';
+  for (const method of ['arrayBuffer', 'blob']) {
+    const identity = createModelIdentity();
+    const response = observeModelResponse(new Response(text), identity);
+    const value = await response[method]();
+    assert.equal(method === 'arrayBuffer' ? new TextDecoder().decode(value) : await value.text(), text);
+    assert.equal(identity.snapshot().response_model, null);
+  }
+});
+
 test('text parser observes before response rewrite, malformed JSON and HTTP errors stay absent', async () => {
   for (const [body, status, expected] of [['{"model":"raw"}', 200, 'raw'], ['not-json', 200, null], ['{"model":"error-model"}', 500, null]]) {
     const identity = createModelIdentity('client', 'route');

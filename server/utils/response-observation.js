@@ -43,17 +43,18 @@ function createResponseObservation(primary) {
       maxFrameLength = Math.max(maxFrameLength, observer.maxFrameLength);
       return true;
     },
-    push(bytes) {
+    push(chunk) {
       if (finished) return;
-      decoder ||= new TextDecoder();
       parser ||= createSSEParser({ maxFrameLength, includeFrameLength: true });
-      dispatch(parser.push(decoder.decode(bytes, { stream: true })), true);
+      if (typeof chunk !== 'string') decoder ||= new TextDecoder();
+      const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+      dispatch(parser.push(text), true);
     },
     finish(completed) {
       if (finished) return;
       finished = true;
       if (parser) {
-        dispatch(parser.push(decoder.decode()), completed);
+        if (decoder) dispatch(parser.push(decoder.decode()), completed);
         dispatch(parser.end(), completed);
         parser = undefined;
         decoder = undefined;
@@ -65,6 +66,9 @@ function createResponseObservation(primary) {
         if (!observer.bufferMethods || observer.bufferMethods.includes(method)) observer.observe(value);
       }
     },
+    observesBuffered(method) {
+      return observers.some(observer => !observer.bufferMethods || observer.bufferMethods.includes(method));
+    },
     finishBuffered(method) {
       for (const observer of observers) {
         if (!observer.bufferMethods || observer.bufferMethods.includes(method)) observer.finish?.();
@@ -73,13 +77,13 @@ function createResponseObservation(primary) {
   };
 }
 
-function wrapObservedResponse(response, observation, { onEnd, onError, onCancel, onCancelStart, metadata }) {
+function wrapObservedResponse(response, observation, { onEnd, onError, onCancel, onCancelStart, metadata } = {}) {
   let cancellationPending = false;
   const cancel = async operation => {
     cancellationPending = true;
-    onCancelStart();
+    onCancelStart?.();
     observation.finish(false);
-    try { return await operation(); } finally { await onCancel(); }
+    try { return await operation(); } finally { if (onCancel) await onCancel(); }
   };
   const wrapReader = reader => {
     const read = async (...args) => {
@@ -87,12 +91,12 @@ function wrapObservedResponse(response, observation, { onEnd, onError, onCancel,
         const result = await reader.read(...args);
         if (result.done) {
           observation.finish(true);
-          if (!cancellationPending) await onEnd();
+          if (!cancellationPending && onEnd) await onEnd();
         } else observation.push(result.value);
         return result;
       } catch (error) {
         observation.finish(false);
-        if (!cancellationPending) await onError(error);
+        if (!cancellationPending && onError) await onError(error);
         throw error;
       }
     };
@@ -164,19 +168,20 @@ function wrapObservedResponse(response, observation, { onEnd, onError, onCancel,
       if (bufferedMethods.has(property) && typeof target[property] === 'function') return async (...args) => {
         try {
           const value = await target[property](...args);
-          if (property === 'json') observation.observeBuffered(value, property);
-          else if (property !== 'formData') {
-            let text = value;
-            if (property === 'arrayBuffer' || property === 'bytes') text = new TextDecoder().decode(value);
-            if (property === 'blob') text = await value.text();
-            let parsed;
-            try { parsed = JSON.parse(text); } catch { /* Non-JSON bodies do not contain usage records. */ }
+          if (property !== 'formData' && observation.observesBuffered(property)) {
+            let parsed = value;
+            if (property !== 'json') {
+              let text = value;
+              if (property === 'arrayBuffer' || property === 'bytes') text = new TextDecoder().decode(value);
+              if (property === 'blob') text = await value.text();
+              try { parsed = JSON.parse(text); } catch { parsed = undefined; }
+            }
             observation.observeBuffered(parsed, property);
           }
-          await onEnd();
+          if (onEnd) await onEnd();
           return value;
         } catch (error) {
-          await onError(error, property);
+          if (onError) await onError(error, property);
           throw error;
         } finally { observation.finishBuffered(property); }
       };
@@ -187,4 +192,9 @@ function wrapObservedResponse(response, observation, { onEnd, onError, onCancel,
   return wrapped;
 }
 
-module.exports = { createResponseObservation, observations, wrapObservedResponse };
+function observeResponse(response, observer) {
+  if (observations.get(response)?.add(observer)) return response;
+  return wrapObservedResponse(response, createResponseObservation(observer));
+}
+
+module.exports = { createResponseObservation, observeResponse, wrapObservedResponse };
