@@ -219,6 +219,9 @@ async function handleResponses(req, res) {
         chatBody.reasoning_effort = reasoning.effort;
       }
     }
+    if (upstreamModel === 'gpt-6-luna' && chatBody.tools?.length) {
+      delete chatBody.reasoning_effort;
+    }
     req.apiUser._inputPrice = modelConfig.input_price_per_1k_tokens || 0;
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
     selectedQueueIndex = i;
