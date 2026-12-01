@@ -62,6 +62,45 @@ test('Responses→Chat pauses within a chunk until drain and aborts a blocked te
   assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
 });
 
+test('Responses→Chat stops at a validated terminal without scanning the oversized tail or reading again', async () => {
+  const wire = 'data: {"type":"response.output_text.delta","delta":"first"}\n\n'
+    + 'data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":3}}}\n\ndata: ';
+  const chunk = Buffer.alloc(40 * 1024 * 1024 + Buffer.byteLength(wire) + 1, 'x');
+  chunk.write(wire);
+  let cancellations = 0;
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(chunk); },
+    pull() { assert.fail('must not read after a validated terminal'); },
+    cancel() { cancellations++; },
+  }, { highWaterMark: 0 });
+  const writes = [];
+  const res = { write(chunk) { writes.push(chunk); return true; }, end() {} };
+  const result = await ResponsesUpstream.streamResponsesAsChatCompletion(stream, res);
+  assert.equal(result.content, 'first');
+  assert.equal(result.usage.input_tokens, 3);
+  assert.match(writes.at(-2), /"finish_reason":"length"/);
+  assert.equal(writes.at(-1), 'data: [DONE]\n\n');
+  assert.equal(cancellations, 1);
+  assert.equal(stream.locked, false);
+});
+
+test('Responses→Chat forwards earlier deltas but rejects failures that look like a completion', async () => {
+  for (const failure of [
+    'event: response.failed\ndata: [DONE]',
+    'event: response.completed\ndata: {"type":"response.completed","response":{"error":{"message":"failed"}}}',
+  ]) {
+    const wire = 'data: {"type":"response.output_text.delta","delta":"first"}\n\n'
+      + `${failure}\n\ndata: {"type":"response.completed"}\n\n`;
+    const stream = new Response(wire).body;
+    const writes = [];
+    const res = { write(chunk) { writes.push(chunk); return true; }, end() {} };
+    await assert.rejects(ResponsesUpstream.streamResponsesAsChatCompletion(stream, res), { code: 'upstream_stream_error' });
+    assert.equal(writes.length, 1);
+    assert.match(writes[0], /first/);
+    assert.equal(stream.locked, false);
+  }
+});
+
 test('Responses→Chat still detects a close during the signature hook after releasing the reader', { timeout: 3000 }, async () => {
   const stream = new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n').body;
   const res = new EventEmitter();

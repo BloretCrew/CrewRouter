@@ -6,12 +6,12 @@
  * 转换为 Responses 格式转发到上游 /v1/responses，并把上游的 Responses
  * 响应转换回客户端期望的格式。
  *
- * 本模块只包含纯转换函数，HTTP 请求与流式重发由调用方（routes/api.js）完成。
+ * 本模块负责协议转换和下游流式写入；HTTP 请求由调用方发起。
  */
 
 const Logger = require('../logger');
 const wireShapes = require('../protocol/wire-shapes');
-const { createUpstreamSSEParser } = require('../protocol/sse');
+const { createUpstreamSSEFrameReader } = require('../protocol/sse');
 const { watchClientStreamReader } = require('./stream-reader-cleanup');
 
 /**
@@ -314,7 +314,19 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   const reader = upstreamStream.getReader();
   const upstream = watchClientStreamReader(reader, res, opts.signal);
   const decoder = new TextDecoder();
-  const parser = createUpstreamSSEParser();
+  const pendingEvents = [];
+  const parser = createUpstreamSSEFrameReader(frame => {
+    if (frame.event === 'error' || frame.event === 'response.failed') throw upstreamStreamError();
+    if (frame.done || !frame.data) return;
+    let event;
+    try { event = JSON.parse(frame.data); } catch { return; }
+    if (!event || typeof event !== 'object') return;
+    if (event.error || event.response?.error || event.type === 'error' || event.type === 'response.failed') {
+      throw upstreamStreamError();
+    }
+    pendingEvents.push(event);
+    if (event.type === 'response.completed' || event.type === 'response.incomplete') return false;
+  });
 
   let terminalReceived = false;
   let content = '';
@@ -413,10 +425,6 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
 
   // 处理单个解析后的 SSE data 对象
   const handleEvent = async obj => {
-    if (!obj || typeof obj !== 'object' || obj.type === 'response.output_text.done') return;
-    if (obj.error || obj.response?.error || ['error', 'response.failed'].includes(obj.type)) {
-      throw Object.assign(new Error('Upstream stream reported an error'), { code: 'upstream_stream_error' });
-    }
     switch (obj.type) {
       case 'response.output_text.delta': {
         const original = obj.delta || '';
@@ -491,26 +499,30 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
     }
   };
 
-  const consumeFrames = async frames => {
-    for (const frame of frames) {
+  const consumeChunk = async (value, done) => {
+    let frameError;
+    try {
+      parser.push(done ? decoder.decode() : decoder.decode(value, { stream: true }));
+      if (done) parser.end();
+    } catch (error) {
+      frameError = error;
+    }
+    for (const event of pendingEvents) {
       upstream.assertConnected();
-      if (frame.done || !frame.data) continue;
-      let event;
-      try { event = JSON.parse(frame.data); } catch { continue; }
       await handleEvent(event);
     }
+    pendingEvents.length = 0;
+    if (frameError) throw frameError;
   };
   const readUpstream = async () => {
-    while (true) {
+    while (!terminalReceived) {
       upstream.assertConnected();
       const { done, value } = await reader.read();
       upstream.assertConnected();
+      if (!done) opts.onFirstByte?.();
+      await consumeChunk(value, done);
       if (done) break;
-      opts.onFirstByte?.();
-      await consumeFrames(parser.push(decoder.decode(value, { stream: true })));
     }
-    await consumeFrames(parser.push(decoder.decode()));
-    await consumeFrames(parser.end());
     if (!terminalReceived) {
       throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
     }
@@ -576,6 +588,10 @@ async function streamResponsesAsChatCompletion(upstreamStream, res, opts = {}) {
   } finally {
     upstream.dispose();
   }
+}
+
+function upstreamStreamError() {
+  return Object.assign(new Error('Upstream stream reported an error'), { code: 'upstream_stream_error' });
 }
 
 module.exports = {
