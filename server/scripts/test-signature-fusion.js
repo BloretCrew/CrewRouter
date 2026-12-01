@@ -181,20 +181,23 @@ async function run(name, settings = {}) {
     assert.equal(res.listenerCount('finish'), 0);
     return {};
   }
-  const result = await invoke();
+  const result = settings.expectedReadFailure
+    ? await assert.rejects(invoke(), settings.expectedReadFailure)
+    : await invoke();
   assert(cancelled && released, 'reader 应取消并释放');
   assert.equal(req.listenerCount('close'), 0, '关闭监听器应清理');
   assert.equal(req.listenerCount('aborted'), 0);
   assert.equal(res.listenerCount('close'), 0);
   assert.equal(res.listenerCount('finish'), 0);
   assert.equal(res.listenerCount('drain'), 0);
-  assert(Number.isFinite(result.latency), '返回有限 latency');
+  if (settings.expectedReadFailure) assert.equal(res.writableEnded, false);
+  else assert(Number.isFinite(result.latency), '返回有限 latency');
   const output = writes.join('');
   const events = output.split('\n').filter(line => line.startsWith('data: ')).map(line => {
     const data = line.slice(6);
     return data === '[DONE]' ? data : JSON.parse(data);
   });
-  return { output, events, result: JSON.parse(JSON.stringify(result)), calls, res, blockedWrites, requests };
+  return { output, events, result: result && JSON.parse(JSON.stringify(result)), calls, res, blockedWrites, requests };
 }
 
 test('Fusion upstream request shape depends on the provider protocol, not the client protocol', async () => {
@@ -279,7 +282,7 @@ for (const name of names) {
     ['签名生成时取消', { abortDuringSignature: true, options: { signalController: new AbortController() } }]
   ]) {
     test(`${name}: ${label} 不追加签名`, async () => {
-      const { output } = await run(name, settings);
+      const { output } = await run(name, { ...settings, expectedReadFailure: settings.readError && { name: settings.readError } });
       assert(!output.includes('SIG '));
       assert(!output.includes('[DONE]') && !output.includes('message_stop'), '中断不得伪装正常结束');
     });
@@ -295,7 +298,8 @@ for (const name of names) {
     ['终止后的非法正文', raw + (anthropic ? frame({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'bad' } }) : frame(oaChoice({ content: 'bad' })))]
   ]) {
     test(`${name}: ${label} 不签名、不透传原始残片`, async () => {
-      const { output, calls } = await run(name, { raw: bad });
+      const expectedReadFailure = label === '无终止事件 EOF' ? { code: 'upstream_stream_incomplete' } : /./;
+      const { output, calls } = await run(name, { raw: bad, expectedReadFailure });
       assert(!output.includes('SIG '));
       assert(!output.includes('broken'));
       assert.equal(calls, 0);
@@ -308,12 +312,12 @@ for (const name of names) {
     assert.equal(result.content, '正文');
   });
   test(`${name}: 有效正文先交付，超限尾帧阻止正常收尾`, async () => {
-    const { output, result, calls } = await run(name, {
-      raw: raw + `data: ${'x'.repeat(512)}`, maxFrameLength: 512
+    const { output, calls } = await run(name, {
+      raw: raw + `data: ${'x'.repeat(512)}`, maxFrameLength: 512,
+      expectedReadFailure: { code: 'upstream_sse_frame_too_large' }
     });
     assert(output.includes('正文'));
     assert(!output.includes('SIG '));
-    assert.equal(result.content, '正文');
     assert.equal(calls, 0);
   });
   test(`${name}: 正常请求关闭不取消合成`, async () => {
@@ -379,11 +383,10 @@ test('Anthropic 两路径拒绝未闭合或错 index 的 block，即使收到 me
       upstream(true).replace(frame({ type: 'content_block_stop', index: 1 }), ''),
       upstream(true).replace('"type":"content_block_stop","index":1', '"type":"content_block_stop","index":2')
     ]) {
-      const { output, calls, result } = await run(name, { raw });
+      const { output, calls } = await run(name, { raw, expectedReadFailure: /block/ });
       assert(!output.includes('SIG '));
       assert.equal(calls, 0);
-      assert.equal(result.content, '正文');
-      assert.equal(result.usage.promptTokens, 7);
+      assert.match(output, /正文/);
     }
   }
 });
@@ -408,7 +411,7 @@ test('OpenAI 两路径仅 finish_reason 正常 EOF 也签名，但 finish 后错
   for (const name of ['streamOpenAISynthesis', 'streamOpenAIToAnthropicSynthesis']) {
     const raw = upstream(false).replace('data: [DONE]\n\n', '');
     assert((await run(name, { raw })).output.includes('SIG 10 tokens 2'));
-    assert(!(await run(name, { raw: raw + frame({ error: { message: 'failed' } }) })).output.includes('SIG '));
+    assert(!(await run(name, { raw: raw + frame({ error: { message: 'failed' } }), expectedReadFailure: /OpenAI/ })).output.includes('SIG '));
   }
 });
 
@@ -445,10 +448,9 @@ test('OpenAI 两路径接收 finish 后的用量，但拒绝重复 DONE 和 DONE
     assert.deepEqual(normal.result.usage, { promptTokens: 7, completionTokens: 3, cachedTokens: 2 });
     assert.equal(normal.calls, 1);
     for (const tail of [done, usage, frame(oaChoice({ content: '无效' }))]) {
-      const invalid = await run(name, { raw: content + usage + done + tail });
+      const invalid = await run(name, { raw: content + usage + done + tail, expectedReadFailure: /OpenAI/ });
       assert.equal(invalid.calls, 0);
-      assert.equal(invalid.result.content, '正文');
-      assert.deepEqual(invalid.result.usage, normal.result.usage);
+      assert.match(invalid.output, /正文/);
       assert.doesNotMatch(invalid.output, /event: message_stop|data: \[DONE\]|无效/);
     }
   }

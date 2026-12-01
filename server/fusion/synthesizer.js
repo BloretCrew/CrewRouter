@@ -410,12 +410,17 @@ async function withSynthesisStream(format, baseUrl, provider, model, messages, r
   }
 }
 
+function requireSynthesisTerminal(client, completed) {
+  if (!completed && !client.isClosed()) {
+    throw Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
+  }
+}
+
 async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
   let totalContent = '';
   let lastUsage = null;
   let hasToolCalls = false;
   let finishReason = null;
-  let streamFailed = false;
   let sawDone = false;
   let chunkCount = 0;
 
@@ -440,14 +445,15 @@ async function consumeOpenAISynthesis(reader, res, client, emitChunk) {
       if (parsed.usage) lastUsage = parsed.usage;
       await emitChunk(parsed, choice, afterFinish);
     }
-  } catch (err) {
-    streamFailed = true;
-    Logger.error(`[Synthesizer] OpenAI 流式读取错误: ${err.message}`);
+  } catch (error) {
+    if (!client.isClosed()) throw error;
   }
 
+  const completed = sawDone || finishReason != null;
+  requireSynthesisTerminal(client, completed);
   return {
     totalContent, lastUsage, hasToolCalls, finishReason, chunkCount,
-    completed: !streamFailed && (sawDone || finishReason != null),
+    completed,
     usage: {
       promptTokens: lastUsage?.prompt_tokens || 0,
       completionTokens: lastUsage?.completion_tokens || 0,
@@ -607,7 +613,6 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
   let cachedTokens = 0;
   let chunkCount = 0;
   let hasToolCalls = false;
-  let streamFailed = false;
   let sawStop = false;
   let stopReason = null;
   let currentBlockType = null;
@@ -655,17 +660,18 @@ async function consumeAnthropicSynthesis(reader, res, client, { emitText, emitTh
         sawStop = true;
       }
     }
-  } catch (err) {
-    streamFailed = true;
-    Logger.error(`[Synthesizer] 流式读取错误: ${err.message}`);
+  } catch (error) {
+    if (!client.isClosed()) throw error;
   }
 
+  const completed = sawStop && Boolean(stopReason);
+  requireSynthesisTerminal(client, completed);
   return {
     totalContent,
     usage: { promptTokens: inputTokens, completionTokens: outputTokens, cachedTokens },
     chunkCount,
     hasToolCalls,
-    completed: !streamFailed && sawStop && Boolean(stopReason),
+    completed,
     stopReason
   };
 }

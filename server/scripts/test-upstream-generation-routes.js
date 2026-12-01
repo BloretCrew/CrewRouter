@@ -74,14 +74,26 @@ mock('utils/balance.js', {
 mock('utils/api-signature.js', { canAppendStreamSignature: () => false, buildSignatureForRequest: async () => null, resolveSignatureConfig: () => ({ enabled: false, template: '', source: 'user', keyEnabled: null, keyTemplate: null, userEnabled: false, userTemplate: '' }), preloadSignatureData: async () => ({}), finalizeJsonSignature: async () => ({ header: false, appendContent: false, reason: 'empty' }), finalizeStreamSignature: async () => ({ appended: false, reason: 'empty' }) });
 mock('key-refresher.js', { ensureFreshKey: async () => 'local-key-primary' });
 mock('plugins/hooks.js', { hasSubscribers: () => false, applyStatsRecord: async () => ({}), applyFinalResponseHeaders: asyncNoop });
-mock('fusion/index.js', { processFusion: async (_body, req, { res }) => {
-  if (req.headers['x-test-fusion'] === 'after-headers') {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.flushHeaders();
-    res.write(': fusion-started\n\n');
+mock('fusion/index.js', {
+  cleanBaseUrl: realUrlValidator.cleanBaseUrl,
+  async processFusion(body, req, { res, format, signal }) {
+    const mode = req.headers['x-test-fusion'];
+    if (mode !== 'before-headers') {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.flushHeaders();
+      res.write(': fusion-started\n\n');
+    }
+    if (mode === 'synthesis') {
+      const { synthesizeStream } = require('../fusion/synthesizer');
+      return synthesizeStream({ outer_model_id: 'outer' }, body.messages, {}, [], res, {
+        format, signal,
+        getModelConfig: async () => ({ id: 'outer', provider: state.provider.id }),
+        getProviderForRequest: async () => ({ ...state.provider })
+      });
+    }
+    throw new Error('fixture private failure');
   }
-  throw new Error('fixture private failure');
-} });
+});
 mock('utils/secret-crypto.js', { decryptSecret: value => value });
 mock('utils/crewrouter-command.js', { tryHandleCrewRouterCommand: async () => false });
 // Keep the real URL/SSRF validator. This isolated fixture explicitly allows
@@ -339,6 +351,21 @@ async function main() {
   const tests = [];
   const test = (name, options, run) => tests.push({ name, options, run });
   for (const [route, type] of [['/chat/completions', 'server_error'], ['/messages', 'api_error']]) {
+    for (const mode of ['stream-error', 'stream-missing-terminal']) {
+      test(`Fusion ${mode} reaches the gateway error path on ${route}`, {
+        mode, format: route === '/messages' ? 'anthropic' : 'openai'
+      }, async f => {
+        const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'synthesis' });
+        assert.equal(result.status, 200);
+        assert.match(result.text, /local-text/);
+        const payloads = result.text.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6));
+        assert.deepEqual(JSON.parse(payloads.at(-1)).error, { type, message: 'Fusion processing failed' });
+        assert.doesNotMatch(result.text, /message_stop|"finish_reason":"stop"|\[DONE\]|fixture stream failed/);
+        assert.equal(state.billingAttempts, 0);
+        assert.equal(f.received.length, 1);
+        await eventually(() => f.received[0].closed, 'Fusion upstream must close');
+      });
+    }
     test(`Fusion failure after SSE headers closes ${route} without a success terminal`, { simulateBackpressure: 'Fusion processing failed' }, async f => {
       const result = await post(f, route, { ...chatBody, model: 'fusion', stream: true }, false, { 'x-test-fusion': 'after-headers' });
       assert.equal(result.status, 200);
