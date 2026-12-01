@@ -79,13 +79,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
 
   if (stream) {
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-      (proxyInfo) => ({
-        url,
-        method: 'POST', headers,
-        body: JSON.stringify(upstreamBody),
-        signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
-        agent: proxyInfo?.agent
-      }),
+      { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
       currentProxyInfo,
       maxRetries,
@@ -161,13 +155,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
     return { promptTokens, completionTokens, cachedTokens, content: totalContent, metrics: metricsSnapshot };
   } else {
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-      (proxyInfo) => ({
-        url,
-        method: 'POST', headers,
-        body: JSON.stringify(upstreamBody),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-        agent: proxyInfo?.agent
-      }),
+      { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
       currentProxyInfo,
       maxRetries,
@@ -271,13 +259,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
 
 
   const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    (proxyInfo) => ({
-      url,
-      method: 'POST', headers,
-      body: JSON.stringify({ ...openaiBody, stream: true, stream_options: { include_usage: true } }),
-      signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
-      agent: proxyInfo?.agent
-    }),
+    { url, headers, body: { ...openaiBody, stream: true, stream_options: { include_usage: true } }, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
     provider,
     currentProxyInfo,
     maxRetries,
@@ -592,13 +574,7 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
 
 
   const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    (proxyInfo) => ({
-      url,
-      method: 'POST', headers,
-      body: JSON.stringify({ ...openaiBody, stream: false }),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-      agent: proxyInfo?.agent
-    }),
+    { url, headers, body: { ...openaiBody, stream: false }, timeoutMs: UPSTREAM_TIMEOUT },
     provider,
     currentProxyInfo,
     maxRetries,

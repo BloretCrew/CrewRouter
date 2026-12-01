@@ -84,9 +84,9 @@ function buildUpstreamExceptionError(error, format = 'openai') {
 }
 
 /**
- * 使用代理池发送上游请求，支持 429 和代理连接失败重试
+ * 使用代理池发送上游请求，只在允许的发送前异常下重试
  *
- * @param {Function} makeFetchOpts - (proxyInfo) => fetch options，返回的对象需包含 url 字段
+ * @param {object} request - POST 请求的 url、headers、JSON body 和单次尝试 timeoutMs
  * @param {object} provider - 供应商对象
  * @param {object|null} currentProxyInfo - 当前代理信息
  * @param {number} maxRetries - 最大重试次数
@@ -94,7 +94,7 @@ function buildUpstreamExceptionError(error, format = 'openai') {
  * @param {object|null} [hookCtx] - 插件 beforeUpstream 钩子上下文（{ model, requestType }）
  * @returns {Promise<{response: object, currentProxyInfo: object|null}>}
  */
-async function fetchWithProxyRetry(makeFetchOpts, provider, currentProxyInfo, maxRetries, logPrefix, hookCtx = null) {
+async function fetchWithProxyRetry(request, provider, currentProxyInfo, maxRetries, logPrefix, hookCtx = null) {
   const signal = hookCtx?.signal || hookCtx?.requestContext?.signal || provider?._requestContext?.signal || provider?._requestLifecycle?.signal;
   const throwIfAborted = () => {
     if (signal?.aborted) {
@@ -109,17 +109,18 @@ async function fetchWithProxyRetry(makeFetchOpts, provider, currentProxyInfo, ma
   let lastError = null;
   const attempts = Math.min(MAX_UPSTREAM_ATTEMPTS, Math.max(1, parseInt(maxRetries, 10) || 1));
   const requestContext = hookCtx?.requestContext || provider?._requestContext;
+  throwIfAborted();
+  const bodyText = JSON.stringify(request.body);
 
-  // 插件 gateway:beforeUpstream 钩子：首次构造请求选项时执行一次，
+  // 插件 gateway:beforeUpstream 钩子执行一次，
   // 得到的覆盖值（url / headers / bodyText）在后续代理重试中持续生效
   let upstreamOverride = null;
   if (hookCtx && pluginHooks.hasSubscribers('gateway:beforeUpstream')) {
     try {
-      const probe = makeFetchOpts(proxyInfo);
       const originalPayload = {
-        url: probe.url,
-        headers: probe.headers && typeof probe.headers === 'object' ? { ...probe.headers } : {},
-        bodyText: typeof probe.body === 'string' ? probe.body : '',
+        url: request.url,
+        headers: { ...request.headers },
+        bodyText: bodyText ?? '',
         model: hookCtx.model,
         provider: provider?.id || null,
         providerId: provider?.id || null,
@@ -143,24 +144,26 @@ async function fetchWithProxyRetry(makeFetchOpts, provider, currentProxyInfo, ma
     }
   }
 
-  // 把钩子产生的覆盖值合并进每次重试的 fetch 选项
-  const applyUpstreamOverride = (fetchOpts) => {
-    if (!upstreamOverride) return fetchOpts;
-    if (typeof upstreamOverride.url === 'string' && upstreamOverride.url) fetchOpts.url = upstreamOverride.url;
-    if (upstreamOverride.headers && typeof upstreamOverride.headers === 'object') {
-      fetchOpts.headers = { ...upstreamOverride.headers };
-    }
-    if (typeof upstreamOverride.bodyText === 'string') fetchOpts.body = upstreamOverride.bodyText;
-    return fetchOpts;
-  };
+  const url = upstreamOverride?.url || request.url;
+  const headers = upstreamOverride?.headers || request.headers;
+  const body = upstreamOverride?.bodyText ?? bodyText;
 
   for (let retry = 0; retry < attempts; retry++) {
     throwIfAborted();
-    const fetchOpts = applyUpstreamOverride(makeFetchOpts(proxyInfo));
+    const fetchOpts = {
+      method: 'POST',
+      headers: { ...headers },
+      body,
+      signal: AbortSignal.timeout(request.timeoutMs),
+      agent: proxyInfo?.agent,
+      requestContext,
+      quotaProvider: provider,
+      quotaKey: provider.api_key,
+    };
     if (signal && !requestContext) fetchOpts.signal = combineAbortSignals(fetchOpts.signal, signal);
 
     try {
-      response = await fetchWithModelIdentity(fetchOpts.url, { ...fetchOpts, requestContext, quotaProvider: provider, quotaKey: provider.api_key });
+      response = await fetchWithModelIdentity(url, fetchOpts);
       lastError = null;
     } catch (err) {
       lastError = err;

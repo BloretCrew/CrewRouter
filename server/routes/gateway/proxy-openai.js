@@ -133,14 +133,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   if (stream) {
     // 带代理重试的 fetch
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-      (proxyInfo) => ({
-        url,
-        method: 'POST',
-        headers,
-        body: JSON.stringify(upstreamBody),
-        signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
-        agent: proxyInfo?.agent
-      }),
+      { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
       currentProxyInfo,
       maxRetries,
@@ -374,14 +367,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   } else {
     // 非流式请求：带代理重试的 fetch
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-      (proxyInfo) => ({
-        url,
-        method: 'POST',
-        headers,
-        body: JSON.stringify(upstreamBody),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-        agent: proxyInfo?.agent
-      }),
+      { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
       currentProxyInfo,
       maxRetries,
@@ -501,14 +487,7 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   Logger.info(`[proxyChatToResponses] 请求: provider=${provider.id}(${provider.name}), url=${url}, model=${model}, stream=${!!stream}, messages=${msgCount}, proxy=${currentProxyInfo?.proxyUrl || 'none'}`);
 
   const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    (proxyInfo) => ({
-      url,
-      method: 'POST',
-      headers,
-      body: JSON.stringify(upstreamBody),
-      signal: AbortSignal.timeout(stream ? UPSTREAM_STREAM_TIMEOUT : UPSTREAM_TIMEOUT),
-      agent: proxyInfo?.agent
-    }),
+    { url, headers, body: upstreamBody, timeoutMs: stream ? UPSTREAM_STREAM_TIMEOUT : UPSTREAM_TIMEOUT },
     provider,
     currentProxyInfo,
     maxRetries,

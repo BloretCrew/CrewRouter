@@ -171,29 +171,56 @@ test('actual fetch helper snapshots encoded/plugin body and isolates overlapping
 
 test('actual retry helper discards failed attempt and records final encoded body after plugin', async () => {
   const requestContext = { requestedModel: 'client', upstreamAttempts: 0 };
-  const pluginBody = '{"model":"plugin-route","stream":true}';
+  const pluginBody = '{"model":"route","stream":true}';
   const attempts = [];
+  const timeouts = [];
+  let serializations = 0;
+  let pluginCalls = 0;
+  const request = {
+    url: 'http://mock',
+    headers: { 'x-original': 'original' },
+    timeoutMs: 180000,
+    body: { toJSON() { serializations++; return { model: 'route' }; } },
+  };
   const context = routeFunctions({
-    pluginHooks: { hasSubscribers: () => true, apply: async () => ({ bodyText: pluginBody }) },
-    validateBeforeUpstreamRewrite: async (original, out) => ({ override: out }),
+    AbortSignal: { timeout(ms) { timeouts.push(ms); return AbortSignal.timeout(ms); } },
+    pluginHooks: {
+      hasSubscribers: () => true,
+      async apply(event, payload) {
+        pluginCalls++;
+        assert.equal(event, 'gateway:beforeUpstream');
+        assert.equal(payload.bodyText, '{"model":"route"}');
+        assert.equal(payload.headers['x-original'], 'original');
+        assert.equal(timeouts.length, 0);
+        return { bodyText: pluginBody, headers: { 'x-plugin': 'plugin' } };
+      },
+    },
+    ...require('../utils/before-upstream-policy'),
     proxyPool: {
       proxyFetch: async (url, options, metadata) => {
-        attempts.push({ body: options.body, metadata });
+        attempts.push({ ...options, metadata });
+        assert.deepEqual({ ...options.headers }, { 'x-plugin': 'plugin' });
+        options.headers['x-plugin'] = 'mutated by transport';
         if (attempts.length === 1) throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
         return new Response('{"model":"final-upstream"}');
       },
-      getProxyAgent: async () => null,
+      getProxyAgent: async () => ({ agent: 'backup-agent' }),
     },
   });
-  const { response } = await context.fetchWithProxyRetry(() => ({ url: 'http://mock', body: '{"model":"route"}' }), {}, null, 2, 'test', { model: 'route', requestContext });
+  const { response } = await context.fetchWithProxyRetry(request, {}, { agent: 'first-agent' }, 2, 'test', { model: 'route', requestContext });
   await response.text();
+  assert.equal(serializations, 1);
+  assert.equal(pluginCalls, 1);
+  assert.deepEqual(timeouts, [request.timeoutMs, request.timeoutMs]);
+  assert.deepEqual(attempts.map(attempt => attempt.agent), ['first-agent', 'backup-agent']);
   assert.equal(attempts.length, 2);
   for (const attempt of attempts) {
     assert.equal(attempt.body, pluginBody);
-    assert.deepEqual(attempt.metadata, { model: 'plugin-route', streaming: true });
+    assert.deepEqual(attempt.metadata, { model: 'route', streaming: true });
   }
+  assert.notEqual(attempts[0].signal, attempts[1].signal);
   assert.notEqual(attempts[0].metadata, attempts[1].metadata);
-  assert.deepEqual(requestContext.modelIdentity.snapshot(), { requested_model: 'client', resolved_model: 'plugin-route', response_model: 'final-upstream' });
+  assert.deepEqual(requestContext.modelIdentity.snapshot(), { requested_model: 'client', resolved_model: 'route', response_model: 'final-upstream' });
 });
 
 test('all nine existing usage INSERTs append identity with matching placeholders; fusion has no fabricated model', () => {
@@ -373,7 +400,8 @@ test('429 response is returned without proxy regeneration', async () => {
     proxyFetch: async () => { calls++; return new Response('{"model":"rejected"}', { status: 429 }); },
     getProxyAgent: async () => ({ proxyId: 'next' }), markProxy429() {},
   } });
-  const { response } = await context.fetchWithProxyRetry(() => ({ url: 'http://mock', body: '{"model":"route"}' }), {}, { proxyId: 'first' }, 2, 'test', { requestContext });
+  const request = { url: 'http://mock', body: { model: 'route' }, timeoutMs: 180000 };
+  const { response } = await context.fetchWithProxyRetry(request, {}, { proxyId: 'first' }, 2, 'test', { requestContext });
   assert.equal(response.status, 429);
   await response.json();
   assert.equal(calls, 1);
@@ -512,7 +540,8 @@ test('real transport and retry helper count each network attempt once', async ()
   vm.runInContext(`${transportSource.slice(begin, end)}\n${transportSource.slice(transportBegin, transportEnd)}`, transport);
   const context = routeFunctions({ proxyPool: { proxyFetch: transport.proxyFetch, getProxyAgent: async () => null } });
   const requestContext = { requestedModel: 'client', upstreamAttempts: 0 };
-  await assert.rejects(context.fetchWithProxyRetry(() => ({ url: 'http://mock', body: '{"model":"route"}' }), {}, null, 12, 'test', { requestContext }));
+  const request = { url: 'http://mock', body: { model: 'route' }, timeoutMs: 180000 };
+  await assert.rejects(context.fetchWithProxyRetry(request, {}, null, 12, 'test', { requestContext }));
   assert.equal(networkCalls, 12);
   assert.equal(requestContext.upstreamAttempts, 12);
 });

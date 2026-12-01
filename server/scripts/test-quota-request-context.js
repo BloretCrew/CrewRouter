@@ -220,11 +220,15 @@ test('HTTP truncated body and cancellation after headers terminate the actual at
 });
 
 test('all API transport calls explicitly bind the selected provider and key', () => {
-  const source = require('./test-support/gateway-source').source;
-  const direct = [...source.matchAll(/await fetchWithModelIdentity\(url, \{([\s\S]*?)\}\);/g)];
+  const { source, modules } = require('./test-support/gateway-source');
+  const direct = [...source.matchAll(/await fetchWithModelIdentity\([^,]+, \{([\s\S]*?)\}\);/g)];
   assert.equal(direct.length, 5);
-  assert.equal(direct.every(match => match[1].includes('quotaProvider: providerWithKey, quotaKey: providerWithKey.api_key')), true);
-  assert.match(source, /fetchWithModelIdentity\(fetchOpts.url, \{[^\n]*quotaProvider: provider, quotaKey: provider.api_key/);
+  for (const [, requestOptions] of direct) {
+    assert.match(requestOptions, /quotaProvider:\s*(\w+),\s*quotaKey:\s*\1\.api_key\b/);
+  }
+  const retry = modules.get('upstream');
+  assert.match(retry, /const fetchOpts = \{[^;]*quotaProvider: provider,\s*quotaKey: provider\.api_key,[^;]*\};/);
+  assert.match(retry, /fetchWithModelIdentity\(url, fetchOpts\)/);
   const fusion = fs.readFileSync(require.resolve('../fusion/index'), 'utf8');
   assert.equal((fusion.match(/quotaProvider: provider,/g) || []).length, 2);
   assert.equal((fusion.match(/quotaKey: provider.api_key/g) || []).length, 2);

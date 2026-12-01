@@ -560,12 +560,7 @@ async function proxyOpenAIForResponses(provider, model, chatBody, res, req, resp
 
 
   const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    (proxyInfo) => ({
-      url,
-      method: 'POST', headers, body: JSON.stringify(chatBody),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-      agent: proxyInfo?.agent
-    }),
+    { url, headers, body: chatBody, timeoutMs: UPSTREAM_TIMEOUT },
     provider,
     currentProxyInfo,
     maxRetries,
@@ -704,12 +699,7 @@ async function proxyAnthropicForResponses(provider, model, chatBody, res, req, r
   Logger.info(`[Responses/Anthropic] 非流式请求: provider=${provider.id}(${provider.name}), model=${model}, proxy=${currentProxyInfo?.proxyUrl || 'none'}`);
 
   const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-    (proxyInfo) => ({
-      url,
-      method: 'POST', headers, body: JSON.stringify(upstreamBody),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-      agent: proxyInfo?.agent
-    }),
+    { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
     provider,
     currentProxyInfo,
     maxRetries,

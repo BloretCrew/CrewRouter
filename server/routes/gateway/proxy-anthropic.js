@@ -175,14 +175,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
   if (stream) {
     // 带代理重试的 fetch
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-      (proxyInfo) => ({
-        url,
-        method: 'POST',
-        headers,
-        body: JSON.stringify(upstreamBody),
-        signal: AbortSignal.timeout(UPSTREAM_STREAM_TIMEOUT),
-        agent: proxyInfo?.agent
-      }),
+      { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_STREAM_TIMEOUT },
       provider,
       currentProxyInfo,
       maxRetries,
@@ -481,14 +474,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
   } else {
     // 非流式请求：带代理重试的 fetch
     const { response, currentProxyInfo: finalProxyInfo } = await fetchWithProxyRetry(
-      (proxyInfo) => ({
-        url,
-        method: 'POST',
-        headers,
-        body: JSON.stringify(upstreamBody),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
-        agent: proxyInfo?.agent
-      }),
+      { url, headers, body: upstreamBody, timeoutMs: UPSTREAM_TIMEOUT },
       provider,
       currentProxyInfo,
       maxRetries,
