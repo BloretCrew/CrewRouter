@@ -28,6 +28,17 @@ test('split CRLF does not flush a frame before the blank line arrives', () => {
   assert.deepEqual(parser.end(), []);
 });
 
+test('reader distinguishes empty data lines from frames with no data field', () => {
+  const parser = createSSEParser();
+  const frames = parser.push(': comment\n\ndata\n\ndata:\ndata:  value\ndata:\n\nevent: update\n\ndata: [DONE]\n\n');
+  assert.deepEqual(frames.map(({ event, data, done }) => [event, data, done]), [
+    ['message', '', false],
+    ['message', '\n value\n', false],
+    ['update', '', false],
+    ['message', '[DONE]', true],
+  ]);
+});
+
 test('empty lines and CRLF frame lengths are independent of chunk size', () => {
   const wire = 'data: one\r\n\r\ndata: two\r\rdata: three\n\ndata: last';
   for (const size of [1, 2, 3, wire.length]) {

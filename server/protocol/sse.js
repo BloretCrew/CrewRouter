@@ -124,7 +124,8 @@ function createSSEDataReader(decoder = new TextDecoder(), { maxLineLength = MAX_
 
 function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrameLength = false, onOverflow } = {}) {
   let eventName = '';
-  let dataLines = [];
+  let firstDataLine;
+  let dataLines;
   let lastEventId;
   let retry;
   let frameLength = 0;
@@ -133,7 +134,8 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
 
   function resetFrame() {
     eventName = '';
-    dataLines = [];
+    firstDataLine = undefined;
+    dataLines = undefined;
     retry = undefined;
     // lastEventId follows the SSE spec and persists between frames.
   }
@@ -145,8 +147,8 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
       dropping = false;
       return null;
     }
-    if (dataLines.length === 0 && !eventName) return null;
-    const data = dataLines.join('\n');
+    if (firstDataLine === undefined && !eventName) return null;
+    const data = dataLines ? dataLines.join('\n') : firstDataLine ?? '';
     const frame = {
       event: eventName || 'message',
       data,
@@ -166,14 +168,14 @@ function createSSEFrameReader(onFrame, { maxFrameLength = Infinity, includeFrame
     if (line.startsWith(':')) return null;
     const colon = line.indexOf(':');
     const field = colon === -1 ? line : line.slice(0, colon);
-    let value = colon === -1 ? '' : line.slice(colon + 1);
-    if (value.startsWith(' ')) value = value.slice(1);
+    const value = colon === -1 ? '' : line.slice(colon + (line[colon + 1] === ' ' ? 2 : 1));
     switch (field) {
       case 'event':
         eventName = value;
         break;
       case 'data':
-        dataLines.push(value);
+        if (firstDataLine === undefined) firstDataLine = value;
+        else (dataLines ||= [firstDataLine]).push(value);
         break;
       case 'id':
         if (!value.includes('\0')) lastEventId = value;
