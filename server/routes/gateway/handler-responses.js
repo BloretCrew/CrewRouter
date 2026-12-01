@@ -589,10 +589,8 @@ async function handleResponses(req, res) {
       res.setHeader('X-Accel-Buffering', 'no');
       forwardUpstreamHeaders(res, response.headers);
       res.flushHeaders();
-      const reader = streamEndpoint?.format === 'gemini' ? null : response.body.getReader();
-      const decoder = streamEndpoint?.format === 'gemini' ? null : new TextDecoder();
-      result = streamEndpoint?.format === 'gemini'
-        ? await streamBridgeAsClient({
+      if (streamEndpoint?.format === 'gemini') {
+        result = await streamBridgeAsClient({
           response,
           upstreamFormat: 'gemini',
           clientDialect: 'responses',
@@ -601,10 +599,14 @@ async function handleResponses(req, res) {
           model: upstreamModel,
           provider: providerWithKey,
           write: writeWithDrain
-        })
-        : (streamEndpoint?.format === 'anthropic'
-          ? await streamAnthropicAsResponses(reader, decoder, res, req, respId, upstreamModel, body, writeWithDrain, { provider: providerWithKey, providerName: providerWithKey.name })
-          : await streamOpenAIAsResponses(reader, decoder, res, req, respId, upstreamModel, body, writeWithDrain, { provider: providerWithKey, providerName: providerWithKey.name }));
+        });
+      } else {
+        const convertStream = streamEndpoint?.format === 'anthropic' ? streamAnthropicAsResponses : streamOpenAIAsResponses;
+        result = await convertStream(response.body.getReader(), new TextDecoder(), res, req, respId, upstreamModel, body, {
+          provider: providerWithKey,
+          providerName: providerWithKey.name
+        });
+      }
 
       const streamMetrics = streamAttempt.finish({
         promptTokens: result?.promptTokens,

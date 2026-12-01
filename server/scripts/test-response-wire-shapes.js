@@ -390,7 +390,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   ].join('');
   const openAIResult = await context.streamOpenAIAsResponses(
     readerFrom([openAIWire]), new TextDecoder(), openAIResponse, new EventEmitter(), 'resp_len', 'wire-model', {},
-    async chunk => openAIResponse.write(chunk)
   );
   assert.equal(openAIResult.content, '你好');
   const openAIFrames = parseFrames(openAIResponse.chunks.join(''));
@@ -421,7 +420,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   ].join('');
   await context.streamOpenAIAsResponses(
     readerFrom([toolWire]), new TextDecoder(), toolResponse, new EventEmitter(), 'resp_tool', 'wire-model', {},
-    async chunk => toolResponse.write(chunk)
   );
   const openaiToolFrames = parseFrames(toolResponse.chunks.join(''));
   const added = openaiToolFrames.find(frame => frame.data.type === 'response.output_item.added' && frame.data.item?.type === 'function_call');
@@ -455,7 +453,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   ].join('');
   await context.streamAnthropicAsResponses(
     readerFrom([anthropicWire]), new TextDecoder(), anthropicResponse, new EventEmitter(), 'resp_ant', 'wire-model', {},
-    async chunk => anthropicResponse.write(chunk)
   );
   const anthropicFrames = parseFrames(anthropicResponse.chunks.join(''));
   const anthropicReasoning = anthropicFrames.find(frame => frame.data.type === 'response.reasoning_summary_text.delta');
@@ -478,7 +475,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   const signedWire = 'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":"SIGNATURE-PAYLOAD-zz9"}}\n\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"weigh options"}}\n\ndata: {"type":"content_block_stop","index":0}\n\ndata: {"type":"message_stop"}\n\n';
   await context.streamAnthropicAsResponses(
     readerFrom([signedWire]), new TextDecoder(), signed, new EventEmitter(), 'resp_signed', 'wire-model', {},
-    async chunk => signed.write(chunk)
   );
   const signedText = signed.chunks.join('');
   assert.equal(signedText.includes('unsupported_stream_thinking'), false);
@@ -496,7 +492,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   ].join('');
   await context.streamAnthropicAsResponses(
     readerFrom([truncatedWire]), new TextDecoder(), truncatedTool, new EventEmitter(), 'resp_trunc', 'wire-model', {},
-    async chunk => truncatedTool.write(chunk)
   );
   const truncatedFrames = parseFrames(truncatedTool.chunks.join(''));
   const truncatedDone = truncatedFrames.find(frame => frame.data.type === 'response.output_item.done' && frame.data.item?.type === 'function_call');
@@ -517,7 +512,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   const missingWire = 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"lookup","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n';
   await context.streamOpenAIAsResponses(
     readerFrom([missingWire]), new TextDecoder(), missingId, new EventEmitter(), 'resp_missing', 'wire-model', {},
-    async chunk => missingId.write(chunk)
   );
   const missingDone = parseFrames(missingId.chunks.join('')).find(frame => frame.data.type === 'response.output_item.done');
   assert.equal(missingDone.data.item.call_id, 'fc_resp_missing_0');
@@ -545,7 +539,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
         { type: 'namespace', name: 'functions', tools: [{ type: 'function', name: 'lookup', parameters: { type: 'object' } }] }
       ]
     },
-    async chunk => namespaceResponse.write(chunk)
   );
   const namespaceFrames = parseFrames(namespaceResponse.chunks.join(''));
   const textItem = namespaceFrames.find(frame => frame.data.type === 'response.output_item.added' && frame.data.item?.type === 'message');
@@ -563,7 +556,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   const liteWire = 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_exec","function":{"name":"exec","arguments":"{\\"input\\":\\"await tools.exec_command({})\\"}"}},{"index":1,"id":"call_spawn","function":{"name":"spawn_agent","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n';
   await context.streamOpenAIAsResponses(
     readerFrom([liteWire]), new TextDecoder(), liteResponse, new EventEmitter(), 'resp_lite', 'wire-model', liteTools,
-    async chunk => liteResponse.write(chunk)
   );
   const liteFrames = parseFrames(liteResponse.chunks.join(''));
   const execDone = liteFrames.find(frame => frame.data.type === 'response.output_item.done' && frame.data.item?.name === 'exec');
@@ -581,7 +573,6 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
     readerFrom([customWire]), new TextDecoder(), customResponse, new EventEmitter(), 'resp_custom', 'wire-model', {
       tools: [{ type: 'custom', name: 'apply_patch', description: 'Apply a patch' }]
     },
-    async chunk => customResponse.write(chunk)
   );
   const customFrames = parseFrames(customResponse.chunks.join(''));
   const customDelta = customFrames.find(frame => frame.data.type === 'response.custom_tool_call_input.delta');

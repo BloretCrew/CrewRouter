@@ -78,7 +78,7 @@ const sandbox = {
 vm.runInNewContext(`${apiSource}\nmodule.exports = { ${exported.join(', ')} };`, sandbox, { filename: apiPath });
 const api = sandbox.module.exports;
 const proxyPool = require('../proxy-pool');
-const { createRequestLifecycle, waitForResponseDrain } = require('../utils/request-lifecycle');
+const { createRequestLifecycle } = require('../utils/request-lifecycle');
 
 const readers = [];
 let onReaderRead;
@@ -141,7 +141,6 @@ class Response extends EventEmitter {
     this.writableFinished = false;
     this.writableNeedDrain = false;
     this.cancelDrain = cancelDrain;
-    this.drainWaits = 0;
   }
   setHeader() {}
   flushHeaders() {}
@@ -205,10 +204,7 @@ async function invoke(name, f, res, readerSignal) {
     if (name.startsWith('stream')) {
       const response = await proxyPool.proxyFetch(`${f.provider.base_url}/stream`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' }, signal: lifecycle.signal });
       assert.equal(response.status, 200);
-      const write = async text => {
-        if (!res.write(text)) { res.drainWaits++; await waitForResponseDrain(res, lifecycle.signal); }
-      };
-      return await api[name](response.body.getReader(), new TextDecoder(), res, req, 'resp-local', 'local', body, write);
+      return await api[name](response.body.getReader(), new TextDecoder(), res, req, 'resp-local', 'local', body);
     }
     if (name === 'proxyOpenAIStreamToAnthropic') return await api[name](f.provider, 'local', body, res, req);
     return await api[name](f.provider, 'local', body, true, res, req);
@@ -243,7 +239,7 @@ async function main() {
   ];
   for (const [name, protocol] of cases) {
     const modes = ['success', 'error', 'error-residual', 'error-then-terminal', 'missing-terminal', 'drain-cancel', 'read-cancel'];
-    if (name.startsWith('stream')) modes.push('initial-drain-cancel');
+    if (name.startsWith('stream')) modes.push('initial-drain-cancel', 'terminal-drain-cancel', 'reader-signal-cancel');
     if (name !== 'proxyAnthropicToAnthropic') modes.push('success-mixed-lines');
     if (name === 'proxyOpenAI') modes.push('success-no-space-terminal', 'success-zstd');
     if (name === 'proxyOpenAI' || name === 'proxyAnthropic') modes.push('done-drain-cancel', 'reader-signal-cancel');
@@ -254,7 +250,8 @@ async function main() {
       let f;
       const readerStart = readers.length;
       const firstEvent = name === 'proxyOpenAIStreamToAnthropic' ? 'event: message_start' : 'response.created';
-      const terminalWrite = mode === 'done-drain-cancel' ? 'data: [DONE]' : mode === 'terminal-drain-cancel' ? 'event: message_stop' : '';
+      const terminalWrite = mode === 'done-drain-cancel' ? 'data: [DONE]'
+        : mode === 'terminal-drain-cancel' ? (name.startsWith('stream') ? 'event: response.completed' : 'event: message_stop') : '';
       const res = new Response(terminalWrite || (mode === 'initial-drain-cancel' ? firstEvent : mode === 'drain-cancel' ? 'local-text' : ''));
       try {
         let frames = protocol.start + (mode.startsWith('success') && mode !== 'success-no-space-terminal' || terminalWrite ? protocol.stop + protocol.terminal

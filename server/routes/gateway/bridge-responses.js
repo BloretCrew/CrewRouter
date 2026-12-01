@@ -41,7 +41,7 @@ const { convertChatCompletionToResponse } = require('./formats-responses');
 const { MAX_UPSTREAM_ATTEMPTS, UPSTREAM_TIMEOUT, fetchWithProxyRetry, forwardUpstreamRetryAfter, readUpstreamErrorBody, respondProxyError } = require('./upstream');
 
 // 流式代理 OpenAI 上游，输出 Responses API SSE 事件
-async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, signatureMeta = {}) {
+async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
   const dataReader = createSSEDataReader(decoder);
   let totalContent = '';
   let lastUsage = null;
@@ -66,10 +66,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 
   const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
 
-  const emit = async (payload) => {
-    upstream.assertConnected();
-    await writeWithDrain(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
-  };
+  const emit = payload => upstream.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
 
   const baseResponse = {
     id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),
@@ -282,7 +279,7 @@ async function streamOpenAIAsResponses(reader, decoder, res, req, respId, model,
 }
 
 // 流式代理 Anthropic 上游，输出 Responses API SSE 事件
-async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, writeWithDrain, signatureMeta = {}) {
+async function streamAnthropicAsResponses(reader, decoder, res, req, respId, model, body, signatureMeta = {}) {
   const dataReader = createSSEDataReader(decoder);
   let totalContent = '';
   let anthropicUsage = { input_tokens: 0 };
@@ -308,10 +305,7 @@ async function streamAnthropicAsResponses(reader, decoder, res, req, respId, mod
 
   const upstream = watchClientStreamReader(reader, res, req._requestLifecycle?.signal);
 
-  const emit = async (payload) => {
-    upstream.assertConnected();
-    await writeWithDrain(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
-  };
+  const emit = payload => upstream.write(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
 
   const baseResponse = {
     id: respId, object: 'response', created_at: Math.floor(Date.now() / 1000),

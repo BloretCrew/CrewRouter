@@ -377,18 +377,21 @@ async function main() {
       await eventually(() => f.received[0]?.closed, 'initial writer cancellation must close upstream');
     });
   }
-  test('Native Responses does not end normally or emit a failure frame when the client closes during the terminal drain', {
-    format: 'responses', cancelOnEvent: 'event: response.completed',
-  }, async f => {
-    await assert.rejects(post(f, '/responses', responsesBody), error => {
-      assert.equal(error.code, 'ECONNRESET');
-      assert.match(error.responseText, /event: response\.completed/);
-      assert.doesNotMatch(error.responseText, /event: response\.failed/);
-      return true;
+  for (const format of ['responses', 'openai', 'anthropic']) {
+    test(`Responses from ${format} does not end normally or emit a failure frame on terminal drain cancellation`, {
+      format, cancelOnEvent: 'event: response.completed',
+    }, async f => {
+      await assert.rejects(post(f, '/responses', responsesBody), error => {
+        assert.equal(error.code, 'ECONNRESET');
+        assert.match(error.responseText, /event: response\.completed/);
+        assert.doesNotMatch(error.responseText, /event: response\.failed/);
+        return true;
+      });
+      assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
+      assert.equal(f.received.length, 1);
+      if (format !== 'responses') assert.equal(state.billingAttempts, 0);
     });
-    assert.deepEqual(f.backpressure, { paused: true, resumed: false, earlyWrites: 0 });
-    assert.equal(f.received.length, 1);
-  });
+  }
   for (const stream of [false, true]) {
     test(`Native Responses stream=${stream} encodes one body across endpoint fallback`, {
       format: 'responses', mode: 'native-endpoint-fallback',

@@ -58,6 +58,7 @@ for (const [format, name] of [['openai', 'streamOpenAIAsResponses'], ['anthropic
       const req = { _requestLifecycle: { signal: controller.signal } };
       const res = new EventEmitter();
       const output = [];
+      res.write = value => output.push(value);
       let notifyPull;
       const pulling = new Promise(resolve => { notifyPull = resolve; });
       let cancellations = 0;
@@ -65,7 +66,7 @@ for (const [format, name] of [['openai', 'streamOpenAIAsResponses'], ['anthropic
         pull() { notifyPull(); },
         cancel() { cancellations++; },
       }, { highWaterMark: 0 });
-      const result = load(name)(body.getReader(), new TextDecoder(), res, req, 'resp_test', 'model', {}, async value => output.push(value));
+      const result = load(name)(body.getReader(), new TextDecoder(), res, req, 'resp_test', 'model', {});
       await pulling;
       if (source === 'response close') res.emit('close');
       else controller.abort();
@@ -85,7 +86,7 @@ for (const [format, name] of [['openai', 'streamOpenAIAsResponses'], ['anthropic
         const reader = { async read() { if (sent) return { done: true }; sent = true; return { value: new TextEncoder().encode(wire), done: false }; }, async cancel() {}, releaseLock() {} };
         const output = [];
         const req = { body: {}, headers: { 'x-crewrouter-signature-mode': mode }, apiUser: { signature: { enabled: true, template: '签名 {tokens}' } } };
-        const result = await load(name)(reader, new TextDecoder(), { once() {} }, req, 'resp_test', 'model', req.body, async data => output.push(data));
+        const result = await load(name)(reader, new TextDecoder(), { write: data => output.push(data) }, req, 'resp_test', 'model', req.body);
         assert.equal(result.content, 'hello');
         assert.equal(result.completionTokens, 2);
         const frames = output.join('').split('\n').filter(line => line.startsWith('data: ')).map(line => JSON.parse(line.slice(6)));
