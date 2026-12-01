@@ -10,6 +10,7 @@ const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
 const { readUsageModelRanking } = require('../utils/usage-model-ranking');
+const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { createModelIdentity, createModelIdentityStream } = require('../utils/model-identity');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
@@ -572,6 +573,7 @@ async function testUsageOverviews(client) {
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,
     readUsageModelRanking,
+    readUsageMembershipRankings,
     ...require('../utils/cache-hit-anomaly'),
     require(name) {
       assert.equal(name, '../../utils/source-stats');
@@ -583,7 +585,7 @@ async function testUsageOverviews(client) {
     const res = response();
     await adminHandler({ query }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 8);
     return JSON.parse(JSON.stringify(res.data));
   }
   const range = { start: '2026-11-01', end: '2026-11-02' };
@@ -599,10 +601,13 @@ async function testUsageOverviews(client) {
   assert.deepStrictEqual(admin.byModel, [{ model_id: 'local', model_name: 'Resolved model', requests: '4', tokens: '60', cached_tokens: '6', cost: '2.00' }]);
   assert.equal(admin.byTeam[0].team_name, 'Primary Team');
   assert.equal(admin.byTeam[0].requests, '4');
+  assert.equal(admin.byTeam[0].avg_latency, '7.5000000000000000');
   assert.equal((await adminOverview(range)).sourceSummary.total_requests, 5);
   const missing = await adminOverview({ ...range, user_id: '999' });
   assert.deepStrictEqual(missing.daily, []);
   assert.deepStrictEqual(missing.dailyBySource, []);
+  assert.deepStrictEqual(missing.byUser, []);
+  assert.deepStrictEqual(missing.byTeam, []);
   assert.equal(missing.sourceSummary.total_requests, 0);
   await client.query(`INSERT INTO usage_records (id, user_id, created_at) VALUES (30007, 41, NOW()), (30008, 42, NOW())`);
   const rolling = await adminOverview({ days: '1', user_id: '41' });
@@ -641,6 +646,37 @@ async function testUsageOverviews(client) {
   assert.equal(usageScans(plan), 1);
   const upstreamIndex = findRankingPlan(plan, node => node['Index Name'] === 'idx_models_provider_upstream_id');
   assert.equal(upstreamIndex?.['Actual Loops'], 2);
+
+  await client.query(`
+    INSERT INTO users (id, username, team_id)
+      SELECT member, 'Member ' || member, 9 FROM generate_series(1001, 1101) AS member;
+    INSERT INTO users (id, username, team_id) VALUES (1102, 'Former team member', 999);
+    INSERT INTO usage_records (id, user_id, created_at, tokens_used, cached_tokens, cost, latency_ms)
+      SELECT member + 40000, member, '2026-11-04 09:00', 1, 1, 0.01, NULL
+      FROM generate_series(1001, 1101) AS member;
+    INSERT INTO usage_records (id, user_id, created_at, tokens_used, cached_tokens, cost, latency_ms) VALUES
+      (42001, 1001, '2026-11-04 09:01', 10, NULL, 0.25, 0),
+      (42002, 1001, '2026-11-04 09:02', 10, NULL, 0.25, 6),
+      (42003, 1002, '2026-11-04 09:03', 10, NULL, 0.25, 30),
+      (42004, 1102, '2026-11-04 09:04', NULL, NULL, NULL, NULL),
+      (42005, 9999, '2026-11-04 09:05', NULL, NULL, NULL, NULL),
+      (42006, NULL, '2026-11-04 09:06', NULL, NULL, NULL, NULL);
+  `);
+  const membership = await adminOverview({ start: '2026-11-04', end: '2026-11-04' });
+  assert.equal(membership.byUser.length, 100);
+  assert.deepStrictEqual(membership.byUser[0], {
+    user_id: 1001, user_name: 'Member 1001', requests: '3', tokens: '21', cached_tokens: '1', cost: '0.51', avg_latency: '3.0000000000000000'
+  });
+  assert.ok(!membership.byUser.some(({ user_id }) => user_id === 1101));
+  assert.deepStrictEqual(membership.byTeam, [
+    { team_id: 9, team_name: 'Primary Team', requests: '104', tokens: '131', cached_tokens: '101', cost: '1.76', avg_latency: '12.0000000000000000' },
+    { team_id: null, team_name: '未分配 Team', requests: '3', tokens: null, cached_tokens: null, cost: null, avg_latency: null }
+  ]);
+  const membershipQuery = calls.find(call => call.sql.includes('WITH member_usage'));
+  const explained = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${membershipQuery.sql}`, membershipQuery.params);
+  assert.equal(usageScans(explained.rows[0]['QUERY PLAN'][0].Plan), 1);
+  const unknownMember = await adminOverview({ start: '2026-11-04', end: '2026-11-04', user_id: '9999' });
+  assert.equal(unknownMember.byUser[0].user_name, '未知成员');
 }
 
 async function testUsagePageIndexes(client, connection) {

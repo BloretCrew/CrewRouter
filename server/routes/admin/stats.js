@@ -13,6 +13,7 @@ const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
 const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { readUsageModelRanking } = require('../../utils/usage-model-ranking');
+const { readUsageMembershipRankings } = require('../../utils/usage-membership-rankings');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
 
@@ -255,39 +256,7 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       ORDER BY requests DESC
       LIMIT 20
     `, baseParams);
-    const byUserResult = await pool.query(`
-      SELECT
-        u.user_id,
-        COALESCE(usr.username, '未知成员') AS user_name,
-        COUNT(*) AS requests,
-        SUM(u.tokens_used) AS tokens,
-        SUM(u.cached_tokens) AS cached_tokens,
-        SUM(u.cost) AS cost,
-        AVG(u.latency_ms) AS avg_latency
-      FROM usage_records u
-      LEFT JOIN users usr ON usr.id = u.user_id
-      ${whereUsage}
-      GROUP BY u.user_id, COALESCE(usr.username, '未知成员')
-      ORDER BY requests DESC
-      LIMIT 100
-    `, baseParams);
-    const byTeamResult = await pool.query(`
-      SELECT
-        t.id AS team_id,
-        COALESCE(t.name, '未分配 Team') AS team_name,
-        COUNT(*) AS requests,
-        SUM(u.tokens_used) AS tokens,
-        SUM(u.cached_tokens) AS cached_tokens,
-        SUM(u.cost) AS cost,
-        AVG(u.latency_ms) AS avg_latency
-      FROM usage_records u
-      LEFT JOIN users usr ON usr.id = u.user_id
-      LEFT JOIN teams t ON t.id = usr.team_id
-      ${whereUsage}
-      GROUP BY t.id, COALESCE(t.name, '未分配 Team')
-      ORDER BY requests DESC
-      LIMIT 100
-    `, baseParams);
+    const { byUser, byTeam } = await readUsageMembershipRankings(pool, whereUsage, baseParams);
 
     const bySourceModelResult = await pool.query(`
       SELECT
@@ -324,8 +293,8 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       bySource,
       dailyBySource: overview.dailyBySource,
       bySourceModel: bySourceModelResult.rows,
-      byUser: byUserResult.rows,
-      byTeam: byTeamResult.rows,
+      byUser,
+      byTeam,
       sourceSummary
     });
   } catch (error) {
