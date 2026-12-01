@@ -233,6 +233,23 @@ test('OpenAI writer preserves tool input carried only in an Interactions step st
   assert.match(output, /"arguments":"\{\\"city\\":\\"上海\\"\}"/);
 });
 
+test('Responses argument frames without output indices resolve by item ID, not call ID or slot zero', async () => {
+  const upstream = await readBridgeFrames('responses',
+    { type: 'response.output_item.added', output_index: 0, item: { type: 'function_call', id: 'item_first', call_id: 'item_second', name: 'one' } },
+    { type: 'response.function_call_arguments.delta', item_id: 'item_second', delta: '{"second":' },
+    { type: 'response.output_item.added', item: { type: 'function_call', id: 'item_second', call_id: 'second', name: 'two' } },
+    { type: 'response.function_call_arguments.delta', item_id: 'item_first', delta: '{"first":1}' },
+    { type: 'response.function_call_arguments.done', item_id: 'item_second', arguments: '{"second":2}' },
+    { type: 'response.completed' });
+  const { output } = await collect('openai', upstream);
+  const calls = frames(output).filter(frame => !frame.done)
+    .flatMap(frame => JSON.parse(frame.data).choices?.[0]?.delta?.tool_calls || []);
+  assert.deepEqual(calls.filter(call => call.id).map(call => call.id), ['item_second', 'second']);
+  assert.deepEqual(calls.filter(call => call.function.arguments).map(call => [call.index, call.function.arguments]), [
+    [1, '{"second":'], [0, '{"first":1}'], [1, '2}'],
+  ]);
+});
+
 test('OpenAI writer allocates an index only when the tool first appears on the wire', async () => {
   const blocks = [
     { type: 'tool_call_delta', index: 4, argumentsText: '{"key":' },

@@ -235,12 +235,11 @@ function encodeResponse(ir) {
 }
 
 function decodeToolCompletions(type, event) {
-  const index = event.output_index ?? 0;
   if (type === 'response.function_call_arguments.done' && typeof event.arguments === 'string') {
-    return [{ index, argumentsText: event.arguments }];
+    return [{ index: event.output_index ?? (event.item_id ? undefined : 0), itemId: event.item_id, argumentsText: event.arguments }];
   }
   if (type === 'response.output_item.done' && event.item?.type === 'function_call') {
-    return [{ index, argumentsText: event.item.arguments }];
+    return [{ index: event.output_index ?? (event.item.id ? undefined : 0), itemId: event.item.id, argumentsText: event.item.arguments }];
   }
   return decodeTerminalToolCompletions(type, event.response?.output);
 }
@@ -251,7 +250,7 @@ function decodeTerminalToolCompletions(type, output) {
   for (const [index, item] of output.entries()) {
     if (item?.type !== 'function_call' || typeof item.arguments !== 'string') continue;
     if (item.status !== 'completed' && (type === 'response.incomplete' || item.status != null)) continue;
-    completions.push({ index, argumentsText: item.arguments });
+    completions.push({ index, ...(item.id ? { itemId: item.id } : {}), argumentsText: item.arguments });
   }
   return completions.length ? completions : undefined;
 }
@@ -264,12 +263,12 @@ function decodeStreamEvent(event) {
   } else if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_text.delta') {
     delta = { role: 'assistant', blocks: [{ type: 'thinking', thinking: event.delta || '' }] };
   } else if (type === 'response.function_call_arguments.delta') {
-    delta = { role: 'assistant', blocks: [{ type: 'tool_call_delta', id: event.item_id, index: event.output_index || 0, argumentsText: event.delta || '' }] };
+    delta = { role: 'assistant', blocks: [{ type: 'tool_call_delta', itemId: event.item_id, index: event.output_index ?? (event.item_id ? undefined : 0), argumentsText: event.delta || '' }] };
   } else if (type === 'response.output_item.added') {
     delta = decodeItem(event.item);
     for (const block of delta?.blocks || []) {
       if (block.type === 'tool_call') {
-        block.index = event.output_index ?? 0;
+        block.index = event.output_index ?? (event.item.id ? undefined : 0);
         block.itemId = event.item.id;
         block.streamDelta = true;
       }
@@ -302,7 +301,7 @@ function encodeStreamEvent(ir) {
   if (block?.type === 'text') event = { type: 'response.output_text.delta', delta: block.text || '', item_id: ir.id, output_index: ir.index || 0, content_index: 0 };
   else if (block?.type === 'image' || block?.type === 'media') event = { type: 'response.output_text.delta', delta: mediaPlaceholder(block), item_id: ir.id, output_index: ir.index || 0, content_index: 0 };
   else if (block?.type === 'thinking') event = { type: 'response.reasoning_summary_text.delta', delta: block.thinking || '', item_id: ir.id, output_index: ir.index || 0, summary_index: 0 };
-  else if (block?.type === 'tool_call_delta') event = { type: 'response.function_call_arguments.delta', delta: block.argumentsText || '', item_id: block.id || ir.id, output_index: block.index ?? ir.index ?? 0 };
+  else if (block?.type === 'tool_call_delta') event = { type: 'response.function_call_arguments.delta', delta: block.argumentsText || '', item_id: block.itemId || block.id || ir.id, output_index: block.index ?? ir.index ?? 0 };
   else if (block?.type === 'tool_call') {
     event = {
       type: 'response.output_item.added',

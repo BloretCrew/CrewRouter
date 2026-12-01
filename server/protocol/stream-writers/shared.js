@@ -33,19 +33,24 @@ function createToolStateIndex() {
   const states = new Set();
   const byIndex = new Map();
   const byId = new Map();
+  const byItemId = new Map();
   const provisional = new Map();
   let nextProvisionalIndex = 0;
   return {
     states,
-    atIndex(index) {
-      return byIndex.get(index) ?? provisional.get(index);
+    findCompletion({ index, itemId }) {
+      const state = byIndex.get(index) ?? provisional.get(index);
+      if (!itemId) return state;
+      return byItemId.get(itemId) ?? (state?.itemId ? undefined : state);
     },
     getOrCreate(block, create = () => ({ argumentsText: '' })) {
-      const { index, id } = block;
+      const { index, id, itemId } = block;
       const matchingId = id && byId.get(id);
-      let state = byIndex.get(index);
+      const indexed = byIndex.get(index);
+      let state = itemId ? byItemId.get(itemId) : undefined;
+      if (!state && (!itemId || !indexed?.itemId)) state = indexed;
       if (!state && matchingId && (index == null || matchingId.index == null)) state = matchingId;
-      if (!state && index != null && !id && !block.name) state = provisional.get(index);
+      if (!state && index != null && !id && !itemId && !block.name) state = provisional.get(index);
       if (!state) {
         state = create();
         states.add(state);
@@ -55,10 +60,14 @@ function createToolStateIndex() {
           provisional.set(state.provisionalIndex, state);
         }
       }
-      if (index != null && state.index == null) {
+      if (index != null && state.index == null && !byIndex.has(index)) {
         provisional.delete(state.provisionalIndex);
         state.index = index;
         byIndex.set(index, state);
+      }
+      if (itemId && !state.itemId) {
+        state.itemId = itemId;
+        byItemId.set(itemId, state);
       }
       return state;
     },

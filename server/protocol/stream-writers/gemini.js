@@ -79,8 +79,9 @@ function createGeminiWriter(options = {}) {
         if (block.type === 'tool_call_delta' || (block.type === 'tool_call' && block.streamDelta)) accumulateTool(block);
         else pending.push({ block });
       }
-      for (const { index, argumentsText } of event.completedTools || []) {
-        const state = tools.atIndex(index);
+      for (const completion of event.completedTools || []) {
+        const { argumentsText } = completion;
+        const state = tools.findCompletion(completion);
         if (!state || state.ready) continue;
         if (typeof argumentsText === 'string') state.argumentsText = argumentsText;
         state.ready = true;

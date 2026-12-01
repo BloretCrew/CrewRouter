@@ -137,8 +137,9 @@ function createInteractionsWriter(options = {}) {
           await pushTool(block);
         }
       }
-      for (const { index, argumentsText } of event.completedTools || []) {
-        const state = tools.atIndex(index);
+      for (const completion of event.completedTools || []) {
+        const { argumentsText } = completion;
+        const state = tools.findCompletion(completion);
         if (state) await finishTool(state, argumentsText);
       }
     },

@@ -88,7 +88,6 @@ function createResponsesWriter(options = {}) {
       tools.assignId(state, block.id);
       if (block.input && Object.keys(block.input).length) state.input = block.input;
     }
-    state.itemId ||= block.itemId || (block.type === 'tool_call_delta' ? block.id : undefined);
     if (block.name && !state.name) state.name = block.name;
     if (block.type === 'tool_call' && !block.streamDelta) {
       state.argumentsText = block.argumentsText || JSON.stringify(block.input || {});
@@ -157,8 +156,9 @@ function createResponsesWriter(options = {}) {
           }
         }
       }
-      for (const { index, argumentsText } of event.completedTools || []) {
-        const state = tools.atIndex(index);
+      for (const completion of event.completedTools || []) {
+        const { argumentsText } = completion;
+        const state = tools.findCompletion(completion);
         if (state) await finishTool(state, argumentsText);
       }
     },
