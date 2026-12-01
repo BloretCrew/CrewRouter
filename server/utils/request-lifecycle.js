@@ -33,6 +33,23 @@ function releaseCombinedAbortSignal(signal) {
   combinedSignalCleanup.get(signal)?.();
 }
 
+function watchResponseStream(res, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once?.('close', abort);
+  res.once?.('finish', abort);
+  if (res.destroyed || res.writableEnded || res.writableFinished) abort();
+  const combined = combineAbortSignals(signal, controller.signal);
+  return {
+    signal: combined,
+    dispose() {
+      res.removeListener?.('close', abort);
+      res.removeListener?.('finish', abort);
+      releaseCombinedAbortSignal(combined);
+    }
+  };
+}
+
 function waitForResponseDrain(res, signal) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
@@ -109,4 +126,4 @@ function createRequestLifecycle(req, res) {
   };
 }
 
-module.exports = { createRequestLifecycle, combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain };
+module.exports = { createRequestLifecycle, combineAbortSignals, releaseCombinedAbortSignal, waitForResponseDrain, watchResponseStream };

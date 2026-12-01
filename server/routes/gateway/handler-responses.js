@@ -39,7 +39,6 @@ const {
   isEndpointRetryableStatus,
   normalizeProviderEndpoints
 } = require('../../utils/provider-endpoints');
-const { createRequestLifecycle, combineAbortSignals, waitForResponseDrain } = require('../../utils/request-lifecycle');
 const { canRetryUpstreamError } = require('../../utils/upstream-retry-policy');
 const protocolBridge = require('../../protocol/bridge');
 const wireShapes = require('../../protocol/wire-shapes');
@@ -491,14 +490,6 @@ async function handleResponses(req, res) {
     let result;
     if (stream) {
       // 流式模式：按端点顺序尝试，成功建立上游流后才 flush 客户端 SSE 头
-      const writeWithDrain = async data => {
-        const signal = req._requestLifecycle?.signal;
-        if (signal?.aborted || res.destroyed || res.writableEnded || res.writableFinished) {
-          return waitForResponseDrain(res, signal);
-        }
-        if (!res.write(data)) await waitForResponseDrain(res, signal);
-      };
-
       const streamCandidates = endpointCandidatesFor(provider, 'responses');
       let streamAttempt = null;
       let response = null;
@@ -595,10 +586,10 @@ async function handleResponses(req, res) {
           upstreamFormat: 'gemini',
           clientDialect: 'responses',
           req,
+          res,
           id: respId,
           model: upstreamModel,
-          provider: providerWithKey,
-          write: writeWithDrain
+          provider: providerWithKey
         });
       } else {
         const convertStream = streamEndpoint?.format === 'anthropic' ? streamAnthropicAsResponses : streamOpenAIAsResponses;
@@ -710,7 +701,7 @@ async function handleResponses(req, res) {
       }
     }
   } catch (error) {
-    if (req.aborted || req._requestLifecycle?.signal.aborted) return;
+    if (req.aborted || req._requestLifecycle?.signal.aborted || res.destroyed || res.writableEnded || res.writableFinished) return;
     Logger.error(`[Responses] 代理错误: provider=${provider.id}, model=${model}, error=${error.message}`);
     recordModelCall(modelConfig.id || model, false);
     recordLiveCallTest(modelConfig.id || model, {

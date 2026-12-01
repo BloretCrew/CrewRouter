@@ -38,7 +38,7 @@ const irEvent = blocks => ({ delta: { role: 'assistant', blocks } });
 
 async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])], header = false, json = false,
   enabled = true, template = 'SIG {tokens}', clientAlt, onBeforeTerminal, direct = false, writeError,
-  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, onMetrics } = {}) {
+  onWrite, onEnd, onDestroy, signal, interactionController, upstreamBody, onMetrics, onResponse } = {}) {
   const wire = [];
   const body = json ? { response_format: { type: 'json_schema' } } : {};
   const req = {
@@ -58,6 +58,7 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
     end() { onEnd?.(); this.writableEnded = true; },
     destroy() { this.destroyed = true; onDestroy?.(this); this.emit('close'); }
   });
+  onResponse?.(res);
   const context = {
     protocolBridge, createStreamWriter, finalizeStreamSignature, canAppendStreamSignature, structuredClone, AbortSignal,
     Logger: logger, UPSTREAM_STREAM_TIMEOUT: 300000, UPSTREAM_TIMEOUT: 300000,
@@ -84,8 +85,8 @@ async function run(clientDialect, { events = [irEvent([text('ANSWER'), tool()])]
   vm.runInNewContext(`${declaration}\n${extract('streamBridgeAsClient')}\nmodule.exports = { proxyViaBridge, streamBridgeAsClient };`, context, { filename: 'routes/api.js:proxyViaBridge' });
   const provider = { id: 'mock', name: 'mock', format: 'gemini', api_key: 'test' };
   const result = await (direct ? context.module.exports.streamBridgeAsClient({
-    response: {}, upstreamFormat: 'gemini', clientDialect, req, id: 'bridge_fixture', model: 'gemini-fixture',
-    write: async value => res.write(value), alt: clientAlt, provider,
+    response: { body: upstreamBody }, upstreamFormat: 'gemini', clientDialect, req, res, id: 'bridge_fixture', model: 'gemini-fixture',
+    alt: clientAlt, provider,
   }) : context.module.exports.proxyViaBridge({
     provider,
     model: 'gemini-fixture', body, sourceDialect: 'openai', clientDialect,
@@ -141,6 +142,34 @@ test('Interactions cancellation interrupts a blocked downstream without waiting 
   assert.deepEqual(completion, [false]);
   assert.doesNotMatch(wire.join(''), /event: interaction\.completed|event: error|\[DONE\]/);
 });
+
+for (const direct of [false, true]) {
+  test(`Bridge releases a silent upstream when only the response finishes (direct=${direct})`, { timeout: 1500 }, async () => {
+    let res;
+    let notifyRead;
+    let cancellations = 0;
+    const reading = new Promise(resolve => { notifyRead = resolve; });
+    const upstreamBody = new ReadableStream({
+      pull() { notifyRead(); },
+      cancel() { cancellations++; },
+    }, { highWaterMark: 0 });
+    const client = new AbortController();
+    const rejected = assert.rejects(run('responses', {
+      direct, upstreamBody, signal: client.signal,
+      onResponse(response) { res = response; },
+      onWrite(chunk) { assert.doesNotMatch(chunk, /response\.(completed|failed)/); },
+      onEnd() { assert.fail('must not end the response again'); },
+    }), { name: 'AbortError' });
+    await reading;
+    res.emit('finish');
+    await rejected;
+    assert.equal(client.signal.aborted, false);
+    assert.equal(cancellations, 1);
+    assert.equal(upstreamBody.locked, false);
+    assert.equal(res.listenerCount('finish'), 0);
+    assert.equal(res.listenerCount('close'), 0);
+  });
+}
 
 test('Interactions cancellation releases a silent upstream reader even after headers', { timeout: 1500 }, async () => {
   const interaction = new AbortController();

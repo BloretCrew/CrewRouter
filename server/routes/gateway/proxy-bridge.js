@@ -207,7 +207,8 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       : 'text/event-stream; charset=utf-8');
     res.flushHeaders();
 
-    const clientSignal = req._requestLifecycle?.signal;
+    const downstream = requestLifecycle.watchResponseStream(res, req._requestLifecycle?.signal);
+    const clientSignal = downstream.signal;
     const interactionSignal = req._interactionController?.signal;
     const streamSignal = requestLifecycle.combineAbortSignals(clientSignal, interactionSignal);
     const clientClosed = () => clientSignal?.aborted || res.destroyed || res.writableEnded || res.writableFinished;
@@ -239,6 +240,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       throw failure;
     } finally {
       requestLifecycle.releaseCombinedAbortSignal(streamSignal);
+      downstream.dispose();
       if (!clientClosed()) res.end();
     }
     const metrics = attempt.finish({
@@ -308,15 +310,23 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
   };
 }
 
-async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, id, model, write, alt, provider }) {
-  const writer = createStreamWriter(clientDialect, { model, id, alt, write });
-  const result = await relayBridgeStream({
-    response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer,
-  });
-  return {
-    ...result,
-    interactionSteps: writer.getSteps ? writer.getSteps() : undefined
-  };
+async function streamBridgeAsClient({ response, upstreamFormat, clientDialect, req, res, id, model, alt, provider }) {
+  const downstream = requestLifecycle.watchResponseStream(res, req._requestLifecycle?.signal);
+  const { signal } = downstream;
+  try {
+    const write = async data => {
+      signal.throwIfAborted();
+      if (res.write(data) === false) await requestLifecycle.waitForResponseDrain(res, signal);
+      signal.throwIfAborted();
+    };
+    const writer = createStreamWriter(clientDialect, { model, id, alt, write });
+    const result = await relayBridgeStream({
+      response, format: upstreamFormat, req, body: req.body, model, provider, scrubPrompt: req.apiUser?.injectPrompt, writer, signal,
+    });
+    return { ...result, interactionSteps: writer.getSteps?.() };
+  } finally {
+    downstream.dispose();
+  }
 }
 
 module.exports = {
