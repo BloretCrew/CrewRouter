@@ -253,11 +253,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(transition.after_snapshot.used_percent, 0);
     intervalBatchReads.length = 0;
     factBatchReads.length = 0;
+    reportReads.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
     assert.equal(intervalBatchReads.length, 1, '同一序列的待处理区间应一次读取');
     assert.deepEqual(new Set(intervalBatchReads[0]), new Set([id, openedId]));
     assert.equal(factBatchReads.length, 1, '同一批报告应合并读取各周期的请求快照');
     assert.deepEqual(new Set(factBatchReads[0]), new Set([id, openedId]));
+    assert.equal(reportReads.length, 1, '同一批报告应共用区间汇总和上一版本查询');
     const closedReport = await cycle.queryQuotaCycle(db,id,range);
     const closed = closedReport.cycle;
     const openedReport = await cycle.queryQuotaCycle(db, openedId, range);
@@ -265,6 +267,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       WHERE (cycle_id,version) IN (($1,$2),($3,$4))`, [id, closed.version, openedId, openedReport.cycle.version]);
     assert.deepEqual(new Map(publishedReports.map(row => [row.cycle_id, row.report.summary.attempts])),
       new Map([[id, 208], [openedId, 0]]));
+    assert.deepEqual(publishedReports.find(row => row.cycle_id === openedId).report.quota,
+      { observed_consumption: null, percent_change: null, intervals: 0 });
     assert.equal(Number(closed.end_percent),100);
     assert.equal(closed.final_snapshot.used_percent,100);
     assert.equal(standaloneLatestIntervalReads, 0, '增量写入和换窗都不应单独读取最后区间');

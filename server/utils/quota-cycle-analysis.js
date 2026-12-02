@@ -3,8 +3,8 @@
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
-const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
-const { transaction, requestFacts, requestFactsByCycle, readReportPublication, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { numericFields, summarize, captureCoverage, buildReport } = require('./quota-cycle-report');
+const { transaction, requestFacts, requestFactsByCycle, readReportPublicationInputs, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -193,8 +193,8 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
 const MAX_REPORT_VERSIONS = 10;
 const RECONCILE_REPORT_BATCH_SIZE = 8;
 
-async function publish(db, cycle, reason, facts, coverage) {
-  const { payload, previousVersion, previousReport } = await readReportPublication(db, cycle, facts, coverage);
+async function publish(db, cycle, reason, facts, coverage, { quota, previousVersion, previousReport }) {
+  const payload = buildReport(cycle, quota, facts, { coverage });
   if (previousReport) {
     const comparable = value => { const copy = JSON.parse(JSON.stringify(value)); delete copy.cycle.version;
       for (const interval of copy.audit?.intervals || []) { delete interval.version; delete interval.needs_link; }
@@ -334,7 +334,9 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
   }
   for (const stale of old.rows) if (!activeIds.has(stale.id)) {
     stale.state = 'invalidated'; stale.version++;
-    await publish(db, stale, 'reconciliation_invalidated', await requestFacts(db, stale.id));
+    const facts = await requestFacts(db, stale.id);
+    const inputs = await readReportPublicationInputs(db, [stale.id]);
+    await publish(db, stale, 'reconciliation_invalidated', facts, undefined, inputs.get(stale.id));
   }
   return [...activeIds];
 }
@@ -473,7 +475,9 @@ async function reconcileCycles(db, options = {}) {
             await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
           }
         }
-        const factsByCycle = await requestFactsByCycle(client, batch.map(cycle => cycle.id));
+        const cycleIds = batch.map(cycle => cycle.id);
+        const factsByCycle = await requestFactsByCycle(client, cycleIds);
+        const inputsByCycle = await readReportPublicationInputs(client, cycleIds);
         for (const cycle of batch) {
           const facts = factsByCycle.get(cycle.id) ?? [];
           const coverage = captureCoverage(facts);
@@ -484,7 +488,7 @@ async function reconcileCycles(db, options = {}) {
             cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
           }
           cycle.version++;
-          await publish(client,cycle,state.rebuild_required?'backfill':'reconciliation',facts,coverage);
+          await publish(client,cycle,state.rebuild_required?'backfill':'reconciliation',facts,coverage,inputsByCycle.get(cycle.id));
         }
       }
       await client.query(`UPDATE quota_cycle_series SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$5,

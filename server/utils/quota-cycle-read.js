@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildReport, FACT_FILTERS, filterFacts } = require('./quota-cycle-report');
+const { FACT_FILTERS, filterFacts } = require('./quota-cycle-report');
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -64,19 +64,22 @@ async function readCsvFacts(db, cycleId, userId, filters, limit) {
   return matches.slice(0, limit);
 }
 const INTERVAL_TOTALS = `SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
-    COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`;
+    COUNT(*)::int AS intervals FROM quota_change_intervals`;
 
 async function readIntervalTotals(db, cycleId) {
-  const { rows: [quota] } = await db.query(INTERVAL_TOTALS, [cycleId]);
+  const { rows: [quota] } = await db.query(`${INTERVAL_TOTALS} WHERE cycle_id=$1`, [cycleId]);
   return quota;
 }
 
-async function readReportPublication(db, cycle, facts, coverage) {
-  const { rows: [{ previous_version, previous_report, ...quota }] } = await db.query(`SELECT totals.*,previous.version AS previous_version,previous.report AS previous_report
-    FROM (${INTERVAL_TOTALS}) totals LEFT JOIN (
-      SELECT version,report FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC LIMIT 1
-    ) previous ON TRUE`, [cycle.id]);
-  return { payload: buildReport(cycle, quota, facts, { coverage }), previousVersion: previous_version, previousReport: previous_report };
+async function readReportPublicationInputs(db, cycleIds) {
+  const { rows } = await db.query(`SELECT requested.cycle_id,totals.*,previous.version AS previous_version,previous.report AS previous_report
+    FROM unnest($1::uuid[]) requested(cycle_id)
+    CROSS JOIN LATERAL (${INTERVAL_TOTALS} WHERE cycle_id=requested.cycle_id) totals
+    LEFT JOIN LATERAL (
+      SELECT version,report FROM quota_cycle_reports WHERE cycle_id=requested.cycle_id ORDER BY version DESC LIMIT 1
+    ) previous ON TRUE`, [cycleIds]);
+  return new Map(rows.map(({ cycle_id, previous_version, previous_report, ...quota }) =>
+    [cycle_id, { quota, previousVersion: previous_version, previousReport: previous_report }]));
 }
 
 function groupRowsBy(rows, field) {
@@ -111,4 +114,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals, readReportPublication, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
