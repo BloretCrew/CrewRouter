@@ -493,6 +493,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(standalonePendingClears, 0, '区间关联写入应一并清除待处理标记');
     assert.equal((await db.query('SELECT COUNT(*)::int AS pending FROM quota_change_intervals WHERE needs_link')).rows[0].pending, 0);
     const concurrentAccount = crypto.randomUUID();
+    await db.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope)
+      VALUES($1,'concurrent','p','Concurrent','upstream_key')`, [concurrentAccount]);
     const observation = { id: crypto.randomUUID(), account_id: concurrentAccount, provider_id: 'p', observed_at: t(2400) };
     const items = ['concurrent-a', 'concurrent-b'].map(window_key => ({ kind: 'window', unit: 'percent', window_key, used_percent: 0 }));
     const lockQueries = [];
@@ -517,6 +519,24 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       (SELECT COUNT(*)::int FROM quota_cycle_samples WHERE account_id=$1) AS samples
       FROM quota_cycle_series WHERE account_id=$1`, [concurrentAccount]);
     assert.deepEqual(concurrentSeries, Array(2).fill({ dirty: true, rebuild_required: false, samples: 2 }));
+    await cycle.processObservation(db, { ...observation, id: crypto.randomUUID(), observed_at: t(2410) },
+      items.map(item => ({ ...item, used_percent: 10 })));
+    const sharedAttempt = crypto.randomUUID();
+    const sharedSample = crypto.randomUUID();
+    await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,account_id,started_at,ended_at,status,capture_status)
+      VALUES($1,$1,'p',$2,$3,$4,'success','success')`, [sharedAttempt, concurrentAccount, t(2401), t(2405)]);
+    await db.query(`INSERT INTO request_quota_samples(id,attempt_id,phase,quality) VALUES($1,$2,'baseline','{"status":"success"}')`,
+      [sharedSample, sharedAttempt]);
+    const linkedStatuses = async () => (await db.query(`SELECT c.window_key,r.snapshot->'quota_samples'->0->'quality'->>'status' AS status
+      FROM quota_interval_requests r JOIN quota_cycles c ON c.id=r.cycle_id WHERE r.attempt_id=$1 ORDER BY c.window_key`, [sharedAttempt])).rows;
+    const expectedStatuses = status => items.map(({ window_key }) => ({ window_key, status }));
+    await cycle.reconcileCycles(db, { now: t(2420) });
+    assert.equal(sampleReads.get(sharedAttempt), 1, '同一账户的两个窗口只读取一次请求样本');
+    assert.deepEqual(await linkedStatuses(), expectedStatuses('success'));
+    await db.query(`UPDATE request_quota_samples SET quality='{"status":"failed"}' WHERE id=$1`, [sharedSample]);
+    await cycle.reconcileCycles(db, { now: t(2430) });
+    assert.equal(sampleReads.get(sharedAttempt), 2, '下一轮应重新读取已更新的请求样本');
+    assert.deepEqual(await linkedStatuses(), expectedStatuses('failed'));
     console.log(`quota incremental perf: 1000 samples ${elapsed.toFixed(0)}ms, ${queryCount} SQL total, ${samplesRead} full-series reads`);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);

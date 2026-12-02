@@ -211,13 +211,18 @@ async function reconcileCycles(db, options = {}) {
   return transaction(db,async client=>{
     const now=options.now?new Date(options.now):new Date();
     const work = await listReconciliationSeries(client, now);
-    const createSeriesAttribution = createRequestAttribution(client);
+    const createAccountAttribution = createRequestAttribution(client);
+    let attributionAccountId;
+    let linkRequests;
     const finished = [];
     for (const item of work) {
       const series = [item.account_id, item.kind, item.unit, item.window_key];
       const state = await lockReconciliationSeries(client, series, now);
       if (!state) continue;
-      const linkRequests = createSeriesAttribution();
+      if (item.account_id !== attributionAccountId) {
+        attributionAccountId = item.account_id;
+        linkRequests = createAccountAttribution();
+      }
       const rebuiltIds = state.rebuild_required ? await rebuild(client, series, linkRequests, options) : [];
       const cycleWork = await readReconciliationWork(client, series, state, rebuiltIds);
       for (const batch of reportBatches(cycleWork)) {
