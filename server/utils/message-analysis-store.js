@@ -3,6 +3,7 @@
 const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { analyzeMessages, createMessageStatsAggregator } = require('./message-analysis');
+const { withReadSnapshot, readCursorBatches } = require('./postgres-read-snapshot');
 
 let workerTimer = null;
 let workerRunPromise = null;
@@ -239,26 +240,12 @@ async function readMessageAnalysisStats(query, userId = null) {
     COALESCE("values"->'git_status' NOT IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb), FALSE) AS git_present
     FROM usage_message_analysis WHERE ${filters.join(' AND ')} ORDER BY created_at ASC`;
   const aggregator = createMessageStatsAggregator({ stored: true });
-  const client = await pool.connect();
-  let releaseError;
-  let status;
-  try {
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    await client.query(`DECLARE message_report NO SCROLL CURSOR FOR ${sql}`, params);
-    for (;;) {
-      const { rows } = await client.query(`FETCH FORWARD ${REPORT_BATCH_SIZE} FROM message_report`);
+  const status = await withReadSnapshot(pool, async client => {
+    await readCursorBatches(client, sql, params, REPORT_BATCH_SIZE, rows => {
       for (const row of rows) aggregator.add(row);
-      if (rows.length < REPORT_BATCH_SIZE) break;
-    }
-    status = await getMessageAnalysisStatus(userId, client);
-    await client.query('COMMIT');
-  } catch (error) {
-    try { await client.query('ROLLBACK'); }
-    catch (rollbackError) { releaseError = rollbackError; }
-    throw error;
-  } finally {
-    client.release(releaseError);
-  }
+    });
+    return getMessageAnalysisStatus(userId, client);
+  });
   const stats = aggregator.finish();
   stats.summary.analysis_status = status;
   return stats;

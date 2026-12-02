@@ -165,6 +165,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     '../sessions-view-data': pagination,
     '../../utils/usage-session-sql': require('../utils/usage-session-sql'),
     '../../utils/usage-compress-codec': require('../utils/usage-compress-codec'),
+    '../../utils/postgres-read-snapshot': require('../utils/postgres-read-snapshot'),
   };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/summary-records'), 'utf8'), {
     module: summaryModule, require: name => summaryDependencies[name],
