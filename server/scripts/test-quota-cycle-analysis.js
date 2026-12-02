@@ -12,7 +12,7 @@ const { readCsvFacts } = require('../utils/quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureQuotaCycleSchema } = require('../utils/quota-cycle-schema');
-const { listReconciliationSeries, readReconciliationWork } = require('../utils/quota-cycle-work');
+const { listReconciliationSeries, readReconciliationWork, finishReconciliationWork } = require('../utils/quota-cycle-work');
 const { readLatestSeriesSamples, saveObservationSample } = require('../utils/quota-cycle-samples');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -258,6 +258,46 @@ test('采样覆盖率按阶段计算缺失，按样本计算质量', () => {
       { phase: 'legacy', reused: true, quality: { status: 'failed' }, normalized_snapshot: populated }),
     fact({ phase: 'terminal', normalized_snapshot: populated }),
   ]), { failed_samples: 1, unsupported_samples: 1, missing_samples: 2, post_start_baselines: 1, cached_samples: 1, gap: true });
+});
+
+test('隔离PG：对账收尾按完整序列键读取最早未确认到期时间', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'quota-cycle-due');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await ensureQuotaCycleSchema(db);
+  const account = crypto.randomUUID();
+  const otherAccount = crypto.randomUUID();
+  const time = second => new Date(Date.UTC(2026, 0, 2, 0, 0, second));
+  const series = ['5h', '24h'].map(window_key => ({ account_id: account, kind: 'window', unit: 'percent', window_key }));
+  await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key,dirty,due_at)
+    SELECT $1,'window','percent',window_key,TRUE,$2 FROM unnest($3::text[]) AS windows(window_key)`,
+  [account, time(80), series.map(({ window_key }) => window_key)]);
+  await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,state,inferred,
+      initial_snapshot,final_snapshot,reconciliation_due_at,confirmed_at)
+    SELECT gen_random_uuid(),$1,'p','window','percent','5h',$2::timestamptz - second * interval '1 second','complete',FALSE,
+      '{}'::jsonb,'{}'::jsonb,$2,$2 FROM generate_series(1,4000) AS history(second)
+    UNION ALL
+    SELECT gen_random_uuid(), account_id,'p',kind,unit,window_key,$2,state,FALSE,'{}','{}',due_at,confirmed_at
+    FROM (VALUES
+      ($1,'window','percent','5h','exhausted_pending_reconciliation',$3::timestamptz,NULL::timestamptz),
+      ($1,'window','percent','5h','exhausted_pending_reconciliation',$4,NULL),
+      ($1,'window','percent','5h','exhausted_pending_reconciliation',$2,$2),
+      ($1,'window','percent','5h','invalidated',$2,NULL),
+      ($1,'window','percent','24h','exhausted_pending_reconciliation',NULL,NULL),
+      ($1,'window','other','5h','exhausted_pending_reconciliation',$2,NULL),
+      ($1,'balance','percent','5h','exhausted_pending_reconciliation',$2,NULL),
+      ($5::uuid,'window','percent','5h','exhausted_pending_reconciliation',$2,NULL)
+    ) AS pending(account_id,kind,unit,window_key,state,due_at,confirmed_at)`, [account, time(0), time(60), time(30), otherAccount]);
+  await db.query('ANALYZE quota_cycles; ANALYZE quota_cycle_series');
+  let plan;
+  await finishReconciliationWork({ async query(sql, params) {
+    plan = (await db.query(`EXPLAIN (ANALYZE, BUFFERS OFF, COSTS OFF) ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+  } }, series, time(10));
+  assert.match(plan, /Limit .*loops=2\).*\n\s*->\s*Index Only Scan using idx_quota_cycles_series_due/);
+  assert.match(plan, /Index Cond: .*account_id.*kind.*unit.*window_key/);
+  const { rows } = await db.query('SELECT window_key,due_at,dirty FROM quota_cycle_series ORDER BY window_key');
+  assert.deepEqual(rows, [{ window_key: '24h', due_at: null, dirty: false }, { window_key: '5h', due_at: time(30), dirty: false }]);
 });
 
 test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重叠、保留、权限和导出', async context => {
