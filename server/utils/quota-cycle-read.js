@@ -10,9 +10,18 @@ async function transaction(db, fn, isolation = '') {
   finally { client.release(); }
 }
 
+function selectPreferredAttempts({ columns = '', joins = '', conditions, limit = '' }) {
+  return `SELECT DISTINCT ON(attempt_id) attempt_id,interval_id${columns}
+    FROM quota_interval_requests request ${joins} WHERE ${conditions.join(' AND ')}
+    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,request.version DESC,interval_id
+    ${limit}`;
+}
+
 async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters } = {}) {
   const params = userId == null ? [cycleId] : [cycleId, String(userId)];
-  const afterSql = afterAttemptId ? `AND attempt_id > $${params.push(afterAttemptId)}` : '';
+  const conditions = ['cycle_id=$1'];
+  if (userId != null) conditions.push("snapshot->>'user_id'=$2");
+  if (afterAttemptId) conditions.push(`attempt_id > $${params.push(afterAttemptId)}`);
   const candidates = [];
   for (const [key, field] of Object.entries(FACT_FILTERS)) {
     if (!candidateFilters?.[key]) continue;
@@ -22,10 +31,7 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
       jsonb_typeof(snapshot->'${field}') IN ('number','array','object'))`);
   }
   const limitSql = limit == null ? '' : `LIMIT $${params.push(limit)}`;
-  const selectedKeys = `SELECT DISTINCT ON(attempt_id) attempt_id,interval_id FROM quota_interval_requests
-    WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"} ${afterSql}
-    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id
-    ${candidates.length ? '' : limitSql}`;
+  const selectedKeys = selectPreferredAttempts({ conditions, limit: candidates.length ? '' : limitSql });
   const candidateWhere = candidates.length ? `WHERE ${candidates.join(' AND ')}` : '';
   const result = await db.query(`WITH picked AS (
     ${selectedKeys}
@@ -94,4 +100,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, requestFacts, readCsvFacts, readIntervalTotals, readReportPublication, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals, readReportPublication, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

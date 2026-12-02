@@ -2,7 +2,7 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { transaction, requestFacts, readCsvFacts, readIntervalTotals, loadRequestSamples } = require('./quota-cycle-read');
+const { transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals, loadRequestSamples } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -130,13 +130,14 @@ async function readQuotaRequests(db, { options, params: lookupParams, permission
   for (const [key,field] of Object.entries(FACT_FILTERS)) {
     if (options[key]) { params.push(options[key]); conditions.push(`snapshot->>'${field}'=$${params.length}`); }
   }
+  const matches = selectPreferredAttempts({
+    columns: ",snapshot->>'started_at' AS started_at", joins: 'CROSS JOIN authorized', conditions,
+  });
   const selected = await db.query(`WITH authorized AS (
     SELECT c.version,to_regclass('request_quota_samples') IS NOT NULL AS has_samples
     FROM quota_cycles c WHERE c.id=$1 AND ${permission}
   ), matches AS (
-    SELECT DISTINCT ON(attempt_id) attempt_id,interval_id,snapshot->>'started_at' AS started_at
-    FROM quota_interval_requests request CROSS JOIN authorized WHERE ${conditions.join(' AND ')}
-    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,request.version DESC,interval_id
+    ${matches}
   ), page AS (
     SELECT * FROM matches ORDER BY started_at DESC,attempt_id LIMIT $${params.length + 1} OFFSET $${params.length + 2}
   ) SELECT authorized.version,authorized.has_samples,tally.total,page.attempt_id,detail.snapshot,detail.relation,links.intervals
