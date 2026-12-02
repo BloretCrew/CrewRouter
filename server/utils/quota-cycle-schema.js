@@ -9,7 +9,9 @@ async function ensureQuotaCycleSchema(db) {
       last_reconcile_at TIMESTAMPTZ, last_observed_at TIMESTAMPTZ, PRIMARY KEY(account_id,kind,unit,window_key)
     );
     ALTER TABLE quota_cycle_series ADD COLUMN IF NOT EXISTS request_dirty BOOLEAN NOT NULL DEFAULT FALSE;
-    CREATE INDEX IF NOT EXISTS idx_quota_series_work ON quota_cycle_series(due_at) WHERE dirty OR due_at IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_quota_series_dirty ON quota_cycle_series(account_id,kind,unit,window_key) WHERE dirty;
+    CREATE INDEX IF NOT EXISTS idx_quota_series_clean_due ON quota_cycle_series(due_at) WHERE NOT dirty AND due_at IS NOT NULL;
+    DROP INDEX IF EXISTS idx_quota_series_work;
     CREATE TABLE IF NOT EXISTS quota_cycle_samples (
       id UUID PRIMARY KEY, observation_id TEXT NOT NULL, account_id UUID NOT NULL, provider_id TEXT NOT NULL,
       kind TEXT NOT NULL, unit TEXT NOT NULL, window_key TEXT NOT NULL, observed_at TIMESTAMPTZ NOT NULL,

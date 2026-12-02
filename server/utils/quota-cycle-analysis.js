@@ -8,7 +8,7 @@ const { reportBatches, readPublicationBatch, preparePublication, publishReports 
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
 const { saveObservationSample } = require('./quota-cycle-samples');
-const { readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
+const { listReconciliationSeries, readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -237,8 +237,7 @@ async function processObservation(db, observation, items = observation.items || 
 async function reconcileCycles(db, options = {}) {
   return transaction(db,async client=>{
     const now=options.now?new Date(options.now):new Date();
-    const { rows: work } = await client.query(`SELECT account_id,kind,unit,window_key FROM quota_cycle_series
-      WHERE dirty OR due_at <= $1 ORDER BY account_id,kind,unit,window_key`, [now]);
+    const work = await listReconciliationSeries(client, now);
     const createSeriesAttribution = createRequestAttribution(client);
     const finished = [];
     for (const item of work) {

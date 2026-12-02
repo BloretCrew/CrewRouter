@@ -443,10 +443,12 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(invalidations.length, 2);
     assert.ok(invalidations.every(row => row.state === 'invalidated' && row.reason === 'reconciliation_invalidated' && row.report.cycle.state === row.state));
     const cleanupAccounts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const futureAccount = crypto.randomUUID();
     await db.query(`INSERT INTO quota_cycle_dirty_attempts(attempt_id,account_id,started_at)
       SELECT gen_random_uuid(),account_id,$2 FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts, t(1)]);
-    await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key,dirty)
-      SELECT account_id,'window','percent','cleanup',TRUE FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts.slice(0, 2)]);
+    await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key,dirty,due_at)
+      VALUES ($1,'window','percent','cleanup',TRUE,$4),($2,'window','percent','cleanup',FALSE,$4),
+             ($3,'window','percent','cleanup',FALSE,$5)`, [...cleanupAccounts.slice(0, 2), futureAccount, t(2200), t(2201)]);
     dirtyAttemptCleanups = 0;
     finishedSeries.length = 0;
     assert.deepEqual(await cycle.reconcileCycles(db,{now:t(2200)}), { reconciled: 2 });
@@ -456,6 +458,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       FROM quota_cycle_series WHERE account_id=ANY($1::uuid[])`, [cleanupAccounts]);
     assert.deepEqual(finalized, Array(2).fill({ dirty: false, request_dirty: false, rebuild_required: false,
       due_at: null, last_reconcile_at: new Date(t(2200)) }));
+    const { rows: [future] } = await db.query('SELECT due_at,last_reconcile_at FROM quota_cycle_series WHERE account_id=$1', [futureAccount]);
+    assert.deepEqual(future, { due_at: new Date(t(2201)), last_reconcile_at: null });
     assert.equal(dirtyAttemptCleanups, 1, '多个账户的脏请求应一次清理');
     assert.deepEqual((await db.query('SELECT account_id FROM quota_cycle_dirty_attempts WHERE account_id=ANY($1::uuid[])', [cleanupAccounts])).rows,
       [{ account_id: cleanupAccounts[2] }]);
@@ -464,7 +468,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       VALUES($1,'window','percent','removed',TRUE)`, [removedAccount]);
     const raced = { async query(sql, params) {
       const result = await pool.query(sql, params);
-      if (sql.includes('WHERE dirty OR due_at <= $1')) {
+      if (sql.includes('WHERE NOT dirty AND due_at <= $1')) {
         assert.deepEqual(Object.keys(result.rows.find(row => row.account_id === removedAccount)),
           ['account_id', 'kind', 'unit', 'window_key']);
         await pool.query('DELETE FROM quota_cycle_series WHERE account_id=$1', [removedAccount]);

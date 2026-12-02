@@ -12,6 +12,7 @@ const { readCsvFacts } = require('../utils/quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureQuotaCycleSchema } = require('../utils/quota-cycle-schema');
+const { listReconciliationSeries } = require('../utils/quota-cycle-work');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
 test('原周期入口继续导出独立查询与建表模块的公开接口', () => {
@@ -302,7 +303,19 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       INSERT INTO user_teams VALUES(1,1); INSERT INTO team_models VALUES(1,'m');`);
     await ensureQuotaHistorySchema(db);
     await ensureQuotaCycleSchema(db);
+    await db.query('CREATE INDEX idx_quota_series_work ON quota_cycle_series(due_at) WHERE dirty OR due_at IS NOT NULL');
     await cycle.ensureQuotaCycleSchema(db);
+    assert.equal((await db.query("SELECT to_regclass('idx_quota_series_work') AS name")).rows[0].name, null);
+    await db.query('SET enable_seqscan=off');
+    try {
+      const plan = await listReconciliationSeries({ query: (sql, params) => db.query(`EXPLAIN ${sql}`, params) }, new Date(t(0)));
+      const indexPlans = plan.map(row => row['QUERY PLAN']).join('\n');
+      assert.match(indexPlans, /idx_quota_series_dirty/);
+      assert.match(indexPlans, /idx_quota_series_clean_due/);
+      assert.match(indexPlans, /Index Cond: \(due_at <=/);
+    } finally {
+      await db.query('RESET enable_seqscan');
+    }
     await db.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope) VALUES($1,'a','p','账户','upstream_key'),($2,'b','p','账户2','upstream_key');
     `, [account, account2]);
     await db.query(`INSERT INTO provider_quota_account_providers(account_id,provider_id) VALUES($1,'p'),($2,'p')`, [account, account2]);

@@ -1,5 +1,13 @@
 'use strict';
 
+async function listReconciliationSeries(db, now) {
+  const { rows } = await db.query(`SELECT account_id,kind,unit,window_key FROM quota_cycle_series WHERE dirty
+    UNION ALL
+    SELECT account_id,kind,unit,window_key FROM quota_cycle_series WHERE NOT dirty AND due_at <= $1
+    ORDER BY account_id,kind,unit,window_key`, [now]);
+  return rows;
+}
+
 async function readReconciliationWork(db, series, { request_dirty: requestDirty, has_dirty_attempts: hasDirtyAttempts }, rebuiltIds) {
   const { rows } = await db.query(`WITH candidate_cycles AS (
     SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
@@ -32,4 +40,4 @@ async function finishReconciliationWork(db, finished, now) {
       (finished.account_id,finished.kind,finished.unit,finished.window_key)`, [JSON.stringify(finished), now]);
 }
 
-module.exports = { readReconciliationWork, finishReconciliationWork };
+module.exports = { listReconciliationSeries, readReconciliationWork, finishReconciliationWork };
