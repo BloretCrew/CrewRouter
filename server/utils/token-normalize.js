@@ -1,4 +1,5 @@
 const { usageImageTokens } = require('./usage-image-tokens');
+const { observedTokenCount } = require('./usage-token-count');
 
 const ANTHROPIC_USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
 const OPENAI_USAGE_FIELDS = ['prompt_tokens', 'completion_tokens', 'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'cache_creation_input_tokens', 'cache_write_tokens'];
@@ -16,13 +17,14 @@ function mergeOpenAIUsageSnapshot(target, update) {
   }
   if (update.total_tokens == null && ((target.prompt_tokens ?? target.input_tokens) !== previousPrompt
     || (target.completion_tokens ?? target.output_tokens) !== previousCompletion)) delete target.total_tokens;
-  const imageTokens = update.image_tokens ?? update.imageTokens;
+  const imageTokens = usageImageTokens(update, 'openai');
   if (imageTokens != null) target.image_tokens = imageTokens;
   for (const detail of OPENAI_USAGE_DETAILS) {
     if (!update[detail] || typeof update[detail] !== 'object') continue;
     const counts = target[detail] ||= {};
     for (const field of OPENAI_DETAIL_FIELDS) {
-      if (update[detail][field] != null) counts[field] = update[detail][field];
+      const count = field === 'image_tokens' ? observedTokenCount(update[detail][field]) : update[detail][field];
+      if (count != null) counts[field] = count;
     }
   }
 }
@@ -32,7 +34,7 @@ function mergeAnthropicUsageSnapshot(target, update) {
   for (const field of ANTHROPIC_USAGE_FIELDS) {
     if (update[field] != null) target[field] = update[field];
   }
-  const imageTokens = update.image_tokens ?? update.imageTokens;
+  const imageTokens = usageImageTokens(update, 'anthropic');
   if (imageTokens != null) target.image_tokens = imageTokens;
 }
 
@@ -69,7 +71,7 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
       totalTokens: 0,
       cachedTokens: 0,
       cacheCreationTokens: 0,
-      imageTokens: 0
+      imageTokens: null
     };
   }
 

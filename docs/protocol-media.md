@@ -45,7 +45,7 @@ Gemini / Interactions 之间转换图片与非图片媒体时的行为。
 
 ## 计费与存储
 
-- 图片 token 优先取上游 usage 中的 `image_tokens`；缺失时按请求图片数量估算，
+- 图片 token 优先取上游 usage 中的图片计数（显式 `0` 也有效）；缺失或无效时按请求图片数量估算，
   再乘 `models.image_ratio`（缺省或 0 视为 1.0）。
 - `usage_records` / Playground 写入前会把 base64 媒体替换为
   `[media redacted: <mime>, <bytes> bytes, sha256:<prefix>]`。

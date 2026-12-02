@@ -184,7 +184,7 @@ function startUpstream() {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content: 'hello' }, finish_reason: null }] })}\n\n`);
         res.write(`data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 2, completion_tokens: 3 } })}\n\n`);
-        res.write('data: {"choices":[],"usage":{"prompt_tokens_details":{"cached_tokens":1}}}\n\n');
+        res.write('data: {"choices":[],"usage":{"prompt_tokens_details":{"cached_tokens":1,"image_tokens":0}}}\n\n');
         return res.end('data: [DONE]\n\n');
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });

@@ -20,6 +20,7 @@ const DEFAULT_IMAGE_TOKEN_ESTIMATE = (() => {
   return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 1024;
 })();
 const { moneyToApiNumber, moneyToString } = require('./money');
+const { observedTokenCount } = require('./usage-token-count');
 
 /** 统计请求体中的图片块数量（仅用于上游未返回 image_tokens 时的计费兜底）。 */
 function countImageBlocks(body) {
@@ -96,12 +97,10 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
     ? configuredImageRatio
     : 1.0;
 
-  const reportedImageTokens = Math.max(0, Math.floor(Number(tokenUsage.imageTokens) || 0));
-  const estimatedImageTokens = reportedImageTokens > 0
-    ? reportedImageTokens
-    : estimateImageTokens(requestBody, modelConfig.image_token_estimate);
+  const inputImageTokens = observedTokenCount(tokenUsage.imageTokens)
+    ?? estimateImageTokens(requestBody, modelConfig.image_token_estimate);
   // 图片 token 包含在 promptTokens 内，拆分后单独乘 image_ratio，避免重复计费。
-  const imageTokens = Math.min(estimatedImageTokens, uncachedInputTokens);
+  const imageTokens = Math.min(inputImageTokens, uncachedInputTokens);
   const nonImageInputTokens = uncachedInputTokens - imageTokens;
 
   // 加权 token = (非图片输入 + 图片输入 × image_ratio + 缓存输入 × 0.1 + 输出) × 倍率

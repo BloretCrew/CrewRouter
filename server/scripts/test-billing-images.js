@@ -73,11 +73,34 @@ test('calculateCost estimates image tokens when the upstream omits them', () => 
   const body = { messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', data: 'AA==' } }] }] };
   const result = calculateCost(
     { model_multiplier: 1, image_ratio: 2, image_token_estimate: 100 },
-    { promptTokens: 1000, completionTokens: 0, cachedTokens: 0, imageTokens: 0 },
+    normalizeUsageTokens({ prompt_tokens: 1000 }),
     body
   );
   assert.equal(result.breakdown.imageTokens, 100);
   assert.equal(result.weightedTokens, 1100);
+});
+
+test('calculateCost does not estimate when upstream reports zero image tokens', () => {
+  const body = { input: [{ role: 'user', content: [{ type: 'input_image', image_url: 'https://example.test/image.png' }] }] };
+  const model = { model_multiplier: 1, image_ratio: 2, image_token_estimate: 100 };
+  for (const [format, usage] of [
+    ['openai', { prompt_tokens: 1000, prompt_tokens_details: { image_tokens: '0' } }],
+    ['responses', { input_tokens: 1000, input_tokens_details: { image_tokens: 0 } }],
+    ['anthropic', { input_tokens: 1000, imageTokens: 0 }],
+    ['gemini', { promptTokenCount: 1000, image_tokens: 0, promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 10 }] }],
+    ['gemini', { promptTokenCount: 1000, promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 0 }] }],
+  ]) {
+    const normalized = normalizeUsageTokens(usage, format);
+    const upstream = format === 'gemini' ? { usageMetadata: usage } : { usage };
+    assert.equal(decodeResponse(format, upstream).usage.imageTokens, 0, format);
+    assert.equal(normalized.imageTokens, 0, format);
+    assert.equal(calculateCost(model, normalized, body).weightedTokens, 1000, format);
+  }
+  for (const invalid of [-1, true, 1.5, Infinity, 'bad']) {
+    const normalized = normalizeUsageTokens({ prompt_tokens: 1000, image_tokens: invalid });
+    assert.equal(normalized.imageTokens, null);
+    assert.equal(calculateCost(model, normalized, body).weightedTokens, 1100);
+  }
 });
 
 test('normalizeUsageTokens extracts image tokens from provider usage details', () => {

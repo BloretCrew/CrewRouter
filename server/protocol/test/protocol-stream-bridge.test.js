@@ -43,7 +43,7 @@ test('Anthropic bridge keeps input and cache usage when message_delta only updat
   );
   assert.equal(start.usage.outputTokens, 1);
   assert.deepEqual({ ...delta.usage, passthrough: undefined }, {
-    inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, imageTokens: 0, passthrough: undefined,
+    inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, imageTokens: null, passthrough: undefined,
   });
   assert.equal(stop.usage, undefined);
 });
@@ -69,7 +69,7 @@ test('Responses bridge merges both usage locations before decoding the terminal 
   assert.equal(progress.usage.outputTokens, 0);
   assert.deepEqual({ ...terminal.usage, passthrough: undefined }, {
     inputTokens: 8, outputTokens: 5, candidatesTokens: 3, totalTokens: 15, cachedInputTokens: 4,
-    cacheCreationInputTokens: 1, reasoningTokens: 2, imageTokens: 0, passthrough: undefined,
+    cacheCreationInputTokens: 1, reasoningTokens: 2, imageTokens: null, passthrough: undefined,
   });
 });
 

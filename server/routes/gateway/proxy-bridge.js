@@ -40,7 +40,7 @@ function bridgeTokenUsage(usage) {
     completionTokens: usage?.outputTokens || 0,
     cachedTokens: usage?.cachedInputTokens || 0,
     cacheCreationTokens: usage?.cacheCreationInputTokens || 0,
-    imageTokens: usage?.imageTokens || 0,
+    imageTokens: usage?.imageTokens ?? null,
   };
 }
 

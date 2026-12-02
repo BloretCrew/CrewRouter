@@ -42,8 +42,8 @@ const frame = obj => `data: ${JSON.stringify(obj)}\n\n`;
 const oaChoice = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
 const oaUsage = { prompt_tokens: 7, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 2 } };
 const anthropicUsage = { input_tokens: '7', cache_read_input_tokens: '2', cache_creation_input_tokens: '4' };
-const expectedOpenAIUsage = { promptTokens: 7, completionTokens: 3, totalTokens: 10, cachedTokens: 2, cacheCreationTokens: 0, imageTokens: 0 };
-const expectedAnthropicUsage = { promptTokens: 13, completionTokens: 3, totalTokens: 16, cachedTokens: 2, cacheCreationTokens: 4, imageTokens: 0 };
+const expectedOpenAIUsage = { promptTokens: 7, completionTokens: 3, totalTokens: 10, cachedTokens: 2, cacheCreationTokens: 0, imageTokens: null };
+const expectedAnthropicUsage = { promptTokens: 13, completionTokens: 3, totalTokens: 16, cachedTokens: 2, cacheCreationTokens: 4, imageTokens: null };
 
 test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模型配置不序列化', () => {
   const { billingModel, billingAttempt, billingAttemptWeights, summarizeFusionUsage } = fusionBilling;
