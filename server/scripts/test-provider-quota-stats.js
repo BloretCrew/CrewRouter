@@ -97,6 +97,10 @@ test('概览保留失败前有效值，日聚合趋势与独立请求贡献不�
   assert.match(pool.calls[0].sql, /NOT EXISTS \(SELECT 1 FROM provider_usage_archived/);
   assert.doesNotMatch(pool.calls[0].sql, /JOIN provider_quota_observation/);
   assert.match(pool.calls[0].sql, /u.user_id = \$3/);
+  assert.match(pool.calls[0].sql, /ut.user_id = \$3/);
+  assert.match(pool.calls[0].sql, /FROM provider_quota_account_providers qp WHERE qp.provider_id = u.provider_id/);
+  assert.doesNotMatch(pool.calls[0].sql, /usage_message_analysis|\bprovider_quota_accounts\b/);
+  assert.deepEqual(pool.calls[0].params, [range.start, range.end, 7]);
 });
 
 test('无可见账户时概览不会泄漏请求或趋势', async () => {
@@ -265,6 +269,7 @@ test('请求关联的筛选从长期源读取，不通过当前模型推断历�
   assert.match(sql, /SUM\(u.request_count\)/);
   assert.match(sql, /u.model_id = \$3/);
   assert.match(sql, /u.workspace_path/);
+  assert.match(sql, /FROM usage_message_analysis/);
   assert.deepEqual(params, ['2026-01-01', '2026-01-31', 'm1', '5', '2', 'project']);
 });
 

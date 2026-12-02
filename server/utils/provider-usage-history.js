@@ -45,7 +45,7 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
-function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam } = {}) {
+function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam, includeWorkspace = true } = {}) {
   const archived = bounded ? ['agg_date >= $1::date', 'agg_date <= $2::date'] : [];
   const live = bounded ? ["u.created_at >= $1::date", "u.created_at < ($2::date + INTERVAL '1 day')"] : [];
   if (userParam !== undefined) {
@@ -61,16 +61,17 @@ function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam 
     live.push(`(u.provider_id = ${provider} OR (${provider} = '' AND u.provider_id IS NULL))`);
   }
   live.push('NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id)');
-  return `(SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,
+  const liveWorkspace = includeWorkspace ? ",COALESCE(NULLIF(TRIM(a.workspace_path),''),'__unknown__')" : '';
+  const workspaceJoin = includeWorkspace ? `LEFT JOIN LATERAL
+      (SELECT workspace_path FROM usage_message_analysis WHERE usage_id=u.id LIMIT 1) a ON TRUE` : '';
+  return `(SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source${includeWorkspace ? ',workspace_path' : ''},
       request_count,tokens_used,cost FROM provider_usage_daily_agg
     ${archived.length ? `WHERE ${archived.join(' AND ')}` : ''}
     UNION ALL
     SELECT u.created_at::date,COALESCE(u.user_id,0),COALESCE(u.provider_id,''),COALESCE(u.model_id,''),
-      COALESCE(u.api_key_id,0),COALESCE(NULLIF(u.request_source,''),'unknown'),
-      COALESCE(NULLIF(TRIM(a.workspace_path),''),'__unknown__'),1::bigint,
+      COALESCE(u.api_key_id,0),COALESCE(NULLIF(u.request_source,''),'unknown')${liveWorkspace},1::bigint,
       COALESCE(u.tokens_used,0)::bigint,COALESCE(u.cost,0)::numeric
-    FROM usage_records u LEFT JOIN LATERAL
-      (SELECT workspace_path FROM usage_message_analysis WHERE usage_id=u.id LIMIT 1) a ON TRUE
+    FROM usage_records u ${workspaceJoin}
     WHERE ${live.join(' AND ')})`;
 }
 

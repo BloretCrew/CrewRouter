@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { Client } = require('pg');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureProviderUsageHistory, archiveProviderUsage } = require('../utils/provider-usage-history');
-const { queryProviderQuotaOverview, queryProviderQuotaHistory } = require('../utils/provider-quota-stats');
+const { queryProviderQuotaOverview, queryProviderQuotaHistory, queryUsageContribution } = require('../utils/provider-quota-stats');
 const { queryMultiDimensionStats } = require('../utils/multi-dimension-stats');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -62,6 +62,19 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.equal(overview.accounts[0].tokens, 10);
     assert.equal(overview.groups[0].observed_consumption, 5);
     assert.equal(overview.trend[0].date, '2026-01-02');
+    const workspaceUsage = (options = {}) => queryUsageContribution(db, { ...range, ...options }, 'user', 1);
+    const forProject = await workspaceUsage({ workspace_path: 'project' });
+    assert.deepEqual(forProject, overview.usage_trend);
+    assert.deepEqual(await workspaceUsage({ workspace_path: 'missing' }), []);
+    await db.query(`SAVEPOINT usage_visibility;
+      INSERT INTO providers VALUES('p3','无额度账户供应商',true,true);
+      INSERT INTO models VALUES('m3','无额度账户模型','p3','up3');
+      INSERT INTO team_models VALUES(2,'m3');
+      INSERT INTO usage_records VALUES(3,1,'p2','m2',1,'cli',20,4,'2026-01-02 09:00:00'),
+        (4,1,'p3','m3',1,'cli',30,6,'2026-01-02 10:00:00');
+      ALTER TABLE usage_message_analysis RENAME TO saved_usage_message_analysis;`);
+    assert.deepEqual(await workspaceUsage(), forProject, '无项目筛选不访问分析表，也不返回隐藏或无额度映射的供应商');
+    await db.query('ROLLBACK TO SAVEPOINT usage_visibility');
     await db.query(`SAVEPOINT latest_attempt;
       INSERT INTO provider_quota_batches VALUES
         ('later-check','p1','2026-01-02T02:00:00Z','manual','failed'),
@@ -122,6 +135,7 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     await archiveProviderUsage(db, { ids: [1] });
     const archived = await queryProviderQuotaOverview(db, range, 'user', 1);
     assert.equal(archived.accounts[0].requests, 1, '归档后未清理不重复');
+    assert.deepEqual(await workspaceUsage({ workspace_path: 'project' }), forProject, '项目筛选兼容归档用量');
     await db.query('DELETE FROM usage_records WHERE id=1; DELETE FROM provider_quota_observations');
     const retained = await queryProviderQuotaOverview(db, range, 'user', 1);
     assert.equal(retained.accounts[0].remaining, 80, '额度明细清理后从长期聚合回退');

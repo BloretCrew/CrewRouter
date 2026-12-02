@@ -39,19 +39,23 @@ function parseQuotaQuery(query = {}) {
   return result;
 }
 
-function accountScope(options, scope, userId, params) {
-  const conditions = ['TRUE'];
-  const bind = value => { params.push(value); return `$${params.length}`; };
-  if (scope === 'user') {
-    if (userId == null) throw invalid('无效的用户范围');
-    conditions.push(`EXISTS (
+function providerQuotaVisibility(providerColumn, userParam) {
+  return `EXISTS (
       SELECT 1 FROM providers vp JOIN models vm ON vm.provider = vp.id
       JOIN team_models tm ON tm.model_id = vm.id JOIN user_teams ut ON ut.team_id = tm.team_id
-      WHERE vp.id = a.provider_id AND vp.enabled = TRUE AND vp.quota_enabled = TRUE
-        AND ut.user_id = ${bind(userId)} AND NOT EXISTS (
+      WHERE vp.id = ${providerColumn} AND vp.enabled = TRUE AND vp.quota_enabled = TRUE
+        AND ut.user_id = $${userParam} AND NOT EXISTS (
           SELECT 1 FROM teams ht WHERE ht.id = ut.team_id AND ht.hide_provider_quota = TRUE
         )
-    )`);
+    )`;
+}
+
+function accountScope(options, scope, userId, params) {
+  const conditions = ['TRUE'];
+  const bind = value => `$${params.push(value)}`;
+  if (scope === 'user') {
+    if (userId == null) throw invalid('无效的用户范围');
+    conditions.push(providerQuotaVisibility('a.provider_id', params.push(userId)));
   }
   if (options.provider_id) conditions.push(`a.provider_id = ${bind(options.provider_id)}`);
   if (options.account_id) conditions.push(`a.id::text = ${bind(options.account_id)}`);
@@ -222,9 +226,8 @@ async function queryUsageContribution(pool, options, scope, userId) {
   let providerParam;
   if (scope === 'user') {
     userParam = params.push(userId);
-    const visibleParams = [];
-    const visible = accountScope({}, scope, userId, visibleParams).replace(/\$1\b/g, bind(userId));
-    conditions.push(`EXISTS (SELECT 1 FROM ${ACCOUNT_RELATION} a WHERE a.provider_id = u.provider_id AND ${visible})`);
+    conditions.push(providerQuotaVisibility('u.provider_id', userParam));
+    conditions.push('EXISTS (SELECT 1 FROM provider_quota_account_providers qp WHERE qp.provider_id = u.provider_id)');
   }
   for (const [key, column] of Object.entries({ provider_id: 'u.provider_id', user_id: 'u.user_id', model_id: 'u.model_id', api_key_id: 'u.api_key_id', request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')" })) {
     if (!options[key]) continue;
@@ -233,10 +236,11 @@ async function queryUsageContribution(pool, options, scope, userId) {
     else conditions.push(`${column} = ${bind(options[key])}`);
   }
   if (options.team_id) conditions.push(`EXISTS (SELECT 1 FROM users usr WHERE usr.id = u.user_id AND usr.team_id = ${bind(options.team_id)})`);
-  if (options.workspace_path) conditions.push(`u.workspace_path = ${bind(options.workspace_path)}`);
+  const includeWorkspace = Boolean(options.workspace_path);
+  if (includeWorkspace) conditions.push(`u.workspace_path = ${bind(options.workspace_path)}`);
   const result = await pool.query(`SELECT u.provider_id, u.agg_date::text AS date,
     SUM(u.request_count)::bigint AS requests, COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens, COALESCE(SUM(u.cost), 0)::numeric AS cost
-    FROM ${makeProviderUsageSourceSql({ bounded: true, userParam, providerParam })} u ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+    FROM ${makeProviderUsageSourceSql({ bounded: true, userParam, providerParam, includeWorkspace })} u ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
     GROUP BY u.provider_id, u.agg_date ORDER BY date`, params);
   return result.rows.map(row => ({ provider_id: row.provider_id, date: row.date, requests: Number(row.requests), tokens: Number(row.tokens), cost: Number(row.cost) }));
 }
