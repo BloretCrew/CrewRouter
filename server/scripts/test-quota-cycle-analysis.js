@@ -147,6 +147,24 @@ test('周期数值、变更分类、百分位与未知用量', () => {
   assert.equal(summary.latency_ms.p95, 1000);
 });
 
+test('报告汇总保留空分组、重试去重以及单值和多值延迟百分位', () => {
+  const fact = (logical_request_id, ended_at, inferred = false) => ({
+    relation: 'certain', snapshot: { logical_request_id, started_at: 1000, ended_at, termination_quality: { end_time_inferred: inferred } },
+  });
+  const first = fact('same', 1100);
+  const retry = fact('same', 1150, true);
+  assert.deepEqual(cycle.summarize([]).latency_ms, { p50: null, p95: null, p99: null });
+  const single = cycle.summarize([first, retry]);
+  assert.equal(single.logical_requests, 1);
+  assert.equal(single.retries, 1);
+  assert.deepEqual(single.latency_ms, { p50: 100, p95: 100, p99: 100 });
+  const multiple = cycle.summarize([first, retry, fact('other', 1300), retry]);
+  assert.equal(multiple.logical_requests, 2);
+  assert.equal(multiple.retries, 2);
+  assert.deepEqual(multiple.latency_ms, { p50: 200, p95: 290, p99: 298 });
+  assert.ok(Number.isNaN(cycle.summarize([fact('same', 'invalid')]).latency_ms.p50));
+});
+
 test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范围', () => {
   const samples = [
     { phase: 'baseline', reused: true, normalized_snapshot: { items: [{}] } },

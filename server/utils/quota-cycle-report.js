@@ -8,6 +8,7 @@ const tokenFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cach
 const numericFields = [...tokenFields, 'points'];
 const FACT_FILTERS = { user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' };
 const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'running']);
+const LATENCY_PERCENTILES = [['p50', .5], ['p95', .95], ['p99', .99]];
 
 const timestamp = value => new Date(value).getTime();
 
@@ -29,14 +30,20 @@ function createSummary() {
     certain: 0, candidate: 0, pending: 0, success: 0, failed: 0, cancelled: 0, retries: 0, streaming: 0, unknown_usage: 0, estimated_usage: 0, inferred_terminal: 0,
     first_request_at: null, last_request_at: null, latency_ms: { p50: null, p95: null, p99: null }, throughput_per_second: null };
   for (const field of numericFields) result[field] = null;
-  const latency = [];
-  const logicalRequests = new Set();
+  let firstLatency;
+  let latencies;
+  let firstLogicalId;
+  let logicalRequests;
   let pointsMicros = null;
   let firstTime = 0;
   let lastTime = 0;
   function add({ logicalId, relation, status, streaming, usageQuality, unknown, inferred, startedAt, endedAt, start, end, points, tokens }) {
     result.attempts++;
-    logicalRequests.add(logicalId);
+    if (result.attempts === 1) firstLogicalId = logicalId;
+    else if (logicalRequests) logicalRequests.add(logicalId);
+    else if (logicalId !== firstLogicalId && !Object.is(logicalId, firstLogicalId)) {
+      logicalRequests = new Set([firstLogicalId, logicalId]);
+    }
     if (inferred) result.inferred_terminal++;
     result[relation]++;
     if (status === 'success') result.success++; else if (status === 'cancelled') result.cancelled++; else result.failed++;
@@ -56,17 +63,25 @@ function createSummary() {
       result.last_request_at = endedAt || startedAt;
       lastTime = end;
     }
-    if (endedAt && !inferred) latency.push(end - start);
+    if (endedAt && !inferred) {
+      const duration = end - start;
+      if (firstLatency === undefined) firstLatency = duration;
+      else (latencies ??= [firstLatency]).push(duration);
+    }
   }
   function finish() {
     if (pointsMicros !== null) result.points = moneyMicrosToString(pointsMicros);
-    result.logical_requests = logicalRequests.size;
+    result.logical_requests = logicalRequests?.size ?? Number(result.attempts > 0);
     result.retries = result.attempts - result.logical_requests;
-    latency.sort((left, right) => left - right);
-    for (const [key, percentile] of [['p50', .5], ['p95', .95], ['p99', .99]]) {
-      if (!latency.length) continue;
-      const index = (latency.length - 1) * percentile, lower = Math.floor(index), upper = Math.ceil(index);
-      result.latency_ms[key] = latency[lower] + (latency[upper] - latency[lower]) * (index - lower);
+    if (latencies) {
+      latencies.sort((left, right) => left - right);
+      for (const [key, percentile] of LATENCY_PERCENTILES) {
+        const index = (latencies.length - 1) * percentile, lower = Math.floor(index), upper = Math.ceil(index);
+        result.latency_ms[key] = latencies[lower] + (latencies[upper] - latencies[lower]) * (index - lower);
+      }
+    } else if (firstLatency !== undefined) {
+      const value = Number.isFinite(firstLatency) ? firstLatency + 0 : NaN;
+      result.latency_ms.p50 = result.latency_ms.p95 = result.latency_ms.p99 = value;
     }
     const seconds = (lastTime - firstTime) / 1000;
     if (seconds > 0) result.throughput_per_second = result.attempts / seconds;
