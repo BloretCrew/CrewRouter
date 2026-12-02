@@ -1,7 +1,8 @@
 'use strict';
 const express = require('express');
+const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
 const router = express.Router();
-const { pool, requireAuth, Logger, expandSessionMessages, ensureClientEventsTable, clientEventToTimeline, pageParams, hasMoreCursorPage, buildDetailNextCursor, buildDetailRecords, SESSION_KEY_SQL, DETAIL_PAGE_SIZE } = require('./shared');
+const { pool, requireAuth, Logger, expandSessionMessages, ensureClientEventsTable, clientEventToTimeline, pageParams, hasMoreCursorPage, buildDetailNextCursor, buildDetailRecords, DETAIL_PAGE_SIZE } = require('./shared');
 
 router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -15,7 +16,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   try {
     const sessionWhere = `
       user_id = $1
-      AND ${SESSION_KEY_SQL.replace(/u\./g, '')} = $2
+      AND ${sessionKeyFilter()}
     `;
     const baseWhere = `${sessionWhere} AND created_at >= NOW() - INTERVAL '90 days'`;
 
@@ -35,8 +36,8 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
     let rawDetailRows;
     let hasMore;
     if (hasDelta) {
-      const scopedUsage = `usage.user_id = $1 AND ${SESSION_KEY_SQL.replace(/u\./g, 'usage.')} = $2`;
-      const orderKey = alias => `(${alias}.created_at IS NULL, COALESCE(${alias}.created_at, '-infinity'), ${alias}.id)`;
+      const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
+      const orderKey = alias => `(${sessionOrderColumns(alias)})`;
       const { rows } = await pool.query(`
         WITH cursor_row AS (
           SELECT id, created_at FROM usage_records WHERE id = $3::int AND ${sessionWhere}
@@ -46,7 +47,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
           LEFT JOIN cursor_row cursor ON true
           WHERE ${scopedUsage}
             AND ($3::int IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
-          ORDER BY usage.created_at DESC, usage.id DESC LIMIT $4::int + 1
+          ORDER BY ${sessionOrderColumns('usage', true)} LIMIT $4::int + 1
         ), page_rows AS MATERIALIZED (
           SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
         ), first_row AS (
@@ -57,7 +58,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
             AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
             AND (usage.storage_mode IS DISTINCT FROM 'delta' OR usage.delta_seq IS NULL)
             AND ${orderKey('usage')} < ${orderKey('first')}
-          ORDER BY usage.created_at DESC, usage.id DESC LIMIT 1
+          ORDER BY ${sessionOrderColumns('usage', true)} LIMIT 1
         ), chain_rows AS (
           SELECT id, true AS is_page_row FROM page_rows
           UNION ALL

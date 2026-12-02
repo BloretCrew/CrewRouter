@@ -84,11 +84,7 @@ function clientEventToTimeline(row) {
   return event;
 }
 
-const SESSION_KEY_SQL = `COALESCE(
-  NULLIF(u.plugin_meta->'session_identity'->>'logicalSessionKey', ''),
-  NULLIF(u.plugin_meta->'attribution'->>'sessionId', ''),
-  'unknown-v2:' || md5(COALESCE(u.id::text, 'unknown'))
-)`;
+const { SESSION_KEY_SQL } = require('../../utils/usage-session-sql');
 
 function daysParam(value) {
   return Math.min(Math.max(parseInt(value, 10) || DEFAULT_DAYS, 1), MAX_DAYS);

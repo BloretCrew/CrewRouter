@@ -22,6 +22,6 @@ assert.ok(sessions.includes("ORDER BY agg.last_seen DESC, agg.session_key ASC"))
 assert.ok(sessions.includes('clientEventToTimeline'));
 assert.ok(sessions.includes('FROM client_events'));
 assert.ok(sessions.includes('records.sort((a, b)'));
-assert.ok(sessions.includes("'unknown-v2:'"));
+assert.ok(require('../utils/usage-session-sql').SESSION_KEY_SQL.includes("'unknown-v2:'"));
 assert.ok(balance.includes('id: inserted.rows[0]?.id || null'));
 console.log('Session classification static contracts passed.');

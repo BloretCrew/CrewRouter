@@ -7,6 +7,8 @@ const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { buildCompressionPlan, expandSessionMessages } = require('../utils/usage-compress-codec');
+const sessionSql = require('../utils/usage-session-sql');
+const { ensureUsageSessionIndex } = require('../utils/usage-log-indexes');
 const pagination = require('../routes/sessions-view-data');
 
 test('压缩会话详情只取当前页和最近锚点所需的消息', async context => {
@@ -35,13 +37,19 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     (8, 42,  1, 'other',  '["other session"]', 'full', NULL)
   ) input(id, user_id, age, session_key, messages, storage_mode, delta_base)`);
 
-  const sharedSource = readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8');
-  const sessionKeySql = sharedSource.match(/const SESSION_KEY_SQL = `([^`]+)`/)[1];
+  await db.query(`INSERT INTO usage_records (id, user_id, created_at, plugin_meta)
+    SELECT id, 42, NOW(), jsonb_build_object('attribution', jsonb_build_object('sessionId', 'unrelated-' || id))
+    FROM generate_series(1000, 11000) AS input(id);
+    INSERT INTO usage_records (id, user_id, created_at, plugin_meta)
+    SELECT 11001, 42, NOW(), jsonb_build_object('attribution', jsonb_build_object('sessionId', string_agg(md5(random()::text), '')))
+    FROM generate_series(1, 200)`);
+  await ensureUsageSessionIndex(db);
+  await ensureUsageSessionIndex(db);
+  await db.query('ANALYZE usage_records');
   const queries = [];
   let compressedPlan;
   const shared = {
     ...pagination,
-    SESSION_KEY_SQL: sessionKeySql,
     expandSessionMessages,
     pool: { async query(sql, params) {
       if (sql.includes('FROM client_events')) return { rows: [] };
@@ -61,7 +69,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   let handler;
   const module = { exports: {} };
   const router = { get(_path, _auth, callback) { handler = callback; } };
-  const dependencies = { express: { Router: () => router }, './shared': shared };
+  const dependencies = { express: { Router: () => router }, './shared': shared, '../../utils/usage-session-sql': sessionSql };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/details'), 'utf8'), {
     module, require: name => dependencies[name],
   });
@@ -78,6 +86,11 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   }
   assert.ok(nodeTypes(compressedPlan).includes('Limit'));
   assert.ok(!nodeTypes(compressedPlan).includes('WindowAgg'));
+  function hasOrderedSessionScan(plan) {
+    return (plan['Index Name'] === 'idx_usage_records_session_order' && plan['Scan Direction'] === 'Backward') ||
+      (plan.Plans || []).some(hasOrderedSessionScan);
+  }
+  assert.ok(hasOrderedSessionScan(compressedPlan));
   assert.equal(latest.total, 6);
   assert.deepEqual(queries[0].map(row => row.id), [3, 4, 5, 6]);
   assert.deepEqual(queries[0].map(row => row.response), [null, null, 'response-5', 'response-6']);

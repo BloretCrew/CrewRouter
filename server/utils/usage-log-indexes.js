@@ -1,6 +1,7 @@
 'use strict';
 
 const { PURGE_ELIGIBILITY } = require('./usage-retention-sql');
+const { sessionKeySql, sessionOrderColumns } = require('./usage-session-sql');
 
 const INDEXES = [
   ['idx_usage_records_user_created_id', 'user_id, created_at DESC, id DESC'],
@@ -15,6 +16,11 @@ async function ensureUsageLogIndexes(client) {
 
 async function ensureUsagePurgeIndex(client) {
   await ensureIndexes(client, [['idx_usage_records_purge_created_id', 'created_at, id', PURGE_ELIGIBILITY]], []);
+}
+
+async function ensureUsageSessionIndex(client) {
+  const columns = `user_id, md5(${sessionKeySql()}), ${sessionOrderColumns()}`;
+  await ensureIndexes(client, [['idx_usage_records_session_order', columns]], []);
 }
 
 async function ensureIndexes(client, indexes, legacyIndexes) {
@@ -43,4 +49,4 @@ async function ensureIndexes(client, indexes, legacyIndexes) {
   }
 }
 
-module.exports = { ensureUsageLogIndexes, ensureUsagePurgeIndex };
+module.exports = { ensureUsageLogIndexes, ensureUsagePurgeIndex, ensureUsageSessionIndex };

@@ -4,7 +4,7 @@
 // 每个函数幂等（CREATE/ALTER ... IF NOT EXISTS），由 server/db/migrations/index.js 在启动时按序调用。
 const { pool } = require('../../models/database');
 const Logger = require('../../logger');
-const { ensureUsagePurgeIndex } = require('../../utils/usage-log-indexes');
+const { ensureUsagePurgeIndex, ensureUsageSessionIndex } = require('../../utils/usage-log-indexes');
 
 // ========== 自动迁移：API 调用错误记录 ==========
 async function ensureApiErrorRecordsTable() {
@@ -84,10 +84,12 @@ async function ensurePluginsTables() {
       Logger.info('[迁移] 已为 usage_records 表添加 plugin_meta 列');
     }
     const indexClient = await pool.connect();
-    try { await ensureUsagePurgeIndex(indexClient); }
-    finally { indexClient.release(true); }
+    try {
+      await ensureUsagePurgeIndex(indexClient);
+      await ensureUsageSessionIndex(indexClient);
+    } finally { indexClient.release(true); }
   } catch (err) {
-    Logger.error(`[迁移] usage_records 插件元数据或清理索引迁移失败: ${err.message}`);
+    Logger.error(`[迁移] usage_records 插件元数据或索引迁移失败: ${err.message}`);
     throw err;
   }
 
