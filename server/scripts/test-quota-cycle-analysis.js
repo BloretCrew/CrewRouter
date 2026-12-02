@@ -185,7 +185,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
           { id: crypto.randomUUID(), account_id: account2, provider_id: 'p', observed_at: t(130 + index), status: 'partial' },
           [{ kind: 'window', unit: 'percent', window_key: windowKey, used_percent: usedPercent }], options);
         [cycleId] = result.cycles;
-        assert.equal(observationStatements.filter(sql => /^(INSERT INTO|UPDATE) quota_cycles/.test(sql)).length, 1);
+        assert.equal(observationStatements.filter(sql => /(?:INSERT INTO|UPDATE) quota_cycles/.test(sql)).length, 1);
         assert.ok(observationStatements.every(sql => !sql.startsWith('SELECT * FROM quota_cycles WHERE id=')));
       }
       const { rows: [stored] } = await db.query('SELECT state,quality,exhausted_at,reconciliation_due_at FROM quota_cycles WHERE id=$1', [cycleId]);

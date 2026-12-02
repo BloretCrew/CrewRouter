@@ -329,20 +329,21 @@ async function incremental(db, series, sample, options, partialObservation) {
   const partialQuality = partialObservation ? { gap: true, partial_observation: true } : {};
   const event = classify(previous, item);
   const boundary = ['reset','topup','adjustment'].includes(event);
-  if (cycle && boundary) {
-    const sequence = (cycle.last_sequence ?? 0) + 1;
-    await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9)`,
-      [uuid(`${cycle.id}:${sequence}`),cycle.id,sequence,previous.observed_at,item.observed_at,event,JSON.stringify(previous),JSON.stringify(item),cycle.version]);
-    await db.query(`UPDATE quota_cycles SET ended_at=$2,state=CASE WHEN exhausted_at IS NOT NULL AND $3='reset' THEN state
-      WHEN $3='reset' THEN 'reset_before_exhaustion' ELSE 'adjusted' END WHERE id=$1`, [cycle.id,item.observed_at,event]);
-  }
   if (!cycle || boundary) {
     const id = uuid(`${series.join(':')}:${sample.id}`);
     const state = exhaustedAt ? 'exhausted_pending_reconciliation' : usedPercent === 0 ? 'active' : 'partial';
-    await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,resets_at,start_percent,end_percent,state,inferred,initial_snapshot,final_snapshot,quality,version,exhausted_at,reconciliation_due_at)
+    const sequence = (cycle?.last_sequence ?? 0) + 1;
+    await db.query(`WITH closed AS (
+      UPDATE quota_cycles SET ended_at=$7,state=CASE WHEN exhausted_at IS NOT NULL AND $16='reset' THEN state
+        WHEN $16='reset' THEN 'reset_before_exhaustion' ELSE 'adjusted' END WHERE id=$17 RETURNING id,version
+    ), boundary_interval AS (
+      INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version)
+      SELECT $18,id,$19,$20,$7,$16,$21::jsonb,$12::jsonb,version FROM closed
+    ) INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,resets_at,start_percent,end_percent,state,inferred,initial_snapshot,final_snapshot,quality,version,exhausted_at,reconciliation_due_at)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12::jsonb,$12::jsonb,$13::jsonb,0,$14,$15)`,
     [id,series[0],sample.provider_id,series[1],series[2],series[3],item.observed_at,item.resets_at,usedPercent,state,!item.resets_at,
-      JSON.stringify(item),JSON.stringify({samples:1,initial_gap:usedPercent!==0,...partialQuality}),exhaustedAt,due]);
+      JSON.stringify(item),JSON.stringify({samples:1,initial_gap:usedPercent!==0,...partialQuality}),exhaustedAt,due,
+      event,cycle?.id ?? null,cycle ? uuid(`${cycle.id}:${sequence}`) : null,sequence,previous?.observed_at ?? null,previous ? JSON.stringify(previous) : null]);
     return id;
   }
   const extend = cycle.last_event === 'unchanged';

@@ -21,6 +21,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   let seriesInserts = 0;
   let standaloneLatestIntervalReads = 0;
+  let cycleBoundaryWrites = 0;
   const intervalWrites = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
@@ -31,6 +32,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     queryCount++;
     const text = String(sql);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
+    if (/(?:UPDATE quota_cycles SET ended_at|INSERT INTO quota_change_intervals|INSERT INTO quota_cycles)/.test(text)) cycleBoundaryWrites++;
     if (text.startsWith('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC') ||
         text.startsWith('SELECT COALESCE(MAX(sequence),0)::int AS n FROM quota_change_intervals')) standaloneLatestIntervalReads++;
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
@@ -175,7 +177,20 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const unmatched = await cycle.queryQuotaRequests(db, id, { ...range, model_id: 'missing' }, 'user', 1);
     assert.equal(unmatched.total, 0);
     assert.deepEqual(unmatched.rows, []);
-    await observe(1001,0,t(7200));
+    const beforeBoundary = cycleBoundaryWrites;
+    const { cycles: [openedId] } = await observe(1001,0,t(7200));
+    assert.equal(cycleBoundaryWrites - beforeBoundary, 1, '换窗的三项写入应合并为一次');
+    const { rows: [transition] } = await db.query(`SELECT previous.ended_at,opened.started_at,opened.state,
+      boundary.event,boundary.sequence,boundary.before_snapshot,boundary.after_snapshot FROM quota_cycles previous
+      JOIN quota_cycles opened ON opened.id=$2 JOIN quota_change_intervals boundary ON boundary.cycle_id=previous.id
+      WHERE previous.id=$1 ORDER BY boundary.sequence DESC LIMIT 1`, [id, openedId]);
+    assert.equal(transition.ended_at.toISOString(), t(1001));
+    assert.equal(transition.started_at.toISOString(), t(1001));
+    assert.equal(transition.state, 'active');
+    assert.equal(transition.event, 'reset');
+    assert.equal(transition.sequence, 1001);
+    assert.equal(transition.before_snapshot.used_percent, 100);
+    assert.equal(transition.after_snapshot.used_percent, 0);
     await cycle.reconcileCycles(db,{now:t(1200)});
     const closed = (await cycle.queryQuotaCycle(db,id,range)).cycle;
     assert.equal(Number(closed.end_percent),100);
