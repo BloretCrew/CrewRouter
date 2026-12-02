@@ -5,7 +5,7 @@ const { encryptSecret } = require('../utils/secret-crypto');
 const { ensureUsageModelIdentityColumns } = require('../utils/usage-model-migration');
 const { ensureUsageLatencyColumns } = require('../utils/usage-latency-migration');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
-const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
+const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history-schema');
 
 async function ensureDatabase() {
   const adminPool = new Pool({

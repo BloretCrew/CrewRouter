@@ -4,11 +4,13 @@ const assert = require('node:assert/strict');
 process.env.CRW_MASTER_KEY = 'isolated-quota-history-test-secret';
 const history = require('../utils/provider-quota-history');
 const { readItemBaselines } = require('../utils/provider-quota-history-baselines');
+const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history-schema');
 
 const provider = { id: 'p1', name: '测试供应商', base_url: 'https://example.com', quota_mode: 'script', api_key: 'sk-private-key-for-test' };
 const balance = (used, remaining) => ({ unit: 'balance', currency: 'USD', total: 100, used, remaining });
 
 function pureTests() {
+  assert.equal(history.ensureQuotaHistorySchema, ensureQuotaHistorySchema);
   assert.equal(history.numberOrNull(null), null);
   assert.equal(history.numberOrNull(''), null);
   assert.equal(history.numberOrNull(0), 0);
@@ -91,7 +93,7 @@ async function databaseTests() {
     await pool.query(`CREATE TABLE providers(id TEXT PRIMARY KEY,name TEXT,base_url TEXT,quota_mode TEXT,api_key TEXT,
       quota_last_checked_at TIMESTAMPTZ,quota_last_ok BOOLEAN,quota_last_result JSONB,quota_last_error TEXT)`);
     await pool.query('INSERT INTO providers(id,name,base_url,quota_mode,api_key) VALUES($1,$2,$3,$4,$5)', [provider.id,provider.name,provider.base_url,provider.quota_mode,provider.api_key]);
-    await history.ensureQuotaHistorySchema(pool);
+    await ensureQuotaHistorySchema(pool);
     await history.ensureQuotaHistorySchema(pool);
     await require('../utils/provider-usage-history').ensureProviderUsageHistory(pool);
     await pool.query('SELECT * FROM provider_usage_daily_agg LIMIT 0');
