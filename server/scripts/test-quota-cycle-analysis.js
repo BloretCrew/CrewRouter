@@ -8,7 +8,7 @@ const cycle = require('../utils/quota-cycle-analysis');
 const cycleQueries = require('../utils/quota-cycle-queries');
 const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
 const { readCsvFacts } = require('../utils/quota-cycle-read');
-const { createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
+const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -30,6 +30,23 @@ test('顺序回补只读取与当前区间重叠的历史请求', () => {
   assert.deepEqual(readIds(20, 30), ['boundary', 'pending', 'spanning']);
   assert.deepEqual(readIds(30, 40), ['pending']);
   assert.deepEqual(readIds(40, 50), ['future', 'pending']);
+});
+
+test('跨区间归因复用解析结果，并区分未结束、无效和推断的结束时间', () => {
+  let conversions = 0;
+  const time = milliseconds => ({ valueOf() { conversions++; return milliseconds; } });
+  const read = createPreservedAttemptReader([{ attempt_id: 'spanning', snapshot: { started_at: time(10), ended_at: time(30) } }]);
+  for (const [start, end] of [[5, 20], [20, 30]]) {
+    const [attempt] = read({ started_at: start, ended_at: end });
+    assert.equal(attemptRelation(attempt, start, end), 'candidate');
+  }
+  assert.equal(conversions, 2);
+  const relation = snapshot => attemptRelation(prepareAttempt('attempt', snapshot), 10, 30);
+  assert.equal(relation({ started_at: 10, ended_at: 30 }), 'certain');
+  assert.equal(relation({ started_at: 10, ended_at: 30, termination_quality: { end_time_inferred: true } }), 'candidate');
+  assert.equal(relation({ started_at: 10, ended_at: 'invalid' }), 'candidate');
+  assert.equal(relation({ started_at: 10, ended_at: null }), 'pending');
+  assert.equal(relation({ started_at: 1, ended_at: 10 }), null);
 });
 
 test('周期详情使用 UUID 主键比较，无效 ID 不发起查询', async () => {

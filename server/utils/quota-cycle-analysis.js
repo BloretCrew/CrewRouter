@@ -5,7 +5,7 @@ const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
 const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
 const { transaction, requestFacts, readReportPublication, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
-const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
+const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
 
@@ -154,27 +154,26 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
     await db.query(`WITH saved AS (${saved})
       SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot FROM saved ${savedSnapshotJoin}`, params);
   const attempts = new Map();
-  for (const { attempt_id, snapshot } of preserved) attempts.set(attempt_id, snapshot);
+  for (const attempt of preserved) attempts.set(attempt.attempt_id, attempt);
   const samples = await reader.samples(rows.filter(row => row.id).map(row => row.id));
   for (const row of rows) {
     if (row.id) {
       const snapshot = safeSnapshot(row);
       snapshot.quota_samples = samples.get(row.id) ?? [];
-      attempts.set(row.id, snapshot);
+      attempts.set(row.id, prepareAttempt(row.id, snapshot));
     } else {
-      attempts.set(row.saved_attempt_id, row.saved_snapshot);
+      attempts.set(row.saved_attempt_id, prepareAttempt(row.saved_attempt_id, row.saved_snapshot));
     }
   }
   const links = [];
   const counts = { certain: 0, candidate: 0, pending: 0 };
-  const intervalStart = new Date(interval.started_at);
-  const intervalEnd = new Date(interval.ended_at);
-  for (const [id, snapshot] of attempts) {
-    const start = new Date(snapshot.started_at), end = snapshot.ended_at && new Date(snapshot.ended_at);
-    if (start >= intervalEnd || (end && end <= intervalStart)) continue;
-    const relation = !end ? 'pending' : !snapshot.termination_quality?.end_time_inferred && start >= intervalStart && end <= intervalEnd ? 'certain' : 'candidate';
+  const intervalStart = new Date(interval.started_at).getTime();
+  const intervalEnd = new Date(interval.ended_at).getTime();
+  for (const attempt of attempts.values()) {
+    const relation = attemptRelation(attempt, intervalStart, intervalEnd);
+    if (!relation) continue;
     counts[relation]++;
-    links.push({ attempt_id: id, relation, snapshot });
+    links.push({ attempt_id: attempt.attempt_id, relation, snapshot: attempt.snapshot });
   }
   const quality = { ...counts, unexplained_change: !links.length && interval.event === 'consumption', attribution: 'observed_interval_not_request_cost' };
   await db.query(`WITH links AS (
