@@ -321,6 +321,10 @@ function escapeLike(value) {
 }
 
 function buildExcerpt(text, lowerKeyword) {
+  const SEARCH_EXCERPT_RADIUS = 80;
+  const SEARCH_EXCERPT_MAX = 300;
+  const SEARCH_MARK_START = '<<<MARK>>>';
+  const SEARCH_MARK_END = '<<<END>>>';
   const raw = String(text || '');
   if (!raw) return null;
   const lower = raw.toLowerCase();

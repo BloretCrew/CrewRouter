@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD } = require('./shared');
+const { pool, requireAuth, Logger, searchDaysParam, cleanDisplayText, contentToText, escapeLike, buildExcerpt, SESSION_KEY_SQL, LIMIT_TEXT } = require('./shared');
 
 router.get('/sessions/search', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -10,56 +10,56 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
   if (!q) return res.status(400).json({ error: '缺少关键词' });
 
   try {
+    const maxSessions = 20;
+    const maxPreviews = 3;
+    const maxPreviewCandidates = 12;
     const like = `%${escapeLike(q)}%`;
-    const rowsResult = await pool.query(`
-      SELECT id,
-             ${SESSION_KEY_SQL} AS session_key,
-             COALESCE(request_source, 'unknown') AS request_source,
-             created_at,
-             messages::text AS messages_text,
-             response
-      FROM usage_records u
-      WHERE u.user_id = $1
-        AND u.created_at >= NOW() - ($2::int * INTERVAL '1 day')
-        AND (u.messages::text ILIKE $3 OR u.response ILIKE $3)
-      ORDER BY u.created_at DESC
-    `, [userId, days, like]);
+    const { rows } = await pool.query(`
+      WITH matches AS MATERIALIZED (
+        SELECT id, ${SESSION_KEY_SQL} AS session_key, created_at, COALESCE(request_source, 'unknown') AS harness
+        FROM usage_records u
+        WHERE u.user_id = $1
+          AND u.created_at >= NOW() - ($2::int * INTERVAL '1 day')
+          AND (u.messages::text ILIKE $3 OR u.response ILIKE $3)
+      ), top_sessions AS (
+        SELECT session_key, MIN(created_at) AS first_seen, MAX(created_at) AS last_seen,
+               COUNT(*)::int AS match_count, COUNT(*) OVER ()::int AS total_sessions
+        FROM matches GROUP BY session_key
+        ORDER BY last_seen DESC, session_key LIMIT $4::int
+      ), ranked AS (
+        SELECT matches.*, row_number() OVER (PARTITION BY matches.session_key ORDER BY created_at DESC, id DESC) AS rank
+        FROM matches JOIN top_sessions USING (session_key)
+      )
+      SELECT top_sessions.*, ranked.harness, ranked.created_at,
+             usage.messages, LEFT(usage.messages::text, $6::int) AS messages_head, usage.response
+      FROM top_sessions JOIN ranked USING (session_key)
+      JOIN usage_records usage ON usage.id = ranked.id
+      WHERE ranked.rank <= $5::int
+      ORDER BY last_seen DESC, session_key, ranked.rank
+    `, [userId, days, like, maxSessions, maxPreviewCandidates, LIMIT_TEXT]);
 
-    // Node 内聚合：每会话记 matchCount / 时间范围 / 前 N 条摘录
     const sessions = new Map();
-    for (const row of rowsResult.rows) {
-      const key = row.session_key;
-      let entry = sessions.get(key);
+    const lowerQ = q.toLowerCase();
+    for (const row of rows) {
+      let entry = sessions.get(row.session_key);
       if (!entry) {
-        entry = { sessionKey: key, harness: row.request_source, matchCount: 0, firstSeen: row.created_at, lastSeen: row.created_at, previews: [] };
-        sessions.set(key, entry);
+        entry = { sessionKey: row.session_key, harness: row.harness, matchCount: row.match_count,
+          firstSeen: row.first_seen, lastSeen: row.last_seen, previews: [] };
+        sessions.set(row.session_key, entry);
       }
-      entry.matchCount++;
-      if (row.created_at < entry.firstSeen) entry.firstSeen = row.created_at;
-      if (row.created_at > entry.lastSeen) entry.lastSeen = row.created_at;
-      if (entry.previews.length < SEARCH_MAX_PREVIEWS) {
-        const lowerQ = q.toLowerCase();
-        let excerpt = buildExcerpt(String(row.response || ''), lowerQ)
-          || buildExcerpt(cleanDisplayText(contentToText(row.messages)), lowerQ);
-        if (!excerpt && row.messages_text && String(row.messages_text).toLowerCase().includes(lowerQ)) {
-          // 展示文本未命中但原始 messages::text 命中（如 tool_call 参数里的关键词）：
-          // 回退到原始文本截取，保证有预览
-          excerpt = buildExcerpt(truncStr(String(row.messages_text), LIMIT_TEXT), lowerQ);
-        }
+      if (entry.previews.length < maxPreviews) {
+        const excerpt = buildExcerpt(row.response, lowerQ)
+          || buildExcerpt(cleanDisplayText(contentToText(row.messages)), lowerQ)
+          || buildExcerpt(row.messages_head, lowerQ);
         if (excerpt) entry.previews.push({ ts: row.created_at, excerpt });
       }
     }
 
-    // 最近活跃的会话优先，最多返回 20 个会话
-    const all = [...sessions.values()].sort((a, b) => {
-      const timeDiff = new Date(b.lastSeen) - new Date(a.lastSeen);
-      return timeDiff || a.sessionKey.localeCompare(b.sessionKey);
-    });
     res.json({
       q,
       days,
-      totalSessions: all.length,
-      results: all.slice(0, SEARCH_MAX_SESSIONS),
+      totalSessions: rows[0]?.total_sessions ?? 0,
+      results: [...sessions.values()],
     });
   } catch (error) {
     Logger.error('[会话搜索] 查询错误:', error);
