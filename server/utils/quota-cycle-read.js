@@ -20,9 +20,9 @@ async function requestFacts(db, cycleId, userId) {
 const INTERVAL_TOTALS = `SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
     COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`;
 
-async function report(db, cycle, facts, options) {
-  const { rows: [quota] } = await db.query(INTERVAL_TOTALS, [cycle.id]);
-  return buildReport(cycle, quota, facts, options);
+async function readIntervalTotals(db, cycleId) {
+  const { rows: [quota] } = await db.query(INTERVAL_TOTALS, [cycleId]);
+  return quota;
 }
 
 async function readReportPublication(db, cycle, facts, coverage) {
@@ -72,4 +72,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, requestFacts, report, readReportPublication, groupRowsBy, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, requestFacts, readIntervalTotals, readReportPublication, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };

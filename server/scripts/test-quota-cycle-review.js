@@ -58,8 +58,23 @@ test('最终复审：缺series不污染事务、推断终止长期快照、导�
     assert.equal(exported.requests.rows[0].snapshot.total_tokens, '10');
     await assert.rejects(cycle.exportQuotaCycle(db, id, { ...range, expected_version: '0' }), error => error.status === 400);
     await assert.rejects(cycle.exportQuotaCycle(db, id, { ...range, cursor: '1' }), error => error.status === 400);
-    await capture.endAttempt(attempt, { total_tokens: 20 }, { pool: db });
-    await cycle.reconcileCycles(db, { now: t(110) });
+    const updateBetweenReads = async (client, sql, params) => {
+      const result = await client.query(sql, params);
+      if (sql.startsWith('SELECT c.* FROM quota_cycles c WHERE c.id=')) {
+        await capture.endAttempt(attempt, { total_tokens: 20 }, { pool: db });
+        await cycle.reconcileCycles(db, { now: t(110) });
+      }
+      return result;
+    };
+    const concurrentRead = {
+      get totalCount() { return db.totalCount; },
+      query: (sql, params) => updateBetweenReads(db, sql, params),
+      async connect() {
+        const reader = await db.connect();
+        return { release: () => reader.release(), query: (sql, params) => updateBetweenReads(reader, sql, params) };
+      },
+    };
+    assert.deepEqual(await cycle.queryQuotaCycle(concurrentRead, id, range), before);
     assert.ok((await cycle.queryQuotaCycle(db, id, range)).cycle.version > version);
     await assert.rejects(cycle.exportQuotaCycle(db, id, { ...range, version: String(version) }), error => error.status === 400);
     await assert.rejects(cycle.exportQuotaCycle(db, id, { ...range, expected_version: String(version), cursor: '1' }), error => error.status === 400);

@@ -1,10 +1,11 @@
 'use strict';
 
 const stats = require('./provider-quota-stats');
-const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage } = require('./quota-cycle-report');
-const { transaction, requestFacts, report, requestSamplesByAttempt } = require('./quota-cycle-read');
+const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
+const { transaction, requestFacts, readIntervalTotals, requestSamplesByAttempt } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
 
 function parseQuery(query = {}, scope) {
   if (scope === 'user' && (query.user_id || query.team_id)) throw stats.invalid('无效的用户关联筛选');
@@ -38,32 +39,51 @@ function cycleNotFound() {
   return error;
 }
 
-async function authorizedCycle(db, id, query, scope, userId) {
+function cycleLookup(id, query, scope, userId) {
   const options = parseQuery(query, scope), cycleId = String(id), params = [cycleId];
   const permission = scopeSql(options, scope, userId, params);
   if (cycleId.length !== 36 || !CYCLE_ID.test(cycleId)) throw cycleNotFound();
+  return { options, params, permission };
+}
+
+async function readAuthorizedCycle(db, { options, params, permission }) {
   const { rows: [cycle] } = await db.query(`SELECT c.* FROM quota_cycles c WHERE c.id=$1 AND ${permission}`, params);
   if (!cycle) throw cycleNotFound();
   return { cycle, options };
 }
+
+function authorizedCycle(db, id, query, scope, userId) {
+  return readAuthorizedCycle(db, cycleLookup(id, query, scope, userId));
+}
+
 async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
-  const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
+  const lookup = cycleLookup(id, query, scope, userId);
+  const snapshot = await transaction(db, client => readQuotaCycleReport(client, lookup, scope, userId), READ_SNAPSHOT);
+  if (Object.hasOwn(snapshot, 'savedReport')) return snapshot.savedReport;
+  const { cycle, facts, quota, contributionUser, versions } = snapshot;
+  const result = buildReport(cycle, quota, filterFacts(facts, lookup.options), {
+    userId: contributionUser, dimension: lookup.options.dimension, coverage: captureCoverage(facts),
+  });
+  if (versions) result.versions = versions;
+  return result;
+}
+
+async function readQuotaCycleReport(db, lookup, scope, userId) {
+  const { cycle, options } = await readAuthorizedCycle(db, lookup);
   if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
   if (scope === 'admin' && options.version) {
     const saved = await db.query('SELECT report FROM quota_cycle_reports WHERE cycle_id=$1 AND version=$2', [cycle.id, options.version]);
     if (!saved.rows.length) throw stats.invalid('报告版本不存在');
-    return saved.rows[0].report;
+    return { savedReport: saved.rows[0].report };
   }
   const contributionUser = scope === 'user' ? userId : null;
   const facts = await requestFacts(db, cycle.id, contributionUser);
-  const result = await report(db, cycle, filterFacts(facts, options), {
-    userId: contributionUser, dimension: options.dimension, coverage: captureCoverage(facts),
-  });
+  const quota = await readIntervalTotals(db, cycle.id);
+  let versions;
   if (scope === 'admin') {
-    const versions = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]);
-    result.versions = versions.rows;
+    ({ rows: versions } = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]));
   }
-  return result;
+  return { cycle, facts, quota, contributionUser, versions };
 }
 async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
   const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
@@ -124,7 +144,7 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   return { rows: paged, total, page: options.page, limit: options.limit };
 }
 async function exportQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
-  return transaction(db, client => exportCurrentQuotaCycle(client, id, query, scope, userId), 'ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  return transaction(db, client => exportCurrentQuotaCycle(client, id, query, scope, userId), READ_SNAPSHOT);
 }
 async function exportCurrentQuotaCycle(db, id, query, scope, userId) {
   if (query.format && !['json', 'csv'].includes(query.format)) throw stats.invalid('无效的导出格式');
@@ -143,7 +163,8 @@ async function exportCurrentQuotaCycle(db, id, query, scope, userId) {
     if (facts.length > cap || cursor) throw stats.invalid('CSV导出超过安全上限，请使用JSON游标分段导出');
     return formatQuotaCycleCsv(facts);
   }
-  const payload = await report(db, cycle, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
+  const quota = await readIntervalTotals(db, cycle.id);
+  const payload = buildReport(cycle, quota, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
   const rows = facts.slice(cursor, cursor + cap).map(row => ({ ...row, samples: row.snapshot.quota_samples || [] }));
   const requests={rows,total:facts.length,offset:cursor,limit:cap};
   const metadata={complete:cursor+rows.length>=facts.length,next_cursor:cursor+rows.length<facts.length?String(cursor+rows.length):null,safe_cap:cap,total:facts.length,version:cycle.version,expected_version:cycle.version};
