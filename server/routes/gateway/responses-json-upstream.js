@@ -9,17 +9,18 @@ const { forwardUpstreamHeaders, getRequestMetrics } = require('../../utils/reque
 const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
 const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
+const { applyRouteParameters } = require('./route-parameters');
 const { buildUpstreamHeaders } = require('./auth');
 const { buildNativeResponsesBody } = require('./formats-responses');
 const { captureCallError, fetchWithModelIdentity } = require('./identity');
 const { discardEndpointErrorForFallback, endpointBudgetExhausted } = require('./key-fallback');
 const { UPSTREAM_TIMEOUT, forwardUpstreamRetryAfter, readUpstreamErrorBody } = require('./upstream');
 
-function createNativeResponsesJsonProxy({ req, res, body, modelId, upstreamModel, forwardReasoning, agent, beforeSuccess }) {
+function createNativeResponsesJsonProxy({ req, res, body, routeParameters, modelId, upstreamModel, forwardReasoning, agent, beforeSuccess }) {
   let upstreamBody;
   let preparedBody;
   return async function proxyNativeResponsesJson(provider, { suppressErrorResponse, hasMoreEndpoints }) {
-    upstreamBody ??= buildNativeResponsesBody(body, upstreamModel, forwardReasoning);
+    upstreamBody ??= applyRouteParameters(buildNativeResponsesBody(body, upstreamModel, forwardReasoning), {}, routeParameters, 'responses', upstreamModel);
     if (!upstreamBody.input) {
       const errorBody = { error: { message: 'input is required', type: 'invalid_request_error' } };
       if (suppressErrorResponse) return { __proxyError: true, status: 400, body: errorBody, retryable: false };
@@ -32,7 +33,7 @@ function createNativeResponsesJsonProxy({ req, res, body, modelId, upstreamModel
     if (provider.api_key) headers.Authorization = `Bearer ${provider.api_key}`;
     filterResponsesLiteHeader(headers, 'responses', upstreamBody);
     const attempt = getRequestMetrics(req).beginAttempt({
-      stream: false, model: upstreamModel, providerId: provider.id, format: 'responses', serviceTier: body.service_tier,
+      stream: false, model: upstreamModel, providerId: provider.id, format: 'responses', serviceTier: upstreamBody.service_tier,
     });
     const response = await fetchWithModelIdentity(url, {
       quotaProvider: provider, quotaKey: provider.api_key,

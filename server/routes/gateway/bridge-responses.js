@@ -13,6 +13,7 @@ const { getRequestMetrics, markActiveToken, forwardUpstreamHeaders } = require('
 const { mediaPlaceholder } = require('../../protocol/helpers');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { applyRouteParameters, routeServiceTier } = require('./route-parameters');
 const { buildUpstreamHeaders } = require('./auth');
 const { affinityKeyForRequest } = require('./cache-control');
 const { safeParseJson } = require('./errors');
@@ -490,6 +491,8 @@ async function proxyAnthropicForResponses(provider, model, chatBody, res, req, r
 async function proxyJsonForResponses({ provider, model, res, req, startTime, format, options, serviceTier, upstreamRequest, convert }) {
   const isAnthropic = format === 'anthropic';
   const requestType = isAnthropic ? 'Responses/Anthropic' : 'Responses/OpenAI';
+  upstreamRequest.body = applyRouteParameters(upstreamRequest.body, upstreamRequest.headers, options.routeParameters, format, model);
+  if (options.routeParameters?.settings.fast) serviceTier = routeServiceTier(upstreamRequest.body, format);
   const attempt = getRequestMetrics(req).beginAttempt({ stream: false, model, providerId: provider.id, format, serviceTier });
   const affinityKey = affinityKeyForRequest(req, req.body);
   const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKey);

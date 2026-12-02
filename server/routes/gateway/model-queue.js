@@ -43,6 +43,8 @@ async function refreshApiUserModelAuthorization(apiUser) {
     `SELECT ak.current_model_id, ak.fusion_panel_models, ak.fusion_judge_model_id, ak.fusion_outer_model_id,
             ak.enabled, ak.expires_at, ak.signature_enabled, ak.signature_template,
             u.api_signature_enabled, u.api_signature_template,
+            (SELECT jsonb_object_agg(model_id, settings) FROM api_key_model_route_parameters
+             WHERE api_key_id = ak.id) AS model_route_parameters,
             ARRAY(SELECT model_id FROM api_key_models
                    WHERE api_key_id = ak.id AND enabled IS DISTINCT FROM FALSE
                    ORDER BY sort_order ASC, id ASC) AS model_queue,
@@ -99,6 +101,7 @@ async function refreshApiUserModelAuthorization(apiUser) {
   };
   apiUser.currentModelId = currentModelId;
   apiUser.modelQueue = queue;
+  apiUser.modelRouteParameters = key.model_route_parameters || {};
   apiUser.harnessModels = harnessModels;
   apiUser.requestModelBindings = requestModelBindings;
   apiUser.fusionPanelModels = fusionPanelModels;

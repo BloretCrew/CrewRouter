@@ -63,6 +63,10 @@
 .lg-scope .ml-request-binding-target { grid-column: 1 / -1; overflow: hidden; color: var(--lg-fg-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .lg-scope .ml-request-binding-actions { display: flex; flex: 0 0 auto; gap: 2px; }
 .lg-scope .ml-request-binding-form { display: grid; gap: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--lg-divider); }
+.ml-route-parameters-form { display: grid; gap: 12px; }
+.ml-route-parameters-form label { display: grid; gap: 6px; font-size: 0.875rem; }
+.ml-route-parameters-form [hidden] { display: none; }
+.ml-route-parameters-form select { width: 100%; min-width: 0; }
 .lg-scope .ml-request-binding-form-heading { color: var(--lg-fg-secondary); font-size: 12px; font-weight: 500; }
 .lg-scope .ml-request-binding-form label { display: grid; gap: 6px; color: var(--lg-fg-secondary); font-size: 12.5px; }
 .lg-scope .ml-request-binding-form :is(blora-select, input.blora-input, datalist) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }

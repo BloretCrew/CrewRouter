@@ -42,6 +42,7 @@ const {
 // 清理 base_url 与拼接上游端点：统一走 url-validator（保留 /v1、/api/v1 版本前缀）
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { applyRouteParameters } = require('./route-parameters');
 const { buildUpstreamHeaders, isOpenCodeUpstream, sanitizeOpenAIMessages } = require('./auth');
 const { affinityKeyForRequest } = require('./cache-control');
 const { discardEndpointErrorForFallback } = require('./key-fallback');
@@ -53,9 +54,6 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   const baseUrl = cleanBaseUrl(provider.base_url);
   const url = upstreamUrl(baseUrl, '/chat/completions');
   const startTime = Date.now();
-  const attempt = getRequestMetrics(req).beginAttempt({
-    stream: !!stream, model, providerId: provider.id, format: 'openai', serviceTier: body.service_tier
-  });
   const headers = buildUpstreamHeaders(provider, req, {
     'Content-Type': 'application/json'
   });
@@ -68,7 +66,7 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   let currentProxyInfo = proxyRoute.proxyInfo;
 
 
-  const upstreamBody = {
+  let upstreamBody = {
     model: model,
     messages: body.messages,
     temperature: body.temperature,
@@ -125,6 +123,10 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
     upstreamBody.messages = sanitizeOpenAIMessages(upstreamBody.messages);
   }
 
+  upstreamBody = applyRouteParameters(upstreamBody, headers, options.routeParameters, 'openai', model);
+  const attempt = getRequestMetrics(req).beginAttempt({
+    stream: !!stream, model, providerId: provider.id, format: 'openai', serviceTier: upstreamBody.service_tier,
+  });
   if (stream && !upstreamBody.stream_options) {
     upstreamBody.stream_options = { include_usage: true };
   }
@@ -448,9 +450,6 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   const baseUrl = cleanBaseUrl(provider.base_url);
   const url = upstreamUrl(baseUrl, '/responses');
   const startTime = Date.now();
-  const attempt = getRequestMetrics(req).beginAttempt({
-    stream: !!stream, model, providerId: provider.id, format: 'responses', serviceTier: body.service_tier
-  });
   const headers = buildUpstreamHeaders(provider, req, {
     'Content-Type': 'application/json'
   });
@@ -461,7 +460,12 @@ async function proxyChatToResponses(provider, model, body, stream, res, req, opt
   const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
   let currentProxyInfo = proxyRoute.proxyInfo;
 
-  const upstreamBody = protocolBridge.encodeRequest('responses', protocolBridge.decodeRequest('openai', { ...body, model, stream: !!stream }), { quirks: protocolBridge.getDialectCapability('responses').quirks });
+  let upstreamBody = protocolBridge.encodeRequest('responses', protocolBridge.decodeRequest('openai', { ...body, model, stream: !!stream }), { quirks: protocolBridge.getDialectCapability('responses').quirks });
+  upstreamBody = applyRouteParameters(upstreamBody, headers, options.routeParameters, 'responses', model);
+  const attempt = getRequestMetrics(req).beginAttempt({
+    stream: !!stream, model, providerId: provider.id, format: 'responses',
+    serviceTier: options.routeParameters?.settings.fast ? upstreamBody.service_tier : body.service_tier,
+  });
   // 注入提示词：放入 Responses input 首条 user 前的 meta user
   if (req.apiUser?.injectPrompt) {
     upstreamBody.input = responsesAppend(upstreamBody.input, req.apiUser.injectPrompt);

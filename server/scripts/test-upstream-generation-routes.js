@@ -57,6 +57,7 @@ const pool = {
       assert.match(sql, /JOIN users u ON u\.id = ak\.user_id/);
       assert.match(sql, /ak\.enabled, ak\.expires_at/);
       return { rows: [{ current_model_id: state.queue[0], model_queue: state.queue, enabled: true, expires_at: null,
+        harness_bindings: state.harnessBindings, model_route_parameters: state.modelRouteParameters,
         request_bindings: state.requestModelBindings.map(binding => ({ request_model_name: binding.requestModelName, harness: binding.harness, model_id: binding.modelId })) }] };
     }
     if (/SELECT \* FROM models WHERE id/.test(sql)) {
@@ -188,6 +189,10 @@ const interceptor = axios.interceptors.request.use(options => {
   assert.equal(url.hostname, '127.0.0.1', 'Only the isolated HTTP upstream may be contacted');
   assert.equal(url.protocol, 'http:');
   assert.equal(Number(url.port), state.upstreamPort, 'Only the active fixture upstream port may be contacted');
+  if (state.preSendFailure && state.preSendFailure.remaining-- > 0) {
+    state.preSendFailure.body = JSON.parse(options.data);
+    throw Object.assign(new Error('fixture connection refused before send'), { code: 'ECONNREFUSED' });
+  }
   options.proxy = false;
   return options;
 });
@@ -373,6 +378,9 @@ async function fixture(router, { format = 'openai', mode = 'success', fallback =
   state.authorizedModels = [...new Set([...state.queue, 'route-primary', 'route-alpha', 'route-beta'])];
   state.requestModelBindings = [];
   state.modelOverrides = modelOverrides;
+  state.harnessBindings = [];
+  state.modelRouteParameters = {};
+  state.preSendFailure = null;
   state.billingFailure = billingFailure;
   state.cancelBeforeBillingCommit = cancelBeforeBillingCommit;
   state.billingAttempts = 0;
@@ -1106,6 +1114,106 @@ async function main() {
     assert.equal(f.received[0].body.reasoning_effort, 'low');
     assert.equal(f.received[1].body.reasoning_effort, 'none');
     assert.equal(f.received[1].body.tools[0].function.name, 'lookup');
+  });
+  const fixedParameters = { effort: { mode: 'fixed', value: 'high' }, fast: { mode: 'fixed', value: 'fast' } };
+  const passthroughParameters = { effort: { mode: 'passthrough' }, fast: { mode: 'passthrough' } };
+  for (const stream of [false, true]) {
+    for (const [route, format] of [
+      ['/chat/completions', 'openai'], ['/chat/completions', 'responses'], ['/chat/completions', 'anthropic'],
+      ['/responses', 'responses'], ['/responses', 'openai'], ['/responses', 'anthropic'],
+      ['/messages', 'anthropic'], ['/messages', 'openai'],
+    ]) {
+      const model = format === 'anthropic' ? 'claude-opus-4-6' : 'gpt-6-sol';
+      test(`route parameters ${route} to ${format}, stream=${stream}`, {
+        format, modelOverrides: { upstream_model_id: model, forward_reasoning_effort: false },
+      }, async f => {
+        const params = format === 'anthropic'
+          ? payload => [payload.output_config?.effort, payload.speed]
+          : format === 'responses'
+            ? payload => [payload.reasoning?.effort, payload.service_tier]
+            : payload => [payload.reasoning_effort, payload.service_tier];
+        const request = route === '/responses'
+          ? { ...responsesBody, reasoning: { effort: 'low', summary: 'auto' }, service_tier: 'default' }
+          : route === '/messages'
+            ? { ...chatBody, output_config: { effort: 'low' }, speed: 'standard' }
+            : { ...chatBody, reasoning_effort: 'low', service_tier: 'default' };
+        const call = async body => {
+          const result = await post(f, route, { ...body, stream }, false, { 'anthropic-beta': 'fixture-beta' });
+          assert.equal(result.status, 200, result.text);
+          return f.received.at(-1);
+        };
+        state.modelRouteParameters = { 'route-primary': fixedParameters };
+        const fixed = await call(request);
+        assert.deepEqual(params(fixed.body), ['high', format === 'anthropic' ? 'fast' : 'priority']);
+        if (format === 'anthropic') {
+          assert.match(fixed.headers['anthropic-beta'], /fixture-beta/);
+          assert.match(fixed.headers['anthropic-beta'], /effort-2025-11-24/);
+          assert.match(fixed.headers['anthropic-beta'], /fast-mode-2026-02-01/);
+        }
+        if (format === 'responses' && route === '/responses') assert.equal(fixed.body.reasoning.summary, 'auto');
+        state.modelRouteParameters = { 'route-primary': passthroughParameters };
+        const passed = await call(request);
+        assert.equal(params(passed.body)[0], 'low');
+        if (format !== 'anthropic') assert.equal(passed.body.service_tier, 'default');
+        else if (route === '/messages') assert.equal(passed.body.speed, 'standard');
+        else assert.equal(passed.body.speed, undefined);
+        const omitted = await call(route === '/responses' ? responsesBody : chatBody);
+        assert.deepEqual(params(omitted.body), [undefined, undefined]);
+      });
+    }
+  }
+  test('fixed standard suppresses Anthropic fast mode and preserves the output schema', {
+    format: 'anthropic', modelOverrides: { upstream_model_id: 'claude-opus-4-6' },
+  }, async f => {
+    state.modelRouteParameters = { 'route-primary': {
+      effort: { mode: 'fixed', value: 'medium' }, fast: { mode: 'fixed', value: 'standard' },
+    } };
+    const format = { type: 'json_schema', schema: { type: 'object', additionalProperties: false } };
+    const result = await post(f, '/messages', { ...chatBody, output_config: { effort: 'high', format }, speed: 'fast' });
+    assert.equal(result.status, 200, result.text);
+    assert.equal(f.received[0].body.speed, undefined);
+    assert.deepEqual(f.received[0].body.output_config, { effort: 'medium', format });
+  });
+  test('explicit passthrough retains Responses reasoning siblings and omits missing effort', {
+    format: 'responses', modelOverrides: { forward_reasoning_effort: false },
+  }, async f => {
+    state.modelRouteParameters = { 'route-primary': passthroughParameters };
+    const result = await post(f, '/responses', { ...responsesBody, reasoning: { summary: 'auto', context: 'all_turns' } });
+    assert.equal(result.status, 200, result.text);
+    assert.deepEqual(f.received[0].body.reasoning, { summary: 'auto', context: 'all_turns' });
+  });
+  test('fixed effort keeps the Luna Chat tools compatibility rule', { modelOverrides: { upstream_model_id: 'gpt-6-luna' } }, async f => {
+    state.modelRouteParameters = { 'route-primary': fixedParameters };
+    const tools = [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object' } } }];
+    const result = await post(f, '/chat/completions', { ...chatBody, tools });
+    assert.equal(result.status, 200, result.text);
+    assert.equal(f.received[0].body.reasoning_effort, 'none');
+  });
+  test('route parameters apply independently on model failover', {
+    queue: ['route-primary', 'route-backup'], modelOverrides: { upstream_model_id: 'gpt-6-sol' },
+  }, async f => {
+    state.modelRouteParameters = { 'route-primary': fixedParameters, 'route-backup': passthroughParameters };
+    state.preSendFailure = { remaining: 1 };
+    const result = await post(f, '/chat/completions', { ...chatBody, reasoning_effort: 'low', service_tier: 'default' });
+    assert.equal(result.status, 200, result.text);
+    assert.deepEqual([state.preSendFailure.body, ...f.received.map(entry => entry.body)]
+      .map(body => [body.reasoning_effort, body.service_tier]), [['high', 'priority'], ['low', 'default']]);
+  });
+  test('harness and request model bindings use the resolved model routing parameters', {
+    modelOverrides: { upstream_model_id: 'gpt-6-sol' },
+  }, async f => {
+    state.harnessBindings = [{ harness: 'codex', model_id: 'route-alpha' }];
+    state.requestModelBindings = [{ requestModelName: 'mapped', modelId: 'route-beta' }];
+    state.modelRouteParameters = {
+      'route-alpha': fixedParameters,
+      'route-beta': { effort: { mode: 'fixed', value: 'medium' }, fast: { mode: 'fixed', value: 'standard' } },
+    };
+    const headers = { 'User-Agent': 'codex_cli_rs/0.0.0' };
+    for (const model of ['unmapped', 'mapped']) {
+      const result = await post(f, '/chat/completions', { ...chatBody, model, reasoning_effort: 'low' }, false, headers);
+      assert.equal(result.status, 200, result.text);
+    }
+    assert.deepEqual(f.received.map(({ body }) => [body.reasoning_effort, body.service_tier]), [['high', 'priority'], ['medium', 'default']]);
   });
   const upstreamJson = JSON.stringify({
     id: 'chatcmpl-parse-once', object: 'chat.completion', model: 'raw-upstream',

@@ -16,6 +16,7 @@ const {
   sourceLabel,
 } = require('../../utils/request-source');
 const { normalizeRequestModelBindings } = require('../../utils/request-model-bindings');
+const { configuredRouteParameterOptions, parseRouteParameters } = require('../../utils/route-parameters');
 
 const { getApiKeyAccess, withApiKeyWrite } = require('./shared');
 
@@ -24,7 +25,7 @@ const MAX_MODEL_QUEUE_SIZE = 10;
 /** 校验模型是否可被 Key 发起者使用（与默认模型队列一致） */
 async function assertOwnerCanUseModel(modelId, ownerUserId, db = pool) {
   const modelCheck = await db.query(
-    `SELECT m.id, m.name, m.enabled AS model_enabled, p.enabled AS provider_enabled, p.name AS provider_name,
+    `SELECT m.id, m.name, m.enabled AS model_enabled, p.enabled AS provider_enabled, p.name AS provider_name, m.upstream_model_id, p.base_url, p.format, p.endpoints,
             EXISTS (
               SELECT 1 FROM team_models tm
               JOIN user_teams ut ON ut.team_id = tm.team_id
@@ -490,6 +491,76 @@ router.put('/api-keys/:id/quota-warning', requireAuth, auditMiddleware(ACTIONS.A
   } catch (error) {
     Logger.error('[更新额度预警配置] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+const routeParametersPath = '/api-keys/:id/route-parameters';
+
+router.get(routeParametersPath, requireAuth, async (req, res) => {
+  try {
+    const access = await getApiKeyAccess(pool, req.params.id, req.authUser.id);
+    if (!access) return res.status(404).json({ error: '密钥不存在' });
+    const { rows } = await pool.query(`
+      WITH bound_models AS (
+        SELECT current_model_id AS model_id, -1 AS sort_order FROM api_keys WHERE id = $1
+        UNION ALL
+        SELECT model_id, sort_order FROM api_key_models WHERE api_key_id = $1 AND enabled IS DISTINCT FROM FALSE
+        UNION ALL
+        SELECT model_id, NULL AS sort_order FROM api_key_harness_models WHERE api_key_id = $1
+        UNION ALL
+        SELECT model_id, NULL AS sort_order FROM api_key_request_model_bindings WHERE api_key_id = $1
+      )
+      SELECT m.id, m.name, m.upstream_model_id, p.base_url, p.format, p.endpoints, p.name AS provider_name, r.settings
+      FROM (SELECT model_id, MIN(sort_order) AS sort_order FROM bound_models GROUP BY model_id) b
+      JOIN models m ON m.id = b.model_id AND m.enabled = TRUE
+      JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
+      LEFT JOIN api_key_model_route_parameters r ON r.api_key_id = $1 AND r.model_id = m.id
+      WHERE EXISTS (
+        SELECT 1 FROM team_models tm JOIN user_teams ut ON ut.team_id = tm.team_id
+        WHERE tm.model_id = m.id AND tm.enabled = TRUE AND ut.user_id = $2
+      )
+      ORDER BY b.sort_order NULLS LAST, m.name, m.id
+    `, [access.id, access.owner_user_id]);
+    return res.json({ models: rows.map(row => ({
+      id: row.id, name: row.name, provider_name: row.provider_name,
+      options: configuredRouteParameterOptions(row), settings: row.settings || {},
+    })) });
+  } catch (error) {
+    Logger.error('[读取模型路由参数] 错误:', error);
+    return res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+router.put(routeParametersPath, requireAuth, auditMiddleware(ACTIONS.API_KEY_MODELS, {
+  resourceType: 'api_key',
+  resourceIdFrom: req => req.params.id,
+  descriptionFrom: req => `更新 API Key #${req.params.id} 模型路由参数`,
+  detailsFrom: req => ({ model_id: req.body?.modelId }),
+}), async (req, res) => {
+  try {
+    return await withApiKeyWrite(req, res, {}, async (db, reply, invalidateAfterCommit, access) => {
+      const { modelId, settings } = req.body || {};
+      if (typeof modelId !== 'string' || !modelId.trim() || modelId.length > 100) {
+        return reply.status(400).json({ error: '请选择模型' });
+      }
+      const check = await assertOwnerCanUseModel(modelId, access.owner_user_id, db);
+      if (check.error) return reply.status(check.status).json({ error: check.error });
+      const parsed = parseRouteParameters(settings, configuredRouteParameterOptions(check.row));
+      if (!parsed) return reply.status(400).json({ error: '模型不支持所选的路由参数' });
+      if (Object.keys(parsed).length === 0) {
+        await db.query('DELETE FROM api_key_model_route_parameters WHERE api_key_id = $1 AND model_id = $2', [access.id, modelId]);
+      } else {
+        await db.query(`
+          INSERT INTO api_key_model_route_parameters (api_key_id, model_id, settings) VALUES ($1, $2, $3)
+          ON CONFLICT (api_key_id, model_id) DO UPDATE SET settings = EXCLUDED.settings
+        `, [access.id, modelId, parsed]);
+      }
+      invalidateAfterCommit(access.id);
+      return reply.json({ success: true, settings: parsed });
+    });
+  } catch (error) {
+    Logger.error('[保存模型路由参数] 错误:', error);
+    return res.status(500).json({ error: '服务器错误' });
   }
 });
 

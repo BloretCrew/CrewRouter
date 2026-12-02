@@ -40,6 +40,7 @@ const {
 } = require('../../utils/request-metrics');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { applyRouteParameters, routeServiceTier } = require('./route-parameters');
 const { buildUpstreamHeaders } = require('./auth');
 const { addFourthCacheBreakpoint, affinityKeyForRequest } = require('./cache-control');
 const { safeParseJson } = require('./errors');
@@ -82,7 +83,7 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     }
   }
 
-  const upstreamBody = {
+  let upstreamBody = {
     model: model,
     max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 4096,
     messages: [],
@@ -163,12 +164,13 @@ async function proxyAnthropic(provider, model, body, stream, res, req, options =
     else upstreamBody.tool_choice = body.tool_choice;
   }
 
+  upstreamBody = applyRouteParameters(upstreamBody, headers, options.routeParameters, 'anthropic', model);
   const msgCount = body.messages?.length || 0;
   Logger.info(`[proxyAnthropic] 请求: provider=${provider.id}(${provider.name}), url=${url}, model=${model}, stream=${!!stream}, messages=${msgCount}, max_tokens=${body.max_tokens ?? '-'}, temperature=${body.temperature ?? '-'}, proxy=${currentProxyInfo?.proxyUrl || 'none'}`);
   const startTime = Date.now();
   const attempt = getRequestMetrics(req).beginAttempt({
     stream: !!stream, model, providerId: provider.id, format: 'anthropic',
-    serviceTier: body.service_tier || (body.speed === 'fast' ? 'fast' : null)
+    serviceTier: options.routeParameters?.settings.fast ? routeServiceTier(upstreamBody, 'anthropic') : body.service_tier || (body.speed === 'fast' ? 'fast' : null)
   });
 
   if (stream) {

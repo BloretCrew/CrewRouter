@@ -610,6 +610,16 @@ async function initDatabase() {
     Logger.info('[数据库初始化] 表 api_key_models 已就绪');
 
     await client.query(`
+      CREATE TABLE IF NOT EXISTS api_key_model_route_parameters (
+        api_key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+        model_id VARCHAR(100) NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+        settings JSONB NOT NULL,
+        PRIMARY KEY (api_key_id, model_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_akmrp_model ON api_key_model_route_parameters(model_id);
+    `);
+
+    await client.query(`
       CREATE TABLE IF NOT EXISTS trace_sessions (
         id SERIAL PRIMARY KEY,
         public_id VARCHAR(32) UNIQUE NOT NULL,

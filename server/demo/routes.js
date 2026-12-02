@@ -129,6 +129,41 @@ router.put('/api-keys/:id/request-model-bindings', (req, res) => {
   res.json({ success: true, bindings: parsed.bindings });
 });
 
+// 模型库路由参数（演示设置仅保存在内存中）
+const { routeParameterOptions, parseRouteParameters } = require('../utils/route-parameters');
+const demoRouteParameters = new Map();
+
+router.get('/api-keys/:id/route-parameters', (req, res) => {
+  const key = data.apiKeys().find(item => String(item.id) === req.params.id);
+  if (!key) return res.status(404).json({ error: '密钥不存在' });
+  const models = new Map(data.myTeamModels().map(model => [model.id, model]));
+  const boundIds = new Set([
+    key.current_model_id,
+    ...(key.model_queue || []).map(item => item.model_id),
+    ...(key.harness_models || []).map(item => item.model_id),
+    ...demoRequestModelBindings(key).map(item => item.model_id),
+  ]);
+  const saved = demoRouteParameters.get(key.id);
+  return res.json({ models: [...boundIds].map(id => models.get(id)).filter(Boolean).map(model => ({
+    id: model.id, name: model.name, provider_name: model.provider_name,
+    options: routeParameterOptions(model.upstream_model_id || model.id, model.provider === 'anthropic' ? 'anthropic' : 'openai'),
+    settings: saved?.get(model.id) || {},
+  })) });
+});
+
+router.put('/api-keys/:id/route-parameters', (req, res) => {
+  const key = data.apiKeys().find(item => String(item.id) === req.params.id);
+  if (!key) return res.status(404).json({ error: '密钥不存在' });
+  const model = data.myTeamModels().find(item => item.id === req.body?.modelId);
+  if (!model) return res.status(404).json({ error: '模型不存在' });
+  const options = routeParameterOptions(model.upstream_model_id || model.id, model.provider === 'anthropic' ? 'anthropic' : 'openai');
+  const settings = parseRouteParameters(req.body.settings, options);
+  if (!settings) return res.status(400).json({ error: '模型不支持所选的路由参数' });
+  if (!demoRouteParameters.has(key.id)) demoRouteParameters.set(key.id, new Map());
+  demoRouteParameters.get(key.id).set(model.id, settings);
+  return res.json({ success: true, settings });
+});
+
 // Fusion 配置
 router.get('/api-keys/:id/fusion-config', (req, res) => {
   res.json({ enabled: false, panels: [] });

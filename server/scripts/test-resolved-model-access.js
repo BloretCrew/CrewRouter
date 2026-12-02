@@ -42,6 +42,7 @@ async function main() {
         signature_enabled boolean, signature_template text);
       CREATE TABLE api_key_models(id int PRIMARY KEY, api_key_id int, model_id text, enabled boolean, sort_order int);
       CREATE TABLE api_key_harness_models(api_key_id int, harness text, model_id text);
+      CREATE TABLE api_key_model_route_parameters(api_key_id int, model_id text, settings jsonb);
       CREATE TABLE api_key_request_model_bindings(api_key_id int, request_model_name text, harness text, model_id text);
       INSERT INTO providers VALUES('public',true),('restricted',true),('disabled',false);
       INSERT INTO models VALUES

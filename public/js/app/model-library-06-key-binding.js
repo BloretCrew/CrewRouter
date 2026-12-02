@@ -198,6 +198,7 @@
             ${item(t('模型'), `<span class="ml-binding-model-line"><span class="binding-model-name">${escapeHtml(modelName)}</span>${speedMeta}</span>`)}
           </div>
           ${uptimeHtml}
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.openLibraryRouteParametersDialog()">${escapeHtml(t('路由参数'))}</button>
           ${keySwitchRow}
           ${harnessChips}
         </div>`);
@@ -207,6 +208,102 @@
         this._loadModelUptimeForIds([String(modelId)]);
       }
       this._renderLibraryStickyKeyBtn();
+    },
+
+    async openLibraryRouteParametersDialog() {
+      const key = this._getSelectedLibraryKey();
+      if (!key) return;
+      const url = `/api/user/api-keys/${key.id}/route-parameters`;
+      try {
+        const response = await fetch(url, { credentials: 'same-origin' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || t('加载失败'));
+        if (String(this._getSelectedLibraryKey()?.id) !== String(key.id)) return;
+        const models = data.models;
+        if (!models.length) {
+          this.showToast(t('请先为当前 API Key 绑定模型'), 'info');
+          return;
+        }
+        const modes = [
+          ['inherit', '沿用现有行为'], ['passthrough', '透传客户端值'], ['fixed', '指定值'],
+        ];
+        const fields = [['effort', '推理强度'], ['fast', '加速模式']];
+        const option = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
+        const dialog = Dialog.showModal({
+          title: escapeHtml(`${t('路由参数')} · ${key.name || 'API Key'}`),
+          width: 'min(480px, 96vw)',
+          content: `<div class="ml-route-parameters-form">
+            <label>${escapeHtml(t('模型'))}<select class="blora-input" data-route-model>${models.map(model => option(model.id, model.provider_name ? `${model.name || model.id} · ${model.provider_name}` : model.name || model.id)).join('')}</select></label>
+            ${fields.map(([field, label]) => `<label>${escapeHtml(t(label))}<select class="blora-input" data-route-mode="${field}">${modes.map(([mode, text]) => option(mode, t(text))).join('')}</select></label>
+              <label data-route-value-row="${field}" hidden>${escapeHtml(t(label))} · ${escapeHtml(t('指定值'))}<select class="blora-input" data-route-value="${field}"></select></label>`).join('')}
+            <p class="ml-request-binding-error" role="alert" hidden></p>
+          </div>`,
+          footer: `<button type="button" class="blora-button" data-variant="outline" data-route-close>${escapeHtml(t('取消'))}</button>
+            <button type="button" class="blora-button" data-variant="primary" data-route-save>${escapeHtml(t('保存'))}</button>`,
+        });
+        const root = dialog.element;
+        const modelSelect = root.querySelector('[data-route-model]');
+        const save = root.querySelector('[data-route-save]');
+        const close = root.querySelector('[data-route-close]');
+        const error = root.querySelector('[role="alert"]');
+        const editors = fields.map(([field]) => ({
+          field,
+          mode: root.querySelector(`[data-route-mode="${field}"]`),
+          value: root.querySelector(`[data-route-value="${field}"]`),
+          valueRow: root.querySelector(`[data-route-value-row="${field}"]`),
+        }));
+        const selectedModel = () => models.find(model => model.id === modelSelect.value);
+        const showError = message => {
+          error.textContent = message;
+          error.hidden = !message;
+        };
+        const updateValue = editor => { editor.valueRow.hidden = editor.mode.value !== 'fixed'; };
+        const renderModel = () => {
+          const model = selectedModel();
+          for (const editor of editors) {
+            const values = model.options[editor.field];
+            const setting = model.settings[editor.field];
+            const canKeepFixed = setting?.mode === 'fixed' && values.includes(setting.value);
+            editor.mode.querySelector('[value="fixed"]').disabled = values.length === 0;
+            editor.mode.value = setting?.mode === 'fixed' && !canKeepFixed ? 'inherit' : setting?.mode || 'inherit';
+            setHTML(editor.value, values.map(value => option(value, value === 'standard' ? t('标准') : value === 'fast' ? t('快速') : value)).join(''));
+            if (canKeepFixed) editor.value.value = setting.value;
+            updateValue(editor);
+          }
+          showError('');
+        };
+        modelSelect.addEventListener('change', renderModel);
+        for (const editor of editors) editor.mode.addEventListener('change', () => updateValue(editor));
+        close.addEventListener('click', () => dialog.close());
+        save.addEventListener('click', async () => {
+          const model = selectedModel();
+          const settings = Object.fromEntries(editors.map(({ field, mode, value }) => [field,
+            mode.value === 'fixed' ? { mode: 'fixed', value: value.value } : { mode: mode.value },
+          ]));
+          save.disabled = true;
+          modelSelect.disabled = true;
+          showError('');
+          try {
+            const result = await fetch(url, {
+              method: 'PUT', credentials: 'same-origin',
+              headers: await this._csrfHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ modelId: model.id, settings }),
+            });
+            const saved = await result.json();
+            if (!result.ok) throw new Error(saved.error || t('保存失败'));
+            dialog.close();
+            this.showToast(t('路由参数已保存'), 'success');
+          } catch (err) {
+            showError(err.message || t('保存失败'));
+          } finally {
+            save.disabled = false;
+            modelSelect.disabled = false;
+          }
+        });
+        renderModel();
+      } catch (error) {
+        this.showToast(error.message || t('加载失败'), 'error');
+      }
     },
 
     _renderLibraryKeySelector() {
@@ -354,7 +451,7 @@
       }).join('');
 
       const managementItems = [
-        ['models', '模型队列'], ['options', '密钥选项'],
+        ['models', '模型队列'], ['route-parameters', '路由参数'], ['options', '密钥选项'],
         ...(key.is_owner !== false ? [['permissions', '权限管理'], ['group', '设置分组']] : []),
         ['usage', '用量详情'], ['manage', '管理此 Key']
       ].map(([action, label]) => `<button type="button" class="library-key-bubble-item" role="menuitem" onclick="app.onLibraryKeyBubbleManage('${action}')"><span class="library-key-bubble-item-main">${escapeHtml(t(label))}</span></button>`).join('');
@@ -493,6 +590,7 @@
       const keyId = this._librarySelectedKeyId;
       if (!keyId) return;
       this.closeLibraryKeyBubble();
+      if (action === 'route-parameters') return this.openLibraryRouteParametersDialog();
       if (action === 'usage') {
         window.location.href = `/usage?keyId=${encodeURIComponent(String(keyId))}`;
         return;

@@ -30,6 +30,18 @@ async function ensureApiKeyModelsTable() {
   }
 }
 
+async function ensureApiKeyModelRouteParametersTable() {
+  await pool.query(`
+      CREATE TABLE IF NOT EXISTS api_key_model_route_parameters (
+        api_key_id INTEGER NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+        model_id VARCHAR(100) NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+        settings JSONB NOT NULL,
+        PRIMARY KEY (api_key_id, model_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_akmrp_model ON api_key_model_route_parameters(model_id);
+  `);
+}
+
 // ========== 自动迁移：API Key 按请求模型名绑定模型 ==========
 async function ensureApiKeyRequestModelBindingsTable() {
   try {
@@ -507,4 +519,4 @@ async function ensureApiKeyGroupsColumn() {
   await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS key_group VARCHAR(100) NOT NULL DEFAULT ''`);
 }
 
-module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyModelsTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
+module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };

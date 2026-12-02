@@ -41,6 +41,7 @@ const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { modelRouteParameters } = require('./route-parameters');
 const { getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge, streamBridgeAsClient } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
@@ -116,6 +117,7 @@ async function handleResponses(req, res) {
   let provider = null;
   let currentProxyInfo = null;
   let chatBody = null;
+  let routeParameters = null;
   let selectedQueueIndex = -1;
   const checkModelRateLimit = createModelRateLimitCheck(req, () => typeof input === 'string' ? input.length / 4 : 500);
 
@@ -169,6 +171,7 @@ async function handleResponses(req, res) {
     if (upstreamModel === 'gpt-6-luna' && chatBody.tools?.length) chatBody.reasoning_effort = 'none';
     req.apiUser._inputPrice = modelConfig.input_price_per_1k_tokens || 0;
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
+    routeParameters = modelRouteParameters(req, modelConfig.id, 'responses');
     selectedQueueIndex = i;
 
     // 非流式：在此循环内直接尝试上游并支持回退
@@ -177,7 +180,7 @@ async function handleResponses(req, res) {
       const signal = req._requestLifecycle?.signal;
       const beforeSuccess = (provider, result) => persistResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart });
       const runNativeResponses = createNativeResponsesJsonProxy({
-        req, res, body, modelId: modelConfig.id || model, upstreamModel,
+        req, res, body, routeParameters, modelId: modelConfig.id || model, upstreamModel,
         forwardReasoning: modelConfig.forward_reasoning_effort, agent: currentProxyInfo?.agent, beforeSuccess,
       });
 
@@ -185,6 +188,7 @@ async function handleResponses(req, res) {
         const result = await runWithEndpointFallback(provider, req, res, hasMore, 'responses', async (pwk, keyOpts) => {
           if (pwk.format === 'responses') return runNativeResponses(pwk, keyOpts);
           const proxyOpts = {
+            routeParameters,
             suppressErrorResponse: keyOpts.suppressErrorResponse,
             hasMoreEndpoints: keyOpts.hasMoreEndpoints,
             beforeSuccess: usage => beforeSuccess(pwk, usage),
@@ -297,7 +301,7 @@ async function handleResponses(req, res) {
   const liveCallStart = Date.now();
   try {
     const { response, selectedProvider, streamAttempt, streamErrText, invalidInput } = await openResponsesUpstreamStream({
-      req, res, provider, upstreamModel, modelConfig, body, chatBody, agent: currentProxyInfo?.agent,
+      req, res, provider, upstreamModel, modelConfig, body, chatBody, routeParameters, agent: currentProxyInfo?.agent,
     });
     if (invalidInput) return res.status(400).json({ error: { message: 'input is required', type: 'invalid_request_error' } });
     if (!response.ok) {

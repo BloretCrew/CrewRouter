@@ -7,13 +7,14 @@ const { endpointCandidatesFor, makeEndpointProvider } = require('../../utils/pro
 const { getRequestMetrics } = require('../../utils/request-metrics');
 const { filterResponsesLiteHeader } = require('../../utils/responses-compat');
 const { prepareUpstreamJsonBody } = require('../../utils/upstream-body-metadata');
+const { applyRouteParameters, routeServiceTier } = require('./route-parameters');
 const { buildUpstreamHeaders } = require('./auth');
 const { buildNativeResponsesBody } = require('./formats-responses');
 const { fetchWithModelIdentity } = require('./identity');
 const { beginEndpointAttempt, discardEndpointErrorForFallback, getEffectiveApiKey, shouldFallbackEndpoint } = require('./key-fallback');
 const { UPSTREAM_STREAM_TIMEOUT } = require('./upstream');
 
-async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, modelConfig, body, chatBody, agent }) {
+async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, modelConfig, body, chatBody, routeParameters, agent }) {
   const streamCandidates = endpointCandidatesFor(provider, 'responses');
   const providerWithKey = { ...provider, api_key: await getEffectiveApiKey(provider) };
   const payloadByFormat = new Map();
@@ -36,18 +37,27 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
       } else if (upstreamModel === 'gpt-6-luna' && payload.tools?.length) {
         payload = { ...payload, reasoning_effort: 'none' };
       }
-      payloadByFormat.set(format, { ...prepareUpstreamJsonBody(payload), reasoning: payload.reasoning });
+      const routeHeaders = {};
+      payload = applyRouteParameters(payload, routeHeaders, routeParameters, format, upstreamModel);
+      payloadByFormat.set(format, {
+        ...prepareUpstreamJsonBody(payload), reasoning: payload.reasoning, routeHeaders,
+        serviceTier: routeServiceTier(payload, format),
+      });
     }
-    const { text: payloadText, metadata: bodyMetadata, reasoning: upstreamReasoning } = payloadByFormat.get(format);
+    const { text: payloadText, metadata: bodyMetadata, reasoning: upstreamReasoning, serviceTier, routeHeaders } = payloadByFormat.get(format);
     const headers = buildUpstreamHeaders(endpointProvider, req, {
       'Content-Type': 'application/json',
       ...(format === 'anthropic' ? { 'anthropic-version': '2023-06-01' } : {}),
     }, format);
+    if (routeHeaders['anthropic-beta']) {
+      const betas = [headers['anthropic-beta'], routeHeaders['anthropic-beta']].filter(Boolean).join(', ');
+      headers['anthropic-beta'] = [...new Set(betas.split(',').map(value => value.trim()))].join(', ');
+    }
     if (endpointProvider.api_key) Object.assign(headers, bridgeProxy.providerAuthHeaders(endpointProvider));
     if (isNative) filterResponsesLiteHeader(headers, format, { reasoning: upstreamReasoning });
     const streamAttempt = getRequestMetrics(req).beginAttempt({
       stream: true, model: upstreamModel, providerId: endpointProvider.id, format,
-      serviceTier: isNative ? body.service_tier : undefined,
+      serviceTier: isNative || routeParameters?.settings.fast ? serviceTier : undefined,
     });
     let response;
     try {

@@ -35,6 +35,7 @@ const {
 } = require('../../utils/request-metrics');
 const { cleanBaseUrl, upstreamUrl } = require('../../utils/url-validator');
 
+const { applyRouteParameters, routeServiceTier } = require('./route-parameters');
 const { buildUpstreamHeaders } = require('./auth');
 const { addFourthCacheBreakpoint, affinityKeyForRequest, cloneMessagesForCacheAnnotation } = require('./cache-control');
 const { convertAnthropicToOpenAI, convertOpenAIToAnthropicResponse } = require('./formats-messages');
@@ -59,10 +60,11 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
 
   // 前向兼容：整包透传上游 Anthropic 字段（含 safeguards、context_management 等新能力），
   // 只覆盖网关自有的 model/stream。协议桥在同方言往返中保留未知顶层字段。
-  const upstreamBody = { ...body, model, max_tokens: body.max_tokens, messages: cloneMessagesForCacheAnnotation(body.messages), stream: !!stream };
+  let upstreamBody = { ...body, model, max_tokens: body.max_tokens, messages: cloneMessagesForCacheAnnotation(body.messages), stream: !!stream };
   delete upstreamBody.response_format;
   addFourthCacheBreakpoint(upstreamBody, body.system);
   Object.assign(upstreamBody, bridgeRequest('anthropic', upstreamBody, { quirks: protocolBridge.getDialectCapability('anthropic').quirks }));
+  upstreamBody = applyRouteParameters(upstreamBody, headers, options.routeParameters, 'anthropic', model);
 
   // 代理池支持
   const proxyRoute = await proxyPool.getProxyRoute(provider, affinityKeyForRequest(req, req.body));
@@ -73,7 +75,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
   const startTime = Date.now();
   const attempt = getRequestMetrics(req).beginAttempt({
     stream: !!stream, model, providerId: provider.id, format: 'anthropic',
-    serviceTier: body.service_tier || (body.speed === 'fast' ? 'fast' : null)
+    serviceTier: options.routeParameters?.settings.fast ? routeServiceTier(upstreamBody, 'anthropic') : body.service_tier || (body.speed === 'fast' ? 'fast' : null)
   });
 
   if (stream) {
@@ -219,7 +221,7 @@ async function proxyAnthropicToAnthropic(provider, model, body, stream, res, req
 
 // OpenAI -> Anthropic 转换代理
 async function proxyOpenAIToAnthropic(provider, model, body, stream, res, req, options = {}) {
-  const openaiBody = convertAnthropicToOpenAI({ ...body, model });
+  const openaiBody = applyRouteParameters(convertAnthropicToOpenAI({ ...body, model }), {}, options.routeParameters, 'openai', model);
   const msgCount = body.messages?.length || 0;
   Logger.info(`[proxyOpenAIToAnthropic] 转换请求: provider=${provider.id}(${provider.name}), model=${model}, stream=${!!stream}, messages=${msgCount}, max_tokens=${body.max_tokens ?? '-'}, temperature=${body.temperature ?? '-'}`);
 
@@ -245,7 +247,7 @@ async function proxyOpenAIStreamToAnthropic(provider, model, openaiBody, res, re
   }
   const startTime = Date.now();
   const attempt = getRequestMetrics(req).beginAttempt({
-    stream: true, model, providerId: provider.id, format: 'openai'
+    stream: true, model, providerId: provider.id, format: 'openai', serviceTier: openaiBody.service_tier
   });
 
   // 代理池支持
@@ -534,7 +536,7 @@ async function proxyOpenAINonStreamToAnthropic(provider, model, openaiBody, res,
   }
   const startTime = Date.now();
   const attempt = getRequestMetrics(req).beginAttempt({
-    stream: false, model, providerId: provider.id, format: 'openai'
+    stream: false, model, providerId: provider.id, format: 'openai', serviceTier: openaiBody.service_tier
   });
 
   // 代理池支持

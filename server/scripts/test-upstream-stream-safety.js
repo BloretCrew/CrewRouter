@@ -70,6 +70,7 @@ const exported = ['proxyOpenAI', 'proxyAnthropic', 'proxyAnthropicToAnthropic', 
 // 网关实现已拆到 routes/gateway/*，合并视图保持与拆分前等价的整段源码。
 const apiSource = require('./test-support/gateway-source').source;
 const sandbox = {
+  ...require('../routes/gateway/route-parameters'),
   require: Module.createRequire(apiPath), module: { exports: {} }, exports: {},
   __filename: apiPath, __dirname: path.dirname(apiPath), console, Buffer, process,
   TextDecoder, TextEncoder, AbortController, AbortSignal, URL, setTimeout, clearTimeout,

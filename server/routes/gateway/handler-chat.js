@@ -55,6 +55,7 @@ const { handleFusionRequest } = require('./handler-fusion');
 const { bridgeRequest, captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { TEST_MODEL_TEXT, TEST_MODEL_THINKING, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { modelRouteParameters } = require('./route-parameters');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyAnthropic } = require('./proxy-anthropic');
 const { proxyViaBridge } = require('./proxy-bridge');
@@ -284,6 +285,7 @@ async function handleChatCompletion(req, res) {
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
 
     const uptimeModelId = modelConfig.id || userRequestedModel;
+    const routeParameters = modelRouteParameters(req, modelConfig.id, 'openai');
     const liveCallStart = Date.now();
 
     try {
@@ -297,7 +299,7 @@ async function handleChatCompletion(req, res) {
       }
       result = await runWithEndpointFallback(provider, req, res, suppressErrorResponse, 'chat', async (pwk, keyOpts) => {
         providerWithKey = pwk;
-        const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };
+        const proxyOpts = { routeParameters, suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };
         if (pwk.format === 'gemini') {
           return proxyViaBridge({
             provider: pwk,

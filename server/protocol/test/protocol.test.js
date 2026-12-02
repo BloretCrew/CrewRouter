@@ -344,6 +344,7 @@ const streamRouteSource = require('node:fs').readFileSync(
 
 function cacheRouteContext() {
   const context = vm.createContext({
+    ...require('../../routes/gateway/route-parameters'),
     config: { gateway: {} }, Logger: { debug() {}, info() {}, warn() {} },
     cleanBaseUrl: value => value, upstreamUrl: (base, endpoint) => base + endpoint,
     buildUpstreamHeaders: () => ({}), affinityKeyForRequest: () => "test", isOpenCodeUpstream: () => false, sanitizeOpenAIMessages: (m) => m,

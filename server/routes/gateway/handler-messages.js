@@ -51,6 +51,7 @@ const { handleFusionRequest } = require('./handler-fusion');
 const { captureCallError, modelIdentityValues } = require('./identity');
 const { runWithEndpointFallback } = require('./key-fallback');
 const { TEST_MODEL_TEXT, refreshApiUserForRequest, resolveModelQueueForRequest } = require('./model-queue');
+const { modelRouteParameters } = require('./route-parameters');
 const { buildUsagePluginMeta, getModelConfig, getProviderForRequest } = require('./providers');
 const { proxyViaBridge } = require('./proxy-bridge');
 const { createModelRateLimitCheck } = require('./rate-limit');
@@ -312,6 +313,7 @@ async function handleAnthropicMessage(req, res) {
     req.apiUser._inputPrice = modelConfig.input_price_per_1k_tokens || 0;
     req.apiUser._outputPrice = modelConfig.output_price_per_1k_tokens || 0;
 
+    const routeParameters = modelRouteParameters(req, modelConfig.id, 'anthropic');
     const liveCallStart = Date.now();
     try {
       const messagesEndpoints = endpointCandidatesFor(provider, 'anthropic')
@@ -327,7 +329,7 @@ async function handleAnthropicMessage(req, res) {
         provider, req, res, suppressErrorResponse, 'anthropic',
         async (pwk, keyOpts) => {
           providerWithKey = pwk;
-          const proxyOpts = { suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };
+          const proxyOpts = { routeParameters, suppressErrorResponse: keyOpts.suppressErrorResponse, hasMoreEndpoints: keyOpts.hasMoreEndpoints };
           if (pwk.format === 'gemini') {
             return proxyViaBridge({
               provider: pwk,

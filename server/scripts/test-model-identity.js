@@ -331,6 +331,7 @@ function loadProxyMatrix(wire) {
   const bridge = require('../protocol/bridge');
   const logger = Object.fromEntries(['info', 'warn', 'error', 'stream'].map(key => [key, () => {}]));
   const context = routeFunctions({
+    ...require('../routes/gateway/route-parameters'),
     Logger: logger, TextDecoder, Date, Map, Set, crypto: require('crypto'),
     UPSTREAM_TIMEOUT: 180000, UPSTREAM_STREAM_TIMEOUT: 300000,
     cleanBaseUrl: value => value, upstreamUrl: (base, endpoint) => base + endpoint,

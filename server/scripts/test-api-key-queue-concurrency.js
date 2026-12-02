@@ -19,13 +19,12 @@ function routes(pool, { baseline = false, invalidate = noop } = {}) {
   let code = source.slice(source.indexOf('async function getApiKeyAccess'), source.indexOf('// 生成 Claude Code 配置'));
   code += source.slice(source.indexOf("router.put('/api-keys/:id', requireAuth"), source.indexOf('const MAX_MODEL_QUEUE_SIZE'));
   code += source.slice(source.indexOf('function validateSignatureSettings'), source.indexOf("router.put('/api-keys/:id/signature'"));
-  code += source.slice(source.indexOf("router.put('/api-keys/:id/models'"), source.indexOf('require(\'../utils/quota-cycle-analysis\')'));
   code += source.slice(source.indexOf("router.put('/api-keys/:id/tags'"), source.indexOf('// ========== 操作日志查询'));
   if (baseline) code = code.replace("    await client.query('SELECT id FROM api_keys WHERE id = $1 FOR UPDATE', [req.params.id]);", '');
   const handlers = new Map();
   const router = {};
   for (const method of ['get', 'put', 'post', 'delete']) router[method] = (route, ...callbacks) => handlers.set(`${method} ${route}`, callbacks.at(-1));
-  const context = { pool, router, ACTIONS: {}, requireAuth: noop, auditMiddleware: noop,
+  const context = { pool, router, ...require('../utils/route-parameters'), ACTIONS: {}, requireAuth: noop, auditMiddleware: noop,
     HARNESS_SOURCES: ['codex'], isHarnessSource: h => h === 'codex', sourceLabel: h => h,
     invalidateApiKeyCacheByKeyId: invalidate, Logger: { info: noop, warn: noop, error: noop } };
   vm.runInNewContext(code, context);
@@ -56,21 +55,29 @@ async function main() {
       quota_warning_enabled boolean, signature_enabled boolean, signature_template text, enabled boolean, swallow_images boolean, crewrouter_commands boolean,
       schedule_enabled boolean, schedule_on_time text, schedule_off_time text, schedule_days integer[], schedule_timezone text);
       CREATE TABLE users(id integer PRIMARY KEY, username text, email text);
-      CREATE TABLE models (id varchar(100) PRIMARY KEY, provider integer, name text, enabled boolean DEFAULT true);
-      CREATE TABLE providers (id integer PRIMARY KEY, enabled boolean, name text);
+      CREATE TABLE models (id varchar(100) PRIMARY KEY, provider integer, name text, enabled boolean DEFAULT true, upstream_model_id text);
+      CREATE TABLE providers (id integer PRIMARY KEY, enabled boolean, name text, base_url text, format text, endpoints jsonb);
       CREATE TABLE team_models (team_id integer, model_id varchar(100), enabled boolean);
       CREATE TABLE user_teams (team_id integer, user_id integer);
       CREATE TABLE api_key_members (api_key_id integer REFERENCES api_keys(id) ON DELETE CASCADE, user_id integer, created_at timestamptz DEFAULT now(), UNIQUE(api_key_id,user_id));
       CREATE TABLE api_key_harness_models (api_key_id integer REFERENCES api_keys(id) ON DELETE CASCADE, harness text, model_id varchar(100) REFERENCES models(id), updated_at timestamptz, UNIQUE(api_key_id,harness));
+      CREATE TABLE api_key_request_model_bindings(api_key_id integer, model_id text);
       CREATE TABLE key_tags(id integer PRIMARY KEY, user_id integer, name text, color text, sort_order integer);
       CREATE TABLE api_key_tags(api_key_id integer REFERENCES api_keys(id) ON DELETE CASCADE, tag_id integer REFERENCES key_tags(id), UNIQUE(api_key_id,tag_id));
       CREATE TABLE usage_records(id integer PRIMARY KEY, api_key_id integer REFERENCES api_keys(id));
-      INSERT INTO api_keys(id,user_id) VALUES (1,1); INSERT INTO providers VALUES(1,true,'fixture');
+      INSERT INTO api_keys(id,user_id) VALUES (1,1);
+      INSERT INTO providers(id,enabled,name,base_url,format) VALUES(1,true,'fixture','https://fixture.invalid/v1','responses');
       INSERT INTO users VALUES(1,'owner','owner@fixture.invalid'),(2,'member','member@fixture.invalid');
       INSERT INTO models(id,provider,name) VALUES('a',1,'a'),('b',1,'b'); INSERT INTO team_models VALUES(1,'a',true),(1,'b',true);
+      UPDATE models SET upstream_model_id='gpt-6-sol' WHERE id='b';
       INSERT INTO user_teams VALUES(1,1); INSERT INTO api_key_members(api_key_id,user_id) VALUES(1,2);
       INSERT INTO key_tags VALUES(1,1,'tag','blue',0),(2,2,'foreign','red',0);`);
-    const schema = require('./test-support/migration-source').source;
+    const migration = require('./test-support/migration-source');
+    const schema = migration.source;
+    const migrateRouting = vm.runInNewContext(migration.extract('ensureApiKeyModelRouteParametersTable')
+      + '; ensureApiKeyModelRouteParametersTable', { pool });
+    await migrateRouting();
+    await migrateRouting();
     await pool.query(schema.match(/CREATE TABLE IF NOT EXISTS api_key_models \([\s\S]*?\n      \)/)[0]);
     assert((await pool.query("SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid='api_key_models'::regclass")).rows.some(r => r.def === 'UNIQUE (api_key_id, model_id)'));
 
@@ -113,6 +120,7 @@ async function main() {
     const shared = [
       ['/api-keys/:id', { name: 'updated', customModelName: 'virtual' }],
       ['/api-keys/:id/models', { modelIds: ['b'] }],
+      ['/api-keys/:id/route-parameters', { modelId: 'b', settings: { effort: { mode: 'passthrough' }, fast: { mode: 'inherit' } } }],
       ['/api-keys/:id/harness-models', { harness: 'codex', modelId: 'b' }],
       ['/api-keys/:id/fusion-config', { panel_models: ['b'] }],
       ['/api-keys/:id/quota-warning', { quota_warning_enabled: true }],
@@ -140,6 +148,27 @@ async function main() {
       assert(waiting, `${route} shares the key lock`);
       assert.equal(JSON.stringify((await pool.query('SELECT * FROM api_keys')).rows), before);
     }
+
+    await pool.query('INSERT INTO api_keys(id,user_id) VALUES (2,1)');
+    const routeParameters = '/api-keys/:id/route-parameters';
+    const settings = { effort: { mode: 'fixed', value: 'xhigh' }, fast: { mode: 'fixed', value: 'fast' } };
+    const readSettings = async (id, user = 1) => (await run('get', routeParameters, {}, user, { id })).body;
+    assert.equal((await run('put', routeParameters, { modelId: 'b', settings })).statusCode, 200);
+    assert.equal((await run('put', '/api-keys/:id/models', { modelIds: ['a', 'b'] })).statusCode, 200);
+    assert.equal((await run('put', '/api-keys/:id/models', { modelIds: ['b'] }, 1, { id: '2' })).statusCode, 200);
+    const firstKey = await readSettings('1');
+    assert.deepEqual(firstKey.models.map(item => item.id), ['a', 'b']);
+    assert.deepEqual(firstKey.models[1].settings, settings);
+    assert.deepEqual(Object.keys((await readSettings('2')).models[0].settings), []);
+    assert.equal((await run('get', routeParameters, {}, 2)).statusCode, 404);
+    assert.equal((await run('put', routeParameters, { modelId: 'a', settings })).statusCode, 400);
+    assert.equal((await run('put', routeParameters, { modelId: 'missing', settings })).statusCode, 404);
+    const reset = { effort: { mode: 'inherit' }, fast: { mode: 'inherit' } };
+    assert.equal((await run('put', routeParameters, { modelId: 'b', settings: reset })).statusCode, 200);
+    assert.equal((await pool.query('SELECT * FROM api_key_model_route_parameters')).rowCount, 0);
+    await pool.query('DELETE FROM api_keys WHERE id=2');
+    assert.equal((await run('put', '/api-keys/:id/models', { modelIds: ['b'] })).statusCode, 200);
+    console.log('PASS model route parameters preserve per-Key values across queue replacement and clear to legacy behavior');
 
     // Owner-only boundaries and self-leave preserve their distinct permissions.
     await pool.query('INSERT INTO api_key_members(api_key_id,user_id) VALUES(1,2)');
