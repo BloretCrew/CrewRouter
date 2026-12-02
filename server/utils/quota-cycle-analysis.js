@@ -146,7 +146,8 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
   const { rows } = hasAttempts ? await db.query(`WITH saved AS (${saved}), live AS (
     SELECT * FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)
-  ) SELECT saved.*,live.* FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id`, [...params, cycle.account_id]) :
+  ) SELECT saved.saved_attempt_id,CASE WHEN live.id IS NULL THEN saved.saved_snapshot END AS saved_snapshot,live.*
+    FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id`, [...params, cycle.account_id]) :
     await db.query(saved, params);
   const attempts = new Map(preserved.map(row => [row.attempt_id, row.snapshot]));
   const samples = await reader.samples(rows.filter(row => row.id).map(row => row.id));

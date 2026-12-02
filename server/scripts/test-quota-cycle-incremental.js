@@ -33,6 +33,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const sampleReads = new Map();
   let tableProbes = 0;
   let joinedAttributionReads = 0;
+  let liveRowsWithSavedMatch = 0;
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
@@ -59,7 +60,15 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
-    return pool.query(sql, params);
+    const result = await pool.query(sql, params);
+    if (text.includes('saved FULL JOIN live')) {
+      for (const row of result.rows) {
+        if (!row.id || !row.saved_attempt_id) continue;
+        liveRowsWithSavedMatch++;
+        assert.equal(row.saved_snapshot, null, '实时请求已有数据，不应传输同一请求的历史快照');
+      }
+    }
+    return result;
   } };
   const account = crypto.randomUUID();
   const t = second => new Date(Date.UTC(2026, 0, 2, 0, 0, second)).toISOString();
@@ -254,7 +263,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       assert.equal(backfillWrites.filter(id => id === interval.id).length, 1);
     }
     await db.query(`UPDATE request_quota_samples SET quality='{"status":"failed"}' WHERE attempt_id=$1`, [spanningAttempt]);
+    const matchedBeforeRefresh = liveRowsWithSavedMatch;
     await cycle.reconcileCycles(db, { now:t(2340) });
+    assert.ok(liveRowsWithSavedMatch > matchedBeforeRefresh, '重新对账应覆盖实时与历史同时存在的请求');
     assert.equal(tableProbes - beforeProbes, 2);
     assert.equal(sampleReads.get(spanningAttempt), 2);
     assert.deepEqual(await linkedSampleStatuses(), ['failed', 'failed', 'failed']);
