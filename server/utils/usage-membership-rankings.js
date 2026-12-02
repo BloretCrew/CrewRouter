@@ -23,7 +23,7 @@ function adminUsageOverviewSql(groupedSql) {
       GROUP BY teams.id, COALESCE(teams.name, '未分配 Team')
       ORDER BY requests DESC, team_id ASC
       LIMIT 100
-    )
+    ), usage_report AS (
     SELECT dimensions, date, request_source, requests, tokens, prompt_tokens, completion_tokens,
       cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name, NULL::text AS model_id
     FROM grouped_usage WHERE (dimensions & 7) = 7
@@ -39,6 +39,15 @@ function adminUsageOverviewSql(groupedSql) {
     UNION ALL
     SELECT dimensions, NULL, request_source, requests, tokens, NULL, NULL, cached_tokens, cost,
       NULL, NULL, name, model_id FROM (${usageCatalogRankingsSql()}) catalog
+    )
+    SELECT usage_report.*, NULL::jsonb AS catalog_counts FROM usage_report
+    UNION ALL
+    SELECT -6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+      jsonb_build_object(
+        'users', (SELECT COUNT(*) FROM users),
+        'models', (SELECT COUNT(*) FROM models WHERE enabled = TRUE),
+        'apiKeys', (SELECT COUNT(*) FROM api_keys)
+      )
     ORDER BY dimensions, date ASC, requests DESC, request_source ASC, member_id ASC, model_id ASC, member_name ASC`;
 }
 

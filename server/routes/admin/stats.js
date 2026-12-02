@@ -95,14 +95,8 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
       whereUsage += ` AND u.user_id = $${baseParams.push(filterUserId)}`;
     }
 
-    const { rows: [catalogCounts] } = await pool.query(`
-      SELECT
-        (SELECT COUNT(*) FROM users) AS users,
-        (SELECT COUNT(*) FROM models WHERE enabled = TRUE) AS models,
-        (SELECT COUNT(*) FROM api_keys) AS api_keys
-    `);
     const overview = await readUsageOverview(pool, whereUsage, baseParams, { admin: true });
-    const { byModel, byProvider, bySourceModel, byUser, byTeam } = overview;
+    const { catalogCounts, byModel, byProvider, bySourceModel, byUser, byTeam } = overview;
 
     const { buildSourceStats } = require('../../utils/source-stats');
     const { bySource, sourceSummary } = buildSourceStats(overview.sources);
@@ -112,9 +106,7 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
     ).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
     res.json({
-      users: Number(catalogCounts.users),
-      models: Number(catalogCounts.models),
-      apiKeys: Number(catalogCounts.api_keys),
+      ...catalogCounts,
       days: explicitRange ? null : days,
       range: explicitRange ? { start: startDate, end: endDate } : { days },
       daily: dailyWithAnomalies,

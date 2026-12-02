@@ -861,7 +861,7 @@ async function testUsageOverviews(client) {
     const res = response();
     await adminHandler({ query }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
     return JSON.parse(JSON.stringify(res.data));
   }
   const range = { start: '2026-11-01', end: '2026-11-02' };

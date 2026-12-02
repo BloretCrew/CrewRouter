@@ -76,7 +76,11 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
     }
   }
   return { daily, hourly, sources, dailyBySource, summary,
-    ...(user ? splitUserUsageBreakdown(rows) : admin ? { ...splitUsageMembershipRankings(rows), ...splitUsageCatalogRankings(rows) } : {}) };
+    ...(user ? splitUserUsageBreakdown(rows) : admin ? {
+      catalogCounts: rows.find(row => row.catalog_counts)?.catalog_counts,
+      ...splitUsageMembershipRankings(rows),
+      ...splitUsageCatalogRankings(rows),
+    } : {}) };
 }
 
 module.exports = { readUsageOverview };
