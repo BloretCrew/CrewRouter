@@ -2,6 +2,7 @@
 
 const { numericFields } = require('./quota-cycle-report');
 const { prepareAttempt, attemptRelation } = require('./quota-cycle-preserved');
+const { createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
 
 const snapshotFields = [
   'id', 'logical_request_id', 'user_id', 'team_id', 'api_key_id', 'project_id', 'session_id', 'source', 'platform',
@@ -32,28 +33,48 @@ function safeSnapshot(row) {
   }
   return result;
 }
-async function linkRequests(db, interval, cycle, reader, { preserved = [], pendingAttemptIds } = {}) {
-  const { has_attempts: hasAttempts, attempt_columns: attemptColumns, jsonb_metadata: jsonbMetadata } = await reader.tables();
-  const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
+const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
     FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
       AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2)
     ORDER BY attempt_id,version DESC,interval_id`;
-  const savedSnapshotJoin = `JOIN quota_interval_requests detail
+const savedSnapshotJoin = `JOIN quota_interval_requests detail
     ON detail.attempt_id=saved.saved_attempt_id AND detail.interval_id=saved.interval_id`;
-  const params = [cycle.id, interval.started_at, interval.ended_at];
+
+function buildAttributionQuery({ has_attempts: hasAttempts, attempt_columns: attemptColumns, jsonb_metadata: jsonbMetadata }) {
+  if (!hasAttempts) return `WITH saved AS (${saved})
+    SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot FROM saved ${savedSnapshotJoin}`;
   const liveFields = metadataFields.filter(field => attemptColumns.includes(field));
   if (attemptColumns.includes('metadata')) liveFields.push(jsonbMetadata ? metadataProjection : 'metadata');
-  const { rows } = hasAttempts ? await db.query(`WITH saved AS (${saved}), live AS (
+  return `WITH saved AS (${saved}), live AS (
     SELECT ${liveFields.join(',')} FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)
   ) SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot,live.*
     FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id
-    LEFT ${savedSnapshotJoin} AND live.id IS NULL`, [...params, cycle.account_id]) :
-    await db.query(`WITH saved AS (${saved})
-      SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot FROM saved ${savedSnapshotJoin}`, params);
+    LEFT ${savedSnapshotJoin} AND live.id IS NULL`;
+}
+
+function createRequestAttribution(db) {
+  const tables = createRequestTableProbe(db);
+  let query;
+  async function readAttempts(interval, cycle) {
+    const { sql, hasAttempts } = await (query ??= tables().then(schema => ({
+      sql: buildAttributionQuery(schema), hasAttempts: schema.has_attempts,
+    })));
+    const params = [cycle.id, interval.started_at, interval.ended_at];
+    if (hasAttempts) params.push(cycle.account_id);
+    return (await db.query(sql, params)).rows;
+  }
+  return () => {
+    const readSamples = createRequestSampleReader(db, tables);
+    return (interval, cycle, options) => linkRequests(db, interval, cycle, readAttempts, readSamples, options);
+  };
+}
+
+async function linkRequests(db, interval, cycle, readAttempts, readSamples, { preserved = [], pendingAttemptIds } = {}) {
+  const rows = await readAttempts(interval, cycle);
   const attempts = new Map();
   for (const attempt of preserved) attempts.set(attempt.attempt_id, attempt);
-  const samples = await reader.samples(rows.filter(row => row.id).map(row => row.id));
+  const samples = await readSamples(rows.flatMap(row => row.id ? [row.id] : []));
   for (const row of rows) {
     if (row.id) {
       const snapshot = safeSnapshot(row);
@@ -90,4 +111,4 @@ async function linkRequests(db, interval, cycle, reader, { preserved = [], pendi
   [interval.id, cycle.id, cycle.version, JSON.stringify(links), JSON.stringify(quality)]);
 }
 
-module.exports = { linkRequests };
+module.exports = { createRequestAttribution };

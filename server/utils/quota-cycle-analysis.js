@@ -3,10 +3,10 @@
 const crypto = require('node:crypto');
 const stats = require('./provider-quota-stats');
 const { summarize, captureCoverage } = require('./quota-cycle-report');
-const { transaction, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { transaction } = require('./quota-cycle-read');
 const { reportBatches, readPublicationBatch, preparePublication, publishReports } = require('./quota-cycle-publication');
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
-const { linkRequests } = require('./quota-cycle-attribution');
+const { createRequestAttribution } = require('./quota-cycle-attribution');
 const { saveObservationSample } = require('./quota-cycle-samples');
 const { readReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
@@ -67,7 +67,7 @@ async function saveChangeInterval(db, cycle, sequence, baseline, item, event, ki
   return { id, started_at: baseline.observed_at, ended_at: item.observed_at, event };
 }
 
-async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
+async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, options) {
   const { rows: samples } = await db.query(`WITH latest_samples AS (
     SELECT DISTINCT ON(observed_at) id,observed_at FROM quota_cycle_samples
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
@@ -115,7 +115,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
   async function interval(item, event) {
     sequence++;
     const saved = await saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite: true });
-    await linkRequests(db, saved, cycle, reader, { preserved: preservedForInterval(saved), pendingAttemptIds });
+    await linkRequests(saved, cycle, { preserved: preservedForInterval(saved), pendingAttemptIds });
     baseline = item;
   }
   for (const sample of samples) {
@@ -239,7 +239,7 @@ async function reconcileCycles(db, options = {}) {
     const now=options.now?new Date(options.now):new Date();
     const { rows: work } = await client.query(`SELECT account_id,kind,unit,window_key FROM quota_cycle_series
       WHERE dirty OR due_at <= $1 ORDER BY account_id,kind,unit,window_key`, [now]);
-    const requestTables = createRequestTableProbe(client);
+    const createSeriesAttribution = createRequestAttribution(client);
     let count=0;
     for (const { account_id: accountId, kind, unit, window_key: windowKey } of work) {
       const series = [accountId, kind, unit, windowKey];
@@ -249,13 +249,13 @@ async function reconcileCycles(db, options = {}) {
       ) ELSE FALSE END AS has_dirty_attempts
         FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, series);
       if (!state || (!state.dirty && (!state.due_at || new Date(state.due_at) > now))) continue;
-      const reader = { tables: requestTables, samples: createRequestSampleReader(client, requestTables) };
-      const rebuiltIds = state.rebuild_required ? await rebuild(client, ...series, reader, options) : [];
+      const linkRequests = createSeriesAttribution();
+      const rebuiltIds = state.rebuild_required ? await rebuild(client, ...series, linkRequests, options) : [];
       const cycleWork = await readReconciliationWork(client, series, state, rebuiltIds);
       for (const batch of reportBatches(cycleWork)) {
         for (const { cycle, intervals } of batch) {
           for (const interval of intervals) {
-            await linkRequests(client, interval, cycle, reader);
+            await linkRequests(interval, cycle);
           }
         }
         const reports = await readPublicationBatch(client, batch.map(({ cycle }) => cycle));
