@@ -122,33 +122,38 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   return transaction(db, client => readQuotaRequests(client, lookup, scope, userId, Number(expectedVersion)), READ_SNAPSHOT);
 }
 
-async function readQuotaRequests(db, lookup, scope, userId, expectedVersion) {
-  const { cycle, options } = await readAuthorizedCycle(db, lookup);
-  if (expectedVersion != null && expectedVersion !== cycle.version) {
-    const error = new Error('报告版本已变化，请刷新后重试导出');
-    error.status = 409;
-    throw error;
-  }
-  const params=[cycle.id];
-  const conditions=['cycle_id=$1'];
+async function readQuotaRequests(db, { options, params: lookupParams, permission }, scope, userId, expectedVersion) {
+  const params = [...lookupParams];
+  const conditions = ['cycle_id=$1'];
+  if (expectedVersion != null) conditions.push(`authorized.version=$${params.push(expectedVersion)}::bigint`);
   if (scope==='user') { params.push(String(userId)); conditions.push(`snapshot->>'user_id'=$${params.length}`); }
   for (const [key,field] of Object.entries(FACT_FILTERS)) {
     if (options[key]) { params.push(options[key]); conditions.push(`snapshot->>'${field}'=$${params.length}`); }
   }
-  const selected = await db.query(`WITH matches AS (
+  const selected = await db.query(`WITH authorized AS (
+    SELECT c.version FROM quota_cycles c WHERE c.id=$1 AND ${permission}
+  ), matches AS (
     SELECT DISTINCT ON(attempt_id) attempt_id,interval_id,snapshot->>'started_at' AS started_at
-    FROM quota_interval_requests WHERE ${conditions.join(' AND ')}
-    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id
+    FROM quota_interval_requests request CROSS JOIN authorized WHERE ${conditions.join(' AND ')}
+    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,request.version DESC,interval_id
   ), page AS (
     SELECT * FROM matches ORDER BY started_at DESC,attempt_id LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-  ) SELECT tally.total,page.attempt_id,detail.snapshot,detail.relation,links.intervals FROM (SELECT COUNT(*)::int AS total FROM matches) tally
+  ) SELECT authorized.version,tally.total,page.attempt_id,detail.snapshot,detail.relation,links.intervals
+    FROM authorized CROSS JOIN (SELECT COUNT(*)::int AS total FROM matches) tally
     LEFT JOIN page ON TRUE LEFT JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('interval_id',interval_id,'relation',relation,'version',version) ORDER BY interval_id) AS intervals
       FROM quota_interval_requests WHERE cycle_id=$1 AND attempt_id=page.attempt_id
     ) links ON TRUE
     ORDER BY page.started_at DESC,page.attempt_id`, [...params, options.limit, (options.page - 1) * options.limit]);
-  const total = selected.rows[0].total;
+  const [first] = selected.rows;
+  if (!first) throw cycleNotFound();
+  if (expectedVersion != null && expectedVersion !== first.version) {
+    const error = new Error('报告版本已变化，请刷新后重试导出');
+    error.status = 409;
+    throw error;
+  }
+  const { total } = first;
   const paged = selected.rows.flatMap(({ attempt_id, snapshot, relation, intervals }) =>
     attempt_id ? [{ attempt_id, snapshot, relation, intervals: intervals ?? [] }] : []);
   if (paged.length) {

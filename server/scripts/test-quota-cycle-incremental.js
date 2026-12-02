@@ -132,6 +132,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const { queries: singleRequestQueries } = await readRequests(1);
     const { result: requests, queries: twoRequestQueries } = await readRequests(2);
     assert.equal(twoRequestQueries, singleRequestQueries, '请求详情查询数不应随页内记录增加');
+    assert.equal(twoRequestQueries, 3, '授权、分页和区间关联应由同一查询返回');
     assert.equal(standaloneLinkReads, 0, '分页查询应同时读取区间关联');
     assert.equal(requests.total,2);
     assert.deepEqual(requests.rows.map(row => row.attempt_id), [boundary, own]);
