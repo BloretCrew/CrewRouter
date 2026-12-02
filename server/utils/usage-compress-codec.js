@@ -46,18 +46,31 @@ function buildCompressionPlan(records) {
   return records.map(record => encode(record).row);
 }
 
-function expandSessionMessages(records) {
+function expandSessionMessages(records, startIndex = 0) {
+  const expanded = [];
   let context;
-  return (records || []).map(record => {
+  let mutable = false;
+  for (const [index, record] of (records || []).entries()) {
     const messages = Array.isArray(record?.messages) ? record.messages : [];
     if (context && record?.storage_mode === 'delta' && record.delta_seq != null) {
-      const prefix = Number(record.delta_base) || 0;
-      context = context.slice(0, prefix).concat(messages);
+      const prefix = Math.trunc(Number(record.delta_base)) || 0;
+      if (mutable) {
+        context.length = prefix < 0 ? Math.max(0, context.length + prefix) : Math.min(prefix, context.length);
+      } else {
+        context = context.slice(0, prefix);
+        mutable = true;
+      }
+      for (const message of messages) context.push(message);
     } else {
       context = messages;
+      mutable = false;
     }
-    return context;
-  });
+    if (index >= startIndex) {
+      expanded.push(context);
+      mutable = false;
+    }
+  }
+  return expanded;
 }
 
 module.exports = { createSessionEncoder, buildCompressionPlan, expandSessionMessages };

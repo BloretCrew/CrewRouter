@@ -1,0 +1,99 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const { Client } = require('pg');
+const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+const { expandSessionMessages } = require('../utils/usage-compress-codec');
+const pagination = require('../routes/sessions-view-data');
+
+test('压缩会话详情只取当前页和最近锚点所需的消息', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'session-details');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE usage_records (
+    id int PRIMARY KEY, user_id int, created_at timestamp, plugin_meta jsonb, messages jsonb,
+    storage_mode text, delta_seq int, delta_base int, response text, reasoning_content text,
+    model_id text, requested_model text, resolved_model text, response_model text, tokens_used int,
+    cached_tokens int, latency_ms int, request_source text, orig_ctx_msgs int, orig_ctx_bytes bigint
+  );
+  INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages, storage_mode, delta_seq, delta_base, response, reasoning_content)
+  SELECT id, user_id, date_trunc('day', NOW()) - make_interval(days => age),
+      jsonb_build_object('session_identity', jsonb_build_object('logicalSessionKey', session_key)),
+      messages::jsonb, storage_mode, id, delta_base, 'response-' || id, 'reasoning-' || id
+  FROM (VALUES
+    (1, 42, 95, 'shared', '["old"]', 'full', NULL),
+    (2, 42,  4, 'shared', '["old tail"]', 'delta', 1),
+    (3, 42,  3, 'shared', '["new"]', 'full', NULL),
+    (4, 42,  2, 'shared', '["first tail"]', 'delta', 1),
+    (5, 42,  1, 'shared', '["replacement"]', 'delta', 1),
+    (6, 42,  1, 'shared', '[]', 'delta', 1),
+    (7, 99,  1, 'shared', '["other user"]', 'full', NULL),
+    (8, 42,  1, 'other',  '["other session"]', 'full', NULL)
+  ) input(id, user_id, age, session_key, messages, storage_mode, delta_base)`);
+
+  const sharedSource = readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8');
+  const sessionKeySql = sharedSource.match(/const SESSION_KEY_SQL = `([^`]+)`/)[1];
+  const queries = [];
+  const shared = {
+    ...pagination,
+    SESSION_KEY_SQL: sessionKeySql,
+    expandSessionMessages,
+    pool: { async query(sql, params) {
+      if (sql.includes('FROM client_events')) return { rows: [] };
+      const result = await db.query(sql, params);
+      if (sql.includes('chain_bounds')) queries.push(result.rows);
+      return result;
+    } },
+    ensureClientEventsTable: async () => {},
+    buildDetailRecords: rows => Array.from(rows, row => ({
+      id: row.id, ts: row.created_at, messages: row.messages, response: row.response, reasoning: row.reasoning_content,
+    })),
+    Logger: { error(_message, error) { throw error; } },
+  };
+  let handler;
+  const module = { exports: {} };
+  const router = { get(_path, _auth, callback) { handler = callback; } };
+  const dependencies = { express: { Router: () => router }, './shared': shared };
+  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/details'), 'utf8'), {
+    module, require: name => dependencies[name],
+  });
+
+  async function request(query, sessionKey = 'shared') {
+    let result;
+    await handler({ authUser: { id: 42 }, params: { sessionKey }, query }, { json(body) { result = body; } });
+    return result;
+  }
+
+  const latest = await request({ pageSize: 2 });
+  assert.equal(latest.total, 6);
+  assert.deepEqual(queries[0].map(row => row.id), [3, 4, 5, 6]);
+  assert.deepEqual(queries[0].map(row => row.response), [null, null, 'response-5', 'response-6']);
+  assert.deepEqual(latest.records.map(row => row.messages), [['new', 'replacement'], ['new']]);
+  assert.deepEqual(latest.records.map(row => row.reasoning), ['reasoning-5', 'reasoning-6']);
+  assert.equal(latest.nextCursor.beforeId, 5);
+
+  const middle = await request({ pageSize: 2, ...latest.nextCursor });
+  assert.deepEqual(queries[1].map(row => row.id), [3, 4]);
+  assert.deepEqual(middle.records.map(row => row.messages), [['new'], ['new', 'first tail']]);
+  assert.equal(middle.nextCursor.beforeId, 3);
+
+  const oldest = await request({ pageSize: 2, ...middle.nextCursor });
+  assert.deepEqual(queries[2].map(row => row.id), [1, 2]);
+  assert.deepEqual(oldest.records.map(row => row.messages), [['old'], ['old', 'old tail']]);
+  assert.equal(oldest.nextCursor, null);
+
+  const missing = await request({ pageSize: 2, beforeCreatedAt: latest.nextCursor.beforeCreatedAt, beforeId: 7 });
+  assert.equal(missing.total, 6);
+  assert.equal(missing.records.length, 0);
+  assert.equal(missing.nextCursor, null);
+
+  const plain = await request({ pageSize: 2 }, 'other');
+  assert.equal(plain.total, 1);
+  assert.deepEqual(plain.records.map(row => row.messages), [['other session']]);
+  assert.equal(plain.nextCursor, null);
+  assert.equal(queries.length, 4);
+});

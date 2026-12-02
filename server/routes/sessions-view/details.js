@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD } = require('./shared');
+const { pool, requireAuth, Logger, expandSessionMessages, ensureClientEventsTable, clientEventToTimeline, pageParams, hasMoreCursorPage, buildDetailNextCursor, buildDetailRecords, SESSION_KEY_SQL, DETAIL_PAGE_SIZE } = require('./shared');
 
 router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -13,13 +13,12 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const hasCursor = cursorCreatedAt && Number.isInteger(cursorId) && cursorId > 0;
 
   try {
-    const baseWhere = `
+    const sessionWhere = `
       user_id = $1
-      AND created_at >= NOW() - INTERVAL '90 days'
       AND ${SESSION_KEY_SQL.replace(/u\./g, '')} = $2
     `;
+    const baseWhere = `${sessionWhere} AND created_at >= NOW() - INTERVAL '90 days'`;
 
-    // 压缩会话探测：有 delta 记录则整段拉取展开，再按页切片
     const deltaCheck = await pool.query(
       `SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta`,
       [userId, sessionKey]
@@ -27,36 +26,51 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
     const hasDelta = deltaCheck.rows[0] && deltaCheck.rows[0].has_delta === true;
 
     const DETAIL_COLUMNS = `
-      SELECT id, created_at, model_id, requested_model, resolved_model, response_model, tokens_used, cached_tokens, latency_ms,
+      id, created_at, model_id, requested_model, resolved_model, response_model, tokens_used, cached_tokens, latency_ms,
              COALESCE(request_source, 'unknown') AS request_source,
-             messages, response, reasoning_content,
-             storage_mode, delta_seq, orig_ctx_msgs, orig_ctx_bytes
-      FROM usage_records
+             messages, storage_mode, delta_seq, delta_base, orig_ctx_msgs, orig_ctx_bytes
     `;
 
     let total;
     let rawDetailRows;
     let hasMore;
     if (hasDelta) {
-      const fullRes = await pool.query(`
-        ${DETAIL_COLUMNS}
-        WHERE user_id = $1 AND ${SESSION_KEY_SQL.replace(/u\./g, '')} = $2
-        ORDER BY created_at ASC, id ASC
-      `, [userId, sessionKey]);
-      total = fullRes.rows.length;
-      const expanded = expandSessionMessages(fullRes.rows);
-      let sliceStart = Math.max(0, total - pageSize);
-      let sliceEnd = total;
-      if (hasCursor) {
-        const cursorIndex = fullRes.rows.findIndex(row => row.id === cursorId);
-        sliceEnd = cursorIndex >= 0 ? cursorIndex : 0;
-        sliceStart = Math.max(0, sliceEnd - pageSize);
-      }
-      rawDetailRows = fullRes.rows.slice(sliceStart, sliceEnd).map((row, k) => ({
+      const { rows } = await pool.query(`
+        WITH ordered AS MATERIALIZED (
+          SELECT id, row_number() OVER (ORDER BY created_at, id) AS position,
+                 (storage_mode IS DISTINCT FROM 'delta' OR delta_seq IS NULL) AS is_anchor
+          FROM usage_records WHERE ${sessionWhere}
+        ), page_end AS (
+          SELECT COUNT(*)::int AS total,
+                 CASE WHEN $3::int IS NULL THEN COUNT(*)
+                      ELSE COALESCE(MAX(position) FILTER (WHERE id = $3) - 1, 0) END AS last_position
+          FROM ordered
+        ), page_bounds AS (
+          SELECT *, GREATEST(1, last_position - $4::int + 1) AS first_position
+          FROM page_end
+        ), chain_bounds AS (
+          SELECT *, COALESCE((SELECT MAX(position) FROM ordered
+                              WHERE is_anchor AND position <= first_position), 1) AS anchor_position
+          FROM page_bounds
+        )
+        SELECT ${DETAIL_COLUMNS}, bounds.total,
+               bounds.first_position > 1 AS has_more,
+               ordered.position >= bounds.first_position AS is_page_row,
+               CASE WHEN ordered.position >= bounds.first_position THEN response END AS response,
+               CASE WHEN ordered.position >= bounds.first_position THEN reasoning_content END AS reasoning_content
+        FROM chain_bounds bounds
+        LEFT JOIN ordered ON ordered.position BETWEEN bounds.anchor_position AND bounds.last_position
+        LEFT JOIN usage_records USING (id)
+        ORDER BY ordered.position
+      `, [userId, sessionKey, hasCursor ? cursorId : null, pageSize]);
+      total = rows[0].total;
+      hasMore = rows[0].has_more;
+      const pageStart = rows.findIndex(row => row.is_page_row);
+      const expanded = pageStart < 0 ? [] : expandSessionMessages(rows, pageStart);
+      rawDetailRows = pageStart < 0 ? [] : rows.slice(pageStart).map((row, index) => ({
         ...row,
-        messages: expanded[sliceStart + k] || [],
+        messages: expanded[index],
       }));
-      hasMore = hasMoreCompressedSlice(sliceStart);
     } else {
       const countResult = await pool.query(
         `SELECT COUNT(*)::int AS total FROM usage_records WHERE ${baseWhere}`,
@@ -68,7 +82,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
       const queryParams = hasCursor ? [userId, sessionKey, cursorCreatedAt, cursorId] : [userId, sessionKey];
       const recordsResult = await pool.query(`
         SELECT * FROM (
-          ${DETAIL_COLUMNS}
+          SELECT ${DETAIL_COLUMNS}, response, reasoning_content FROM usage_records
           WHERE ${baseWhere}
             ${cursorWhere}
           ORDER BY created_at DESC, id DESC
