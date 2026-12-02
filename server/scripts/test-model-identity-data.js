@@ -748,30 +748,28 @@ async function testUsageOverviews(client) {
     ...require('../utils/user-usage-breakdown'),
     ...require('../utils/postgres-read-snapshot'),
     ...require('../utils/usage-detail-ranges'),
+    async fetchArchivedUserOverview(options, connection) {
+      assert.equal(connection, snapshotClient);
+      const { rows: [settings] } = await client.query(`SELECT current_setting('transaction_isolation') AS isolation,
+        current_setting('transaction_read_only') AS read_only`);
+      assert.deepEqual(settings, { isolation: 'repeatable read', read_only: 'on' });
+      archiveCalls.push(options);
+      if (failArchive) throw new Error('归档读取失败');
+      const daily = archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
+      const dailyBySource = daily.map(row => ({ ...row, request_source: 'codex' }));
+      const sources = daily.length ? [{ request_source: 'codex', ...archiveLatency,
+        requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
+      const byModel = daily.length ? [{ model_id: 'local', model_name: 'Resolved model', requests: sources[0].requests,
+        tokens: daily.reduce((sum, row) => sum + row.tokens, 0), ...archiveLatency }] : [];
+      const byApiKey = daily.length ? [{ key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test',
+        requests: byModel[0].requests, tokens: byModel[0].tokens, cost: 0.75, cached_tokens: 1 }] : [];
+      const bySourceModel = archivedSourceModels ?? byModel.map(({ model_id, model_name, requests, tokens }) => ({
+        request_source: 'codex', model_id, model_name, requests, tokens, cost: 0.75,
+      }));
+      return { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel };
+    },
     require(name) {
-      if (name === '../../utils/usage-agg') return {
-        computeDualPlan: async () => dualPlan,
-        async fetchArchivedUserOverview(options, connection) {
-          assert.equal(connection, snapshotClient);
-          const { rows: [settings] } = await client.query(`SELECT current_setting('transaction_isolation') AS isolation,
-            current_setting('transaction_read_only') AS read_only`);
-          assert.deepEqual(settings, { isolation: 'repeatable read', read_only: 'on' });
-          archiveCalls.push(options);
-          if (failArchive) throw new Error('归档读取失败');
-          const daily = archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
-          const dailyBySource = daily.map(row => ({ ...row, request_source: 'codex' }));
-          const sources = daily.length ? [{ request_source: 'codex', ...archiveLatency,
-            requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
-          const byModel = daily.length ? [{ model_id: 'local', model_name: 'Resolved model', requests: sources[0].requests,
-            tokens: daily.reduce((sum, row) => sum + row.tokens, 0), ...archiveLatency }] : [];
-          const byApiKey = daily.length ? [{ key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test',
-            requests: byModel[0].requests, tokens: byModel[0].tokens, cost: 0.75, cached_tokens: 1 }] : [];
-          const bySourceModel = archivedSourceModels ?? byModel.map(({ model_id, model_name, requests, tokens }) => ({
-            request_source: 'codex', model_id, model_name, requests, tokens, cost: 0.75,
-          }));
-          return { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel };
-        },
-      };
+      if (name === '../../utils/usage-agg') return { computeDualPlan: async () => dualPlan };
       if (name === '../../utils/usage-logs-filter') return filters;
       if (name === '../../utils/source-stats') return require('../utils/source-stats');
       throw new Error(`Unexpected overview dependency: ${name}`);

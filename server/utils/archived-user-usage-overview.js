@@ -1,0 +1,41 @@
+'use strict';
+
+const { OVERVIEW_GROUPS, USER_RANKING_GROUPS, usageGroupingSql } = require('./usage-grouping');
+const { splitUsageOverview } = require('./usage-overview-rows');
+const { splitUserUsageBreakdown } = require('./user-usage-breakdown');
+
+const { dimensions, groupBy } = usageGroupingSql({ ...OVERVIEW_GROUPS, ...USER_RANKING_GROUPS });
+
+async function fetchArchivedUserOverview({ start, end, userId, modelId, requestSource, teamId }, db) {
+  const params = [start, end, userId];
+  const filters = ['agg_date BETWEEN $1::date AND $2::date', 'user_id = $3'];
+  if (modelId) filters.push(`model_id = $${params.push(modelId)}`);
+  if (requestSource) filters.push(`request_source = $${params.push(requestSource)}`);
+  if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
+  const { rows } = await db.query(`
+    WITH grouped AS (
+      SELECT ${dimensions},
+        to_char(day, 'YYYY-MM-DD') AS date, request_source, NULLIF(model_id, '') AS model_id, api_key_id,
+        SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
+        SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
+        SUM(cached_tokens) AS cached_tokens,
+        SUM(latency_sum)::numeric / NULLIF(SUM(latency_count), 0) AS avg_latency,
+        SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples
+      FROM (SELECT agg_date AS day, request_source, model_id, api_key_id,
+          request_count, tokens_used, cost, prompt_tokens, completion_tokens, cached_tokens, latency_sum, latency_count
+        FROM usage_daily_agg
+        WHERE ${filters.join(' AND ')}) archive
+      ${groupBy}
+    )
+    SELECT grouped.*, COALESCE(models.name, api_keys.name) AS name, api_keys.key_prefix
+    FROM grouped
+    LEFT JOIN models ON grouped.dimensions IN ('source_model', 'model') AND models.id = grouped.model_id
+    LEFT JOIN api_keys ON grouped.dimensions = 'api_key' AND api_keys.id = grouped.api_key_id AND api_keys.user_id = $3
+    WHERE grouped.dimensions <> 'api_key' OR api_keys.id IS NOT NULL
+    ORDER BY date, requests DESC, request_source, model_id, api_key_id`, params);
+  const { daily, sources, dailyBySource } = splitUsageOverview(rows, { user: true });
+  const { byModel, byApiKey, bySourceModel } = splitUserUsageBreakdown(rows);
+  return { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel };
+}
+
+module.exports = { fetchArchivedUserOverview };

@@ -11,6 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
+const { fetchArchivedUserOverview } = require('../../utils/archived-user-usage-overview');
 const { mergeUserModelUsage, mergeUserApiKeyUsage, mergeUserSourceModelUsage } = require('../../utils/user-usage-breakdown');
 const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
@@ -140,7 +141,7 @@ router.get('/stats', requireAuth, async (req, res) => {
         const agg = require('../../utils/usage-agg');
         const plan = await agg.computeDualPlan(start_date, end_date);
         if (plan?.agg) result = await withReadSnapshot(pool, async client => {
-          const archived = await agg.fetchArchivedUserOverview({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
+          const archived = await fetchArchivedUserOverview({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
           return readOverview(client, archived);
         });
       } catch (error) {

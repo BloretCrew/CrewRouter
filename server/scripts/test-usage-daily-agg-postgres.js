@@ -8,6 +8,7 @@ const { runInNewContext } = require('node:vm');
 const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory } = require('../utils/provider-usage-history');
+const { fetchArchivedUserOverview } = require('../utils/archived-user-usage-overview');
 
 function loadUsageAgg(pool, healthCheck = () => 200) {
   const filename = require.resolve('../utils/usage-agg');
@@ -145,7 +146,22 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
       ('2025-08-03', 41, 'included', 1, 'codex', 32, 99, 99, 0, 0, 0, 0, 0)`);
 
   const options = { start: '2025-08-01', end: '2025-08-02', userId: 41 };
-  const { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel } = await agg.fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 });
+  const reads = [];
+  const filtered = await fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 }, {
+    query(sql, params) {
+      reads.push({ sql, params });
+      return client.query(sql, params);
+    },
+  });
+  assert.equal(reads.length, 1);
+  const [{ sql, params }] = reads;
+  const { rows: [explain] } = await client.query(`EXPLAIN (ANALYZE, COSTS OFF, FORMAT JSON) ${sql}`, params);
+  function countArchiveScans(node) {
+    return Number(node['Relation Name'] === 'usage_daily_agg') + (node.Plans ?? [])
+      .reduce((sum, child) => sum + countArchiveScans(child), 0);
+  }
+  assert.equal(countArchiveScans(explain['QUERY PLAN'][0].Plan), 1);
+  const { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel } = filtered;
   assert.deepEqual(Array.from(daily, row => row.date), ['2025-08-01', '2025-08-02']);
   assert.deepEqual({ ...daily[0], avg_latency: Number(daily[0].avg_latency) }, {
     date: '2025-08-01', requests: '3', tokens: '30', prompt_tokens: '22', completion_tokens: '8',
@@ -168,15 +184,16 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.deepEqual(Array.from(dailyBySource, row => [row.date, row.request_source, row.requests]), [
     ['2025-08-01', 'codex', '3'], ['2025-08-02', 'codex', '1'],
   ]);
-  const unfiltered = await agg.fetchArchivedUserOverview(options);
+  const unfiltered = await fetchArchivedUserOverview(options, client);
   assert.equal(unfiltered.daily[0].requests, '15');
   assert.deepEqual(Array.from(unfiltered.bySourceModel, row => [row.request_source, row.model_id, row.model_name, row.requests]), [
     ['unknown', 'included', 'Included model', '8'], ['codex', 'included', 'Included model', '4'], ['codex', 'other', null, '4'],
   ]);
-  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).daily[0].requests, '4');
-  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).byModel[0].model_name, null);
-  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).byApiKey.length, 0);
-  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other', teamId: 9 })).daily.length, 0);
+  const removedModel = await fetchArchivedUserOverview({ ...options, modelId: 'other' }, client);
+  assert.equal(removedModel.daily[0].requests, '4');
+  assert.equal(removedModel.byModel[0].model_name, null);
+  assert.equal(removedModel.byApiKey.length, 0);
+  assert.equal((await fetchArchivedUserOverview({ ...options, modelId: 'other', teamId: 9 }, client)).daily.length, 0);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {
