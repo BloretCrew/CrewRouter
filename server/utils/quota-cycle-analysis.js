@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
 const { numericFields, summarize, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { transaction, requestFacts, requestFactsByCycle, readReportPublicationInputs, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { transaction, requestFactsByCycle, readReportPublicationInputs, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -193,6 +193,12 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
 const MAX_REPORT_VERSIONS = 10;
 const RECONCILE_REPORT_BATCH_SIZE = 8;
 
+function* reportBatches(cycles) {
+  for (let offset = 0; offset < cycles.length; offset += RECONCILE_REPORT_BATCH_SIZE) {
+    yield cycles.slice(offset, offset + RECONCILE_REPORT_BATCH_SIZE);
+  }
+}
+
 function preparePublication(cycle, reason, facts, coverage, { quota, previousVersion, previousReport }) {
   const payload = buildReport(cycle, quota, facts, { coverage });
   let report = payload;
@@ -344,11 +350,17 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
     if (baseline.observed_at !== previous.observed_at) await interval(previous, 'unchanged');
     await saveCycle();
   }
-  for (const stale of old.rows) if (!activeIds.has(stale.id)) {
-    stale.state = 'invalidated'; stale.version++;
-    const facts = await requestFacts(db, stale.id);
-    const inputs = await readReportPublicationInputs(db, [stale.id]);
-    await publishReports(db, [preparePublication(stale, 'reconciliation_invalidated', facts, undefined, inputs.get(stale.id))]);
+  for (const batch of reportBatches(old.rows.filter(stale => !activeIds.has(stale.id)))) {
+    const cycleIds = batch.map(stale => stale.id);
+    const factsByCycle = await requestFactsByCycle(db, cycleIds);
+    const inputsByCycle = await readReportPublicationInputs(db, cycleIds);
+    const publications = batch.map(stale => {
+      stale.state = 'invalidated';
+      stale.version++;
+      return preparePublication(stale, 'reconciliation_invalidated', factsByCycle.get(stale.id) ?? [],
+        undefined, inputsByCycle.get(stale.id));
+    });
+    await publishReports(db, publications);
   }
   return [...activeIds];
 }
@@ -480,8 +492,7 @@ async function reconcileCycles(db, options = {}) {
           intervalsByCycle.get(interval.cycle_id).push(interval);
         }
       }
-      for (let offset = 0; offset < cycles.rows.length; offset += RECONCILE_REPORT_BATCH_SIZE) {
-        const batch = cycles.rows.slice(offset, offset + RECONCILE_REPORT_BATCH_SIZE);
+      for (const batch of reportBatches(cycles.rows)) {
         for (const cycle of batch) {
           for (const interval of intervalsByCycle.get(cycle.id) ?? []) {
             await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });

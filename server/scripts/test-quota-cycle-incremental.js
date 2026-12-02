@@ -336,6 +336,23 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.deepEqual(preserved.map(row => row.attempt_id), [spanningAttempt]);
     assert.equal(preserved[0].snapshot.quota_samples[0].quality.status, 'success');
     assert.equal((await linkedSampleStatuses()).length, 4, '实时请求清理后仍能把快照关联到新增区间');
+    await backfillObserve(2325, 0);
+    await cycle.reconcileCycles(db, { now: t(2360) });
+    const { rows: previousCycles } = await db.query('SELECT id FROM quota_cycles WHERE account_id=$1', [backfillAccount]);
+    assert.equal(previousCycles.length, 2);
+    await backfillObserve(2300, 0);
+    await backfillObserve(2325, 0);
+    reportWrites.length = 0;
+    await cycle.reconcileCycles(db, { now: t(2370) });
+    const invalidationWrites = reportWrites.filter(batch => batch.some(item => item.reason === 'reconciliation_invalidated'));
+    assert.equal(invalidationWrites.length, 1);
+    const previousIds = previousCycles.map(row => row.id);
+    assert.deepEqual(new Set(invalidationWrites[0].map(item => item.id)), new Set(previousIds));
+    const { rows: invalidations } = await db.query(`SELECT cycles.state, reports.reason, reports.report
+      FROM quota_cycles cycles JOIN quota_cycle_reports reports ON reports.cycle_id=cycles.id AND reports.version=cycles.version
+      WHERE cycles.id=ANY($1::uuid[])`, [previousIds]);
+    assert.equal(invalidations.length, 2);
+    assert.ok(invalidations.every(row => row.state === 'invalidated' && row.reason === 'reconciliation_invalidated' && row.report.cycle.state === row.state));
     const cleanupAccounts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await db.query(`INSERT INTO quota_cycle_dirty_attempts(attempt_id,account_id,started_at)
       SELECT gen_random_uuid(),account_id,$2 FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts, t(1)]);
