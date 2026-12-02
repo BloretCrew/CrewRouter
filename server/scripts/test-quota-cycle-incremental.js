@@ -302,7 +302,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       FROM quota_interval_requests WHERE interval_id=$1 LIMIT 1`, [crowded.interval_id, crypto.randomUUID(), t(1000)]);
     await db.query('UPDATE quota_change_intervals SET needs_link=TRUE WHERE id=$1', [crowded.interval_id]);
     await cycle.markSeriesDirty(db,account);
+    intervalWrites.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
+    assert.equal(new Set(intervalWrites).size, intervals.total, '没有具体脏请求的账户级标记仍应重算所有区间');
     assert.equal((await db.query('SELECT COUNT(*)::int AS attempts FROM quota_interval_requests WHERE interval_id=$1', [crowded.interval_id])).rows[0].attempts, 206);
     const exported = await cycle.exportQuotaCycle(db,id,range,'user',1);
     assert.equal(exported.requests.rows.length,207,'完整导出不能截断200条');

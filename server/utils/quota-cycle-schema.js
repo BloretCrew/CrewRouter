@@ -38,6 +38,7 @@ async function ensureQuotaCycleSchema(db) {
       percent_change NUMERIC, version INTEGER NOT NULL, quality JSONB NOT NULL DEFAULT '{}', UNIQUE(cycle_id,sequence)
     );
     ALTER TABLE quota_change_intervals ADD COLUMN IF NOT EXISTS needs_link BOOLEAN NOT NULL DEFAULT TRUE;
+    CREATE INDEX IF NOT EXISTS idx_quota_intervals_pending_link ON quota_change_intervals(cycle_id,sequence) WHERE needs_link;
     CREATE TABLE IF NOT EXISTS quota_interval_requests (
       interval_id UUID NOT NULL REFERENCES quota_change_intervals(id) ON DELETE CASCADE,
       attempt_id UUID NOT NULL, cycle_id UUID NOT NULL, relation TEXT NOT NULL CHECK(relation IN ('certain','candidate','pending')),

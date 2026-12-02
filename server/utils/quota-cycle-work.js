@@ -30,21 +30,29 @@ async function lockReconciliationSeries(db, series, now) {
 }
 
 async function readReconciliationWork(db, series, { request_dirty: requestDirty, has_dirty_attempts: hasDirtyAttempts }, rebuiltIds) {
+  const allIntervals = requestDirty && !hasDirtyAttempts;
+  const scopedAttempts = requestDirty && hasDirtyAttempts;
+  const cycleFilter = allIntervals ? '' : `AND (
+    c.id=ANY($5::uuid[]) OR c.ended_at IS NULL OR c.state='exhausted_pending_reconciliation'
+    OR EXISTS(SELECT 1 FROM quota_change_intervals i WHERE i.cycle_id=c.id AND i.needs_link)
+    ${scopedAttempts ? `OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d WHERE d.account_id=$1
+      AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at))` : ''}
+  )`;
+  const intervalFilter = allIntervals ? '' : `AND (i.needs_link
+    ${scopedAttempts ? `OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d WHERE d.account_id=$1
+      AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))` : ''}
+  )`;
   const { rows } = await db.query(`WITH candidate_cycles AS (
     SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
-      AND (c.id=ANY($6::uuid[]) OR ended_at IS NULL OR state='exhausted_pending_reconciliation'
-        OR EXISTS(SELECT 1 FROM quota_change_intervals i WHERE i.cycle_id=c.id AND i.needs_link)
-        OR ($5 AND (NOT $7 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-          WHERE d.account_id=$1 AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at)))))
+      ${cycleFilter}
   ) SELECT c.*,pending.intervals AS pending_intervals FROM candidate_cycles c
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('id',i.id,'started_at',date_trunc('milliseconds',i.started_at),
         'ended_at',date_trunc('milliseconds',i.ended_at),'event',i.event)
         ORDER BY i.sequence) AS intervals
-      FROM quota_change_intervals i WHERE i.cycle_id=c.id AND NOT (c.id=ANY($6::uuid[]))
-        AND (i.needs_link OR ($5 AND (NOT $7 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-          WHERE d.account_id=$1 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at)))))
-    ) pending ON TRUE`, [...series, requestDirty, rebuiltIds, hasDirtyAttempts]);
+      FROM quota_change_intervals i WHERE i.cycle_id=c.id AND NOT (c.id=ANY($5::uuid[]))
+        ${intervalFilter}
+    ) pending ON TRUE`, [...series, rebuiltIds]);
   return rows.map(({ pending_intervals, ...cycle }) => ({ cycle, intervals: pending_intervals ?? [] }));
 }
 

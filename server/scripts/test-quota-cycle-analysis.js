@@ -12,7 +12,7 @@ const { readCsvFacts } = require('../utils/quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureQuotaCycleSchema } = require('../utils/quota-cycle-schema');
-const { listReconciliationSeries } = require('../utils/quota-cycle-work');
+const { listReconciliationSeries, readReconciliationWork } = require('../utils/quota-cycle-work');
 const { readLatestSeriesSamples, saveObservationSample } = require('../utils/quota-cycle-samples');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -330,6 +330,15 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       }, { kind: 'window', unit: 'percent', window_key: '5h', used_percent: 0 });
       assert.match(progressPlan, /Index Scan using idx_quota_cycles_series_latest/);
       assert.match(progressPlan, /Index Cond: .*account_id.*kind.*unit.*window_key/);
+      let reconciliationPlan;
+      await readReconciliationWork({ async query(sql, params) {
+        reconciliationPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
+        return { rows: [] };
+      } }, [account, 'window', 'percent', '5h'], { request_dirty: false }, []);
+      const aggregate = reconciliationPlan.Plans.find(node => node['Node Type'] === 'Aggregate');
+      assert.ok(aggregate, '区间聚合应直接使用待归因区间索引');
+      assert.match(JSON.stringify(aggregate), /idx_quota_intervals_pending_link/);
+      assert.doesNotMatch(JSON.stringify(reconciliationPlan), /quota_cycle_dirty_attempts/);
     } finally {
       await db.query('RESET enable_seqscan');
     }
