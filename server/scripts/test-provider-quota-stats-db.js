@@ -143,7 +143,7 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       return result;
     } };
     const failedOnly = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, status: 'failed' }, 'admin');
-    assert.deepEqual(queriedTrend[0].map(row => row.provider_id), ['p1', 'p1'], '趋势 SQL 只返回所选映射的日数据和覆盖起点');
+    assert.deepEqual(queriedTrend[0].map(row => row.provider_id), ['p1', null], '趋势 SQL 只返回所选映射的日数据和唯一覆盖起点');
     assert.equal(failedOnly.groups.find(row => row.unit === 'USD').observed_consumption, 10, 'failed消耗不能混入成功账户的30');
     assert.equal(failedOnly.trend.length, 1);
     assert.equal(failedOnly.trend[0].provider_id, 'p1');
@@ -152,7 +152,7 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     const contributionOnly = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, model_id: 'm1', kind: 'balance', unit: 'USD' }, 'admin');
     assert.deepEqual(queriedLatest[1].map(row => row.provider_id), ['p1'], '最新观测 SQL 排除没有匹配请求的供应商');
     assert.deepEqual(contributionOnly.accounts.map(row => [row.provider_id, row.remaining]), [['p1', 80]]);
-    assert.deepEqual(queriedTrend[1].map(row => row.provider_id), ['p1', 'p1'], '趋势 SQL 排除没有匹配请求的供应商');
+    assert.deepEqual(queriedTrend[1].map(row => row.provider_id), ['p1', null], '趋势 SQL 排除没有匹配请求的供应商');
     assert.deepEqual(contributionOnly.trend, failedOnly.trend);
     const noMatches = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, status: 'partial' }, 'admin');
     const noIntersection = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, status: 'success', model_id: 'm1' }, 'admin');
@@ -169,10 +169,15 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     await db.query(`INSERT INTO provider_quota_account_providers(account_id,provider_id,last_attempt_at,last_attempt_status)
       VALUES('00000000-0000-0000-0000-000000000001','p2','2026-01-02T00:00:00Z','success');
       INSERT INTO team_models VALUES(2,'m2');`);
-    const shared = await queryProviderQuotaOverview(db, range, 'user', 1);
+    const shared = await queryProviderQuotaOverview(trackedOverviewDb, range, 'user', 1);
     assert.equal(shared.accounts.filter(row => row.account_id === '00000000-0000-0000-0000-000000000001').length, 2);
     assert.equal(shared.groups.find(row => row.unit === 'USD').remaining, 80, '共享账户按账户去重');
     assert.equal(shared.coverage.samples, 1);
+    assert.deepEqual(queriedTrend.at(-1).filter(row => row.date === null).map(row => [row.account_id, row.first_observed_at.toISOString()]),
+      [[null, '2026-01-02T00:00:00.000Z']], '共享账户和多个映射只返回一个覆盖起点');
+    const coverageOnly = await queryProviderQuotaOverview(db, { start: '2026-01-04', end: '2026-01-05' }, 'user', 1);
+    assert.deepEqual(coverageOnly.trend, []);
+    assert.equal(coverageOnly.coverage.started_at.toISOString(), '2026-01-02T00:00:00.000Z', '区间无趋势时仍保留历史起点');
     const grouped = await queryMultiDimensionStats(db, { ...range, data_source: 'quota', dimensions: 'unit', metric: 'remaining' }, 'user', 1);
     assert.equal(grouped.rows.find(row => row.unit === 'USD').value, 80, '未选供应商维度共享账户只计一次');
     await db.query(`UPDATE provider_quota_account_providers SET last_attempt_status='failed' WHERE provider_id='p1';
@@ -229,7 +234,10 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.equal(percentChange.rows.find(row => row.window_key === 'monthly').value, 10);
     await db.query("DELETE FROM team_models WHERE model_id='m2'");
     await db.query('DELETE FROM team_models WHERE team_id=2');
-    assert.equal((await queryProviderQuotaOverview(db, range, 'user', 1)).accounts.length, 0, '撤回未隐藏Team授权后不可见');
+    const revoked = await queryProviderQuotaOverview(db, range, 'user', 1);
+    assert.equal(revoked.accounts.length, 0, '撤回未隐藏Team授权后不可见');
+    assert.deepEqual(revoked.trend, []);
+    assert.equal(revoked.coverage.started_at, null);
     const fs = require('node:fs');
     const vm = require('node:vm');
     const sourceFile = require.resolve('../routes/admin');

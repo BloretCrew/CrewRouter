@@ -74,7 +74,7 @@ test('概览保留失败前有效值，日聚合趋势与独立请求贡献不�
     [{ provider_id: 'p1', date: '2026-01-20', requests: '3', tokens: '100', cost: '2' }],
     [sample, { ...sample, account_id: 'a2', remaining: '30' }],
     [{ ...sample, date: '2026-01-20', sample_count: '2', observed_consumption: '5' },
-      { account_id: 'a1', provider_id: 'p1', date: null, first_observed_at: '2026-01-01T00:00:00Z' }]
+      { date: null, first_observed_at: '2026-01-01T00:00:00Z' }]
   ]);
   const result = await queryProviderQuotaOverview(pool, range, 'user', 7);
   assert.equal(result.summary.accounts, 2);

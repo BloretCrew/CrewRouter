@@ -364,7 +364,7 @@ async function queryOverviewTrend(pool, options, scope, userId, { selectedMappin
       AND EXISTS (SELECT 1 FROM scoped_accounts a WHERE a.id = d.account_id)
     GROUP BY d.account_id, d.date, d.kind, d.unit, d.window_key
   ), historical_coverage AS (
-    SELECT accounts.id AS account_id, earliest.first_observed_at
+    SELECT MIN(earliest.first_observed_at) AS first_observed_at
     FROM (SELECT DISTINCT id FROM scoped_accounts) accounts
     JOIN LATERAL (
       SELECT d.first_observed_at FROM provider_quota_daily_agg d
@@ -378,27 +378,23 @@ async function queryOverviewTrend(pool, options, scope, userId, { selectedMappin
     d.percent_change, d.first_observed_at
     FROM daily d JOIN scoped_accounts a ON a.id = d.account_id LEFT JOIN providers p ON p.id = a.provider_id
     UNION ALL
-    SELECT a.provider_id,a.id,NULL AS date,NULL AS kind,NULL AS unit,NULL AS window_key,
+    SELECT NULL AS provider_id,NULL AS account_id,NULL AS date,NULL AS kind,NULL AS unit,NULL AS window_key,
       NULL AS total,NULL AS used,NULL AS remaining,NULL AS used_percent,NULL AS observed_at,NULL AS provider_name,NULL AS label,
       NULL AS observed_consumption,NULL AS anomaly_count,NULL AS sample_count,NULL AS success_count,NULL AS failure_count,
       NULL AS quality,NULL AS percent_change,h.first_observed_at
-    FROM historical_coverage h JOIN scoped_accounts a ON a.id = h.account_id
-    ORDER BY date, account_id`, params);
+    FROM historical_coverage h
+    ORDER BY date NULLS LAST, account_id`, params);
   return rows;
 }
 
 function collectOverviewTrend(historyRows) {
   const trendSeen = new Set();
   const trendRows = [];
-  let firstObserved = null;
+  const coverageRow = historyRows.at(-1);
+  const firstObserved = coverageRow?.date === null ? coverageRow.first_observed_at : null;
   let trendDate;
   for (const row of historyRows) {
-    if (row.date == null) {
-      if (row.first_observed_at && (!firstObserved || Date.parse(row.first_observed_at) < Date.parse(firstObserved))) {
-        firstObserved = row.first_observed_at;
-      }
-      continue;
-    }
+    if (row === coverageRow && row.date === null) break;
     if (trendDate !== row.date) {
       trendSeen.clear();
       trendDate = row.date;
