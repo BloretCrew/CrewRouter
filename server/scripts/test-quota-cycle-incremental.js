@@ -31,7 +31,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let standaloneProgressWrites = 0;
   const intervalWrites = [];
   const dirtyAttemptChecks = [];
-  const intervalBatchReads = [];
+  const reconciliationWorkReads = [];
   const factBatchReads = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
@@ -52,7 +52,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const text = String(sql);
     if (text.startsWith('WITH publications AS (')) reportWrites.push(JSON.parse(params[0]));
     if (text.includes('AS has_dirty_attempts')) dirtyAttemptChecks.push(params[0]);
-    if (text.includes('FROM quota_change_intervals i WHERE cycle_id=ANY($1::uuid[])')) intervalBatchReads.push(params[0]);
+    assert.doesNotMatch(text, /FROM quota_change_intervals i WHERE cycle_id=ANY\(\$1::uuid\[\]\)/);
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
@@ -91,6 +91,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
     const result = await pool.query(sql, params);
+    if (text.startsWith('WITH candidate_cycles AS (')) {
+      reconciliationWorkReads.push(result.rows.map(row => [row.id, row.pending_intervals?.map(interval => interval.id) ?? []]));
+    }
     if (text.startsWith('WITH preserved_keys AS (')) {
       assert.match(text, /DISTINCT ON\(r\.attempt_id\) r\.attempt_id,r\.interval_id\s+FROM/);
       preservedReads.set(params[0], result.rows);
@@ -264,7 +267,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const beforeBoundary = cycleBoundaryWrites;
     const { cycles: [openedId] } = await observe(1001,0,t(7200));
     assert.equal(cycleBoundaryWrites - beforeBoundary, 1, '换窗的三项写入应合并为一次');
-    const { rows: [transition] } = await db.query(`SELECT previous.ended_at,opened.started_at,opened.state,
+    const { rows: [transition] } = await db.query(`SELECT boundary.id,previous.ended_at,opened.started_at,opened.state,
       boundary.event,boundary.sequence,boundary.before_snapshot,boundary.after_snapshot FROM quota_cycles previous
       JOIN quota_cycles opened ON opened.id=$2 JOIN quota_change_intervals boundary ON boundary.cycle_id=previous.id
       WHERE previous.id=$1 ORDER BY boundary.sequence DESC LIMIT 1`, [id, openedId]);
@@ -275,13 +278,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(transition.sequence, 1001);
     assert.equal(transition.before_snapshot.used_percent, 100);
     assert.equal(transition.after_snapshot.used_percent, 0);
-    intervalBatchReads.length = 0;
+    reconciliationWorkReads.length = 0;
     factBatchReads.length = 0;
     reportReads.length = 0;
     reportWrites.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
-    assert.equal(intervalBatchReads.length, 1, '同一序列的待处理区间应一次读取');
-    assert.deepEqual(new Set(intervalBatchReads[0]), new Set([id, openedId]));
+    assert.equal(reconciliationWorkReads.length, 1, '同一序列的周期和待处理区间应一次读取');
+    assert.deepEqual(new Map(reconciliationWorkReads[0]), new Map([[id, [transition.id]], [openedId, []]]));
     assert.equal(factBatchReads.length, 1, '同一批报告应合并读取各周期的请求快照');
     assert.deepEqual(new Set(factBatchReads[0]), new Set([id, openedId]));
     assert.equal(reportReads.length, 1, '同一批报告应共用区间汇总和上一版本查询');

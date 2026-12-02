@@ -8,6 +8,7 @@ const { reportBatches, readPublicationBatch, preparePublication, publishReports 
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { linkRequests } = require('./quota-cycle-attribution');
 const { saveObservationSample } = require('./quota-cycle-samples');
+const { readReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -250,32 +251,14 @@ async function reconcileCycles(db, options = {}) {
       if (!state || (!state.dirty && (!state.due_at || new Date(state.due_at) > now))) continue;
       const reader = { tables: requestTables, samples: createRequestSampleReader(client, requestTables) };
       const rebuiltIds = state.rebuild_required ? await rebuild(client, ...series, reader, options) : [];
-      const cycles=await client.query(`SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
-        AND (c.id=ANY($6::uuid[]) OR ended_at IS NULL OR state='exhausted_pending_reconciliation' OR EXISTS(SELECT 1 FROM quota_change_intervals i WHERE i.cycle_id=c.id AND i.needs_link)
-        OR ($5 AND (NOT $7 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-          WHERE d.account_id=$1 AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at)))))`,
-      [...series,state.request_dirty,rebuiltIds,state.has_dirty_attempts]);
-      const rebuiltCycles = new Set(rebuiltIds);
-      const pendingCycleIds = cycles.rows.filter(cycle => !rebuiltCycles.has(cycle.id)).map(cycle => cycle.id);
-      const intervalsByCycle = new Map();
-      if (pendingCycleIds.length) {
-        const { rows: intervals } = await client.query(`SELECT id,cycle_id,started_at,ended_at,event
-          FROM quota_change_intervals i WHERE cycle_id=ANY($1::uuid[]) AND (needs_link OR ($2 AND (
-            NOT $4 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-              WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at)))))
-          ORDER BY cycle_id,sequence`, [pendingCycleIds, state.request_dirty, accountId, state.has_dirty_attempts]);
-        for (const interval of intervals) {
-          if (!intervalsByCycle.has(interval.cycle_id)) intervalsByCycle.set(interval.cycle_id, []);
-          intervalsByCycle.get(interval.cycle_id).push(interval);
-        }
-      }
-      for (const batch of reportBatches(cycles.rows)) {
-        for (const cycle of batch) {
-          for (const interval of intervalsByCycle.get(cycle.id) ?? []) {
+      const cycleWork = await readReconciliationWork(client, series, state, rebuiltIds);
+      for (const batch of reportBatches(cycleWork)) {
+        for (const { cycle, intervals } of batch) {
+          for (const interval of intervals) {
             await linkRequests(client, interval, cycle, reader);
           }
         }
-        const reports = await readPublicationBatch(client, batch);
+        const reports = await readPublicationBatch(client, batch.map(({ cycle }) => cycle));
         const publications = [];
         for (const { cycle, facts, inputs } of reports) {
           const coverage = captureCoverage(facts);
