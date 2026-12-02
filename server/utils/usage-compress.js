@@ -104,7 +104,7 @@ async function* readSessionMessages(db, sessionId, metadata, locked) {
   }
 }
 
-async function writeSessionMessages(client, rows, compressedAt, sessionId) {
+async function writeSessionMessages(client, encodedRows, compressedAt, sessionId) {
   const { rowCount } = await client.query(`
     UPDATE usage_records usage
     SET messages = batch.messages,
@@ -119,8 +119,8 @@ async function writeSessionMessages(client, rows, compressedAt, sessionId) {
     FROM jsonb_to_recordset($1::jsonb) AS batch(id bigint, messages jsonb, storage_mode text,
       delta_seq integer, delta_base integer, orig_ctx_msgs integer, orig_ctx_bytes bigint)
     WHERE usage.id = batch.id AND ${ATTRIBUTION_SESSION_ID} = $3
-  `, [JSON.stringify(rows), compressedAt, sessionId]);
-  if (rowCount !== rows.length) throw new Error('会话压缩写入数量不一致');
+  `, [`[${encodedRows.join(',')}]`, compressedAt, sessionId]);
+  if (rowCount !== encodedRows.length) throw new Error('会话压缩写入数量不一致');
 }
 
 // ---------- 导出 1：可压缩会话清单 ----------
@@ -208,14 +208,14 @@ async function encodeSession(db, sessionId, persist) {
   let deltaBytes = 0;
   const pending = [];
   const compressedAt = persist ? new Date().toISOString() : null;
-  const encode = createSessionEncoder();
+  const encode = createSessionEncoder({ serializeForWrite: persist });
   for await (const rec of readSessionMessages(db, sessionId, metadata, persist)) {
-    const { row, storedBytes } = encode(rec);
+    const { row, storedBytes, writeJson } = encode(rec);
     if (row.storage_mode === 'delta') compressedCount++;
     originalBytes += row.orig_ctx_bytes;
     deltaBytes += storedBytes;
     if (persist) {
-      pending.push(row);
+      pending.push(writeJson);
       if (pending.length === MESSAGE_BATCH_SIZE) {
         await writeSessionMessages(db, pending, compressedAt, sessionId);
         pending.length = 0;

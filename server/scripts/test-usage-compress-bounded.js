@@ -106,6 +106,15 @@ Module._load = function(request, parent, isMain) {
     assert.deepEqual(mixedPlan.map(row => row.delta_base), [null, 2, 3, 1]);
     assert.deepEqual(expandSessionMessages(mixedPlan), mixed);
 
+    const encodeForWrite = createSessionEncoder({ serializeForWrite: true });
+    const writeRows = input.map(encodeForWrite);
+    assert.deepEqual(writeRows.map(({ writeJson }) => JSON.parse(writeJson)), plan);
+    let serializations = 0;
+    const once = { toJSON() { serializations++; return { content: '引号 "、换行\n和反斜杠\\' }; } };
+    const { writeJson } = encodeForWrite({ id: 99, messages: [once] });
+    assert.equal(serializations, 1);
+    assert.deepEqual(JSON.parse(writeJson).messages, [{ content: '引号 "、换行\n和反斜杠\\' }]);
+
     const { compressSession } = require(sourcePath);
     const dryRun = await compressSession('session-1', { dryRun: true });
     assert.equal(dryRun.recordCount, 34);

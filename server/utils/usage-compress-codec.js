@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const MAX_CONSECUTIVE_DELTAS = 31;
 const MAX_CACHED_CONTEXT_BYTES = 256 * 1024;
 
-function createSessionEncoder() {
+function createSessionEncoder({ serializeForWrite = false } = {}) {
   let previousMessages = [];
   let sequence = 0;
   let consecutiveDeltas = 0;
@@ -12,6 +12,7 @@ function createSessionEncoder() {
     const context = Array.isArray(messages) ? messages : [];
     const canUseDelta = consecutiveDeltas < MAX_CONSECUTIVE_DELTAS;
     const fingerprints = [];
+    const serializedMessages = serializeForWrite ? [] : null;
     let cacheRemaining = MAX_CACHED_CONTEXT_BYTES;
     let originalBytes = 2;
     let prefix = 0;
@@ -19,6 +20,7 @@ function createSessionEncoder() {
 
     for (const [index, message] of context.entries()) {
       const serialized = JSON.stringify(message);
+      serializedMessages?.push(serialized);
       const bytes = Buffer.byteLength(serialized, 'utf8');
       const cacheText = bytes <= cacheRemaining;
       if (cacheText) cacheRemaining -= bytes;
@@ -36,20 +38,19 @@ function createSessionEncoder() {
     previousMessages = fingerprints;
     const isDelta = prefix >= Math.max(1, Math.ceil(context.length / 2));
     consecutiveDeltas = isDelta ? consecutiveDeltas + 1 : 0;
-    const messagesToStore = isDelta ? context.slice(prefix) : context;
     const storedBytes = isDelta ? 2 + Math.max(0, originalBytes - prefixBytes - 1) : originalBytes;
-    return {
-      row: {
-        id,
-        messages: messagesToStore,
-        storage_mode: isDelta ? 'delta' : 'full',
-        delta_seq: ++sequence,
-        delta_base: isDelta ? prefix : null,
-        orig_ctx_msgs: context.length,
-        orig_ctx_bytes: originalBytes,
-      },
-      storedBytes,
+    const metadata = {
+      id,
+      storage_mode: isDelta ? 'delta' : 'full',
+      delta_seq: ++sequence,
+      delta_base: isDelta ? prefix : null,
+      orig_ctx_msgs: context.length,
+      orig_ctx_bytes: originalBytes,
     };
+    if (!serializedMessages) return { row: { ...metadata, messages: isDelta ? context.slice(prefix) : context }, storedBytes };
+    const body = (isDelta ? serializedMessages.slice(prefix) : serializedMessages).join(',');
+    const writeJson = `${JSON.stringify(metadata).slice(0, -1)},"messages":[${body}]}`;
+    return { row: metadata, storedBytes, writeJson };
   };
 }
 
