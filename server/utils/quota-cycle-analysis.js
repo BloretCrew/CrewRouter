@@ -356,6 +356,16 @@ async function incremental(db, series, sample, options) {
   }
   return cycle.id;
 }
+async function lockObservationSeries(db, series) {
+  const select = `SELECT rebuild_required,last_observed_at FROM quota_cycle_series
+    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`;
+  const existing = await db.query(select, series);
+  if (existing.rows.length) return existing.rows[0];
+  const created = await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key)
+    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING rebuild_required,last_observed_at`, series);
+  return created.rows[0] ?? (await db.query(select, series)).rows[0];
+}
+
 async function processObservation(db, observation, items = observation.items || [], options = {}) {
   const accountId = observation.account_id || observation.accountId;
   const providerId = observation.provider_id || observation.providerId;
@@ -372,8 +382,7 @@ async function processObservation(db, observation, items = observation.items || 
       if (!['balance','window'].includes(item.kind)) continue;
       const series=[accountId,item.kind,item.unit,item.window_key||''];
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(series)]);
-      await client.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,series);
-      const state=(await client.query('SELECT * FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE',series)).rows[0];
+      const state = await lockObservationSeries(client, series);
       const saved=await client.query(`INSERT INTO quota_cycle_samples(id,observation_id,account_id,provider_id,kind,unit,window_key,observed_at,snapshot)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT DO NOTHING RETURNING *`,
       [uuid(`${observationId}:${JSON.stringify(series)}`),String(observationId),accountId,providerId,item.kind,item.unit,item.window_key||'',observedAt,JSON.stringify(sampleSnapshot(item))]);

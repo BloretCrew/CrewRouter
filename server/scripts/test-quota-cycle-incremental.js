@@ -19,6 +19,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   await admin.query(`CREATE SCHEMA ${schema}`);
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
+  let seriesInserts = 0;
   const intervalWrites = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
@@ -28,6 +29,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
+    if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
@@ -66,6 +68,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const started = performance.now();
     for (let i = 0; i < 1000; i++) await observe(i, i / 10);
     const elapsed = performance.now() - started;
+    assert.equal(seriesInserts, 1, '1000次同序列观测只应尝试创建一次序列');
     assert.equal(samplesRead, 0, '正常新样本不得读取整series');
     assert.ok(elapsed < Number(process.env.QUOTA_PERF_BUDGET_MS || 30000), `1000样本预算超限：${elapsed}ms`);
     assert.ok(queryCount < 16000, `1000样本SQL必须线性有界：${queryCount}`);
