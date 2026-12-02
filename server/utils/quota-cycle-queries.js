@@ -177,8 +177,11 @@ async function readQuotaCycleExport(db, lookup, query, scope, userId) {
   if (cursor && expectedVersion == null) throw stats.invalid('继续导出需要expected_version绑定报告版本');
   if (cursor && query.format === 'csv') throw stats.invalid(CSV_LIMIT_MESSAGE);
   const contributionUser = scope === 'user' ? userId : null;
-  const allFacts = await requestFacts(db, cycle.id, contributionUser);
-  const quota = query.format === 'csv' ? null : await readIntervalTotals(db, cycle.id);
+  const csv = query.format === 'csv';
+  const hasFactFilters = Object.keys(FACT_FILTERS).some(key => options[key]);
+  const limit = csv && !hasFactFilters ? EXPORT_PAGE_LIMIT + 1 : undefined;
+  const allFacts = await requestFacts(db, cycle.id, contributionUser, { limit });
+  const quota = csv ? null : await readIntervalTotals(db, cycle.id);
   return { cycle, allFacts, contributionUser, quota, cursor };
 }
 

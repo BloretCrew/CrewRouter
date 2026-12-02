@@ -35,6 +35,18 @@ test('周期详情使用 UUID 主键比较，无效 ID 不发起查询', async (
   assert.deepEqual(statements[0].params, [id]);
 });
 
+test('无筛选 CSV 达到安全上限后拒绝，而不是导出截断文件', async () => {
+  const id = 'abcdef00-1234-0000-0000-000000000000';
+  const db = { async query(sql, params) {
+    if (sql.includes('FROM quota_cycles')) return { rows: [{ id, version: 1 }] };
+    assert.match(sql, /DISTINCT ON\(attempt_id\)/);
+    assert.match(sql, /LIMIT \$2/);
+    assert.deepEqual(params, [id, 10001]);
+    return { rows: Array(10001).fill({ snapshot: {} }) };
+  } };
+  await assert.rejects(cycle.exportQuotaCycle(db, id, { format: 'csv' }), /CSV导出超过安全上限/);
+});
+
 test('周期数值、变更分类、百分位与未知用量', () => {
   assert.equal(cycle.percent({ kind: 'window', used_percent: 0 }), 0);
   assert.equal(cycle.percent({ kind: 'balance', total: null, remaining: 0 }), null);
@@ -203,10 +215,17 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.equal(requests.total, 2);
     assert.equal(requests.rows.length, 1);
     const reads = [];
-    const measured = { query(sql, params) { reads.push(sql); return db.query(sql, params); } };
+    const measured = { query(sql, params) { reads.push({ sql, params }); return db.query(sql, params); } };
     const csv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv' }, 'user', 1);
     assert.ok(!csv.includes(b));
-    assert.ok(reads.every(sql => !sql.includes('SUM(observed_consumption)')), 'CSV 不应查询报告汇总');
+    assert.ok(reads.every(({ sql }) => !sql.includes('SUM(observed_consumption)')), 'CSV 不应查询报告汇总');
+    assert.match(reads[1].sql, /LIMIT \$3/);
+    assert.deepEqual(reads[1].params, [id, '1', 10001]);
+    reads.length = 0;
+    const filteredCsv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv', model_id: 'm' }, 'user', 1);
+    assert.ok(filteredCsv.includes(a));
+    assert.ok(!filteredCsv.includes(c));
+    assert.doesNotMatch(reads[1].sql, /LIMIT/);
     const exported = await cycle.exportQuotaCycle(db, id, range, 'user', 1);
     const orderedIds = exported.requests.rows.map(row => row.attempt_id);
     assert.deepEqual(orderedIds, [...orderedIds].sort());

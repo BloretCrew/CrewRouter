@@ -10,11 +10,13 @@ async function transaction(db, fn, isolation = '') {
   finally { client.release(); }
 }
 
-async function requestFacts(db, cycleId, userId) {
+async function requestFacts(db, cycleId, userId, { limit } = {}) {
+  const params = userId == null ? [cycleId] : [cycleId, String(userId)];
+  const limitSql = limit == null ? '' : `LIMIT $${params.push(limit)}`;
   const result = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests
     WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"}
-    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC`,
-  userId == null ? [cycleId] : [cycleId, String(userId)]);
+    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC
+    ${limitSql}`, params);
   return result.rows;
 }
 const INTERVAL_TOTALS = `SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
