@@ -1,9 +1,14 @@
 'use strict';
 
+function projectDimension(column) {
+  const path = `NULLIF(TRIM(${column}), '')`;
+  return { label: '项目', value: `COALESCE(${path}, '__unknown__')`, name: `COALESCE(${path}, '未识别项目')` };
+}
+
 const DIMENSIONS = Object.freeze({
   user: { label: '成员', value: 'u.user_id', name: "COALESCE(usr.username, '未知成员')" },
   team: { label: 'Team', value: 'usr.team_id', name: "COALESCE(t.name, '未分配 Team')" },
-  project: { label: '项目', value: "COALESCE(NULLIF(TRIM(uma.workspace_path), ''), '__unknown__')", name: "COALESCE(NULLIF(TRIM(uma.workspace_path), ''), '未识别项目')" },
+  project: projectDimension('uma.workspace_path'),
   source: { label: '客户端', value: "COALESCE(NULLIF(u.request_source, ''), 'unknown')", name: "COALESCE(NULLIF(u.request_source, ''), 'unknown')" },
   model: { label: '模型', value: 'u.model_id', name: "COALESCE(NULLIF(m.name, ''), u.model_id, '未知模型')" },
   provider: { label: '供应商', value: 'u.provider_id', name: "COALESCE(NULLIF(p.name, ''), '未知供应商')" },
@@ -113,67 +118,69 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   const source = query.data_source || query.source || 'usage';
   if (!['usage', 'quota', 'provider_quota', 'association'].includes(source)) throw invalid('无效的分析数据源');
   if (source === 'quota' || source === 'provider_quota') return queryQuotaDimensions(pool, query, scope, userId);
+  const association = source === 'association';
   const { dimensions, metric, days, start, end } = parseSelection(query, scope);
   const filters = parseQuotaQuery(query);
   if (['kind', 'unit', 'window_key', 'status', 'account_id'].some(key => filters[key]) && source === 'usage') throw invalid('无效的请求统计额度筛选');
+  const project = association ? projectDimension('u.workspace_path') : DIMENSIONS.project;
+  const includeWorkspace = dimensions.includes('project') || Boolean(filters.workspace_path);
   const selected = dimensions.map((key, index) => {
-    const { value, name } = DIMENSIONS[key];
+    const { value, name } = key === 'project' ? project : DIMENSIONS[key];
     return { value, name, index };
   });
   const columns = selected.flatMap(({ value, name, index }) => [
     `${value} AS value_${index}`, `${name} AS name_${index}`
   ]);
   const groups = [...new Set(selected.flatMap(({ value, name }) => [value, name]))];
-  const conditions = source === 'association' ? [] : start
+  const conditions = association ? [] : start
     ? ["u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')"]
     : ["u.created_at >= NOW() - ($1::int * INTERVAL '1 day')"];
   const estimateMode = query.quota_mode === 'member_estimate' || query.quota_estimate_internal === 'true';
   const aggregationLimit = estimateMode && dimensions.includes('user') ? 10000 : 30;
-  const params = source === 'association' ? [filters.start, filters.end] : start ? [start, end] : [days];
+  const params = association ? [filters.start, filters.end] : start ? [start, end] : [days];
   let userParam;
   let providerParam;
   if (scope === 'user') {
     params.push(userId);
-    if (source === 'association') userParam = params.length;
+    if (association) userParam = params.length;
     else conditions.push(`u.user_id = $${params.length}`);
   }
   if (scope === 'user' && (filters.user_id || filters.team_id)) throw invalid('无效的用户关联筛选');
-  for (const [key, column] of Object.entries({ provider_id: 'u.provider_id', model_id: 'u.model_id', user_id: 'u.user_id', team_id: 'usr.team_id', api_key_id: 'u.api_key_id', request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')", workspace_path: "COALESCE(NULLIF(TRIM(uma.workspace_path), ''), '__unknown__')" })) {
+  for (const [key, column] of Object.entries({ provider_id: 'u.provider_id', model_id: 'u.model_id', user_id: 'u.user_id', team_id: 'usr.team_id', api_key_id: 'u.api_key_id', request_source: DIMENSIONS.source.value, workspace_path: project.value })) {
     if (!filters[key]) continue;
     params.push(filters[key]);
-    if (source === 'association' && key === 'user_id') userParam = params.length;
-    else if (source === 'association' && key === 'provider_id') providerParam = params.length;
+    if (association && key === 'user_id') userParam = params.length;
+    else if (association && key === 'provider_id') providerParam = params.length;
     else conditions.push(`${column} = $${params.length}`);
   }
-  let usageSql = `
-    SELECT ${columns.join(', ')}, COUNT(*)::int AS requests,
-      COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens,
-      COALESCE(SUM(u.cost), 0)::numeric AS cost
-    FROM usage_records u
-    LEFT JOIN users usr ON usr.id = u.user_id
-    LEFT JOIN teams t ON t.id = usr.team_id
-    LEFT JOIN providers p ON p.id = u.provider_id
-    LEFT JOIN api_keys ak ON ak.id = u.api_key_id AND ak.user_id = u.user_id
-    LEFT JOIN LATERAL (
+  const usageSource = association ? makeProviderUsageSourceSql({ bounded: true, userParam, providerParam, includeWorkspace }) : 'usage_records';
+  const requestCount = association ? 'SUM(u.request_count)' : METRICS.requests;
+  const sortMetric = metric === 'requests' ? requestCount : METRICS[metric];
+  const ordering = query.quota_estimate_internal === 'true' && dimensions.includes('user')
+    ? 'ORDER BY 1' : `ORDER BY ${sortMetric} DESC LIMIT ${aggregationLimit}`;
+  const joins = [];
+  if (dimensions.includes('user') || dimensions.includes('team') || filters.team_id) joins.push('LEFT JOIN users usr ON usr.id = u.user_id');
+  if (dimensions.includes('team')) joins.push('LEFT JOIN teams t ON t.id = usr.team_id');
+  if (dimensions.includes('provider')) joins.push('LEFT JOIN providers p ON p.id = u.provider_id');
+  if (dimensions.includes('key')) joins.push('LEFT JOIN api_keys ak ON ak.id = u.api_key_id AND ak.user_id = u.user_id');
+  if (dimensions.includes('model')) joins.push(`LEFT JOIN LATERAL (
       SELECT m0.name FROM models m0
       WHERE m0.id = u.model_id
         OR (u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id)
       ORDER BY CASE WHEN m0.id = u.model_id THEN 0 ELSE 1 END
       LIMIT 1
-    ) m ON TRUE
-    LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id
+    ) m ON TRUE`);
+  if (!association && includeWorkspace) joins.push('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id');
+  const usageSql = `
+    SELECT ${columns.join(', ')}, ${requestCount}::int AS requests,
+      COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens,
+      COALESCE(SUM(u.cost), 0)::numeric AS cost
+    FROM ${usageSource} u
+    ${joins.join('\n    ')}
     ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
     GROUP BY ${groups.join(', ')}
-    ORDER BY ${METRICS[metric]} DESC LIMIT ${aggregationLimit}
+    ${ordering}
   `;
-  if (query.quota_estimate_internal === 'true' && dimensions.includes('user')) {
-    usageSql = usageSql.replace(`ORDER BY ${METRICS[metric]} DESC LIMIT ${aggregationLimit}`, 'ORDER BY 1');
-  }
-  if (source === 'association') {
-    usageSql = usageSql.replace(/COUNT\(\*\)/g, 'SUM(u.request_count)')
-      .replace('FROM usage_records u', `FROM ${makeProviderUsageSourceSql({ bounded: true, userParam, providerParam })} u`)
-      .replace('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id', 'LEFT JOIN LATERAL (SELECT u.workspace_path) uma ON TRUE');
-  }
   const wantsMemberEstimate = query.quota_mode === 'member_estimate' && dimensions.includes('user');
   const estimateDimensions = wantsMemberEstimate ? [...new Set([...dimensions, 'provider'])] : null;
   const estimationPromise = wantsMemberEstimate

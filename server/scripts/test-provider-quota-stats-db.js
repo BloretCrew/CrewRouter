@@ -74,7 +74,18 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
         (4,1,'p3','m3',1,'cli',30,6,'2026-01-02 10:00:00');
       ALTER TABLE usage_message_analysis RENAME TO saved_usage_message_analysis;`);
     assert.deepEqual(await workspaceUsage(), forProject, '无项目筛选不访问分析表，也不返回隐藏或无额度映射的供应商');
+    for (const data_source of ['usage', 'association']) {
+      const activity = await queryMultiDimensionStats(db, { ...range, data_source, dimensions: 'source' }, 'user', 1);
+      assert.deepEqual(activity.rows.map(row => [row.values, row.requests]), [[['cli'], 3]], '非项目维度不访问分析表');
+    }
     await db.query('ROLLBACK TO SAVEPOINT usage_visibility');
+    const projectQuery = { ...range, dimensions: 'project', workspace_path: 'project' };
+    const liveProject = await queryMultiDimensionStats(db, projectQuery, 'user', 1);
+    const associatedProject = await queryMultiDimensionStats(db, { ...projectQuery, data_source: 'association' }, 'user', 1);
+    assert.deepEqual(liveProject.rows.map(row => [row.values, row.labels, row.requests]), [[['project'], ['project'], 1]]);
+    assert.deepEqual(associatedProject.rows, liveProject.rows);
+    const teamUsage = await queryMultiDimensionStats(db, { ...range, dimensions: 'source', team_id: '2' }, 'admin');
+    assert.deepEqual(teamUsage.rows.map(row => [row.values, row.tokens]), [[['cli'], 100]], 'Team 筛选保留用户连接');
     await db.query(`SAVEPOINT latest_attempt;
       INSERT INTO provider_quota_batches VALUES
         ('later-check','p1','2026-01-02T02:00:00Z','manual','failed'),
@@ -136,6 +147,8 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     const archived = await queryProviderQuotaOverview(db, range, 'user', 1);
     assert.equal(archived.accounts[0].requests, 1, '归档后未清理不重复');
     assert.deepEqual(await workspaceUsage({ workspace_path: 'project' }), forProject, '项目筛选兼容归档用量');
+    const archivedProject = await queryMultiDimensionStats(db, { ...projectQuery, data_source: 'association' }, 'user', 1);
+    assert.deepEqual(archivedProject.rows, liveProject.rows, '归档后按项目分组不重复计数');
     await db.query('DELETE FROM usage_records WHERE id=1; DELETE FROM provider_quota_observations');
     const retained = await queryProviderQuotaOverview(db, range, 'user', 1);
     assert.equal(retained.accounts[0].remaining, 80, '额度明细清理后从长期聚合回退');
