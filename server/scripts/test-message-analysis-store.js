@@ -28,9 +28,21 @@ test('共享消息报表保留用户范围和历史回退，不读取完整分�
     INSERT INTO users VALUES (1), (2);
     INSERT INTO usage_records VALUES (1, 1, '[]'), (2, 2, '[]'), (3, 1, '[]')`);
   const projections = [];
-  const store = loadStore({ query(sql, params) {
-    if (sql.includes('AS git_present')) projections.push(sql);
-    return db.query(sql, params);
+  const batchLengths = [];
+  let afterFetch;
+  const store = loadStore({ query: db.query.bind(db), async connect() {
+    const client = await db.connect();
+    return { release: error => client.release(error), async query(sql, params) {
+      if (sql.includes('AS git_present')) projections.push(sql);
+      const result = await client.query(sql, params);
+      if (sql.startsWith('FETCH')) {
+        batchLengths.push(result.rows.length);
+        const callback = afterFetch;
+        afterFetch = undefined;
+        await callback?.();
+      }
+      return result;
+    } };
   } });
   await store.ensureMessageAnalysisTable();
   await db.query(`INSERT INTO usage_message_analysis (usage_id, user_id, created_at, request_source, workspace_path,
@@ -55,6 +67,20 @@ test('共享消息报表保留用户范围和历史回退，不读取完整分�
   assert.equal(projections.length, 4);
   assert.ok(projections.every(sql => !sql.includes('observed_fields')));
   assert.doesNotMatch(JSON.stringify(admin), /private text/);
+
+  await db.query(`INSERT INTO usage_records SELECT id, 1, '[]' FROM generate_series(4, 505) id;
+    INSERT INTO usage_message_analysis (usage_id, user_id, created_at, request_source, message_count, tokens_used)
+    SELECT id, 1, '2024-01-02', 'codex', 1, 2 FROM generate_series(4, 505) id`);
+  afterFetch = () => db.query(`INSERT INTO usage_records VALUES (506, 1, '[]');
+    INSERT INTO usage_message_analysis (usage_id, user_id, created_at, message_count)
+    VALUES (506, 1, '2024-01-02', 1)`);
+  const wide = await store.readMessageAnalysisStats(range, 1);
+  assert.deepEqual(batchLengths.slice(-2), [500, 4]);
+  assert.equal(wide.summary.sample_size, 504);
+  assert.equal(wide.summary.total_tokens, 1004);
+  assert.equal(wide.summary.analysis_status.analyzed_requests, 504);
+  await assert.rejects(store.readMessageAnalysisStats({ ...range, start: 'invalid-date' }, 1), { code: '22007' });
+  assert.equal((await store.readMessageAnalysisStats(range, 1)).summary.sample_size, 505);
 });
 
 test('消息分析批量写入，跳过已删除或已分析的请求，并保留用量精度', async context => {

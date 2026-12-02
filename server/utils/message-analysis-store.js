@@ -2,13 +2,14 @@
 
 const { pool } = require('../models/database');
 const Logger = require('../logger');
-const { analyzeMessages, aggregateMessageStats } = require('./message-analysis');
+const { analyzeMessages, createMessageStatsAggregator } = require('./message-analysis');
 
 let workerTimer = null;
 let workerRunPromise = null;
 let scanRunning = false;
 let messageAnalysisSchemaReady = false;
 const MAX_WORKER_SWEEP_BATCHES = 60;
+const REPORT_BATCH_SIZE = 500;
 
 const ANALYZABLE_USAGE = `ur.messages IS NOT NULL
   AND ur.created_at >= TIMESTAMP '2000-01-01'
@@ -185,11 +186,11 @@ async function stopMessageAnalysisWorker() {
   if (workerRunPromise) await workerRunPromise;
 }
 
-async function getMessageAnalysisStatus(userId = null) {
+async function getMessageAnalysisStatus(userId = null, db = pool) {
   const params = userId == null ? [] : [userId];
   const usageScope = userId == null ? '' : 'AND ur.user_id = $1';
   const analysisScope = userId == null ? '' : 'WHERE user_id = $1';
-  const result = await pool.query(`
+  const result = await db.query(`
     SELECT usage.total_requests, usage.pending_requests, analysis.analyzed_requests, analysis.last_scanned_at
     FROM (
       SELECT COUNT(*)::int AS total_requests,
@@ -232,13 +233,34 @@ async function readMessageAnalysisStats(query, userId = null) {
   const block = String(query.block || '').replace(/[^a-z0-9_-]/gi, '');
   if (block) filters.push(`COALESCE((block_counts ->> ${bind(block)})::int, 0) > 0`);
 
-  const { rows } = await pool.query(`SELECT created_at, request_source, message_count, total_characters,
+  const sql = `SELECT created_at, request_source, message_count, total_characters,
     total_lines, metadata_message_count, block_counts, tokens_used, cost,
     COALESCE(NULLIF(workspace_path, ''), "values"->>'workspace_path') AS workspace_path,
     COALESCE("values"->'git_status' NOT IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb), FALSE) AS git_present
-    FROM usage_message_analysis WHERE ${filters.join(' AND ')} ORDER BY created_at ASC`, params);
-  const stats = aggregateMessageStats(rows, { stored: true });
-  stats.summary.analysis_status = await getMessageAnalysisStatus(userId);
+    FROM usage_message_analysis WHERE ${filters.join(' AND ')} ORDER BY created_at ASC`;
+  const aggregator = createMessageStatsAggregator({ stored: true });
+  const client = await pool.connect();
+  let releaseError;
+  let status;
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await client.query(`DECLARE message_report NO SCROLL CURSOR FOR ${sql}`, params);
+    for (;;) {
+      const { rows } = await client.query(`FETCH FORWARD ${REPORT_BATCH_SIZE} FROM message_report`);
+      for (const row of rows) aggregator.add(row);
+      if (rows.length < REPORT_BATCH_SIZE) break;
+    }
+    status = await getMessageAnalysisStatus(userId, client);
+    await client.query('COMMIT');
+  } catch (error) {
+    try { await client.query('ROLLBACK'); }
+    catch (rollbackError) { releaseError = rollbackError; }
+    throw error;
+  } finally {
+    client.release(releaseError);
+  }
+  const stats = aggregator.finish();
+  stats.summary.analysis_status = status;
   return stats;
 }
 

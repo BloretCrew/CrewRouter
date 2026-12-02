@@ -197,11 +197,10 @@ function addNumber(map, key, value) {
   map[key] = (map[key] || 0) + (Number(value) || 0);
 }
 
-/** 汇总多条 usage_records；原始 messages 只在服务端解析，不返回正文。 */
-function aggregateMessageStats(rows = [], { stored = false } = {}) {
+function createMessageStatsAggregator({ stored = false } = {}) {
   const summary = {
     requests: 0, analyzed_requests: 0, total_messages: 0, total_characters: 0, total_lines: 0,
-    sampled: false, sample_size: rows.length,
+    sampled: false, sample_size: 0,
     metadata_requests: 0, workspace_requests: 0, git_requests: 0, total_tokens: 0, total_cost: 0,
   };
   const bySource = new Map();
@@ -209,13 +208,13 @@ function aggregateMessageStats(rows = [], { stored = false } = {}) {
   const byWorkspace = new Map();
   const daily = new Map();
 
-  for (const row of rows) {
+  function add(row) {
+    summary.sample_size += 1;
     summary.requests += 1;
     summary.total_tokens += Number(row.tokens_used) || 0;
     summary.total_cost += Number(row.cost) || 0;
     const analysis = stored || row.analysis ? storedAnalysis(row.analysis || row) : analyzeMessages(row.messages, { includeMessages: false });
-    if (!analysis) continue;
-    if (!analysis.message_count) continue;
+    if (!analysis?.message_count) return;
     summary.analyzed_requests += 1;
     summary.total_messages += analysis.message_count;
     summary.total_characters += analysis.total_characters;
@@ -271,6 +270,14 @@ function aggregateMessageStats(rows = [], { stored = false } = {}) {
     daily.set(day, dailyRow);
   }
 
+  function finish() {
+    return formatMessageStats(summary, bySource, byBlock, byWorkspace, daily);
+  }
+
+  return { add, finish };
+}
+
+function formatMessageStats(summary, bySource, byBlock, byWorkspace, daily) {
   const count = summary.analyzed_requests || 1;
   const dailyRows = [...daily.values()].sort((a, b) => a.date.localeCompare(b.date));
   const peakDay = dailyRows.reduce((best, item) => !best || item.requests > best.requests ? item : best, null);
@@ -298,4 +305,10 @@ function aggregateMessageStats(rows = [], { stored = false } = {}) {
   };
 }
 
-module.exports = { analyzeMessages, aggregateMessageStats, extractBlocks, parseKeyValueBlock };
+function aggregateMessageStats(rows = [], options) {
+  const stats = createMessageStatsAggregator(options);
+  for (const row of rows) stats.add(row);
+  return stats.finish();
+}
+
+module.exports = { analyzeMessages, aggregateMessageStats, createMessageStatsAggregator, extractBlocks, parseKeyValueBlock };
