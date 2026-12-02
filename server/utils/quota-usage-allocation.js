@@ -10,6 +10,7 @@ function attemptWeight(attempt, modelConfig) {
     promptTokens: usage.input_tokens || 0,
     completionTokens: usage.output_tokens || 0,
     cachedTokens: usage.cache_read_tokens || 0,
+    imageTokens: usage.image_tokens,
   }).weightedTokens;
 }
 

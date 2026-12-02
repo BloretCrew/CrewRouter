@@ -659,6 +659,38 @@ test('unknown usage receives estimated residual billing with exact cost conserva
   assert.equal(links.reduce((sum, row) => sum + toMoneyMicros(row.points), 0n), 7n);
 });
 
+test('multi-attempt billing applies observed image ratios and preserves explicit zero corrections', async () => {
+  const h = harness();
+  const attempts = [];
+  const model = { image_ratio: 2 };
+  for (const [format, frames] of [
+    ['gemini', [
+      { usageMetadata: { promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 50 }] } },
+      { usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 0 } },
+    ]],
+    ['responses', [
+      { response: { usage: { input_tokens: 100, output_tokens: 0, image_tokens: 50 } } },
+      { usage: { input_tokens_details: { image_tokens: 0 } } },
+      { response: { usage: { image_tokens: -1 } } },
+    ]],
+    ['anthropic', [
+      { message: { usage: { input_tokens: 100, image_tokens: 25 } } },
+      { usage: { output_tokens: 0 } },
+    ]],
+  ]) {
+    const wire = frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('');
+    const response = await h.quotaFetch('mock', options('key', { quotaProvider: { ...provider, format }, quotaModel: model }),
+      async () => new Response(wire));
+    await response.body.pipeTo(new WritableStream());
+    attempts.push(response.quotaAttempt);
+  }
+  await h.linkUsage({ id: 84, attempts, weightedTokens: 375, points: '0.000375' });
+  const links = h.ends.filter(row => row.usage_record_id === 84);
+  assert.deepEqual(links.map(row => row.image_tokens), [50, 0, 25]);
+  assert.deepEqual(links.map(row => row.weighted_tokens), [150, 100, 125]);
+  assert.deepEqual(links.map(row => row.points), ['0.000150', '0.000100', '0.000125']);
+});
+
 test('billing rounding never allocates points to zero-weight attempts when another attempt has weight', async () => {
   const h = harness();
   const attempts = [0, 1, 0, 1, 0].map((input_tokens, index) => ({

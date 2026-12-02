@@ -4,6 +4,7 @@ const { mergeGeminiUsageCounts, geminiOutputTokens, geminiTotalTokens } = requir
 const { MAX_USAGE_TOKEN_COUNT } = require('./usage-token-count');
 const { mergeOpenAIUsageCounts, openAICacheRead, openAICacheWrite } = require('./openai-usage-counts');
 const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
+const { usageImageTokens } = require('./usage-image-tokens');
 
 function usageMetadata(usage) {
   if (!usage || typeof usage !== 'object') return { usage_quality: 'unknown' };
@@ -55,20 +56,26 @@ function createQuotaUsageObserver(format, destination) {
     const responseUsage = value?.response?.usage;
     const messageUsage = value?.message?.usage;
     let usage = directUsage || responseUsage || messageUsage;
+    let imageTokens;
     if (usage && anthropicCounts) {
       mergeAnthropicUsageCounts(anthropicCounts, messageUsage);
       mergeAnthropicUsageCounts(anthropicCounts, responseUsage);
       mergeAnthropicUsageCounts(anthropicCounts, directUsage);
+      imageTokens = usageImageTokens(directUsage, 'anthropic') ?? usageImageTokens(responseUsage, 'anthropic')
+        ?? usageImageTokens(messageUsage, 'anthropic');
       usage = anthropicQuotaUsage(anthropicCounts);
     } else if (usage) {
       openAIQuotaCounts ??= {};
       if (directUsage && responseUsage) mergeOpenAIUsageCounts(openAIQuotaCounts, directUsage);
       mergeOpenAIUsageCounts(openAIQuotaCounts, responseUsage || usage);
+      imageTokens = usageImageTokens(responseUsage || usage, 'openai') ?? usageImageTokens(directUsage, 'openai');
       usage = openAIQuotaUsage(openAIQuotaCounts);
     } else if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
       geminiCounts ??= {};
+      imageTokens = usageImageTokens(value.usageMetadata, 'gemini');
       if (mergeGeminiUsageCounts(geminiCounts, value.usageMetadata)) usage = geminiQuotaUsage(geminiCounts);
     }
+    if (imageTokens != null) destination.image_tokens = imageTokens;
     const metadata = usage && usageMetadata(usage);
     if (metadata?.usage_quality !== 'actual') return;
     for (const [key, value] of Object.entries(metadata)) {
