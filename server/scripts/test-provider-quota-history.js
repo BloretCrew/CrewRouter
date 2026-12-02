@@ -133,7 +133,21 @@ async function databaseTests() {
     assert.equal(await count('provider_quota_batches'), before);
     assert.equal((await pool.query('SELECT quota_last_result FROM providers')).rows[0].quota_last_result.remaining, 80);
     const multi = { ...provider, api_keys: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] };
-    await history.recordQuotaHistory(pool, multi, { ok: true, keys: [{ ok: true, quota: balance(5,95) }, { ok: false, error: 'bad' }] }, { checkedAt: '2026-10-02T00:00:00Z' });
+    const registrationBatches = [];
+    const measuredRegistration = { connect: async () => {
+      const client = await pool.connect();
+      return { release: () => client.release(), query(sql, params) {
+        if (sql.startsWith('INSERT INTO provider_quota_accounts')) {
+          assert.match(sql, /ORDER BY position[\s\S]*RETURNING identity,id/);
+          registrationBatches.push(JSON.parse(params[1]));
+        }
+        return client.query(sql, params);
+      } };
+    } };
+    await history.recordQuotaHistory(measuredRegistration, multi, { ok: true, keys: [{ ok: true, quota: balance(5,95) }, { ok: false, error: 'bad' }] }, { checkedAt: '2026-10-02T00:00:00Z' });
+    assert.equal(registrationBatches.length, 1);
+    assert.deepEqual(registrationBatches[0].map(({ identity }) => identity), multi.api_keys.map(({ key }) => history.stableIdentity(multi, key).identity)
+      .sort((left, right) => left.localeCompare(right)));
     assert.equal(Number((await pool.query("SELECT count(*) AS n FROM provider_quota_observations WHERE status='partial'")).rows[0].n), 1);
     await history.recordQuotaHistory(pool, multi, { ok: true, keys: [{ ok: false }, { ok: true, quota: balance(2,98) }] }, { checkedAt: '2026-10-02T00:30:00Z' });
     const partialSnapshot = (await pool.query('SELECT quota_last_result FROM providers')).rows[0].quota_last_result;

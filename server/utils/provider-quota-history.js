@@ -273,6 +273,26 @@ async function saveObservationItems(client, observationId, observation, entries)
     JSON.stringify(rows), observation.status === 'failed' ? 1 : 0]);
 }
 
+async function registerAccounts(client, provider, rows) {
+  const accounts = new Map();
+  for (const row of [...rows].sort((left, right) => left.identity.identity.localeCompare(right.identity.identity))) {
+    if (!accounts.has(row.identity.identity)) accounts.set(row.identity.identity, row);
+  }
+  if (!accounts.size) return [];
+  const pending = [...accounts.values()].map(({ identity, label }) => ({
+    id: crypto.randomUUID(), identity: identity.identity, label: safeText(label || provider.name, provider), scope: identity.scope,
+  }));
+  const { rows: registered } = await client.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope)
+    SELECT (account->>'id')::uuid,account->>'identity',$1,account->>'label',account->>'scope'
+    FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS input(account,position) ORDER BY position
+    ON CONFLICT(identity) DO UPDATE SET label=EXCLUDED.label RETURNING identity,id`, [provider.id, JSON.stringify(pending)]);
+  const ids = new Map(registered.map(({ identity, id }) => [identity, id]));
+  return [...accounts].map(([identity, row]) => {
+    row.accountId = ids.get(identity);
+    return row;
+  });
+}
+
 async function recordQuotaHistory(pool, provider, result, options = {}) {
   attachQuotaBatch(result, provider, options);
   const ctx = contexts.get(result);
@@ -281,8 +301,9 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const hasValidQuota = !!result.ok && ctx.rows.some(row => row.ok && normalizeQuotaItems(row.quota, provider).length > 0);
-    const status = !hasValidQuota ? 'failed' : ctx.rows.some(row => !row.ok || !normalizeQuotaItems(row.quota, provider).length) ? 'partial' : 'success';
+    const normalizedByRow = new Map(ctx.rows.map(row => [row, row.ok ? normalizeQuotaItems(row.quota, provider) : []]));
+    const hasValidQuota = !!result.ok && ctx.rows.some(row => normalizedByRow.get(row).length > 0);
+    const status = !hasValidQuota ? 'failed' : ctx.rows.some(row => !normalizedByRow.get(row).length) ? 'partial' : 'success';
     const batch = await client.query(`INSERT INTO provider_quota_batches(batch_id,provider_id,checked_at,source,status)
       VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING batch_id`,
     [ctx.batchId, provider.id, ctx.checkedAt, ctx.source, status]);
@@ -296,18 +317,11 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
       || new Date(ctx.checkedAt) >= new Date(snapshotBefore.rows[0].quota_last_checked_at));
     if (currentConfiguration && !options.partialAccounts) await client.query('UPDATE provider_quota_account_providers SET active=FALSE WHERE provider_id=$1 AND (last_attempt_at IS NULL OR last_attempt_at<=$2::timestamptz)', [provider.id,ctx.checkedAt]);
     const cycleSchema = await client.query("SELECT to_regclass('quota_cycle_samples') AS table_name");
-    const seen = new Set();
-    for (const row of [...ctx.rows].sort((a, b) => a.identity.identity.localeCompare(b.identity.identity))) {
-      if (seen.has(row.identity.identity)) continue;
-      seen.add(row.identity.identity);
-      const account = await client.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(identity) DO UPDATE SET label=EXCLUDED.label RETURNING *`,
-      [crypto.randomUUID(), row.identity.identity, provider.id, safeText(row.label || provider.name, provider), row.identity.scope]);
-      const accountId = account.rows[0].id;
-      row.accountId = accountId;
+    for (const row of await registerAccounts(client, provider, ctx.rows)) {
+      const accountId = row.accountId;
       const observedAt = timestamp(row.quota?.observedAt, ctx.source === 'legacy' ? ctx.checkedAt : ctx.completedAt || ctx.checkedAt);
       const cached = row.quota?.source === 'passive';
-      const normalized = row.ok ? normalizeQuotaItems(row.quota, provider) : [];
+      const normalized = normalizedByRow.get(row);
       const items = [];
       const cachedBaselines = cached ? await readItemBaselines(client, accountId, normalized, observedAt) : [];
       for (const [index, item] of normalized.entries()) {
