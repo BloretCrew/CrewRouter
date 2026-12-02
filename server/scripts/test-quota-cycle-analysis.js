@@ -204,6 +204,17 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const adjusted = (await cycle.queryQuotaCycles(db, range)).rows.filter(row => row.kind === 'balance' && row.state === 'adjusted');
     assert.equal(adjusted.length, 2);
     assert.ok((await cycle.queryQuotaIntervals(db, adjusted[0].id, range)).rows.some(row => ['topup', 'adjustment'].includes(row.event)));
+    const observeBalance = (second, remaining) => observe(second, null, {}, [{ kind: 'balance', unit: 'EUR', total: 100, remaining }]);
+    const readConsumption = async () => (await db.query(`SELECT i.observed_consumption,i.percent_change FROM quota_change_intervals i
+      JOIN quota_cycles c ON c.id=i.cycle_id WHERE c.account_id=$1 AND c.unit='EUR' ORDER BY i.sequence`, [account])).rows;
+    await observeBalance(100, '100.00');
+    await observeBalance(120, '79.75');
+    assert.deepEqual(await readConsumption(), [{ observed_consumption: '20.25', percent_change: null }]);
+    await observeBalance(110, '90.50');
+    assert.deepEqual(await readConsumption(), [
+      { observed_consumption: '9.50', percent_change: null },
+      { observed_consumption: '10.75', percent_change: null },
+    ]);
     await db.query('UPDATE teams SET hide_provider_quota=TRUE');
     assert.equal((await cycle.queryQuotaCycles(db, range, 'user', 1)).total, 0);
     await assert.rejects(cycle.exportQuotaCycle(db, id, range, 'user', 1), error => error.status === 404);

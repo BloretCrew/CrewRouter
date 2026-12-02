@@ -216,6 +216,23 @@ async function trimCycleReportVersions(db, cycleId) {
   }
 }
 
+async function saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite = false } = {}) {
+  const id = uuid(`${cycle.id}:${sequence}`);
+  await db.query(`INSERT INTO quota_change_intervals AS current
+    (id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version,observed_consumption,percent_change)
+    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,
+      CASE WHEN $6='consumption' AND $10='balance' THEN COALESCE(($8::jsonb->>'used')::numeric-($7::jsonb->>'used')::numeric,($7::jsonb->>'remaining')::numeric-($8::jsonb->>'remaining')::numeric) END,
+      CASE WHEN $6='consumption' AND $10='window' THEN ($8::jsonb->>'used_percent')::numeric-($7::jsonb->>'used_percent')::numeric END)
+    ON CONFLICT(id) DO UPDATE SET ended_at=EXCLUDED.ended_at,event=EXCLUDED.event,after_snapshot=EXCLUDED.after_snapshot,
+      observed_consumption=EXCLUDED.observed_consumption,percent_change=EXCLUDED.percent_change,
+      started_at=CASE WHEN $11 THEN EXCLUDED.started_at ELSE current.started_at END,
+      before_snapshot=CASE WHEN $11 THEN EXCLUDED.before_snapshot ELSE current.before_snapshot END,
+      version=CASE WHEN $11 THEN EXCLUDED.version ELSE current.version END,
+      needs_link=NOT $11 OR current.needs_link`,
+  [id, cycle.id, sequence, baseline.observed_at, item.observed_at, event, JSON.stringify(baseline), JSON.stringify(item), cycle.version, kind, rewrite]);
+  return { id, started_at: baseline.observed_at, ended_at: item.observed_at, event };
+}
+
 async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {}) {
   const all = await db.query(`SELECT DISTINCT ON(observed_at) * FROM quota_cycle_samples
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 ORDER BY observed_at,received_at DESC,id DESC`, [accountId, kind, unit, windowKey]);
@@ -248,16 +265,8 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
   }
   async function interval(item, event) {
     sequence++;
-    const id = uuid(`${cycle.id}:${sequence}`);
-    await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,observed_consumption,percent_change,version)
-      VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,
-        CASE WHEN $6='consumption' AND $9='balance' THEN CASE WHEN $8::jsonb->>'used' IS NOT NULL AND $7::jsonb->>'used' IS NOT NULL
-          THEN ($8::jsonb->>'used')::numeric-($7::jsonb->>'used')::numeric ELSE ($7::jsonb->>'remaining')::numeric-($8::jsonb->>'remaining')::numeric END END,
-        CASE WHEN $6='consumption' AND $9='window' THEN ($8::jsonb->>'used_percent')::numeric-($7::jsonb->>'used_percent')::numeric END,$10)
-      ON CONFLICT(id) DO UPDATE SET started_at=EXCLUDED.started_at,ended_at=EXCLUDED.ended_at,event=EXCLUDED.event,before_snapshot=EXCLUDED.before_snapshot,
-      after_snapshot=EXCLUDED.after_snapshot,observed_consumption=EXCLUDED.observed_consumption,percent_change=EXCLUDED.percent_change,version=EXCLUDED.version`,
-    [id, cycle.id, sequence, baseline.observed_at, item.observed_at, event, JSON.stringify(baseline), JSON.stringify(item), kind, cycle.version]);
-    await linkRequests(db, { id, started_at: baseline.observed_at, ended_at: item.observed_at, event }, cycle, cycle.version, { preserved: preserved.rows });
+    const saved = await saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite: true });
+    await linkRequests(db, saved, cycle, cycle.version, { preserved: preserved.rows });
     baseline = item;
   }
   for (const sample of all.rows) {
@@ -339,15 +348,7 @@ async function incremental(db, series, sample, options, partialObservation) {
   const extend = cycle.last_event === 'unchanged';
   const sequence = extend ? cycle.last_sequence : (cycle.last_sequence ?? 0) + 1;
   const baseline = extend ? cycle.last_baseline : previous;
-  const intervalEvent = classify(baseline,item);
-  const id = uuid(`${cycle.id}:${sequence}`);
-  await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version,observed_consumption,percent_change)
-    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,
-    CASE WHEN $6='consumption' AND $10='balance' THEN COALESCE(($8::jsonb->>'used')::numeric-($7::jsonb->>'used')::numeric,($7::jsonb->>'remaining')::numeric-($8::jsonb->>'remaining')::numeric) END,
-    CASE WHEN $6='consumption' AND $10='window' THEN ($8::jsonb->>'used_percent')::numeric-($7::jsonb->>'used_percent')::numeric END)
-    ON CONFLICT(id) DO UPDATE SET ended_at=EXCLUDED.ended_at,event=EXCLUDED.event,after_snapshot=EXCLUDED.after_snapshot,
-    observed_consumption=EXCLUDED.observed_consumption,percent_change=EXCLUDED.percent_change,needs_link=TRUE`,
-  [id,cycle.id,sequence,baseline.observed_at,item.observed_at,intervalEvent,JSON.stringify(baseline),JSON.stringify(item),cycle.version,series[1]]);
+  await saveChangeInterval(db, cycle, sequence, baseline, item, classify(baseline, item), series[1]);
   const quality = { ...cycle.quality,samples:(cycle.quality.samples||0)+1,...partialQuality };
   if (item.resets_at && new Date(item.observed_at)>=new Date(item.resets_at)) { quality.stale_window_boundary=true; quality.gap=true; }
   if (item.quality?.cached) { quality.cached_samples=(quality.cached_samples||0)+1; quality.gap=true; }
