@@ -728,16 +728,18 @@ async function testUsageOverviews(client) {
   } };
   let dualPlan = null;
   let failArchive = false;
+  let archiveRows;
   const archiveCalls = [];
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
+    remainingUsageRanges: require('../utils/usage-detail-ranges').remainingUsageRanges,
     require(name) {
       if (name === '../../utils/usage-agg') return {
         computeDualPlan: async () => dualPlan,
         async fetchArchivedUserDaily(options) {
           archiveCalls.push(options);
           if (failArchive) throw new Error('归档读取失败');
-          return [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
+          return archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
         },
       };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -836,7 +838,7 @@ async function testUsageOverviews(client) {
   assert.equal(empty.summary.total_cost, null);
 
   dualPlan = { agg: { start: '2026-11-01', end: '2026-11-02' }, detailRanges: [] };
-  const archived = await overview({ team_id: '9' }, 0);
+  const archived = await overview({ team_id: '9', end: '2026-11-01' }, 0);
   assert.equal(archived.daily.length, 1);
   assert.equal(archived.summary.total_requests, 2);
   assert.equal(archived.summary.total_tokens, 30);
@@ -860,6 +862,19 @@ async function testUsageOverviews(client) {
   assert.equal(partial.summary.total_requests, 5);
   assert.equal(partial.summary.total_tokens, 159);
   await assertSingleOverviewScan();
+
+  dualPlan = { agg: { start: '2026-11-01', end: '2026-11-03' }, detailRanges: [] };
+  archiveRows = [
+    { date: '2026-11-01', requests: 2, tokens: 30 },
+    { date: '2026-11-03', requests: 1, tokens: 99 },
+  ];
+  const gap = await overview({ end: '2026-11-03' });
+  assert.deepEqual(calls[0].params.slice(1), ['2026-11-02', '2026-11-02']);
+  assert.deepEqual(Array.from(gap.daily, row => row.date), ['2026-11-01', '2026-11-02', '2026-11-03']);
+  assert.equal(gap.summary.total_requests, 5);
+  assert.equal(gap.summary.total_tokens, 159);
+  archiveRows = [];
+  assert.equal((await overview()).summary.total_requests, '4');
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,

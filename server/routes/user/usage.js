@@ -11,6 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
+const { remainingUsageRanges } = require('../../utils/usage-detail-ranges');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
 // 获取用户总使用统计
@@ -119,8 +120,9 @@ router.get('/stats', requireAuth, async (req, res) => {
         const agg = require('../../utils/usage-agg');
         const plan = await agg.computeDualPlan(start_date, end_date);
         if (plan?.agg) {
-          archivedDaily = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
-          detailRanges = plan.detailRanges;
+          const rows = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
+          detailRanges = remainingUsageRanges(start_date, end_date, rows);
+          archivedDaily = rows;
         }
       }
     } catch (e) {
