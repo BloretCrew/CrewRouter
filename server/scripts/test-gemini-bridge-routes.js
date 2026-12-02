@@ -13,7 +13,7 @@ const realUrlValidator = require('../utils/url-validator');
 
 const noop = () => {};
 const asyncNoop = async () => {};
-const state = { queue: ['route-primary'], provider: null, upstreamPort: null, received: [] };
+const state = { queue: ['route-primary'], provider: null, upstreamPort: null, received: [], billedUsage: [] };
 const mocks = new Map();
 const mock = (relative, exports) => mocks.set(path.resolve(__dirname, '..', relative), exports);
 const logger = { info: noop, warn: noop, error: noop, debug: noop, stream: noop };
@@ -48,7 +48,12 @@ mock('middleware/oauth-bearer.js', {
   }
 });
 mock('utils/trace-session.js', { recordEvent: asyncNoop });
-mock('utils/billing.js', { calculateCost: () => ({ weightedTokens: 0, pointsCost: 0 }) });
+mock('utils/billing.js', {
+  calculateCost(_model, { promptTokens, completionTokens, cachedTokens }) {
+    state.billedUsage.push({ promptTokens, completionTokens, cachedTokens });
+    return { weightedTokens: 0, pointsCost: 0 };
+  }
+});
 mock('utils/quota-data.js', { recordQuotaData: noop });
 mock('utils/model-uptime.js', { recordModelCall: noop });
 mock('utils/model-test.js', { recordLiveCallTest: noop });
@@ -191,8 +196,9 @@ function startUpstream() {
 
     if (url.includes(':streamGenerateContent')) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, index: 0 }] })}\n\n`);
-      res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [] }, index: 0, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5 } })}\n\n`);
+      res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, index: 0 }], usageMetadata: { promptTokenCount: 8 } })}\n\n`);
+      res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [] }, index: 0, finishReason: 'STOP' }], usageMetadata: { candidatesTokenCount: 3, thoughtsTokenCount: 2, totalTokenCount: 15 } })}\n\n`);
+      res.write('data: {"usageMetadata":{"cachedContentTokenCount":4}}\n\n');
       return res.end();
     }
 
@@ -447,6 +453,7 @@ test('Gemini provider serves OpenAI Chat clients', async () => {
 
 test('Gemini provider streams to OpenAI Chat clients', async () => {
   await withGateway(async server => {
+    const before = state.billedUsage.length;
     const out = await request(server, 'POST', '/v1/chat/completions', {
       model: 'x', messages: [{ role: 'user', content: 'hello' }], stream: true
     }, { Authorization: 'Bearer local-key-primary' });
@@ -454,6 +461,14 @@ test('Gemini provider streams to OpenAI Chat clients', async () => {
     assert.match(out.text, /"content":"hi"/);
     assert.match(out.text, /"finish_reason":"stop"/);
     assert.match(out.text, /data: \[DONE\]/);
+    const frames = [...out.text.matchAll(/^data: (\{.+\})$/gm)].map(match => JSON.parse(match[1]));
+    const { usage } = frames.at(-1);
+    assert.equal(usage.prompt_tokens, 8);
+    assert.equal(usage.completion_tokens, 5);
+    assert.equal(usage.total_tokens, 15);
+    assert.equal(usage.prompt_tokens_details.cached_tokens, 4);
+    assert.equal(usage.completion_tokens_details.reasoning_tokens, 2);
+    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 8, completionTokens: 5, cachedTokens: 4 }]);
     const upstream = state.received.at(-1);
     assert.match(upstream.url, /:streamGenerateContent\?alt=sse$/);
   }, 'gemini');

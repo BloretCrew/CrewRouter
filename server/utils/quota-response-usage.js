@@ -1,13 +1,8 @@
 'use strict';
 
-const GEMINI_USAGE_KEYS = ['promptTokenCount', 'candidatesTokenCount', 'thoughtsTokenCount', 'cachedContentTokenCount', 'toolUsePromptTokenCount', 'totalTokenCount'];
+const { mergeGeminiUsageCounts } = require('../protocol/gemini-usage');
+const { MAX_USAGE_TOKEN_COUNT, observedTokenCount } = require('./usage-token-count');
 const ANTHROPIC_USAGE_KEYS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
-const MAX_USAGE_TOKEN_COUNT = 2147483647;
-
-function observedTokenCount(value) {
-  const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
-  return Number.isSafeInteger(count) && count >= 0 && count <= MAX_USAGE_TOKEN_COUNT ? count : null;
-}
 
 function usageMetadata(usage) {
   if (!usage || typeof usage !== 'object') return { usage_quality: 'unknown' };
@@ -39,23 +34,7 @@ function mergeOpenAIQuotaUsage(counts, usage) {
   return counts.total_tokens == null && (counts.input_tokens ?? 0) + (counts.output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT ? null : counts;
 }
 
-function mergeGeminiUsage(counts, usage) {
-  let updated = false;
-  let componentsChanged = false;
-  let explicitTotal;
-  for (const key of GEMINI_USAGE_KEYS) {
-    const count = observedTokenCount(usage[key]);
-    if (count == null) continue;
-    updated = true;
-    if (key === 'totalTokenCount') {
-      explicitTotal = count;
-    } else {
-      if (key !== 'cachedContentTokenCount' && counts[key] !== count) componentsChanged = true;
-      counts[key] = count;
-    }
-  }
-  if (!updated) return null;
-  if (explicitTotal != null || componentsChanged) counts.totalTokenCount = explicitTotal;
+function geminiQuotaUsage(counts) {
   const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
   const output = candidatesTokenCount == null && thoughtsTokenCount == null ? undefined : (candidatesTokenCount ?? 0) + (thoughtsTokenCount ?? 0);
   const total = counts.totalTokenCount ?? ((promptTokenCount ?? 0) + (output ?? 0) + (toolUsePromptTokenCount ?? 0));
@@ -96,7 +75,7 @@ function createQuotaUsageObserver(format, destination) {
       usage = mergeOpenAIQuotaUsage(openAIQuotaCounts, responseUsage || usage);
     } else if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
       geminiCounts ??= {};
-      usage = mergeGeminiUsage(geminiCounts, value.usageMetadata);
+      if (mergeGeminiUsageCounts(geminiCounts, value.usageMetadata)) usage = geminiQuotaUsage(geminiCounts);
     }
     const metadata = usage && usageMetadata(usage);
     if (metadata?.usage_quality !== 'actual') return;

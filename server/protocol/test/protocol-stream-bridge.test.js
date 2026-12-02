@@ -35,6 +35,23 @@ test('bridge recognizes Gemini prompt blocks and preserves usage after the finis
   assert.equal(events.at(-1).usage.inputTokens, 3);
 });
 
+test('Gemini bridge recomputes changed totals and retains usage details across frames', async () => {
+  const details = [{ modality: 'TEXT', tokenCount: 8 }];
+  const [initial, changed, ignored, extrasOnly] = await readBridgeFrames('gemini',
+    { usageMetadata: { promptTokenCount: 8, candidatesTokenCount: 3, thoughtsTokenCount: 2, toolUsePromptTokenCount: 1, totalTokenCount: 15, promptTokensDetails: details } },
+    { candidates: [{ finishReason: 'STOP' }], usageMetadata: { candidatesTokenCount: 0, promptTokenCount: -1 } },
+    { usageMetadata: { totalTokenCount: 'invalid' } },
+    { usageMetadata: { trafficType: 'ON_DEMAND' } },
+  );
+  assert.equal(initial.usage.totalTokens, 15);
+  assert.equal(changed.usage.inputTokens, 8);
+  assert.equal(changed.usage.outputTokens, 2);
+  assert.equal(changed.usage.totalTokens, 11);
+  assert.equal(ignored.usage, undefined);
+  assert.equal(extrasOnly.usage.totalTokens, 11);
+  assert.deepEqual(extrasOnly.usage.passthrough.gemini, { promptTokensDetails: details, trafficType: 'ON_DEMAND' });
+});
+
 test('bridge releases definitive terminal streams without waiting for another upstream read', async () => {
   const oversizedFrame = Buffer.alloc(40 * 1024 * 1024 + 1, 'x');
   oversizedFrame.write('data: ');

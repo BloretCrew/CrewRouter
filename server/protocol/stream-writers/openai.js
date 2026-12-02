@@ -3,7 +3,7 @@
 const wireShapes = require('../wire-shapes');
 const { mediaPlaceholder } = require('../helpers');
 const { formatDone } = require('../sse');
-const { nowSeconds, genId, snapshotUsage, wireUsageFromIr, createToolStateIndex } = require('./shared');
+const { nowSeconds, genId, snapshotUsage, createToolStateIndex } = require('./shared');
 
 function createOpenAIWriter(options = {}) {
   const id = options.id || genId('chatcmpl');
@@ -129,7 +129,13 @@ function createOpenAIWriter(options = {}) {
         created,
         model,
         choices: [{ index: 0, delta: {}, finish_reason: mapped }],
-        ...(finalUsage ? { usage: wireShapes.chatUsage(wireUsageFromIr(finalUsage)) } : {})
+        ...(finalUsage ? { usage: wireShapes.chatUsage({
+          prompt_tokens: finalUsage.inputTokens ?? 0,
+          completion_tokens: finalUsage.outputTokens ?? 0,
+          total_tokens: finalUsage.totalTokens,
+          prompt_tokens_details: { cached_tokens: finalUsage.cachedInputTokens },
+          completion_tokens_details: { reasoning_tokens: finalUsage.reasoningTokens }
+        }) } : {})
       });
       await write(formatDone());
     },

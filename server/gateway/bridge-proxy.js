@@ -1,6 +1,7 @@
 'use strict';
 
 const protocolBridge = require('../protocol/bridge');
+const { mergeGeminiUsageSnapshot } = require('../protocol/gemini-usage');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
@@ -78,7 +79,7 @@ function incompleteStream() {
   return Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
 }
 
-function parseFrame(format, frame) {
+function parseFrame(format, frame, geminiUsage) {
   const namedFailure = frame.event === 'error' || frame.event === 'response.failed';
   if (!frame.data && !namedFailure) return null;
   if (frame.done && !namedFailure) return { done: true, event: null };
@@ -100,6 +101,9 @@ function parseFrame(format, frame) {
     error.status = Number(upstreamError?.code) || 502;
     throw error;
   }
+  if (geminiUsage && parsed?.usageMetadata !== undefined) {
+    parsed.usageMetadata = mergeGeminiUsageSnapshot(geminiUsage, parsed.usageMetadata);
+  }
   const event = protocolBridge.decodeStreamEvent(format, parsed);
   return { event, terminal: isTerminalEvent(format, event) };
 }
@@ -116,8 +120,9 @@ async function* readUpstreamEvents(response, format, options = {}) {
   const onAbort = () => cleanup.interrupt(signal.reason);
   let terminal = false;
   let finished = false;
+  const geminiUsage = format === 'gemini' ? {} : null;
   const readChunk = createUpstreamSSEChunkReader(frame => {
-    const parsed = parseFrame(format, frame);
+    const parsed = parseFrame(format, frame, geminiUsage);
     if (!parsed) return;
     if (parsed.done) {
       if (format !== 'openai' && !terminal) throw incompleteStream();
