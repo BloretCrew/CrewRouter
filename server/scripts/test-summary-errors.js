@@ -130,6 +130,21 @@ async function main() {
   assert.equal(detailEvents[0].role, 'system');
   assert.equal(detailEvents[1].type, 'thinking');
   assert.deepEqual(detailEvents[2].argsObj, { value: 'example' });
+  const history = Array.from({ length: 125 }, (_, index) => ({ role: 'user', content: `history-${index}` }));
+  const records = sessionShared.buildDetailRecords([
+    { id: 1, tokens_used: 2, messages: history },
+    { id: 2, tokens_used: 3, messages: history, response: 'different response', response_model: 'other' },
+    { id: 3, messages: [...history, { role: 'user', content: 'new turn' }] },
+    { id: 4, messages: [{ role: 'user', content: 'unrelated request' }] },
+  ]);
+  assert.deepEqual(records.map(record => record.id), [1, 3, 4]);
+  assert.equal(records[0].repeatCount, 2);
+  assert.equal(records[0].tokens, 5);
+  assert.equal(records[0].modelIdentities[1].response_model, 'other');
+  assert.equal(records[0].eventsCount, 125);
+  assert.equal(records[0].eventsTruncated, true);
+  assert.equal(records[0].events[0].text, 'history-5');
+  assert.deepEqual(records.slice(1).map(record => record.events.map(event => event.text)), [['new turn'], ['unrelated request']]);
   for (const count of [1, 13, 20, 30]) {
     const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(1494, '文') }));
     const text = events.map(event => `[用户] ${event.text}`).join('\n');

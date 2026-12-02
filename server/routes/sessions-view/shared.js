@@ -354,8 +354,10 @@ function buildExcerpt(text, lowerKeyword) {
 }
 
 function buildDetailRecords(rawRows) {
-  let prevEvents = null; // 上一条记录的完整事件流
-  const rawRecords = rawRows.map(row => {
+  let previousEvents = [];
+  let previousSerialized = [];
+  const merged = [];
+  for (const row of rawRows) {
     const events = parseMessagesToEvents(row.messages);
     // 列级 reasoning_content（响应侧思考）有而消息流里没有 thinking 时补充
     const reasoningHead = truncStr(String(row.reasoning_content || '').trim(), LIMIT_THINKING);
@@ -369,24 +371,24 @@ function buildDetailRecords(rawRows) {
     }
     // 跨请求增量去重：客户端每请求重放全量上下文，相邻记录的 events 有长公共前缀。
     // 只保留相对前一条记录新增的尾部事件；完全相同则 events 置空（前端跳过渲染）。
-    let newEvents = events;
-    if (prevEvents) {
-      const ser = (e) => JSON.stringify(e);
-      const a = events.map(ser);
-      const b = prevEvents.map(ser);
-      let common = 0;
-      const maxCommon = Math.min(a.length, b.length);
-      while (common < maxCommon && a[common] === b[common]) common++;
-      // 公共前缀超过一半视为上下文重放，只展示新增尾部；否则保留全量（可能是并行请求）
-      if (common >= Math.ceil(a.length / 2) || common === a.length) {
-        newEvents = events.slice(common);
-      }
+    const serialized = [];
+    let common = 0;
+    const maxCommon = Math.min(events.length, previousEvents.length);
+    while (common < maxCommon) {
+      const current = JSON.stringify(events[common]);
+      serialized.push(current);
+      const previous = common < previousSerialized.length
+        ? previousSerialized[common] : JSON.stringify(previousEvents[common]);
+      if (current !== previous) break;
+      common++;
     }
-    prevEvents = events;
-    const eventsTruncated = newEvents.length > MAX_EVENTS_PER_RECORD;
-    if (eventsTruncated) newEvents = newEvents.slice(-MAX_EVENTS_PER_RECORD);
+    previousEvents = events;
+    previousSerialized = serialized;
+    const start = common >= Math.ceil(events.length / 2) ? common : 0;
+    const eventsTruncated = events.length - start > MAX_EVENTS_PER_RECORD;
+    const newEvents = events.slice(Math.max(start, events.length - MAX_EVENTS_PER_RECORD));
 
-    return {
+    const record = {
       id: row.id,
       ts: row.created_at,
       model: row.model_id || null,
@@ -409,22 +411,15 @@ function buildDetailRecords(rawRows) {
       origCtxMsgs: row.orig_ctx_msgs == null ? null : Number(row.orig_ctx_msgs),
       origCtxBytes: row.orig_ctx_bytes == null ? null : Number(row.orig_ctx_bytes),
     };
-  });
-
-  // 相同请求合并：相邻记录 events 完全一致 → 视为同一次调用，
-  // tokens/cachedTokens 累加进第一条并记 repeatCount，其余从返回中剔除
-  const merged = [];
-  for (const rec of rawRecords) {
-    const last = merged[merged.length - 1];
-    // 完全相同的请求（原始事件流 hash 一致）：并入前一条，tokens 累加
-    if (last && rec.userFingerprint && rec.userFingerprint === last.userFingerprint) {
-      last.modelIdentities.push(...rec.modelIdentities);
-      last.tokens += rec.tokens;
-      last.cachedTokens += rec.cachedTokens;
+    const last = merged.at(-1);
+    if (last?.userFingerprint === record.userFingerprint) {
+      last.modelIdentities.push(...record.modelIdentities);
+      last.tokens += record.tokens;
+      last.cachedTokens += record.cachedTokens;
       last.repeatCount = (last.repeatCount || 1) + 1;
       continue;
     }
-    merged.push(rec);
+    merged.push(record);
   }
   return merged;
 }
