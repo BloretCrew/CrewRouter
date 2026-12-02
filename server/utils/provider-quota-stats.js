@@ -119,7 +119,7 @@ function groupItems(accounts) {
   return [...groups.values()];
 }
 
-function summarizeOverviewAccounts(rows, options, contributionByProvider, contributionFiltered) {
+function summarizeOverviewAccounts(rows, options, contributionByProvider) {
   const accounts = [];
   const allowedProviders = new Set();
   const ids = new Set();
@@ -135,7 +135,6 @@ function summarizeOverviewAccounts(rows, options, contributionByProvider, contri
   for (const row of rows) {
     const providerId = String(row.provider_id);
     const contribution = contributionByProvider.get(providerId);
-    if (contributionFiltered && !contribution) continue;
     const observedAt = Date.parse(row.observed_at);
     if (options.status === 'stale' && row.observed_at && !(observedAt < staleBefore) && row.last_attempt_status !== 'failed') continue;
     const item = publicItem(row);
@@ -228,7 +227,6 @@ async function queryUsageContribution(pool, options, scope, userId) {
 
 async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) {
   const options = parseQuotaQuery(query);
-  const latest = await queryOverviewLatest(pool, options, scope, userId);
   const usage = await queryUsageContribution(pool, options, scope, userId);
   const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
   const contributionByProvider = new Map();
@@ -240,11 +238,13 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     total.cost += row.cost;
     contributionByProvider.set(providerId, total);
   }
+  const contributingProviders = contributionFiltered ? [...contributionByProvider.keys()] : null;
+  const latest = await queryOverviewLatest(pool, options, scope, userId, contributingProviders);
   const { accounts, allowedProviders, selectedMappings, summary, lastObserved } =
-    summarizeOverviewAccounts(latest, options, contributionByProvider, contributionFiltered);
+    summarizeOverviewAccounts(latest, options, contributionByProvider);
   const historyRows = await queryOverviewTrend(pool, options, scope, userId, {
     selectedMappings: options.status ? selectedMappings : null,
-    contributingProviders: !options.status && contributionFiltered ? contributionByProvider : null,
+    contributingProviders: options.status ? null : contributingProviders,
   });
   const { trend, firstObserved, gaps, samples, consumptionByGroup } = collectOverviewTrend(historyRows);
   const coverage = {
@@ -266,9 +266,15 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   };
 }
 
-async function queryOverviewLatest(pool, options, scope, userId) {
+function scopeContributingProviders(providerIds, params) {
+  return providerIds ? ` AND a.provider_id = ANY($${params.push(providerIds)}::text[])` : '';
+}
+
+async function queryOverviewLatest(pool, options, scope, userId, contributingProviders) {
+  if (contributingProviders?.length === 0) return [];
   const params = [options.start, options.end];
   const permission = accountScope(options, scope, userId, params);
+  const contributionFilter = scopeContributingProviders(contributingProviders, params);
   const dailyItemFilter = itemScope(options, 'fd', [...params]);
   const rawItemFilter = itemScope(options, 'oi', params);
   const itemJoin = rawItemFilter ? 'JOIN' : 'LEFT JOIN';
@@ -286,7 +292,7 @@ async function queryOverviewLatest(pool, options, scope, userId) {
         WHERE o0.account_id = a.id AND o0.provider_id = a.provider_id AND o0.checked_at < ${endExclusive}
         ORDER BY o0.checked_at DESC, o0.id DESC LIMIT 1
       ) attempt ON TRUE
-      WHERE a.active = TRUE AND a.legacy = FALSE AND $1::date <= $2::date AND ${permission}
+      WHERE a.active = TRUE AND a.legacy = FALSE AND $1::date <= $2::date AND ${permission}${contributionFilter}
     ) mappings ${statusFilter}
   ), account_observations AS MATERIALIZED (
     SELECT accounts.account_id, COALESCE(o.provider_name, fallback.provider_name) AS provider_name,
@@ -331,7 +337,7 @@ async function queryOverviewLatest(pool, options, scope, userId) {
 }
 
 async function queryOverviewTrend(pool, options, scope, userId, { selectedMappings, contributingProviders }) {
-  if (selectedMappings?.size === 0 || contributingProviders?.size === 0) return [];
+  if (selectedMappings?.size === 0 || contributingProviders?.length === 0) return [];
   const params = [options.start, options.end];
   const permission = accountScope(options, scope, userId, params);
   const trendFilter = itemScope(options, 'd', params);
@@ -348,7 +354,7 @@ async function queryOverviewTrend(pool, options, scope, userId, { selectedMappin
     selectedJoin = `JOIN unnest($${params.push(accountIds)}::uuid[], $${params.push(providerIds)}::text[]) AS selected(account_id, provider_id)
       ON selected.account_id = a.id AND selected.provider_id = a.provider_id`;
   }
-  const contributionFilter = contributingProviders ? ` AND a.provider_id = ANY($${params.push([...contributingProviders.keys()])}::text[])` : '';
+  const contributionFilter = scopeContributingProviders(contributingProviders, params);
   const { rows } = await pool.query(`WITH scoped_accounts AS MATERIALIZED (
     SELECT a.id, a.provider_id, a.label FROM ${ACCOUNT_RELATION} a ${selectedJoin} WHERE ${permission}${contributionFilter}
   ), daily AS (

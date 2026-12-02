@@ -71,8 +71,8 @@ test('类型、单位和窗口不混合汇总；百分比和未知单位不可�
 
 test('概览保留失败前有效值，日聚合趋势与独立请求贡献不发生多对多膨胀', async () => {
   const pool = mockPool([
-    [sample, { ...sample, account_id: 'a2', remaining: '30' }],
     [{ provider_id: 'p1', date: '2026-01-20', requests: '3', tokens: '100', cost: '2' }],
+    [sample, { ...sample, account_id: 'a2', remaining: '30' }],
     [{ ...sample, date: '2026-01-20', sample_count: '2', observed_consumption: '5' },
       { account_id: 'a1', provider_id: 'p1', date: null, first_observed_at: '2026-01-01T00:00:00Z' }]
   ]);
@@ -87,20 +87,20 @@ test('概览保留失败前有效值，日聚合趋势与独立请求贡献不�
   assert.equal(result.accounts[0].requests, 3);
   assert.equal(result.coverage.samples, 2);
   assert.equal(result.coverage.usage_complete, false);
-  assert.match(pool.calls[0].sql, /AT TIME ZONE 'Asia\/Shanghai'/);
-  assert.match(pool.calls[0].sql, /provider_quota_daily_agg/);
-  assert.match(pool.calls[0].sql, /DISTINCT ON \(candidate.kind, candidate.unit, candidate.window_key\)/);
+  assert.match(pool.calls[1].sql, /AT TIME ZONE 'Asia\/Shanghai'/);
+  assert.match(pool.calls[1].sql, /provider_quota_daily_agg/);
+  assert.match(pool.calls[1].sql, /DISTINCT ON \(candidate.kind, candidate.unit, candidate.window_key\)/);
   assert.equal(result.coverage.started_at, '2026-01-01T00:00:00Z');
   assert.equal(pool.calls.length, 3);
   assert.equal([...pool.calls[2].sql.matchAll(/hide_provider_quota/g)].length, 1);
   assert.match(pool.calls[2].sql, /historical_coverage AS/);
-  assert.match(pool.calls[1].sql, /NOT EXISTS \(SELECT 1 FROM provider_usage_archived/);
-  assert.doesNotMatch(pool.calls[1].sql, /JOIN provider_quota_observation/);
-  assert.match(pool.calls[1].sql, /u.user_id = \$3/);
+  assert.match(pool.calls[0].sql, /NOT EXISTS \(SELECT 1 FROM provider_usage_archived/);
+  assert.doesNotMatch(pool.calls[0].sql, /JOIN provider_quota_observation/);
+  assert.match(pool.calls[0].sql, /u.user_id = \$3/);
 });
 
 test('无可见账户时概览不会泄漏请求或趋势', async () => {
-  const pool = mockPool([[], [{ provider_id: 'p1', requests: 3, tokens: 100, cost: 2 }], []]);
+  const pool = mockPool([[{ provider_id: 'p1', requests: 3, tokens: 100, cost: 2 }], [], []]);
   const result = await queryProviderQuotaOverview(pool, range, 'user', 7);
   assert.equal(result.accounts.length, 0);
   assert.equal(result.trend.length, 0);
@@ -115,10 +115,9 @@ test('概览按账户去重各状态，最新观测只取贡献筛选后的账�
     { ...sample, observed_at: time(6), last_attempt_status: 'failed', remaining: 0 },
     { ...sample, observed_at: time(3), last_attempt_status: 'partial', used_percent: 95 },
     { ...sample, account_id: 'a2', observed_at: time(36), last_attempt_status: 'success' },
-    { ...sample, account_id: 'a3', provider_id: 'p2', observed_at: time(0), last_attempt_status: 'success' },
   ];
   const usage = [{ provider_id: 'p1', date: query.end, requests: '1', tokens: '2', cost: '3' }];
-  const result = await queryProviderQuotaOverview(mockPool([latest, usage, []]), query);
+  const result = await queryProviderQuotaOverview(mockPool([usage, latest, []]), query);
   assert.deepEqual(result.summary, { accounts: 2, providers: 1, success: 1, failed: 1, stale: 2, low: 1 });
   assert.equal(result.coverage.last_observed_at, time(3));
   assert.deepEqual(result.accounts.map(row => row.account_id), ['a1', 'a1', 'a2']);
@@ -136,7 +135,7 @@ test('趋势分组保留供应商展示行，覆盖统计按账户日期去重',
     { ...first, date: '2026-01-22', observed_at: '2026-01-22T00:00:00Z', sample_count: '4', observed_consumption: null, quality: { last_event: 'gap' } },
     { ...first, date: '2026-01-24', observed_at: '2026-01-24T00:00:00Z', sample_count: '5', observed_consumption: '0' }
   ];
-  const result = await queryProviderQuotaOverview(mockPool([[sample, monthly, withoutConsumption], [], daily]), range);
+  const result = await queryProviderQuotaOverview(mockPool([[], [sample, monthly, withoutConsumption], daily]), range);
   assert.equal(result.trend.length, 6);
   assert.equal(result.coverage.samples, 18);
   assert.equal(result.coverage.gaps, 2);
@@ -154,7 +153,7 @@ test('交错的日趋势独立计算各序列间隔，并使用当天去重后�
     day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { provider_id: 'p2', first_observed_at: '2026-01-21T10:00:00Z', sample_count: 3 }),
     day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { provider_id: 'p2', sample_count: 99 }),
   ];
-  const result = await queryProviderQuotaOverview(mockPool([[sample], [], daily]), range);
+  const result = await queryProviderQuotaOverview(mockPool([[], [sample], daily]), range);
   assert.equal(result.coverage.gaps, 1);
   assert.equal(result.coverage.samples, 5);
   assert.equal(result.trend.length, 6);
@@ -167,14 +166,14 @@ test('供应商用量在多个账户间复用，但趋势只返回可见供应�
     { provider_id: 'p1', date: '2026-01-21', requests: '2', tokens: '20', cost: '0.50' },
     { provider_id: 'p3', date: '2026-01-21', requests: '99', tokens: '99', cost: '99' }
   ];
-  const overview = await queryProviderQuotaOverview(mockPool([latest, usage, []]), range);
+  const overview = await queryProviderQuotaOverview(mockPool([usage, latest, []]), range);
   const metrics = ({ requests, tokens, cost }) => ({ requests, tokens, cost });
   assert.deepEqual(overview.accounts.map(metrics), [
     { requests: 5, tokens: 30, cost: 0.75 }, { requests: 5, tokens: 30, cost: 0.75 }, { requests: 0, tokens: 0, cost: 0 }
   ]);
   assert.deepEqual(overview.usage_trend.map(row => [row.date, row.requests]), [['2026-01-20', 3], ['2026-01-21', 2]]);
 
-  const filtered = await queryProviderQuotaOverview(mockPool([latest, usage, []]), { ...range, model_id: 'model' });
+  const filtered = await queryProviderQuotaOverview(mockPool([usage, latest.slice(0, 2), []]), { ...range, model_id: 'model' });
   assert.deepEqual(filtered.accounts.map(row => row.account_id), ['a1', 'a2']);
   assert.deepEqual(filtered.usage_trend, overview.usage_trend);
 });
@@ -237,7 +236,7 @@ test('多维请求默认响应兼容，关联分析单独返回去重账户面�
   const basePool = mockPool([[row]]);
   const base = await queryMultiDimensionStats(basePool, {}, 'user', 7);
   assert.deepEqual(base, { dimensions: ['model'], metric: 'requests', rows: [{ labels: ['模型'], values: ['m1'], requests: 2, tokens: 10, cost: 1 }] });
-  const pool = mockPool([[row], [sample], [], []]);
+  const pool = mockPool([[row], [], [sample], []]);
   const result = await queryMultiDimensionStats(pool, { ...range, data_source: 'association', provider_id: 'p1' }, 'user', 7);
   assert.equal(result.rows[0].requests, 2);
   assert.equal(result.provider_quota.accounts.length, 1);
@@ -260,12 +259,12 @@ test('管理员和用户路由均注册额度与历史入口，固定组合接�
 
 test('多维按选择维度聚合已知单位金额，未知单位与账户使用率不相加', async () => {
   const accounts = [sample, { ...sample, account_id: 'a2', remaining: 30 }, { ...sample, account_id: 'a3', unit: 'unknown', remaining: 7 }, { ...sample, account_id: 'a4', unit: 'unknown', remaining: 8 }];
-  const pool = mockPool([accounts, [], []]);
+  const pool = mockPool([[], accounts, []]);
   const result = await queryMultiDimensionStats(pool, { ...range, data_source: 'quota', dimensions: 'provider', metric: 'remaining' }, 'admin');
   assert.equal(result.rows.find(row => row.unit === 'USD').value, 110);
   assert.equal(result.rows.filter(row => row.unit === 'unknown').length, 2);
   assert.equal(result.rows.find(row => row.unit === 'USD').account_ids.length, 2);
-  const percentPool = mockPool([[{ ...sample, kind: 'window', unit: 'percent', used_percent: 30 }, { ...sample, account_id: 'a2', kind: 'window', unit: 'percent', used_percent: 70 }], [], []]);
+  const percentPool = mockPool([[], [{ ...sample, kind: 'window', unit: 'percent', used_percent: 30 }, { ...sample, account_id: 'a2', kind: 'window', unit: 'percent', used_percent: 70 }], []]);
   const percent = await queryMultiDimensionStats(percentPool, { ...range, data_source: 'quota', dimensions: 'provider,account', metric: 'used_percent' }, 'admin');
   assert.equal(percent.rows.length, 2);
   assert.ok(percent.rows.every(row => !row.aggregatable));
@@ -328,7 +327,7 @@ test('附加额度保持请求SQL、维度和指标不变', async () => {
   const row={value_0:'codex',name_0:'Codex',value_1:'m1',name_1:'模型',requests:2,tokens:123,cost:'1'};
   const original=mockPool([[row]]);
   const base=await queryMultiDimensionStats(original,{...range,dimensions:'source,model',metric:'tokens'},'user',7);
-  const enriched=mockPool([[row],[sample],[],[]]);
+  const enriched=mockPool([[row],[],[sample],[]]);
   const data=await queryMultiDimensionStats(enriched,{...range,dimensions:'source,model',metric:'tokens',include_quota:'true'},'user',7);
   assert.equal(enriched.calls[0].sql,original.calls[0].sql);
   assert.deepEqual(enriched.calls[0].params,original.calls[0].params);

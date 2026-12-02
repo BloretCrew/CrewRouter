@@ -135,23 +135,31 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       INSERT INTO provider_quota_daily_agg(account_id,provider_id,provider_name,date,kind,unit,window_key,sample_count,success_count,first_observed_at,last_observed_at,last_total,last_used,last_remaining,observed_consumption)
       VALUES('00000000-0000-0000-0000-000000000002','p2','成功供应商','2026-01-02','balance','USD','',7,7,'2025-11-01T00:00:00Z','2026-01-02T00:00:00Z',100,30,70,30);`);
     const queriedTrend = [];
-    const trackedTrendDb = { async query(sql, params) {
+    const queriedLatest = [];
+    const trackedOverviewDb = { async query(sql, params) {
       const result = await db.query(sql, params);
       if (sql.includes('historical_coverage AS')) queriedTrend.push(result.rows);
+      if (sql.includes('eligible_mappings AS')) queriedLatest.push(result.rows);
       return result;
     } };
-    const failedOnly = await queryProviderQuotaOverview(trackedTrendDb, { ...range, status: 'failed' }, 'admin');
+    const failedOnly = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, status: 'failed' }, 'admin');
     assert.deepEqual(queriedTrend[0].map(row => row.provider_id), ['p1', 'p1'], '趋势 SQL 只返回所选映射的日数据和覆盖起点');
     assert.equal(failedOnly.groups.find(row => row.unit === 'USD').observed_consumption, 10, 'failed消耗不能混入成功账户的30');
     assert.equal(failedOnly.trend.length, 1);
     assert.equal(failedOnly.trend[0].provider_id, 'p1');
     assert.equal(failedOnly.coverage.samples, 1);
     assert.equal(failedOnly.coverage.started_at.toISOString(), '2026-01-02T00:00:00.000Z');
-    const contributionOnly = await queryProviderQuotaOverview(trackedTrendDb, { ...range, model_id: 'm1' }, 'admin');
+    const contributionOnly = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, model_id: 'm1', kind: 'balance', unit: 'USD' }, 'admin');
+    assert.deepEqual(queriedLatest[1].map(row => row.provider_id), ['p1'], '最新观测 SQL 排除没有匹配请求的供应商');
+    assert.deepEqual(contributionOnly.accounts.map(row => [row.provider_id, row.remaining]), [['p1', 80]]);
     assert.deepEqual(queriedTrend[1].map(row => row.provider_id), ['p1', 'p1'], '趋势 SQL 排除没有匹配请求的供应商');
     assert.deepEqual(contributionOnly.trend, failedOnly.trend);
-    const noMatches = await queryProviderQuotaOverview(trackedTrendDb, { ...range, status: 'partial' }, 'admin');
-    const noIntersection = await queryProviderQuotaOverview(trackedTrendDb, { ...range, status: 'success', model_id: 'm1' }, 'admin');
+    const noMatches = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, status: 'partial' }, 'admin');
+    const noIntersection = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, status: 'success', model_id: 'm1' }, 'admin');
+    const noContribution = await queryProviderQuotaOverview(trackedOverviewDb, { ...range, model_id: 'missing' }, 'admin');
+    assert.equal(queriedLatest.length, 4, '没有请求贡献时不查询最新观测');
+    assert.deepEqual(noContribution.accounts, []);
+    assert.deepEqual(noContribution.trend, []);
     assert.equal(queriedTrend.length, 2, '无匹配映射时不查询趋势');
     assert.deepEqual(noMatches.trend, []);
     assert.equal(noMatches.coverage.started_at, null);
