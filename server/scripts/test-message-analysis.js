@@ -53,6 +53,17 @@ let deeplyNested = 'nested';
 for (let depth = 0; depth < 20000; depth += 1) deeplyNested = [deeplyNested];
 assert.strictEqual(analyzeMessages([{ content: deeplyNested }]).messages[0].characters, 6);
 
+for (const messages of [[], nested.messages.map(message => ({ role: message.role, content: '' })), [
+  { role: 'system', content: '<user_info> : extra</user_info><git_status></git_status><jj_status>ignored</jj_status>' },
+  { role: 'user', content: '<user_info>Workspace Path: /later</user_info><git_status>## main</git_status><user_query>hi</user_query>' },
+  { role: 'user', content: 'Working directory:' },
+  { role: 'user', content: '/fallback<project_layout>tree</project_layout><environment_context>env</environment_context>' },
+]]) {
+  const { messages: details, ...summary } = analyzeMessages(messages);
+  assert.equal(details.length, messages.length);
+  assert.deepStrictEqual(analyzeMessages(messages, { includeMessages: false }), summary);
+}
+
 const aggregate = aggregateMessageStats([
   { created_at: '2026-08-11T00:00:00.000Z', request_source: 'grok', messages: result.messages.map(m => ({ role: m.role, content: m.index === 1 ? '<user_info>Workspace Path: /data/demo</user_info><git_status>## main</git_status>' : (m.has_user_query ? '<user_query>hi</user_query>' : 'system') })) },
 ]);

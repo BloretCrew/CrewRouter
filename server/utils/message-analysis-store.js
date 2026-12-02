@@ -62,7 +62,7 @@ async function ensureMessageAnalysisTable() {
 }
 
 function analyzePendingRow(row) {
-  const analysis = analyzeMessages(row.messages);
+  const analysis = analyzeMessages(row.messages, { includeMessages: false });
   const { values } = analysis;
   return {
     usage_id: row.id,

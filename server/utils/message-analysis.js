@@ -70,7 +70,7 @@ function messageContent(message) {
   return parts.join('');
 }
 
-function analyzeMessages(rawMessages) {
+function analyzeMessages(rawMessages, { includeMessages = true } = {}) {
   let messages = rawMessages;
   if (typeof messages === 'string') {
     try { messages = JSON.parse(messages); } catch { messages = [{ role: 'unknown', content: messages }]; }
@@ -78,18 +78,49 @@ function analyzeMessages(rawMessages) {
   if (!Array.isArray(messages)) messages = messages ? [messages] : [];
 
   const messageTexts = messages.map(messageContent);
-  const perMessage = messages.map((message, index) => {
+  const perMessage = includeMessages ? [] : null;
+  const blockCounts = {};
+  const roles = {};
+  const metadataMessageIndexes = [];
+  let firstUserMessageIndex = -1;
+  let totalCharacters = Math.max(0, messages.length - 1);
+  let totalLines = 0;
+  let info = null;
+  let git = null;
+  let project = null;
+  let environment = null;
+  let reminder = null;
+  messages.forEach((message, index) => {
     const text = messageTexts[index];
     const blocks = extractBlocks(text);
-    const userInfo = parseKeyValueBlock(text, 'user_info');
-    const hasQuery = /<user_query\b[\s>]/i.test(text);
-    return {
+    const blockNames = Object.keys(blocks);
+    const userInfo = (includeMessages || !info) && blocks.user_info ? parseKeyValueBlock(text, 'user_info') : null;
+    const hasQuery = (includeMessages || blockNames.length > 0) && /<user_query\b[\s>]/i.test(text);
+    const role = message?.role || null;
+    const lines = text ? text.split(/\r?\n/).length : 0;
+    const gitStatus = blocks.git_status?.[0] ?? blocks.jj_status?.[0] ?? null;
+    const projectLayout = blocks.project_layout?.[0] ?? null;
+    const environmentContext = blocks.environment_context?.[0] ?? null;
+    const systemReminder = blocks['system-reminder']?.[0] ?? null;
+    if (!info && userInfo) info = userInfo;
+    git ||= gitStatus || null;
+    project ||= projectLayout || null;
+    environment ||= environmentContext || null;
+    reminder ||= systemReminder || null;
+    roles[role || 'unknown'] = (roles[role || 'unknown'] || 0) + 1;
+    if (role === 'user' && firstUserMessageIndex < 0) firstUserMessageIndex = index;
+    totalCharacters += String(index).length + 1 + text.length;
+    totalLines += lines || 1;
+    if (blockNames.length && !hasQuery) metadataMessageIndexes.push(index);
+    for (const block of blockNames) blockCounts[block] = (blockCounts[block] || 0) + 1;
+    if (!includeMessages) return;
+    perMessage.push({
       index,
-      role: message?.role || null,
+      role,
       content_type: Array.isArray(message?.content) ? 'array' : typeof message?.content,
       characters: text.length,
-      lines: text ? text.split(/\r?\n/).length : 0,
-      blocks: Object.keys(blocks),
+      lines,
+      blocks: blockNames,
       block_counts: Object.fromEntries(Object.entries(blocks).map(([k, v]) => [k, v.length])),
       has_user_query: hasQuery,
       user_info: userInfo ? {
@@ -100,24 +131,14 @@ function analyzeMessages(rawMessages) {
         note: userInfo.Note ?? null,
         extra_fields: Object.keys(userInfo).filter(k => !['OS Version', 'Shell', 'Workspace Path', "Today's date", 'Note'].includes(k)),
       } : null,
-      git_status: blocks.git_status?.[0] ?? blocks.jj_status?.[0] ?? null,
-      project_layout: blocks.project_layout?.[0] ?? null,
-      environment_context: blocks.environment_context?.[0] ?? null,
-      system_reminder: blocks['system-reminder']?.[0] ?? null,
-    };
+      git_status: gitStatus,
+      project_layout: projectLayout,
+      environment_context: environmentContext,
+      system_reminder: systemReminder,
+    });
   });
 
-  const blockCounts = {};
-  let totalCharacters = Math.max(0, perMessage.length - 1);
-  let totalLines = 0;
-  for (const item of perMessage) {
-    totalCharacters += String(item.index).length + 1 + item.characters;
-    totalLines += item.lines || 1;
-    for (const block of item.blocks) blockCounts[block] = (blockCounts[block] || 0) + 1;
-  }
-  const info = perMessage.find(m => m.user_info)?.user_info || null;
-  const git = perMessage.find(m => m.git_status)?.git_status || null;
-  let workspacePath = info?.workspace_path;
+  let workspacePath = info?.['Workspace Path'];
   if (!workspacePath) {
     const allMessageText = messageTexts.join('\n');
     workspacePath = allMessageText.match(/(?:Working directory|Primary working directory|Current working directory|Workspace root folder):\s*([^\n<]+)/i)?.[1]?.trim()
@@ -128,33 +149,33 @@ function analyzeMessages(rawMessages) {
   return {
     version: 1,
     message_count: messages.length,
-    roles: perMessage.reduce((out, m) => { out[m.role || 'unknown'] = (out[m.role || 'unknown'] || 0) + 1; return out; }, {}),
+    roles,
     total_characters: totalCharacters,
     total_lines: totalLines,
-    first_user_message_index: perMessage.findIndex(m => m.role === 'user'),
-    metadata_message_indexes: perMessage.filter(m => m.blocks.length > 0 && !m.has_user_query).map(m => m.index),
+    first_user_message_index: firstUserMessageIndex,
+    metadata_message_indexes: metadataMessageIndexes,
     block_counts: blockCounts,
     observed_fields: {
-      os_version: !!info?.os_version,
-      shell: !!info?.shell,
+      os_version: !!info?.['OS Version'],
+      shell: !!info?.Shell,
       workspace_path: !!workspacePath,
-      date: !!info?.date,
-      note: !!info?.note,
+      date: !!info?.["Today's date"],
+      note: !!info?.Note,
       git_status: !!git,
-      project_layout: perMessage.some(m => m.project_layout),
+      project_layout: !!project,
       environment_context: !!blockCounts.environment_context,
     },
     values: {
-      os_version: info?.os_version || null,
-      shell: info?.shell || null,
+      os_version: info?.['OS Version'] || null,
+      shell: info?.Shell || null,
       workspace_path: workspacePath || null,
-      date: info?.date || null,
+      date: info?.["Today's date"] || null,
       git_status: git,
-      project_layout: perMessage.find(m => m.project_layout)?.project_layout || null,
-      environment_context: perMessage.find(m => m.environment_context)?.environment_context || null,
-      system_reminder: perMessage.find(m => m.system_reminder)?.system_reminder || null,
+      project_layout: project,
+      environment_context: environment,
+      system_reminder: reminder,
     },
-    messages: perMessage,
+    ...(includeMessages ? { messages: perMessage } : {}),
   };
 }
 
@@ -195,7 +216,7 @@ function aggregateMessageStats(rows = []) {
     summary.requests += 1;
     summary.total_tokens += Number(row.tokens_used) || 0;
     summary.total_cost += Number(row.cost) || 0;
-    const analysis = row.analysis ? storedAnalysis(row) : analyzeMessages(row.messages);
+    const analysis = row.analysis ? storedAnalysis(row) : analyzeMessages(row.messages, { includeMessages: false });
     if (!analysis) continue;
     if (!analysis.message_count) continue;
     summary.analyzed_requests += 1;
