@@ -25,14 +25,6 @@ const REPORT_SNAPSHOT = `${projectSnapshot('detail.snapshot', REPORT_SNAPSHOT_FI
     WHERE sample->>'phase' IN ('baseline','terminal')
   ) END AS coverage_samples`;
 
-async function transaction(db, fn, isolation = '') {
-  if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
-  const client = await db.connect();
-  try { await client.query(`BEGIN ${isolation}`); const result = await fn(client); await client.query('COMMIT'); return result; }
-  catch (error) { await client.query('ROLLBACK'); throw error; }
-  finally { client.release(); }
-}
-
 function selectPreferredAttempts({ columns = '', joins = '', conditions, limit = '', byCycle = false }) {
   const keys = byCycle ? 'cycle_id,attempt_id' : 'attempt_id';
   return `SELECT DISTINCT ON(${keys}) ${keys},interval_id${columns}
@@ -213,5 +205,5 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, readCsvFacts, readJsonExportInputs,
+module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, selectPreferredAttempts, readCsvFacts, readJsonExportInputs,
   readCurrentReportInputs, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

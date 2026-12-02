@@ -1,20 +1,9 @@
 'use strict';
 
-async function withReadSnapshot(pool, read) {
-  const client = await pool.connect();
-  let releaseError;
-  try {
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const result = await read(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    try { await client.query('ROLLBACK'); }
-    catch (rollbackError) { releaseError = rollbackError; }
-    throw error;
-  } finally {
-    client.release(releaseError);
-  }
+const { withTransaction } = require('./postgres-transaction');
+
+function withReadSnapshot(db, read, { allowExistingClient = false } = {}) {
+  return withTransaction(db, read, { readSnapshot: true, allowExistingClient });
 }
 
 async function readCursorBatches(client, sql, params, batchSize, consume) {

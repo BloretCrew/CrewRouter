@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const stats = require('./provider-quota-stats');
 const { summarize, captureCoverage } = require('./quota-cycle-report');
-const { transaction } = require('./quota-cycle-read');
+const { withTransaction } = require('./postgres-transaction');
 const { reportBatches, readPublicationBatch, preparePublication, publishReports } = require('./quota-cycle-publication');
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
@@ -188,7 +188,7 @@ async function processObservation(db, observation, items = observation.items || 
     await db.query(`UPDATE quota_cycles SET quality=quality||'{"gap":true,"failed_observation":true}'::jsonb WHERE account_id=$1 AND ended_at IS NULL`,[accountId]);
     await markSeriesDirty(db,accountId); return {cycles:[],skipped:true};
   }
-  return transaction(db,async client=>{
+  return withTransaction(db, async client => {
     const cycles=[];
     const samples = items.filter(item => ['balance', 'window'].includes(item.kind)).map(item => {
       const series = [accountId, item.kind, item.unit, item.window_key || ''];
@@ -205,10 +205,10 @@ async function processObservation(db, observation, items = observation.items || 
       }
     }
     return {cycles:[...new Set(cycles)],reports_pending:true};
-  });
+  }, { allowExistingClient: true });
 }
 async function reconcileCycles(db, options = {}) {
-  return transaction(db,async client=>{
+  return withTransaction(db, async client => {
     const now=options.now?new Date(options.now):new Date();
     const work = await listReconciliationSeries(client, now);
     const createAccountAttribution = createRequestAttribution(client);
@@ -251,7 +251,7 @@ async function reconcileCycles(db, options = {}) {
     const accountIds = [...new Set(work.map(row => row.account_id))];
     await finishReconciliationWork(client, finished, now, accountIds);
     return {reconciled:finished.length};
-  });
+  }, { allowExistingClient: true });
 }
 
 module.exports = { ensureQuotaCycleSchema, processObservation, reconcileCycles, markSeriesDirty, markAccountDirty: markSeriesDirty,
