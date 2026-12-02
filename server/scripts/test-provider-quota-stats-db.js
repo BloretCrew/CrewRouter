@@ -27,7 +27,7 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       CREATE TEMP TABLE team_models(team_id INTEGER,model_id TEXT);
       CREATE TEMP TABLE api_keys(id INTEGER PRIMARY KEY,user_id INTEGER,name TEXT);
       CREATE TEMP TABLE usage_records(id BIGINT PRIMARY KEY,user_id INTEGER,provider_id TEXT,model_id TEXT,api_key_id INTEGER,request_source TEXT,tokens_used BIGINT,cost NUMERIC,created_at TIMESTAMP);
-      CREATE TEMP TABLE usage_message_analysis(usage_id BIGINT,workspace_path TEXT);`);
+      CREATE TEMP TABLE usage_message_analysis(usage_id BIGINT UNIQUE,workspace_path TEXT);`);
     await ensureQuotaHistorySchema(db);
     await ensureProviderUsageHistory(db);
     await db.query(`INSERT INTO providers VALUES('p1','供应商',true,true),('p2','隐藏供应商',true,true);

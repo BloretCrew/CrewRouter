@@ -15,9 +15,7 @@ const USAGE_FIELDS = {
 const METRIC_FIELDS = ['tokens_used', 'cost'];
 const DIMENSION_FIELDS = Object.keys(USAGE_FIELDS).filter(field => !METRIC_FIELDS.includes(field));
 
-const WORKSPACE_JOIN = `LEFT JOIN LATERAL (
-  SELECT workspace_path FROM usage_message_analysis WHERE usage_id = u.id LIMIT 1
-) analysis ON TRUE`;
+const WORKSPACE_JOIN = 'LEFT JOIN usage_message_analysis analysis ON analysis.usage_id = u.id';
 
 const UNARCHIVED_USAGE = 'NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id = u.id)';
 
