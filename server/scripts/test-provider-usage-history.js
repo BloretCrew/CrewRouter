@@ -7,12 +7,12 @@ const { Client } = require('pg');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
 
-function loadUsagePurge(client, onCandidates) {
+function loadUsagePurge(client, onCandidates, query = client.query.bind(client)) {
   const filename = require.resolve('../utils/usage-purge');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
   const dependencies = {
-    '../models/database': { pool: { query: client.query.bind(client), async connect() {
+    '../models/database': { pool: { query, async connect() {
       return { async query(sql, params) {
         const result = await client.query(sql, params);
         if (onCandidates && sql.includes('ORDER BY u.created_at ASC, u.id ASC')) await onCandidates(result.rows, sql, params);
@@ -43,7 +43,7 @@ async function main() {
     await client.query("SET timezone TO 'Asia/Shanghai'");
     await client.query(`CREATE TABLE usage_records(id BIGINT PRIMARY KEY,created_at TIMESTAMP,user_id INTEGER,
       provider_id VARCHAR(100),model_id VARCHAR(100),api_key_id INTEGER,request_source TEXT,tokens_used BIGINT,cost NUMERIC)`);
-    await client.query('CREATE TABLE usage_message_analysis(usage_id BIGINT,workspace_path TEXT)');
+    await client.query('CREATE TABLE usage_message_analysis(usage_id BIGINT UNIQUE,workspace_path TEXT)');
     await ensureProviderUsageHistory(client);
     await ensureProviderUsageHistory(client);
     await client.query(`INSERT INTO usage_records VALUES
@@ -157,12 +157,24 @@ async function main() {
     await ensureUsagePurgeIndex(client);
     await ensureUsagePurgeIndex(client);
     await client.query('ANALYZE usage_records');
-    const preview = await loadUsagePurge(client).runPurgeOnce({ dryRun: true, batchSize: 2, maxTotalRecords: 3 });
+    const previewPlans = [];
+    const { runPurgeOnce: previewPurge } = loadUsagePurge(client, null, async (sql, params) => {
+      const { rows } = await client.query(`EXPLAIN (COSTS OFF) ${sql}`, params);
+      previewPlans.push(rows.map(row => row['QUERY PLAN']).join('\n'));
+      return client.query(sql, params);
+    });
+    const preview = await previewPurge({ dryRun: true, batchSize: 2, maxTotalRecords: 3 });
     assert.equal(preview.deleted, 3);
     assert.equal(preview.analysisDeleted, 1);
     assert.equal(preview.candidateSessions, 1);
     assert.equal(preview.estimatedDeletionResult.batches, 2);
     assert.equal(preview.estimatedDeletionResult.stopReason, 'record-limit');
+    assert.match(previewPlans[0], /Limit\s*\n\s*->\s*Index Scan using idx_usage_records_purge_created_id/);
+    const fullPreview = await previewPurge({ dryRun: true });
+    assert.equal(fullPreview.deleted, 10);
+    assert.equal(fullPreview.analysisDeleted, 4);
+    assert.equal(fullPreview.sessions, 1);
+    assert.ok(previewPlans.every(plan => !plan.includes('CTE Scan')));
     assert.equal((await client.query('SELECT id FROM usage_records WHERE id BETWEEN 21 AND 24')).rowCount, 4);
     const lockProbe = new Client({ connectionString: url, options: `-c search_path=${schema}` });
     try {

@@ -35,14 +35,14 @@ function purgeEligibility(sizeTriggered) {
 async function getPurgeCandidateStats(cutoff, sizeTriggered, maxTotal) {
   const capped = maxTotal < Number.MAX_SAFE_INTEGER;
   const result = await pool.query(
-    `WITH candidates AS MATERIALIZED (
+    `SELECT COUNT(*) AS records, COUNT(DISTINCT candidates.session_id) AS sessions,
+       COUNT(analysis.usage_id) AS analysis_records
+     FROM (
        SELECT u.id, ${PURGE_SESSION} AS session_id
        FROM usage_records u WHERE ${purgeEligibility(sizeTriggered)}
        ${capped ? `${PURGE_ORDER} LIMIT $2` : ''}
-     )
-     SELECT COUNT(*) AS records, COUNT(DISTINCT session_id) AS sessions,
-       (SELECT COUNT(*) FROM usage_message_analysis analysis JOIN candidates ON candidates.id = analysis.usage_id) AS analysis_records
-     FROM candidates`,
+     ) candidates
+     LEFT JOIN usage_message_analysis analysis ON analysis.usage_id = candidates.id`,
     capped ? [cutoff, maxTotal] : [cutoff]
   );
   const row = result.rows[0] || {};
