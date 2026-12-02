@@ -27,18 +27,20 @@ function num(v) {
  */
 function buildSourceStats(rows) {
   const map = new Map();
+  const latencies = new Map();
   for (const r of rows || []) {
     const id = String(r.request_source || 'unknown').toLowerCase() || 'unknown';
-    map.set(id, {
-      request_source: id,
-      requests: num(r.requests),
-      tokens: num(r.tokens),
-      prompt_tokens: num(r.prompt_tokens),
-      completion_tokens: num(r.completion_tokens),
-      cached_tokens: num(r.cached_tokens),
-      cost: num(r.cost),
-      avg_latency: r.avg_latency != null ? num(r.avg_latency) : null,
-    });
+    const row = map.get(id) ?? { request_source: id };
+    for (const field of ['requests', 'tokens', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'cost']) {
+      row[field] = (row[field] ?? 0) + num(r[field]);
+    }
+    const latency = latencies.get(id) ?? { total: 0, samples: 0 };
+    const samples = r.latency_samples == null ? Number(r.avg_latency != null) : num(r.latency_samples);
+    latency.samples += samples;
+    latency.total += r.latency_total == null ? num(r.avg_latency) * samples : num(r.latency_total);
+    row.avg_latency = latency.samples ? latency.total / latency.samples : null;
+    latencies.set(id, latency);
+    map.set(id, row);
   }
 
   let totalRequests = 0;

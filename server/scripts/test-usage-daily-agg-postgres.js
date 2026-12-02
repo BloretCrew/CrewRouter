@@ -141,16 +141,23 @@ test('用户归档统计在数据库内按日汇总，不读取展示元数据',
       ('2025-08-03', 41, 'included', 1, 'codex', 32, 99, 99, 0, 0, 0, 0, 0)`);
 
   const options = { start: '2025-08-01', end: '2025-08-02', userId: 41 };
-  const daily = await agg.fetchArchivedUserDaily({ ...options, requestSource: 'codex', teamId: 9 });
-  assert.deepEqual(daily.map(row => row.date), ['2025-08-01', '2025-08-02']);
+  const { daily, sources, dailyBySource } = await agg.fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 });
+  assert.deepEqual(Array.from(daily, row => row.date), ['2025-08-01', '2025-08-02']);
   assert.deepEqual({ ...daily[0], avg_latency: Number(daily[0].avg_latency) }, {
     date: '2025-08-01', requests: '3', tokens: '30', prompt_tokens: '22', completion_tokens: '8',
     cached_tokens: '6', cost: '0.75', avg_latency: 20,
   });
   assert.equal(daily[1].avg_latency, null);
-  assert.equal((await agg.fetchArchivedUserDaily(options))[0].requests, '15');
-  assert.equal((await agg.fetchArchivedUserDaily({ ...options, modelId: 'other' }))[0].requests, '4');
-  assert.deepEqual(await agg.fetchArchivedUserDaily({ ...options, modelId: 'other', teamId: 9 }), []);
+  assert.equal(sources[0].request_source, 'codex');
+  assert.equal(sources[0].requests, '4');
+  assert.equal(sources[0].latency_samples, '3');
+  assert.equal(sources[0].latency_total, '60');
+  assert.deepEqual(Array.from(dailyBySource, row => [row.date, row.request_source, row.requests]), [
+    ['2025-08-01', 'codex', '3'], ['2025-08-02', 'codex', '1'],
+  ]);
+  assert.equal((await agg.fetchArchivedUserOverview(options)).daily[0].requests, '15');
+  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).daily[0].requests, '4');
+  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other', teamId: 9 })).daily.length, 0);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {

@@ -748,14 +748,18 @@ async function testUsageOverviews(client) {
     require(name) {
       if (name === '../../utils/usage-agg') return {
         computeDualPlan: async () => dualPlan,
-        async fetchArchivedUserDaily(options, connection) {
+        async fetchArchivedUserOverview(options, connection) {
           assert.equal(connection, snapshotClient);
           const { rows: [settings] } = await client.query(`SELECT current_setting('transaction_isolation') AS isolation,
             current_setting('transaction_read_only') AS read_only`);
           assert.deepEqual(settings, { isolation: 'repeatable read', read_only: 'on' });
           archiveCalls.push(options);
           if (failArchive) throw new Error('归档读取失败');
-          return archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
+          const daily = archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
+          const dailyBySource = daily.map(row => ({ ...row, request_source: 'codex' }));
+          const sources = daily.length ? [{ request_source: 'codex', latency_total: 30, latency_samples: 1,
+            requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
+          return { daily, sources, dailyBySource };
         },
       };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -857,6 +861,7 @@ async function testUsageOverviews(client) {
   const archived = await overview({ team_id: '9', end: '2026-11-01' }, 0);
   assert.equal(archived.daily.length, 1);
   assert.equal(archived.summary.total_requests, 2);
+  assert.equal(archived.sourceSummary.total_requests, 2);
   assert.equal(archived.summary.total_tokens, 30);
   assert.equal(archiveCalls[0].teamId, '9');
   const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -880,6 +885,9 @@ async function testUsageOverviews(client) {
   ]);
   assert.equal(partial.summary.total_requests, 5);
   assert.equal(partial.summary.total_tokens, 159);
+  assert.equal(partial.sourceSummary.total_requests, 5);
+  assert.equal(partial.bySource.find(row => row.request_source === 'codex').avg_latency, 36);
+  assert.deepEqual(Array.from(partial.dailyBySource, row => row.date), ['2026-11-01', '2026-11-02', '2026-11-03']);
   assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'COMMIT']);
   assert.equal(snapshotDetailReads, 1);
   await assertSingleOverviewScan();

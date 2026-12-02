@@ -113,9 +113,10 @@ router.get('/stats', requireAuth, async (req, res) => {
       start_date = range.start;
       end_date = range.end;
     }
-    const readOverview = async (db, archivedDaily = []) => {
+    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [] }) => {
+      const archivedDaily = archive.daily;
       const ranges = remainingUsageRanges(start_date, end_date, archivedDaily);
-      if (!ranges.length) return { archivedDaily, overview: {
+      if (!ranges.length) return { archive, overview: {
         daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
         summary: { avg_latency: null, first_request: null, last_request: null },
       } };
@@ -127,7 +128,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       if (filterTeam) filters.push(`u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`);
       if (filterSource) filters.push(`COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`);
       const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, { user: true });
-      return { archivedDaily, overview };
+      return { archive, overview };
     };
 
     let result;
@@ -136,17 +137,18 @@ router.get('/stats', requireAuth, async (req, res) => {
         const agg = require('../../utils/usage-agg');
         const plan = await agg.computeDualPlan(start_date, end_date);
         if (plan?.agg) result = await withReadSnapshot(pool, async client => {
-          const archived = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
+          const archived = await agg.fetchArchivedUserOverview({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
           return readOverview(client, archived);
         });
       } catch (error) {
         Logger.warn('[stats] 双轨读取失败，回退全明细:', error.message);
       }
     }
-    const { archivedDaily, overview } = result ?? await readOverview(pool);
+    const { archive, overview } = result ?? await readOverview(pool);
+    const archivedDaily = archive.daily;
 
     const { buildSourceStats } = require('../../utils/source-stats');
-    const { bySource, sourceSummary } = buildSourceStats(overview.sources);
+    const { bySource, sourceSummary } = buildSourceStats(overview.sources.concat(archive.sources));
     const { summary } = overview;
     summary.known_requests = sourceSummary.known_requests;
     summary.unknown_requests = sourceSummary.unknown_requests;
@@ -170,7 +172,9 @@ router.get('/stats', requireAuth, async (req, res) => {
       hourly: overview.hourly,
       byApiKey: overview.byApiKey,
       bySource,
-      dailyBySource: overview.dailyBySource,
+      dailyBySource: archive.dailyBySource.length
+        ? archive.dailyBySource.concat(overview.dailyBySource).sort((left, right) => left.date.localeCompare(right.date))
+        : overview.dailyBySource,
       bySourceModel: overview.bySourceModel,
       byPlugin: overview.byPlugin,
       sourceSummary,

@@ -21,7 +21,7 @@ function userUsageBreakdownSql(detailSql, groupedSql) {
     WHERE dimensions IN ('daily', 'source', 'daily_source', 'hourly', 'summary')
     UNION ALL
     (SELECT 'plugin', NULL, NULL, NULL, NULL, NULL,
-        COUNT(*), SUM(usage.tokens_used), NULL, NULL, NULL, SUM(usage.cost), NULL, NULL, NULL,
+        COUNT(*), SUM(usage.tokens_used), NULL, NULL, NULL, SUM(usage.cost), NULL, NULL, NULL, NULL, NULL,
         plugin.plugin_dim, NULL
      FROM filtered_usage usage
      CROSS JOIN LATERAL jsonb_object_keys(

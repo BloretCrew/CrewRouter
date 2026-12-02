@@ -461,23 +461,30 @@ async function stopUsageAggSchedulers() {
 
 // ---------- 双轨查询辅助（/stats、/leaderboard 共用） ----------
 
-async function fetchArchivedUserDaily({ start, end, userId, modelId, requestSource, teamId }, db = pool) {
+async function fetchArchivedUserOverview({ start, end, userId, modelId, requestSource, teamId }, db = pool) {
   const params = [start, end, userId];
   const filters = ['agg_date BETWEEN $1::date AND $2::date', 'user_id = $3'];
   if (modelId) filters.push(`model_id = $${params.push(modelId)}`);
   if (requestSource) filters.push(`request_source = $${params.push(requestSource)}`);
   if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
   const { rows } = await db.query(`
-    SELECT to_char(agg_date, 'YYYY-MM-DD') AS date,
+    SELECT GROUPING(agg_date, request_source) AS dimensions, to_char(agg_date, 'YYYY-MM-DD') AS date, request_source,
       SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
       SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
       SUM(cached_tokens) AS cached_tokens,
-      SUM(latency_sum)::numeric / NULLIF(SUM(latency_count), 0) AS avg_latency
+      SUM(latency_sum)::numeric / NULLIF(SUM(latency_count), 0) AS avg_latency,
+      SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples
     FROM ${AGG_TABLE}
     WHERE ${filters.join(' AND ')}
-    GROUP BY agg_date
-    ORDER BY agg_date`, params);
-  return rows;
+    GROUP BY GROUPING SETS ((agg_date), (request_source), (agg_date, request_source))
+    ORDER BY agg_date, requests DESC, request_source`, params);
+  const report = { daily: [], sources: [], dailyBySource: [] };
+  for (const { dimensions, date, request_source, latency_total, latency_samples, ...metrics } of rows) {
+    if (dimensions === 1) report.daily.push({ date, ...metrics });
+    if (dimensions === 2) report.sources.push({ request_source, ...metrics, latency_total, latency_samples });
+    if (dimensions === 0) report.dailyBySource.push({ date, request_source, requests: metrics.requests, tokens: metrics.tokens, cost: metrics.cost });
+  }
+  return report;
 }
 
 /**
@@ -838,7 +845,7 @@ module.exports = {
   startRetentionScheduler,
   stopUsageAggSchedulers,
   fetchAggRows,
-  fetchArchivedUserDaily,
+  fetchArchivedUserOverview,
   foldAggRows,
   foldAgg,
   foldAggDaily,

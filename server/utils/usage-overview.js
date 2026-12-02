@@ -37,7 +37,7 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
       SUM(cost) AS cost,
       AVG(latency_ms) AS avg_latency
       ${user ? ', MIN(created_at) AS first_request, MAX(created_at) AS last_request' : ''}
-      ${admin ? ', SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples' : ''}
+      ${user || admin ? ', SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples' : ''}
     FROM ${user ? 'filtered_usage' : `(${detailSql}) detail`}
     GROUP BY GROUPING SETS (${groups.map(([, keys]) => `(${keys.join(', ')})`).join(', ')})`;
   const sql = user ? userUsageBreakdownSql(detailSql, groupedSql)
@@ -52,7 +52,7 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
   let summary = {};
   for (const {
     dimensions, date, request_source, hour, requests, tokens, prompt_tokens, completion_tokens,
-    cached_tokens, cost, avg_latency, first_request, last_request
+    cached_tokens, cost, avg_latency, first_request, last_request, latency_total, latency_samples
   } of rows) {
     const totals = { requests, tokens, cost };
     const metrics = { ...totals, prompt_tokens, completion_tokens, cached_tokens };
@@ -61,7 +61,7 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
         daily.push(user ? { date, ...metrics, avg_latency } : { date, ...metrics });
         break;
       case 'source':
-        sources.push({ request_source, ...metrics, avg_latency });
+        sources.push({ request_source, ...metrics, avg_latency, ...(user ? { latency_total, latency_samples } : {}) });
         break;
       case 'daily_source':
         dailyBySource.push({ date, request_source, ...totals });
