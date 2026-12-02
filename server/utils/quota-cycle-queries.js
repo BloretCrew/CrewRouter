@@ -80,7 +80,7 @@ async function readQuotaCycleReport(db, lookup, scope, userId) {
   const { cycle } = await readAuthorizedCycle(db, lookup);
   if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
   const contributionUser = scope === 'user' ? userId : null;
-  const facts = await requestFacts(db, cycle.id, contributionUser);
+  const facts = await requestFacts(db, cycle.id, contributionUser, { projection: 'report' });
   const metadata = scope === 'admin' ? await readIntervalTotalsAndVersions(db, cycle.id) : { quota: await readIntervalTotals(db, cycle.id) };
   return { cycle, facts, contributionUser, ...metadata };
 }

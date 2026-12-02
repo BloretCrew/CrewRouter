@@ -39,6 +39,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let dirtyAttemptCleanups = 0;
   const factReads = new Map();
   const publicationFactReads = new Map();
+  const liveReportFactReads = new Map();
   const reportReads = [];
   const reportWrites = [];
   const sampleReads = new Map();
@@ -93,7 +94,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     }
     const result = await pool.query(sql, params);
     if (text.includes('jsonb_array_elements(detail.snapshot')) {
-      for (const cycleId of params[0]) publicationFactReads.set(cycleId, (publicationFactReads.get(cycleId) ?? 0) + 1);
+      const batched = Array.isArray(params[0]);
+      const counts = batched ? publicationFactReads : liveReportFactReads;
+      for (const cycleId of batched ? params[0] : [params[0]]) counts.set(cycleId, (counts.get(cycleId) ?? 0) + 1);
       for (const { snapshot } of result.rows) {
         assert.equal(Object.hasOwn(snapshot, 'capture_status'), false);
         for (const sample of snapshot.quota_samples ?? []) {
@@ -185,8 +188,12 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       const result = await read();
       return { result, queries: queryCount - before };
     };
+    liveReportFactReads.delete(id);
+    factReads.delete(id);
     const currentReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, range));
     assert.equal(currentReportRead.queries, 3, '当前管理员报告应共用一次汇总与版本列表查询');
+    assert.equal(liveReportFactReads.get(id), 1);
+    assert.equal(factReads.has(id), false, '实时报告不应读取完整请求快照');
     assert.deepEqual(currentReportRead.result, report);
     const historicalReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, { ...range, version: report.cycle.version }));
     assert.equal(historicalReportRead.queries, 1, '历史报告应一次完成授权与版本读取');

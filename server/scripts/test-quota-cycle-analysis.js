@@ -383,6 +383,11 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       const older = await cycle.exportQuotaCycle(db, id, { ...range, format: 'csv', model_id: 'older' }, 'user', 1);
       assert.ok(preferred.includes(duplicate));
       assert.ok(!older.includes(duplicate), '筛选不应复活优先级较低的快照');
+      const preferredReport = await cycle.queryQuotaCycle(db, id, { ...range, model_id: 'preferred' }, 'user', 1);
+      const olderReport = await cycle.queryQuotaCycle(db, id, { ...range, model_id: 'older' }, 'user', 1);
+      assert.equal(preferredReport.summary.attempts, 1, '报告应保留旧版数组筛选值');
+      assert.equal(olderReport.summary.attempts, 0, '报告应先择优再筛选');
+      assert.deepEqual(olderReport.coverage, preferredReport.coverage);
       const unfilteredPage = await cycle.queryQuotaRequests(db, id, range, 'user', 1);
       assert.equal(unfilteredPage.rows.find(row => row.attempt_id === duplicate).relation, 'certain');
       const filteredPage = await cycle.queryQuotaRequests(db, id, { ...range, model_id: 'older' }, 'user', 1);

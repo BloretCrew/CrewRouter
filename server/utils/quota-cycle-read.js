@@ -22,6 +22,7 @@ const REPORT_SNAPSHOT = `${projectSnapshot('detail.snapshot', REPORT_SNAPSHOT_FI
         ELSE sample#>'{normalized_snapshot,items}' END)) ORDER BY ordinal)
     FROM jsonb_array_elements(detail.snapshot->'quota_samples') WITH ORDINALITY samples(sample,ordinal)
   ) ELSE detail.snapshot->'quota_samples' END)`;
+const FACT_SNAPSHOTS = { full: 'detail.snapshot', csv: `${CSV_SNAPSHOT} AS snapshot`, report: `${REPORT_SNAPSHOT} AS snapshot` };
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -48,7 +49,7 @@ async function requestReportFactsByCycle(db, cycleIds) {
   return groupRowsBy(rows, 'cycle_id');
 }
 
-async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters, csv = false } = {}) {
+async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters, projection = 'full' } = {}) {
   const params = userId == null ? [cycleId] : [cycleId, String(userId)];
   const conditions = ['cycle_id=$1'];
   if (userId != null) conditions.push("snapshot->>'user_id'=$2");
@@ -66,7 +67,7 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
   const candidateWhere = candidates.length ? `WHERE ${candidates.join(' AND ')}` : '';
   const result = await db.query(`WITH picked AS (
     ${selectedKeys}
-  ) SELECT picked.attempt_id,${csv ? `${CSV_SNAPSHOT} AS snapshot` : 'detail.snapshot'},detail.relation FROM picked
+  ) SELECT picked.attempt_id,${FACT_SNAPSHOTS[projection]},detail.relation FROM picked
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ${candidateWhere} ORDER BY attempt_id ${candidates.length ? limitSql : ''}`, params);
   return result.rows;
@@ -78,7 +79,7 @@ async function readCsvFacts(db, cycleId, userId, filters, limit) {
   let pageSize = limit;
   while (matches.length < limit) {
     const candidates = await requestFacts(db, cycleId, userId, {
-      limit: pageSize, afterAttemptId, candidateFilters: filters, csv: true,
+      limit: pageSize, afterAttemptId, candidateFilters: filters, projection: 'csv',
     });
     const matchingPage = filterFacts(candidates, filters);
     matches.push(...matchingPage);
