@@ -1092,7 +1092,7 @@ test('PostgreSQL concurrent billing locks the account once before inserting usag
   });
 });
 
-test('slow begin does not delay forwarding and late id receives terminal and billing updates in order', async () => {
+test('slow begin does not delay forwarding and late id receives one combined terminal and billing update', async () => {
   const h = harness();
   const begin = h.capture.beginAttempt;
   h.capture.beginAttempt = async (...args) => {
@@ -1110,11 +1110,51 @@ test('slow begin does not delay forwarding and late id receives terminal and bil
   await h.linkUsage({ attempt: r.quotaAttempt, id: 123, points: 2 });
   assert.ok(Date.now() - started < 1300);
   await r.quotaAttempt.persistence;
+  assert.equal(h.ends.length, 1);
   assert.equal(h.ends.at(-1).id, h.begins[0].id);
   assert.equal(h.ends.at(-1).usage_record_id, 123);
   assert.equal(h.ends.at(-1).status, 'success');
   assert.equal(h.persistenceHealth.pending, 0);
   assert.ok(h.persistenceHealth.timedOut > 0);
+});
+
+test('attempt persistence coalesces queued updates and can retry an unchanged failed write', async () => {
+  const h = harness();
+  const captureEnd = h.capture.endAttempt;
+  let release;
+  let started;
+  let failNext = false;
+  const entered = new Promise(resolve => { started = resolve; });
+  const blocked = new Promise(resolve => { release = resolve; });
+  h.capture.endAttempt = async (id, snapshot) => {
+    if (snapshot.usage_record_id == null) {
+      started();
+      await blocked;
+    }
+    if (failNext) {
+      failNext = false;
+      throw new Error('fixture end write failed');
+    }
+    await captureEnd(id, snapshot);
+  };
+  const response = await h.quotaFetch('mock', options('key'), async () => new Response('{}'));
+  const attempt = response.quotaAttempt;
+  const consumed = response.json();
+  await entered;
+  const updates = [1, 2, 3].map(points => h.linkUsage({ attempt, id: 84, points }));
+  assert.equal(h.persistenceHealth.pending, 1);
+  release();
+  await Promise.all([consumed, ...updates]);
+  assert.deepEqual(h.ends.map(row => [row.status, row.usage_record_id, row.points]), [
+    ['success', undefined, undefined], ['success', 84, 3],
+  ]);
+  failNext = true;
+  await h.linkUsage({ attempt, id: 84, points: 4 });
+  assert.equal(h.ends.length, 2);
+  await h.linkUsage({ attempt, id: 84, points: 4 });
+  assert.equal(h.ends.at(-1).points, 4);
+  await h.linkUsage({ attempt, id: 84, points: 4 });
+  assert.equal(h.ends.length, 3);
 });
 
 test('pending config/end cannot block forwarding, EOF or usage linking', async () => {

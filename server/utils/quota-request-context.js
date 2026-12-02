@@ -57,6 +57,46 @@ function safely(fn, operation = 'capture', deadline = ASYNC_DEADLINE_MS) {
   return bounded(tracked(fn, operation), operation, deadline);
 }
 
+function createAttemptUpdater(attempt) {
+  let persisted;
+  let pending;
+  let writing = false;
+  return metadata => {
+    Object.assign(attempt.metadata, metadata);
+    const snapshot = { ...attempt.metadata };
+    const signature = JSON.stringify(snapshot);
+    pending = writing || signature !== persisted ? { snapshot, signature } : undefined;
+    if (!writing && pending && persistenceHealth.pending < MAX_PENDING) {
+      const previous = attempt.persistence;
+      writing = true;
+      attempt.persistence = tracked(async () => {
+        try {
+          await previous;
+          while (pending) {
+            const next = pending;
+            pending = undefined;
+            if (next.signature === persisted) continue;
+            try {
+              if (attempt.id) await capture().endAttempt(attempt.id, next.snapshot);
+              persisted = next.signature;
+            } catch (error) {
+              if (!pending) throw error;
+              persistenceHealth.failed++;
+              degraded('end_attempt', 'persistence_unavailable');
+            }
+          }
+        } finally {
+          writing = false;
+        }
+      }, 'end_attempt');
+    } else if (!writing && pending) {
+      persistenceHealth.rejected++;
+      degraded('end_attempt', 'inflight_limit');
+    }
+    return bounded(attempt.persistence, 'end_attempt', attempt.deadline);
+  };
+}
+
 function safeText(value, max = 512) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
@@ -164,7 +204,7 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
     releaseCombinedAbortSignal(signal);
     return dispatch(url, options);
   }
-  const attempt = { id: null, providerId: provider.id, modelConfig: options.quotaModel, metadata: { usage_quality: 'unknown' }, ended: false, persistence: Promise.resolve(), persistedMetadata: null };
+  const attempt = { id: null, providerId: provider.id, modelConfig: options.quotaModel, metadata: { usage_quality: 'unknown' }, ended: false };
   state?.attempts.push(attempt);
   const config = await safely(() => capture().getCaptureConfig?.(), 'read_config');
   attempt.deadline = config?.mode === 'strict' ? STRICT_DEADLINE_MS : ASYNC_DEADLINE_MS;
@@ -173,25 +213,7 @@ async function quotaFetch(url, options = {}, transport = globalThis.fetch, bodyM
     return attempt.id;
   }, 'begin_attempt');
   await bounded(attempt.persistence, 'begin_attempt', attempt.deadline);
-  attempt.update = async metadata => {
-    Object.assign(attempt.metadata, metadata);
-    const snapshot = { ...attempt.metadata };
-    const signature = JSON.stringify(snapshot);
-    if (signature !== attempt.persistedMetadata) {
-      if (persistenceHealth.pending >= MAX_PENDING) {
-        persistenceHealth.rejected++;
-        degraded('end_attempt', 'inflight_limit');
-        return bounded(attempt.persistence, 'end_attempt', attempt.deadline);
-      }
-      attempt.persistedMetadata = signature;
-      const previous = attempt.persistence;
-      attempt.persistence = tracked(async () => {
-        await previous;
-        if (attempt.id) await capture().endAttempt(attempt.id, snapshot);
-      }, 'end_attempt');
-    }
-    await bounded(attempt.persistence, 'end_attempt', attempt.deadline);
-  };
+  attempt.update = createAttemptUpdater(attempt);
   const update = attempt.update;
   const end = async (status, error) => {
     if (attempt.ended) { await update({}); return; }
