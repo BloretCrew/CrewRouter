@@ -63,6 +63,16 @@ async function main() {
     assert.equal(await sumFiltered('', 0, 'unknown'), 7, '混合实时与归档时保持缺失值语义且不重复计数');
     await client.query('DELETE FROM usage_records WHERE id IN (5,6)');
     assert.equal(await sumFiltered('', 0, 'unknown'), 7);
+    await client.query(`INSERT INTO usage_records VALUES (10,'2026-01-03 00:01',NULL,NULL,NULL,NULL,'',NULL,NULL);
+      INSERT INTO usage_message_analysis VALUES (10,'  /trimmed  ');`);
+    const readNormalized = async () => (await client.query(`SELECT agg_date::text AS date, user_id, provider_id, model_id,
+      api_key_id, request_source, workspace_path, request_count::int, tokens_used::int, cost::int
+      FROM ${makeProviderUsageSourceSql({ bounded: true })} usage`, ['2026-01-03', '2026-01-03'])).rows;
+    const liveNormalized = await readNormalized();
+    assert.deepEqual(liveNormalized, [{ date: '2026-01-03', user_id: 0, provider_id: '', model_id: '', api_key_id: 0,
+      request_source: 'unknown', workspace_path: '/trimmed', request_count: 1, tokens_used: 0, cost: 0 }]);
+    await archiveProviderUsage(client, { ids: [10] });
+    assert.deepEqual(await readNormalized(), liveNormalized);
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

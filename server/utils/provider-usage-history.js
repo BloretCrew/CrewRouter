@@ -1,5 +1,28 @@
 'use strict';
 
+const USAGE_FIELDS = {
+  agg_date: 'u.created_at::date',
+  user_id: 'COALESCE(u.user_id, 0)',
+  provider_id: "COALESCE(u.provider_id, '')",
+  model_id: "COALESCE(u.model_id, '')",
+  api_key_id: 'COALESCE(u.api_key_id, 0)',
+  request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')",
+  workspace_path: "COALESCE(NULLIF(TRIM(analysis.workspace_path), ''), '__unknown__')",
+  tokens_used: 'COALESCE(u.tokens_used, 0)',
+  cost: 'COALESCE(u.cost, 0)',
+};
+
+const METRIC_FIELDS = ['tokens_used', 'cost'];
+const DIMENSION_FIELDS = Object.keys(USAGE_FIELDS).filter(field => !METRIC_FIELDS.includes(field));
+
+const WORKSPACE_JOIN = `LEFT JOIN LATERAL (
+  SELECT workspace_path FROM usage_message_analysis WHERE usage_id = u.id LIMIT 1
+) analysis ON TRUE`;
+
+function normalizedUsageColumns(fields) {
+  return fields.map(field => `${USAGE_FIELDS[field]} AS ${field}`).join(', ');
+}
+
 // 归档账本只保存请求 ID；每日聚合保存分析维度，清理明细后仍可关联额度。
 async function ensureProviderUsageHistory(client) {
   await client.query(`CREATE TABLE IF NOT EXISTS provider_usage_archived (
@@ -26,13 +49,9 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
     SELECT u.id FROM usage_records u WHERE ${where}
     ON CONFLICT DO NOTHING RETURNING usage_id
   ), source AS (
-    SELECT u.created_at::date AS agg_date, COALESCE(u.user_id,0) AS user_id,
-      COALESCE(u.provider_id,'') AS provider_id, COALESCE(u.model_id,'') AS model_id,
-      COALESCE(u.api_key_id,0) AS api_key_id, COALESCE(NULLIF(u.request_source,''),'unknown') AS request_source,
-      COALESCE(NULLIF(TRIM(a.workspace_path),''),'__unknown__') AS workspace_path,
-      COALESCE(u.tokens_used,0) AS tokens_used, COALESCE(u.cost,0) AS cost
+    SELECT ${normalizedUsageColumns(Object.keys(USAGE_FIELDS))}
     FROM newly_archived n JOIN usage_records u ON u.id=n.usage_id
-    LEFT JOIN LATERAL (SELECT workspace_path FROM usage_message_analysis WHERE usage_id=u.id LIMIT 1) a ON TRUE
+    ${WORKSPACE_JOIN}
   ) INSERT INTO provider_usage_daily_agg
     (agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,request_count,tokens_used,cost)
     SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,
@@ -63,17 +82,12 @@ function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam,
     live.push(`(u.request_source = ${source} OR (${source} = 'unknown' AND (u.request_source IS NULL OR u.request_source = '')))`);
   }
   live.push('NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id)');
-  const liveWorkspace = includeWorkspace ? ",COALESCE(NULLIF(TRIM(a.workspace_path),''),'__unknown__')" : '';
-  const workspaceJoin = includeWorkspace ? `LEFT JOIN LATERAL
-      (SELECT workspace_path FROM usage_message_analysis WHERE usage_id=u.id LIMIT 1) a ON TRUE` : '';
-  return `(SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source${includeWorkspace ? ',workspace_path' : ''},
-      request_count,tokens_used,cost FROM provider_usage_daily_agg
+  const dimensions = includeWorkspace ? DIMENSION_FIELDS : DIMENSION_FIELDS.filter(field => field !== 'workspace_path');
+  return `(SELECT ${dimensions.join(', ')}, request_count, ${METRIC_FIELDS.join(', ')} FROM provider_usage_daily_agg
     ${archived.length ? `WHERE ${archived.join(' AND ')}` : ''}
     UNION ALL
-    SELECT u.created_at::date,COALESCE(u.user_id,0),COALESCE(u.provider_id,''),COALESCE(u.model_id,''),
-      COALESCE(u.api_key_id,0),COALESCE(NULLIF(u.request_source,''),'unknown')${liveWorkspace},1::bigint,
-      COALESCE(u.tokens_used,0)::bigint,COALESCE(u.cost,0)::numeric
-    FROM usage_records u ${workspaceJoin}
+    SELECT ${normalizedUsageColumns(dimensions)}, 1::bigint AS request_count, ${normalizedUsageColumns(METRIC_FIELDS)}
+    FROM usage_records u ${includeWorkspace ? WORKSPACE_JOIN : ''}
     WHERE ${live.join(' AND ')})`;
 }
 
