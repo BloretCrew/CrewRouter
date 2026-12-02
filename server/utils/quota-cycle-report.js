@@ -8,13 +8,17 @@ const numericFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'ca
 const FACT_FILTERS = { user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' };
 const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'running']);
 
-function summarize(rows) {
+const timestamp = value => new Date(value).getTime();
+
+function summarize(rows, readTimestamp = timestamp) {
   const result = { attempts: rows.length, logical_requests: 0,
     certain: 0, candidate: 0, pending: 0, success: 0, failed: 0, cancelled: 0, retries: 0, streaming: 0, unknown_usage: 0, estimated_usage: 0, inferred_terminal: 0,
     first_request_at: null, last_request_at: null, latency_ms: { p50: null, p95: null, p99: null }, throughput_per_second: null };
   for (const field of numericFields) result[field] = null;
   const latency = [];
   const logicalRequests = new Set();
+  let firstTime = 0;
+  let lastTime = 0;
   for (const { attempt_id, snapshot, relation } of rows) {
     logicalRequests.add(snapshot.logical_request_id || attempt_id);
     if (snapshot.termination_quality?.end_time_inferred) result.inferred_terminal++;
@@ -24,10 +28,18 @@ function summarize(rows) {
     if (snapshot.usage_quality === 'estimated') result.estimated_usage++;
     if (snapshot.usage_quality === 'unknown' || snapshot.total_tokens == null) result.unknown_usage++;
     for (const field of numericFields) if (snapshot[field] != null) result[field] = field === 'points' ? addMoney(result[field], snapshot[field]) : (result[field] || 0) + Number(snapshot[field]);
-    if (snapshot.started_at && (!result.first_request_at || new Date(snapshot.started_at) < new Date(result.first_request_at))) result.first_request_at = snapshot.started_at;
-    const last = snapshot.ended_at || snapshot.started_at;
-    if (last && (!result.last_request_at || new Date(last) > new Date(result.last_request_at))) result.last_request_at = last;
-    if (snapshot.ended_at && !snapshot.termination_quality?.end_time_inferred) latency.push(new Date(snapshot.ended_at) - new Date(snapshot.started_at));
+    const { started_at: startedAt, ended_at: endedAt } = snapshot;
+    const start = readTimestamp(startedAt);
+    const end = endedAt ? readTimestamp(endedAt) : start;
+    if (startedAt && (!result.first_request_at || start < firstTime)) {
+      result.first_request_at = startedAt;
+      firstTime = start;
+    }
+    if ((endedAt || startedAt) && (!result.last_request_at || end > lastTime)) {
+      result.last_request_at = endedAt || startedAt;
+      lastTime = end;
+    }
+    if (endedAt && !snapshot.termination_quality?.end_time_inferred) latency.push(end - start);
   }
   result.logical_requests = logicalRequests.size;
   result.retries = result.attempts - result.logical_requests;
@@ -37,7 +49,7 @@ function summarize(rows) {
     const index = (latency.length - 1) * percentile, lower = Math.floor(index), upper = Math.ceil(index);
     result.latency_ms[key] = latency[lower] + (latency[upper] - latency[lower]) * (index - lower);
   }
-  const seconds = (new Date(result.last_request_at) - new Date(result.first_request_at)) / 1000;
+  const seconds = (lastTime - firstTime) / 1000;
   if (seconds > 0) result.throughput_per_second = result.attempts / seconds;
   return result;
 }
@@ -71,7 +83,12 @@ function captureCoverage(facts) {
 }
 
 function buildReport(cycle, quota, rows, { userId, coverage = captureCoverage(rows) } = {}) {
-  const summary = summarize(rows), dimensions = {};
+  const timestamps = new Map();
+  const readTimestamp = value => {
+    if (!timestamps.has(value)) timestamps.set(value, timestamp(value));
+    return timestamps.get(value);
+  };
+  const summary = summarize(rows, readTimestamp), dimensions = {};
   for (const dimension of DIMENSIONS) {
     const groups = new Map();
     for (const row of rows) {
@@ -80,7 +97,7 @@ function buildReport(cycle, quota, rows, { userId, coverage = captureCoverage(ro
       groups.get(key).push(row);
     }
     dimensions[dimension] = [...groups].map(([key, members]) => {
-      const value = summarize(members);
+      const value = summarize(members, readTimestamp);
       return { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
         token_share: summary.total_tokens > 0 ? (value.total_tokens || 0) / summary.total_tokens : null,
         points_share: summary.points > 0 ? (value.points || 0) / summary.points : null };

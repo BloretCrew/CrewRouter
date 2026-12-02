@@ -51,6 +51,25 @@ test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范�
   assert.equal(result.contribution_scope, 'self');
 });
 
+test('报告在各维度复用时间戳解析，保留原时间字段与推断延迟规则', () => {
+  let conversions = 0;
+  const time = milliseconds => ({ valueOf() { conversions++; return milliseconds; } });
+  const start = time(1000);
+  const measuredEnd = time(2000);
+  const inferredEnd = time(3000);
+  const facts = [
+    { attempt_id: 'measured', relation: 'certain', snapshot: { started_at: start, ended_at: measuredEnd, model: 'same' } },
+    { attempt_id: 'inferred', relation: 'candidate', snapshot: { started_at: start, ended_at: inferredEnd, model: 'same', termination_quality: { end_time_inferred: true } } },
+  ];
+  const { summary, dimensions } = buildReport({ id: 'cycle' }, {}, facts);
+  assert.equal(conversions, 3);
+  assert.equal(summary.first_request_at, start);
+  assert.equal(summary.last_request_at, inferredEnd);
+  assert.equal(summary.throughput_per_second, 1);
+  assert.deepEqual(summary.latency_ms, { p50: 1000, p95: 1000, p99: 1000 });
+  assert.deepEqual(dimensions.model[0].latency_ms, summary.latency_ms);
+});
+
 test('采样覆盖率按阶段计算缺失，按样本计算质量', () => {
   const populated = { items: [{}] };
   const fact = (...quota_samples) => ({ snapshot: { quota_samples } });
