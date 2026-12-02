@@ -170,10 +170,15 @@ async function databaseTests() {
     assert.equal(await count('provider_quota_observation_items'),1);
     assert.equal(await history.importLegacyQuotaHistory(pool),0);
     const baselineReads = [];
+    const itemWrites = [];
     const measuredPool = { connect: async () => {
       const client = await pool.connect();
       return { release: () => client.release(), query(sql, params) {
         if (sql.includes('WITH ORDINALITY AS item')) baselineReads.push(params);
+        if (sql.includes('INSERT INTO provider_quota_observation_items')) {
+          assert.match(sql, /INSERT INTO provider_quota_daily_agg/);
+          itemWrites.push(JSON.parse(params[5]).map(item => item.window_key));
+        }
         return client.query(sql, params);
       } };
     } };
@@ -185,6 +190,14 @@ async function databaseTests() {
       FROM provider_quota_observation_items item JOIN provider_quota_observations observation ON observation.id=item.observation_id
       WHERE observation.checked_at='2026-10-05T00:00:00Z'::timestamptz ORDER BY item.window_key`);
     assert.deepEqual(mixedItems.rows, [{ window_key: 'new-window', event: 'initial' }]);
+    itemWrites.length = 0;
+    await history.recordQuotaHistory(measuredPool, cpa, { ok: true, quota: { unit: 'percent',
+      periods: [{ key: 'new-window', percent: 8 }, { key: 'weekly', percent: 22 }] } }, { checkedAt: '2026-10-05T01:00:00Z' });
+    assert.deepEqual(itemWrites, [['new-window', 'weekly']]);
+    const dailyWindows = await pool.query(`SELECT window_key,sample_count::int,percent_change::int
+      FROM provider_quota_daily_agg WHERE date='2026-10-05' AND kind='window' ORDER BY window_key`);
+    assert.deepEqual(dailyWindows.rows, [{ window_key: 'new-window', sample_count: 1, percent_change: 3 },
+      { window_key: 'weekly', sample_count: 1, percent_change: 2 }]);
     await pool.query('DELETE FROM providers');
     assert.ok(await count('provider_quota_accounts') > 0);
     const rows = await pool.query('SELECT error,quality FROM provider_quota_observations');

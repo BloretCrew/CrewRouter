@@ -225,15 +225,28 @@ function classifyChange(previous, item, observedAt) {
     event: delta === null ? 'unknown' : delta < 0 ? 'recharge_or_reset' : 'observed_consumption' };
 }
 
-async function aggregateRow(client, observation, item, change) {
-  const valid = !!item;
-  const values = item || { kind: 'status', unit: 'unknown', window_key: '', total: null, used: null, remaining: null, used_percent: null };
-  await client.query(`INSERT INTO provider_quota_daily_agg AS a
+async function saveObservationItems(client, observationId, observation, entries) {
+  const rows = entries.map(({ item, change }) => ({ ...item,
+    consumption: change.consumption, percent_change: change.percentChange,
+    anomaly_count: ['initial', 'window_change', 'observed_consumption'].includes(change.event) ? 0 : 1,
+    aggregate_quality: { ...item.quality, last_event: change.event, interval_start: timestamp(change.previousAt), interval_end: observation.observedAt } }));
+  if (!rows.length) rows.push({ kind: 'status', unit: 'unknown', window_key: '', anomaly_count: 0, aggregate_quality: {} });
+  await client.query(`WITH items AS (
+    SELECT * FROM jsonb_to_recordset($6::jsonb) AS item(kind text,unit text,window_key text,total numeric,used numeric,
+      remaining numeric,used_percent numeric,resets_at timestamptz,quality jsonb,consumption numeric,percent_change numeric,
+      anomaly_count bigint,aggregate_quality jsonb)
+  ), saved_items AS (
+    INSERT INTO provider_quota_observation_items
+      (observation_id,account_id,provider_id,observed_at,kind,unit,window_key,total,used,remaining,used_percent,resets_at,quality)
+    SELECT $1,$2,$3,$5,kind,unit,window_key,total,used,remaining,used_percent,resets_at,quality FROM items WHERE kind<>'status'
+  ) INSERT INTO provider_quota_daily_agg AS a
     (account_id,provider_id,provider_name,date,kind,unit,window_key,sample_count,success_count,failure_count,
      first_observed_at,last_observed_at,first_total,last_total,first_used,last_used,first_remaining,last_remaining,
      first_used_percent,last_used_percent,observed_consumption,anomaly_count,quality,percent_change)
-    VALUES ($1,$2,$3,($4::timestamptz AT TIME ZONE 'Asia/Shanghai')::date,$5,$6,$7,$8,$9,$10,
-      $11,$11,$12,$12,$13,$13,$14,$14,$15,$15,$16,$17,$18::jsonb,$19)
+    SELECT $2,$3,$4,($5::timestamptz AT TIME ZONE 'Asia/Shanghai')::date,kind,unit,window_key,
+      (kind<>'status')::int,(kind<>'status')::int,$7::int,
+      CASE WHEN kind<>'status' THEN $5 END,CASE WHEN kind<>'status' THEN $5 END,
+      total,total,used,used,remaining,remaining,used_percent,used_percent,consumption,anomaly_count,aggregate_quality,percent_change FROM items
     ON CONFLICT (account_id,provider_id,date,kind,unit,window_key) DO UPDATE SET
       provider_name=EXCLUDED.provider_name, sample_count=a.sample_count+EXCLUDED.sample_count,
       success_count=a.success_count+EXCLUDED.success_count, failure_count=a.failure_count+EXCLUDED.failure_count,
@@ -252,11 +265,8 @@ async function aggregateRow(client, observation, item, change) {
       percent_change=CASE WHEN a.percent_change IS NULL AND EXCLUDED.percent_change IS NULL THEN NULL
         ELSE COALESCE(a.percent_change,0)+COALESCE(EXCLUDED.percent_change,0) END,
       anomaly_count=a.anomaly_count+EXCLUDED.anomaly_count, quality=a.quality || EXCLUDED.quality`,
-  [observation.accountId, observation.providerId, observation.providerName, observation.observedAt,
-    values.kind, values.unit, values.window_key, valid ? 1 : 0, valid ? 1 : 0, observation.status === 'failed' ? 1 : 0,
-    valid ? observation.observedAt : null, values.total, values.used, values.remaining, values.used_percent,
-    change?.consumption ?? null, change && !['initial', 'window_change', 'observed_consumption'].includes(change.event) ? 1 : 0,
-    JSON.stringify({ ...(values.quality || {}), ...(change ? { last_event: change.event, interval_start: timestamp(change.previousAt), interval_end: observation.observedAt } : {}) }), change?.percentChange ?? null]);
+  [observationId, observation.accountId, observation.providerId, observation.providerName, observation.observedAt,
+    JSON.stringify(rows), observation.status === 'failed' ? 1 : 0]);
 }
 
 async function recordQuotaHistory(pool, provider, result, options = {}) {
@@ -326,21 +336,17 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
         JSON.stringify({ cached, duplicate_sample: !!duplicateSample, legacy: ctx.source === 'legacy', completed_at: ctx.completedAt || ctx.checkedAt })]);
       const observation = { accountId, providerId: provider.id, providerName: safeText(provider.name, provider), observedAt, status: rowStatus };
       const baselines = await readItemBaselines(client, accountId, items);
-      for (const [index, item] of items.entries()) {
+      const entries = items.map((item, index) => {
         const previous = baselines[index];
         const change = { ...classifyChange(previous, item, observedAt), previousAt: previous?.observed_at };
         item.quality = { ...item.quality, event: change.event, last_resets_at: item.resets_at };
-        await client.query(`INSERT INTO provider_quota_observation_items
-          (observation_id,account_id,provider_id,observed_at,kind,unit,window_key,total,used,remaining,used_percent,resets_at,quality)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`,
-        [observationId,accountId,provider.id,observedAt,item.kind,item.unit,item.window_key,item.total,item.used,item.remaining,item.used_percent,item.resets_at,JSON.stringify(item.quality)]);
-        await aggregateRow(client, observation, item, change);
-      }
+        return { item, change };
+      });
+      await saveObservationItems(client, observationId, items.length ? observation : { ...observation, observedAt: ctx.checkedAt }, entries);
       if (cycleSchema.rows[0]?.table_name && items.length) {
         await require('./quota-cycle-analysis').processObservation(client, { id: observationId, account_id: accountId,
           provider_id: provider.id, observed_at: observedAt, status: rowStatus, quality: { cached } }, items);
       }
-      if (!items.length) await aggregateRow(client, { ...observation, observedAt: ctx.checkedAt }, null, null);
       if (items.length) await client.query(`UPDATE provider_quota_accounts SET last_sample_at=GREATEST(last_sample_at,$2::timestamptz) WHERE id=$1`, [accountId, observedAt]);
       await client.query('UPDATE provider_quota_observations SET aggregated_at=NOW() WHERE id=$1', [observationId]);
     }
