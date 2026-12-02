@@ -137,17 +137,21 @@ function safeSnapshot(row) {
 }
 async function linkRequests(db, interval, cycle, version, reader, { preserved = [], clearPending = false } = {}) {
   const { has_attempts: hasAttempts } = await reader.tables();
-  const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,snapshot AS saved_snapshot
+  const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
     FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
       AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2)
-    ORDER BY attempt_id,version DESC`;
+    ORDER BY attempt_id,version DESC,interval_id`;
+  const savedSnapshotJoin = `JOIN quota_interval_requests detail
+    ON detail.attempt_id=saved.saved_attempt_id AND detail.interval_id=saved.interval_id`;
   const params = [cycle.id, interval.started_at, interval.ended_at];
   const { rows } = hasAttempts ? await db.query(`WITH saved AS (${saved}), live AS (
     SELECT * FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)
-  ) SELECT saved.saved_attempt_id,CASE WHEN live.id IS NULL THEN saved.saved_snapshot END AS saved_snapshot,live.*
-    FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id`, [...params, cycle.account_id]) :
-    await db.query(saved, params);
+  ) SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot,live.*
+    FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id
+    LEFT ${savedSnapshotJoin} AND live.id IS NULL`, [...params, cycle.account_id]) :
+    await db.query(`WITH saved AS (${saved})
+      SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot FROM saved ${savedSnapshotJoin}`, params);
   const attempts = new Map(preserved.map(row => [row.attempt_id, row.snapshot]));
   const samples = await reader.samples(rows.filter(row => row.id).map(row => row.id));
   for (const row of rows) {
@@ -248,10 +252,14 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 ORDER BY observed_at,received_at DESC,id DESC`, [accountId, kind, unit, windowKey]);
   const old = await db.query('SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE', [accountId, kind, unit, windowKey]);
   const prior = new Map(old.rows.map(row => [row.id, row]));
-  const preserved = await db.query(`SELECT DISTINCT ON(r.attempt_id) r.attempt_id,r.snapshot
+  const preserved = await db.query(`WITH preserved_keys AS (
+    SELECT DISTINCT ON(r.attempt_id) r.attempt_id,r.interval_id
     FROM quota_interval_requests r JOIN quota_cycles c ON c.id=r.cycle_id
     WHERE c.account_id=$1 AND c.kind=$2 AND c.unit=$3 AND c.window_key=$4
-    ORDER BY r.attempt_id,c.started_at DESC,r.version DESC,r.interval_id`, [accountId, kind, unit, windowKey]);
+    ORDER BY r.attempt_id,c.started_at DESC,r.version DESC,r.interval_id
+  ) SELECT preserved_keys.attempt_id,detail.snapshot FROM preserved_keys
+    JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    ORDER BY preserved_keys.attempt_id`, [accountId, kind, unit, windowKey]);
   let cycle, previous, baseline, sequence = 0;
   const activeIds = new Set();
   const now = options.now ? new Date(options.now) : new Date();
