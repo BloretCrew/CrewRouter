@@ -23,6 +23,8 @@ const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 const { shanghaiDateString } = require('./timezone');
 const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
+const { archiveProviderUsage } = require('./provider-usage-history');
+const { withTransaction } = require('./postgres-transaction');
 
 const AGG_TABLE = 'usage_daily_agg';
 const HEALTH_PORT = (config.app && config.app.port) || 20003;
@@ -239,9 +241,10 @@ function sleep(ms) {
  * 替换语义保证幂等。返回 { rows, startDate, endDate }（rows 仅计实际新增或变更的行）。
  */
 async function aggregateDateRange(startDate, endDate) {
-  await require('./provider-usage-history').archiveProviderUsage(pool, { start: startDate, end: endDate });
-  const result = await pool.query(
-    `INSERT INTO ${AGG_TABLE} AS existing
+  return withTransaction(pool, async client => {
+    await archiveProviderUsage(client, { start: startDate, end: endDate });
+    const result = await client.query(
+      `INSERT INTO ${AGG_TABLE} AS existing
        (agg_date, user_id, model_id, api_key_id, request_source, ${AGG_METRICS.join(', ')})
      SELECT ${AGG_GROUP_KEYS},
         COUNT(*)::bigint,
@@ -260,9 +263,10 @@ async function aggregateDateRange(startDate, endDate) {
        ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}
      WHERE (${AGG_METRICS.map(metric => `existing.${metric}`).join(', ')})
        IS DISTINCT FROM (${AGG_METRICS.map(metric => `EXCLUDED.${metric}`).join(', ')})`,
-    [startDate, endDate]
-  );
-  return { rows: result.rowCount || 0, startDate, endDate };
+      [startDate, endDate]
+    );
+    return { rows: result.rowCount || 0, startDate, endDate };
+  });
 }
 
 // ---------- 全量回填 ----------

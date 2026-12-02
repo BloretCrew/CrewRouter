@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
-const { Client } = require('pg');
+const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory } = require('../utils/provider-usage-history');
 
@@ -28,8 +28,7 @@ function loadUsageAgg(pool, healthCheck = () => 200) {
 
 test('每日聚合只写入变化的组，并保持自然日边界与原有指标', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-daily-agg');
-  const client = cluster.track(new Client(cluster.connection));
-  await client.connect();
+  const client = cluster.track(new Pool({ ...cluster.connection, max: 1, connectionTimeoutMillis: 2000 }));
   await cluster.assertIsolation(client);
   await client.query(`SET TIME ZONE 'Asia/Shanghai';
     CREATE TABLE usage_records (
@@ -70,10 +69,18 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   assert.deepEqual(updated[1], initial[1]);
 
   await client.query('UPDATE usage_records SET latency_ms = 102 WHERE id = 1');
+  await client.query(`ALTER TABLE usage_daily_agg ADD CONSTRAINT reject_test_day CHECK (agg_date <> DATE '2026-01-02')`);
+  await assert.rejects(backfillDailyAgg({ startDate: '2026-01-02', endDate: '2026-01-02' }), { code: '23514' });
+  assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id = 4')).rowCount, 0);
+  assert.equal((await client.query("SELECT agg_date FROM provider_usage_daily_agg WHERE agg_date = DATE '2026-01-02'")).rowCount, 0);
+  assert.deepEqual(await read(), updated);
+
+  await client.query('ALTER TABLE usage_daily_agg DROP CONSTRAINT reject_test_day');
   assert.equal((await backfillDailyAgg({ startDate: '2026-01-02', endDate: '2026-01-02' })).aggregated, 1);
   const backfilled = await read();
   assert.deepEqual(backfilled.slice(0, 2), updated);
   assert.equal(backfilled[2].agg_date, '2026-01-02');
+  assert.equal((await client.query("SELECT request_count::int FROM provider_usage_daily_agg WHERE agg_date = DATE '2026-01-02'")).rows[0].request_count, 1);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {
@@ -121,8 +128,7 @@ test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', as
 
 test('每日补跑跳过空档和今天，健康检查失败时不执行写入', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-catchup-gaps');
-  const client = cluster.track(new Client(cluster.connection));
-  await client.connect();
+  const client = cluster.track(new Pool({ ...cluster.connection, max: 1, connectionTimeoutMillis: 2000 }));
   await cluster.assertIsolation(client);
   await client.query(`SET DateStyle TO 'German, DMY';
     CREATE TABLE usage_records (
@@ -139,7 +145,7 @@ test('每日补跑跳过空档和今天，健康检查失败时不执行写入',
   const { ensureUsageDailyAggTable, runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {
     if (sql.includes('AS next_date')) probes.push([...params]);
     return client.query(sql, params);
-  } }, () => statuses.shift());
+  }, connect: client.connect.bind(client) }, () => statuses.shift());
   await ensureUsageDailyAggTable();
   await client.query("INSERT INTO usage_daily_agg (agg_date) VALUES ('2023-01-01')");
   const dates = async () => (await client.query("SELECT to_char(agg_date, 'YYYY-MM-DD') AS date FROM usage_daily_agg ORDER BY agg_date")).rows.map(row => row.date);
