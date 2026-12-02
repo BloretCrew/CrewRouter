@@ -1,22 +1,24 @@
 'use strict';
 
-const { addMoney } = require('./money');
+const { toMoneyMicros, moneyMicrosToString } = require('./money');
 
 const DIMENSIONS = ['user', 'team', 'model', 'project', 'client', 'key', 'session'];
 const dimensionColumns = { user: 'user_id', team: 'team_id', model: 'model', project: 'project_id', client: 'source', key: 'api_key_id', session: 'session_id' };
-const numericFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens', 'points'];
+const tokenFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens'];
+const numericFields = [...tokenFields, 'points'];
 const FACT_FILTERS = { user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' };
 const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'running']);
 
 const timestamp = value => new Date(value).getTime();
 
-function summarize(rows, readTimestamp = timestamp) {
+function summarize(rows, readTimestamp = timestamp, readPoints = toMoneyMicros) {
   const result = { attempts: rows.length, logical_requests: 0,
     certain: 0, candidate: 0, pending: 0, success: 0, failed: 0, cancelled: 0, retries: 0, streaming: 0, unknown_usage: 0, estimated_usage: 0, inferred_terminal: 0,
     first_request_at: null, last_request_at: null, latency_ms: { p50: null, p95: null, p99: null }, throughput_per_second: null };
   for (const field of numericFields) result[field] = null;
   const latency = [];
   const logicalRequests = new Set();
+  let pointsMicros = null;
   let firstTime = 0;
   let lastTime = 0;
   for (const { attempt_id, snapshot, relation } of rows) {
@@ -27,7 +29,9 @@ function summarize(rows, readTimestamp = timestamp) {
     if (snapshot.streaming) result.streaming++;
     if (snapshot.usage_quality === 'estimated') result.estimated_usage++;
     if (snapshot.usage_quality === 'unknown' || snapshot.total_tokens == null) result.unknown_usage++;
-    for (const field of numericFields) if (snapshot[field] != null) result[field] = field === 'points' ? addMoney(result[field], snapshot[field]) : (result[field] || 0) + Number(snapshot[field]);
+    for (const field of tokenFields) if (snapshot[field] != null) result[field] = (result[field] || 0) + Number(snapshot[field]);
+    const { points } = snapshot;
+    if (points != null) pointsMicros = (pointsMicros ?? 0n) + readPoints(points);
     const { started_at: startedAt, ended_at: endedAt } = snapshot;
     const start = readTimestamp(startedAt);
     const end = endedAt ? readTimestamp(endedAt) : start;
@@ -41,6 +45,7 @@ function summarize(rows, readTimestamp = timestamp) {
     }
     if (endedAt && !snapshot.termination_quality?.end_time_inferred) latency.push(end - start);
   }
+  if (pointsMicros !== null) result.points = moneyMicrosToString(pointsMicros);
   result.logical_requests = logicalRequests.size;
   result.retries = result.attempts - result.logical_requests;
   latency.sort((a, b) => a - b);
@@ -82,13 +87,18 @@ function captureCoverage(facts) {
   return result;
 }
 
-function buildReport(cycle, quota, rows, { userId, dimension, coverage = captureCoverage(rows) } = {}) {
-  const timestamps = new Map();
-  const readTimestamp = value => {
-    if (!timestamps.has(value)) timestamps.set(value, timestamp(value));
-    return timestamps.get(value);
+function cacheConversion(convert) {
+  const cache = new Map();
+  return value => {
+    if (!cache.has(value)) cache.set(value, convert(value));
+    return cache.get(value);
   };
-  const summary = summarize(rows, readTimestamp), dimensions = {};
+}
+
+function buildReport(cycle, quota, rows, { userId, dimension, coverage = captureCoverage(rows) } = {}) {
+  const readTimestamp = cacheConversion(timestamp);
+  const readPoints = cacheConversion(toMoneyMicros);
+  const summary = summarize(rows, readTimestamp, readPoints), dimensions = {};
   for (const name of dimension ? [dimension] : DIMENSIONS) {
     const groups = new Map();
     for (const row of rows) {
@@ -97,7 +107,7 @@ function buildReport(cycle, quota, rows, { userId, dimension, coverage = capture
       groups.get(key).push(row);
     }
     dimensions[name] = [...groups].map(([key, members]) => {
-      const value = summarize(members, readTimestamp);
+      const value = summarize(members, readTimestamp, readPoints);
       return { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
         token_share: summary.total_tokens > 0 ? (value.total_tokens || 0) / summary.total_tokens : null,
         points_share: summary.points > 0 ? (value.points || 0) / summary.points : null };

@@ -51,6 +51,26 @@ test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范�
   assert.equal(result.contribution_scope, 'self');
 });
 
+test('报告复用积分转换，保留逐笔舍入、抵消与缺失语义', () => {
+  let conversions = 0;
+  const halfMicro = { toString() { conversions++; return '0.0000005'; } };
+  const facts = [
+    ['charged', '1.0000005'], ['charged', halfMicro],
+    ['offset', halfMicro], ['offset', '-0.0000005'],
+    ['refund', '-0.0000005'], ['zero', 0], ['missing', null], ['missing', undefined],
+  ].map(([model, points], index) => ({ attempt_id: String(index), relation: 'certain', snapshot: { model, points } }));
+  const { summary, dimensions } = buildReport({ id: 'cycle' }, {}, facts);
+  assert.equal(conversions, 1);
+  assert.equal(summary.points, '1.000001');
+  const byModel = new Map(dimensions.model.map(row => [row.key, [row.points, row.points_share]]));
+  assert.deepEqual(byModel.get('charged'), ['1.000002', 1.000002 / 1.000001]);
+  assert.deepEqual(byModel.get('offset'), ['0.000000', 0]);
+  assert.deepEqual(byModel.get('refund'), ['-0.000001', -0.000001 / 1.000001]);
+  assert.deepEqual(byModel.get('zero'), ['0.000000', 0]);
+  assert.deepEqual(byModel.get('missing'), [null, 0]);
+  assert.equal(dimensions.user[0].points, summary.points);
+});
+
 test('单维度报告不读取未请求的分组字段', () => {
   const snapshot = { model: 'primary', status: 'success', total_tokens: 5,
     get user_id() { assert.fail('单维度报告不应计算用户分组'); },
