@@ -112,6 +112,11 @@ async function databaseTests() {
     assert.equal(snapshot.quota_last_ok, false);
     assert.equal(snapshot.quota_last_result.remaining, 80);
     assert.ok(!snapshot.quota_last_error.includes(provider.api_key));
+    const { rows: [failedObservation] } = await pool.query(`SELECT account.last_sample_at,observation.aggregated_at
+      FROM provider_quota_observations observation JOIN provider_quota_accounts account ON account.id=observation.account_id
+      WHERE observation.status='failed'`);
+    assert.ok(failedObservation.aggregated_at);
+    assert.equal(new Date(failedObservation.last_sample_at).toISOString(), '2026-10-01T15:30:00.000Z');
     await record({ ok:true,quota:{ ...balance(999,0),isValid:false } },'2026-10-01T16:30:00Z');
     assert.equal((await pool.query('SELECT quota_last_result FROM providers')).rows[0].quota_last_result.remaining,80);
     await record({ ok:true,quota:{} },'2026-10-01T17:00:00Z');
@@ -172,10 +177,15 @@ async function databaseTests() {
     assert.equal(await history.importLegacyQuotaHistory(pool),0);
     const baselineReads = [];
     const itemWrites = [];
+    const finalizations = [];
     const measuredPool = { connect: async () => {
       const client = await pool.connect();
       return { release: () => client.release(), query(sql, params) {
         if (sql.includes('WITH ORDINALITY AS item')) baselineReads.push(params);
+        if (sql.includes('SET aggregated_at') || sql.includes('SET last_sample_at')) {
+          assert.match(sql, /SET aggregated_at[\s\S]*SET last_sample_at/);
+          finalizations.push(params[1]);
+        }
         if (sql.includes('INSERT INTO provider_quota_observation_items')) {
           assert.match(sql, /INSERT INTO provider_quota_daily_agg/);
           itemWrites.push(JSON.parse(params[5]).map(item => item.window_key));
@@ -195,6 +205,14 @@ async function databaseTests() {
     await history.recordQuotaHistory(measuredPool, cpa, { ok: true, quota: { unit: 'percent',
       periods: [{ key: 'new-window', percent: 8 }, { key: 'weekly', percent: 22 }] } }, { checkedAt: '2026-10-05T01:00:00Z' });
     assert.deepEqual(itemWrites, [['new-window', 'weekly']]);
+    await history.recordQuotaHistory(measuredPool, cpa, { ok: true, quota: mixed }, { checkedAt: '2026-10-05T02:00:00Z' });
+    assert.deepEqual(finalizations, [true, true, false]);
+    const { rows: [duplicateObservation] } = await pool.query(`SELECT a.last_sample_at,o.aggregated_at,o.quality
+      FROM provider_quota_observations o JOIN provider_quota_accounts a ON a.id=o.account_id
+      WHERE o.checked_at='2026-10-05T02:00:00Z'::timestamptz`);
+    assert.ok(duplicateObservation.aggregated_at);
+    assert.equal(duplicateObservation.quality.duplicate_sample, true);
+    assert.equal(new Date(duplicateObservation.last_sample_at).toISOString(), '2026-10-05T01:00:00.000Z');
     const dailyWindows = await pool.query(`SELECT window_key,sample_count::int,percent_change::int
       FROM provider_quota_daily_agg WHERE date='2026-10-05' AND kind='window' ORDER BY window_key`);
     assert.deepEqual(dailyWindows.rows, [{ window_key: 'new-window', sample_count: 1, percent_change: 3 },

@@ -351,8 +351,11 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
         await require('./quota-cycle-analysis').processObservation(client, { id: observationId, account_id: accountId,
           provider_id: provider.id, observed_at: observedAt, status: rowStatus, quality: { cached } }, items);
       }
-      if (items.length) await client.query(`UPDATE provider_quota_accounts SET last_sample_at=GREATEST(last_sample_at,$2::timestamptz) WHERE id=$1`, [accountId, observedAt]);
-      await client.query('UPDATE provider_quota_observations SET aggregated_at=NOW() WHERE id=$1', [observationId]);
+      await client.query(`WITH aggregated AS (
+        UPDATE provider_quota_observations SET aggregated_at=NOW() WHERE id=$1 RETURNING account_id,observed_at
+      ) UPDATE provider_quota_accounts AS account
+        SET last_sample_at=GREATEST(account.last_sample_at,aggregated.observed_at)
+        FROM aggregated WHERE $2::boolean AND account.id=aggregated.account_id`, [observationId, items.length > 0]);
     }
     if (options.updateSnapshot !== false) {
       const snapshot = serializeSafeResult(result,provider);
