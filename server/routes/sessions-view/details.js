@@ -35,33 +35,48 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
     let rawDetailRows;
     let hasMore;
     if (hasDelta) {
+      const scopedUsage = `usage.user_id = $1 AND ${SESSION_KEY_SQL.replace(/u\./g, 'usage.')} = $2`;
+      const orderKey = alias => `(${alias}.created_at IS NULL, COALESCE(${alias}.created_at, '-infinity'), ${alias}.id)`;
       const { rows } = await pool.query(`
-        WITH ordered AS MATERIALIZED (
-          SELECT id, row_number() OVER (ORDER BY created_at, id) AS position,
-                 (storage_mode IS DISTINCT FROM 'delta' OR delta_seq IS NULL) AS is_anchor
-          FROM usage_records WHERE ${sessionWhere}
-        ), page_end AS (
-          SELECT COUNT(*)::int AS total,
-                 CASE WHEN $3::int IS NULL THEN COUNT(*)
-                      ELSE COALESCE(MAX(position) FILTER (WHERE id = $3) - 1, 0) END AS last_position
-          FROM ordered
-        ), page_bounds AS (
-          SELECT *, GREATEST(1, last_position - $4::int + 1) AS first_position
-          FROM page_end
-        ), chain_bounds AS (
-          SELECT *, COALESCE((SELECT MAX(position) FROM ordered
-                              WHERE is_anchor AND position <= first_position), 1) AS anchor_position
-          FROM page_bounds
+        WITH cursor_row AS (
+          SELECT id, created_at FROM usage_records WHERE id = $3::int AND ${sessionWhere}
+        ), candidates AS MATERIALIZED (
+          SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
+          FROM usage_records usage
+          LEFT JOIN cursor_row cursor ON true
+          WHERE ${scopedUsage}
+            AND ($3::int IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
+          ORDER BY usage.created_at DESC, usage.id DESC LIMIT $4::int + 1
+        ), page_rows AS MATERIALIZED (
+          SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
+        ), first_row AS (
+          SELECT * FROM page_rows ORDER BY created_at, id LIMIT 1
+        ), anchor AS (
+          SELECT usage.id, usage.created_at FROM usage_records usage CROSS JOIN first_row first
+          WHERE ${scopedUsage}
+            AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
+            AND (usage.storage_mode IS DISTINCT FROM 'delta' OR usage.delta_seq IS NULL)
+            AND ${orderKey('usage')} < ${orderKey('first')}
+          ORDER BY usage.created_at DESC, usage.id DESC LIMIT 1
+        ), chain_rows AS (
+          SELECT id, true AS is_page_row FROM page_rows
+          UNION ALL
+          SELECT usage.id, false FROM usage_records usage
+          CROSS JOIN first_row first LEFT JOIN anchor ON true
+          WHERE ${scopedUsage}
+            AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
+            AND ${orderKey('usage')} < ${orderKey('first')}
+            AND (anchor.id IS NULL OR ${orderKey('usage')} >= ${orderKey('anchor')})
+        ), metadata AS (
+          SELECT (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere}) AS total,
+                 (SELECT COUNT(*) > $4::int FROM candidates) AS has_more
         )
-        SELECT ${DETAIL_COLUMNS}, bounds.total,
-               bounds.first_position > 1 AS has_more,
-               ordered.position >= bounds.first_position AS is_page_row,
-               CASE WHEN ordered.position >= bounds.first_position THEN response END AS response,
-               CASE WHEN ordered.position >= bounds.first_position THEN reasoning_content END AS reasoning_content
-        FROM chain_bounds bounds
-        LEFT JOIN ordered ON ordered.position BETWEEN bounds.anchor_position AND bounds.last_position
+        SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_more, chain_rows.is_page_row,
+               CASE WHEN chain_rows.is_page_row THEN response END AS response,
+               CASE WHEN chain_rows.is_page_row THEN reasoning_content END AS reasoning_content
+        FROM metadata LEFT JOIN chain_rows ON true
         LEFT JOIN usage_records USING (id)
-        ORDER BY ordered.position
+        ORDER BY created_at, id
       `, [userId, sessionKey, hasCursor ? cursorId : null, pageSize]);
       total = rows[0].total;
       hasMore = rows[0].has_more;

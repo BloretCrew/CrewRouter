@@ -38,6 +38,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   const sharedSource = readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8');
   const sessionKeySql = sharedSource.match(/const SESSION_KEY_SQL = `([^`]+)`/)[1];
   const queries = [];
+  let compressedPlan;
   const shared = {
     ...pagination,
     SESSION_KEY_SQL: sessionKeySql,
@@ -45,7 +46,10 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     pool: { async query(sql, params) {
       if (sql.includes('FROM client_events')) return { rows: [] };
       const result = await db.query(sql, params);
-      if (sql.includes('chain_bounds')) queries.push(result.rows);
+      if (sql.includes('chain_rows')) {
+        queries.push(result.rows);
+        if (!compressedPlan) compressedPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
+      }
       return result;
     } },
     ensureClientEventsTable: async () => {},
@@ -69,6 +73,11 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   }
 
   const latest = await request({ pageSize: 2 });
+  function nodeTypes(plan) {
+    return [plan['Node Type'], ...(plan.Plans || []).flatMap(nodeTypes)];
+  }
+  assert.ok(nodeTypes(compressedPlan).includes('Limit'));
+  assert.ok(!nodeTypes(compressedPlan).includes('WindowAgg'));
   assert.equal(latest.total, 6);
   assert.deepEqual(queries[0].map(row => row.id), [3, 4, 5, 6]);
   assert.deepEqual(queries[0].map(row => row.response), [null, null, 'response-5', 'response-6']);
@@ -118,4 +127,9 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   }
   assert.deepEqual(queries[4].map(row => row.id), [164, 165, 166, 167]);
   assert.equal(Math.max(...queries.slice(4).map(rows => rows.length)), 32);
+
+  await db.query('UPDATE usage_records SET created_at = NULL WHERE id IN (166, 167)');
+  const nullCursor = await request({ pageSize: 2, beforeCreatedAt: 'unused-for-compressed-cursor', beforeId: 167 }, 'long');
+  assert.deepEqual(queries.at(-1).filter(row => row.is_page_row).map(row => row.id), [165, 166]);
+  assert.deepEqual(nullCursor.records.map(({ id, messages }) => ({ id, messages })).sort((left, right) => left.id - right.id), longSession.slice(-3, -1));
 });
