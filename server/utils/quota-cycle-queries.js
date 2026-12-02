@@ -6,6 +6,8 @@ const { transaction, requestFacts, readIntervalTotals, requestSamplesByAttempt }
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
+const EXPORT_PAGE_LIMIT = 10000;
+const CSV_LIMIT_MESSAGE = 'CSV导出超过安全上限，请使用JSON游标分段导出';
 
 function parseQuery(query = {}, scope) {
   if (scope === 'user' && (query.user_id || query.team_id)) throw stats.invalid('无效的用户关联筛选');
@@ -144,31 +146,40 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   return { rows: paged, total, page: options.page, limit: options.limit };
 }
 async function exportQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
-  return transaction(db, client => exportCurrentQuotaCycle(client, id, query, scope, userId), READ_SNAPSHOT);
-}
-async function exportCurrentQuotaCycle(db, id, query, scope, userId) {
   if (query.format && !['json', 'csv'].includes(query.format)) throw stats.invalid('无效的导出格式');
-  const { cycle, options } = await authorizedCycle(db,id,query,scope,userId);
+  const lookup = cycleLookup(id, query, scope, userId);
+  const { cycle, allFacts, contributionUser, quota, cursor } = await transaction(
+    db, client => readQuotaCycleExport(client, lookup, query, scope, userId), READ_SNAPSHOT,
+  );
+  const facts = filterFacts(allFacts, lookup.options);
+  if (query.format === 'csv') {
+    if (facts.length > EXPORT_PAGE_LIMIT) throw stats.invalid(CSV_LIMIT_MESSAGE);
+    return formatQuotaCycleCsv(facts);
+  }
+  const payload = buildReport(cycle, quota, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
+  const rows = facts.slice(cursor, cursor + EXPORT_PAGE_LIMIT).map(row => ({ ...row, samples: row.snapshot.quota_samples || [] }));
+  const total = facts.length;
+  const nextOffset = cursor + rows.length;
+  const complete = nextOffset >= total;
+  const requests = { rows, total, offset: cursor, limit: EXPORT_PAGE_LIMIT };
+  const metadata = { complete, next_cursor: complete ? null : String(nextOffset), safe_cap: EXPORT_PAGE_LIMIT,
+    total, version: cycle.version, expected_version: cycle.version };
+  return { ...payload, requests, export_paged: !complete, export: metadata };
+}
+
+async function readQuotaCycleExport(db, lookup, query, scope, userId) {
+  const { cycle, options } = await readAuthorizedCycle(db, lookup);
   if (options.version && options.version !== cycle.version) throw stats.invalid('不支持历史版本导出，请查看历史报告');
   const expectedVersion = query.expected_version ?? query.version;
   if (expectedVersion != null && (!/^[1-9]\d*$/.test(String(expectedVersion)) || Number(expectedVersion) !== cycle.version)) throw stats.invalid('报告版本已变化，请刷新后重试导出');
-  const cap = 10000;
   const cursor = query.cursor == null ? 0 : Number(query.cursor);
   if (!Number.isInteger(cursor) || cursor < 0) throw stats.invalid('无效的导出游标');
   if (cursor && expectedVersion == null) throw stats.invalid('继续导出需要expected_version绑定报告版本');
+  if (cursor && query.format === 'csv') throw stats.invalid(CSV_LIMIT_MESSAGE);
   const contributionUser = scope === 'user' ? userId : null;
   const allFacts = await requestFacts(db, cycle.id, contributionUser);
-  const facts = filterFacts(allFacts, options);
-  if (query.format === 'csv') {
-    if (facts.length > cap || cursor) throw stats.invalid('CSV导出超过安全上限，请使用JSON游标分段导出');
-    return formatQuotaCycleCsv(facts);
-  }
-  const quota = await readIntervalTotals(db, cycle.id);
-  const payload = buildReport(cycle, quota, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
-  const rows = facts.slice(cursor, cursor + cap).map(row => ({ ...row, samples: row.snapshot.quota_samples || [] }));
-  const requests={rows,total:facts.length,offset:cursor,limit:cap};
-  const metadata={complete:cursor+rows.length>=facts.length,next_cursor:cursor+rows.length<facts.length?String(cursor+rows.length):null,safe_cap:cap,total:facts.length,version:cycle.version,expected_version:cycle.version};
-  return { ...payload,requests,export_paged:!metadata.complete,export:metadata };
+  const quota = query.format === 'csv' ? null : await readIntervalTotals(db, cycle.id);
+  return { cycle, allFacts, contributionUser, quota, cursor };
 }
 
 function formatQuotaCycleCsv(rows) {

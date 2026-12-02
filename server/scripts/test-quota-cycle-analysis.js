@@ -213,6 +213,13 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.deepEqual(csv.split('\n').slice(1).map(line => line.split(',')[0]), orderedIds.map(attemptId => `"${attemptId}"`));
     const resumed = await cycle.exportQuotaCycle(db, id, { ...range, cursor: '1', expected_version: exported.export.version }, 'user', 1);
     assert.deepEqual(resumed.requests.rows.map(row => row.attempt_id), orderedIds.slice(1));
+    assert.deepEqual(resumed.summary, exported.summary);
+    assert.deepEqual(resumed.export, { ...exported.export, complete: true, next_cursor: null });
+    reads.length = 0;
+    await assert.rejects(cycle.exportQuotaCycle(measured, id, {
+      ...range, format: 'csv', cursor: '1', expected_version: exported.export.version,
+    }, 'user', 1), /CSV导出超过安全上限/);
+    assert.equal(reads.length, 1, 'CSV 游标应在读取请求明细前拒绝');
     await cycle.reconcileCycles(db, { now: t(100), reconciliationSeconds: 60 });
     assert.equal((await cycle.queryQuotaCycle(db, id, range)).cycle.state, 'partial', '无前后采集不能complete');
     const stableVersion = (await cycle.queryQuotaCycle(db, id, range)).cycle.version;
