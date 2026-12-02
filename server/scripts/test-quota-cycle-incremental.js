@@ -20,6 +20,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   let seriesInserts = 0;
+  let standaloneLatestIntervalReads = 0;
   const intervalWrites = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
@@ -30,6 +31,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     queryCount++;
     const text = String(sql);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
+    if (text.startsWith('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC') ||
+        text.startsWith('SELECT COALESCE(MAX(sequence),0)::int AS n FROM quota_change_intervals')) standaloneLatestIntervalReads++;
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
@@ -177,6 +180,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const closed = (await cycle.queryQuotaCycle(db,id,range)).cycle;
     assert.equal(Number(closed.end_percent),100);
     assert.equal(closed.final_snapshot.used_percent,100);
+    assert.equal(standaloneLatestIntervalReads, 0, '增量写入和换窗都不应单独读取最后区间');
     await cycle.processObservation(db,{id:crypto.randomUUID(),account_id:account,provider_id:'p',observed_at:t(2000)},[{kind:'window',unit:'percent',window_key:'stale',used_percent:0,resets_at:t(2030)}]);
     for(const [second,value] of [[2035,0],[2040,10],[2045,20]]) await cycle.processObservation(db,{id:crypto.randomUUID(),account_id:account,provider_id:'p',observed_at:t(second)},[{kind:'window',unit:'percent',window_key:'stale',used_percent:value,resets_at:t(2030)}]);
     await cycle.reconcileCycles(db,{now:t(2100)});

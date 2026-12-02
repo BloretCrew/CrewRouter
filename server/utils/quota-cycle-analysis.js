@@ -305,9 +305,13 @@ async function markSeriesDirty(db, accountId) {
   await db.query('UPDATE quota_cycle_series SET dirty=TRUE,request_dirty=TRUE WHERE account_id=$1', [accountId]);
 }
 async function incremental(db, series, sample, options, partialObservation) {
-  const latest = await db.query(`SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
-    AND state!='invalidated' ORDER BY started_at DESC LIMIT 1 FOR UPDATE`, series);
-  let cycle = latest.rows[0];
+  const { rows: [cycle] } = await db.query(`WITH latest AS (
+    SELECT id,final_snapshot,version,quality FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
+      AND state!='invalidated' ORDER BY started_at DESC LIMIT 1 FOR UPDATE
+  ) SELECT latest.*,last_interval.sequence AS last_sequence,last_interval.event AS last_event,last_interval.before_snapshot AS last_baseline
+    FROM latest LEFT JOIN LATERAL (
+      SELECT sequence,event,before_snapshot FROM quota_change_intervals WHERE cycle_id=latest.id ORDER BY sequence DESC LIMIT 1
+    ) last_interval ON TRUE`, series);
   const item = { ...sample.snapshot, sample_id: sample.id, observation_id: sample.observation_id, observed_at: iso(sample.observed_at) };
   const previous = cycle?.final_snapshot;
   const usedPercent = percent(item);
@@ -317,15 +321,13 @@ async function incremental(db, series, sample, options, partialObservation) {
   const event = classify(previous, item);
   const boundary = ['reset','topup','adjustment'].includes(event);
   if (cycle && boundary) {
-    const last=await db.query('SELECT COALESCE(MAX(sequence),0)::int AS n FROM quota_change_intervals WHERE cycle_id=$1',[cycle.id]);
-    const sequence=last.rows[0].n+1;
+    const sequence = (cycle.last_sequence ?? 0) + 1;
     await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9)`,
       [uuid(`${cycle.id}:${sequence}`),cycle.id,sequence,previous.observed_at,item.observed_at,event,JSON.stringify(previous),JSON.stringify(item),cycle.version]);
     await db.query(`UPDATE quota_cycles SET ended_at=$2,state=CASE WHEN exhausted_at IS NOT NULL AND $3='reset' THEN state
       WHEN $3='reset' THEN 'reset_before_exhaustion' ELSE 'adjusted' END WHERE id=$1`, [cycle.id,item.observed_at,event]);
-    cycle = null;
   }
-  if (!cycle) {
+  if (!cycle || boundary) {
     const id = uuid(`${series.join(':')}:${sample.id}`);
     const state = exhaustedAt ? 'exhausted_pending_reconciliation' : usedPercent === 0 ? 'active' : 'partial';
     await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,resets_at,start_percent,end_percent,state,inferred,initial_snapshot,final_snapshot,quality,version,exhausted_at,reconciliation_due_at)
@@ -334,11 +336,9 @@ async function incremental(db, series, sample, options, partialObservation) {
       JSON.stringify(item),JSON.stringify({samples:1,initial_gap:usedPercent!==0,...partialQuality}),exhaustedAt,due]);
     return id;
   }
-  const last = await db.query('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC LIMIT 1',[cycle.id]);
-  const existing = last.rows[0];
-  const extend = existing?.event==='unchanged';
-  const sequence = extend ? existing.sequence : (existing?.sequence || 0)+1;
-  const baseline = extend ? existing.before_snapshot : previous;
+  const extend = cycle.last_event === 'unchanged';
+  const sequence = extend ? cycle.last_sequence : (cycle.last_sequence ?? 0) + 1;
+  const baseline = extend ? cycle.last_baseline : previous;
   const intervalEvent = classify(baseline,item);
   const id = uuid(`${cycle.id}:${sequence}`);
   await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version,observed_consumption,percent_change)
