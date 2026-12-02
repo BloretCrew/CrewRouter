@@ -24,29 +24,36 @@ function normalizePositiveInt(value, fallback) {
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-function archivedOrUnownedSql(alias = 'u') {
-  return `(
-    COALESCE(${alias}.plugin_meta->'attribution'->>'sessionId', '') = ''
-    OR ${alias}.plugin_meta->'attribution'->>'archived' = 'true'
-  )`;
+const PURGE_SESSION = "NULLIF(u.plugin_meta->'attribution'->>'sessionId', '')";
+const PURGE_ORDER = 'ORDER BY u.created_at ASC, u.id ASC';
+
+function purgeEligibility(sizeTriggered) {
+  return `(${sizeTriggered ? 'TRUE' : 'FALSE'} OR u.created_at < $1::timestamptz)
+    AND (${PURGE_SESSION} IS NULL OR u.plugin_meta->'attribution'->>'archived' = 'true')`;
 }
 
-async function getPurgeCandidateStats(cutoff, sizeTriggered = false) {
-  const where = sizeTriggered ? `${archivedOrUnownedSql('u')}` : `u.created_at < $1::timestamptz AND ${archivedOrUnownedSql('u')}`;
+async function getPurgeCandidateStats(cutoff, sizeTriggered, maxTotal) {
+  const capped = maxTotal < Number.MAX_SAFE_INTEGER;
   const result = await pool.query(
-    `SELECT COUNT(*)::int AS records,
-       COUNT(DISTINCT NULLIF(plugin_meta->'attribution'->>'sessionId', ''))::int AS sessions
-     FROM usage_records u WHERE ${where}`,
-    sizeTriggered ? [] : [cutoff]
+    `WITH candidates AS MATERIALIZED (
+       SELECT u.id, ${PURGE_SESSION} AS session_id
+       FROM usage_records u WHERE ${purgeEligibility(sizeTriggered)}
+       ${capped ? `${PURGE_ORDER} LIMIT $2` : ''}
+     )
+     SELECT COUNT(*) AS records, COUNT(DISTINCT session_id) AS sessions,
+       (SELECT COUNT(*) FROM usage_message_analysis analysis JOIN candidates ON candidates.id = analysis.usage_id) AS analysis_records
+     FROM candidates`,
+    capped ? [cutoff, maxTotal] : [cutoff]
   );
   const row = result.rows[0] || {};
   return {
     records: Number(row.records) || 0,
     sessions: Number(row.sessions) || 0,
+    analysisRecords: Number(row.analysis_records) || 0,
   };
 }
 
-function estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb) {
+function estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb, maxTotal) {
   const candidateCount = stats.records;
   const batches = candidateCount ? Math.ceil(candidateCount / batchSize) : 0;
   return {
@@ -55,8 +62,8 @@ function estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb) {
     estimatedDeletionResult: {
       records: candidateCount,
       batches,
-      analysisRecords: candidateCount,
-      stopReason: candidateCount ? 'candidates-exhausted' : 'no-candidates',
+      analysisRecords: stats.analysisRecords,
+      stopReason: !candidateCount ? 'no-candidates' : candidateCount >= maxTotal ? 'record-limit' : 'candidates-exhausted',
       sizeTriggered,
       sizeThresholdGb: purgeSizeGb,
     },
@@ -70,9 +77,8 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
     const candidates = await client.query(
       `SELECT id
        FROM usage_records u
-       WHERE (${sizeTriggered ? 'TRUE' : 'FALSE'} OR u.created_at < $1::timestamptz)
-         AND ${archivedOrUnownedSql('u')}
-       ORDER BY u.created_at ASC, u.id ASC
+       WHERE ${purgeEligibility(sizeTriggered)}
+       ${PURGE_ORDER}
        LIMIT $2
        FOR UPDATE OF u`,
       [cutoff, batchSize]
@@ -150,12 +156,13 @@ async function runPurgeOnce(opts = {}) {
     logRetention(`[清除] 跳过：表大小未超过 ${purgeSizeGb} GB 且时长阈值已禁用`);
     return { deleted: 0, analysisDeleted: 0, sessions: 0, aborted: false, dryRun, skipped: 'size-under-threshold' };
   }
+  const maxTotal = normalizePositiveInt(opts.maxTotalRecords, Number.MAX_SAFE_INTEGER);
   logRetention(`[清除] 开始${dryRun ? '（dry-run）' : ''}：窗口=${purgeDays}天，边界=${cutoff}`);
 
   if (dryRun) {
-    const stats = await getPurgeCandidateStats(cutoff, sizeTriggered);
+    const stats = await getPurgeCandidateStats(cutoff, sizeTriggered, maxTotal);
     logRetention(`[清除][dry-run] 边界 ${cutoff}，预计删除 ${stats.records} 行，受影响 session ${stats.sessions} 个`);
-    const estimate = estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb);
+    const estimate = estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb, maxTotal);
     return {
       deleted: estimate.estimatedDeletionResult.records,
       analysisDeleted: estimate.estimatedDeletionResult.analysisRecords,
@@ -173,7 +180,6 @@ async function runPurgeOnce(opts = {}) {
   let consecutiveFailures = 0;
   let aborted = false;
 
-  const maxTotal = normalizePositiveInt(opts.maxTotalRecords, Number.MAX_SAFE_INTEGER);
   while (deleted < maxTotal) {
     if (!(await isHealthy())) {
       consecutiveFailures += 1;

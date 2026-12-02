@@ -147,7 +147,16 @@ async function main() {
     assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 14')).rowCount, 1);
     await client.query(`INSERT INTO usage_records
       SELECT id, '2024-01-01'::timestamp + id * interval '1 minute', 1, 'p', 'm', 1, 'codex', 1, 0, NULL
-      FROM generate_series(21, 24) id`);
+      FROM generate_series(21, 24) id;
+      UPDATE usage_records SET plugin_meta = '{"attribution":{"sessionId":"finished","archived":true}}' WHERE id IN (21,22);
+      INSERT INTO usage_message_analysis VALUES (21,'/included'),(24,'/outside-limit');`);
+    const preview = await loadUsagePurge(client).runPurgeOnce({ dryRun: true, batchSize: 2, maxTotalRecords: 3 });
+    assert.equal(preview.deleted, 3);
+    assert.equal(preview.analysisDeleted, 1);
+    assert.equal(preview.candidateSessions, 1);
+    assert.equal(preview.estimatedDeletionResult.batches, 2);
+    assert.equal(preview.estimatedDeletionResult.stopReason, 'record-limit');
+    assert.equal((await client.query('SELECT id FROM usage_records WHERE id BETWEEN 21 AND 24')).rowCount, 4);
     const lockProbe = new Client({ connectionString: url, options: `-c search_path=${schema}` });
     try {
       await lockProbe.connect();
@@ -159,6 +168,7 @@ async function main() {
       });
       const capped = await runPurgeOnce({ batchSize: 2, maxTotalRecords: 3, batchIntervalMs: 0 });
       assert.equal(capped.deleted, 3);
+      assert.equal(capped.analysisDeleted, preview.analysisDeleted);
       assert.deepEqual(batches, [[21, 22], [23]]);
       assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 24')).rowCount, 1);
     } finally {
