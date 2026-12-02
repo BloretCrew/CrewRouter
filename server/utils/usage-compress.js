@@ -318,30 +318,37 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
 
 /**
  * 手动触发一次压缩（Phase 4 /admin 界面只用这个函数，界面本任务不做）。
- * 配置联动：limitDays=retention.compress_days（默认 14）；
- * sizeGb=retention.compress_size_gb（默认 0=关）：表大小 > X GB 时按最老会话压缩
- * 直到回落到阈值 90% 以下。opts 可临时覆盖（手动/验证用）。
+ * 时长和大小任一达标即触发。表大小超限时不限会话年龄，最老优先，
+ * 回落到大小阈值的 90% 以下即停；双阈值关闭时仅允许手动执行。
  */
 async function runCompressOnce(opts = {}) {
   const cfg = await getRetentionConfig({ fresh: true });
   const limitDays = opts.limitDays !== undefined ? opts.limitDays : cfg.compressDays;
   const sizeGb = opts.sizeGb !== undefined ? opts.sizeGb : cfg.compressSizeGb;
-  const maxSessions = opts.maxSessions || 20;
-  const dryRun = Boolean(opts.dryRun);
-  const maxTotalSessions = opts.maxTotalSessions !== undefined ? opts.maxTotalSessions : DEFAULT_MAX_TOTAL_SESSIONS;
-  const checkHealth = opts.checkHealth !== false;
+  const batchOptions = {
+    maxSessions: opts.maxSessions || 20,
+    dryRun: Boolean(opts.dryRun),
+    maxTotalSessions: opts.maxTotalSessions !== undefined ? opts.maxTotalSessions : DEFAULT_MAX_TOTAL_SESSIONS,
+    checkHealth: opts.checkHealth !== false,
+  };
 
   if (sizeGb > 0) {
     const sizeBytes = await tableSizeBytes();
-    if (sizeBytes <= sizeGb * GB) {
-      logRetention(`[压缩] 跳过：表大小 ${formatBytes(sizeBytes)} 未超过阈值 ${sizeGb} GB（compressDays=${limitDays}）`);
+    if (sizeBytes > sizeGb * GB) {
+      logRetention(`[压缩] 大小触发：表大小 ${formatBytes(sizeBytes)} > ${sizeGb} GB，按最老会话压缩至阈值 90% 以下`);
+      return compressBatch(0, { ...batchOptions, sizeGb });
+    }
+    if (limitDays === 0) {
+      logRetention(`[压缩] 跳过：表大小 ${formatBytes(sizeBytes)} 未超过阈值 ${sizeGb} GB 且时长阈值已禁用`);
       return { skipped: 'size-under-threshold', sizeBytes, sessions: 0, records: 0, savedBytes: 0 };
     }
-    logRetention(`[压缩] 大小触发：表大小 ${formatBytes(sizeBytes)} > ${sizeGb} GB，按最老会话压缩至阈值 90% 以下`);
-    return compressBatch(limitDays, { maxSessions, dryRun, sizeGb, maxTotalSessions, checkHealth });
   }
-  logRetention(`[压缩] 年龄触发：compressDays=${limitDays} 天`);
-  return compressBatch(limitDays, { maxSessions, dryRun, maxTotalSessions, checkHealth });
+  if (limitDays === 0 && opts.scheduled) {
+    logRetention('[压缩] 跳过：时长和大小阈值均为 0');
+    return { skipped: 'disabled', sessions: 0, records: 0, savedBytes: 0 };
+  }
+  logRetention(limitDays > 0 ? `[压缩] 年龄触发：compressDays=${limitDays} 天` : '[压缩] 手动触发：不限会话年龄');
+  return compressBatch(limitDays, batchOptions);
 }
 
 module.exports = {

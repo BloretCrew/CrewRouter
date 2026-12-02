@@ -9,11 +9,11 @@ const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureUsageCompressionIndex } = require('../utils/usage-log-indexes');
 
-function loadCompression(pool) {
+function loadCompression(pool, getRetentionConfig) {
   const filename = require.resolve('../utils/usage-compress');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
-  const stubs = { '../models/database': { pool }, '../logger': { error() {} }, './retention-log': { logRetention() {} }, './usage-agg': {} };
+  const stubs = { '../models/database': { pool }, '../logger': { error() {} }, './retention-log': { logRetention() {} }, './usage-agg': { getRetentionConfig } };
   runInNewContext(readFileSync(filename, 'utf8'), { module, Buffer, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name) }, { filename });
   return module.exports;
 }
@@ -75,6 +75,55 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   const refilled = await compressBatch(0, { dryRun: true, maxSessions: 2, maxTotalSessions: 2, checkHealth: false });
   assert.equal(refilled.sessions, 2);
   assert.deepEqual(pages, [['old', 'tied'], ['pending']]);
+});
+
+test('压缩时长与大小独立触发，双阈值关闭时仅允许手动执行', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-thresholds');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records
+    SELECT id, NOW() - make_interval(days => age),
+      jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id)), '["message"]'
+    FROM (VALUES (1, 30, 'old'), (2, 29, 'old'), (3, 2, 'new'), (4, 1, 'new')) input(id, age, session_id)`);
+
+  const config = { compressDays: 14, compressSizeGb: 1 };
+  const selected = [];
+  const gibibyte = 1024 ** 3;
+  let tableSizes = [];
+  const { runCompressOnce } = loadCompression(poolOnClient(async (sql, params) => {
+    if (sql.includes('pg_total_relation_size')) {
+      assert.notEqual(tableSizes.length, 0);
+      return { rows: [{ bytes: tableSizes.shift() }] };
+    }
+    if (sql.includes('AS archived')) selected.push(params[0]);
+    return db.query(sql, params);
+  }), async () => config);
+  const options = { scheduled: true, dryRun: true, checkHealth: false, maxSessions: 1 };
+
+  tableSizes = [gibibyte];
+  assert.equal((await runCompressOnce(options)).sessions, 1);
+  assert.deepEqual(selected.splice(0), ['old']);
+
+  tableSizes = [gibibyte + 1, gibibyte, Math.floor(gibibyte * 0.9)];
+  assert.equal((await runCompressOnce(options)).sessions, 2);
+  assert.deepEqual(selected.splice(0), ['old', 'new']);
+  assert.deepEqual(tableSizes, []);
+
+  config.compressDays = 0;
+  tableSizes = [gibibyte + 1, Math.floor(gibibyte * 0.9)];
+  assert.equal((await runCompressOnce(options)).sessions, 1);
+  assert.deepEqual(selected.splice(0), ['old']);
+  assert.deepEqual(tableSizes, []);
+  tableSizes = [gibibyte];
+  assert.equal((await runCompressOnce(options)).skipped, 'size-under-threshold');
+  config.compressSizeGb = 0;
+  assert.equal((await runCompressOnce(options)).skipped, 'disabled');
+  assert.deepEqual(selected, []);
+
+  assert.equal((await runCompressOnce({ ...options, scheduled: false })).sessions, 2);
+  assert.deepEqual(selected, ['old', 'new']);
 });
 
 test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {

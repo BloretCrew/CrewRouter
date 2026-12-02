@@ -438,7 +438,7 @@ function startRetentionScheduler() {
           const { runPurgeOnce } = require('./usage-purge');
           const { runExclusive } = require('./retention-runner');
           const result = await runExclusive('scheduled', async () => {
-            await runCompressOnce();
+            await runCompressOnce({ scheduled: true });
             return runPurgeOnce();
           });
           logRetention(`[保留调度] 04:05 压缩与清除完成${result?.skipped ? `（${result.skipped}）` : ''}`);
