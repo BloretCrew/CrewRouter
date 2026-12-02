@@ -773,6 +773,7 @@ test('PostgreSQL capture inserts complete attempts and schedules terminal sampli
   await db.query('CREATE TABLE providers(id TEXT PRIMARY KEY)');
   await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
   await capture.ensureRequestQuotaSchema(db);
+  await require('../utils/quota-cycle-analysis').ensureQuotaCycleSchema(db);
   const statements = [];
   const instrumentedPool = {
     query(...args) { statements.push(args[0]); return db.query(...args); },
@@ -794,16 +795,24 @@ test('PostgreSQL capture inserts complete attempts and schedules terminal sampli
   }
   assert.ok(statements.every(sql => !sql.startsWith('UPDATE request_attempts')));
   const id = randomUUID();
-  await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,capture_mode)
-    VALUES($1,$2,'fixture',NOW(),'running','pending','async')`, [id, randomUUID()]);
+  const accountId = randomUUID();
+  await db.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope) VALUES($1,'fixture','fixture','Fixture','key')`, [accountId]);
+  await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,capture_mode,account_id)
+    VALUES($1,$2,'fixture',NOW(),'running','pending','async',$3)`, [id, randomUUID(), accountId]);
   await capture.endAttempt(id, { status: 'success', total_tokens: 10 }, { pool: db });
   await db.query(`UPDATE quota_capture_jobs SET status='running',lease_until=NOW()+INTERVAL '1 minute' WHERE attempt_id=$1`, [id]);
+  await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key) VALUES($1,'tokens','token','daily')`, [accountId]);
+  await db.query('DELETE FROM quota_cycle_dirty_attempts WHERE attempt_id=$1', [id]);
   statements.length = 0;
   await capture.endAttempt(id, { status: 'failed', usage_record_id: 77, total_tokens: 20, points: '0.000020' }, {
     pool: instrumentedPool, mode: 'strict', strictTimeoutMs: 100,
   });
   assert.equal(statements.filter(sql => sql.includes('request_attempts')).length, 1);
   assert.ok(statements.every(sql => !sql.includes('quota_capture_jobs')));
+  assert.ok(statements.every(sql => !sql.includes('quota_cycle_series')));
+  assert.deepEqual((await db.query('SELECT dirty,request_dirty FROM quota_cycle_series WHERE account_id=$1', [accountId])).rows,
+    [{ dirty: true, request_dirty: true }]);
+  assert.equal((await db.query('SELECT 1 FROM quota_cycle_dirty_attempts WHERE attempt_id=$1 AND ended_at IS NOT NULL', [id])).rowCount, 1);
   assert.deepEqual((await db.query('SELECT status,total_tokens,points,usage_record_id FROM request_attempts WHERE id=$1', [id])).rows, [
     { status: 'success', total_tokens: '20', points: '0.000020', usage_record_id: '77' },
   ]);
@@ -900,15 +909,20 @@ test('PostgreSQL capture only saves a completed sample for the current job lease
   await db.query(`INSERT INTO settings VALUES('quota.request_capture_config','{"enabled":false}')`);
   await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
   await capture.ensureRequestQuotaSchema(db);
+  await require('../utils/quota-cycle-analysis').ensureQuotaCycleSchema(db);
+  const accountId = randomUUID();
+  await db.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope) VALUES($1,'fixture','fixture','Fixture','key')`, [accountId]);
   const jobs = [];
   for (const phase of ['baseline', 'terminal', 'terminal']) {
     const attemptId = randomUUID();
     const jobId = randomUUID();
-    await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status)
-      VALUES($1,$2,'fixture',NOW(),'success','pending')`, [attemptId, randomUUID()]);
-    await db.query(`INSERT INTO quota_capture_jobs(id,attempt_id,phase,status) VALUES($1,$2,$3,'pending')`, [jobId, attemptId, phase]);
+    await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,account_id)
+      VALUES($1,$2,'fixture',NOW(),'success','pending',$3)`, [attemptId, randomUUID(), accountId]);
+    await db.query(`INSERT INTO quota_capture_jobs(id,attempt_id,phase,status,account_id) VALUES($1,$2,$3,'pending',$4)`, [jobId, attemptId, phase, accountId]);
     jobs.push(jobId);
   }
+  await db.query('DELETE FROM quota_cycle_dirty_attempts');
+  await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key) VALUES($1,'tokens','token','daily')`, [accountId]);
   const [baselineId, terminalId, staleId] = jobs;
   const replacementLease = randomUUID();
   const statements = [];
@@ -929,6 +943,11 @@ test('PostgreSQL capture only saves a completed sample for the current job lease
     },
   };
   assert.deepEqual(await capture.runWorker({ pool: instrumentedPool }), { claimed: 3 });
+  assert.ok(statements.every(sql => !sql.includes('quota_cycle_series')));
+  assert.deepEqual((await db.query('SELECT dirty,request_dirty FROM quota_cycle_series WHERE account_id=$1', [accountId])).rows,
+    [{ dirty: true, request_dirty: true }]);
+  assert.deepEqual((await db.query(`SELECT j.id FROM quota_capture_jobs j JOIN quota_cycle_dirty_attempts d USING (attempt_id)`)).rows
+    .map(row => row.id).sort(), [baselineId, terminalId].sort());
   const writes = statements.filter(sql => sql.includes('UPDATE quota_capture_jobs SET status=$3') || sql.includes('INSERT INTO request_quota_samples'));
   assert.equal(writes.length, 3);
   assert.ok(writes.every(sql => sql.includes('UPDATE quota_capture_jobs') && sql.includes('INSERT INTO request_quota_samples')));

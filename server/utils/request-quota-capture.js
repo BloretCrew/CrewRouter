@@ -41,11 +41,6 @@ async function getCaptureConfig(db = getQuotaCapturePool(), { fresh = false } = 
   return { ...value };
 }
 
-async function markDirty(db, accountId) {
-  const cycle = require('./quota-cycle-analysis');
-  if (accountId && typeof cycle.markAccountDirty === 'function') await cycle.markAccountDirty(db, accountId);
-}
-
 async function normalizedSnapshot(db, observation) {
   if (!observation) return {};
   const items = await db.query(`SELECT kind,unit,window_key,total,used,remaining,used_percent,resets_at,quality
@@ -209,7 +204,6 @@ async function recoverInterruptedAttempts(db = getQuotaCapturePool(), options = 
           'end_time_basis',CASE WHEN $2::timestamptz IS NULL THEN 'started_at_only' ELSE 'last_owner_heartbeat' END,
           'recovered_at',NOW()) WHERE id=$1 AND status='running'`, [attempt.id,attempt.heartbeat_at]);
       await enqueue(client,attempt,'terminal',!config.enabled ? 'capture_disabled' : attempt.capture_status==='unsupported' ? 'capture_unavailable' : null);
-      await markDirty(client,attempt.account_id);
     }
     await client.query('COMMIT');
     return { recovered:attempts.rowCount };
@@ -293,7 +287,6 @@ async function endAttempt(id, metadata = {}, options = {}) {
       await enqueue(client, attempt, 'terminal', reason);
       runTerminalSampling = !reason && (options.mode || attempt.capture_mode || config.mode) === 'strict';
     }
-    await markDirty(client, attempt.account_id);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -318,10 +311,7 @@ async function finishJob(db, job, status, error, observation) {
     [job.id, job.lease_token, status, error, crypto.randomUUID(), observation?.id || null,
       observation ? Math.max(0, Date.now() - new Date(observation.observed_at)) : null,
       !!observation?.quality?.cached, JSON.stringify({ ...observation?.quality, status, error, post_start_baseline: job.phase === 'baseline' && !job.strict_baseline }), JSON.stringify(snapshot)]);
-    if (rowCount) {
-      if (job.phase === 'terminal') await client.query('UPDATE request_attempts SET capture_status=$2 WHERE id=$1', [job.attempt_id, status]);
-      await markDirty(client, job.account_id);
-    }
+    if (rowCount && job.phase === 'terminal') await client.query('UPDATE request_attempts SET capture_status=$2 WHERE id=$1', [job.attempt_id, status]);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
@@ -493,8 +483,7 @@ function startWorker(options = {}) {
         if (Date.now() < nextRun) return;
         nextRun = Date.now() + config.worker_interval_ms;
         await runWorker(options);
-        const cycle = require('./quota-cycle-analysis');
-        if (typeof cycle.markAccountDirty === 'function') await cycle.reconcileCycles(db, { reconciliationSeconds:config.reconciliation_seconds });
+        await require('./quota-cycle-analysis').reconcileCycles(db, { reconciliationSeconds:config.reconciliation_seconds });
       } catch { Logger.warn('[请求额度] worker 执行失败'); }
       finally {
         ticking = false;

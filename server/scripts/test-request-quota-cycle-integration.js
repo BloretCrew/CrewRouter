@@ -54,7 +54,7 @@ async function main(){
     assert.equal(requests.rows[0].snapshot.user_id,1);
     const express=require('express');
     const app=express();const router=express.Router();
-    cycle.registerQuotaCycleRoutes(router,db,[(req,res,next)=>{req.session={user:{id:1}};next();}],'user');app.use('/api/user',router);
+    cycle.registerQuotaCycleRoutes(router,db,[(req,res,next)=>{req.authUser={id:1};next();}],'user');app.use('/api/user',router);
     const server=await new Promise(resolve=>{const server=app.listen(0,'127.0.0.1',()=>resolve(server));});
     try {
       const base=`http://127.0.0.1:${server.address().port}/api/user/stats/provider-quota/cycles`;
