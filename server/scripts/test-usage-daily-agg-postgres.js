@@ -10,7 +10,7 @@ const { createIsolatedPostgresFixture } = require('./test-support/isolated-postg
 const { ensureProviderUsageHistory } = require('../utils/provider-usage-history');
 const { fetchArchivedUserOverview } = require('../utils/archived-user-usage-overview');
 
-function loadUsageAgg(pool, healthCheck = () => 200) {
+function loadUsageAgg(pool, healthCheck = () => 200, clock = Date) {
   const filename = require.resolve('../utils/usage-agg');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
@@ -22,7 +22,7 @@ function loadUsageAgg(pool, healthCheck = () => 200) {
     http: { get(_opts, respond) { respond({ statusCode: healthCheck(), resume() {} }); return { on() {} }; } },
   };
   runInNewContext(readFileSync(filename, 'utf8'), {
-    module, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name),
+    module, Date: clock, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name),
   }, { filename });
   return module.exports;
 }
@@ -44,7 +44,7 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
       (3, '2026-01-01 12:00:00', 1, 'p', 'model', 1, 'codex', 5, 0, 5, 0, 40, 3, 2),
       (4, '2026-01-02 00:00:00', 0, 'p', '', 0, '', 200, 0, 200, 0, 1, 100, 100)`);
   await ensureProviderUsageHistory(client);
-  const { ensureUsageDailyAggTable, aggregateDateRange, backfillDailyAgg } = loadUsageAgg(client);
+  const { ensureUsageDailyAggTable, aggregateDateRange, backfillDailyAgg, computeDualPlan } = loadUsageAgg(client);
   await ensureUsageDailyAggTable();
 
   const aggregate = () => aggregateDateRange('2026-01-01', '2026-01-01');
@@ -82,6 +82,40 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   assert.deepEqual(backfilled.slice(0, 2), updated);
   assert.equal(backfilled[2].agg_date, '2026-01-02');
   assert.equal((await client.query("SELECT request_count::int FROM provider_usage_daily_agg WHERE agg_date = DATE '2026-01-02'")).rows[0].request_count, 1);
+
+  const archivedDay = '2025-08-01';
+  assert.equal((await computeDualPlan(archivedDay, archivedDay)).agg, null);
+  await client.query(`INSERT INTO usage_records (id, created_at) VALUES (5, $1::date)`, [archivedDay]);
+  assert.equal((await aggregateDateRange(archivedDay, archivedDay)).rows, 1);
+  assert.deepEqual({ ...(await computeDualPlan(archivedDay, archivedDay)).agg }, { start: archivedDay, end: archivedDay });
+});
+
+test('归档表探测失败有退避，并在表上线后自动恢复', async () => {
+  let now = 1;
+  class Clock extends Date {
+    static now() { return now; }
+  }
+  let probes = 0;
+  const agg = loadUsageAgg({ async query(sql, params) {
+    if (sql.includes('to_regclass')) {
+      assert.deepEqual([...params], ['usage_daily_agg']);
+      probes++;
+      if (probes === 1) throw new Error('暂时无法探测');
+      return { rows: [{ t: probes === 2 ? null : 'usage_daily_agg' }] };
+    }
+    assert.match(sql, /AS min_d/);
+    return { rows: [{ min_d: '2025-08-01', max_d: '2025-08-31' }] };
+  } }, undefined, Clock);
+  const plan = () => agg.computeDualPlan('2025-08-01', '2025-08-31');
+  assert.ok((await Promise.all([plan(), plan()])).every(result => result.agg === null));
+  assert.equal(probes, 1);
+  now += 30000;
+  assert.equal((await plan()).agg, null);
+  assert.equal((await plan()).agg, null);
+  assert.equal(probes, 2);
+  now += 30000;
+  assert.deepEqual({ ...(await plan()).agg }, { start: '2025-08-01', end: '2025-08-31' });
+  assert.equal(probes, 3);
 });
 
 test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式', async context => {
@@ -94,6 +128,8 @@ test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式
     if (sql.includes('AS min_d')) coverageReads++;
     return client.query(sql, params);
   } });
+  await client.query('CREATE SCHEMA archive_test; SET search_path TO archive_test');
+  assert.equal((await agg.computeDualPlan('2025-08-01', '2025-08-31')).agg, null);
   await agg.ensureUsageDailyAggTable();
   await client.query(`SET DateStyle TO 'German, DMY';
     INSERT INTO usage_daily_agg (agg_date) VALUES ('2025-01-01'), ('2025-08-31')`);

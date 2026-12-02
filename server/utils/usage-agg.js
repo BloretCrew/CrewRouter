@@ -37,7 +37,8 @@ const AGG_GROUP_KEYS = `created_at::date, COALESCE(user_id, 0), COALESCE(model_i
         COALESCE(api_key_id, 0), ${normalizedUsageSourceSql('request_source')}`;
 
 let aggTableReady = false;
-let aggTableChecked = false;
+let aggTableRetryAt = 0;
+let aggTableProbe;
 
 // ---------- 表 ----------
 
@@ -69,20 +70,28 @@ async function ensureUsageDailyAggTable() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date ON ${AGG_TABLE} (agg_date)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_user_date ON ${AGG_TABLE} (user_id, agg_date)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date_source ON ${AGG_TABLE} (agg_date, request_source)`);
+  aggTableReady = true;
+  invalidateAggCoverageCache();
   Logger.info('[每日聚合] 表 usage_daily_agg 已就绪');
 }
 
-/** 延迟探测表是否存在（防止路由在迁移前被调用时报错），结果进程内缓存 */
-async function isAggTableReady() {
-  if (aggTableChecked) return aggTableReady;
+async function probeAggTable() {
   try {
-    const r = await pool.query(`SELECT to_regclass('public.${AGG_TABLE}') AS t`);
-    aggTableReady = !!r.rows[0] && !!r.rows[0].t;
+    const { rows: [row] } = await pool.query('SELECT to_regclass($1) AS t', [AGG_TABLE]);
+    if (row?.t) aggTableReady = true;
   } catch {
-    aggTableReady = false;
+    return aggTableReady;
   }
-  aggTableChecked = true;
   return aggTableReady;
+}
+
+async function isAggTableReady() {
+  if (aggTableReady || Date.now() < aggTableRetryAt) return aggTableReady;
+  aggTableProbe ??= probeAggTable().finally(() => {
+    aggTableRetryAt = Date.now() + AGG_COVERAGE_TTL_MS;
+    aggTableProbe = null;
+  });
+  return aggTableProbe;
 }
 
 // ---------- 日期工具 ----------
@@ -229,7 +238,7 @@ function sleep(ms) {
  * 替换语义保证幂等。返回 { rows, startDate, endDate }（rows 仅计实际新增或变更的行）。
  */
 async function aggregateDateRange(startDate, endDate) {
-  return withTransaction(pool, async client => {
+  const result = await withTransaction(pool, async client => {
     await archiveProviderUsage(client, { start: startDate, end: endDate });
     const result = await client.query(
       `INSERT INTO ${AGG_TABLE} AS existing
@@ -255,6 +264,8 @@ async function aggregateDateRange(startDate, endDate) {
     );
     return { rows: result.rowCount || 0, startDate, endDate };
   });
+  if (result.rows > 0) invalidateAggCoverageCache();
+  return result;
 }
 
 // ---------- 全量回填 ----------
@@ -320,7 +331,6 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
     }
     if (i < chunks.length - 1) await sleep(batchIntervalMs);
   }
-  if (!dryRun && totalRows > 0) invalidateAggCoverageCache();
   logRetention(`[回填] ${aborted ? '中止' : '完成'}：${dryRun ? '预计聚合' : '写入'} ${totalRows} 行${aborted ? '（未全部处理）' : ''}`);
   return { aggregated: totalRows, months: chunks.length, dryRun, aborted };
 }
@@ -377,7 +387,6 @@ async function runDailyAggCatchup() {
     logRetention(`[每日聚合] ${date}: upsert ${r.rows} 行`);
     cursor = addDays(date, 1);
   }
-  if (total > 0) invalidateAggCoverageCache();
   logRetention(`[每日聚合] ${aborted ? '中止' : '完成'}：补跑 ${total} 行`);
   return { aggregated: total, aborted };
 }
