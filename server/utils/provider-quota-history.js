@@ -201,7 +201,11 @@ async function ensureQuotaHistorySchema(db) {
     CREATE INDEX IF NOT EXISTS idx_quota_observation_account_time ON provider_quota_observations(account_id, observed_at DESC);
     CREATE INDEX IF NOT EXISTS idx_quota_items_account_time ON provider_quota_observation_items(account_id, observed_at DESC);
     CREATE INDEX IF NOT EXISTS idx_quota_items_provider_time ON provider_quota_observation_items(provider_id, observed_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_quota_items_series_latest
+      ON provider_quota_observation_items(account_id,kind,unit,window_key,observed_at DESC,id DESC);
     CREATE INDEX IF NOT EXISTS idx_quota_daily_provider_date ON provider_quota_daily_agg(provider_id, date);
+    CREATE INDEX IF NOT EXISTS idx_quota_daily_series_latest
+      ON provider_quota_daily_agg(account_id,kind,unit,window_key,last_observed_at DESC);
   `);
 }
 

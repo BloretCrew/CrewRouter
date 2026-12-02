@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 process.env.CRW_MASTER_KEY = 'isolated-quota-history-test-secret';
 const history = require('../utils/provider-quota-history');
+const { readItemBaselines } = require('../utils/provider-quota-history-baselines');
 
 const provider = { id: 'p1', name: '测试供应商', base_url: 'https://example.com', quota_mode: 'script', api_key: 'sk-private-key-for-test' };
 const balance = (used, remaining) => ({ unit: 'balance', currency: 'USD', total: 100, used, remaining });
@@ -198,6 +199,30 @@ async function databaseTests() {
       FROM provider_quota_daily_agg WHERE date='2026-10-05' AND kind='window' ORDER BY window_key`);
     assert.deepEqual(dailyWindows.rows, [{ window_key: 'new-window', sample_count: 1, percent_change: 3 },
       { window_key: 'weekly', sample_count: 1, percent_change: 2 }]);
+    const { rows: [shared] } = await pool.query('SELECT id FROM provider_quota_accounts WHERE identity=$1', [history.stableIdentity(cpa).identity]);
+    const probe = await pool.connect();
+    try {
+      await probe.query('BEGIN');
+      await probe.query('SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off');
+      const series = [{ kind: 'window', unit: 'percent', window_key: 'weekly' }];
+      for (const time of [undefined, mixed.observedAt]) {
+        const [baseline] = await readItemBaselines({ async query(sql, params) {
+          const plan = (await probe.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+          assert.match(plan, /using idx_quota_items_series_latest[^\n]*\n\s*Index Cond: .*account_id.*kind.*unit.*window_key/);
+          assert.match(plan, /using idx_quota_daily_series_latest[^\n]*\n\s*Index Cond: .*account_id.*kind.*unit.*window_key/);
+          assert.doesNotMatch(plan, /Sort Key: .*observed_at/);
+          if (time) {
+            assert.match(plan, /Index Cond: .*window_key.*\(observed_at = /);
+            assert.match(plan, /Index Cond: .*window_key.*\(last_observed_at = /);
+          }
+          return probe.query(sql, params);
+        } }, shared.id, series, time);
+        assert.equal(Number(baseline.used_percent), time ? 20 : 22);
+      }
+    } finally {
+      await probe.query('ROLLBACK');
+      probe.release();
+    }
     await pool.query('DELETE FROM providers');
     assert.ok(await count('provider_quota_accounts') > 0);
     const rows = await pool.query('SELECT error,quality FROM provider_quota_observations');
