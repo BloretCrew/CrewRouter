@@ -257,12 +257,18 @@ async function publish(db, cycle, reason, facts, coverage) {
       return copy; };
     if (isDeepStrictEqual(comparable(old), comparable(payload))) {
       cycle.version = old.cycle.version;
-      await db.query('UPDATE quota_cycles SET version=$2 WHERE id=$1', [cycle.id, cycle.version]);
-      await db.query('UPDATE quota_change_intervals SET version=$2 WHERE cycle_id=$1', [cycle.id, cycle.version]);
-      await db.query('UPDATE quota_interval_requests SET version=$2 WHERE cycle_id=$1', [cycle.id, cycle.version]);
+      await db.query(`WITH synced_intervals AS (
+        UPDATE quota_change_intervals SET version=$2 WHERE cycle_id=$1 AND version<>$2
+      ), synced_requests AS (
+        UPDATE quota_interval_requests SET version=$2 WHERE cycle_id=$1 AND version<>$2
+      ) UPDATE quota_cycles SET state=$3,confirmed_at=$4,quality=$5::jsonb,version=$2 WHERE id=$1
+        AND (state,confirmed_at,quality,version) IS DISTINCT FROM ($3,$4,$5::jsonb,$2)`,
+      [cycle.id, cycle.version, cycle.state, cycle.confirmed_at, JSON.stringify(cycle.quality)]);
       return;
     }
   }
+  await db.query('UPDATE quota_cycles SET state=$2,confirmed_at=$3,quality=$4::jsonb,version=$5 WHERE id=$1',
+    [cycle.id, cycle.state, cycle.confirmed_at, JSON.stringify(cycle.quality), cycle.version]);
   await db.query(`INSERT INTO quota_cycle_reports(cycle_id,version,reason,report) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING`, [cycle.id, cycle.version, reason, JSON.stringify(payload)]);
   await trimCycleReportVersions(db, cycle.id);
 }
@@ -359,7 +365,6 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
   }
   for (const stale of old.rows) if (!activeIds.has(stale.id)) {
     stale.state = 'invalidated'; stale.version++;
-    await db.query("UPDATE quota_cycles SET state='invalidated',version=$2 WHERE id=$1", [stale.id, stale.version]);
     await publish(db, stale, 'reconciliation_invalidated', await requestFacts(db, stale.id));
   }
   return [...activeIds];
@@ -523,7 +528,6 @@ async function reconcileCycles(db, options = {}) {
           cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
         }
         cycle.version++;
-        await client.query('UPDATE quota_cycles SET state=$2,confirmed_at=$3,quality=$4::jsonb,version=$5 WHERE id=$1',[cycle.id,cycle.state,cycle.confirmed_at,JSON.stringify(cycle.quality),cycle.version]);
         await publish(client,cycle,row.rebuild_required?'backfill':'reconciliation',facts,coverage);
       }
       await client.query(`UPDATE quota_cycle_series SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$5,

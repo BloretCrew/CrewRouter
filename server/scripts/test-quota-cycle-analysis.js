@@ -96,8 +96,21 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     await cycle.reconcileCycles(db, { now: t(100), reconciliationSeconds: 60 });
     assert.equal((await cycle.queryQuotaCycle(db, id, range)).cycle.state, 'partial', '无前后采集不能complete');
     const stableVersion = (await cycle.queryQuotaCycle(db, id, range)).cycle.version;
-    await cycle.reconcileCycles(db, { now: t(110), reconciliationSeconds: 60 });
+    const storedRows = async () => (await db.query(`SELECT 'cycle' AS kind,id::text AS key,ctid::text,version FROM quota_cycles WHERE id=$1
+      UNION ALL SELECT 'interval',id::text,ctid::text,version FROM quota_change_intervals WHERE cycle_id=$1
+      UNION ALL SELECT 'request',interval_id::text||':'||attempt_id::text,ctid::text,version FROM quota_interval_requests WHERE cycle_id=$1
+      ORDER BY kind,key`, [id])).rows;
+    const reconcileAgain = async second => {
+      await db.query('UPDATE quota_cycle_series SET dirty=TRUE WHERE account_id=$1 AND window_key=$2', [account, '5h']);
+      assert.equal((await cycle.reconcileCycles(db, { now: t(second), reconciliationSeconds: 60 })).reconciled, 1);
+    };
+    await reconcileAgain(110);
+    const before = await storedRows();
+    assert.equal(new Set(before.map(row => row.kind)).size, 3);
+    assert.ok(before.every(row => row.version === stableVersion), '旧关联版本仍需同步');
+    await reconcileAgain(111);
     assert.equal((await cycle.queryQuotaCycle(db, id, range)).cycle.version, stableVersion, '重复对账不得发布重复版本');
+    assert.deepEqual(await storedRows(), before, '报告无变化时不应重写周期、区间或请求关联');
     const versions = (await cycle.queryQuotaCycle(db, id, range)).versions;
     assert.ok(versions.length >= 3);
     const old = await cycle.queryQuotaCycle(db, id, { ...range, version: '1' });
