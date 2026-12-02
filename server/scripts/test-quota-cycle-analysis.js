@@ -520,6 +520,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.deepEqual(withPending, { pending: 1, links: 3 }, '跨多个区间的待处理请求只计一次');
     await db.query('UPDATE teams SET hide_provider_quota=TRUE');
     assert.equal((await cycle.queryQuotaCycles(db, range, 'user', 1)).total, 0);
+    await assert.rejects(cycle.queryQuotaIntervals(db, id, range, 'user', 1), error => error.status === 404);
     await assert.rejects(cycle.exportQuotaCycle(db, id, range, 'user', 1), error => error.status === 404);
     await db.query('UPDATE teams SET hide_provider_quota=FALSE; DELETE FROM team_models');
     await assert.rejects(cycle.queryQuotaCycle(db, id, range, 'user', 1), error => error.status === 404);

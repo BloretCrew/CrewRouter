@@ -54,10 +54,6 @@ async function readAuthorizedCycle(db, { options, params, permission }) {
   return { cycle, options };
 }
 
-function authorizedCycle(db, id, query, scope, userId) {
-  return readAuthorizedCycle(db, cycleLookup(id, query, scope, userId));
-}
-
 async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   const lookup = cycleLookup(id, query, scope, userId);
   const snapshot = await transaction(db, client => readQuotaCycleReport(client, lookup, scope, userId), READ_SNAPSHOT);
@@ -88,20 +84,25 @@ async function readQuotaCycleReport(db, lookup, scope, userId) {
   return { cycle, facts, quota, contributionUser, versions };
 }
 async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
-  const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
+  const { options, params, permission } = cycleLookup(id, query, scope, userId);
   const personal = scope === 'user';
-  const params = [cycle.id, options.limit, (options.page - 1) * options.limit];
-  if (personal) params.push(String(userId));
-  const { rows } = await db.query(`SELECT tally.total,page.*${personal ? ',contribution.facts' : ''}
-    FROM (SELECT COUNT(*)::int AS total FROM quota_change_intervals WHERE cycle_id=$1) tally
-    LEFT JOIN (
-      SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence LIMIT $2 OFFSET $3
+  const limitParam = params.push(options.limit);
+  const offsetParam = params.push((options.page - 1) * options.limit);
+  const userParam = personal ? params.push(String(userId)) : null;
+  const { rows } = await db.query(`WITH authorized AS (
+    SELECT c.id FROM quota_cycles c WHERE c.id=$1 AND ${permission}
+  ) SELECT tally.total,page.*${personal ? ',contribution.facts' : ''}
+    FROM authorized CROSS JOIN LATERAL (
+      SELECT COUNT(*)::int AS total FROM quota_change_intervals WHERE cycle_id=authorized.id
+    ) tally LEFT JOIN LATERAL (
+      SELECT * FROM quota_change_intervals WHERE cycle_id=authorized.id ORDER BY sequence LIMIT $${limitParam} OFFSET $${offsetParam}
     ) page ON TRUE
     ${personal ? `LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'snapshot',snapshot,'relation',relation) ORDER BY attempt_id) AS facts
-      FROM quota_interval_requests WHERE interval_id=page.id AND snapshot->>'user_id'=$4
+      FROM quota_interval_requests WHERE interval_id=page.id AND snapshot->>'user_id'=$${userParam}
     ) contribution ON TRUE` : ''}
     ORDER BY page.sequence`, params);
+  if (!rows.length) throw cycleNotFound();
   const intervals = rows.flatMap(({ total, facts, ...interval }) => {
     if (!interval.id) return [];
     if (personal) {

@@ -191,12 +191,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const { queries: oneIntervalQueries } = await readIntervals(1);
     const { result: intervals, queries: tenIntervalQueries } = await readIntervals(10);
     assert.equal(tenIntervalQueries, oneIntervalQueries, '用户区间汇总查询数不应随页内区间增加');
-    assert.equal(tenIntervalQueries, 2, '授权后应在一条查询内读取区间总数、分页及个人请求');
+    assert.equal(tenIntervalQueries, 1, '授权、区间总数、分页及个人请求应共用一条查询');
     assert.equal(intervals.rows.length, 10);
     assert.equal(intervals.rows.reduce((total, row) => total + (row.summary.total_tokens ?? 0), 0), 15);
     const emptyIntervals = await cycle.queryQuotaIntervals(db,id,{...range,limit: 1,page: intervals.total + 1},'user',1);
     assert.deepEqual(emptyIntervals, { rows: [], total: intervals.total, page: intervals.total + 1, limit: 1 });
-    const adminIntervals = await cycle.queryQuotaIntervals(db,id,{...range,limit: 1});
+    const { result: adminIntervals, queries: adminIntervalQueries } = await measureQueries(() => cycle.queryQuotaIntervals(db,id,{...range,limit: 1}));
+    assert.equal(adminIntervalQueries, 1);
     assert.equal(adminIntervals.total, intervals.total);
     assert.equal(adminIntervals.rows[0].id, intervals.rows[0].id);
     assert.equal(adminIntervals.rows[0].summary, undefined);
