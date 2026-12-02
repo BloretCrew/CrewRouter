@@ -89,18 +89,19 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
     await archiveProviderUsage(client, { ids });
     const { rows: [counts] } = await client.query(
       `WITH removed_analysis AS (
-         DELETE FROM usage_message_analysis WHERE usage_id = ANY($1::int[]) RETURNING 1
+         DELETE FROM usage_message_analysis WHERE usage_id = ANY($1::bigint[]) RETURNING 1
        ), analysis_count AS (
          SELECT COUNT(*)::int AS total FROM removed_analysis
        ), removed_usage AS (
          DELETE FROM usage_records
-         WHERE id = ANY($1::int[]) AND (SELECT total FROM analysis_count) >= 0
+         WHERE id = ANY($1::bigint[]) AND (SELECT total FROM analysis_count) >= 0
          RETURNING 1
        )
        SELECT (SELECT COUNT(*)::int FROM removed_usage) AS deleted,
               (SELECT total FROM analysis_count) AS "analysisDeleted"`,
       [ids]
     );
+    if (counts.deleted !== ids.length) throw new Error('用量清理删除数量与锁定数量不一致');
     return counts;
   });
 }
@@ -193,7 +194,7 @@ async function runPurgeOnce(opts = {}) {
     await sleep(batchIntervalMs);
   }
 
-  if (!aborted) {
+  if (!aborted && deleted > 0) {
     try {
       await pool.query('VACUUM ANALYZE usage_records');
       logRetention('[清除] VACUUM ANALYZE 完成（未执行 VACUUM FULL）');

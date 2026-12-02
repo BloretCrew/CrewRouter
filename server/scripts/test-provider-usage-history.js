@@ -47,6 +47,18 @@ test('用量清理回滚失败时丢弃连接，并返回原始删除错误', as
   assert.deepEqual(calls, ['begin', 'lock', 'archive', 'delete', 'rollback', rollbackError]);
 });
 
+test('清理没有候选记录时不执行 VACUUM', async () => {
+  const calls = [];
+  const client = { async query(sql) {
+    calls.push(sql);
+    if (sql.includes('FOR UPDATE OF u')) return { rows: [] };
+    assert.ok(sql === 'BEGIN' || sql === 'COMMIT', `Unexpected query: ${sql}`);
+  } };
+  const { runPurgeOnce } = loadUsagePurge(client);
+  assert.equal((await runPurgeOnce()).deleted, 0);
+  assert.equal(calls.length, 3);
+});
+
 test('批量用量按工作区读取和归档保持计数，并允许数据库使用集合连接', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'provider-workspaces');
   const client = cluster.track(new Client(cluster.connection));
@@ -217,6 +229,25 @@ test('供应商用量归档与清理索引', async context => {
     const purged = (await client.query("SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-01' ORDER BY tokens_used")).rows;
     assert.deepEqual(purged, [{ workspace_path: '__unknown__', tokens_used: 7 }, { workspace_path: '/purge', tokens_used: 9 }]);
     assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 14')).rowCount, 1);
+    await client.query(`INSERT INTO usage_records VALUES
+      (2147483648,'2025-01-02 01:00',1,'p','m',1,'codex',4,1,NULL),
+      (2147483649,'2025-01-02 02:00',1,'p','m',1,'codex',6,1,NULL);
+      INSERT INTO usage_message_analysis VALUES (2147483648,'/bigint'),(2147483649,'/bigint');
+      CREATE FUNCTION skip_usage_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RETURN NULL;
+      END;
+      $$;
+      CREATE TRIGGER skip_usage_delete BEFORE DELETE ON usage_records
+      FOR EACH ROW WHEN (OLD.id = 2147483649) EXECUTE FUNCTION skip_usage_delete()`);
+    const bigintCutoff = '2025-01-03T00:00:00Z';
+    await assert.rejects(deleteBatch(bigintCutoff, 10), /用量清理删除数量与锁定数量不一致/);
+    assert.equal((await client.query('SELECT id FROM usage_records WHERE id >= 2147483648')).rowCount, 2);
+    assert.equal((await client.query('SELECT usage_id FROM usage_message_analysis WHERE usage_id >= 2147483648')).rowCount, 2);
+    assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id >= 2147483648')).rowCount, 0);
+    await client.query('DROP TRIGGER skip_usage_delete ON usage_records');
+    assert.deepEqual(await deleteBatch(bigintCutoff, 10), { deleted: 2, analysisDeleted: 2 });
+    assert.equal((await client.query("SELECT tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-02' AND workspace_path = '/bigint'")).rows[0].tokens_used, 10);
     await client.query(`INSERT INTO usage_records
       SELECT id, '2024-01-01'::timestamp + id * interval '1 minute', 1, 'p', 'm', 1, 'codex', 1, 0, NULL
       FROM generate_series(21, 24) id;
