@@ -151,8 +151,10 @@ async function linkRequests(db, interval, cycle, version, preserved = []) {
   if (exists.rows[0]?.name) {
     const rows = await db.query(`SELECT * FROM request_attempts WHERE account_id=$1 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)`, [cycle.account_id, interval.started_at, interval.ended_at]);
+    const samples = await requestSamplesByAttempt(db, rows.rows.map(row => row.id));
     for (const row of rows.rows) {
-      const snapshot=safeSnapshot(row); snapshot.quota_samples=await requestSamples(db,row.id);
+      const snapshot = safeSnapshot(row);
+      snapshot.quota_samples = samples.get(row.id) ?? [];
       attempts.set(row.id,snapshot);
     }
   }
@@ -376,12 +378,21 @@ async function captureCoverage(db, cycle, userId) {
   result.gap = Object.values(result).some(value => value > 0);
   return result;
 }
-async function requestSamples(db, attemptId) {
+function groupRowsBy(rows, field) {
+  const groups = new Map();
+  for (const { [field]: key, ...row } of rows) {
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return groups;
+}
+async function requestSamplesByAttempt(db, attemptIds) {
+  if (!attemptIds.length) return new Map();
   const exists = await db.query("SELECT to_regclass('request_quota_samples') AS name");
-  if (!exists.rows[0]?.name) return [];
-  const samples = await db.query(`SELECT id,phase,observation_id,sample_age_ms,reused,quality,normalized_snapshot
-    FROM request_quota_samples WHERE attempt_id=$1 ORDER BY phase,id`, [attemptId]);
-  return samples.rows;
+  if (!exists.rows[0]?.name) return new Map();
+  const { rows } = await db.query(`SELECT attempt_id,id,phase,observation_id,sample_age_ms,reused,quality,normalized_snapshot
+    FROM request_quota_samples WHERE attempt_id=ANY($1::uuid[]) ORDER BY attempt_id,phase,id`, [attemptIds]);
+  return groupRowsBy(rows, 'attempt_id');
 }
 async function incremental(db, series, sample, options) {
   const latest = await db.query(`SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
@@ -571,10 +582,15 @@ async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) 
   const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
   const total = await db.query('SELECT COUNT(*)::int AS total FROM quota_change_intervals WHERE cycle_id=$1', [cycle.id]);
   const rows = await db.query(`SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence LIMIT $2 OFFSET $3`, [cycle.id, options.limit, (options.page - 1) * options.limit]);
-  if (scope === 'user') for (const row of rows.rows) {
-    const facts = await db.query("SELECT attempt_id,snapshot,relation FROM quota_interval_requests WHERE interval_id=$1 AND snapshot->>'user_id'=$2", [row.id, String(userId)]);
-    row.quality = { attribution: 'observed_interval_not_request_cost' };
-    row.summary = summarize(filterFacts(facts.rows, options));
+  if (scope === 'user' && rows.rows.length) {
+    const intervalIds = rows.rows.map(row => row.id);
+    const facts = await db.query(`SELECT interval_id,attempt_id,snapshot,relation FROM quota_interval_requests
+      WHERE interval_id=ANY($1::uuid[]) AND snapshot->>'user_id'=$2`, [intervalIds, String(userId)]);
+    const byInterval = groupRowsBy(facts.rows, 'interval_id');
+    for (const row of rows.rows) {
+      row.quality = { attribution: 'observed_interval_not_request_cost' };
+      row.summary = summarize(filterFacts(byInterval.get(row.id) ?? [], options));
+    }
   }
   return { rows: rows.rows, total: total.rows[0].total, page: options.page, limit: options.limit };
 }
@@ -592,11 +608,16 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   const selected=await db.query(`SELECT * FROM ${source} ORDER BY snapshot->>'started_at' DESC,attempt_id LIMIT $${params.length+1} OFFSET $${params.length+2}`,
     [...params,options.limit,(options.page-1)*options.limit]);
   const paged=selected.rows;
-  for (const row of paged) {
-    const links = await db.query('SELECT interval_id,relation,version FROM quota_interval_requests WHERE cycle_id=$1 AND attempt_id=$2 ORDER BY interval_id', [cycle.id, row.attempt_id]);
-    row.intervals = links.rows;
-    const freshSamples=await requestSamples(db,row.attempt_id);
-    row.samples=freshSamples.length?freshSamples:(row.snapshot.quota_samples||[]);
+  if (paged.length) {
+    const attemptIds = paged.map(row => row.attempt_id);
+    const links = await db.query(`SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests
+      WHERE cycle_id=$1 AND attempt_id=ANY($2::uuid[]) ORDER BY attempt_id,interval_id`, [cycle.id, attemptIds]);
+    const byAttempt = groupRowsBy(links.rows, 'attempt_id');
+    const samples = await requestSamplesByAttempt(db, attemptIds);
+    for (const row of paged) {
+      row.intervals = byAttempt.get(row.attempt_id) ?? [];
+      row.samples = samples.get(row.attempt_id) ?? row.snapshot.quota_samples ?? [];
+    }
   }
   return { rows: paged, total: total.rows[0].total, page: options.page, limit: options.limit };
 }

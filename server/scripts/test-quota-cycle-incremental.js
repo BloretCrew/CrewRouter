@@ -70,10 +70,29 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const report = await cycle.queryQuotaCycle(db,id,range);
     assert.equal(report.cycle.state,'complete',JSON.stringify(report.cycle.quality));
     assert.equal(report.summary.points,'0.000003');
-    const requests = await cycle.queryQuotaRequests(db,id,range,'user',1);
+    const measureQueries = async read => {
+      const before = queryCount;
+      const result = await read();
+      return { result, queries: queryCount - before };
+    };
+    const readRequests = limit => measureQueries(() => cycle.queryQuotaRequests(db,id,{...range,limit},'user',1));
+    const { queries: singleRequestQueries } = await readRequests(1);
+    const { result: requests, queries: twoRequestQueries } = await readRequests(2);
+    assert.equal(twoRequestQueries, singleRequestQueries, '请求详情查询数不应随页内记录增加');
     assert.equal(requests.total,2);
-    assert.equal(requests.rows[0].samples.length,2);
-    assert.equal(requests.rows[0].samples[0].normalized_snapshot.items.length,1);
+    assert.deepEqual(requests.rows.map(row => row.attempt_id), [boundary, own]);
+    for (const row of requests.rows) {
+      assert.deepEqual(row.samples.map(sample => sample.phase), ['baseline', 'terminal']);
+      assert.equal(row.samples[0].normalized_snapshot.items.length,1);
+      assert.ok(row.samples.every(sample => !Object.hasOwn(sample, 'attempt_id')));
+      assert.ok(row.intervals.length && row.intervals.every(link => !Object.hasOwn(link, 'attempt_id')));
+    }
+    const readIntervals = limit => measureQueries(() => cycle.queryQuotaIntervals(db,id,{...range,limit},'user',1));
+    const { queries: oneIntervalQueries } = await readIntervals(1);
+    const { result: intervals, queries: tenIntervalQueries } = await readIntervals(10);
+    assert.equal(tenIntervalQueries, oneIntervalQueries, '用户区间汇总查询数不应随页内区间增加');
+    assert.equal(intervals.rows.length, 10);
+    assert.equal(intervals.rows.reduce((total, row) => total + (row.summary.total_tokens ?? 0), 0), 15);
     const membership = await db.query(`SELECT i.started_at,i.ended_at,r.relation FROM quota_interval_requests r JOIN quota_change_intervals i ON i.id=r.interval_id WHERE r.attempt_id=$1`,[boundary]);
     assert.equal(membership.rows.length,1,'精确start=end边界不应重复归集');
     const beforeScan=historyReads,beforeQueries=queryCount;
@@ -98,6 +117,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     await cycle.reconcileCycles(db,{now:t(1200)});
     const exported = await cycle.exportQuotaCycle(db,id,range,'user',1);
     assert.equal(exported.requests.rows.length,207,'完整导出不能截断200条');
+    const { result: largePage, queries: largePageQueries } = await readRequests(200);
+    assert.equal(largePage.rows.length, 200);
+    assert.equal(largePageQueries, singleRequestQueries);
     await observe(1001,0,t(7200));
     await cycle.reconcileCycles(db,{now:t(1200)});
     const closed = (await cycle.queryQuotaCycle(db,id,range)).cycle;
@@ -110,6 +132,11 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(stale.length,1);
     assert.equal((await cycle.queryQuotaIntervals(db,stale[0].id,range)).rows.filter(row=>row.event==='consumption').length,2);
     assert.notEqual(cycle.classify({used_percent:10,resets_at:t(3600)},{kind:'window',used_percent:11,resets_at:null}), 'reset');
+    await db.query('DELETE FROM request_quota_samples WHERE attempt_id=$1', [boundary]);
+    const { result: retained } = await readRequests(1);
+    assert.equal(retained.rows[0].attempt_id, boundary);
+    assert.deepEqual(retained.rows[0].samples, retained.rows[0].snapshot.quota_samples);
+    assert.equal(retained.rows[0].samples.length, 2);
     console.log(`quota incremental perf: 1000 samples ${elapsed.toFixed(0)}ms, ${queryCount} SQL total, ${samplesRead} full-series reads`);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
