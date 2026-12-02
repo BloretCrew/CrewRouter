@@ -33,9 +33,9 @@ function weightedShares(observed, weightedTokens) {
 
 function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, modelConfig }) {
   if (!attempts.length) return [];
-  if (attempts.length === 1) {
+  if (attempts.length === 1 && !attemptWeights) {
     const [attempt] = attempts;
-    const weight = attemptWeights?.get(attempt) ?? weightedTokens;
+    const weight = weightedTokens;
     const allocation = { usage_record_id: id };
     if (points != null) allocation.points = points;
     if (weight != null) allocation.weighted_tokens = weight;
@@ -49,8 +49,10 @@ function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, m
   const { estimatedWeight, shares } = weightedShares(observed, weightedTokens);
   const pointMicros = points == null ? null : toMoneyMicros(points);
   const totalShares = shares.reduce((sum, share) => sum + share, 0n);
-  const splitEvenly = pointMicros !== null && totalShares <= 0n;
-  const divisor = splitEvenly ? BigInt(attempts.length) : totalShares;
+  const committedShares = attemptWeights ? toMoneyMicros(weightedTokens) : 0n;
+  const billableShares = committedShares > totalShares ? committedShares : totalShares;
+  const splitEvenly = pointMicros !== null && billableShares <= 0n;
+  const divisor = splitEvenly ? BigInt(attempts.length) : billableShares;
   let cumulativeShares = 0n;
   let assignedPoints = 0n;
   return observed.map((weight, index) => {

@@ -742,7 +742,9 @@ test('explicit stage weights drive quota attribution without a second model-cost
   ]);
   await h.linkUsage({ id: 83, attemptWeights: new Map([[captured, 10]]), weightedTokens: 12, points: '0.000012' });
   assert.equal(h.ends.at(-1).weighted_tokens, 10);
-  assert.equal(h.ends.at(-1).points, '0.000012');
+  assert.equal(h.ends.at(-1).points, '0.000010');
+  await h.linkUsage({ id: 86, attemptWeights: new Map([[captured, 5], [unknown, 0]]), weightedTokens: 12, points: '0.000024' });
+  assert.deepEqual(h.ends.slice(-2).map(row => [row.weighted_tokens, row.points]), [[5, '0.000010'], [0, '0.000000']]);
 });
 
 test('real identity project/cwd snapshot and no-upstream persistence read final auth user', async () => {

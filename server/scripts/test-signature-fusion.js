@@ -57,6 +57,8 @@ test('融合按各阶段执行模型分别加权，失败 Panel 不计入且模�
     promptTokens: 16, completionTokens: 5, weightedTokens: 51, totalTokens: 21,
     [billingAttemptWeights]: new Map([[panelAttempt, 18], [outerAttempt, 21]])
   });
+  const sharedAttempt = summarizeFusionUsage([panel], null, { ...outer, [billingAttempt]: panelAttempt });
+  assert.deepEqual(sharedAttempt[billingAttemptWeights], new Map([[panelAttempt, 39]]));
   assert.doesNotMatch(JSON.stringify([panel, judge, outer, summarizeFusionUsage([panel], judge, outer)]), /model_multiplier|-capture/);
 });
 

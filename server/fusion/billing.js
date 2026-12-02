@@ -20,7 +20,9 @@ function summarizeFusionUsage(panelResults, judgeResult, finalResult) {
     const stageWeight = stage[billingModel] ? calculateCost(stage[billingModel], usage).weightedTokens : 0;
     weightedTokens += stageWeight;
     const attempt = stage[billingAttempt];
-    if (attempt?.ended && attempt.metadata.status === 'success') attemptWeights.set(attempt, stageWeight);
+    if (attempt?.ended && attempt.metadata.status === 'success') {
+      attemptWeights.set(attempt, (attemptWeights.get(attempt) ?? 0) + stageWeight);
+    }
   }
   return { promptTokens, completionTokens, weightedTokens, totalTokens: promptTokens + completionTokens, [billingAttemptWeights]: attemptWeights };
 }
