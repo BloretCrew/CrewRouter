@@ -12,17 +12,19 @@ function projectSnapshot(snapshot, keys) {
 
 const CSV_SNAPSHOT = projectSnapshot('detail.snapshot', CSV_FIELDS.slice(2));
 const INTERVAL_SUMMARY_SNAPSHOT = projectSnapshot('request.snapshot', SUMMARY_SNAPSHOT_FIELDS);
-const REPORT_SNAPSHOT = `${projectSnapshot('detail.snapshot', REPORT_SNAPSHOT_FIELDS)} || jsonb_build_object('quota_samples',
+const REPORT_SNAPSHOT = `${projectSnapshot('detail.snapshot', REPORT_SNAPSHOT_FIELDS)} AS snapshot,
   CASE WHEN jsonb_typeof(detail.snapshot->'quota_samples')='array' THEN (
     SELECT jsonb_agg(jsonb_build_object('phase',sample->'phase','reused',sample->'reused',
-      'quality',jsonb_build_object('status',sample#>'{quality,status}','cached',sample#>'{quality,cached}',
-        'post_start_baseline',sample#>'{quality,post_start_baseline}'),
-      'normalized_snapshot',jsonb_build_object('items',CASE WHEN jsonb_typeof(sample#>'{normalized_snapshot,items}')='array'
-        THEN CASE WHEN jsonb_array_length(sample#>'{normalized_snapshot,items}')>0 THEN '[true]'::jsonb ELSE '[]'::jsonb END
-        ELSE sample#>'{normalized_snapshot,items}' END)) ORDER BY ordinal)
-    FROM jsonb_array_elements(detail.snapshot->'quota_samples') WITH ORDINALITY samples(sample,ordinal)
-  ) ELSE detail.snapshot->'quota_samples' END)`;
-const FACT_SNAPSHOTS = { full: 'detail.snapshot', csv: `${CSV_SNAPSHOT} AS snapshot`, report: `${REPORT_SNAPSHOT} AS snapshot` };
+      'status',sample#>'{quality,status}','cached',sample#>'{quality,cached}',
+      'post_start_baseline',sample#>'{quality,post_start_baseline}',
+      'item_count',CASE jsonb_typeof(sample#>'{normalized_snapshot,items}')
+        WHEN 'array' THEN to_jsonb(jsonb_array_length(sample#>'{normalized_snapshot,items}'))
+        WHEN 'string' THEN to_jsonb(length(sample#>>'{normalized_snapshot,items}'))
+        ELSE sample#>'{normalized_snapshot,items,length}' END))
+    FROM jsonb_array_elements(detail.snapshot->'quota_samples') samples(sample)
+    WHERE sample->>'phase' IN ('baseline','terminal')
+  ) END AS coverage_samples`;
+const FACT_SNAPSHOTS = { full: 'detail.snapshot', csv: `${CSV_SNAPSHOT} AS snapshot`, report: REPORT_SNAPSHOT };
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -43,7 +45,7 @@ function selectPreferredAttempts({ columns = '', joins = '', conditions, limit =
 async function requestReportFactsByCycle(db, cycleIds) {
   const picked = selectPreferredAttempts({ conditions: ['cycle_id=ANY($1::uuid[])'], byCycle: true });
   const { rows } = await db.query(`WITH picked AS (${picked})
-    SELECT picked.cycle_id,picked.attempt_id,${REPORT_SNAPSHOT} AS snapshot,detail.relation FROM picked
+    SELECT picked.cycle_id,picked.attempt_id,${REPORT_SNAPSHOT},detail.relation FROM picked
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ORDER BY picked.cycle_id,picked.attempt_id`, [cycleIds]);
   return groupRowsBy(rows, 'cycle_id');

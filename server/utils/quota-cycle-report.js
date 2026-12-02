@@ -105,12 +105,15 @@ function filterFacts(rows, options = {}) {
 
 function captureCoverage(facts) {
   const result = { failed_samples: 0, unsupported_samples: 0, missing_samples: 0, post_start_baselines: 0, cached_samples: 0 };
-  for (const { snapshot } of facts) {
+  for (const { snapshot, coverage_samples: compact } of facts) {
     let hasBaseline = false;
     let hasTerminal = false;
-    for (const { phase, quality, reused, normalized_snapshot } of snapshot.quota_samples ?? []) {
+    for (const sample of compact ?? snapshot.quota_samples ?? []) {
+      const { phase, reused } = sample;
       if (phase !== 'baseline' && phase !== 'terminal') continue;
-      if (normalized_snapshot?.items?.length) {
+      const quality = compact ? sample : sample.quality;
+      const itemCount = compact ? sample.item_count : sample.normalized_snapshot?.items?.length;
+      if (itemCount) {
         if (phase === 'baseline') hasBaseline = true;
         else hasTerminal = true;
       }

@@ -97,11 +97,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       const batched = Array.isArray(params[0]);
       const counts = batched ? publicationFactReads : liveReportFactReads;
       for (const cycleId of batched ? params[0] : [params[0]]) counts.set(cycleId, (counts.get(cycleId) ?? 0) + 1);
-      for (const { snapshot } of result.rows) {
+      for (const { snapshot, coverage_samples: samples } of result.rows) {
         assert.equal(Object.hasOwn(snapshot, 'capture_status'), false);
-        for (const sample of snapshot.quota_samples ?? []) {
+        assert.equal(Object.hasOwn(snapshot, 'quota_samples'), false);
+        for (const sample of samples ?? []) {
           assert.equal(Object.hasOwn(sample, 'observation_id'), false);
-          assert.ok(sample.normalized_snapshot.items == null || sample.normalized_snapshot.items.every(item => item === true));
+          assert.equal(Object.hasOwn(sample, 'normalized_snapshot'), false);
+          assert.ok(sample.item_count == null || Number.isInteger(sample.item_count));
         }
       }
     }
