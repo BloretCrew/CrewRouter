@@ -113,7 +113,22 @@ async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) 
   return { rows: intervals, total: rows[0].total, page: options.page, limit: options.limit };
 }
 async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
-  const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
+  const lookup = cycleLookup(id, query, scope, userId);
+  const expectedVersion = query.expected_version;
+  if (expectedVersion == null) return readQuotaRequests(db, lookup, scope, userId);
+  if (!/^[1-9]\d*$/.test(String(expectedVersion)) || !Number.isSafeInteger(Number(expectedVersion))) {
+    throw stats.invalid('无效的报告版本');
+  }
+  return transaction(db, client => readQuotaRequests(client, lookup, scope, userId, Number(expectedVersion)), READ_SNAPSHOT);
+}
+
+async function readQuotaRequests(db, lookup, scope, userId, expectedVersion) {
+  const { cycle, options } = await readAuthorizedCycle(db, lookup);
+  if (expectedVersion != null && expectedVersion !== cycle.version) {
+    const error = new Error('报告版本已变化，请刷新后重试导出');
+    error.status = 409;
+    throw error;
+  }
   const params=[cycle.id];
   const conditions=['cycle_id=$1'];
   if (scope==='user') { params.push(String(userId)); conditions.push(`snapshot->>'user_id'=$${params.length}`); }

@@ -33,6 +33,7 @@
     if (!response.ok) {
       const error = new Error(tr(response.status === 403 ? '无权查看额度' : '额度数据加载失败，请重试'));
       error.denied = response.status === 403;
+      error.status = response.status;
       throw error;
     }
     return response.json();
@@ -143,6 +144,10 @@
     try {
       const q = query(state); q.set('limit', '200'); q.set('page', '1');
       const payload = await request(state, '/' + encodeURIComponent(id), q, controller.signal);
+      if (!valid()) return;
+      const version = Number(payload.report_version ?? payload.cycle?.version);
+      if (!Number.isSafeInteger(version) || version < 1) throw new Error(tr('导出期间数据发生变化，请重试'));
+      q.set('expected_version', version);
       const first = await request(state, '/' + encodeURIComponent(id) + '/requests', q, controller.signal);
       if (!valid()) return;
       const total = Number(first.total), limit = Number(first.limit) || 200;
@@ -159,18 +164,16 @@
       }
       const ids = new Set(collected.map(r => r.attempt_id || r.snapshot?.id));
       if (collected.length !== total || ids.size !== total || ids.has(undefined)) throw new Error(tr('导出期间数据发生变化，请重试'));
-      const finalReport = await request(state, '/' + encodeURIComponent(id), q, controller.signal);
-      if (!valid()) return;
-      if ((finalReport.report_version || finalReport.cycle?.version) !== (payload.report_version || payload.cycle?.version)) throw new Error(tr('导出期间数据发生变化，请重试'));
       const complete = { ...payload, requests: { rows: collected, total, page: 1, limit: total }, export_paged: false, export_complete: true };
       const url = URL.createObjectURL(new Blob([JSON.stringify(complete, null, 2)], { type: 'application/json' }));
       const a = document.createElement('a'); a.href = url; a.download = `quota-cycle-${id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       target.textContent = tr('已导出全部 {total} 条请求', { total });
     } catch (error) {
       if (!valid()) return;
+      const message = error.status === 409 ? tr('导出期间数据发生变化，请重试') : error.message;
       if (error.denied) clear(state);
-      else target.textContent = error.message;
-      state.root.querySelector('.cycle-status').textContent = error.message;
+      else target.textContent = message;
+      state.root.querySelector('.cycle-status').textContent = message;
     }
   }
   function timeline(data) {

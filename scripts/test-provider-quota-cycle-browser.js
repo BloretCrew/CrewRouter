@@ -95,7 +95,7 @@ function fixture() {
     const mode=cycleMode, delay=cycleDelay;
     if(delay) await new Promise((resolve,reject)=>{const timer=setTimeout(resolve,delay);options?.signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'));},{once:true});});
     if (mode==='denied') return new Response('{}',{status:403});
-    if (mode==='changed' && url.pathname.endsWith('/requests') && url.searchParams.get('page')==='2') return Response.json({rows:[],total:402,page:2,limit:200});
+    if (mode==='changed' && url.pathname.endsWith('/requests') && url.searchParams.get('page')==='2' && url.searchParams.get('expected_version')==='2') return new Response('{}',{status:409});
     if (mode==='oversize' && url.pathname.endsWith('/requests')) return Response.json({rows:[],total:40001,page:1,limit:200});
     if (mode==='failed') return new Response('{}',{status:500});
     if (!url.pathname.includes('/cycles')) return Response.json({accounts:[account],summary:{success:1},usage_trend:[{provider_id:'p1',requests:401}]});
@@ -151,9 +151,10 @@ async function main() {
       assert.ok(await cdp.evaluate(`document.querySelector('.cycle-contributors tbody tr').textContent.includes('80%')`),'按积分排序');
       assert.ok(await cdp.click('#quotaCycleDialog .cycle-samples summary'),'真实展开样本');
       assert.ok(await cdp.evaluate(`document.querySelector('#quotaCycleDialog .cycle-samples').open`),'样本展开');
+      await cdp.evaluate('window.exportStart = cycleCalls.length');
       assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="export"]'),'真实导出');
       await waitFor(cdp,`downloads.length===1`,'完整JSON下载');
-      assert.ok(await cdp.evaluate(`downloads[0].export_complete&&downloads[0].requests.rows.length===401&&cycleCalls.some(s=>s.includes('/requests?')&&s.includes('page=3')&&s.includes('limit=200'))`),'200分页完整401条导出');
+      assert.ok(await cdp.evaluate(`downloads[0].export_complete&&downloads[0].requests.rows.length===401&&cycleCalls.slice(exportStart).length===4&&cycleCalls.slice(exportStart+1).every(s=>s.includes('/requests?')&&s.includes('limit=200')&&s.includes('expected_version=2'))`),'一份报告加三页版本绑定的请求完整导出401条');
       await cdp.evaluate('cycleDelay=1200');
       assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="export"]'),'开始可取消导出');
       assert.ok(await cdp.click('#quotaCycleDialog [data-cycle-action="cancel-export"]'),'真实取消导出');

@@ -76,6 +76,9 @@ test('最终复审：缺series不污染事务、推断终止长期快照、导�
     };
     assert.deepEqual(await cycle.queryQuotaCycle(concurrentRead, id, range), before);
     assert.ok((await cycle.queryQuotaCycle(db, id, range)).cycle.version > version);
+    await assert.rejects(cycle.queryQuotaRequests(db, id, { ...range, expected_version: String(version) }), error => error.status === 409);
+    const currentRequests = await cycle.queryQuotaRequests(db, id, { ...range, expected_version: version + 1 });
+    assert.equal(currentRequests.rows[0].snapshot.total_tokens, '20');
     await assert.rejects(cycle.exportQuotaCycle(db, id, { ...range, version: String(version) }), error => error.status === 400);
     await assert.rejects(cycle.exportQuotaCycle(db, id, { ...range, expected_version: String(version), cursor: '1' }), error => error.status === 400);
     assert.equal((await cycle.queryQuotaCycle(db, id, { ...range, version: String(version) })).summary.total_tokens, 10);
