@@ -23,17 +23,20 @@ test('客户端事件读写共享初始化，补齐旧表并允许失败重试',
   await assert.rejects(failed, /column "ts" does not exist/);
   const columns = await pool.query(`SELECT column_name FROM information_schema.columns
     WHERE table_name = 'client_events' AND column_name = 'api_key_id'`);
-  assert.equal(columns.rowCount, 0);
+  assert.equal(columns.rowCount, 1);
   await pool.query('ALTER TABLE client_events RENAME COLUMN legacy_ts TO ts');
+  await pool.query("INSERT INTO client_events (user_id, harness, event) VALUES (42, 'test', 'session_start')");
+  await assert.rejects(pool.query('CREATE UNIQUE INDEX CONCURRENTLY idx_client_events_event_id ON client_events (user_id)'), { code: '23505' });
 
   const ready = ensureClientEventsSchema(pool);
   assert.notEqual(ready, failed);
   await Promise.all([ready, ensureClientEventsSchema(peer)]);
   assert.equal(ensureClientEventsSchema(pool), ready);
   const { rows } = await pool.query(`UPDATE client_events SET api_key_id = 7, logical_session_id = 'shared'
-    WHERE user_id = 42 RETURNING api_key_id, logical_session_id, event`);
+    WHERE id = 1 RETURNING api_key_id, logical_session_id, event`);
   assert.deepEqual(rows, [{ api_key_id: 7, logical_session_id: 'shared', event: 'session_start' }]);
   assert.equal((await pool.query("SELECT COUNT(*)::int AS total FROM pg_indexes WHERE tablename = 'client_events'")).rows[0].total, 5);
+  assert.equal((await pool.query("SELECT indisvalid FROM pg_index WHERE indexrelid = 'idx_client_events_event_id'::regclass")).rows[0].indisvalid, true);
 
   const values = (userId, harness) => [7, userId, harness, 'session_start', null, null, null, null,
     JSON.stringify({ event_id: 'repeat' }), 'shared', null, null, null];
