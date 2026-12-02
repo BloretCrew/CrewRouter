@@ -17,6 +17,24 @@ test('原周期入口继续导出独立查询模块的公开接口', () => {
   }
 });
 
+test('周期详情使用 UUID 主键比较，无效 ID 不发起查询', async () => {
+  const id = 'abcdef00-1234-0000-0000-000000000000';
+  const statements = [];
+  const db = { async query(sql, params) {
+    statements.push({ sql, params });
+    return { rows: [] };
+  } };
+  const isNotFound = error => error.status === 404;
+  for (const invalidId of ['invalid', id.toUpperCase(), `${id}\n`, id.replaceAll('-', '')]) {
+    await assert.rejects(cycle.queryQuotaCycle(db, invalidId), isNotFound);
+  }
+  assert.deepEqual(statements, []);
+  await assert.rejects(cycle.queryQuotaCycle(db, id), isNotFound);
+  assert.equal(statements.length, 1);
+  assert.match(statements[0].sql, /c\.id=\$1/);
+  assert.deepEqual(statements[0].params, [id]);
+});
+
 test('周期数值、变更分类、百分位与未知用量', () => {
   assert.equal(cycle.percent({ kind: 'window', used_percent: 0 }), 0);
   assert.equal(cycle.percent({ kind: 'balance', total: null, remaining: 0 }), null);

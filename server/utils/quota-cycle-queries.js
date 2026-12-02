@@ -4,12 +4,10 @@ const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage } = require('./quota-cycle-report');
 const { transaction, requestFacts, report, requestSamplesByAttempt } = require('./quota-cycle-read');
 
-async function access(db, query, scope, userId) {
+const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function parseQuery(query = {}, scope) {
   if (scope === 'user' && (query.user_id || query.team_id)) throw stats.invalid('无效的用户关联筛选');
-  if (stats.resolveQuotaAccess) return stats.resolveQuotaAccess(db, query, scope, userId);
-  return { scope, userId };
-}
-function parseQuery(query = {}) {
   const options = stats.parseQuotaQuery({ ...query, status: undefined });
   if (query.status && !['active', 'exhausted_pending_reconciliation', 'complete', 'reset_before_exhaustion', 'partial', 'adjusted', 'invalidated'].includes(query.status)) throw stats.invalid('无效的周期状态');
   if (query.version != null && (!/^\d+$/.test(String(query.version)) || Number(query.version) < 1)) throw stats.invalid('无效的报告版本');
@@ -22,8 +20,7 @@ function scopeSql(options, scope, userId, params) {
     CROSS JOIN LATERAL (SELECT qa.id,qp.provider_id) a WHERE qa.id=c.account_id AND ${permission})`;
 }
 async function queryQuotaCycles(db, query = {}, scope = 'admin', userId) {
-  await access(db, query, scope, userId);
-  const options = parseQuery(query), params = [options.start, options.end];
+  const options = parseQuery(query, scope), params = [options.start, options.end];
   const conditions = [scopeSql(options, scope, userId, params), "c.started_at < (($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')", "COALESCE(c.ended_at,'infinity'::timestamptz)>=($1::date AT TIME ZONE 'Asia/Shanghai')"];
   for (const key of ['kind', 'unit', 'window_key', 'status']) if (options[key] != null) { params.push(options[key]); conditions.push(`c.${key === 'status' ? 'state' : key}=$${params.length}`); }
   const { rows } = await db.query(`WITH matches AS (
@@ -35,13 +32,19 @@ async function queryQuotaCycles(db, query = {}, scope = 'admin', userId) {
     ORDER BY page.started_at DESC,page.id`, [...params, options.limit, (options.page - 1) * options.limit]);
   return { rows: rows.flatMap(({ total, ...cycle }) => cycle.id ? [cycle] : []), total: rows[0].total, page: options.page, limit: options.limit };
 }
+function cycleNotFound() {
+  const error = new Error('额度周期不存在或无权限');
+  error.status = 404;
+  return error;
+}
+
 async function authorizedCycle(db, id, query, scope, userId) {
-  await access(db, query, scope, userId);
-  const options = parseQuery(query), params = [String(id)];
+  const options = parseQuery(query, scope), cycleId = String(id), params = [cycleId];
   const permission = scopeSql(options, scope, userId, params);
-  const result = await db.query(`SELECT c.* FROM quota_cycles c WHERE c.id::text=$1 AND ${permission}`, params);
-  if (!result.rows.length) { const error = new Error('额度周期不存在或无权限'); error.status = 404; throw error; }
-  return { cycle: result.rows[0], options };
+  if (cycleId.length !== 36 || !CYCLE_ID.test(cycleId)) throw cycleNotFound();
+  const { rows: [cycle] } = await db.query(`SELECT c.* FROM quota_cycles c WHERE c.id=$1 AND ${permission}`, params);
+  if (!cycle) throw cycleNotFound();
+  return { cycle, options };
 }
 async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
