@@ -293,6 +293,24 @@ async function registerAccounts(client, provider, rows) {
   });
 }
 
+async function saveAccountObservation(client, observation, { id, batchId, source, checkedAt, quality, active }) {
+  await client.query(`WITH mapped AS (
+    INSERT INTO provider_quota_account_providers AS mapping
+      (account_id,provider_id,active,legacy,last_attempt_at,last_attempt_status,last_valid_at)
+    VALUES($1,$2,$3,$4='legacy',$5,$6,CASE WHEN $6<>'failed' THEN $7::timestamptz END)
+    ON CONFLICT(account_id,provider_id) DO UPDATE SET
+      active=CASE WHEN mapping.last_attempt_at<=EXCLUDED.last_attempt_at THEN EXCLUDED.active ELSE mapping.active END,
+      last_attempt_status=CASE WHEN mapping.last_attempt_at<=EXCLUDED.last_attempt_at THEN EXCLUDED.last_attempt_status ELSE mapping.last_attempt_status END,
+      last_attempt_at=GREATEST(mapping.last_attempt_at,EXCLUDED.last_attempt_at),
+      last_valid_at=GREATEST(mapping.last_valid_at,EXCLUDED.last_valid_at)
+    RETURNING account_id,provider_id
+  ) INSERT INTO provider_quota_observations
+    (id,batch_id,provider_id,account_id,provider_name,source,checked_at,observed_at,status,error,quality)
+    SELECT $8,$9,provider_id,account_id,$10,$4,$5,$7,$6,CASE WHEN $6='failed' THEN '额度查询失败' END,$11::jsonb FROM mapped`,
+  [observation.accountId, observation.providerId, active, source, checkedAt, observation.status, observation.observedAt,
+    id, batchId, observation.providerName, JSON.stringify(quality)]);
+}
+
 async function recordQuotaHistory(pool, provider, result, options = {}) {
   attachQuotaBatch(result, provider, options);
   const ctx = contexts.get(result);
@@ -336,23 +354,12 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
       const duplicateSample = cached && normalized.length > 0 && items.length === 0;
       const rowStatus = row.ok && (items.length || duplicateSample) ? (status === 'partial' ? 'partial' : 'success') : 'failed';
       row.valid = rowStatus !== 'failed';
-      await client.query(`INSERT INTO provider_quota_account_providers AS m
-        (account_id,provider_id,active,legacy,last_attempt_at,last_attempt_status,last_valid_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7)
-        ON CONFLICT(account_id,provider_id) DO UPDATE SET
-          active=CASE WHEN m.last_attempt_at<=EXCLUDED.last_attempt_at THEN EXCLUDED.active ELSE m.active END,
-          last_attempt_status=CASE WHEN m.last_attempt_at<=EXCLUDED.last_attempt_at THEN EXCLUDED.last_attempt_status ELSE m.last_attempt_status END,
-          last_attempt_at=GREATEST(m.last_attempt_at,EXCLUDED.last_attempt_at),
-          last_valid_at=GREATEST(m.last_valid_at,EXCLUDED.last_valid_at)`,
-      [accountId,provider.id,currentConfiguration,ctx.source === 'legacy',ctx.checkedAt,rowStatus,row.valid ? observedAt : null]);
       const observationId = crypto.randomUUID();
-      await client.query(`INSERT INTO provider_quota_observations
-        (id,batch_id,provider_id,account_id,provider_name,source,checked_at,observed_at,status,error,quality)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`,
-      [observationId, ctx.batchId, provider.id, accountId, safeText(provider.name, provider), ctx.source,
-        ctx.checkedAt, observedAt, rowStatus, rowStatus === 'failed' ? '额度查询失败' : null,
-        JSON.stringify({ cached, duplicate_sample: !!duplicateSample, legacy: ctx.source === 'legacy', completed_at: ctx.completedAt || ctx.checkedAt })]);
       const observation = { accountId, providerId: provider.id, providerName: safeText(provider.name, provider), observedAt, status: rowStatus };
+      await saveAccountObservation(client, observation, {
+        id: observationId, batchId: ctx.batchId, source: ctx.source, checkedAt: ctx.checkedAt, active: currentConfiguration,
+        quality: { cached, duplicate_sample: !!duplicateSample, legacy: ctx.source === 'legacy', completed_at: ctx.completedAt || ctx.checkedAt },
+      });
       const baselines = await readItemBaselines(client, accountId, items);
       const entries = items.map((item, index) => {
         const previous = baselines[index];

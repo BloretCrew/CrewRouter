@@ -134,6 +134,7 @@ async function databaseTests() {
     assert.equal((await pool.query('SELECT quota_last_result FROM providers')).rows[0].quota_last_result.remaining, 80);
     const multi = { ...provider, api_keys: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] };
     const registrationBatches = [];
+    const observationWrites = [];
     const measuredRegistration = { connect: async () => {
       const client = await pool.connect();
       return { release: () => client.release(), query(sql, params) {
@@ -141,11 +142,22 @@ async function databaseTests() {
           assert.match(sql, /ORDER BY position[\s\S]*RETURNING identity,id/);
           registrationBatches.push(JSON.parse(params[1]));
         }
+        if (sql.includes('INSERT INTO provider_quota_account_providers') || sql.includes('INSERT INTO provider_quota_observations')) {
+          assert.match(sql, /INSERT INTO provider_quota_account_providers[\s\S]*INSERT INTO provider_quota_observations/);
+          observationWrites.push(params[0]);
+        }
         return client.query(sql, params);
       } };
     } };
     await history.recordQuotaHistory(measuredRegistration, multi, { ok: true, keys: [{ ok: true, quota: balance(5,95) }, { ok: false, error: 'bad' }] }, { checkedAt: '2026-10-02T00:00:00Z' });
     assert.equal(registrationBatches.length, 1);
+    const { rows: mappingsAtWrite } = await pool.query(`SELECT observation.account_id,observation.status,mapping.last_attempt_status,mapping.last_valid_at
+      FROM provider_quota_observations observation JOIN provider_quota_account_providers mapping USING (account_id,provider_id)
+      WHERE observation.checked_at='2026-10-02T00:00:00Z'::timestamptz ORDER BY observation.status`);
+    assert.deepEqual(new Set(observationWrites), new Set(mappingsAtWrite.map(row => row.account_id)));
+    assert.equal(observationWrites.length, 2);
+    assert.deepEqual(mappingsAtWrite.map(row => [row.status, row.last_attempt_status, row.last_valid_at != null]),
+      [['failed', 'failed', false], ['partial', 'partial', true]]);
     assert.deepEqual(registrationBatches[0].map(({ identity }) => identity), multi.api_keys.map(({ key }) => history.stableIdentity(multi, key).identity)
       .sort((left, right) => left.localeCompare(right)));
     assert.equal(Number((await pool.query("SELECT count(*) AS n FROM provider_quota_observations WHERE status='partial'")).rows[0].n), 1);
