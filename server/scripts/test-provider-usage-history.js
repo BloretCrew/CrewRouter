@@ -44,7 +44,8 @@ async function main() {
     assert.deepEqual(await totals(), {requests:3,tokens:60,cost:'1.50'});
     assert.equal((await client.query('SELECT COUNT(*)::int AS n FROM provider_usage_archived')).rows[0].n,2);
     await client.query('BEGIN');
-    await archiveProviderUsage(client, {ids:[3]});
+    assert.deepEqual(await archiveProviderUsage(client, { ids: [1, 2, 3, 3, 999] }), { rows: 1 });
+    assert.deepEqual(await insertAttempts(), [1, 2, 3], '混合批次仅尝试插入存在且未归档的请求');
     await client.query('ROLLBACK');
     assert.equal((await client.query('SELECT COUNT(*)::int AS n FROM provider_usage_archived')).rows[0].n,2);
     await client.query('BEGIN');

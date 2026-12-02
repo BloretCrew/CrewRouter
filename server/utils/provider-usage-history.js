@@ -45,11 +45,11 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
   if (!ids && (!start || !end)) throw new Error('归档需要请求 ID 或日期范围');
   if (ids && !ids.length) return { rows: 0 };
   const where = ids ? 'u.id = ANY($1::bigint[])'
-    : `u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day') AND ${UNARCHIVED_USAGE}`;
+    : "u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')";
   const params = ids ? [ids] : [start, end];
   const result = await client.query(`WITH newly_archived AS (
     INSERT INTO provider_usage_archived(usage_id)
-    SELECT u.id FROM usage_records u WHERE ${where}
+    SELECT u.id FROM usage_records u WHERE ${where} AND ${UNARCHIVED_USAGE}
     ON CONFLICT DO NOTHING RETURNING usage_id
   ), source AS (
     SELECT ${normalizedUsageColumns(Object.keys(USAGE_FIELDS))}
