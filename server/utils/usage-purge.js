@@ -3,7 +3,7 @@
 const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
-const { PURGE_SESSION, PURGE_ELIGIBILITY } = require('./usage-purge-eligibility');
+const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 
 const DEFAULTS = {
   batchSize: 500,
@@ -38,7 +38,7 @@ async function getPurgeCandidateStats(cutoff, sizeTriggered, maxTotal) {
     `SELECT COUNT(*) AS records, COUNT(DISTINCT candidates.session_id) AS sessions,
        COUNT(analysis.usage_id) AS analysis_records
      FROM (
-       SELECT u.id, ${PURGE_SESSION} AS session_id
+       SELECT u.id, ${SESSION_ID} AS session_id
        FROM usage_records u WHERE ${purgeEligibility(sizeTriggered)}
        ${capped ? `${PURGE_ORDER} LIMIT $2` : ''}
      ) candidates

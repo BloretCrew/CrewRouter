@@ -23,6 +23,7 @@ const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 const { isHealthy, getRetentionConfig } = require('./usage-agg');
+const { SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 
 const GB = 1024 * 1024 * 1024;
 // 大小阈值模式：压缩到表大小回落到阈值的 90% 以下才算达标
@@ -166,30 +167,20 @@ function buildCompressionPlan(records) {
  */
 async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
   const params = [];
-  let having = '';
+  let ageFilter = '';
   if (limitDays > 0) {
     params.push(limitDays);
-    having = `HAVING MIN(u.created_at) < NOW() - ($${params.length}::int * INTERVAL '1 day')`;
+    ageFilter = `AND MIN(u.created_at) < NOW() - ($${params.length}::int * INTERVAL '1 day')`;
   }
   const r = await pool.query(`
-    SELECT s.session_id, s.first_ts, s.record_count FROM (
-      SELECT
-        plugin_meta->'attribution'->>'sessionId' AS session_id,
-        MIN(created_at) AS first_ts,
-        COUNT(*)::int AS record_count
-      FROM usage_records u
-      WHERE COALESCE(plugin_meta->'attribution'->>'sessionId', '') <> ''
-        AND COALESCE(plugin_meta->'attribution'->>'archived', 'false') <> 'true'
-        AND NOT EXISTS (
-          SELECT 1 FROM usage_records archived
-          WHERE archived.plugin_meta->'attribution'->>'sessionId' = u.plugin_meta->'attribution'->>'sessionId'
-            AND archived.plugin_meta->'attribution'->>'archived' = 'true'
-        )
-      GROUP BY 1
-      ${having}
-    ) s
-    WHERE s.record_count >= 2
-    ORDER BY s.first_ts ASC
+    SELECT ${SESSION_ID} AS session_id, MIN(u.created_at) AS first_ts, COUNT(*)::int AS record_count
+    FROM usage_records u
+    WHERE ${SESSION_ID} IS NOT NULL
+    GROUP BY 1
+    HAVING COUNT(*) >= 2
+      AND BOOL_OR(${SESSION_ARCHIVED}) IS NOT TRUE
+      ${ageFilter}
+    ORDER BY first_ts ASC, session_id ASC
     LIMIT $${params.length + 1}
   `, [...params, batchSize]);
   return r.rows.map((row) => ({

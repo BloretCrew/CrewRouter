@@ -1,6 +1,6 @@
 'use strict';
 
-const { PURGE_ELIGIBILITY } = require('./usage-purge-eligibility');
+const { PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 
 const INDEXES = [
   ['idx_usage_records_user_created_id', 'user_id, created_at DESC, id DESC'],

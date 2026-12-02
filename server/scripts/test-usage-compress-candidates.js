@@ -1,0 +1,43 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { createRequire } = require('node:module');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const { Client } = require('pg');
+const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+
+test('压缩候选只扫描一次，排除部分归档和单条会话', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-candidates');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (created_at timestamptz, plugin_meta jsonb);
+    INSERT INTO usage_records
+    SELECT NOW() - make_interval(days => age), jsonb_build_object('attribution', jsonb_strip_nulls(
+      jsonb_build_object('sessionId', session_id, 'archived', archived)))
+    FROM (VALUES ('old', 30, NULL::boolean), ('old', 1, false), ('tied', 30, false), ('tied', 10, NULL),
+      ('pending', 2, false), ('pending', 1, NULL), ('mixed', 40, false), ('mixed', 35, NULL),
+      ('mixed', 1, true), ('single', 80, false), ('', 80, false), ('', 81, false),
+      (NULL, 90, NULL), (NULL, 91, NULL)) input(session_id, age, archived)`);
+  let plan;
+  const pool = { async query(sql, params) {
+    const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
+    plan = rows[0]['QUERY PLAN'][0].Plan;
+    return db.query(sql, params);
+  } };
+  const filename = require.resolve('../utils/usage-compress');
+  const localRequire = createRequire(filename);
+  const module = { exports: {} };
+  const stubs = { '../models/database': { pool }, '../logger': {}, './retention-log': {}, './usage-agg': {} };
+  runInNewContext(readFileSync(filename, 'utf8'), { module, require: name => stubs[name] ?? localRequire(name) }, { filename });
+  const { findCompressibleSessions } = module.exports;
+  const collect = async (days, limit) => Array.from(await findCompressibleSessions(days, limit), row => [row.sessionId, row.recordCount]);
+  assert.deepEqual(await collect(14, 20), [['old', 2], ['tied', 2]]);
+  assert.deepEqual(await collect(0, 20), [['old', 2], ['tied', 2], ['pending', 2]]);
+  assert.deepEqual(await collect(14, 1), [['old', 2]]);
+  const usageScans = node => Number(node['Relation Name'] === 'usage_records') +
+    (node.Plans || []).reduce((sum, child) => sum + usageScans(child), 0);
+  assert.equal(usageScans(plan), 1);
+});
