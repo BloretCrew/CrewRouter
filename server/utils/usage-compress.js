@@ -85,16 +85,17 @@ async function loadSessionRecords(db, sessionId, lockRows) {
   return r.rows;
 }
 
-async function* readSessionMessages(db, sessionId, metadata) {
+async function* readSessionMessages(db, sessionId, metadata, locked) {
+  const membership = locked ? '' : `WHERE ${ATTRIBUTION_SESSION_ID} = $2`;
   for (let offset = 0; offset < metadata.length; offset += MESSAGE_BATCH_SIZE) {
     const ids = metadata.slice(offset, offset + MESSAGE_BATCH_SIZE).map(row => row.id);
     const { rows } = await db.query(`
       SELECT usage.id, usage.messages
-      FROM unnest($2::bigint[]) WITH ORDINALITY AS requested(id, position)
+      FROM unnest($1::bigint[]) WITH ORDINALITY AS requested(id, position)
       JOIN usage_records usage ON usage.id = requested.id
-      WHERE usage.plugin_meta->'attribution'->>'sessionId' = $1
+      ${membership}
       ORDER BY requested.position
-    `, [sessionId, ids]);
+    `, locked ? [ids] : [ids, sessionId]);
     for (const [index, id] of ids.entries()) {
       const row = rows[index];
       if (!row || String(row.id) !== String(id)) throw new Error(`会话记录读取不一致: ${id}`);
@@ -103,7 +104,7 @@ async function* readSessionMessages(db, sessionId, metadata) {
   }
 }
 
-async function writeSessionMessages(client, rows, compressedAt) {
+async function writeSessionMessages(client, rows, compressedAt, sessionId) {
   const { rowCount } = await client.query(`
     UPDATE usage_records usage
     SET messages = batch.messages,
@@ -117,8 +118,8 @@ async function writeSessionMessages(client, rows, compressedAt) {
           '{attribution,archived}', 'true'::jsonb)
     FROM jsonb_to_recordset($1::jsonb) AS batch(id bigint, messages jsonb, storage_mode text,
       delta_seq integer, delta_base integer, orig_ctx_msgs integer, orig_ctx_bytes bigint)
-    WHERE usage.id = batch.id
-  `, [JSON.stringify(rows), compressedAt]);
+    WHERE usage.id = batch.id AND ${ATTRIBUTION_SESSION_ID} = $3
+  `, [JSON.stringify(rows), compressedAt, sessionId]);
   if (rowCount !== rows.length) throw new Error('会话压缩写入数量不一致');
 }
 
@@ -208,7 +209,7 @@ async function encodeSession(db, sessionId, persist) {
   const pending = [];
   const compressedAt = persist ? new Date().toISOString() : null;
   const encode = createSessionEncoder();
-  for await (const rec of readSessionMessages(db, sessionId, metadata)) {
+  for await (const rec of readSessionMessages(db, sessionId, metadata, persist)) {
     const { row, storedBytes } = encode(rec);
     if (row.storage_mode === 'delta') compressedCount++;
     originalBytes += row.orig_ctx_bytes;
@@ -216,12 +217,12 @@ async function encodeSession(db, sessionId, persist) {
     if (persist) {
       pending.push(row);
       if (pending.length === MESSAGE_BATCH_SIZE) {
-        await writeSessionMessages(db, pending, compressedAt);
+        await writeSessionMessages(db, pending, compressedAt, sessionId);
         pending.length = 0;
       }
     }
   }
-  if (pending.length) await writeSessionMessages(db, pending, compressedAt);
+  if (pending.length) await writeSessionMessages(db, pending, compressedAt, sessionId);
   return { sessionId, recordCount, compressedCount, originalBytes, deltaBytes, savedBytes: originalBytes - deltaBytes };
 }
 

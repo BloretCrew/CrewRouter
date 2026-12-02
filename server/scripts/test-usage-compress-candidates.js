@@ -125,6 +125,18 @@ test('后续批次写入数量不一致时回滚整个会话', async context => 
   await assert.rejects(compressSession('rollback'), /会话压缩写入数量不一致/);
   const { rows: after } = await pool.query(snapshotSql);
   assert.deepEqual(after, before);
+
+  await pool.query(`DROP TRIGGER skip_compressed_row ON usage_records;
+    CREATE FUNCTION move_later_record() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      UPDATE usage_records SET plugin_meta = jsonb_set(plugin_meta, '{attribution,sessionId}', '"other"') WHERE id = 17;
+      RETURN NEW;
+    END;
+    $$;
+    CREATE TRIGGER move_later_record AFTER UPDATE ON usage_records
+    FOR EACH ROW WHEN (OLD.id = 1) EXECUTE FUNCTION move_later_record()`);
+  await assert.rejects(compressSession('rollback'), /会话压缩写入数量不一致/);
+  assert.deepEqual((await pool.query(snapshotSql)).rows, before, '归属变化时不应写入其他会话，且前一批也必须回滚');
 });
 
 test('压缩预检使用部分索引过滤长会话 ID，并保持记录顺序', async context => {

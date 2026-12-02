@@ -17,8 +17,8 @@ let migrations = 0;
 const lockedMessageReads = [];
 function readRows(sql, args) {
   if (sql.includes('SELECT usage.id, usage.messages')) {
-    const [sessionId, ids] = args;
-    assert.equal(sessionId, 'session-1');
+    const [ids, sessionId] = args;
+    if (sessionId !== undefined) assert.equal(sessionId, 'session-1');
     return { rows: ids.map(id => records.find(row => row.id === id)) };
   }
   if (sql.includes('AS archived')) {
@@ -35,11 +35,15 @@ const client = {
       return readRows(sql, args);
     }
     if (sql.includes('SELECT usage.id, usage.messages')) {
-      lockedMessageReads.push(args[1]);
+      assert.equal(args.length, 1);
+      assert.doesNotMatch(sql, /plugin_meta/);
+      lockedMessageReads.push(args[0]);
       return readRows(sql, args);
     }
     if (sql.includes('UPDATE usage_records') && sql.includes('SET messages')) {
       const batch = JSON.parse(args[0]);
+      assert.equal(args[2], 'session-1');
+      assert.match(sql, /sessionId'\) = \$3/);
       updates.push(batch);
       return { rowCount: batch.length };
     }
@@ -53,6 +57,7 @@ const pool = {
   async query(sql, args) {
     if (sql.includes('ALTER TABLE')) { migrations++; return { rows: [] }; }
     assert.equal(updates.length, 0);
+    if (sql.includes('SELECT usage.id, usage.messages')) assert.match(sql, /sessionId'\) = \$2/);
     return readRows(sql, args);
   },
   async connect() { return client; },
