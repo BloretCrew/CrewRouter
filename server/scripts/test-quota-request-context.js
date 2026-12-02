@@ -701,6 +701,16 @@ test('billing rounding never allocates points to zero-weight attempts when anoth
   assert.ok(h.ends.every(row => row.usage_quality === 'actual'));
 });
 
+test('billing allocates sub-micro residual shares without charging zero-weight attempts', async () => {
+  const h = harness();
+  const attempts = [0, null, null, null].map((input, index) => ({
+    id: String(index), metadata: input == null ? { usage_quality: 'unknown' } : { usage_quality: 'actual', input_tokens: input },
+  }));
+  await h.linkUsage({ id: 85, attempts, weightedTokens: '0.000001', points: '0.000012' });
+  assert.deepEqual(h.ends.map(row => row.points), ['0.000000', '0.000004', '0.000004', '0.000004']);
+  assert.deepEqual(h.ends.map(row => row.usage_quality), ['actual', 'estimated', 'estimated', 'estimated']);
+});
+
 test('billing splits points exactly when all attempt weights are zero', async () => {
   const h = harness();
   const attempts = Array.from({ length: 3 }, (_, index) => ({ id: String(index), metadata: { usage_quality: 'actual' } }));

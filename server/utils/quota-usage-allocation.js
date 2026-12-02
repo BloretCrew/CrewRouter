@@ -1,7 +1,7 @@
 'use strict';
 
 const { calculateCost } = require('./billing');
-const { moneyMicrosToString, toMoneyMicros } = require('./money');
+const { MONEY_FACTOR, moneyMicrosToString, toMoneyMicros } = require('./money');
 
 function attemptWeight(attempt, modelConfig) {
   const usage = attempt.metadata;
@@ -12,6 +12,23 @@ function attemptWeight(attempt, modelConfig) {
     cachedTokens: usage.cache_read_tokens || 0,
     imageTokens: usage.image_tokens,
   }).weightedTokens;
+}
+
+function weightedShares(observed, weightedTokens) {
+  const known = observed.map(weight => weight == null ? null : toMoneyMicros(weight));
+  let knownTotal = 0n;
+  let unknownCount = 0;
+  for (const weight of known) {
+    if (weight == null) unknownCount++;
+    else knownTotal += weight;
+  }
+  const remainder = unknownCount ? toMoneyMicros(weightedTokens) - knownTotal : 0n;
+  const residual = remainder > 0n ? remainder : 0n;
+  const denominator = BigInt(unknownCount || 1);
+  return {
+    estimatedWeight: Number(residual) / Number(denominator * MONEY_FACTOR),
+    shares: known.map(weight => weight == null ? residual : weight * denominator),
+  };
 }
 
 function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, modelConfig }) {
@@ -29,25 +46,17 @@ function allocateUsage(attempts, { id, points, weightedTokens, attemptWeights, m
   }
 
   const observed = attempts.map(attempt => attemptWeights?.get(attempt) ?? attemptWeight(attempt, modelConfig));
-  let knownWeight = 0;
-  let unknownCount = 0;
-  for (const weight of observed) {
-    if (weight == null) unknownCount++;
-    else knownWeight += weight;
-  }
-  const estimatedWeight = unknownCount ? Math.max(Number(weightedTokens || 0) - knownWeight, 0) / unknownCount : 0;
-  const weights = observed.map(weight => weight ?? estimatedWeight);
+  const { estimatedWeight, shares } = weightedShares(observed, weightedTokens);
   const pointMicros = points == null ? null : toMoneyMicros(points);
-  const shares = pointMicros == null ? null : weights.map(weight => BigInt(Math.round(weight * 1000000)));
-  const totalShares = shares?.reduce((sum, share) => sum + share, 0n) ?? 0n;
-  const splitEvenly = shares !== null && totalShares <= 0n;
+  const totalShares = shares.reduce((sum, share) => sum + share, 0n);
+  const splitEvenly = pointMicros !== null && totalShares <= 0n;
   const divisor = splitEvenly ? BigInt(attempts.length) : totalShares;
   let cumulativeShares = 0n;
   let assignedPoints = 0n;
-  return weights.map((weight, index) => {
-    const allocation = { usage_record_id: id, weighted_tokens: weight };
+  return observed.map((weight, index) => {
+    const allocation = { usage_record_id: id, weighted_tokens: weight ?? estimatedWeight };
     if (attempts[index].metadata.usage_quality !== 'actual' || splitEvenly) allocation.usage_quality = 'estimated';
-    if (shares) {
+    if (pointMicros !== null) {
       cumulativeShares += splitEvenly ? 1n : shares[index];
       const cumulativePoints = pointMicros * cumulativeShares / divisor;
       allocation.points = moneyMicrosToString(cumulativePoints - assignedPoints);
