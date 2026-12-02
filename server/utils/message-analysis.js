@@ -179,20 +179,17 @@ function analyzeMessages(rawMessages, { includeMessages = true } = {}) {
   };
 }
 
-function storedAnalysis(row) {
-  const source = row.analysis || row;
+function storedAnalysis(source) {
   if (source.message_count == null) return null;
   const blockCounts = source.block_counts || {};
-  const observedFields = source.observed_fields || {};
   const values = source.values || {};
   return {
     message_count: Number(source.message_count) || 0,
     total_characters: Number(source.total_characters) || 0,
     total_lines: Number(source.total_lines) || 0,
-    metadata_message_indexes: Array.from({ length: Number(source.metadata_message_count) || 0 }),
+    metadata_message_count: Number(source.metadata_message_count) || 0,
     block_counts: blockCounts,
-    observed_fields: observedFields,
-    values: { ...values, workspace_path: source.workspace_path || values.workspace_path || null },
+    values: { workspace_path: source.workspace_path || values.workspace_path || null, git_status: source.git_present ?? values.git_status },
   };
 }
 
@@ -201,7 +198,7 @@ function addNumber(map, key, value) {
 }
 
 /** 汇总多条 usage_records；原始 messages 只在服务端解析，不返回正文。 */
-function aggregateMessageStats(rows = []) {
+function aggregateMessageStats(rows = [], { stored = false } = {}) {
   const summary = {
     requests: 0, analyzed_requests: 0, total_messages: 0, total_characters: 0, total_lines: 0,
     sampled: false, sample_size: rows.length,
@@ -216,14 +213,15 @@ function aggregateMessageStats(rows = []) {
     summary.requests += 1;
     summary.total_tokens += Number(row.tokens_used) || 0;
     summary.total_cost += Number(row.cost) || 0;
-    const analysis = row.analysis ? storedAnalysis(row) : analyzeMessages(row.messages, { includeMessages: false });
+    const analysis = stored || row.analysis ? storedAnalysis(row.analysis || row) : analyzeMessages(row.messages, { includeMessages: false });
     if (!analysis) continue;
     if (!analysis.message_count) continue;
     summary.analyzed_requests += 1;
     summary.total_messages += analysis.message_count;
     summary.total_characters += analysis.total_characters;
     summary.total_lines += analysis.total_lines;
-    if (analysis.metadata_message_indexes.length) summary.metadata_requests += 1;
+    const hasMetadata = (analysis.metadata_message_count ?? analysis.metadata_message_indexes.length) > 0;
+    if (hasMetadata) summary.metadata_requests += 1;
     if (analysis.values.workspace_path) summary.workspace_requests += 1;
     if (analysis.values.git_status) summary.git_requests += 1;
 
@@ -234,7 +232,7 @@ function aggregateMessageStats(rows = []) {
     sourceRow.characters += analysis.total_characters;
     sourceRow.tokens += Number(row.tokens_used) || 0;
     sourceRow.cost += Number(row.cost) || 0;
-    sourceRow.metadata_requests += analysis.metadata_message_indexes.length ? 1 : 0;
+    sourceRow.metadata_requests += Number(hasMetadata);
     sourceRow.workspace_requests += analysis.values.workspace_path ? 1 : 0;
     sourceRow.git_requests += analysis.values.git_status ? 1 : 0;
     bySource.set(source, sourceRow);
@@ -267,7 +265,7 @@ function aggregateMessageStats(rows = []) {
     dailyRow.characters += analysis.total_characters;
     dailyRow.tokens += Number(row.tokens_used) || 0;
     dailyRow.cost += Number(row.cost) || 0;
-    dailyRow.metadata_requests += analysis.metadata_message_indexes.length ? 1 : 0;
+    dailyRow.metadata_requests += Number(hasMetadata);
     dailyRow.workspace_requests += analysis.values.workspace_path ? 1 : 0;
     dailyRow.git_requests += analysis.values.git_status ? 1 : 0;
     daily.set(day, dailyRow);

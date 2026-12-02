@@ -19,6 +19,44 @@ function loadStore(pool, timers = {}) {
   return localModule.exports;
 }
 
+test('共享消息报表保留用户范围和历史回退，不读取完整分析正文', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'message-report');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE users (id integer PRIMARY KEY);
+    CREATE TABLE usage_records (id integer PRIMARY KEY, user_id integer, messages jsonb);
+    INSERT INTO users VALUES (1), (2);
+    INSERT INTO usage_records VALUES (1, 1, '[]'), (2, 2, '[]'), (3, 1, '[]')`);
+  const projections = [];
+  const store = loadStore({ query(sql, params) {
+    if (sql.includes('AS git_present')) projections.push(sql);
+    return db.query(sql, params);
+  } });
+  await store.ensureMessageAnalysisTable();
+  await db.query(`INSERT INTO usage_message_analysis (usage_id, user_id, created_at, request_source, workspace_path,
+      message_count, metadata_message_count, block_counts, "values") VALUES
+    (1, 1, '2024-01-01', 'codex', '/actual', 1, 1000000000, '{"git_status":1}', '{"git_status":"private text"}'),
+    (2, 2, '2024-01-01', 'codex', '/actual', 1, 0, '{"git_status":1}', '{"git_status":false}'),
+    (3, 1, '2024-01-02', 'codex', '', 1, 0, '{}', '{"workspace_path":"/legacy","git_status":""}')`);
+
+  const range = { start: '2024-01-01', end: '2024-01-02' };
+  const admin = await store.readMessageAnalysisStats(range);
+  assert.equal(admin.summary.requests, 3);
+  assert.equal(admin.summary.git_requests, 1);
+  assert.equal(admin.summary.metadata_requests, 1);
+  const user = await store.readMessageAnalysisStats(range, 1);
+  assert.equal(user.summary.requests, 2);
+  assert.equal(user.summary.analysis_status.analyzed_requests, 2);
+  assert.deepEqual(Array.from(user.by_workspace, row => row.workspace_path), ['/actual', '/legacy']);
+  const filtered = await store.readMessageAnalysisStats({ ...range, request_source: ' CODEX ', workspace_path: '/actual', block: 'git_status!' }, 1);
+  assert.equal(filtered.summary.requests, 1);
+  assert.equal(filtered.summary.git_requests, 1);
+  assert.equal((await store.readMessageAnalysisStats({ ...range, workspace_path: '/legacy' }, 1)).summary.requests, 0);
+  assert.equal(projections.length, 4);
+  assert.ok(projections.every(sql => !sql.includes('observed_fields')));
+  assert.doesNotMatch(JSON.stringify(admin), /private text/);
+});
+
 test('消息分析批量写入，跳过已删除或已分析的请求，并保留用量精度', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'message-analysis');
   const db = cluster.track(new Pool(cluster.connection));

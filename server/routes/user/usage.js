@@ -13,6 +13,7 @@ const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { readUserUsageBreakdown } = require('../../utils/user-usage-breakdown');
 const { readUsagePluginBreakdown } = require('../../utils/usage-plugin-breakdown');
+const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
 // 获取用户总使用统计
 router.get('/usage', requireAuth, async (req, res) => {
@@ -261,7 +262,7 @@ router.get('/project-stats', requireAuth, async (req, res) => {
                   GROUP BY DATE(uma.created_at)
                   ORDER BY date ASC`, params)
     ]);
-    const status = await require('../../utils/message-analysis-store').getMessageAnalysisStatus(userId);
+    const status = await getMessageAnalysisStatus(userId);
     res.json({ summary: { ...(summaryResult.rows[0] || {}), analysis_status: status }, projects: projectResult.rows, daily: dailyResult.rows });
   } catch (error) {
     Logger.error('[获取用户项目工作统计] 错误:', error);
@@ -272,41 +273,9 @@ router.get('/project-stats', requireAuth, async (req, res) => {
 // 消息结构聚合统计：限定当前用户，只读取后台持久化的分析标记。
 router.get('/message-stats', requireAuth, async (req, res) => {
   try {
-    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
-    const params = [req.authUser.id];
-    const where = ['user_id = $1'];
-    let idx = 2;
-    if (req.query.start && req.query.end) {
-      where.push(`created_at >= $${idx++}::date AND created_at < ($${idx++}::date + INTERVAL '1 day')`);
-      params.push(req.query.start, req.query.end);
-    } else {
-      where.push(`created_at >= NOW() - ($${idx++}::int * INTERVAL '1 day')`);
-      params.push(days);
-    }
-    const source = String(req.query.request_source || '').trim().toLowerCase();
-    if (source) { where.push(`request_source = $${idx++}`); params.push(source); }
-    if (req.query.workspace_path) { where.push(`md5(workspace_path) = md5($${idx++}::text) AND workspace_path = $${idx - 1}`); params.push(String(req.query.workspace_path)); }
-    if (req.query.block) {
-      const block = String(req.query.block).replace(/[^a-z0-9_-]/gi, '');
-      if (block) { where.push(`COALESCE((block_counts ->> $${idx++})::int, 0) > 0`); params.push(block); }
-    }
-    const result = await pool.query(`
-      SELECT created_at, request_source, workspace_path, message_count, total_characters,
-             total_lines, metadata_message_count, has_workspace_path, has_git_status,
-             has_project_layout, has_environment_context, block_counts, observed_fields,
-             "values", tokens_used, cost
-      FROM usage_message_analysis
-      WHERE ${where.join(' AND ')}
-      ORDER BY created_at ASC
-    `, params);
-    const { aggregateMessageStats } = require('../../utils/message-analysis');
-    const { getMessageAnalysisStatus } = require('../../utils/message-analysis-store');
-    const stats = aggregateMessageStats(result.rows.map(row => ({ ...row, analysis: row })));
-    const status = await getMessageAnalysisStatus(req.authUser.id);
-    stats.summary.sampled = false;
-    stats.summary.sample_size = result.rows.length;
-    stats.summary.analysis_status = status;
-    res.json(stats);
+    const userId = req.authUser?.id;
+    if (userId == null) return res.status(401).json({ error: '未登录' });
+    res.json(await readMessageAnalysisStats(req.query, userId));
   } catch (error) {
     Logger.error('[用户消息结构统计] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

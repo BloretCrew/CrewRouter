@@ -2,7 +2,7 @@
 
 const { pool } = require('../models/database');
 const Logger = require('../logger');
-const { analyzeMessages } = require('./message-analysis');
+const { analyzeMessages, aggregateMessageStats } = require('./message-analysis');
 
 let workerTimer = null;
 let workerRunPromise = null;
@@ -212,4 +212,34 @@ async function getMessageAnalysisStatus(userId = null) {
   };
 }
 
-module.exports = { scanPendingMessageAnalysis, backfillMessageAnalysis, startMessageAnalysisWorker, stopMessageAnalysisWorker, getMessageAnalysisStatus, ensureMessageAnalysisTable };
+async function readMessageAnalysisStats(query, userId = null) {
+  const params = [];
+  const filters = [];
+  const bind = value => `$${params.push(value)}`;
+  if (userId != null) filters.push(`user_id = ${bind(userId)}`);
+  if (query.start && query.end) {
+    filters.push(`created_at >= ${bind(query.start)}::date AND created_at < (${bind(query.end)}::date + INTERVAL '1 day')`);
+  } else {
+    const days = Math.min(Math.max(parseInt(query.days, 10) || 30, 1), 365);
+    filters.push(`created_at >= NOW() - (${bind(days)}::int * INTERVAL '1 day')`);
+  }
+  const source = String(query.request_source || '').trim().toLowerCase();
+  if (source) filters.push(`request_source = ${bind(source)}`);
+  if (query.workspace_path) {
+    const workspace = bind(String(query.workspace_path));
+    filters.push(`md5(workspace_path) = md5(${workspace}::text) AND workspace_path = ${workspace}`);
+  }
+  const block = String(query.block || '').replace(/[^a-z0-9_-]/gi, '');
+  if (block) filters.push(`COALESCE((block_counts ->> ${bind(block)})::int, 0) > 0`);
+
+  const { rows } = await pool.query(`SELECT created_at, request_source, message_count, total_characters,
+    total_lines, metadata_message_count, block_counts, tokens_used, cost,
+    COALESCE(NULLIF(workspace_path, ''), "values"->>'workspace_path') AS workspace_path,
+    COALESCE("values"->'git_status' NOT IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb), FALSE) AS git_present
+    FROM usage_message_analysis WHERE ${filters.join(' AND ')} ORDER BY created_at ASC`, params);
+  const stats = aggregateMessageStats(rows, { stored: true });
+  stats.summary.analysis_status = await getMessageAnalysisStatus(userId);
+  return stats;
+}
+
+module.exports = { scanPendingMessageAnalysis, backfillMessageAnalysis, startMessageAnalysisWorker, stopMessageAnalysisWorker, getMessageAnalysisStatus, readMessageAnalysisStats, ensureMessageAnalysisTable };
