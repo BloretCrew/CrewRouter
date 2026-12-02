@@ -17,10 +17,20 @@ async function requestFacts(db, cycleId, userId) {
   userId == null ? [cycleId] : [cycleId, String(userId)]);
   return result.rows;
 }
+const INTERVAL_TOTALS = `SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
+    COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`;
+
 async function report(db, cycle, facts, { userId, coverage } = {}) {
-  const totals = await db.query(`SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
-    COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`, [cycle.id]);
-  return buildReport(cycle, totals.rows[0], facts, { userId, coverage });
+  const { rows: [quota] } = await db.query(INTERVAL_TOTALS, [cycle.id]);
+  return buildReport(cycle, quota, facts, { userId, coverage });
+}
+
+async function readReportPublication(db, cycle, facts, coverage) {
+  const { rows: [{ previous_version, previous_report, ...quota }] } = await db.query(`SELECT totals.*,previous.version AS previous_version,previous.report AS previous_report
+    FROM (${INTERVAL_TOTALS}) totals LEFT JOIN (
+      SELECT version,report FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC LIMIT 1
+    ) previous ON TRUE`, [cycle.id]);
+  return { payload: buildReport(cycle, quota, facts, { coverage }), previousVersion: previous_version, previousReport: previous_report };
 }
 
 function groupRowsBy(rows, field) {
@@ -62,4 +72,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, requestFacts, report, groupRowsBy, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, requestFacts, report, readReportPublication, groupRowsBy, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };

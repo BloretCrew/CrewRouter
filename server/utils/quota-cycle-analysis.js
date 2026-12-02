@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
 const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
-const { transaction, requestFacts, report, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { transaction, requestFacts, readReportPublication, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
 
@@ -188,15 +188,13 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
 const MAX_REPORT_VERSIONS = 10;
 
 async function publish(db, cycle, reason, facts, coverage) {
-  const payload = await report(db, cycle, facts, { coverage });
-  const previous = await db.query('SELECT version,report FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC LIMIT 1', [cycle.id]);
-  if (previous.rows.length) {
-    const old = previous.rows[0].report;
+  const { payload, previousVersion, previousReport } = await readReportPublication(db, cycle, facts, coverage);
+  if (previousReport) {
     const comparable = value => { const copy = JSON.parse(JSON.stringify(value)); delete copy.cycle.version;
       for (const interval of copy.audit?.intervals || []) { delete interval.version; delete interval.needs_link; }
       return copy; };
-    if (isDeepStrictEqual(comparable(old), comparable(payload))) {
-      cycle.version = old.cycle.version;
+    if (isDeepStrictEqual(comparable(previousReport), comparable(payload))) {
+      cycle.version = previousReport.cycle.version;
       await db.query(`WITH synced_intervals AS (
         UPDATE quota_change_intervals SET version=$2 WHERE cycle_id=$1 AND version<>$2
       ), synced_requests AS (
@@ -207,7 +205,7 @@ async function publish(db, cycle, reason, facts, coverage) {
       return;
     }
   }
-  const cutoff = Math.max(cycle.version, previous.rows[0]?.version ?? 0) - MAX_REPORT_VERSIONS;
+  const cutoff = Math.max(cycle.version, previousVersion ?? 0) - MAX_REPORT_VERSIONS;
   await db.query(`WITH updated AS (
     UPDATE quota_cycles SET state=$2,confirmed_at=$3,quality=$4::jsonb,version=$5 WHERE id=$1 RETURNING id,version
   ), saved AS (

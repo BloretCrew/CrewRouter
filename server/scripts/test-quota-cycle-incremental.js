@@ -30,6 +30,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let standalonePendingClears = 0;
   let dirtyAttemptCleanups = 0;
   const factReads = new Map();
+  const reportReads = [];
   const sampleReads = new Map();
   let tableProbes = 0;
   let joinedAttributionReads = 0;
@@ -38,6 +39,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
+    if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
@@ -161,8 +163,11 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     await db.query(`UPDATE request_quota_samples SET quality='{"status":"unsupported"}' WHERE attempt_id=$1 AND phase='terminal'`,[own]);
     await cycle.markSeriesDirty(db,account);
     factReads.delete(id);
+    reportReads.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
     assert.equal(factReads.get(id), 1, '完成对账和发布应共用一次请求快照读取');
+    assert.equal(reportReads.length, 1, '报告发布只读取一次区间汇总和上一版本');
+    assert.ok(reportReads[0].includes('SUM(observed_consumption)') && reportReads[0].includes('SELECT version,report FROM quota_cycle_reports'));
     assert.equal((await cycle.queryQuotaCycle(db,id,range)).cycle.state,'partial');
     factReads.delete(id);
     const full = await cycle.exportQuotaCycle(db,id,range,'user',1);
