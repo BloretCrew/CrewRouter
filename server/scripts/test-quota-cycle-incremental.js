@@ -34,6 +34,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let dirtyAttemptCleanups = 0;
   const factReads = new Map();
   const reportReads = [];
+  const reportWrites = [];
   const sampleReads = new Map();
   let tableProbes = 0;
   let joinedAttributionReads = 0;
@@ -42,6 +43,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
+    if (text.startsWith('WITH publications AS (')) reportWrites.push(JSON.parse(params[0]));
     if (text.includes('AS has_dirty_attempts')) dirtyAttemptChecks.push(params[0]);
     if (text.includes('FROM quota_change_intervals i WHERE cycle_id=ANY($1::uuid[])')) intervalBatchReads.push(params[0]);
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
@@ -254,12 +256,15 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     intervalBatchReads.length = 0;
     factBatchReads.length = 0;
     reportReads.length = 0;
+    reportWrites.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
     assert.equal(intervalBatchReads.length, 1, '同一序列的待处理区间应一次读取');
     assert.deepEqual(new Set(intervalBatchReads[0]), new Set([id, openedId]));
     assert.equal(factBatchReads.length, 1, '同一批报告应合并读取各周期的请求快照');
     assert.deepEqual(new Set(factBatchReads[0]), new Set([id, openedId]));
     assert.equal(reportReads.length, 1, '同一批报告应共用区间汇总和上一版本查询');
+    assert.equal(reportWrites.length, 1, '同一批报告应共用一次发布写入');
+    assert.deepEqual(new Set(reportWrites[0].map(item => item.id)), new Set([id, openedId]));
     const closedReport = await cycle.queryQuotaCycle(db,id,range);
     const closed = closedReport.cycle;
     const openedReport = await cycle.queryQuotaCycle(db, openedId, range);
