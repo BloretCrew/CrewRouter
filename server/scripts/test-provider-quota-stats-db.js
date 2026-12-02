@@ -172,6 +172,21 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.ok(windows.accounts.some(row => row.window_key === 'weekly'));
     assert.equal(windows.coverage.started_at.toISOString(), '2025-12-01T01:00:00.000Z', '历史起点包含inactive/legacy历史');
     assert.equal(windows.trend.find(row => row.window_key === 'monthly').percent_change, 10);
+    await db.query(`SAVEPOINT coverage_plan;
+      SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off;
+      INSERT INTO provider_quota_daily_agg(account_id,provider_id,provider_name,date,kind,unit,first_observed_at)
+      VALUES ('00000000-0000-0000-0000-000000000001','p1','供应商','2025-11-01','status','unknown','2025-11-01T00:00:00Z'),
+        ('00000000-0000-0000-0000-000000000001','p1','供应商','2025-11-01','window','percent',NULL);`);
+    let coveragePlan;
+    const checkedCoverage = await queryProviderQuotaOverview({ async query(sql, params) {
+      if (sql.includes('historical_coverage AS')) {
+        coveragePlan = (await db.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+      }
+      return db.query(sql, params);
+    } }, { ...range, provider_id: 'p1' }, 'user', 1);
+    assert.match(coveragePlan, /Limit[^\n]*\n\s*->\s*Index Only Scan using idx_quota_daily_account_first_observed[^\n]*\n\s*Index Cond: .*account_id/);
+    assert.deepEqual(checkedCoverage.coverage, windows.coverage);
+    await db.query('ROLLBACK TO SAVEPOINT coverage_plan');
     const percentChange = await queryMultiDimensionStats(db, { ...range, provider_id: 'p1', data_source: 'quota', dimensions: 'account,window', metric: 'percent_change' }, 'user', 1);
     assert.equal(percentChange.rows.find(row => row.window_key === 'monthly').value, 10);
     await db.query("DELETE FROM team_models WHERE model_id='m2'");

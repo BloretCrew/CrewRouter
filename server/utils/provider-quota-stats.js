@@ -228,10 +228,13 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
       AND EXISTS (SELECT 1 FROM scoped_accounts a WHERE a.id = d.account_id)
     GROUP BY d.account_id, d.date, d.kind, d.unit, d.window_key
   ), historical_coverage AS (
-    SELECT d.account_id, MIN(d.first_observed_at) AS first_observed_at
-    FROM provider_quota_daily_agg d WHERE d.kind != 'status'${trendFilter}
-      AND EXISTS (SELECT 1 FROM scoped_accounts a WHERE a.id = d.account_id)
-    GROUP BY d.account_id
+    SELECT accounts.id AS account_id, earliest.first_observed_at
+    FROM (SELECT DISTINCT id FROM scoped_accounts) accounts
+    JOIN LATERAL (
+      SELECT d.first_observed_at FROM provider_quota_daily_agg d
+      WHERE d.account_id = accounts.id AND d.kind != 'status' AND d.first_observed_at IS NOT NULL${trendFilter}
+      ORDER BY d.first_observed_at LIMIT 1
+    ) earliest ON TRUE
   )
     SELECT a.provider_id, a.id AS account_id, d.date::text AS date, d.kind, d.unit, d.window_key,
     d.last_total AS total, d.last_used AS used, d.last_remaining AS remaining, d.last_used_percent AS used_percent,

@@ -55,6 +55,8 @@ async function ensureQuotaHistorySchema(db) {
     CREATE INDEX IF NOT EXISTS idx_quota_daily_provider_date ON provider_quota_daily_agg(provider_id, date);
     CREATE INDEX IF NOT EXISTS idx_quota_daily_series_latest
       ON provider_quota_daily_agg(account_id,kind,unit,window_key,last_observed_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_quota_daily_account_first_observed
+      ON provider_quota_daily_agg(account_id,first_observed_at) WHERE kind != 'status' AND first_observed_at IS NOT NULL;
   `);
 }
 
