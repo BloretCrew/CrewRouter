@@ -8,13 +8,13 @@ const vm = require('node:vm');
 const { Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
-function loadStore(pool) {
+function loadStore(pool, timers = {}) {
   const filename = require.resolve('../utils/message-analysis-store');
   const localRequire = createRequire(filename);
   const localModule = { exports: {} };
   const dependencies = { '../models/database': { pool }, '../logger': { info() {}, warn() {} } };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-    module: localModule, require: name => dependencies[name] ?? localRequire(name),
+    module: localModule, require: name => dependencies[name] ?? localRequire(name), ...timers,
   }, { filename });
   return localModule.exports;
 }
@@ -56,6 +56,39 @@ test('消息分析批量写入，跳过已删除或已分析的请求，并保�
     cost: '0.12345678', request_source: 'codex', micros: '123456', analyzed_path: '/example' });
   assert.equal((await store.scanPendingMessageAnalysis()).scanned, 0);
   assert.equal(writes, 1);
+});
+
+test('定时扫描保留游标，失败后重试同一范围，并在持续有新记录时回扫', async () => {
+  let tick;
+  let attemptedId = 0;
+  let empty = false;
+  const cursors = [];
+  const store = loadStore({ async query(sql, params) {
+    if (sql.includes('SELECT ur.id, ur.messages')) {
+      cursors.push(params[1] ?? null);
+      if (cursors.length === 2) throw new Error('读取暂时失败');
+      if (empty) return { rows: [] };
+      return { rows: [{ id: ++attemptedId, messages: [] }] };
+    }
+    return { rows: [], rowCount: 1 };
+  } }, {
+    setInterval(callback) { tick = callback; return { unref() {} }; },
+    clearInterval() {},
+  });
+  store.startMessageAnalysisWorker({ batchSize: 1 });
+  try {
+    await tick();
+    for (let batch = 0; batch < 61; batch += 1) await tick();
+    assert.deepEqual(cursors.slice(0, 4), [null, 1, 1, 2]);
+    assert.deepEqual(cursors.slice(-2), [59, null]);
+    empty = true;
+    await tick();
+    empty = false;
+    await tick();
+    assert.deepEqual(cursors.slice(-2), [61, null]);
+  } finally {
+    await store.stopMessageAnalysisWorker();
+  }
 });
 
 test('消息分析状态合并计数并保留原始用量和分析记录各自的用户范围', async context => {

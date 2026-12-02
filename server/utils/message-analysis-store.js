@@ -8,6 +8,7 @@ let workerTimer = null;
 let workerRunPromise = null;
 let scanRunning = false;
 let messageAnalysisSchemaReady = false;
+const MAX_WORKER_SWEEP_BATCHES = 60;
 
 const ANALYZABLE_USAGE = `ur.messages IS NOT NULL
   AND ur.created_at >= TIMESTAMP '2000-01-01'
@@ -154,9 +155,20 @@ async function backfillMessageAnalysis(batchSize) {
 function startMessageAnalysisWorker(options = {}) {
   if (workerTimer) return;
   const intervalMs = Math.max(Number(options.intervalMs) || 5000, 1000);
+  let afterId = null;
+  let sweepBatches = 0;
   const run = () => {
     if (workerRunPromise) return workerRunPromise;
-    workerRunPromise = scanPendingMessageAnalysis({ batchSize: options.batchSize || 50 })
+    workerRunPromise = scanPendingMessageAnalysis({ batchSize: options.batchSize, afterId })
+      .then(result => {
+        if (result.error || result.skipped) return;
+        sweepBatches += 1;
+        afterId = result.lastId;
+        if (afterId === null || sweepBatches >= MAX_WORKER_SWEEP_BATCHES) {
+          afterId = null;
+          sweepBatches = 0;
+        }
+      })
       .catch(() => {})
       .finally(() => { workerRunPromise = null; });
     return workerRunPromise;
