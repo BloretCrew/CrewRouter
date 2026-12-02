@@ -5,6 +5,7 @@ const { createRequire } = require('node:module');
 const vm = require('node:vm');
 const { Client } = require('pg');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
+const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
 
 function loadUsagePurge(client, onCandidates) {
   const filename = require.resolve('../utils/usage-purge');
@@ -14,7 +15,7 @@ function loadUsagePurge(client, onCandidates) {
     '../models/database': { pool: { query: client.query.bind(client), async connect() {
       return { async query(sql, params) {
         const result = await client.query(sql, params);
-        if (onCandidates && sql.includes('ORDER BY u.created_at ASC, u.id ASC')) await onCandidates(result.rows);
+        if (onCandidates && sql.includes('ORDER BY u.created_at ASC, u.id ASC')) await onCandidates(result.rows, sql, params);
         return result;
       }, release() {} };
     } } },
@@ -150,6 +151,12 @@ async function main() {
       FROM generate_series(21, 24) id;
       UPDATE usage_records SET plugin_meta = '{"attribution":{"sessionId":"finished","archived":true}}' WHERE id IN (21,22);
       INSERT INTO usage_message_analysis VALUES (21,'/included'),(24,'/outside-limit');`);
+    await client.query(`INSERT INTO usage_records (id, created_at, plugin_meta)
+      SELECT id, '2023-01-01'::timestamp, '{"attribution":{"sessionId":"pending"}}'::jsonb
+      FROM generate_series(100, 4100) id`);
+    await ensureUsagePurgeIndex(client);
+    await ensureUsagePurgeIndex(client);
+    await client.query('ANALYZE usage_records');
     const preview = await loadUsagePurge(client).runPurgeOnce({ dryRun: true, batchSize: 2, maxTotalRecords: 3 });
     assert.equal(preview.deleted, 3);
     assert.equal(preview.analysisDeleted, 1);
@@ -161,9 +168,14 @@ async function main() {
     try {
       await lockProbe.connect();
       const batches = [];
-      const { runPurgeOnce } = loadUsagePurge(client, async candidates => {
+      const { runPurgeOnce } = loadUsagePurge(client, async (candidates, sql, params) => {
         const ids = candidates.map(row => Number(row.id));
         batches.push(ids);
+        const { rows } = await client.query(`EXPLAIN (COSTS OFF) ${sql}`, params);
+        const plan = rows.map(row => row['QUERY PLAN']).join('\n');
+        assert.match(plan, /Index Scan using idx_usage_records_purge_created_id/);
+        assert.match(plan, /Index Cond: .*created_at </);
+        assert.doesNotMatch(plan, /\bSort\b/);
         await assert.rejects(lockProbe.query('SELECT id FROM usage_records WHERE id = ANY($1::bigint[]) FOR UPDATE NOWAIT', [ids]), { code: '55P03' });
       });
       const capped = await runPurgeOnce({ batchSize: 2, maxTotalRecords: 3, batchIntervalMs: 0 });

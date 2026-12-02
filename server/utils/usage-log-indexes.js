@@ -1,5 +1,7 @@
 'use strict';
 
+const { PURGE_ELIGIBILITY } = require('./usage-purge-eligibility');
+
 const INDEXES = [
   ['idx_usage_records_user_created_id', 'user_id, created_at DESC, id DESC'],
   ['idx_usage_records_created_id', 'created_at DESC, id DESC'],
@@ -8,6 +10,14 @@ const LEGACY_INDEXES = ['idx_usage_records_user_created', 'idx_usage_records_cre
 const LOCK = 'usage_records_pagination_indexes';
 
 async function ensureUsageLogIndexes(client) {
+  await ensureIndexes(client, INDEXES, LEGACY_INDEXES);
+}
+
+async function ensureUsagePurgeIndex(client) {
+  await ensureIndexes(client, [['idx_usage_records_purge_created_id', 'created_at, id', PURGE_ELIGIBILITY]], []);
+}
+
+async function ensureIndexes(client, indexes, legacyIndexes) {
   await client.query('SELECT pg_advisory_lock(hashtext($1))', [LOCK]);
   try {
     const { rows } = await client.query(`
@@ -16,15 +26,15 @@ async function ensureUsageLogIndexes(client) {
       FROM pg_index index_state JOIN pg_class index_class ON index_class.oid = index_state.indexrelid
       JOIN pg_namespace index_schema ON index_schema.oid = index_class.relnamespace
       WHERE index_state.indrelid = 'usage_records'::regclass AND index_class.relname = ANY($1::text[])
-    `, [[...INDEXES.map(([name]) => name), ...LEGACY_INDEXES]]);
+    `, [[...indexes.map(([name]) => name), ...legacyIndexes]]);
     const existing = new Map(rows.map(row => [row.relname, row]));
-    for (const [name, columns] of INDEXES) {
+    for (const [name, columns, predicate] of indexes) {
       const index = existing.get(name);
       if (index?.indisvalid) continue;
       if (index) await client.query(`DROP INDEX CONCURRENTLY ${index.qualified_name}`);
-      await client.query(`CREATE INDEX CONCURRENTLY ${name} ON usage_records (${columns})`);
+      await client.query(`CREATE INDEX CONCURRENTLY ${name} ON usage_records (${columns})${predicate ? ` WHERE ${predicate}` : ''}`);
     }
-    for (const name of LEGACY_INDEXES) {
+    for (const name of legacyIndexes) {
       const legacy = existing.get(name);
       if (legacy) await client.query(`DROP INDEX CONCURRENTLY ${legacy.qualified_name}`);
     }
@@ -33,4 +43,4 @@ async function ensureUsageLogIndexes(client) {
   }
 }
 
-module.exports = { ensureUsageLogIndexes };
+module.exports = { ensureUsageLogIndexes, ensureUsagePurgeIndex };

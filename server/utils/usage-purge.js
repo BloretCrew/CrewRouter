@@ -3,6 +3,7 @@
 const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
+const { PURGE_SESSION, PURGE_ELIGIBILITY } = require('./usage-purge-eligibility');
 
 const DEFAULTS = {
   batchSize: 500,
@@ -24,12 +25,11 @@ function normalizePositiveInt(value, fallback) {
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-const PURGE_SESSION = "NULLIF(u.plugin_meta->'attribution'->>'sessionId', '')";
 const PURGE_ORDER = 'ORDER BY u.created_at ASC, u.id ASC';
 
 function purgeEligibility(sizeTriggered) {
   return `(${sizeTriggered ? 'TRUE' : 'FALSE'} OR u.created_at < $1::timestamptz)
-    AND (${PURGE_SESSION} IS NULL OR u.plugin_meta->'attribution'->>'archived' = 'true')`;
+    AND ${PURGE_ELIGIBILITY}`;
 }
 
 async function getPurgeCandidateStats(cutoff, sizeTriggered, maxTotal) {
