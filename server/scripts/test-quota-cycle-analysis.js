@@ -333,7 +333,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
   let projectedLegacyMetadata = false;
   const reconciliationDb = { async query(sql, params) {
     const result = await db.query(sql, params);
-    if (sql.includes('saved FULL JOIN live')) {
+    if (sql.includes('FROM live WHERE live.id=request.attempt_id')) {
       for (const { metadata } of result.rows) {
         if (metadata?.model !== 'm') continue;
         assert.equal(metadata.project_id, 'project');

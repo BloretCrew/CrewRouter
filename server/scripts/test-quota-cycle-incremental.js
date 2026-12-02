@@ -46,7 +46,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const sampleReads = new Map();
   let tableProbes = 0;
   let joinedAttributionReads = 0;
-  let liveRowsWithSavedMatch = 0;
+  const attributionLiveAttempts = new Set();
   const preservedReads = new Map();
   const staleCycleReads = [];
   let backfillHistoryReads = 0;
@@ -58,7 +58,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.doesNotMatch(text, /FROM quota_change_intervals i WHERE cycle_id=ANY\(\$1::uuid\[\]\)/);
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
-    if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
+    if (text.includes('FROM live WHERE live.id=request.attempt_id')) joinedAttributionReads++;
     assert.doesNotMatch(text, /^(SELECT id,version,confirmed_at FROM quota_cycles|WITH preserved_keys AS)/);
     if (text === 'SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])') staleCycleReads.push(params[0]);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
@@ -130,14 +130,16 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       assert.ok(locked.every(row => row.snapshot === null && Number.isInteger(row.version)));
       preservedReads.set(params[0], result.rows.filter(row => row.attempt_id !== null));
     }
-    if (text.includes('saved FULL JOIN live')) {
+    if (text.includes('FROM live WHERE live.id=request.attempt_id')) {
       assert.match(text, /DISTINCT ON\(attempt_id\) attempt_id AS saved_attempt_id,interval_id\s+FROM/);
-      assert.match(text, /detail\.interval_id=saved\.interval_id AND live\.id IS NULL/);
+      assert.match(text, /AND NOT EXISTS\(SELECT 1 FROM live WHERE live.id=request.attempt_id\)\s+ORDER BY attempt_id/);
+      assert.equal(new Set(result.rows.map(row => row.id ?? row.saved_attempt_id)).size, result.rows.length);
       for (const row of result.rows) {
         assert.ok(!Object.hasOwn(row, 'credential_identity') && !Object.hasOwn(row, 'config_version') && !Object.hasOwn(row, 'owner_id'));
-        if (!row.id || !row.saved_attempt_id) continue;
-        liveRowsWithSavedMatch++;
-        assert.equal(row.saved_snapshot, null, '实时请求已有数据，不应传输同一请求的历史快照');
+        if (!row.id) continue;
+        attributionLiveAttempts.add(row.id);
+        assert.equal(row.saved_attempt_id, null, '实时请求已有数据，不应保留同一请求的历史候选');
+        assert.equal(row.saved_snapshot, null);
       }
     }
     return result;
@@ -412,9 +414,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       assert.equal(backfillWrites.filter(id => id === interval.id).length, 1);
     }
     await db.query(`UPDATE request_quota_samples SET quality='{"status":"failed"}' WHERE attempt_id=$1`, [spanningAttempt]);
-    const matchedBeforeRefresh = liveRowsWithSavedMatch;
+    attributionLiveAttempts.clear();
     await cycle.reconcileCycles(db, { now:t(2340) });
-    assert.ok(liveRowsWithSavedMatch > matchedBeforeRefresh, '重新对账应覆盖实时与历史同时存在的请求');
+    assert.ok(attributionLiveAttempts.has(spanningAttempt), '重新对账应以实时行替换已归档的同一请求');
     assert.equal(tableProbes - beforeProbes, 2);
     assert.equal(sampleReads.get(spanningAttempt), 2);
     assert.deepEqual(await linkedSampleStatuses(), ['failed', 'failed', 'failed']);

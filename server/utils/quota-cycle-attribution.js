@@ -33,24 +33,29 @@ function safeSnapshot(row) {
   }
   return result;
 }
-const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
-    FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
+function selectSavedAttempts(excludeLive = false) {
+  return `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
+    FROM quota_interval_requests AS request WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
       AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2)
+      ${excludeLive ? 'AND NOT EXISTS(SELECT 1 FROM live WHERE live.id=request.attempt_id)' : ''}
     ORDER BY attempt_id,version DESC,interval_id`;
+}
 const savedSnapshotJoin = `JOIN quota_interval_requests detail
     ON detail.attempt_id=saved.saved_attempt_id AND detail.interval_id=saved.interval_id`;
 
 function buildAttributionQuery({ has_attempts: hasAttempts, attempt_columns: attemptColumns, jsonb_metadata: jsonbMetadata }) {
-  if (!hasAttempts) return `WITH saved AS (${saved})
+  if (!hasAttempts) return `WITH saved AS (${selectSavedAttempts()})
     SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot FROM saved ${savedSnapshotJoin}`;
   const liveFields = metadataFields.filter(field => attemptColumns.includes(field));
   if (attemptColumns.includes('metadata')) liveFields.push(jsonbMetadata ? metadataProjection : 'metadata');
-  return `WITH saved AS (${saved}), live AS (
+  return `WITH live AS (
     SELECT ${liveFields.join(',')} FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)
-  ) SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot,live.*
-    FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id
-    LEFT ${savedSnapshotJoin} AND live.id IS NULL`;
+  ), saved AS (${selectSavedAttempts(true)})
+    SELECT NULL::uuid AS saved_attempt_id,NULL::jsonb AS saved_snapshot,live.* FROM live
+    UNION ALL
+    SELECT saved.saved_attempt_id,detail.snapshot,${liveFields.map(() => 'NULL').join(',')}
+    FROM saved ${savedSnapshotJoin}`;
 }
 
 function createRequestAttribution(db) {
