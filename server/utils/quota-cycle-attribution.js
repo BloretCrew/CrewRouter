@@ -32,7 +32,7 @@ function safeSnapshot(row) {
   }
   return result;
 }
-async function linkRequests(db, interval, cycle, reader, { preserved = [] } = {}) {
+async function linkRequests(db, interval, cycle, reader, { preserved = [], pendingAttemptIds } = {}) {
   const { has_attempts: hasAttempts, attempt_columns: attemptColumns, jsonb_metadata: jsonbMetadata } = await reader.tables();
   const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
     FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
@@ -71,6 +71,7 @@ async function linkRequests(db, interval, cycle, reader, { preserved = [] } = {}
     const relation = attemptRelation(attempt, intervalStart, intervalEnd);
     if (!relation) continue;
     counts[relation]++;
+    if (relation === 'pending') pendingAttemptIds?.add(attempt.attempt_id);
     links.push({ attempt_id: attempt.attempt_id, relation, snapshot: attempt.snapshot });
   }
   const quality = { ...counts, unexplained_change: !links.length && interval.event === 'consumption', attribution: 'observed_interval_not_request_cost' };

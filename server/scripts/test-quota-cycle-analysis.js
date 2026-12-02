@@ -466,8 +466,26 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       { observed_consumption: '10.75', percent_change: null },
     ]);
     assert.equal((await db.query('SELECT 1 FROM quota_interval_requests WHERE interval_id=$1', [staleInterval])).rowCount, 0);
-    const { rows: [rebuilt] } = await db.query("SELECT quality FROM quota_cycles WHERE account_id=$1 AND unit='EUR'", [account]);
+    const { rows: [rebuilt] } = await db.query("SELECT id,quality FROM quota_cycles WHERE account_id=$1 AND unit='EUR'", [account]);
     assert.equal(rebuilt.quality.pending_requests, 0, '已裁掉的区间不得污染回补周期的待处理计数');
+    const pendingAttempt = crypto.randomUUID();
+    await db.query(`INSERT INTO request_attempts(id,account_id,started_at) VALUES($1,$2,$3)`, [pendingAttempt, account, t(101)]);
+    let backfillFinalizations = 0;
+    await cycle.processObservation(db, { id: crypto.randomUUID(), account_id: account, provider_id: 'p', observed_at: t(105) },
+      [{ kind: 'balance', unit: 'EUR', total: 100, remaining: '95.00' }], options);
+    await cycle.reconcileCycles({ query(sql, params) {
+      if (sql.includes('DELETE FROM quota_change_intervals WHERE cycle_id=$1')) {
+        assert.match(sql, /UPDATE quota_cycles SET ended_at/);
+        assert.doesNotMatch(sql, /COUNT\(DISTINCT/);
+        backfillFinalizations++;
+      }
+      return db.query(sql, params);
+    } }, options);
+    assert.equal(backfillFinalizations, 1);
+    const { rows: [withPending] } = await db.query(`SELECT quality->'pending_requests' AS pending,
+      (SELECT COUNT(*)::int FROM quota_interval_requests WHERE cycle_id=$1 AND attempt_id=$2 AND relation='pending') AS links
+      FROM quota_cycles WHERE id=$1`, [rebuilt.id, pendingAttempt]);
+    assert.deepEqual(withPending, { pending: 1, links: 3 }, '跨多个区间的待处理请求只计一次');
     await db.query('UPDATE teams SET hide_provider_quota=TRUE');
     assert.equal((await cycle.queryQuotaCycles(db, range, 'user', 1)).total, 0);
     await assert.rejects(cycle.exportQuotaCycle(db, id, range, 'user', 1), error => error.status === 404);
