@@ -12,6 +12,7 @@ const { lockObservationSeries, listReconciliationSeries, lockReconciliationSerie
   readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
 const quotaCycleQueries = require('./quota-cycle-queries');
+const { quotaNumber, percent, classify, isCycleBoundary } = require('./quota-cycle-rules');
 const { DEFAULTS } = require('./request-quota-config');
 
 const uuid = value => {
@@ -19,26 +20,7 @@ const uuid = value => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 const iso = value => value == null ? null : new Date(value).toISOString();
-const num = value => value == null || value === '' ? null : Number(value);
 const json = value => typeof value === 'string' ? JSON.parse(value) : value || {};
-function percent(item) {
-  if (item.kind === 'window') return num(item.used_percent);
-  const total = num(item.total);
-  if (!(total > 0) || item.quality?.unlimited) return null;
-  if (item.used != null) return num(item.used) / total * 100;
-  return item.remaining == null ? null : (total - num(item.remaining)) / total * 100;
-}
-function classify(previous, item) {
-  if (!previous) return 'initial';
-  if (item.quality?.correction) return 'correction';
-  if (previous.resets_at && item.resets_at && new Date(item.resets_at) > new Date(previous.resets_at) && new Date(item.observed_at) >= new Date(previous.resets_at)) return 'reset';
-  if (num(previous.total) !== num(item.total)) return 'adjustment';
-  if (item.kind === 'window' && num(item.used_percent) < num(previous.used_percent)) return 'reset';
-  if (item.kind === 'balance' && ((item.remaining != null && previous.remaining != null && num(item.remaining) > num(previous.remaining)) || (item.used != null && previous.used != null && num(item.used) < num(previous.used)))) return 'topup';
-  const fields = item.kind === 'window' ? ['used_percent'] : ['used', 'remaining'];
-  if (fields.some(key => item[key] != null && previous[key] != null && num(item[key]) !== num(previous[key]))) return 'consumption';
-  return fields.every(key => item[key] == null || previous[key] == null) ? 'unknown' : 'unchanged';
-}
 
 async function saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite = false, progress } = {}) {
   const id = uuid(`${cycle.id}:${sequence}`);
@@ -82,7 +64,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, optio
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ORDER BY preserved_keys.attempt_id`, [accountId, kind, unit, windowKey]);
   const preservedForInterval = createPreservedAttemptReader(preserved.rows);
-  let cycle, previous, baseline, sequence = 0;
+  let cycle, previous, previousPercent, baseline, sequence = 0;
   const activeIds = new Set();
   const pendingAttemptIds = new Set();
   const now = options.now ? new Date(options.now) : new Date();
@@ -91,7 +73,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, optio
   async function saveCycle() {
     if (!cycle) return;
     cycle.final_snapshot = previous;
-    cycle.end_percent = percent(previous);
+    cycle.end_percent = previousPercent;
     cycle.quality.pending_requests = pendingAttemptIds.size;
     if (cycle.exhausted_at && ['active', 'partial', 'exhausted_pending_reconciliation', 'complete'].includes(cycle.state)) {
       cycle.reconciliation_due_at = new Date(new Date(cycle.exhausted_at).getTime() + wait * 1000).toISOString();
@@ -116,7 +98,8 @@ async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, optio
   for (const sample of samples) {
     const item = { ...sample.snapshot, sample_id: sample.id, observation_id: sample.observation_id, observed_at: iso(sample.observed_at), quality: json(sample.snapshot.quality) };
     const event = classify(previous, item);
-    if (cycle && ['reset', 'adjustment', 'topup'].includes(event)) {
+    const usedPercent = percent(item);
+    if (cycle && isCycleBoundary(event)) {
       await interval(item, event);
       cycle.ended_at = item.observed_at;
       cycle.state = event === 'reset' ? cycle.exhausted_at ? cycle.state : 'reset_before_exhaustion' : 'adjusted';
@@ -125,9 +108,9 @@ async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, optio
     if (!cycle) {
       const id = uuid(`${accountId}:${kind}:${unit}:${windowKey}:${sample.id}`), oldCycle = prior.get(id);
       cycle = { id, account_id: accountId, provider_id: sample.provider_id, kind, unit, window_key: windowKey,
-        started_at: item.observed_at, ended_at: null, resets_at: item.resets_at, start_percent: percent(item), end_percent: percent(item),
-        state: percent(item) === 0 ? 'active' : 'partial', inferred: !item.resets_at, exhausted_at: null, confirmed_at: null, reconciliation_due_at: null,
-        version: (oldCycle?.version || 0) + 1, quality: { initial_gap: percent(item) !== 0 }, initial_snapshot: item, final_snapshot: item };
+        started_at: item.observed_at, ended_at: null, resets_at: item.resets_at, start_percent: usedPercent, end_percent: usedPercent,
+        state: usedPercent === 0 ? 'active' : 'partial', inferred: !item.resets_at, exhausted_at: null, confirmed_at: null, reconciliation_due_at: null,
+        version: (oldCycle?.version || 0) + 1, quality: { initial_gap: usedPercent !== 0 }, initial_snapshot: item, final_snapshot: item };
       sequence = 0; baseline = item; activeIds.add(id);
       await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,resets_at,start_percent,end_percent,state,inferred,version,initial_snapshot,final_snapshot)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,$13::jsonb,$13::jsonb)
@@ -138,8 +121,9 @@ async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, optio
     if (item.quality?.correction) cycle.quality.correction = true;
     cycle.quality.samples = (cycle.quality.samples || 0) + 1;
     if (item.quality?.cached) cycle.quality.cached_samples = (cycle.quality.cached_samples || 0) + 1;
-    if (percent(item) >= 100 && percent(item) !== null && !cycle.exhausted_at) cycle.exhausted_at = item.observed_at;
+    if (usedPercent !== null && usedPercent >= 100 && !cycle.exhausted_at) cycle.exhausted_at = item.observed_at;
     previous = item;
+    previousPercent = usedPercent;
   }
   if (cycle) {
     if (baseline.observed_at !== previous.observed_at) await interval(previous, 'unchanged');
@@ -172,8 +156,7 @@ async function incremental(db, series, sample, cycle, options, partialObservatio
   const due = exhaustedAt && new Date(new Date(exhaustedAt).getTime() + (options.reconciliationSeconds ?? DEFAULTS.reconciliation_seconds) * 1000);
   const partialQuality = partialObservation ? { gap: true, partial_observation: true } : {};
   const event = classify(previous, item);
-  const boundary = ['reset','topup','adjustment'].includes(event);
-  if (!cycle || boundary) {
+  if (!cycle || isCycleBoundary(event)) {
     const id = uuid(`${series.join(':')}:${sample.id}`);
     const state = exhaustedAt ? 'exhausted_pending_reconciliation' : usedPercent === 0 ? 'active' : 'partial';
     const sequence = (cycle?.last_sequence ?? 0) + 1;
@@ -197,7 +180,8 @@ async function incremental(db, series, sample, cycle, options, partialObservatio
   if (item.resets_at && new Date(item.observed_at)>=new Date(item.resets_at)) { quality.stale_window_boundary=true; quality.gap=true; }
   if (item.quality?.cached) { quality.cached_samples=(quality.cached_samples||0)+1; quality.gap=true; }
   if (new Date(item.observed_at)-new Date(previous.observed_at)>(options.gapSeconds??86400)*1000) quality.gap=true;
-  await saveChangeInterval(db, cycle, sequence, baseline, item, classify(baseline, item), series[1], {
+  const intervalEvent = extend ? classify(baseline, item) : event;
+  await saveChangeInterval(db, cycle, sequence, baseline, item, intervalEvent, series[1], {
     progress: { usedPercent, quality, exhaustedAt, due },
   });
   return cycle.id;
@@ -257,7 +241,7 @@ async function reconcileCycles(db, options = {}) {
           cycle.quality={...cycle.quality,capture:coverage};
           if (cycle.exhausted_at && cycle.reconciliation_due_at && now>=new Date(cycle.reconciliation_due_at) && !['adjusted','reset_before_exhaustion'].includes(cycle.state)) {
             cycle.quality.pending_requests=facts.filter(fact=>fact.relation==='pending').length;
-            cycle.state=num(cycle.start_percent)===0 && cycle.end_percent>=100 && !cycle.quality.gap && !cycle.quality.correction && !coverage.gap && !cycle.quality.pending_requests?'complete':'partial';
+            cycle.state=quotaNumber(cycle.start_percent)===0 && cycle.end_percent>=100 && !cycle.quality.gap && !cycle.quality.correction && !coverage.gap && !cycle.quality.pending_requests?'complete':'partial';
             cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
           }
           cycle.version++;

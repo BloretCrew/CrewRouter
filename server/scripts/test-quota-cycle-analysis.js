@@ -6,6 +6,7 @@ const { Client } = require('pg');
 const crypto = require('node:crypto');
 const cycle = require('../utils/quota-cycle-analysis');
 const cycleQueries = require('../utils/quota-cycle-queries');
+const cycleRules = require('../utils/quota-cycle-rules');
 const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
 const { preparePublication, reportBatches } = require('../utils/quota-cycle-publication');
 const { readCsvFacts } = require('../utils/quota-cycle-read');
@@ -18,6 +19,8 @@ const { createIsolatedPostgresFixture } = require('./test-support/isolated-postg
 
 test('原周期入口继续导出独立查询与建表模块的公开接口', () => {
   assert.equal(cycle.ensureQuotaCycleSchema, ensureQuotaCycleSchema);
+  assert.equal(cycle.percent, cycleRules.percent);
+  assert.equal(cycle.classify, cycleRules.classify);
   for (const name of ['queryQuotaCycles', 'queryQuotaCycle', 'queryQuotaIntervals', 'queryQuotaRequests', 'exportQuotaCycle', 'registerQuotaCycleRoutes']) {
     assert.equal(typeof cycleQueries[name], 'function');
     assert.equal(cycle[name], cycleQueries[name]);
@@ -148,6 +151,23 @@ test('周期数值、变更分类、百分位与未知用量', () => {
   assert.equal(summary.total_tokens, 0);
   assert.equal(summary.points, null);
   assert.equal(summary.latency_ms.p95, 1000);
+});
+
+test('周期分类保留事件优先级并区分缺失、空字符串和零', () => {
+  const oldReset = '2026-01-02T01:00:00Z';
+  const nextReset = '2026-01-02T02:00:00Z';
+  const previous = { total: 100, used_percent: 20, resets_at: oldReset };
+  const window = { kind: 'window', total: 200, used_percent: 30, resets_at: nextReset, observed_at: oldReset };
+  assert.equal(cycleRules.classify(previous, { ...window, quality: { correction: true } }), 'correction');
+  assert.equal(cycleRules.classify(previous, window), 'reset');
+  assert.equal(cycleRules.classify(previous, { ...window, observed_at: '2026-01-02T00:59:59Z' }), 'adjustment');
+  assert.equal(cycleRules.classify({ used_percent: null }, { kind: 'window', used_percent: 0 }), 'unknown');
+  assert.equal(cycleRules.classify({ used_percent: 20 }, { kind: 'window', used_percent: null }), 'reset');
+  assert.equal(cycleRules.classify({ used_percent: '' }, { kind: 'window', used_percent: 0 }), 'consumption');
+  assert.equal(cycleRules.classify({ used_percent: '0' }, { kind: 'window', used_percent: 0 }), 'unchanged');
+  assert.equal(cycleRules.classify({ used: null, remaining: 50 }, { kind: 'balance', used: 0, remaining: '50' }), 'unchanged');
+  assert.equal(cycleRules.classify({ used: 20 }, { kind: 'balance', remaining: 50 }), 'unknown');
+  assert.equal(cycleRules.classify({ used: 20, remaining: 50 }, { kind: 'balance', used: 30, remaining: 60 }), 'topup');
 });
 
 test('报告汇总保留空分组、重试去重以及单值和多值延迟百分位', () => {
@@ -397,6 +417,9 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       ($3,$4,$8,$9,1,$3,'success',5,1,'{}')`, [a, b, c, account, t(1), t(8), t(24), t(18), t(28)]);
     await observe(5, 0);
     await observe(10, 40);
+    const { rows: extended } = await db.query(`SELECT started_at,ended_at,event FROM quota_change_intervals
+      WHERE cycle_id=$1 ORDER BY sequence`, [first.result.cycles[0]]);
+    assert.deepEqual(extended, [{ started_at: new Date(t(0)), ended_at: new Date(t(10)), event: 'consumption' }]);
     await observe(20, 100);
     assert.ok(projectedLegacyMetadata, '旧版元数据回退必须经过实际查询');
     const range = { start: '2026-01-01', end: '2026-01-03' };
