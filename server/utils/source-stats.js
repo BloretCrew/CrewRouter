@@ -23,11 +23,13 @@ function num(v) {
 
 /**
  * @param {Array<object>} rows - SQL 聚合行
- * @returns {{ bySource: Array, sourceSummary: object }}
+ * @returns {{ bySource: Array, sourceSummary: object, avgLatency: number|null }}
  */
 function buildSourceStats(rows) {
   const map = new Map();
   const latencies = new Map();
+  let latencyTotal = 0;
+  let latencySamples = 0;
   for (const r of rows || []) {
     const id = String(r.request_source || 'unknown').toLowerCase() || 'unknown';
     const row = map.get(id) ?? { request_source: id };
@@ -36,8 +38,11 @@ function buildSourceStats(rows) {
     }
     const latency = latencies.get(id) ?? { total: 0, samples: 0 };
     const samples = r.latency_samples == null ? Number(r.avg_latency != null) : num(r.latency_samples);
+    const total = r.latency_total == null ? num(r.avg_latency) * samples : num(r.latency_total);
     latency.samples += samples;
-    latency.total += r.latency_total == null ? num(r.avg_latency) * samples : num(r.latency_total);
+    latency.total += total;
+    latencySamples += samples;
+    latencyTotal += total;
     row.avg_latency = latency.samples ? latency.total / latency.samples : null;
     latencies.set(id, latency);
     map.set(id, row);
@@ -89,6 +94,7 @@ function buildSourceStats(rows) {
 
   return {
     bySource,
+    avgLatency: latencySamples ? latencyTotal / latencySamples : null,
     sourceSummary: {
       total_requests: totalRequests,
       known_requests: knownRequests,

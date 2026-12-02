@@ -148,7 +148,7 @@ router.get('/stats', requireAuth, async (req, res) => {
     const archivedDaily = archive.daily;
 
     const { buildSourceStats } = require('../../utils/source-stats');
-    const { bySource, sourceSummary } = buildSourceStats(overview.sources.concat(archive.sources));
+    const { bySource, sourceSummary, avgLatency } = buildSourceStats(overview.sources.concat(archive.sources));
     const { summary } = overview;
     summary.known_requests = sourceSummary.known_requests;
     summary.unknown_requests = sourceSummary.unknown_requests;
@@ -160,6 +160,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       ? archivedDaily.concat(overview.daily).sort((left, right) => left.date.localeCompare(right.date))
       : overview.daily;
     if (archivedDaily.length) {
+      summary.avg_latency = avgLatency;
       for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
         const key = `total_${field}`;
         summary[key] = archivedDaily.reduce((sum, row) => sum + (Number(row[field]) || 0), Number(summary[key]) || 0);

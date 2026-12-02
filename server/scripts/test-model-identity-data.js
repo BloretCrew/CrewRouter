@@ -729,6 +729,7 @@ async function testUsageOverviews(client) {
   let dualPlan = null;
   let failArchive = false;
   let archiveRows;
+  let archiveLatency = { latency_total: 30, latency_samples: 1 };
   const archiveCalls = [];
   const snapshotCommands = [];
   let snapshotDetailReads = 0;
@@ -757,7 +758,7 @@ async function testUsageOverviews(client) {
           if (failArchive) throw new Error('归档读取失败');
           const daily = archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
           const dailyBySource = daily.map(row => ({ ...row, request_source: 'codex' }));
-          const sources = daily.length ? [{ request_source: 'codex', latency_total: 30, latency_samples: 1,
+          const sources = daily.length ? [{ request_source: 'codex', ...archiveLatency,
             requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
           return { daily, sources, dailyBySource };
         },
@@ -862,6 +863,7 @@ async function testUsageOverviews(client) {
   assert.equal(archived.daily.length, 1);
   assert.equal(archived.summary.total_requests, 2);
   assert.equal(archived.sourceSummary.total_requests, 2);
+  assert.equal(archived.summary.avg_latency, 30);
   assert.equal(archived.summary.total_tokens, 30);
   assert.equal(archiveCalls[0].teamId, '9');
   const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -887,6 +889,7 @@ async function testUsageOverviews(client) {
   assert.equal(partial.summary.total_tokens, 159);
   assert.equal(partial.sourceSummary.total_requests, 5);
   assert.equal(partial.bySource.find(row => row.request_source === 'codex').avg_latency, 36);
+  assert.equal(partial.summary.avg_latency, 36);
   assert.deepEqual(Array.from(partial.dailyBySource, row => row.date), ['2026-11-01', '2026-11-02', '2026-11-03']);
   assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'COMMIT']);
   assert.equal(snapshotDetailReads, 1);
@@ -904,6 +907,10 @@ async function testUsageOverviews(client) {
   assert.equal(gap.summary.total_tokens, 159);
   archiveRows = [];
   assert.equal((await overview()).summary.total_requests, '4');
+
+  archiveRows = [{ date: '2026-11-01', requests: 2, tokens: 30 }];
+  archiveLatency = { latency_total: 0, latency_samples: 0 };
+  assert.equal((await overview()).summary.avg_latency, null);
 
   dualPlan = { agg: { start: '2026-11-01', end: '2026-11-19' } };
   archiveRows = Array.from({ length: 10 }, (_, index) => ({
