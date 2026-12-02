@@ -15,6 +15,7 @@
 
 const express = require('express');
 const { pool } = require('../models/database');
+const { ensureClientEventsSchema } = require('../utils/client-events-schema');
 const Logger = require('../logger');
 const { HARNESS_SOURCES, normalizeRequestSource } = require('../utils/request-source');
 const { extractEventIdentity } = require('../utils/session-identity');
@@ -95,39 +96,6 @@ async function notifyHookEvent({ userId, harness, event, sessionId, toolName, cw
   await sendBark(userId, `[CrewRouter] ${titleParts.join(' · ')}`, bodyParts.join('\n') || event);
 }
 
-// ---------- 建表（懒执行一次） ----------
-let tableReady = false;
-
-async function ensureTable() {
-  if (tableReady) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS client_events (
-      id BIGSERIAL PRIMARY KEY,
-      api_key_id INTEGER,
-      user_id INTEGER,
-      harness TEXT NOT NULL,
-      event TEXT NOT NULL,
-      session_id TEXT,
-      tool_name TEXT,
-      cwd TEXT,
-      ts TIMESTAMPTZ NOT NULL DEFAULT now(),
-      payload JSONB DEFAULT '{}'::jsonb,
-      logical_session_id TEXT,
-      parent_session_id TEXT,
-      session_id_source TEXT,
-      session_confidence TEXT
-    )
-  `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_client_events_ts ON client_events (ts DESC)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_client_events_session ON client_events (session_id)`);
-  await pool.query('ALTER TABLE client_events ADD COLUMN IF NOT EXISTS logical_session_id TEXT');
-  await pool.query('ALTER TABLE client_events ADD COLUMN IF NOT EXISTS parent_session_id TEXT');
-  await pool.query('ALTER TABLE client_events ADD COLUMN IF NOT EXISTS session_id_source TEXT');
-  await pool.query('ALTER TABLE client_events ADD COLUMN IF NOT EXISTS session_confidence TEXT');
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_client_events_logical_session ON client_events (user_id, logical_session_id, ts)');
-  tableReady = true;
-}
-
 function strOrNull(v, maxLen = 512) {
   if (typeof v !== 'string' || v.length === 0) return null;
   return v.length > maxLen ? v.slice(0, maxLen) : v;
@@ -159,7 +127,7 @@ router.post('/', oauthBearer, async (req, res) => {
   }
 
   try {
-    await ensureTable();
+    await ensureClientEventsSchema(pool);
     // 控制体积：hook 原始输入可能很大（如 Bash 命令全文），截断保护。
     const payload = safeDetail(body.detail);
     if (body.machine_id) payload.machine_id = strOrNull(body.machine_id, 32);
@@ -225,7 +193,7 @@ function clientEventsAuth(req, res, next) { if (req.authUser) { req.apiUser = re
 router.get('/capabilities', clientEventsAuth, (req, res) => res.json({ helper: { event_schema: 1, events: Array.from(EVENT_TYPES) }, server: { event_schema: 1, remote_tests: true } }));
 router.get('/recent-events', clientEventsAuth, async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
-  try { await ensureTable(); const result = await pool.query('SELECT harness, event, session_id, ts FROM client_events WHERE user_id = $1 ORDER BY ts DESC LIMIT $2', [req.apiUser?.userId || null, limit]);
+  try { await ensureClientEventsSchema(pool); const result = await pool.query('SELECT harness, event, session_id, ts FROM client_events WHERE user_id = $1 ORDER BY ts DESC LIMIT $2', [req.apiUser?.userId || null, limit]);
     res.json({ events: result.rows.map(row => ({ harness: row.harness, event: row.event, session: row.session_id ? String(row.session_id).slice(0, 24) : null, time: row.ts })) });
   } catch (err) { Logger.error('[客户端事件] recent 查询失败:', err.message); res.status(500).json({ error: 'query failed' }); }
 });
@@ -234,7 +202,7 @@ router.get('/recent-events', clientEventsAuth, async (req, res) => {
 router.get('/live', clientEventsAuth, async (req, res) => {
   const windowSec = Math.min(Math.max(parseInt(req.query.window, 10) || 300, 30), 86400);
   try {
-    await ensureTable();
+    await ensureClientEventsSchema(pool);
     const agg = await pool.query(
       `SELECT harness,
               COUNT(DISTINCT logical_session_id) AS active_sessions,

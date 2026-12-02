@@ -18,13 +18,10 @@ const { getInternalAccessToken } = require('../../utils/internal-oauth');
 const { resolveSummaryApiKeyId } = require('../../utils/model-selection');
 
 const { formatSummaryError } = require('../../utils/summary-error');
+const { ensureClientEventsSchema } = require('../../utils/client-events-schema');
 
-async function ensureClientEventsTable() {
-  await pool.query(`CREATE TABLE IF NOT EXISTS client_events (
-    id BIGSERIAL PRIMARY KEY, user_id INTEGER, harness TEXT NOT NULL, event TEXT NOT NULL,
-    session_id TEXT, tool_name TEXT, cwd TEXT, ts TIMESTAMPTZ NOT NULL DEFAULT now(), payload JSONB DEFAULT '{}'::jsonb,
-    logical_session_id TEXT, parent_session_id TEXT, session_id_source TEXT, session_confidence TEXT
-  )`);
+function ensureClientEventsTable() {
+  return ensureClientEventsSchema(pool);
 }
 
 
