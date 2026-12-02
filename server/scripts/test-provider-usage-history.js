@@ -7,6 +7,7 @@ const { test } = require('node:test');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
+const { ensurePurgedUsageHistory } = require('../utils/purged-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
 
 function loadUsagePurge(client, onCandidates, query = client.query.bind(client), release = () => {}) {
@@ -38,13 +39,14 @@ test('用量清理回滚失败时丢弃连接，并返回原始删除错误', as
     if (sql === 'BEGIN') { calls.push('begin'); return; }
     if (sql.includes('FOR UPDATE OF u')) { calls.push('lock'); return { rows: [{ id: 1 }] }; }
     if (sql.includes('INSERT INTO provider_usage_archived')) { calls.push('archive'); return { rowCount: 1 }; }
+    if (sql.includes('INSERT INTO usage_purged_daily_agg')) { calls.push('archive-metrics'); return { rowCount: 1 }; }
     if (sql.includes('DELETE FROM usage_records')) { calls.push('delete'); throw deleteError; }
     if (sql === 'ROLLBACK') { calls.push('rollback'); throw rollbackError; }
     assert.fail(`Unexpected query: ${sql}`);
   } };
   const { deleteBatch } = loadUsagePurge(client, null, undefined, error => calls.push(error));
   await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), error => error === deleteError);
-  assert.deepEqual(calls, ['begin', 'lock', 'archive', 'delete', 'rollback', rollbackError]);
+  assert.deepEqual(calls, ['begin', 'lock', 'archive', 'archive-metrics', 'delete', 'rollback', rollbackError]);
 });
 
 test('清理没有候选记录时不执行 VACUUM', async () => {
@@ -221,15 +223,33 @@ test('供应商用量归档与清理索引', async context => {
       CREATE TRIGGER reject_usage_delete BEFORE DELETE ON usage_records
       FOR EACH ROW WHEN (OLD.id = 12) EXECUTE FUNCTION reject_usage_delete();`);
     const { deleteBatch } = loadUsagePurge(client);
+    await client.query(`ALTER TABLE usage_records ADD COLUMN cached_tokens bigint, ADD COLUMN weighted_tokens bigint,
+      ADD COLUMN latency_ms integer, ADD COLUMN prompt_tokens bigint, ADD COLUMN completion_tokens bigint;
+      UPDATE usage_records SET cached_tokens = 2, weighted_tokens = 11, latency_ms = 20, prompt_tokens = 6, completion_tokens = 3 WHERE id = 12;
+      UPDATE usage_records SET cached_tokens = 1, weighted_tokens = 8, prompt_tokens = 4, completion_tokens = 3 WHERE id = 13`);
+    await ensurePurgedUsageHistory(client);
+    const purgedMetrics = async () => (await client.query(`SELECT request_count::int, tokens_used::int, cached_tokens::int,
+      weighted_tokens::int, cost::int, latency_sum::int, latency_count::int, prompt_tokens::int, completion_tokens::int
+      FROM usage_purged_daily_agg WHERE agg_date = '2025-01-01'`)).rows;
+    await archiveProviderUsage(client, { ids: [13] });
     await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), /test purge failure/);
     assert.equal((await client.query('SELECT usage_id::int FROM usage_message_analysis WHERE usage_id = 12')).rows[0].usage_id, 12);
-    assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id IN (12,13)')).rowCount, 0);
+    assert.deepEqual((await client.query('SELECT usage_id::int FROM provider_usage_archived WHERE usage_id IN (12,13)')).rows, [{ usage_id: 13 }]);
+    assert.deepEqual(await purgedMetrics(), []);
     await client.query('DROP TRIGGER reject_usage_delete ON usage_records');
     assert.deepEqual(await deleteBatch('2025-01-02T00:00:00Z', 10), { deleted: 2, analysisDeleted: 1 });
     const purged = (await client.query("SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-01' ORDER BY tokens_used")).rows;
     assert.deepEqual(purged, [{ workspace_path: '__unknown__', tokens_used: 7 }, { workspace_path: '/purge', tokens_used: 9 }]);
+    assert.deepEqual(await purgedMetrics(), [{ request_count: 2, tokens_used: 16, cached_tokens: 3, weighted_tokens: 19,
+      cost: 3, latency_sum: 20, latency_count: 1, prompt_tokens: 10, completion_tokens: 6 }]);
+    await client.query(`INSERT INTO usage_records (id, created_at, user_id, provider_id, model_id, api_key_id, request_source, tokens_used, latency_ms)
+      VALUES (15, '2025-01-01 05:00', 1, 'p', 'm', 1, 'codex', 5, 40)`);
+    assert.deepEqual(await deleteBatch('2025-01-02T00:00:00Z', 10), { deleted: 1, analysisDeleted: 0 });
+    assert.deepEqual({ ...await deleteBatch('2025-01-02T00:00:00Z', 10) }, { deleted: 0, analysisDeleted: 0 });
+    assert.deepEqual(await purgedMetrics(), [{ request_count: 3, tokens_used: 21, cached_tokens: 3, weighted_tokens: 19,
+      cost: 3, latency_sum: 60, latency_count: 2, prompt_tokens: 10, completion_tokens: 6 }]);
     assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 14')).rowCount, 1);
-    await client.query(`INSERT INTO usage_records VALUES
+    await client.query(`INSERT INTO usage_records (id, created_at, user_id, provider_id, model_id, api_key_id, request_source, tokens_used, cost, plugin_meta) VALUES
       (2147483648,'2025-01-02 01:00',1,'p','m',1,'codex',4,1,NULL),
       (2147483649,'2025-01-02 02:00',1,'p','m',1,'codex',6,1,NULL);
       INSERT INTO usage_message_analysis VALUES (2147483648,'/bigint'),(2147483649,'/bigint');
@@ -248,7 +268,7 @@ test('供应商用量归档与清理索引', async context => {
     await client.query('DROP TRIGGER skip_usage_delete ON usage_records');
     assert.deepEqual(await deleteBatch(bigintCutoff, 10), { deleted: 2, analysisDeleted: 2 });
     assert.equal((await client.query("SELECT tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-02' AND workspace_path = '/bigint'")).rows[0].tokens_used, 10);
-    await client.query(`INSERT INTO usage_records
+    await client.query(`INSERT INTO usage_records (id, created_at, user_id, provider_id, model_id, api_key_id, request_source, tokens_used, cost, plugin_meta)
       SELECT id, '2024-01-01'::timestamp + id * interval '1 minute', 1, 'p', 'm', 1, 'codex', 1, 0, NULL
       FROM generate_series(21, 24) id;
       UPDATE usage_records SET plugin_meta = '{"attribution":{"sessionId":"finished","archived":true}}' WHERE id IN (21,22);

@@ -158,6 +158,7 @@ const STARTUP_MIGRATIONS = [
     () => require('../../utils/request-quota-capture').ensureRequestQuotaSchema(pool),
     () => require('../../utils/quota-cycle-schema').ensureQuotaCycleSchema(pool),
     () => require('../../utils/provider-usage-history').ensureProviderUsageHistory(pool),
+    () => require('../../utils/purged-usage-history').ensurePurgedUsageHistory(pool),
     ensureModelCreatedBy,
     ensureProviderApiKeyLength,
     ensureProviderKeyScript,

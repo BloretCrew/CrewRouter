@@ -24,18 +24,13 @@ const { shanghaiDateString } = require('./timezone');
 const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { withTransaction } = require('./postgres-transaction');
-const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
+const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS } = require('./usage-daily-metrics');
 const { createDailyTaskScheduler } = require('./daily-task-scheduler');
 
 const AGG_TABLE = 'usage_daily_agg';
 const AGG_COVERAGE_TTL_MS = 30000;
 const HEALTH_PORT = (config.app && config.app.port) || 20003;
-const AGG_METRICS = [
-  'request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost',
-  'latency_sum', 'latency_count', 'prompt_tokens', 'completion_tokens',
-];
-const AGG_GROUP_KEYS = `created_at::date, COALESCE(user_id, 0), COALESCE(model_id, ''),
-        COALESCE(api_key_id, 0), ${normalizedUsageSourceSql('request_source')}`;
+const AGG_METRICS = Object.keys(DAILY_USAGE_METRICS);
 
 let aggTableReady = false;
 let aggTableRetryAt = 0;
@@ -65,7 +60,7 @@ async function ensureUsageDailyAggTable() {
       latency_count INTEGER NOT NULL DEFAULT 0,
       prompt_tokens BIGINT NOT NULL DEFAULT 0,
       completion_tokens BIGINT NOT NULL DEFAULT 0,
-      UNIQUE (agg_date, user_id, model_id, api_key_id, request_source)
+      UNIQUE (${DAILY_USAGE_KEYS})
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date ON ${AGG_TABLE} (agg_date)`);
@@ -253,21 +248,12 @@ async function aggregateDateRange(startDate, endDate) {
     await archiveProviderUsage(client, { start: startDate, end: endDate });
     const result = await client.query(
       `INSERT INTO ${AGG_TABLE} AS existing
-       (agg_date, user_id, model_id, api_key_id, request_source, ${AGG_METRICS.join(', ')})
-     SELECT ${AGG_GROUP_KEYS},
-        COUNT(*)::bigint,
-        COALESCE(SUM(tokens_used), 0)::bigint,
-        COALESCE(SUM(cached_tokens), 0)::bigint,
-        COALESCE(SUM(weighted_tokens), 0)::bigint,
-        COALESCE(SUM(cost), 0)::numeric,
-        COALESCE(SUM(latency_ms), 0)::bigint,
-        COUNT(latency_ms)::int,
-        COALESCE(SUM(prompt_tokens), 0)::bigint,
-        COALESCE(SUM(completion_tokens), 0)::bigint
+       (${DAILY_USAGE_KEYS}, ${AGG_METRICS.join(', ')})
+     SELECT ${DAILY_USAGE_GROUP}, ${Object.values(DAILY_USAGE_METRICS).join(', ')}
      FROM usage_records
      WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
      GROUP BY 1, 2, 3, 4, 5
-     ON CONFLICT (agg_date, user_id, model_id, api_key_id, request_source) DO UPDATE SET
+     ON CONFLICT (${DAILY_USAGE_KEYS}) DO UPDATE SET
        ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}
      WHERE (${AGG_METRICS.map(metric => `existing.${metric}`).join(', ')})
        IS DISTINCT FROM (${AGG_METRICS.map(metric => `EXCLUDED.${metric}`).join(', ')})`,
@@ -322,7 +308,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
            SELECT COUNT(*) AS cnt
            FROM usage_records
            WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
-           GROUP BY ${AGG_GROUP_KEYS}
+           GROUP BY ${DAILY_USAGE_GROUP}
          ) s`,
         [start, end]
       );

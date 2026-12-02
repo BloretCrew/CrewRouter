@@ -5,6 +5,7 @@ const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 const { archiveProviderUsage } = require('./provider-usage-history');
+const { archivePurgedUsage } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 
 const DEFAULTS = {
@@ -87,6 +88,7 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
     if (ids.length === 0) return { deleted: 0, analysisDeleted: 0 };
 
     await archiveProviderUsage(client, { ids });
+    await archivePurgedUsage(client, ids);
     const { rows: [counts] } = await client.query(
       `WITH removed_analysis AS (
          DELETE FROM usage_message_analysis WHERE usage_id = ANY($1::bigint[]) RETURNING 1
