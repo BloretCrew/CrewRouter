@@ -220,12 +220,13 @@ async function beginAttempt(context = {}, provider, key, options = {}) {
     }
     const text = field => context[field] == null ? null : history.safeText(context[field], provider);
     await client.query(`INSERT INTO request_attempts(id,logical_request_id,user_id,team_id,api_key_id,project_id,session_id,
-      source,platform,model,requested_model,streaming,provider_id,account_id,credential_identity,config_version,started_at,status,capture_status)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'running',$18)`,
+      source,platform,model,requested_model,streaming,provider_id,account_id,credential_identity,config_version,started_at,status,capture_status,
+      capture_mode,owner_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'running',$18,$19,$20)`,
     [id, context.logical_request_id || crypto.randomUUID(), context.user_id || null, context.team_id || null, context.api_key_id || null,
       text('project_id'), text('session_id'), text('source'), text('platform'), text('model'), text('requested_model'), !!context.streaming,
-      provider.id, accountId, identity?.identity || null, identity ? configIdentity(provider, identity.identity) : null, started, reason ? 'unsupported' : 'pending']);
-    await client.query('UPDATE request_attempts SET capture_mode=$2,owner_id=$3 WHERE id=$1', [id, strict ? 'strict' : 'async',ownerId]);
+      provider.id, accountId, identity?.identity || null, identity ? configIdentity(provider, identity.identity) : null, started,
+      reason ? 'unsupported' : 'pending', strict ? 'strict' : 'async', ownerId]);
     const baseline = accountId && !reason && !strict ? await client.query(`SELECT * FROM provider_quota_observations o
       WHERE account_id=$1 AND status IN ('success','partial') AND observed_at<=$2::timestamptz
         AND EXISTS(SELECT 1 FROM provider_quota_observation_items i WHERE i.observation_id=o.id)

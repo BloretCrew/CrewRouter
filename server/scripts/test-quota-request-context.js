@@ -763,7 +763,7 @@ test('real identity project/cwd snapshot and no-upstream persistence read final 
   assert.equal(identity.sessionId, 'session');
 });
 
-test('PostgreSQL billing corrections neither enqueue nor wait for terminal sampling again', async context => {
+test('PostgreSQL capture inserts complete attempts and schedules terminal sampling only once', async context => {
   const { Pool } = require('pg');
   const { randomUUID } = require('node:crypto');
   const cluster = createIsolatedPostgresFixture(context, 'terminal-once');
@@ -773,11 +773,6 @@ test('PostgreSQL billing corrections neither enqueue nor wait for terminal sampl
   await db.query('CREATE TABLE providers(id TEXT PRIMARY KEY)');
   await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
   await capture.ensureRequestQuotaSchema(db);
-  const id = randomUUID();
-  await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,capture_mode)
-    VALUES($1,$2,'fixture',NOW(),'running','pending','async')`, [id, randomUUID()]);
-  await capture.endAttempt(id, { status: 'success', total_tokens: 10 }, { pool: db });
-  await db.query(`UPDATE quota_capture_jobs SET status='running',lease_until=NOW()+INTERVAL '1 minute' WHERE attempt_id=$1`, [id]);
   const statements = [];
   const instrumentedPool = {
     query(...args) { statements.push(args[0]); return db.query(...args); },
@@ -789,6 +784,21 @@ test('PostgreSQL billing corrections neither enqueue nor wait for terminal sampl
       };
     },
   };
+  const owner = randomUUID();
+  const provider = { id: 'fixture', quota_enabled: false };
+  for (const mode of ['async', 'strict']) {
+    const id = await capture.beginAttempt({}, provider, null, { pool: instrumentedPool, instanceId: owner, mode });
+    assert.deepEqual((await db.query('SELECT capture_mode,owner_id,status FROM request_attempts WHERE id=$1', [id])).rows, [
+      { capture_mode: mode, owner_id: owner, status: 'running' },
+    ]);
+  }
+  assert.ok(statements.every(sql => !sql.startsWith('UPDATE request_attempts')));
+  const id = randomUUID();
+  await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,capture_mode)
+    VALUES($1,$2,'fixture',NOW(),'running','pending','async')`, [id, randomUUID()]);
+  await capture.endAttempt(id, { status: 'success', total_tokens: 10 }, { pool: db });
+  await db.query(`UPDATE quota_capture_jobs SET status='running',lease_until=NOW()+INTERVAL '1 minute' WHERE attempt_id=$1`, [id]);
+  statements.length = 0;
   await capture.endAttempt(id, { status: 'failed', usage_record_id: 77, total_tokens: 20, points: '0.000020' }, {
     pool: instrumentedPool, mode: 'strict', strictTimeoutMs: 100,
   });
