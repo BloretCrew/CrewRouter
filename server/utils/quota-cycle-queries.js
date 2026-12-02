@@ -57,7 +57,7 @@ async function readAuthorizedCycle(db, { options, params, permission }) {
 
 async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   const lookup = cycleLookup(id, query, scope, userId);
-  const snapshot = await transaction(db, client => readQuotaCycleReport(client, lookup, scope, userId), READ_SNAPSHOT);
+  const snapshot = await readQuotaCycleReport(db, lookup, scope, userId);
   if (Object.hasOwn(snapshot, 'savedReport')) return snapshot.savedReport;
   const { cycle, facts, quota, contributionUser, versions } = snapshot;
   const result = buildReport(cycle, quota, filterFacts(facts, lookup.options), {
@@ -77,11 +77,11 @@ async function readQuotaCycleReport(db, lookup, scope, userId) {
     if (saved.version == null) throw stats.invalid('报告版本不存在');
     return { savedReport: saved.report };
   }
-  const { cycle } = await readAuthorizedCycle(db, lookup);
-  if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
   const contributionUser = scope === 'user' ? userId : null;
-  const inputs = await readCurrentReportInputs(db, cycle.id, contributionUser, scope === 'admin');
-  return { cycle, contributionUser, ...inputs };
+  const inputs = await readCurrentReportInputs(db, lookup, contributionUser, scope === 'admin', scope === 'user' ? options.version : null);
+  if (!inputs.cycle) throw cycleNotFound();
+  if (!inputs.quota) throw stats.invalid('个人贡献仅提供当前对账版本');
+  return { contributionUser, ...inputs };
 }
 async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
   const { options, params, permission } = cycleLookup(id, query, scope, userId);

@@ -195,14 +195,20 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     liveReportFactReads.delete(id);
     factReads.delete(id);
     const currentReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, range));
-    assert.equal(currentReportRead.queries, 2, '授权后，报告汇总、版本列表及请求事实应共用一次查询');
+    assert.equal(currentReportRead.queries, 1, '授权及报告输入应共用一次查询');
     assert.equal(liveReportFactReads.get(id), 1);
     assert.equal(factReads.has(id), false, '实时报告不应读取完整请求快照');
     assert.deepEqual(currentReportRead.result, report);
     const personalReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, range, 'user', 1));
-    assert.equal(personalReportRead.queries, 2);
+    assert.equal(personalReportRead.queries, 1);
     assert.equal(personalReportRead.result.versions, undefined);
     assert.equal(personalReportRead.result.summary.total_tokens, 15);
+    assert.ok(currentReportRead.result.cycle.started_at instanceof Date);
+    assert.equal(typeof currentReportRead.result.cycle.end_percent, 'string');
+    await assert.rejects(cycle.queryQuotaCycle(db, id, { ...range, version: report.cycle.version + 1 }, 'user', 1),
+      error => error.status === 400);
+    await assert.rejects(cycle.queryQuotaCycle(db, crypto.randomUUID(), { ...range, version: report.cycle.version + 1 }, 'user', 1),
+      error => error.status === 404);
     const historicalReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, { ...range, version: report.cycle.version }));
     assert.equal(historicalReportRead.queries, 1, '历史报告应一次完成授权与版本读取');
     assert.equal(historicalReportRead.result.summary.points, report.summary.points);

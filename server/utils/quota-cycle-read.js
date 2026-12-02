@@ -90,30 +90,47 @@ async function readIntervalTotals(db, cycleId) {
   return quota;
 }
 
-async function readCurrentReportInputs(db, cycleId, userId, includeVersions) {
-  const params = [cycleId];
-  const conditions = ['cycle_id=$1'];
+async function readCurrentReportInputs(db, lookup, userId, includeVersions, expectedVersion) {
+  const params = [...lookup.params];
+  const eligibility = expectedVersion ? `version::text=$${params.push(String(expectedVersion))}` : 'TRUE';
+  const conditions = ['cycle_id IN (SELECT id FROM eligible)'];
   if (userId != null) conditions.push(`snapshot->>'user_id'=$${params.push(String(userId))}`);
   const picked = selectPreferredAttempts({ conditions });
   const versionsSql = includeVersions ? 'history.version,history.reason,history.created_at'
     : 'NULL::integer AS version,NULL::text AS reason,NULL::timestamptz AS created_at';
-  const historyJoin = includeVersions ? 'LEFT JOIN quota_cycle_reports history ON history.cycle_id=$1' : '';
-  const { rows } = await db.query(`WITH picked AS (${picked})
-    SELECT NULL::uuid AS attempt_id,NULL::jsonb AS snapshot,NULL::jsonb AS coverage_samples,NULL::text AS relation,
-      totals.*,${versionsSql}
-    FROM (${INTERVAL_TOTALS} WHERE cycle_id=$1) totals ${historyJoin}
+  const historyJoin = includeVersions ? 'LEFT JOIN quota_cycle_reports history ON history.cycle_id=eligible.id' : '';
+  const { rows } = await db.query(`WITH authorized AS (
+    SELECT c.* FROM quota_cycles c WHERE c.id=$1 AND ${lookup.permission}
+  ), eligible AS (SELECT id FROM authorized WHERE ${eligibility}), picked AS (${picked})
+    SELECT to_jsonb(authorized) || jsonb_build_object('start_percent',start_percent::text,'end_percent',end_percent::text) AS cycle,
+      ARRAY[started_at,ended_at,resets_at,exhausted_at,confirmed_at,reconciliation_due_at] AS cycle_times,
+      NULL::uuid AS attempt_id,NULL::jsonb AS snapshot,NULL::jsonb AS coverage_samples,NULL::text AS relation,
+      NULL::text AS observed_consumption,NULL::text AS percent_change,NULL::integer AS intervals,
+      NULL::integer AS version,NULL::text AS reason,NULL::timestamptz AS created_at
+    FROM authorized
     UNION ALL
-    SELECT picked.attempt_id,${REPORT_SNAPSHOT},detail.relation,NULL,NULL,NULL,NULL,NULL,NULL
+    SELECT NULL,NULL,NULL,NULL,NULL,NULL,totals.*,${versionsSql}
+    FROM eligible CROSS JOIN LATERAL (${INTERVAL_TOTALS} WHERE cycle_id=eligible.id) totals ${historyJoin}
+    UNION ALL
+    SELECT NULL,NULL,picked.attempt_id,${REPORT_SNAPSHOT},detail.relation,NULL,NULL,NULL,NULL,NULL,NULL
     FROM picked JOIN quota_interval_requests detail USING (interval_id,attempt_id)
-    ORDER BY attempt_id NULLS FIRST,version DESC`, params);
-  const { observed_consumption, percent_change, intervals } = rows[0];
+    ORDER BY attempt_id NULLS FIRST,version DESC NULLS LAST`, params);
+  let cycle;
+  let quota;
   const versions = includeVersions ? [] : undefined;
   const facts = [];
-  for (const { attempt_id, snapshot, relation, coverage_samples, version, reason, created_at } of rows) {
+  for (const { cycle: details, cycle_times, observed_consumption, percent_change, intervals,
+    attempt_id, snapshot, relation, coverage_samples, version, reason, created_at } of rows) {
     if (attempt_id != null) facts.push({ attempt_id, snapshot, relation, coverage_samples });
-    else if (version != null) versions.push({ version, reason, created_at });
+    else if (details) {
+      cycle = details;
+      [cycle.started_at, cycle.ended_at, cycle.resets_at, cycle.exhausted_at, cycle.confirmed_at, cycle.reconciliation_due_at] = cycle_times;
+    } else {
+      quota ??= { observed_consumption, percent_change, intervals };
+      if (version != null) versions.push({ version, reason, created_at });
+    }
   }
-  return { quota: { observed_consumption, percent_change, intervals }, facts, versions };
+  return { cycle, quota, facts, versions };
 }
 
 async function readReportPublicationInputs(db, cycleIds) {
