@@ -193,9 +193,32 @@ async function databaseTests() {
     assert.ok((await pool.query('SELECT active,legacy FROM provider_quota_account_providers WHERE legacy=TRUE')).rows.every(row => !row.active));
     assert.equal(await history.cleanupQuotaHistory(pool,0),0);
     const aggregates = await count('provider_quota_daily_agg');
+    const batches = await count('provider_quota_batches');
     await pool.query("UPDATE provider_quota_observations SET checked_at=NOW()-INTERVAL '100 days'");
-    const deleted = await history.cleanupQuotaHistory(pool,90);
+    const { rows: [unaggregated, recent] } = await pool.query(`SELECT id FROM provider_quota_observations
+      WHERE status='failed' ORDER BY id LIMIT 2`);
+    await pool.query('UPDATE provider_quota_observations SET aggregated_at=NULL WHERE id=$1', [unaggregated.id]);
+    await pool.query('UPDATE provider_quota_observations SET checked_at=NOW() WHERE id=$1', [recent.id]);
+    const cleanup = await pool.connect();
+    let deleted;
+    try {
+      await cleanup.query('BEGIN');
+      await cleanup.query('SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off');
+      deleted = await history.cleanupQuotaHistory({ async query(sql, params) {
+        const plan = (await cleanup.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+        assert.match(plan, /using idx_quota_observation_checked_time/);
+        assert.match(plan, /Index Cond: .*checked_at </);
+        return cleanup.query(sql, params);
+      } }, 90);
+      await cleanup.query('COMMIT');
+    } finally {
+      await cleanup.query('ROLLBACK');
+      cleanup.release();
+    }
     assert.ok(deleted > 0);
+    assert.deepEqual(new Set((await pool.query('SELECT id FROM provider_quota_observations')).rows.map(row => row.id)),
+      new Set([unaggregated.id, recent.id]));
+    assert.equal(await count('provider_quota_batches'), batches);
     assert.equal(await count('provider_quota_daily_agg'),aggregates);
     assert.equal(await count('provider_quota_observation_items'),0);
     await record(first,'2026-10-01T15:00:00Z');
