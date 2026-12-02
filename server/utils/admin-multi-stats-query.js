@@ -1,13 +1,14 @@
 'use strict';
 
 const { makeProviderUsageSourceSql } = require('./provider-usage-history');
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
 
 async function readAdminMultiStats(db, query, { start, end }) {
   const association = query.data_source === 'association';
   const activity = association ? 'u.agg_date' : 'u.created_at';
   const workspace = association ? 'u.workspace_path' : 'uma.workspace_path';
   const project = `NULLIF(TRIM(${workspace}), '')`;
-  const requestSource = "COALESCE(NULLIF(u.request_source, ''), 'unknown')";
+  const requestSource = normalizedUsageSourceSql('u.request_source');
   const params = [];
   const conditions = [];
   if ((query.start && query.end) || association) {

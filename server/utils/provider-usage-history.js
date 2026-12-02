@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
+
 const UNKNOWN_WORKSPACE = '__unknown__';
 const WORKSPACE_PATH = "NULLIF(TRIM(analysis.workspace_path), '')";
 const USAGE_FIELDS = {
@@ -8,7 +10,7 @@ const USAGE_FIELDS = {
   provider_id: "COALESCE(u.provider_id, '')",
   model_id: "COALESCE(u.model_id, '')",
   api_key_id: 'COALESCE(u.api_key_id, 0)',
-  request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')",
+  request_source: normalizedUsageSourceSql('u.request_source'),
   workspace_path: `COALESCE(${WORKSPACE_PATH}, '${UNKNOWN_WORKSPACE}')`,
   tokens_used: 'COALESCE(u.tokens_used, 0)',
   cost: 'COALESCE(u.cost, 0)',

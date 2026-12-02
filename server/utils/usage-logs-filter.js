@@ -2,6 +2,8 @@
  * 调用记录列表过滤 / JOIN（管理端与用户端共用）
  */
 
+const { usageSourceFilterSql } = require('./usage-request-source-sql');
+
 const ALLOWED_REQUEST_TYPES = new Set(['chat', 'responses', 'fusion', 'playground', 'imagine', 'agent_manage', 'gemini', 'interactions', 'model_test']);
 const ALLOWED_REQUEST_SOURCES = new Set([
   'grok',
@@ -155,7 +157,10 @@ function buildUsageLogsFilter(query) {
   if (endDate) { where += ` AND u.created_at < ($${idx++}::date + INTERVAL '1 day')`; params.push(endDate); }
   if (requestType) { where += ` AND u.request_type = $${idx++}`; params.push(requestType); }
   const requestSource = normalizeRequestSource(query.request_source);
-  if (requestSource) { where += ` AND u.request_source = $${idx++}`; params.push(requestSource); }
+  if (requestSource) {
+    where += ` AND ${usageSourceFilterSql('u.request_source', requestSource, idx++)}`;
+    params.push(requestSource);
+  }
 
   return { where, params, idx, requestType, requestSource, ...usageLogsSources({ admin: true, userQ, modelQ, providerQ }) };
 }
@@ -204,7 +209,7 @@ function buildUserUsageLogsFilter(userId, query) {
   }
   const requestSource = normalizeRequestSource(query.request_source);
   if (requestSource) {
-    where += ` AND u.request_source = $${idx++}`;
+    where += ` AND ${usageSourceFilterSql('u.request_source', requestSource, idx++)}`;
     params.push(requestSource);
   }
 

@@ -5,6 +5,7 @@ const { adminUsageOverviewSql, splitUsageMembershipRankings } = require('./usage
 const { splitUsageCatalogRankings } = require('./usage-catalog-rankings');
 const { OVERVIEW_GROUPS, USER_RANKING_GROUPS, usageGroupingSql } = require('./usage-grouping');
 const { splitUsageOverview } = require('./usage-overview-rows');
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
 
 const USER_GROUPS = { hourly: ['hour'], summary: [], ...USER_RANKING_GROUPS };
 const ADMIN_GROUPS = { member: ['user_id'], model_provider: ['model_id', 'provider_id'], provider: ['provider_id'], source_model: ['model_id', 'request_source'] };
@@ -12,7 +13,7 @@ const ADMIN_GROUPS = { member: ['user_id'], model_provider: ['model_id', 'provid
 async function readUsageOverview(db, where, params, { user = false, admin = false, limitSourceModels = true } = {}) {
   const { dimensions, groupBy } = usageGroupingSql({ ...OVERVIEW_GROUPS, ...(user ? USER_GROUPS : admin ? ADMIN_GROUPS : {}) });
   const detailSql = `SELECT to_char(u.created_at, 'YYYY-MM-DD') AS day,
-    COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
+    ${normalizedUsageSourceSql('u.request_source')} AS request_source,
     ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at, u.model_id, u.api_key_id, u.plugin_meta,' : ''}
     ${admin ? 'u.user_id, u.model_id, u.provider_id,' : ''}
     u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms

@@ -41,6 +41,7 @@ function loadHandler(file, route, pool, dependencies = {}) {
     router: { get(_route, ...handlers) { handler = handlers.at(-1); } },
     requireAuth() {}, requireAdmin() {}, pool, Logger: logger,
     ...filters,
+    ...require('../utils/usage-request-source-sql'),
     csvEscape, sendUsageLogsExport,
     analyzeMessages: () => ({}),
     ...dependencies
@@ -354,6 +355,7 @@ async function testUsagePagination(client) {
       (3, 41, 'missing', 'missing', '2026-10-21 12:00+08');
     INSERT INTO api_keys VALUES (4, 'sk-test', 'key,"quoted"');
     UPDATE usage_records SET response_model = 'response-' || id;
+    UPDATE usage_records SET request_source = '' WHERE id = 3;
     UPDATE usage_records SET api_key_id = 4, request_source = 'codex', requested_model = '=client',
       resolved_model = 'route', is_stream = FALSE, cost = 0, latency_ms = 0, ttft_ms = 0,
       tpot_ms = 1.25, output_tps = 80, e2e_ms = 120, upstream_processing_ms = 90, service_tier = 'priority',
@@ -402,6 +404,13 @@ async function testUsagePagination(client) {
     const unmatched = await page({ model_id: 'no-match' });
     assert.equal(unmatched.total, 0);
     assert.equal(unmatched.logs.length, 0);
+    const unknown = await page({ request_source: 'unknown' });
+    assert.equal(unknown.total, admin ? 2 : 1);
+    assert.deepStrictEqual(unknown.logs.map(log => Number(log.id)), admin ? [3, 2] : [3]);
+    assert.ok(unknown.logs.every(log => log.request_source === 'unknown'));
+    const known = await page({ request_source: 'codex' });
+    assert.deepStrictEqual(known.logs.map(log => Number(log.id)), [1]);
+    assert.match(calls[0], /u\.request_source = \$\d+/);
   }
 }
 
@@ -462,6 +471,8 @@ async function testUsageExport(client) {
       "'=client", 'route', 'response-1',
     ].join(','));
     assert.equal((await exportLines({ model_id: 'no-match' })).length, 1);
+    const [, ...unknown] = await exportLines({ request_source: 'unknown' });
+    assert.deepStrictEqual(unknown.map(line => line.split(',').at(-1)), admin ? ['response-3', 'response-2'] : ['response-3']);
   }
 }
 
@@ -829,9 +840,10 @@ async function testUsageOverviews(client) {
   await assertSingleOverviewScan();
 
   const filtered = await overview({ model_id: 'local', provider_id: 'primary', team_id: '9', request_source: 'unknown' });
-  assert.equal(filtered.summary.total_requests, '1');
-  assert.equal(filtered.summary.unknown_requests, 1);
-  assert.equal(filtered.byModel[0].requests, '1');
+  assert.equal(filtered.summary.total_requests, '2');
+  assert.equal(filtered.summary.unknown_requests, 2);
+  assert.equal(filtered.byModel[0].requests, '2');
+  assert.deepStrictEqual(filtered.bySourceModel, result.bySourceModel.slice(1));
   assert.deepStrictEqual(filtered.byApiKey, []);
   assert.deepStrictEqual(filtered.byPlugin, []);
   assert.deepStrictEqual((await overview({ request_source: 'codex' })).byPlugin, result.byPlugin);

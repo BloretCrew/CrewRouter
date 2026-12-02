@@ -25,6 +25,7 @@ const { shanghaiDateString } = require('./timezone');
 const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { withTransaction } = require('./postgres-transaction');
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
 
 const AGG_TABLE = 'usage_daily_agg';
 const AGG_COVERAGE_TTL_MS = 30000;
@@ -34,7 +35,7 @@ const AGG_METRICS = [
   'latency_sum', 'latency_count', 'prompt_tokens', 'completion_tokens',
 ];
 const AGG_GROUP_KEYS = `created_at::date, COALESCE(user_id, 0), COALESCE(model_id, ''),
-        COALESCE(api_key_id, 0), COALESCE(NULLIF(request_source, ''), 'unknown')`;
+        COALESCE(api_key_id, 0), ${normalizedUsageSourceSql('request_source')}`;
 
 let aggTableReady = false;
 let aggTableChecked = false;

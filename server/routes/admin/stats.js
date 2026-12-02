@@ -12,6 +12,7 @@ const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
 const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
+const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
 const { buildAdminMultiStatsResponse } = require('../../utils/admin-multi-stats-response');
 const { readAdminMultiStats } = require('../../utils/admin-multi-stats-query');
 const { readMessageAnalysisStats } = require('../../utils/message-analysis-store');
@@ -24,7 +25,7 @@ router.get('/stats/multi/filters', requireAuth, requireAdmin, async (req, res) =
       pool.query('SELECT id, name FROM teams ORDER BY name'),
       pool.query('SELECT id, name FROM models ORDER BY name'),
       pool.query('SELECT id, name FROM providers ORDER BY name'),
-      pool.query("SELECT DISTINCT COALESCE(NULLIF(request_source, ''), 'unknown') AS id FROM usage_records ORDER BY id"),
+      pool.query(`SELECT DISTINCT ${normalizedUsageSourceSql('request_source')} AS id FROM usage_records ORDER BY id`),
       pool.query("SELECT DISTINCT workspace_path AS id, workspace_path AS name FROM usage_message_analysis WHERE NULLIF(TRIM(workspace_path), '') IS NOT NULL ORDER BY name LIMIT 500")
     ]);
     const { sourceLabel } = require('../../utils/request-source');
@@ -152,7 +153,7 @@ router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
         u.cached_tokens,
         u.provider_id,
         u.request_type,
-        COALESCE(u.request_source, 'unknown') as request_source,
+        ${normalizedUsageSourceSql('u.request_source')} as request_source,
         u.user_agent,
         u.latency_ms,
         u.ip_address,

@@ -11,6 +11,7 @@ const { requireAuth, requireAdmin, requireProviderManager } = require('../../mid
 const Logger = require('../../logger');
 const { buildUsageLogsFilter } = require('../../utils/usage-logs-filter');
 const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
+const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
 const { aggregateMessageStats, analyzeMessages } = require('../../utils/message-analysis');
 const {
   normalizeProviderKeyEntries,
@@ -171,7 +172,7 @@ router.get('/usage-logs/:id', requireAuth, requireAdmin, async (req, res) => {
         u.cached_tokens,
         u.provider_id,
         u.request_type,
-        COALESCE(u.request_source, 'unknown') as request_source,
+        ${normalizedUsageSourceSql('u.request_source')} as request_source,
         u.user_agent,
         u.latency_ms,
         u.is_stream,

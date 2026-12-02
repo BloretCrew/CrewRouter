@@ -1,6 +1,7 @@
 'use strict';
 
 const { REQUEST_SOURCES, sourceLabel } = require('./request-source');
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
 
 const MODEL_GROUP = 0b011;
 const PROVIDER_GROUP = 0b101;
@@ -15,7 +16,7 @@ async function readUserUsageFilterOptions(db, userId) {
         SELECT GROUPING(model_id, provider_id, request_source) AS grouping_mask,
           model_id, provider_id, request_source
         FROM (
-          SELECT model_id, provider_id, COALESCE(NULLIF(request_source, ''), 'unknown') AS request_source
+          SELECT model_id, provider_id, ${normalizedUsageSourceSql('request_source')} AS request_source
           FROM usage_records
           WHERE user_id = $1
         ) detail

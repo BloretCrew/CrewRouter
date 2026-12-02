@@ -12,6 +12,7 @@ const Logger = require('../../logger');
 const { buildUserUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
 const { readUserUsageFilterOptions } = require('../../utils/user-usage-filter-options');
+const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
 
 router.get('/usage-logs', requireAuth, async (req, res) => {
   try {
@@ -31,7 +32,7 @@ router.get('/usage-logs', requireAuth, async (req, res) => {
         u.cached_tokens,
         u.provider_id,
         u.request_type,
-        COALESCE(u.request_source, 'unknown') as request_source,
+        ${normalizedUsageSourceSql('u.request_source')} as request_source,
         u.user_agent,
         u.latency_ms,
         u.ip_address,
@@ -92,7 +93,7 @@ router.get('/usage-logs/:id', requireAuth, async (req, res) => {
         u.cached_tokens,
         u.provider_id,
         u.request_type,
-        COALESCE(u.request_source, 'unknown') as request_source,
+        ${normalizedUsageSourceSql('u.request_source')} as request_source,
         u.user_agent,
         u.latency_ms,
         u.is_stream,

@@ -15,6 +15,7 @@ const { fetchArchivedUserOverview } = require('../../utils/archived-user-usage-o
 const { mergeUserModelUsage, mergeUserApiKeyUsage, mergeUserSourceModelUsage } = require('../../utils/user-usage-breakdown');
 const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
+const { usageSourceFilterSql } = require('../../utils/usage-request-source-sql');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
 // 获取用户总使用统计
@@ -128,7 +129,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       if (filterModel) filters.push(`u.model_id = $${params.push(filterModel)}`);
       if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);
       if (filterTeam) filters.push(`u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`);
-      if (filterSource) filters.push(`COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`);
+      if (filterSource) filters.push(usageSourceFilterSql('u.request_source', filterSource, params.push(filterSource)));
       const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, {
         user: true, limitSourceModels: !archive.bySourceModel.length,
       });
