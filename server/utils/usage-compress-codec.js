@@ -1,11 +1,15 @@
 const { createHash } = require('node:crypto');
 
+const MAX_CONSECUTIVE_DELTAS = 31;
+
 function createSessionEncoder() {
   let previousHashes = [];
   let sequence = 0;
+  let consecutiveDeltas = 0;
 
   return function encode({ id, messages }) {
     const context = Array.isArray(messages) ? messages : [];
+    const canUseDelta = consecutiveDeltas < MAX_CONSECUTIVE_DELTAS;
     const hashes = [];
     let originalBytes = 2;
     let prefix = 0;
@@ -15,7 +19,7 @@ function createSessionEncoder() {
       const serialized = JSON.stringify(message);
       const hash = createHash('sha256').update(serialized).digest('hex');
       originalBytes += Buffer.byteLength(serialized, 'utf8') + (hashes.length ? 1 : 0);
-      if (prefix === hashes.length && hash === previousHashes[prefix]) {
+      if (canUseDelta && prefix === hashes.length && hash === previousHashes[prefix]) {
         prefix++;
         prefixBytes = originalBytes;
       }
@@ -24,6 +28,7 @@ function createSessionEncoder() {
 
     previousHashes = hashes;
     const isDelta = prefix >= Math.max(1, Math.ceil(context.length / 2));
+    consecutiveDeltas = isDelta ? consecutiveDeltas + 1 : 0;
     const messagesToStore = isDelta ? context.slice(prefix) : context;
     const storedBytes = isDelta ? 2 + Math.max(0, originalBytes - prefixBytes - 1) : originalBytes;
     return {

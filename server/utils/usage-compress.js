@@ -5,6 +5,7 @@
  * 原理：同一会话（plugin_meta->'attribution'->>'sessionId'）内客户端每请求重放全量
  * 上下文，messages 是前缀累积。把第 2 条起的记录改写为「相对前一条新增尾部」（delta），
  * 渲染时保留上一条的公共前缀，再接上当前尾部，保留请求边界。
+ * 每段连续 delta 最多 31 条，随后写入完整锚点，限制新压缩会话的分页回溯范围。
  *
  * 数据模型（usage_records 新增列，全部 IF NOT EXISTS 单条执行）：
  * - storage_mode：'full'（完整存储，含压缩锚点）| 'delta'（相对前一条的尾部）| NULL（未压缩记录）

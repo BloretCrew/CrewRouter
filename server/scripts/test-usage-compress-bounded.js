@@ -11,7 +11,7 @@ const records = [
   { id: 2, created_at: '2026-01-01 00:00:01', messages: [{ role: 'user', content: 'x'.repeat(1000) }, { role: 'assistant', content: 'ok' }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
   { id: 3, created_at: '2026-01-01 00:00:02', messages: [{ role: 'user', content: 'x'.repeat(1000) }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'next' }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
 ];
-for (let id = 4; id <= 18; id++) records.push({ ...records[2], id });
+for (let id = 4; id <= 34; id++) records.push({ ...records[2], id });
 let metadataReads = 0;
 let migrations = 0;
 const lockedMessageReads = [];
@@ -85,23 +85,31 @@ Module._load = function(request, parent, isMain) {
       assert.equal(storedBytes, Buffer.byteLength(JSON.stringify(row.messages)));
     }
 
+    const longContexts = Array.from({ length: 75 }, (_, index) => ({
+      id: index + 1,
+      messages: [index < 8 ? first : third, second],
+    }));
+    const longPlan = buildCompressionPlan(longContexts);
+    assert.deepEqual(longPlan.filter(row => row.storage_mode === 'full').map(row => row.delta_seq), [1, 9, 41, 73]);
+    const finalAnchor = longPlan.findLastIndex(row => row.storage_mode === 'full');
+    assert.deepEqual(expandSessionMessages(longPlan.slice(finalAnchor), 1), longContexts.slice(finalAnchor + 1).map(row => row.messages));
+
     const { compressSession } = require(sourcePath);
     const dryRun = await compressSession('session-1', { dryRun: true });
-    assert.equal(dryRun.recordCount, 18);
-    assert.equal(dryRun.compressedCount, 17);
+    assert.equal(dryRun.recordCount, 34);
+    assert.equal(dryRun.compressedCount, 32);
     assert.ok(dryRun.savedBytes > 0);
     assert.equal(updates.length, 0, 'dry-run must not write');
     assert.equal(metadataReads, 1);
 
     const result = await compressSession('session-1');
     assert.deepEqual(result, dryRun);
-    assert.equal(result.recordCount, 18);
-    assert.equal(result.compressedCount, 17);
-    assert.deepEqual(updates.map(batch => batch.length), [16, 2]);
+    assert.deepEqual(updates.map(batch => batch.length), [16, 16, 2]);
     assert.equal(migrations, 5);
-    assert.deepEqual(lockedMessageReads, [records.slice(0, 16).map(row => row.id), [17, 18]]);
+    assert.deepEqual(lockedMessageReads, [records.slice(0, 16).map(row => row.id), records.slice(16, 32).map(row => row.id), [33, 34]]);
     const written = updates.flat();
     assert.deepEqual(written, buildCompressionPlan(records));
+    assert.deepEqual(written.filter(row => row.storage_mode === 'full').map(row => row.id), [1, 33]);
     const restored = expandSessionMessages(written);
     assert.deepEqual(restored, records.map((row) => row.messages));
     console.log('usage-compress-bounded: bounded reads and round-trip passed');

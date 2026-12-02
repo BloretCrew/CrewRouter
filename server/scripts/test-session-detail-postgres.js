@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
-const { expandSessionMessages } = require('../utils/usage-compress-codec');
+const { buildCompressionPlan, expandSessionMessages } = require('../utils/usage-compress-codec');
 const pagination = require('../routes/sessions-view-data');
 
 test('压缩会话详情只取当前页和最近锚点所需的消息', async context => {
@@ -96,4 +96,26 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.deepEqual(plain.records.map(row => row.messages), [['other session']]);
   assert.equal(plain.nextCursor, null);
   assert.equal(queries.length, 4);
+
+  const longSession = Array.from({ length: 68 }, (_, index) => ({
+    id: 100 + index,
+    messages: ['shared prefix', { content: `message-${index}` }],
+  }));
+  const plan = buildCompressionPlan(longSession);
+  await db.query(`
+    INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages, storage_mode, delta_seq, delta_base)
+    SELECT id, 42, NOW(), '{"session_identity":{"logicalSessionKey":"long"}}', messages, storage_mode, delta_seq, delta_base
+    FROM jsonb_to_recordset($1::jsonb) AS batch(id int, messages jsonb, storage_mode text, delta_seq int, delta_base int)
+  `, [JSON.stringify(plan)]);
+  let cursor = {};
+  for (let end = longSession.length; end > 0; end -= 2) {
+    const page = await request({ pageSize: 2, ...cursor }, 'long');
+    assert.equal(page.total, longSession.length);
+    assert.ok(queries.at(-1).length <= 33);
+    assert.deepEqual(page.records.map(({ id, messages }) => ({ id, messages })), longSession.slice(end - 2, end));
+    assert.equal(Boolean(page.nextCursor), end > 2);
+    cursor = page.nextCursor;
+  }
+  assert.deepEqual(queries[4].map(row => row.id), [164, 165, 166, 167]);
+  assert.equal(Math.max(...queries.slice(4).map(rows => rows.length)), 32);
 });
