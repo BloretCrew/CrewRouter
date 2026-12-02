@@ -155,11 +155,23 @@ const cachedFallback = wireShapes.responsesUsage({
   input_tokens: 10,
   input_tokens_details: { cached_tokens: 4, cache_write_tokens: 6 },
   output_tokens_details: { reasoning_tokens: 2 }
-}, { promptTokens: 10.4, completionTokens: 1, totalTokens: 11, cachedTokens: 0, cacheCreationTokens: 0 });
+}, { promptTokens: 10.4, completionTokens: 1, totalTokens: 11 });
 assert.equal(cachedFallback.input_tokens, 10);
 assert.equal(cachedFallback.input_tokens_details.cached_tokens, 4);
 assert.equal(cachedFallback.input_tokens_details.cache_write_tokens, 6);
 assert.equal(cachedFallback.output_tokens_details.reasoning_tokens, 2);
+const explicitZeros = wireShapes.responsesUsage({
+  prompt_tokens: 10, completion_tokens: 4, total_tokens: '0',
+  prompt_tokens_details: { cached_tokens: 4, cache_creation_tokens: 6 },
+  completion_tokens_details: { reasoning_tokens: 2 }
+}, { promptTokens: 10, completionTokens: 4, totalTokens: 14, cachedTokens: 0, cacheCreationTokens: 0, reasoningTokens: 0 });
+assert.deepEqual(explicitZeros, {
+  input_tokens: 10, output_tokens: 4, total_tokens: 0,
+  input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 }
+});
+assert.equal(wireShapes.responsesUsage({ prompt_tokens: 10.9, completion_tokens: 4.9, total_tokens: -1 }).total_tokens, 14);
+assert.equal(wireShapes.chatUsage({ prompt_tokens: 10, completion_tokens: 4, total_tokens: 0 }).total_tokens, 0);
+assert.equal(wireShapes.responsesUsage({ input_tokens: 10, output_tokens: 4, cached_tokens: 3 }).input_tokens_details.cached_tokens, 3);
 assert.deepEqual(wireShapes.responsesTerminal('length', false), { event: 'response.incomplete', status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } });
 assert.deepEqual(wireShapes.responsesTerminal('max_tokens', false), { event: 'response.incomplete', status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } });
 assert.deepEqual(wireShapes.responsesTerminal('model_context_window_exceeded', false), { event: 'response.incomplete', status: 'incomplete', incomplete_details: { reason: 'max_prompt_tokens' } });
@@ -378,7 +390,7 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
     'data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"call_done","name":"lookup","arguments":"{\\"q\\":1}"}}',
     '',
     'event: response.incomplete',
-    'data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":4,"input_tokens_details":{"cached_tokens":3},"output_tokens_details":{"reasoning_tokens":2}}}}',
+    'data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":0,"input_tokens_details":{"cached_tokens":3},"output_tokens_details":{"reasoning_tokens":2}}}}',
     ''
   ].join('\n');
   await streamResponsesAsChatCompletion({ getReader: () => readerFrom([sse]) }, chatRes, { model: 'wire' });
@@ -391,6 +403,7 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   assert.equal(finish.data.choices[0].finish_reason, 'tool_calls');
   assert.equal(finish.data.usage.prompt_tokens_details.cached_tokens, 3);
   assert.equal(finish.data.usage.prompt_tokens, 10);
+  assert.equal(finish.data.usage.total_tokens, 0);
   assert.ok(chatFrames.some(frame => frame.data === '[DONE]'));
 
   const cipherRes = chatResponse();
@@ -440,7 +453,7 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   const openAIResponse = responsesResponse();
   const openAIWire = [
     'data: {"choices":[{"delta":{"reasoning_content":"step"}}]}\n\n',
-    'data: {"choices":[{"delta":{"content":"你好"},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":3},"completion_tokens_details":{"reasoning_tokens":2}}}\n\n',
+    'data: {"choices":[{"delta":{"content":"你好"},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":19,"prompt_tokens_details":{"cached_tokens":3},"completion_tokens_details":{"reasoning_tokens":2}}}\n\n',
     'data: [DONE]\n\n'
   ].join('');
   const openAIResult = await context.streamOpenAIAsResponses(
@@ -462,6 +475,7 @@ assert.equal(tooled.choices[0].finish_reason, 'tool_calls');
   assert.equal(incomplete[0].data.response.incomplete_details.reason, 'max_output_tokens');
   assert.equal(incomplete[0].data.response.end_turn, undefined);
   assert.equal(incomplete[0].data.response.usage.input_tokens, 10);
+  assert.equal(incomplete[0].data.response.usage.total_tokens, 19);
   assert.equal(incomplete[0].data.response.usage.input_tokens_details.cached_tokens, 3);
   assert.equal(incomplete[0].data.response.usage.output_tokens_details.reasoning_tokens, 2);
   assert.equal(Number.isInteger(incomplete[0].data.response.usage.input_tokens_details.cache_write_tokens), true);

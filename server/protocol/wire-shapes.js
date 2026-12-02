@@ -13,6 +13,12 @@ function num(value) {
   return n;
 }
 
+function reportedTotal(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return undefined;
+  const total = Number(value);
+  return Number.isFinite(total) && total >= 0 ? total : undefined;
+}
+
 function chatFinishReason(status, finishReason, hasTools, incompleteReason) {
   if (hasTools || finishReason === 'tool_calls' || finishReason === 'function_call' || finishReason === 'tool_use') {
     return finishReason === 'function_call' ? 'function_call' : 'tool_calls';
@@ -48,7 +54,7 @@ function responsesStatus(stopReason) {
 function isAnthropicUsage(usage) {
   if (!usage || usage.prompt_tokens != null || usage.completion_tokens != null) return false;
   // Responses 的 input_tokens 已含缓存，明细在 input_tokens_details，不能按 Anthropic 未缓存输入再加一遍。
-  if (usage.input_tokens_details != null || usage.output_tokens_details != null) return false;
+  if (usage.input_tokens_details != null || usage.output_tokens_details != null || usage.cached_tokens != null) return false;
   return usage.input_tokens != null || usage.output_tokens != null
     || usage.cache_read_input_tokens != null || usage.cache_creation_input_tokens != null;
 }
@@ -93,7 +99,7 @@ function chatUsage(usage) {
     return {
       prompt_tokens: prompt,
       completion_tokens: completion,
-      total_tokens: num(usage.total_tokens) || prompt + completion,
+      total_tokens: reportedTotal(usage.total_tokens) ?? (prompt + completion),
       prompt_tokens_details: { cached_tokens: cached },
       completion_tokens_details: { reasoning_tokens: num(usage.output_tokens_details?.reasoning_tokens) }
     };
@@ -105,7 +111,7 @@ function chatUsage(usage) {
   return {
     prompt_tokens: prompt,
     completion_tokens: completion,
-    total_tokens: num(usage.total_tokens) || prompt + completion,
+    total_tokens: reportedTotal(usage.total_tokens) ?? (prompt + completion),
     prompt_tokens_details: { cached_tokens: cached },
     completion_tokens_details: { reasoning_tokens: reasoning }
   };
@@ -118,7 +124,8 @@ function intToken(value) {
 }
 
 function irTotal(usage, input, output, normalize) {
-  return usage.totalTokens == null ? input + output : normalize(usage.totalTokens);
+  const total = reportedTotal(usage.totalTokens);
+  return total === undefined ? input + output : normalize(total);
 }
 
 function chatUsageFromIr(usage) {
@@ -161,7 +168,6 @@ function responsesUsageFromIr(usage) {
 
 function rawResponsesDetails(usage) {
   return {
-    cached: intToken(usage?.input_tokens_details?.cached_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? usage?.cached_tokens),
     reasoning: intToken(usage?.output_tokens_details?.reasoning_tokens ?? usage?.completion_tokens_details?.reasoning_tokens),
     cacheWrite: intToken(
       usage?.cache_creation_input_tokens
@@ -174,39 +180,15 @@ function rawResponsesDetails(usage) {
 
 function responsesUsage(usage, normalized) {
   const raw = rawResponsesDetails(usage);
-  let input;
-  let output;
-  let total;
-  let cached;
-  let reasoning;
-  let cacheWrite;
-  if (normalized) {
-    input = intToken(normalized.promptTokens);
-    output = intToken(normalized.completionTokens);
-    total = intToken(normalized.totalTokens) || input + output;
-    cached = intToken(normalized.cachedTokens);
-    if (cached === 0) cached = raw.cached;
-    reasoning = raw.reasoning;
-    cacheWrite = intToken(normalized.cacheCreationTokens);
-    if (cacheWrite === 0) cacheWrite = raw.cacheWrite;
-  } else {
-    const chat = chatUsage(usage);
-    input = intToken(chat.prompt_tokens);
-    output = intToken(chat.completion_tokens);
-    total = intToken(chat.total_tokens) || input + output;
-    cached = intToken(chat.prompt_tokens_details.cached_tokens);
-    if (cached === 0) cached = raw.cached;
-    reasoning = intToken(chat.completion_tokens_details.reasoning_tokens);
-    if (reasoning === 0) reasoning = raw.reasoning;
-    cacheWrite = raw.cacheWrite;
-  }
-  return {
-    input_tokens: input,
-    output_tokens: output,
-    total_tokens: total,
-    input_tokens_details: { cached_tokens: cached, cache_write_tokens: cacheWrite },
-    output_tokens_details: { reasoning_tokens: reasoning }
-  };
+  const chat = chatUsage(usage);
+  return responsesUsageFromIr({
+    inputTokens: normalized?.promptTokens ?? chat?.prompt_tokens,
+    outputTokens: normalized?.completionTokens ?? chat?.completion_tokens,
+    totalTokens: reportedTotal(usage?.total_tokens) ?? normalized?.totalTokens,
+    cachedInputTokens: normalized?.cachedTokens ?? chat.prompt_tokens_details.cached_tokens,
+    cacheCreationInputTokens: normalized?.cacheCreationTokens ?? raw.cacheWrite,
+    reasoningTokens: normalized?.reasoningTokens ?? raw.reasoning
+  });
 }
 
 function responsesBridgeEnvelope({ respId, model, body, terminal, output = [], usage = null, outputText }) {
