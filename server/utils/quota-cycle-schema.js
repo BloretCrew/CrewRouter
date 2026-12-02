@@ -29,6 +29,8 @@ async function ensureQuotaCycleSchema(db) {
       version INTEGER NOT NULL DEFAULT 1, quality JSONB NOT NULL DEFAULT '{}', initial_snapshot JSONB NOT NULL, final_snapshot JSONB NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_quota_cycles_account_time ON quota_cycles(account_id,started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_quota_cycles_series_latest
+      ON quota_cycles(account_id,kind,unit,window_key,started_at DESC) WHERE state!='invalidated';
     CREATE TABLE IF NOT EXISTS quota_change_intervals (
       id UUID PRIMARY KEY, cycle_id UUID NOT NULL REFERENCES quota_cycles(id), sequence INTEGER NOT NULL,
       started_at TIMESTAMPTZ NOT NULL, ended_at TIMESTAMPTZ NOT NULL, event TEXT NOT NULL,

@@ -13,7 +13,7 @@ const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = requir
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureQuotaCycleSchema } = require('../utils/quota-cycle-schema');
 const { listReconciliationSeries } = require('../utils/quota-cycle-work');
-const { readLatestSeriesSamples } = require('../utils/quota-cycle-samples');
+const { readLatestSeriesSamples, saveObservationSample } = require('../utils/quota-cycle-samples');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
 test('原周期入口继续导出独立查询与建表模块的公开接口', () => {
@@ -321,6 +321,15 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       const sampleNodes = samplePlan.map(row => row['QUERY PLAN']).join('\n');
       assert.match(sampleNodes, /Index Only Scan using idx_quota_cycle_samples_latest/);
       assert.doesNotMatch(sampleNodes, /Sort Key: .*received_at/);
+      let progressPlan;
+      await saveObservationSample({ async query(sql, params) {
+        progressPlan = (await db.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+        return { rows: [{ series_exists: true }] };
+      } }, [account, 'window', 'percent', '5h'], {
+        sampleId: crypto.randomUUID(), observationId: 'query-plan', providerId: 'p', observedAt: t(0),
+      }, { kind: 'window', unit: 'percent', window_key: '5h', used_percent: 0 });
+      assert.match(progressPlan, /Index Scan using idx_quota_cycles_series_latest/);
+      assert.match(progressPlan, /Index Cond: .*account_id.*kind.*unit.*window_key/);
     } finally {
       await db.query('RESET enable_seqscan');
     }
