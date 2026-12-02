@@ -50,7 +50,10 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     }
     if (text.startsWith('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC') ||
         text.startsWith('SELECT COALESCE(MAX(sequence),0)::int AS n FROM quota_change_intervals')) standaloneLatestIntervalReads++;
-    if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
+    if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) {
+      assert.match(text, /SELECT DISTINCT ON\(observed_at\) id,observed_at FROM quota_cycle_samples/);
+      samplesRead++;
+    }
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
     if (text.includes('SELECT DISTINCT ON(attempt_id)') && text.includes('CASE relation')) requestPageReads.push(text);

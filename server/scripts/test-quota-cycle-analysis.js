@@ -323,9 +323,12 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const closed = (await cycle.queryQuotaCycles(db, range)).rows.find(row => row.started_at.toISOString() === t(30));
     assert.equal(closed.state, 'reset_before_exhaustion');
     await observe(45, 80, { resets_at: t(7200) });
-    await observe(45, 85, { resets_at: t(7200), quality: { correction: true } });
+    const corrected = await observe(45, 85, { resets_at: t(7200), quality: { correction: true } });
     assert.ok((await cycle.queryQuotaCycle(db, closed.id, range)).versions.some(v => v.reason === 'backfill'));
     assert.ok((await cycle.queryQuotaCycle(db, closed.id, range)).cycle.quality.correction);
+    const correctedIntervals = (await cycle.queryQuotaIntervals(db, closed.id, range)).rows.filter(row => row.ended_at.toISOString() === t(45));
+    assert.deepEqual(correctedIntervals.map(row => row.after_snapshot.observation_id), [corrected.observation.id]);
+    assert.equal(correctedIntervals[0].after_snapshot.used_percent, 85);
     await cycle.processObservation(db, { id: crypto.randomUUID(), account_id: account2, provider_id: 'p', observed_at: t(0) },
       [{ kind: 'window', unit: 'percent', window_key: 'weekly', used_percent: 40 }], options);
     const partial = (await cycle.queryQuotaCycles(db, range)).rows.find(row => row.account_id === account2);

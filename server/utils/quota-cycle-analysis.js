@@ -248,8 +248,13 @@ async function saveChangeInterval(db, cycle, sequence, baseline, item, event, ki
 }
 
 async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
-  const all = await db.query(`SELECT DISTINCT ON(observed_at) * FROM quota_cycle_samples
-    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 ORDER BY observed_at,received_at DESC,id DESC`, [accountId, kind, unit, windowKey]);
+  const { rows: samples } = await db.query(`WITH latest_samples AS (
+    SELECT DISTINCT ON(observed_at) id,observed_at FROM quota_cycle_samples
+    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
+    ORDER BY observed_at,received_at DESC,id DESC
+  ) SELECT sample.id,sample.observation_id,sample.provider_id,latest_samples.observed_at,sample.snapshot
+    FROM latest_samples JOIN quota_cycle_samples sample USING (id)
+    ORDER BY latest_samples.observed_at`, [accountId, kind, unit, windowKey]);
   const old = await db.query('SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE', [accountId, kind, unit, windowKey]);
   const prior = new Map(old.rows.map(row => [row.id, row]));
   const preserved = await db.query(`WITH preserved_keys AS (
@@ -292,7 +297,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
     await linkRequests(db, saved, cycle, cycle.version, reader, { preserved: preserved.rows, clearPending: true });
     baseline = item;
   }
-  for (const sample of all.rows) {
+  for (const sample of samples) {
     const item = { ...sample.snapshot, sample_id: sample.id, observation_id: sample.observation_id, observed_at: iso(sample.observed_at), quality: json(sample.snapshot.quality) };
     const event = classify(previous, item);
     if (cycle && ['reset', 'adjustment', 'topup'].includes(event)) {
