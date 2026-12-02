@@ -107,7 +107,7 @@ test('无筛选 CSV 达到安全上限后拒绝，而不是导出截断文件', 
   const db = { async query(sql, params) {
     if (sql.includes('FROM quota_cycles')) return { rows: [{ id, version: 1 }] };
     assert.match(sql, /DISTINCT ON\(attempt_id\) attempt_id,interval_id\s+FROM quota_interval_requests/);
-    assert.match(sql, /LIMIT \$2\s*\) SELECT picked\.attempt_id,detail\.snapshot/);
+    assert.match(sql, /LIMIT \$2\s*\) SELECT picked\.attempt_id,COALESCE\(\(SELECT jsonb_object_agg/);
     assert.deepEqual(params, [id, 10001]);
     return { rows: Array(10001).fill({ snapshot: {} }) };
   } };
@@ -349,7 +349,17 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.equal(requests.rows.length, 1);
     assert.deepEqual(requests.rows[0].samples, requests.rows[0].snapshot.quota_samples ?? []);
     const reads = [];
-    const measured = { query(sql, params) { reads.push({ sql, params }); return db.query(sql, params); } };
+    const measured = { async query(sql, params) {
+      reads.push({ sql, params });
+      const result = await db.query(sql, params);
+      if (sql.includes('jsonb_object_agg(field.key')) {
+        for (const { snapshot } of result.rows) {
+          assert.equal(Object.hasOwn(snapshot, 'quota_samples'), false);
+          assert.equal(Object.hasOwn(snapshot, 'termination_quality'), false);
+        }
+      }
+      return result;
+    } };
     const csv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv' }, 'user', 1);
     assert.ok(!csv.includes(b));
     assert.ok(reads.every(({ sql }) => !sql.includes('SUM(observed_consumption)')), 'CSV 不应查询报告汇总');
@@ -364,7 +374,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.deepEqual(reads[1].params, [id, '1', 'm', 10001]);
     const duplicate = crypto.randomUUID();
     await db.query(`INSERT INTO quota_interval_requests(interval_id,attempt_id,cycle_id,relation,snapshot,version)
-      VALUES ($1,$3,$4,'certain','{"user_id":1,"model":"preferred"}',1),
+      VALUES ($1,$3,$4,'certain','{"user_id":1,"model":["preferred"]}',1),
              ($2,$3,$4,'candidate','{"user_id":1,"model":"older"}',2)`,
     [intervals.rows[0].id, intervals.rows[1].id, duplicate, id]);
     try {
@@ -380,6 +390,8 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       await db.query('DELETE FROM quota_interval_requests WHERE attempt_id=$1', [duplicate]);
     }
     const exported = await cycle.exportQuotaCycle(db, id, range, 'user', 1);
+    assert.ok(exported.requests.rows.every(row => Object.hasOwn(row.snapshot, 'quota_samples') &&
+      Object.hasOwn(row.snapshot, 'termination_quality')), 'JSON 导出仍应保留完整快照');
     const orderedIds = exported.requests.rows.map(row => row.attempt_id);
     assert.deepEqual(orderedIds, [...orderedIds].sort());
     assert.deepEqual(csv.split('\n').slice(1).map(line => line.split(',')[0]), orderedIds.map(attemptId => `"${attemptId}"`));

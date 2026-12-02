@@ -1,6 +1,12 @@
 'use strict';
 
-const { FACT_FILTERS, filterFacts } = require('./quota-cycle-report');
+const { FACT_FILTERS, numericFields, filterFacts } = require('./quota-cycle-report');
+
+const CSV_FIELDS = ['attempt_id', 'relation', 'user_id', 'team_id', 'model', 'project_id', 'source', 'api_key_id', 'session_id', 'status', ...numericFields];
+const CSV_SNAPSHOT_KEYS = [...new Set([...CSV_FIELDS.slice(2), ...Object.values(FACT_FILTERS)])];
+const CSV_SNAPSHOT = `COALESCE((SELECT jsonb_object_agg(field.key,detail.snapshot->field.key)
+    FROM unnest(ARRAY[${CSV_SNAPSHOT_KEYS.map(key => `'${key}'`).join(',')}]::text[]) field(key)
+    WHERE detail.snapshot->field.key IS NOT NULL), '{}'::jsonb) AS snapshot`;
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -28,7 +34,7 @@ async function requestFactsByCycle(db, cycleIds) {
   return groupRowsBy(rows, 'cycle_id');
 }
 
-async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters } = {}) {
+async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters, csv = false } = {}) {
   const params = userId == null ? [cycleId] : [cycleId, String(userId)];
   const conditions = ['cycle_id=$1'];
   if (userId != null) conditions.push("snapshot->>'user_id'=$2");
@@ -46,7 +52,7 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
   const candidateWhere = candidates.length ? `WHERE ${candidates.join(' AND ')}` : '';
   const result = await db.query(`WITH picked AS (
     ${selectedKeys}
-  ) SELECT picked.attempt_id,detail.snapshot,detail.relation FROM picked
+  ) SELECT picked.attempt_id,${csv ? CSV_SNAPSHOT : 'detail.snapshot'},detail.relation FROM picked
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ${candidateWhere} ORDER BY attempt_id ${candidates.length ? limitSql : ''}`, params);
   return result.rows;
@@ -56,7 +62,7 @@ async function readCsvFacts(db, cycleId, userId, filters, limit) {
   const matches = [];
   let afterAttemptId;
   while (matches.length < limit) {
-    const candidates = await requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters: filters });
+    const candidates = await requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters: filters, csv: true });
     matches.push(...filterFacts(candidates, filters));
     if (candidates.length < limit) break;
     afterAttemptId = candidates.at(-1).attempt_id;
@@ -127,5 +133,5 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals,
+module.exports = { CSV_FIELDS, transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals,
   readIntervalTotalsAndVersions, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

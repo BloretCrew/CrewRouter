@@ -1,8 +1,8 @@
 'use strict';
 
 const stats = require('./provider-quota-stats');
-const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
+const { DIMENSIONS, FACT_FILTERS, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
+const { CSV_FIELDS, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
   readIntervalTotalsAndVersions, loadRequestSamples } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -206,9 +206,8 @@ async function readQuotaCycleExport(db, lookup, query, scope, userId) {
 }
 
 function formatQuotaCycleCsv(rows) {
-  const fields = ['attempt_id', 'relation', 'user_id', 'team_id', 'model', 'project_id', 'source', 'api_key_id', 'session_id', 'status', ...numericFields];
   const cell = value => { let text = String(value ?? ''); if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`; return `"${text.replace(/"/g, '""')}"`; };
-  return [fields.join(','), ...rows.map(row => fields.map(field => cell(row[field] ?? row.snapshot[field])).join(','))].join('\n');
+  return [CSV_FIELDS.join(','), ...rows.map(row => CSV_FIELDS.map(field => cell(row[field] ?? row.snapshot[field])).join(','))].join('\n');
 }
 
 function registerQuotaCycleRoutes(router, db, middleware, scope) {
