@@ -16,6 +16,7 @@ const { getInternalAccessToken } = require('../../utils/internal-oauth');
 const { resolveSummaryApiKeyId } = require('../../utils/model-selection');
 
 const { formatSummaryError } = require('../../utils/summary-error');
+const { SEARCH_EXCERPT_RADIUS } = require('./search-limits');
 
 const DEFAULT_DAYS = 7;
 
@@ -321,7 +322,6 @@ function escapeLike(value) {
 }
 
 function buildExcerpt(text, lowerKeyword) {
-  const SEARCH_EXCERPT_RADIUS = 80;
   const SEARCH_EXCERPT_MAX = 300;
   const SEARCH_MARK_START = '<<<MARK>>>';
   const SEARCH_MARK_END = '<<<END>>>';

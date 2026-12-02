@@ -28,15 +28,19 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
       (42, NOW(), '{"attribution":{"sessionId":"wildcard"}}', 'not a literal match', 'other');`);
 
   let fetched;
+  let previewRows;
+  const searchLimits = require('../routes/sessions-view/search-limits');
   const sharedModule = { exports: {} };
   const dependencies = {
     '../../models/database': { pool: { async query(sql, params) {
       const result = await db.query(sql, params);
       fetched = result.rows.length;
+      previewRows = result.rows;
       return result;
     } } },
     '../../logger': { error(_message, error) { throw error; } },
     '../../utils/usage-session-sql': require('../utils/usage-session-sql'),
+    './search-limits': searchLimits,
   };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8'), {
     module: sharedModule, require: name => dependencies[name] ?? {},
@@ -45,6 +49,7 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   const routeDependencies = {
     express: { Router: () => ({ get(_path, _auth, callback) { handler = callback; } }) },
     './shared': sharedModule.exports,
+    './search-limits': searchLimits,
   };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/search'), 'utf8'), {
     module: { exports: {} }, require: name => routeDependencies[name],
@@ -70,6 +75,17 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   assert.equal(latest.previews[0].excerpt, 'latest <<<MARK>>>%_<<<END>>> response');
   assert.match(latest.previews[1].excerpt, /locate <<<MARK>>>%_<<<END>>> here/);
   assert.equal(result.results.at(-1).sessionKey, 'session-20');
+
+  await db.query(`INSERT INTO usage_records (user_id, created_at, plugin_meta, messages, response) VALUES
+    (42, NOW(), '{"attribution":{"sessionId":"large"}}', jsonb_build_array(repeat('payload', 10000)),
+      repeat('a', 50000) || 'RaRe_100%' || repeat('b', 50000))`);
+  const large = await search('rare_100%');
+  assert.equal(large.totalSessions, 1);
+  assert.equal(previewRows[0].messages, null);
+  assert.equal(previewRows[0].messages_head, null);
+  assert.equal(previewRows[0].response_window.length, 171);
+  assert.equal(large.results[0].previews[0].excerpt,
+    `…${'a'.repeat(80)}<<<MARK>>>RaRe_100%<<<END>>>${'b'.repeat(80)}…`);
 
   const empty = await search('no such match');
   assert.equal(empty.totalSessions, 0);
