@@ -136,7 +136,7 @@ function safeSnapshot(row) {
   }
   return result;
 }
-async function linkRequests(db, interval, cycle, version, preserved = []) {
+async function linkRequests(db, interval, cycle, version, { preserved = [], clearPending = false } = {}) {
   const exists = await db.query("SELECT to_regclass('request_attempts') AS name");
   const saved = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3 AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2) ORDER BY attempt_id,version DESC`, [cycle.id,interval.started_at,interval.ended_at]);
   const attempts = new Map([...preserved, ...saved.rows].map(row => [row.attempt_id, row.snapshot]));
@@ -172,8 +172,9 @@ async function linkRequests(db, interval, cycle, version, preserved = []) {
     SELECT $1,attempt_id,$2,relation,snapshot,$3 FROM links
     ON CONFLICT(interval_id,attempt_id) DO UPDATE SET relation=EXCLUDED.relation,snapshot=EXCLUDED.snapshot,version=EXCLUDED.version
     WHERE (existing.relation,existing.snapshot,existing.version) IS DISTINCT FROM (EXCLUDED.relation,EXCLUDED.snapshot,EXCLUDED.version)
-  ) UPDATE quota_change_intervals SET quality=$5::jsonb WHERE id=$1`,
-  [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality)]);
+  ) UPDATE quota_change_intervals SET quality=$5::jsonb,needs_link=needs_link AND NOT $6::boolean
+    WHERE id=$1 AND (quality IS DISTINCT FROM $5::jsonb OR (needs_link AND $6::boolean))`,
+  [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality), clearPending]);
 }
 async function publish(db, cycle, reason, facts, coverage) {
   const payload = await report(db, cycle, facts, { coverage });
@@ -256,7 +257,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
       ON CONFLICT(id) DO UPDATE SET started_at=EXCLUDED.started_at,ended_at=EXCLUDED.ended_at,event=EXCLUDED.event,before_snapshot=EXCLUDED.before_snapshot,
       after_snapshot=EXCLUDED.after_snapshot,observed_consumption=EXCLUDED.observed_consumption,percent_change=EXCLUDED.percent_change,version=EXCLUDED.version`,
     [id, cycle.id, sequence, baseline.observed_at, item.observed_at, event, JSON.stringify(baseline), JSON.stringify(item), kind, cycle.version]);
-    await linkRequests(db, { id, started_at: baseline.observed_at, ended_at: item.observed_at, event }, cycle, cycle.version, preserved.rows);
+    await linkRequests(db, { id, started_at: baseline.observed_at, ended_at: item.observed_at, event }, cycle, cycle.version, { preserved: preserved.rows });
     baseline = item;
   }
   for (const sample of all.rows) {
@@ -409,8 +410,7 @@ async function reconcileCycles(db, options = {}) {
           NOT EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$3) OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
             WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))))) ORDER BY sequence`,[cycle.id,row.request_dirty,row.account_id]);
         for (const interval of intervals.rows) {
-          await linkRequests(client,interval,cycle,cycle.version);
-          await client.query('UPDATE quota_change_intervals SET needs_link=FALSE WHERE id=$1',[interval.id]);
+          await linkRequests(client, interval, cycle, cycle.version, { clearPending: true });
         }
         const facts = await requestFacts(client, cycle.id);
         const coverage = captureCoverage(facts);
@@ -428,8 +428,10 @@ async function reconcileCycles(db, options = {}) {
         WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4`,[...series,now]);
       count++;
     }
-    for (const accountId of new Set(work.rows.map(row=>row.account_id))) {
-      await client.query('DELETE FROM quota_cycle_dirty_attempts WHERE account_id=$1 AND NOT EXISTS(SELECT 1 FROM quota_cycle_series WHERE account_id=$1 AND dirty)',[accountId]);
+    if (work.rows.length) {
+      const accountIds = [...new Set(work.rows.map(row => row.account_id))];
+      await client.query(`DELETE FROM quota_cycle_dirty_attempts d WHERE d.account_id=ANY($1::uuid[])
+        AND NOT EXISTS(SELECT 1 FROM quota_cycle_series s WHERE s.account_id=d.account_id AND s.dirty)`, [accountIds]);
     }
     return {reconciled:count};
   });

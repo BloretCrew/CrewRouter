@@ -22,6 +22,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const intervalWrites = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
+  let standalonePendingClears = 0;
+  let dirtyAttemptCleanups = 0;
   const factReads = new Map();
   const db = { query: async (sql, params) => {
     queryCount++;
@@ -31,6 +33,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
     if (text.includes('SELECT DISTINCT ON(attempt_id)') && text.includes('CASE relation')) requestPageReads.push(text);
     if (text.startsWith('SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests')) standaloneLinkReads++;
+    if (text.startsWith('UPDATE quota_change_intervals SET needs_link=FALSE')) standalonePendingClears++;
+    if (text.startsWith('DELETE FROM quota_cycle_dirty_attempts')) dirtyAttemptCleanups++;
     if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
@@ -182,6 +186,18 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(retained.rows[0].attempt_id, boundary);
     assert.deepEqual(retained.rows[0].samples, retained.rows[0].snapshot.quota_samples);
     assert.equal(retained.rows[0].samples.length, 2);
+    const cleanupAccounts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    await db.query(`INSERT INTO quota_cycle_dirty_attempts(attempt_id,account_id,started_at)
+      SELECT gen_random_uuid(),account_id,$2 FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts, t(1)]);
+    await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key,dirty)
+      SELECT account_id,'window','percent','cleanup',TRUE FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts.slice(0, 2)]);
+    dirtyAttemptCleanups = 0;
+    await cycle.reconcileCycles(db,{now:t(2200)});
+    assert.equal(dirtyAttemptCleanups, 1, '多个账户的脏请求应一次清理');
+    assert.deepEqual((await db.query('SELECT account_id FROM quota_cycle_dirty_attempts WHERE account_id=ANY($1::uuid[])', [cleanupAccounts])).rows,
+      [{ account_id: cleanupAccounts[2] }]);
+    assert.equal(standalonePendingClears, 0, '区间关联写入应一并清除待处理标记');
+    assert.equal((await db.query('SELECT COUNT(*)::int AS pending FROM quota_change_intervals WHERE needs_link')).rows[0].pending, 0);
     console.log(`quota incremental perf: 1000 samples ${elapsed.toFixed(0)}ms, ${queryCount} SQL total, ${samplesRead} full-series reads`);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
