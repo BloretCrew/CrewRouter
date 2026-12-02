@@ -134,12 +134,29 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       UPDATE provider_quota_account_providers SET last_attempt_at='2026-01-02T00:00:00Z',last_attempt_status='success' WHERE provider_id='p2';
       INSERT INTO provider_quota_daily_agg(account_id,provider_id,provider_name,date,kind,unit,window_key,sample_count,success_count,first_observed_at,last_observed_at,last_total,last_used,last_remaining,observed_consumption)
       VALUES('00000000-0000-0000-0000-000000000002','p2','成功供应商','2026-01-02','balance','USD','',7,7,'2025-11-01T00:00:00Z','2026-01-02T00:00:00Z',100,30,70,30);`);
-    const failedOnly = await queryProviderQuotaOverview(db, { ...range, status: 'failed' }, 'admin');
+    const queriedTrend = [];
+    const trackedTrendDb = { async query(sql, params) {
+      const result = await db.query(sql, params);
+      if (sql.includes('historical_coverage AS')) queriedTrend.push(result.rows);
+      return result;
+    } };
+    const failedOnly = await queryProviderQuotaOverview(trackedTrendDb, { ...range, status: 'failed' }, 'admin');
+    assert.deepEqual(queriedTrend[0].map(row => row.provider_id), ['p1', 'p1'], '趋势 SQL 只返回所选映射的日数据和覆盖起点');
     assert.equal(failedOnly.groups.find(row => row.unit === 'USD').observed_consumption, 10, 'failed消耗不能混入成功账户的30');
     assert.equal(failedOnly.trend.length, 1);
     assert.equal(failedOnly.trend[0].provider_id, 'p1');
     assert.equal(failedOnly.coverage.samples, 1);
     assert.equal(failedOnly.coverage.started_at.toISOString(), '2026-01-02T00:00:00.000Z');
+    const contributionOnly = await queryProviderQuotaOverview(trackedTrendDb, { ...range, model_id: 'm1' }, 'admin');
+    assert.deepEqual(queriedTrend[1].map(row => row.provider_id), ['p1', 'p1'], '趋势 SQL 排除没有匹配请求的供应商');
+    assert.deepEqual(contributionOnly.trend, failedOnly.trend);
+    const noMatches = await queryProviderQuotaOverview(trackedTrendDb, { ...range, status: 'partial' }, 'admin');
+    const noIntersection = await queryProviderQuotaOverview(trackedTrendDb, { ...range, status: 'success', model_id: 'm1' }, 'admin');
+    assert.equal(queriedTrend.length, 2, '无匹配映射时不查询趋势');
+    assert.deepEqual(noMatches.trend, []);
+    assert.equal(noMatches.coverage.started_at, null);
+    assert.deepEqual(noIntersection.accounts, [], '状态和贡献筛选取交集');
+    assert.deepEqual(noIntersection.trend, []);
     await db.query('ROLLBACK TO SAVEPOINT status_filter');
     await db.query(`INSERT INTO provider_quota_account_providers(account_id,provider_id,last_attempt_at,last_attempt_status)
       VALUES('00000000-0000-0000-0000-000000000001','p2','2026-01-02T00:00:00Z','success');

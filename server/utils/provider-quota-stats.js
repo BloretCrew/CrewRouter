@@ -123,7 +123,7 @@ function summarizeOverviewAccounts(rows, options, contributionByProvider, contri
   const accounts = [];
   const allowedProviders = new Set();
   const ids = new Set();
-  const selectedAccounts = new Set();
+  const selectedMappings = new Map();
   const successful = new Set();
   const failed = new Set();
   const stale = new Set();
@@ -147,7 +147,10 @@ function summarizeOverviewAccounts(rows, options, contributionByProvider, contri
     allowedProviders.add(providerId);
     const accountId = String(item.account_id);
     ids.add(accountId);
-    if (options.status) selectedAccounts.add(JSON.stringify([accountId, providerId]));
+    if (options.status) {
+      if (!selectedMappings.has(accountId)) selectedMappings.set(accountId, new Set());
+      selectedMappings.get(accountId).add(providerId);
+    }
     if (!item.stale && (item.status === 'success' || item.status === 'partial')) successful.add(item.account_id);
     if (item.status === 'failed' || item.status === 'error') failed.add(item.account_id);
     if (item.stale) stale.add(item.account_id);
@@ -159,7 +162,7 @@ function summarizeOverviewAccounts(rows, options, contributionByProvider, contri
   }
   const summary = { accounts: ids.size, providers: allowedProviders.size, success: successful.size,
     failed: failed.size, stale: stale.size, low: low.size };
-  return { accounts, allowedProviders, selectedAccounts, summary, lastObserved };
+  return { accounts, allowedProviders, selectedMappings, summary, lastObserved };
 }
 
 function summarizeOrderedQuotaTrend(trendRows) {
@@ -225,6 +228,45 @@ async function queryUsageContribution(pool, options, scope, userId) {
 
 async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) {
   const options = parseQuotaQuery(query);
+  const latest = await queryOverviewLatest(pool, options, scope, userId);
+  const usage = await queryUsageContribution(pool, options, scope, userId);
+  const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
+  const contributionByProvider = new Map();
+  for (const row of usage) {
+    const providerId = String(row.provider_id);
+    const total = contributionByProvider.get(providerId) || { requests: 0, tokens: 0, cost: 0 };
+    total.requests += row.requests;
+    total.tokens += row.tokens;
+    total.cost += row.cost;
+    contributionByProvider.set(providerId, total);
+  }
+  const { accounts, allowedProviders, selectedMappings, summary, lastObserved } =
+    summarizeOverviewAccounts(latest, options, contributionByProvider, contributionFiltered);
+  const historyRows = await queryOverviewTrend(pool, options, scope, userId, {
+    selectedMappings: options.status ? selectedMappings : null,
+    contributingProviders: !options.status && contributionFiltered ? contributionByProvider : null,
+  });
+  const { trend, firstObserved, gaps, samples, consumptionByGroup } = collectOverviewTrend(historyRows);
+  const coverage = {
+    start: options.start, end: options.end, timezone: 'Asia/Shanghai',
+    first_observed_at: firstObserved,
+    started_at: firstObserved,
+    last_observed_at: lastObserved,
+    gaps, gap_threshold_hours: 24, gap_semantics: 'observed_sampling_intervals_not_exact_consumption',
+    samples,
+    usage_source: 'provider_usage_daily_agg_and_unarchived_records', usage_complete: false,
+    caveats: ['请求贡献按供应商去重；账户行中的请求贡献不可相加。', '额度观测可能包含平台外使用，不等同于账单；仅余额且同类型、单位、窗口可汇总。', '请求关联覆盖已归档和保留明细；启用归档前已删除的历史不可恢复，筛选后的额度为上下文，不是分摊成本。']
+  };
+  return {
+    summary,
+    groups: groupItems(accounts).map(group => ({
+      ...group,
+      observed_consumption: group.aggregatable ? consumptionByGroup.get(quotaGroupKey(group)) ?? null : null
+    })), accounts, trend, usage_trend: usage.filter(row => allowedProviders.has(String(row.provider_id))), coverage
+  };
+}
+
+async function queryOverviewLatest(pool, options, scope, userId) {
   const params = [options.start, options.end];
   const permission = accountScope(options, scope, userId, params);
   const dailyItemFilter = itemScope(options, 'fd', [...params]);
@@ -233,7 +275,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const endExclusive = "(($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')";
   if (options.status && options.status !== 'stale') { params.push(options.status); }
   const statusFilter = options.status && options.status !== 'stale' ? `WHERE last_attempt_status = $${params.length}` : '';
-  const latest = await pool.query(`WITH eligible_mappings AS MATERIALIZED (
+  const { rows } = await pool.query(`WITH eligible_mappings AS MATERIALIZED (
     SELECT * FROM (
       SELECT a.id AS account_id, a.provider_id, a.label,
         COALESCE(attempt.checked_at, CASE WHEN a.last_attempt_at < ${endExclusive} THEN a.last_attempt_at END) AS last_attempt_at,
@@ -285,11 +327,30 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     FROM eligible_mappings mapping JOIN account_observations observation USING (account_id)
     LEFT JOIN providers p ON p.id = mapping.provider_id
     ORDER BY mapping.provider_id, mapping.account_id, observation.kind, observation.window_key`, params);
-  const trendParams = [options.start, options.end];
-  const trendScope = accountScope(options, scope, userId, trendParams);
-  const trendFilter = itemScope(options, 'd', trendParams);
-  const { rows: historyRows } = await pool.query(`WITH scoped_accounts AS MATERIALIZED (
-    SELECT a.id, a.provider_id, a.label FROM ${ACCOUNT_RELATION} a WHERE ${trendScope}
+  return rows;
+}
+
+async function queryOverviewTrend(pool, options, scope, userId, { selectedMappings, contributingProviders }) {
+  if (selectedMappings?.size === 0 || contributingProviders?.size === 0) return [];
+  const params = [options.start, options.end];
+  const permission = accountScope(options, scope, userId, params);
+  const trendFilter = itemScope(options, 'd', params);
+  let selectedJoin = '';
+  if (selectedMappings) {
+    const accountIds = [];
+    const providerIds = [];
+    for (const [accountId, providers] of selectedMappings) {
+      for (const providerId of providers) {
+        accountIds.push(accountId);
+        providerIds.push(providerId);
+      }
+    }
+    selectedJoin = `JOIN unnest($${params.push(accountIds)}::uuid[], $${params.push(providerIds)}::text[]) AS selected(account_id, provider_id)
+      ON selected.account_id = a.id AND selected.provider_id = a.provider_id`;
+  }
+  const contributionFilter = contributingProviders ? ` AND a.provider_id = ANY($${params.push([...contributingProviders.keys()])}::text[])` : '';
+  const { rows } = await pool.query(`WITH scoped_accounts AS MATERIALIZED (
+    SELECT a.id, a.provider_id, a.label FROM ${ACCOUNT_RELATION} a ${selectedJoin} WHERE ${permission}${contributionFilter}
   ), daily AS (
     SELECT d.account_id, d.date, d.kind, d.unit, d.window_key, ${DAILY_METRICS}
     FROM provider_quota_daily_agg d
@@ -316,29 +377,16 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
       NULL AS observed_consumption,NULL AS anomaly_count,NULL AS sample_count,NULL AS success_count,NULL AS failure_count,
       NULL AS quality,NULL AS percent_change,h.first_observed_at
     FROM historical_coverage h JOIN scoped_accounts a ON a.id = h.account_id
-    ORDER BY date, account_id`, trendParams);
-  const usage = await queryUsageContribution(pool, options, scope, userId);
-  const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
-  const contributionByProvider = new Map();
-  for (const row of usage) {
-    const providerId = String(row.provider_id);
-    const total = contributionByProvider.get(providerId) || { requests: 0, tokens: 0, cost: 0 };
-    total.requests += row.requests;
-    total.tokens += row.tokens;
-    total.cost += row.cost;
-    contributionByProvider.set(providerId, total);
-  }
-  const hasContribution = row => contributionByProvider.has(String(row.provider_id));
-  const { accounts, allowedProviders, selectedAccounts, summary, lastObserved } =
-    summarizeOverviewAccounts(latest.rows, options, contributionByProvider, contributionFiltered);
-  const usageTrend = usage.filter(row => allowedProviders.has(String(row.provider_id)));
-  const matchesSelectedStatus = row => !options.status || selectedAccounts.has(JSON.stringify([String(row.account_id), String(row.provider_id)]));
+    ORDER BY date, account_id`, params);
+  return rows;
+}
+
+function collectOverviewTrend(historyRows) {
   const trendSeen = new Set();
   const trendRows = [];
   let firstObserved = null;
   let trendDate;
   for (const row of historyRows) {
-    if (!matchesSelectedStatus(row) || (contributionFiltered && !hasContribution(row))) continue;
     if (row.date == null) {
       if (row.first_observed_at && (!firstObserved || Date.parse(row.first_observed_at) < Date.parse(firstObserved))) {
         firstObserved = row.first_observed_at;
@@ -354,24 +402,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     trendSeen.add(key);
     trendRows.push(row);
   }
-  const { gaps, samples, consumptionByGroup } = summarizeOrderedQuotaTrend(trendRows);
-  const coverage = {
-    start: options.start, end: options.end, timezone: 'Asia/Shanghai',
-    first_observed_at: firstObserved,
-    started_at: firstObserved,
-    last_observed_at: lastObserved,
-    gaps, gap_threshold_hours: 24, gap_semantics: 'observed_sampling_intervals_not_exact_consumption',
-    samples,
-    usage_source: 'provider_usage_daily_agg_and_unarchived_records', usage_complete: false,
-    caveats: ['请求贡献按供应商去重；账户行中的请求贡献不可相加。', '额度观测可能包含平台外使用，不等同于账单；仅余额且同类型、单位、窗口可汇总。', '请求关联覆盖已归档和保留明细；启用归档前已删除的历史不可恢复，筛选后的额度为上下文，不是分摊成本。']
-  };
-  return {
-    summary,
-    groups: groupItems(accounts).map(group => ({
-      ...group,
-      observed_consumption: group.aggregatable ? consumptionByGroup.get(quotaGroupKey(group)) ?? null : null
-    })), accounts, trend: trendRows.map(publicItem), usage_trend: usageTrend, coverage
-  };
+  return { trend: trendRows.map(publicItem), firstObserved, ...summarizeOrderedQuotaTrend(trendRows) };
 }
 
 async function queryProviderQuotaHistory(pool, query, scope = 'admin', userId) {

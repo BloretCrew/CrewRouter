@@ -72,9 +72,9 @@ test('类型、单位和窗口不混合汇总；百分比和未知单位不可�
 test('概览保留失败前有效值，日聚合趋势与独立请求贡献不发生多对多膨胀', async () => {
   const pool = mockPool([
     [sample, { ...sample, account_id: 'a2', remaining: '30' }],
+    [{ provider_id: 'p1', date: '2026-01-20', requests: '3', tokens: '100', cost: '2' }],
     [{ ...sample, date: '2026-01-20', sample_count: '2', observed_consumption: '5' },
-      { account_id: 'a1', provider_id: 'p1', date: null, first_observed_at: '2026-01-01T00:00:00Z' }],
-    [{ provider_id: 'p1', date: '2026-01-20', requests: '3', tokens: '100', cost: '2' }]
+      { account_id: 'a1', provider_id: 'p1', date: null, first_observed_at: '2026-01-01T00:00:00Z' }]
   ]);
   const result = await queryProviderQuotaOverview(pool, range, 'user', 7);
   assert.equal(result.summary.accounts, 2);
@@ -92,15 +92,15 @@ test('概览保留失败前有效值，日聚合趋势与独立请求贡献不�
   assert.match(pool.calls[0].sql, /DISTINCT ON \(candidate.kind, candidate.unit, candidate.window_key\)/);
   assert.equal(result.coverage.started_at, '2026-01-01T00:00:00Z');
   assert.equal(pool.calls.length, 3);
-  assert.equal([...pool.calls[1].sql.matchAll(/hide_provider_quota/g)].length, 1);
-  assert.match(pool.calls[1].sql, /historical_coverage AS/);
-  assert.match(pool.calls[2].sql, /NOT EXISTS \(SELECT 1 FROM provider_usage_archived/);
-  assert.doesNotMatch(pool.calls[2].sql, /JOIN provider_quota_observation/);
-  assert.match(pool.calls[2].sql, /u.user_id = \$3/);
+  assert.equal([...pool.calls[2].sql.matchAll(/hide_provider_quota/g)].length, 1);
+  assert.match(pool.calls[2].sql, /historical_coverage AS/);
+  assert.match(pool.calls[1].sql, /NOT EXISTS \(SELECT 1 FROM provider_usage_archived/);
+  assert.doesNotMatch(pool.calls[1].sql, /JOIN provider_quota_observation/);
+  assert.match(pool.calls[1].sql, /u.user_id = \$3/);
 });
 
 test('无可见账户时概览不会泄漏请求或趋势', async () => {
-  const pool = mockPool([[], [], [{ provider_id: 'p1', requests: 3, tokens: 100, cost: 2 }]]);
+  const pool = mockPool([[], [{ provider_id: 'p1', requests: 3, tokens: 100, cost: 2 }], []]);
   const result = await queryProviderQuotaOverview(pool, range, 'user', 7);
   assert.equal(result.accounts.length, 0);
   assert.equal(result.trend.length, 0);
@@ -118,7 +118,7 @@ test('概览按账户去重各状态，最新观测只取贡献筛选后的账�
     { ...sample, account_id: 'a3', provider_id: 'p2', observed_at: time(0), last_attempt_status: 'success' },
   ];
   const usage = [{ provider_id: 'p1', date: query.end, requests: '1', tokens: '2', cost: '3' }];
-  const result = await queryProviderQuotaOverview(mockPool([latest, [], usage]), query);
+  const result = await queryProviderQuotaOverview(mockPool([latest, usage, []]), query);
   assert.deepEqual(result.summary, { accounts: 2, providers: 1, success: 1, failed: 1, stale: 2, low: 1 });
   assert.equal(result.coverage.last_observed_at, time(3));
   assert.deepEqual(result.accounts.map(row => row.account_id), ['a1', 'a1', 'a2']);
@@ -136,7 +136,7 @@ test('趋势分组保留供应商展示行，覆盖统计按账户日期去重',
     { ...first, date: '2026-01-22', observed_at: '2026-01-22T00:00:00Z', sample_count: '4', observed_consumption: null, quality: { last_event: 'gap' } },
     { ...first, date: '2026-01-24', observed_at: '2026-01-24T00:00:00Z', sample_count: '5', observed_consumption: '0' }
   ];
-  const result = await queryProviderQuotaOverview(mockPool([[sample, monthly, withoutConsumption], daily, []]), range);
+  const result = await queryProviderQuotaOverview(mockPool([[sample, monthly, withoutConsumption], [], daily]), range);
   assert.equal(result.trend.length, 6);
   assert.equal(result.coverage.samples, 18);
   assert.equal(result.coverage.gaps, 2);
@@ -154,7 +154,7 @@ test('交错的日趋势独立计算各序列间隔，并使用当天去重后�
     day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { provider_id: 'p2', first_observed_at: '2026-01-21T10:00:00Z', sample_count: 3 }),
     day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { provider_id: 'p2', sample_count: 99 }),
   ];
-  const result = await queryProviderQuotaOverview(mockPool([[sample], daily, []]), range);
+  const result = await queryProviderQuotaOverview(mockPool([[sample], [], daily]), range);
   assert.equal(result.coverage.gaps, 1);
   assert.equal(result.coverage.samples, 5);
   assert.equal(result.trend.length, 6);
@@ -167,14 +167,14 @@ test('供应商用量在多个账户间复用，但趋势只返回可见供应�
     { provider_id: 'p1', date: '2026-01-21', requests: '2', tokens: '20', cost: '0.50' },
     { provider_id: 'p3', date: '2026-01-21', requests: '99', tokens: '99', cost: '99' }
   ];
-  const overview = await queryProviderQuotaOverview(mockPool([latest, [], usage]), range);
+  const overview = await queryProviderQuotaOverview(mockPool([latest, usage, []]), range);
   const metrics = ({ requests, tokens, cost }) => ({ requests, tokens, cost });
   assert.deepEqual(overview.accounts.map(metrics), [
     { requests: 5, tokens: 30, cost: 0.75 }, { requests: 5, tokens: 30, cost: 0.75 }, { requests: 0, tokens: 0, cost: 0 }
   ]);
   assert.deepEqual(overview.usage_trend.map(row => [row.date, row.requests]), [['2026-01-20', 3], ['2026-01-21', 2]]);
 
-  const filtered = await queryProviderQuotaOverview(mockPool([latest, [], usage]), { ...range, model_id: 'model' });
+  const filtered = await queryProviderQuotaOverview(mockPool([latest, usage, []]), { ...range, model_id: 'model' });
   assert.deepEqual(filtered.accounts.map(row => row.account_id), ['a1', 'a2']);
   assert.deepEqual(filtered.usage_trend, overview.usage_trend);
 });
