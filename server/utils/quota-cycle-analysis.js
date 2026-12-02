@@ -432,32 +432,32 @@ async function processObservation(db, observation, items = observation.items || 
 async function reconcileCycles(db, options = {}) {
   return transaction(db,async client=>{
     const now=options.now?new Date(options.now):new Date();
-    const work=await client.query(`SELECT * FROM quota_cycle_series WHERE dirty OR due_at <= $1 ORDER BY account_id,kind,unit,window_key`,[now]);
+    const { rows: work } = await client.query(`SELECT account_id,kind,unit,window_key FROM quota_cycle_series
+      WHERE dirty OR due_at <= $1 ORDER BY account_id,kind,unit,window_key`, [now]);
     const requestTables = createRequestTableProbe(client);
     let count=0;
-    for (const row of work.rows) {
-      const series=[row.account_id,row.kind,row.unit,row.window_key];
+    for (const { account_id: accountId, kind, unit, window_key: windowKey } of work) {
+      const series = [accountId, kind, unit, windowKey];
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(series)]);
-      const locked = await client.query(`SELECT series.*,CASE WHEN series.request_dirty THEN EXISTS(
+      const { rows: [state] } = await client.query(`SELECT dirty,due_at,request_dirty,rebuild_required,CASE WHEN request_dirty THEN EXISTS(
         SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1
       ) ELSE FALSE END AS has_dirty_attempts
-        FROM quota_cycle_series series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, series);
-      Object.assign(row,locked.rows[0]);
-      if (!row.dirty && (!row.due_at || new Date(row.due_at)>now)) continue;
+        FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, series);
+      if (!state || (!state.dirty && (!state.due_at || new Date(state.due_at) > now))) continue;
       const reader = { tables: requestTables, samples: createRequestSampleReader(client, requestTables) };
-      const rebuiltIds = row.rebuild_required ? await rebuild(client, ...series, reader, options) : [];
+      const rebuiltIds = state.rebuild_required ? await rebuild(client, ...series, reader, options) : [];
       const cycles=await client.query(`SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
         AND (c.id=ANY($6::uuid[]) OR ended_at IS NULL OR state='exhausted_pending_reconciliation' OR EXISTS(SELECT 1 FROM quota_change_intervals i WHERE i.cycle_id=c.id AND i.needs_link)
         OR ($5 AND (NOT $7 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
           WHERE d.account_id=$1 AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at)))))`,
-      [...series,row.request_dirty,rebuiltIds,row.has_dirty_attempts]);
+      [...series,state.request_dirty,rebuiltIds,state.has_dirty_attempts]);
       const rebuiltCycles = new Set(rebuiltIds);
       for (const cycle of cycles.rows) {
         if (!rebuiltCycles.has(cycle.id)) {
           const intervals=await client.query(`SELECT * FROM quota_change_intervals i WHERE cycle_id=$1 AND (needs_link OR ($2 AND (
             NOT $4 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
               WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))))) ORDER BY sequence`,
-          [cycle.id,row.request_dirty,row.account_id,row.has_dirty_attempts]);
+          [cycle.id,state.request_dirty,accountId,state.has_dirty_attempts]);
           for (const interval of intervals.rows) {
             await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
           }
@@ -471,15 +471,15 @@ async function reconcileCycles(db, options = {}) {
           cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
         }
         cycle.version++;
-        await publish(client,cycle,row.rebuild_required?'backfill':'reconciliation',facts,coverage);
+        await publish(client,cycle,state.rebuild_required?'backfill':'reconciliation',facts,coverage);
       }
       await client.query(`UPDATE quota_cycle_series SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$5,
         due_at=(SELECT MIN(reconciliation_due_at) FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND confirmed_at IS NULL AND state='exhausted_pending_reconciliation')
         WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4`,[...series,now]);
       count++;
     }
-    if (work.rows.length) {
-      const accountIds = [...new Set(work.rows.map(row => row.account_id))];
+    if (work.length) {
+      const accountIds = [...new Set(work.map(row => row.account_id))];
       await client.query(`DELETE FROM quota_cycle_dirty_attempts d WHERE d.account_id=ANY($1::uuid[])
         AND NOT EXISTS(SELECT 1 FROM quota_cycle_series s WHERE s.account_id=d.account_id AND s.dirty)`, [accountIds]);
     }
