@@ -4,9 +4,13 @@ async function withTransaction(db, operation, { readSnapshot = false, allowExist
   if (allowExistingClient && (typeof db.connect !== 'function' || typeof db.totalCount !== 'number')) return operation(db);
   const client = await db.connect();
   let releaseError;
+  let connectionError;
+  const onError = error => { connectionError ??= error; };
   try {
+    client.on?.('error', onError);
     await client.query(readSnapshot ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
     const result = await operation(client);
+    if (connectionError) throw connectionError;
     await client.query('COMMIT');
     return result;
   } catch (error) {
@@ -14,7 +18,8 @@ async function withTransaction(db, operation, { readSnapshot = false, allowExist
     catch (rollbackError) { releaseError = rollbackError; }
     throw error;
   } finally {
-    client.release(releaseError);
+    client.removeListener?.('error', onError);
+    client.release(releaseError ?? connectionError);
   }
 }
 

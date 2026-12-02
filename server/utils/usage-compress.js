@@ -25,6 +25,7 @@ const { logRetention } = require('./retention-log');
 const { isHealthy, getRetentionConfig } = require('./usage-agg');
 const { SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
+const { withTransaction } = require('./postgres-transaction');
 
 const GB = 1024 * 1024 * 1024;
 // 大小阈值模式：压缩到表大小回落到阈值的 90% 以下才算达标
@@ -183,58 +184,49 @@ async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
  */
 async function compressSession(sessionId, { dryRun = false } = {}) {
   await ensureUsageCompressColumns();
+  let result;
+  try {
+    result = dryRun ? await encodeSession(pool, sessionId, false)
+      : await withTransaction(pool, client => encodeSession(client, sessionId, true));
+  } catch (err) {
+    Logger.error(`[压缩] 会话 ${sessionId} 处理失败: ${err.message}`);
+    throw err;
+  }
+  if (result.skipped) {
+    logRetention(`[压缩] 会话 ${sessionId} ${result.recordCount ? '已压缩' : '无记录'}，跳过`);
+  } else {
+    logRetention(`[压缩]${dryRun ? '[dry-run]' : ''} 会话 ${sessionId}：${result.recordCount} 条记录，压缩 ${result.compressedCount} 行，节省 ${formatBytes(result.savedBytes)}`);
+  }
+  return result;
+}
+
+async function encodeSession(db, sessionId, persist) {
+  const metadata = await loadSessionRecords(db, sessionId, persist);
+  const recordCount = metadata.length;
+  const skipped = !recordCount ? 'no-records' : metadata.some(row => isArchived(row.plugin_meta)) ? 'already-archived' : null;
+  if (skipped) return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
+
   let compressedCount = 0;
   let originalBytes = 0;
   let deltaBytes = 0;
-  let recordCount;
-  const client = dryRun ? null : await pool.connect();
-  const onError = err => Logger.error(`[压缩] 会话 ${sessionId} 数据库连接错误: ${err.message}`);
-  client?.on('error', onError);
-  const db = client ?? pool;
-  try {
-    if (client) await client.query('BEGIN');
-    const metadata = await loadSessionRecords(db, sessionId, Boolean(client));
-    recordCount = metadata.length;
-    const skipped = !recordCount ? 'no-records' : metadata.some(row => isArchived(row.plugin_meta)) ? 'already-archived' : null;
-    if (skipped) {
-      if (client) await client.query('COMMIT');
-      logRetention(`[压缩] 会话 ${sessionId} ${recordCount ? '已压缩' : '无记录'}，跳过`);
-      return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
-    }
-    const pending = [];
-    const compressedAt = client ? new Date().toISOString() : null;
-    const encode = createSessionEncoder();
-    for await (const rec of readSessionMessages(db, sessionId, metadata)) {
-      if (client && client._connected === false) throw new Error('数据库连接已关闭，取消当前会话压缩');
-      const { row, storedBytes } = encode(rec);
-      if (row.storage_mode === 'delta') compressedCount++;
-      originalBytes += row.orig_ctx_bytes;
-      deltaBytes += storedBytes;
-      if (client) {
-        pending.push(row);
-        if (pending.length === MESSAGE_BATCH_SIZE) {
-          await writeSessionMessages(client, pending, compressedAt);
-          pending.length = 0;
-        }
+  const pending = [];
+  const compressedAt = persist ? new Date().toISOString() : null;
+  const encode = createSessionEncoder();
+  for await (const rec of readSessionMessages(db, sessionId, metadata)) {
+    const { row, storedBytes } = encode(rec);
+    if (row.storage_mode === 'delta') compressedCount++;
+    originalBytes += row.orig_ctx_bytes;
+    deltaBytes += storedBytes;
+    if (persist) {
+      pending.push(row);
+      if (pending.length === MESSAGE_BATCH_SIZE) {
+        await writeSessionMessages(db, pending, compressedAt);
+        pending.length = 0;
       }
     }
-    if (client) {
-      if (client._connected === false) throw new Error('数据库连接已关闭，取消提交');
-      if (pending.length) await writeSessionMessages(client, pending, compressedAt);
-      await client.query('COMMIT');
-    }
-  } catch (err) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
-    Logger.error(`[压缩] 会话 ${sessionId} 事务回滚: ${err.message}`);
-    throw err;
-  } finally {
-    client?.removeListener('error', onError);
-    client?.release();
   }
-
-  const savedBytes = originalBytes - deltaBytes;
-  logRetention(`[压缩]${dryRun ? '[dry-run]' : ''} 会话 ${sessionId}：${recordCount} 条记录，压缩 ${compressedCount} 行，节省 ${formatBytes(savedBytes)}`);
-  return { sessionId, recordCount, compressedCount, originalBytes, deltaBytes, savedBytes };
+  if (pending.length) await writeSessionMessages(db, pending, compressedAt);
+  return { sessionId, recordCount, compressedCount, originalBytes, deltaBytes, savedBytes: originalBytes - deltaBytes };
 }
 
 // ---------- 导出 3：批量压缩（分批 + sleep + 健康检查） ----------
