@@ -545,12 +545,17 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   for (const [key,field] of Object.entries(FACT_FILTERS)) {
     if (options[key]) { params.push(options[key]); conditions.push(`snapshot->>'${field}'=$${params.length}`); }
   }
-  const source=`(SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests WHERE ${conditions.join(' AND ')}
-    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC) facts`;
-  const total=await db.query(`SELECT COUNT(*)::int AS total FROM ${source}`,params);
-  const selected=await db.query(`SELECT * FROM ${source} ORDER BY snapshot->>'started_at' DESC,attempt_id LIMIT $${params.length+1} OFFSET $${params.length+2}`,
-    [...params,options.limit,(options.page-1)*options.limit]);
-  const paged=selected.rows;
+  const selected = await db.query(`WITH matches AS (
+    SELECT DISTINCT ON(attempt_id) attempt_id,interval_id,snapshot->>'started_at' AS started_at
+    FROM quota_interval_requests WHERE ${conditions.join(' AND ')}
+    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id
+  ), page AS (
+    SELECT * FROM matches ORDER BY started_at DESC,attempt_id LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+  ) SELECT tally.total,page.attempt_id,detail.snapshot,detail.relation FROM (SELECT COUNT(*)::int AS total FROM matches) tally
+    LEFT JOIN page ON TRUE LEFT JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    ORDER BY page.started_at DESC,page.attempt_id`, [...params, options.limit, (options.page - 1) * options.limit]);
+  const total = selected.rows[0].total;
+  const paged = selected.rows.flatMap(({ attempt_id, snapshot, relation }) => attempt_id ? [{ attempt_id, snapshot, relation }] : []);
   if (paged.length) {
     const attemptIds = paged.map(row => row.attempt_id);
     const links = await db.query(`SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests
@@ -562,7 +567,7 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
       row.samples = samples.get(row.attempt_id) ?? row.snapshot.quota_samples ?? [];
     }
   }
-  return { rows: paged, total: total.rows[0].total, page: options.page, limit: options.limit };
+  return { rows: paged, total, page: options.page, limit: options.limit };
 }
 async function exportQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   return transaction(db, client => exportCurrentQuotaCycle(client, id, query, scope, userId), 'ISOLATION LEVEL REPEATABLE READ READ ONLY');

@@ -20,6 +20,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   const intervalWrites = [];
+  const requestPageReads = [];
   const factReads = new Map();
   const db = { query: async (sql, params) => {
     queryCount++;
@@ -27,6 +28,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
+    if (text.includes('SELECT DISTINCT ON(attempt_id)') && text.includes('CASE relation')) requestPageReads.push(text);
     if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
@@ -146,6 +148,17 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const { result: largePage, queries: largePageQueries } = await readRequests(200);
     assert.equal(largePage.rows.length, 200);
     assert.equal(largePageQueries, singleRequestQueries);
+    requestPageReads.length = 0;
+    const nextPage = await cycle.queryQuotaRequests(db, id, { ...range, limit: 200, page: 2 }, 'user', 1);
+    assert.equal(nextPage.total, 207);
+    assert.equal(nextPage.rows.length, 7);
+    assert.equal(new Set([...largePage.rows, ...nextPage.rows].map(row => row.attempt_id)).size, 207);
+    assert.equal(requestPageReads.length, 1, '总数与分页只去重一次');
+    const beyond = await cycle.queryQuotaRequests(db, id, { ...range, limit: 200, page: 3 }, 'user', 1);
+    assert.deepEqual(beyond, { rows: [], total: 207, page: 3, limit: 200 });
+    const unmatched = await cycle.queryQuotaRequests(db, id, { ...range, model_id: 'missing' }, 'user', 1);
+    assert.equal(unmatched.total, 0);
+    assert.deepEqual(unmatched.rows, []);
     await observe(1001,0,t(7200));
     await cycle.reconcileCycles(db,{now:t(1200)});
     const closed = (await cycle.queryQuotaCycle(db,id,range)).cycle;
