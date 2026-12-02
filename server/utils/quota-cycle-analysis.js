@@ -8,7 +8,7 @@ const { reportBatches, readPublicationBatch, preparePublication, publishReports 
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
 const { saveObservationSample } = require('./quota-cycle-samples');
-const { listReconciliationSeries, readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
+const { listReconciliationSeries, lockReconciliationSeries, readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -242,12 +242,8 @@ async function reconcileCycles(db, options = {}) {
     const finished = [];
     for (const item of work) {
       const series = [item.account_id, item.kind, item.unit, item.window_key];
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(series)]);
-      const { rows: [state] } = await client.query(`SELECT dirty,due_at,request_dirty,rebuild_required,CASE WHEN request_dirty THEN EXISTS(
-        SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1
-      ) ELSE FALSE END AS has_dirty_attempts
-        FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, series);
-      if (!state || (!state.dirty && (!state.due_at || new Date(state.due_at) > now))) continue;
+      const state = await lockReconciliationSeries(client, series, now);
+      if (!state) continue;
       const linkRequests = createSeriesAttribution();
       const rebuiltIds = state.rebuild_required ? await rebuild(client, ...series, linkRequests, options) : [];
       const cycleWork = await readReconciliationWork(client, series, state, rebuiltIds);

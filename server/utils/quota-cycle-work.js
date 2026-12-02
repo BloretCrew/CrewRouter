@@ -8,6 +8,16 @@ async function listReconciliationSeries(db, now) {
   return rows;
 }
 
+async function lockReconciliationSeries(db, series, now) {
+  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(series)]);
+  const { rows: [state] } = await db.query(`SELECT request_dirty,rebuild_required,CASE WHEN request_dirty THEN EXISTS(
+    SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1
+  ) ELSE FALSE END AS has_dirty_attempts
+    FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
+      AND (dirty OR due_at <= $5) FOR UPDATE`, [...series, now]);
+  return state;
+}
+
 async function readReconciliationWork(db, series, { request_dirty: requestDirty, has_dirty_attempts: hasDirtyAttempts }, rebuiltIds) {
   const { rows } = await db.query(`WITH candidate_cycles AS (
     SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
@@ -40,4 +50,4 @@ async function finishReconciliationWork(db, finished, now) {
       (finished.account_id,finished.kind,finished.unit,finished.window_key)`, [JSON.stringify(finished), now]);
 }
 
-module.exports = { listReconciliationSeries, readReconciliationWork, finishReconciliationWork };
+module.exports = { listReconciliationSeries, lockReconciliationSeries, readReconciliationWork, finishReconciliationWork };
