@@ -84,3 +84,31 @@ test('单连接可完成压缩，并发任务只会压缩同一会话一次', as
   const { rows } = await pool.query('SELECT messages, storage_mode, delta_seq, delta_base FROM usage_records ORDER BY id');
   assert.deepEqual(rows.map(row => row.messages), [[{ role: 'user' }], [{ role: 'assistant' }]]);
 });
+
+test('后续批次写入数量不一致时回滚整个会话', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-rollback');
+  const pool = cluster.track(new Pool({ ...cluster.connection, max: 1 }));
+  await cluster.assertIsolation(pool);
+  await pool.query(`CREATE TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records
+    SELECT id, '2026-01-01'::timestamp, '{"attribution":{"sessionId":"rollback","archived":false}}',
+      jsonb_build_array(jsonb_build_object('role', 'user'), jsonb_build_object('role', 'assistant', 'content', id))
+    FROM generate_series(1, 18) AS input(id);
+    CREATE FUNCTION skip_compressed_row() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM usage_records WHERE id = 16 AND plugin_meta->'attribution'->>'archived' = 'true') THEN
+        RAISE EXCEPTION '前一批次尚未写入';
+      END IF;
+      RETURN NULL;
+    END;
+    $$;
+    CREATE TRIGGER skip_compressed_row BEFORE UPDATE ON usage_records
+    FOR EACH ROW WHEN (OLD.id = 17) EXECUTE FUNCTION skip_compressed_row()`);
+  const { ensureUsageCompressColumns, compressSession } = loadCompression(pool);
+  await ensureUsageCompressColumns();
+  const snapshotSql = 'SELECT * FROM usage_records ORDER BY id';
+  const { rows: before } = await pool.query(snapshotSql);
+  await assert.rejects(compressSession('rollback'), /会话压缩写入数量不一致/);
+  const { rows: after } = await pool.query(snapshotSql);
+  assert.deepEqual(after, before);
+});

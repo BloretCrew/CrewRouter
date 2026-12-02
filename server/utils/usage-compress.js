@@ -32,7 +32,7 @@ const SIZE_RECOVER_RATIO = 0.9;
 const MAX_CHAIN_RECORDS = 2000;
 // 手动 runCompressOnce 单次运行的总会话数上限（可被 opts 覆盖）
 const DEFAULT_MAX_TOTAL_SESSIONS = 200;
-const MESSAGE_READ_BATCH_SIZE = 16;
+const MESSAGE_BATCH_SIZE = 16;
 
 // ---------- DDL（幂等） ----------
 
@@ -95,8 +95,8 @@ async function loadSessionRecords(db, sessionId, lockRows) {
 }
 
 async function* readSessionMessages(db, sessionId, metadata) {
-  for (let offset = 0; offset < metadata.length; offset += MESSAGE_READ_BATCH_SIZE) {
-    const ids = metadata.slice(offset, offset + MESSAGE_READ_BATCH_SIZE).map(row => row.id);
+  for (let offset = 0; offset < metadata.length; offset += MESSAGE_BATCH_SIZE) {
+    const ids = metadata.slice(offset, offset + MESSAGE_BATCH_SIZE).map(row => row.id);
     const { rows } = await db.query(`
       SELECT usage.id, usage.messages
       FROM unnest($2::bigint[]) WITH ORDINALITY AS requested(id, position)
@@ -110,6 +110,25 @@ async function* readSessionMessages(db, sessionId, metadata) {
       yield row;
     }
   }
+}
+
+async function writeSessionMessages(client, rows, compressedAt) {
+  const { rowCount } = await client.query(`
+    UPDATE usage_records usage
+    SET messages = batch.messages,
+        storage_mode = batch.storage_mode,
+        delta_seq = batch.delta_seq,
+        delta_base = batch.delta_base,
+        orig_ctx_msgs = batch.orig_ctx_msgs,
+        orig_ctx_bytes = batch.orig_ctx_bytes,
+        plugin_meta = jsonb_set(
+          jsonb_set(COALESCE(usage.plugin_meta, '{}'::jsonb), '{attribution,compressedAt}', to_jsonb($2::text)),
+          '{attribution,archived}', 'true'::jsonb)
+    FROM jsonb_to_recordset($1::jsonb) AS batch(id bigint, messages jsonb, storage_mode text,
+      delta_seq integer, delta_base integer, orig_ctx_msgs integer, orig_ctx_bytes bigint)
+    WHERE usage.id = batch.id
+  `, [JSON.stringify(rows), compressedAt]);
+  if (rowCount !== rows.length) throw new Error('会话压缩写入数量不一致');
 }
 
 // ---------- 公共前缀（数组元素级，JSON 序列化 hash 比对） ----------
@@ -253,6 +272,8 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
       logRetention(`[压缩] 会话 ${sessionId} ${recordCount ? '已压缩' : '无记录'}，跳过`);
       return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
     }
+    const pending = [];
+    const compressedAt = client ? new Date().toISOString() : null;
     for await (const rec of readSessionMessages(db, sessionId, metadata)) {
       if (client && client._connected === false) throw new Error('数据库连接已关闭，取消当前会话压缩');
       const msgs = Array.isArray(rec.messages) ? rec.messages : [];
@@ -275,24 +296,18 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
       originalBytes += originalSize;
       deltaBytes += storedSize;
       if (client) {
-        await client.query(`
-          UPDATE usage_records
-          SET messages = $2::jsonb,
-              storage_mode = $3,
-              delta_seq = $4,
-              delta_base = $5,
-              orig_ctx_msgs = $6,
-              orig_ctx_bytes = $7,
-              plugin_meta = jsonb_set(
-                jsonb_set(COALESCE(plugin_meta, '{}'::jsonb), '{attribution,compressedAt}', $8::jsonb),
-                '{attribution,archived}', 'true'::jsonb)
-          WHERE id = $1
-        `, [rec.id, JSON.stringify(storedMessages), mode, seq, base, msgs.length, originalSize, JSON.stringify(new Date().toISOString())]);
+        pending.push({ id: rec.id, messages: storedMessages, storage_mode: mode, delta_seq: seq,
+          delta_base: base, orig_ctx_msgs: msgs.length, orig_ctx_bytes: originalSize });
+        if (pending.length === MESSAGE_BATCH_SIZE) {
+          await writeSessionMessages(client, pending, compressedAt);
+          pending.length = 0;
+        }
       }
       previousHashes = curHashes;
     }
     if (client) {
       if (client._connected === false) throw new Error('数据库连接已关闭，取消提交');
+      if (pending.length) await writeSessionMessages(client, pending, compressedAt);
       await client.query('COMMIT');
     }
   } catch (err) {

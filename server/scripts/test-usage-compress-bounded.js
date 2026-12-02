@@ -36,7 +36,11 @@ const client = {
       lockedMessageReads.push(args[1]);
       return readRows(sql, args);
     }
-    if (sql.includes('UPDATE usage_records') && sql.includes('SET messages')) updates.push(args);
+    if (sql.includes('UPDATE usage_records') && sql.includes('SET messages')) {
+      const batch = JSON.parse(args[0]);
+      updates.push(batch);
+      return { rowCount: batch.length };
+    }
     return { rows: [], rowCount: 1 };
   },
   on() {},
@@ -73,10 +77,12 @@ Module._load = function(request, parent, isMain) {
     const result = await compressSession('session-1');
     assert.equal(result.recordCount, 18);
     assert.equal(result.compressedCount, 17);
-    assert.equal(updates.length, 18);
+    assert.deepEqual(updates.map(batch => batch.length), [16, 2]);
     assert.equal(migrations, 5);
     assert.deepEqual(lockedMessageReads, [records.slice(0, 16).map(row => row.id), [17, 18]]);
-    const restored = expandSessionMessages(records.map((row, i) => ({ ...row, messages: JSON.parse(updates[i][1]), storage_mode: updates[i][2], delta_seq: updates[i][3], delta_base: updates[i][4] })));
+    const written = updates.flat();
+    assert.deepEqual(written.map(row => row.id), records.map(row => row.id));
+    const restored = expandSessionMessages(written);
     assert.deepEqual(restored, records.map((row) => row.messages));
     console.log('usage-compress-bounded: bounded reads and round-trip passed');
   } finally {
