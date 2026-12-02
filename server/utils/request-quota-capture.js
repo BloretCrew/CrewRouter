@@ -186,29 +186,34 @@ async function heartbeatInstance(db = getQuotaCapturePool(), options = {}) {
 
 async function recoverInterruptedAttempts(db = getQuotaCapturePool(), options = {}) {
   const config = await getCaptureConfig(db);
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-    const expired = await client.query(`SELECT id,heartbeat_at FROM quota_capture_instances
-      WHERE expires_at<=NOW() AND EXISTS(SELECT 1 FROM request_attempts a WHERE a.owner_id=quota_capture_instances.id AND a.status='running')
-      ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT $1`, [options.recoveryBatchSize || 100]);
-    const ids = expired.rows.map(row => row.id);
-    const attempts = await client.query(`SELECT a.*,i.heartbeat_at FROM request_attempts a
-      LEFT JOIN quota_capture_instances i ON i.id=a.owner_id
-      WHERE a.status='running' AND (a.owner_id=ANY($1::uuid[]) OR a.owner_id IS NULL)
-      ORDER BY a.started_at FOR UPDATE OF a SKIP LOCKED LIMIT $2`, [ids,options.recoveryBatchSize || 100]);
-    for (const attempt of attempts.rows) {
-      await client.query(`UPDATE request_attempts SET status='failed',error_class='process_interrupted',usage_quality='unknown',
-        ended_at=GREATEST(started_at,LEAST(NOW(),COALESCE($2::timestamptz,started_at))),
-        termination_quality=jsonb_build_object('interrupted',TRUE,'end_time_inferred',TRUE,
-          'end_time_basis',CASE WHEN $2::timestamptz IS NULL THEN 'started_at_only' ELSE 'last_owner_heartbeat' END,
-          'recovered_at',NOW()) WHERE id=$1 AND status='running'`, [attempt.id,attempt.heartbeat_at]);
-      await enqueue(client,attempt,'terminal',!config.enabled ? 'capture_disabled' : attempt.capture_status==='unsupported' ? 'capture_unavailable' : null);
-    }
-    await client.query('COMMIT');
-    return { recovered:attempts.rowCount };
-  } catch (error) { await client.query('ROLLBACK'); throw error; }
-  finally { client.release(); }
+  const { rows: [{ recovered }] } = await db.query(`WITH expired_owners AS (
+    SELECT id,heartbeat_at FROM quota_capture_instances
+    WHERE expires_at<=NOW() AND EXISTS(SELECT 1 FROM request_attempts a WHERE a.owner_id=quota_capture_instances.id AND a.status='running')
+    ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT $1
+  ), interrupted AS (
+    SELECT a.id,owner.heartbeat_at FROM request_attempts a LEFT JOIN expired_owners owner ON owner.id=a.owner_id
+    WHERE a.status='running' AND (a.owner_id IS NULL OR owner.id IS NOT NULL)
+    ORDER BY a.started_at FOR UPDATE OF a SKIP LOCKED LIMIT $1
+  ), recovered_attempts AS (
+    UPDATE request_attempts a SET status='failed',error_class='process_interrupted',usage_quality='unknown',
+      ended_at=GREATEST(a.started_at,LEAST(NOW(),COALESCE(interrupted.heartbeat_at,a.started_at))),
+      termination_quality=jsonb_build_object('interrupted',TRUE,'end_time_inferred',TRUE,
+        'end_time_basis',CASE WHEN interrupted.heartbeat_at IS NULL THEN 'started_at_only' ELSE 'last_owner_heartbeat' END,
+        'recovered_at',NOW())
+    FROM interrupted WHERE a.id=interrupted.id AND a.status='running'
+    RETURNING a.id,a.account_id,CASE WHEN NOT $2::boolean THEN 'capture_disabled'
+      WHEN a.capture_status='unsupported' THEN 'capture_unavailable' END AS reason
+  ), queued_jobs AS (
+    INSERT INTO quota_capture_jobs(id,attempt_id,phase,account_id,status,error,completed_at)
+    SELECT gen_random_uuid(),id,'terminal',account_id,CASE WHEN reason IS NULL THEN 'pending' ELSE 'unsupported' END,
+      reason,CASE WHEN reason IS NOT NULL THEN NOW() END FROM recovered_attempts
+    ON CONFLICT(attempt_id,phase) DO NOTHING RETURNING id,attempt_id,phase,error
+  ), unsupported_samples AS (
+    INSERT INTO request_quota_samples(id,attempt_id,phase,job_id,quality)
+    SELECT gen_random_uuid(),attempt_id,phase,id,jsonb_build_object('status','unsupported','reason',error)
+    FROM queued_jobs WHERE error IS NOT NULL
+  ) SELECT COUNT(*)::int AS recovered FROM recovered_attempts`, [options.recoveryBatchSize || 100, config.enabled]);
+  return { recovered };
 }
 
 async function beginAttempt(context = {}, provider, key, options = {}) {

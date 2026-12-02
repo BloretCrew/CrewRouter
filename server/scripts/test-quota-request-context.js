@@ -965,6 +965,54 @@ test('PostgreSQL capture only saves a completed sample for the current job lease
   ]));
 });
 
+test('PostgreSQL capture restores interrupted attempts with one write per batch', async context => {
+  const { Pool } = require('pg');
+  const { randomUUID } = require('node:crypto');
+  const cluster = createIsolatedPostgresFixture(context, 'capture-recovery');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  const capture = require('../utils/request-quota-capture');
+  await db.query('CREATE TABLE providers(id TEXT PRIMARY KEY)');
+  await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
+  await capture.ensureRequestQuotaSchema(db);
+  const expiredOwner = randomUUID();
+  const liveOwner = randomUUID();
+  await db.query(`INSERT INTO quota_capture_instances(id,heartbeat_at,expires_at)
+    VALUES($1,'2026-01-01T00:00:45Z',NOW()-INTERVAL '1 minute'),($2,NOW(),NOW()+INTERVAL '1 hour')`, [expiredOwner, liveOwner]);
+  const pending = randomUUID();
+  const unsupported = randomUUID();
+  const alreadyQueued = randomUUID();
+  const live = randomUUID();
+  for (const [id, ownerId, second, captureStatus] of [
+    [live, liveOwner, '00', 'pending'], [pending, expiredOwner, '01', 'pending'],
+    [unsupported, null, '02', 'unsupported'], [alreadyQueued, expiredOwner, '03', 'unsupported'],
+  ]) {
+    await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,owner_id)
+      VALUES($1,$2,'fixture',$3,'running',$4,$5)`, [id, randomUUID(), `2026-01-01T00:00:${second}Z`, captureStatus, ownerId]);
+  }
+  await db.query(`INSERT INTO quota_capture_jobs(id,attempt_id,phase,status) VALUES($1,$2,'terminal','pending')`, [randomUUID(), alreadyQueued]);
+  const statements = [];
+  const pool = { query(sql, params) { statements.push(sql); return db.query(sql, params); } };
+  await capture.getCaptureConfig(pool);
+  statements.length = 0;
+  assert.deepEqual(await capture.recoverInterruptedAttempts(pool, { recoveryBatchSize: 2 }), { recovered: 2 });
+  assert.equal(statements.length, 1);
+  const readState = async () => new Map((await db.query(`SELECT a.id,a.status,a.ended_at,a.termination_quality->>'end_time_basis' AS time_basis,
+    j.status AS job_status,s.quality FROM request_attempts a LEFT JOIN quota_capture_jobs j ON j.attempt_id=a.id
+    LEFT JOIN request_quota_samples s ON s.job_id=j.id`)).rows.map(({ id, ...rest }) => [id, rest]));
+  const running = { status: 'running', ended_at: null, time_basis: null, job_status: null, quality: null };
+  assert.deepEqual(await readState(), new Map([
+    [live, running], [alreadyQueued, { ...running, job_status: 'pending' }],
+    [pending, { status: 'failed', ended_at: new Date('2026-01-01T00:00:45Z'), time_basis: 'last_owner_heartbeat', job_status: 'pending', quality: null }],
+    [unsupported, { status: 'failed', ended_at: new Date('2026-01-01T00:00:02Z'), time_basis: 'started_at_only', job_status: 'unsupported',
+      quality: { status: 'unsupported', reason: 'capture_unavailable' } }],
+  ]));
+  assert.deepEqual(await capture.recoverInterruptedAttempts(pool), { recovered: 1 });
+  assert.deepEqual((await readState()).get(alreadyQueued),
+    { status: 'failed', ended_at: new Date('2026-01-01T00:00:45Z'), time_basis: 'last_owner_heartbeat', job_status: 'pending', quality: null });
+  assert.deepEqual(await capture.recoverInterruptedAttempts(pool), { recovered: 0 });
+});
+
 test('logical request schema is idempotent in isolated PostgreSQL', async context => {
   const { Pool } = require('pg');
   const cluster = createIsolatedPostgresFixture(context, 'quota-logical');
