@@ -5,6 +5,7 @@ const {
   DEFAULT_IMAGE_MIME, imageSourceToAnthropic,
   parseDataUri, mediaPlaceholder, isMediaBlock, withMediaPlaceholders
 } = require('./helpers');
+const { usageImageTokens } = require('../utils/usage-image-tokens');
 
 const REQUEST_KEYS = new Set(['model', 'messages', 'system', 'max_tokens', 'temperature', 'top_p', 'top_k', 'stop_sequences', 'stream', 'tools', 'tool_choice', 'thinking']);
 const RESPONSE_KEYS = new Set(['id', 'type', 'role', 'content', 'model', 'stop_reason', 'stop_sequence', 'usage']);
@@ -170,7 +171,14 @@ function decodeUsage(usage) {
   const cacheRead = usage.cache_read_input_tokens || 0;
   const cacheCreation = usage.cache_creation_input_tokens || 0;
   const input = usage.input_tokens || 0;
-  return { inputTokens: input + cacheRead + cacheCreation, outputTokens: usage.output_tokens || 0, cachedInputTokens: cacheRead, cacheCreationInputTokens: cacheCreation, passthrough: { anthropic: omitKnown(usage, new Set(['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'])) } };
+  return {
+    inputTokens: input + cacheRead + cacheCreation,
+    outputTokens: usage.output_tokens || 0,
+    cachedInputTokens: cacheRead,
+    cacheCreationInputTokens: cacheCreation,
+    imageTokens: usageImageTokens(usage, 'anthropic'),
+    passthrough: { anthropic: omitKnown(usage, new Set(['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'])) }
+  };
 }
 
 function encodeUsage(usage) {

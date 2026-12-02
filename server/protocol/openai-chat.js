@@ -6,6 +6,7 @@ const {
   splitMediaBlocks, mediaPlaceholder, parseDataUri,
   isMediaBlock, placeholderBlock
 } = require('./helpers');
+const { usageImageTokens } = require('../utils/usage-image-tokens');
 
 const TOOL_RESULT_MEDIA_NOTICE = '[tool result media]';
 
@@ -259,6 +260,7 @@ function decodeUsage(usage) {
     cacheCreationInputTokens: usage.prompt_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens
       ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
     reasoningTokens: usage.completion_tokens_details?.reasoning_tokens ?? usage.output_tokens_details?.reasoning_tokens ?? 0,
+    imageTokens: usageImageTokens(usage, 'openai'),
     passthrough: { openai: omitKnown(usage, new Set(['prompt_tokens', 'completion_tokens', 'total_tokens', 'prompt_tokens_details', 'completion_tokens_details', 'cached_tokens'])) }
   };
 }

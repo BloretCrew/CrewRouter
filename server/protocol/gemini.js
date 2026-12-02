@@ -5,6 +5,7 @@ const {
   imageSourceToGemini, parseDataUri, mediaPlaceholder, splitMediaBlocks
 } = require('./helpers');
 const { GEMINI_USAGE_KEYS } = require('./gemini-usage');
+const { usageImageTokens } = require('../utils/usage-image-tokens');
 
 const TOOL_RESULT_MEDIA_NOTICE = '[tool result media]';
 const {
@@ -369,6 +370,7 @@ function decodeUsage(usage) {
     candidatesTokens: candidates,
     totalTokens: usage.totalTokenCount !== undefined ? numeric(usage.totalTokenCount) : prompt + candidates + thoughts + toolUse,
     cachedInputTokens: numeric(usage.cachedContentTokenCount),
+    imageTokens: usageImageTokens(usage, 'gemini'),
     reasoningTokens: thoughts,
     toolUseInputTokens: toolUse,
     passthrough: { gemini: omitKnown(usage, GEMINI_USAGE_KEYS) }

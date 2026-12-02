@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { calculateCost, countImageBlocks, estimateImageTokens, DEFAULT_IMAGE_TOKEN_ESTIMATE } = require('../utils/billing');
 const { normalizeUsageTokens } = require('../utils/token-normalize');
+const { decodeResponse } = require('../protocol/bridge');
 
 test('image_ratio=1 keeps the legacy weighted token formula', () => {
   const result = calculateCost(
@@ -99,4 +100,17 @@ test('normalizeUsageTokens extracts image tokens from provider usage details', (
 
   const anthropic = normalizeUsageTokens({ input_tokens: 100, output_tokens: 10, image_tokens: 40 }, 'anthropic');
   assert.equal(anthropic.imageTokens, 40);
+});
+
+test('bridge and native proxy agree on reported image tokens across upstream dialects', () => {
+  for (const [format, usage, expected] of [
+    ['openai', { prompt_tokens_details: { image_tokens: 250 } }, 250],
+    ['responses', { input_tokens_details: { image_tokens: 230 } }, 230],
+    ['anthropic', { imageTokens: 40 }, 40],
+    ['gemini', { promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 30 }, { modality: 'TEXT', tokenCount: 60 }, { modality: 'IMAGE', tokenCount: 10 }] }, 40],
+  ]) {
+    const body = format === 'gemini' ? { usageMetadata: usage } : { usage };
+    assert.equal(decodeResponse(format, body).usage.imageTokens, expected, format);
+    assert.equal(normalizeUsageTokens(usage, format).imageTokens, expected, format);
+  }
 });

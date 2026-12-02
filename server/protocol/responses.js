@@ -6,6 +6,7 @@ const {
   parseDataUri, mediaPlaceholder
 } = require('./helpers');
 const { responsesUsageFromIr } = require('./wire-shapes');
+const { usageImageTokens } = require('../utils/usage-image-tokens');
 const REQUEST_KEYS = new Set(['model', 'input', 'instructions', 'max_output_tokens', 'temperature', 'top_p', 'stream', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning', 'metadata', 'store', 'text']);
 const RESPONSE_KEYS = new Set(['id', 'object', 'created_at', 'status', 'model', 'output', 'usage', 'error', 'incomplete_details', 'metadata']);
 const EVENT_KEYS = new Set(['type', 'sequence_number', 'response', 'item_id', 'output_index', 'content_index', 'summary_index', 'delta', 'item', 'part', 'arguments', 'arguments_delta', 'refusal', 'text']);
@@ -143,6 +144,7 @@ function decodeUsage(usage) {
     cacheCreationInputTokens: inputDetails?.cache_write_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
       ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
     reasoningTokens: reasoning,
+    imageTokens: usageImageTokens(usage, 'responses'),
     passthrough: { responses: omitKnown(usage, USAGE_KEYS) }
   };
 }

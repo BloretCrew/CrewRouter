@@ -34,6 +34,16 @@ const { fetchWithModelIdentity } = require('./identity');
 const { discardEndpointErrorForFallback } = require('./key-fallback');
 const { UPSTREAM_STREAM_TIMEOUT, UPSTREAM_TIMEOUT, isRetryableUpstreamStatus, respondProxyError } = require('./upstream');
 
+function bridgeTokenUsage(usage) {
+  return {
+    promptTokens: usage?.inputTokens || 0,
+    completionTokens: usage?.outputTokens || 0,
+    cachedTokens: usage?.cachedInputTokens || 0,
+    cacheCreationTokens: usage?.cacheCreationInputTokens || 0,
+    imageTokens: usage?.imageTokens || 0,
+  };
+}
+
 async function relayBridgeStream({ response, format, req, body, model, provider, scrubPrompt, writer, historyWriter, startResponse, beforeSuccess, signal = req._requestLifecycle?.signal }) {
   const mayAppendSignature = canAppendStreamSignature(req, body);
   const trailingEvents = [];
@@ -88,11 +98,7 @@ async function relayBridgeStream({ response, format, req, body, model, provider,
 
   const terminal = { finishReason: finishReason || 'stop', usage };
   if (historyWriter) await historyWriter.end(terminal);
-  const normalized = {
-    promptTokens: usage?.inputTokens || 0,
-    completionTokens: usage?.outputTokens || 0,
-    cachedTokens: usage?.cachedInputTokens || 0,
-  };
+  const normalized = bridgeTokenUsage(usage);
   if (mayAppendSignature && content) {
     let suffix;
     try {
@@ -298,15 +304,12 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
   }
   const recordedContent = irText(irResponse.message?.blocks);
   const recordedIrResponse = structuredClone(irResponse);
+  const normalized = bridgeTokenUsage(irResponse.usage);
   forwardUpstreamHeaders(res, response.headers);
   try {
     await finalizeJsonSignature(req, res, 'ir', irResponse, {
       model,
-      normalized: {
-        promptTokens: irResponse.usage?.inputTokens || 0,
-        completionTokens: irResponse.usage?.outputTokens || 0,
-        cachedTokens: irResponse.usage?.cachedInputTokens || 0
-      },
+      normalized,
       providerName: provider.name,
       provider
     });
@@ -314,16 +317,13 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
     Logger.warn(`[Bridge] 签名生成失败: ${e.message}`);
   }
   const out = protocolBridge.encodeResponse(clientDialect, irResponse);
-  const usage = irResponse.usage || {};
   const metrics = attempt.finish({
-    promptTokens: usage.inputTokens || 0,
-    completionTokens: usage.outputTokens || 0,
+    promptTokens: normalized.promptTokens,
+    completionTokens: normalized.completionTokens,
     completed: true
   });
   const result = {
-    promptTokens: usage.inputTokens || 0,
-    completionTokens: usage.outputTokens || 0,
-    cachedTokens: usage.cachedInputTokens || 0,
+    ...normalized,
     content: recordedContent,
     metrics,
     response: out,

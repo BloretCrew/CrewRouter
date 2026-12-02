@@ -43,21 +43,21 @@ test('Anthropic bridge keeps input and cache usage when message_delta only updat
   );
   assert.equal(start.usage.outputTokens, 1);
   assert.deepEqual({ ...delta.usage, passthrough: undefined }, {
-    inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, passthrough: undefined,
+    inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, imageTokens: 0, passthrough: undefined,
   });
   assert.equal(stop.usage, undefined);
 });
 
 test('OpenAI bridge keeps cumulative usage through a cache-only tail before DONE', async () => {
   const [initial, tail] = await readBridgeFrames('openai',
-    { choices: [{ finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 5, total_tokens: 15 } },
+    { choices: [{ finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 5, total_tokens: 15, prompt_tokens_details: { image_tokens: 2 } } },
     { choices: [], usage: { prompt_tokens_details: { cached_tokens: 4 } } },
     '[DONE]',
   );
   assert.equal(initial.usage.cachedInputTokens, 0);
   assert.deepEqual({ ...tail.usage, passthrough: undefined }, {
     inputTokens: 8, outputTokens: 5, totalTokens: 15, cachedInputTokens: 4,
-    cacheCreationInputTokens: 0, reasoningTokens: 0, passthrough: undefined,
+    cacheCreationInputTokens: 0, reasoningTokens: 0, imageTokens: 2, passthrough: undefined,
   });
 });
 
@@ -69,7 +69,7 @@ test('Responses bridge merges both usage locations before decoding the terminal 
   assert.equal(progress.usage.outputTokens, 0);
   assert.deepEqual({ ...terminal.usage, passthrough: undefined }, {
     inputTokens: 8, outputTokens: 5, candidatesTokens: 3, totalTokens: 15, cachedInputTokens: 4,
-    cacheCreationInputTokens: 1, reasoningTokens: 2, passthrough: undefined,
+    cacheCreationInputTokens: 1, reasoningTokens: 2, imageTokens: 0, passthrough: undefined,
   });
 });
 

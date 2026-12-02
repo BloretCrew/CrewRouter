@@ -49,8 +49,8 @@ mock('middleware/oauth-bearer.js', {
 });
 mock('utils/trace-session.js', { recordEvent: asyncNoop });
 mock('utils/billing.js', {
-  calculateCost(_model, { promptTokens, completionTokens, cachedTokens }) {
-    state.billedUsage.push({ promptTokens, completionTokens, cachedTokens });
+  calculateCost(_model, { promptTokens, completionTokens, cachedTokens, imageTokens }) {
+    state.billedUsage.push({ promptTokens, completionTokens, cachedTokens, imageTokens });
     return { weightedTokens: 0, pointsCost: 0 };
   }
 });
@@ -197,7 +197,7 @@ function startUpstream() {
 
     if (url.includes(':streamGenerateContent')) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, index: 0 }], usageMetadata: { promptTokenCount: 8 } })}\n\n`);
+      res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, index: 0 }], usageMetadata: { promptTokenCount: 8, promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 2 }] } })}\n\n`);
       res.write(`data: ${JSON.stringify({ responseId: 'g1', modelVersion: body.model, candidates: [{ content: { role: 'model', parts: [] }, index: 0, finishReason: 'STOP' }], usageMetadata: { candidatesTokenCount: 3, thoughtsTokenCount: 2, totalTokenCount: 15 } })}\n\n`);
       res.write('data: {"usageMetadata":{"cachedContentTokenCount":4}}\n\n');
       return res.end();
@@ -208,7 +208,7 @@ function startUpstream() {
       return res.end(JSON.stringify({
         responseId: 'g2', modelVersion: body.model,
         candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, index: 0, finishReason: 'STOP' }],
-        usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5 }
+        usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5, promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 1 }] }
       }));
     }
 
@@ -375,7 +375,7 @@ test('Gemini streamGenerateContent emits data-only SSE', async () => {
     assert.deepEqual(terminal.usageMetadata, {
       promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5, cachedContentTokenCount: 1,
     });
-    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 2, completionTokens: 3, cachedTokens: 1 }]);
+    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 2, completionTokens: 3, cachedTokens: 1, imageTokens: 0 }]);
     assert.doesNotMatch(out.text, /\[DONE\]/);
     const upstream = state.received.at(-1);
     assert.match(upstream.url, /\/v1\/chat\/completions$/);
@@ -445,11 +445,13 @@ test('countTokens returns the final Gemini error instead of a local estimate', a
 
 test('Gemini provider serves OpenAI Chat clients', async () => {
   await withGateway(async server => {
+    const before = state.billedUsage.length;
     const out = await request(server, 'POST', '/v1/chat/completions', {
       model: 'x', messages: [{ role: 'user', content: 'hello' }]
     }, { Authorization: 'Bearer local-key-primary' });
     assert.equal(out.status, 200);
     assert.equal(out.body.choices[0].message.content, 'hi');
+    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 2, completionTokens: 3, cachedTokens: 0, imageTokens: 1 }]);
     const upstream = state.received.at(-1);
     assert.match(upstream.url, /\/v1beta\/models\/upstream-route-primary:generateContent$/);
     assert.equal(upstream.headers['x-goog-api-key'], 'local-key-primary');
@@ -474,7 +476,7 @@ test('Gemini provider streams to OpenAI Chat clients', async () => {
     assert.equal(usage.total_tokens, 15);
     assert.equal(usage.prompt_tokens_details.cached_tokens, 4);
     assert.equal(usage.completion_tokens_details.reasoning_tokens, 2);
-    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 8, completionTokens: 5, cachedTokens: 4 }]);
+    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 8, completionTokens: 5, cachedTokens: 4, imageTokens: 2 }]);
     const upstream = state.received.at(-1);
     assert.match(upstream.url, /:streamGenerateContent\?alt=sse$/);
   }, 'gemini');
