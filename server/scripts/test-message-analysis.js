@@ -36,6 +36,23 @@ assert.strictEqual(reordered.block_counts['system-reminder'], 1);
 assert.strictEqual(reordered.values.workspace_path, '/prompt/path');
 assert.strictEqual(reordered.values.git_status, '## main');
 
+const nested = analyzeMessages([{ content: [null, '', { text: 'first\r\nline', content: [false, 0], input_text: 'last\r' }] },
+  { content: '' }, ...Array.from({ length: 8 }, () => null), { content: 'Working directory:' }, { content: '/across' }]);
+const normalizedTexts = ['first\r\nline\nfalse\n0\nlast\r', ...Array(9).fill(''), 'Working directory:', '/across'];
+const indexedText = normalizedTexts.map((text, index) => `${index}:${text}`).join('\n');
+assert.strictEqual(nested.total_characters, indexedText.length);
+assert.strictEqual(nested.total_lines, indexedText.split(/\r?\n/).length);
+assert.strictEqual(nested.values.workspace_path, '/across');
+assert.strictEqual(analyzeMessages([]).total_lines, 0);
+
+const unused = { get text() { assert.fail('不应读取截断后的内容'); } };
+const capped = analyzeMessages([{ content: ['x'.repeat(119999), 'y', unused] }]);
+assert.strictEqual(capped.messages[0].characters, 120000);
+assert.strictEqual(capped.messages[0].lines, 2);
+let deeplyNested = 'nested';
+for (let depth = 0; depth < 20000; depth += 1) deeplyNested = [deeplyNested];
+assert.strictEqual(analyzeMessages([{ content: deeplyNested }]).messages[0].characters, 6);
+
 const aggregate = aggregateMessageStats([
   { created_at: '2026-08-11T00:00:00.000Z', request_source: 'grok', messages: result.messages.map(m => ({ role: m.role, content: m.index === 1 ? '<user_info>Workspace Path: /data/demo</user_info><git_status>## main</git_status>' : (m.has_user_query ? '<user_query>hi</user_query>' : 'system') })) },
 ]);

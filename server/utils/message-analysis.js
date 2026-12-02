@@ -18,16 +18,6 @@ const BLOCK_NAMES = Object.freeze([
   'system-reminder',
 ]);
 
-function textOf(value) {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  if (Array.isArray(value)) return value.map(textOf).filter(Boolean).join('\n');
-  if (typeof value === 'object') {
-    return [value.text, value.content, value.input_text].map(textOf).filter(Boolean).join('\n');
-  }
-  return String(value);
-}
-
 function parseKeyValueBlock(text, tag) {
   const match = text.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
   if (!match) return null;
@@ -52,8 +42,32 @@ function extractBlocks(text) {
 }
 
 function messageContent(message) {
-  const text = textOf(message?.content ?? message?.input ?? message);
-  return text.length > MAX_ANALYSIS_TEXT_CHARS ? text.slice(0, MAX_ANALYSIS_TEXT_CHARS) : text;
+  const stack = [{ children: [message?.content ?? message?.input ?? message], index: 0 }];
+  const parts = [];
+  let remaining = MAX_ANALYSIS_TEXT_CHARS;
+  while (stack.length && remaining > 0) {
+    const frame = stack.at(-1);
+    if (frame.index >= frame.children.length) {
+      stack.pop();
+      continue;
+    }
+    const value = frame.children[frame.index++];
+    if (value == null) continue;
+    if (typeof value === 'object') {
+      const children = Array.isArray(value) ? value : [value.text, value.content, value.input_text];
+      stack.push({ children, index: 0 });
+      continue;
+    }
+    const text = String(value);
+    if (!text) continue;
+    if (parts.length) {
+      parts.push('\n');
+      remaining -= 1;
+    }
+    parts.push(text.slice(0, remaining));
+    remaining -= text.length;
+  }
+  return parts.join('');
 }
 
 function analyzeMessages(rawMessages) {
@@ -93,24 +107,30 @@ function analyzeMessages(rawMessages) {
     };
   });
 
-  const allText = perMessage.map((m, i) => `${i}:${messageTexts[i]}`).join('\n');
   const blockCounts = {};
-  for (const item of perMessage) for (const block of item.blocks) blockCounts[block] = (blockCounts[block] || 0) + 1;
+  let totalCharacters = Math.max(0, perMessage.length - 1);
+  let totalLines = 0;
+  for (const item of perMessage) {
+    totalCharacters += String(item.index).length + 1 + item.characters;
+    totalLines += item.lines || 1;
+    for (const block of item.blocks) blockCounts[block] = (blockCounts[block] || 0) + 1;
+  }
   const info = perMessage.find(m => m.user_info)?.user_info || null;
   const git = perMessage.find(m => m.git_status)?.git_status || null;
-  const allMessageText = messageTexts.join('\n');
-  const workspacePath = info?.workspace_path
-    || allMessageText.match(/(?:Working directory|Primary working directory|Current working directory|Workspace root folder):\s*([^\n<]+)/i)?.[1]?.trim()
-    || allMessageText.match(/(?:currently working in the directory|cwd)[:：]\s*([^\n<]+)/i)?.[1]?.trim()
-    || allMessageText.match(/<cwd>\s*([^<]+?)\s*<\/cwd>/i)?.[1]?.trim()
-    || null;
+  let workspacePath = info?.workspace_path;
+  if (!workspacePath) {
+    const allMessageText = messageTexts.join('\n');
+    workspacePath = allMessageText.match(/(?:Working directory|Primary working directory|Current working directory|Workspace root folder):\s*([^\n<]+)/i)?.[1]?.trim()
+      || allMessageText.match(/(?:currently working in the directory|cwd)[:：]\s*([^\n<]+)/i)?.[1]?.trim()
+      || allMessageText.match(/<cwd>\s*([^<]+?)\s*<\/cwd>/i)?.[1]?.trim();
+  }
 
   return {
     version: 1,
     message_count: messages.length,
     roles: perMessage.reduce((out, m) => { out[m.role || 'unknown'] = (out[m.role || 'unknown'] || 0) + 1; return out; }, {}),
-    total_characters: allText.length,
-    total_lines: allText ? allText.split(/\r?\n/).length : 0,
+    total_characters: totalCharacters,
+    total_lines: totalLines,
     first_user_message_index: perMessage.findIndex(m => m.role === 'user'),
     metadata_message_indexes: perMessage.filter(m => m.blocks.length > 0 && !m.has_user_query).map(m => m.index),
     block_counts: blockCounts,
@@ -127,7 +147,7 @@ function analyzeMessages(rawMessages) {
     values: {
       os_version: info?.os_version || null,
       shell: info?.shell || null,
-      workspace_path: workspacePath,
+      workspace_path: workspacePath || null,
       date: info?.date || null,
       git_status: git,
       project_layout: perMessage.find(m => m.project_layout)?.project_layout || null,
