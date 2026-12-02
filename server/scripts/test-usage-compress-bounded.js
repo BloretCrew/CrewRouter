@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const path = require('node:path');
+const { buildCompressionPlan, createSessionEncoder, expandSessionMessages } = require('../utils/usage-compress-codec');
 
 const sourcePath = path.resolve(__dirname, '../utils/usage-compress.js');
 const originalLoad = Module._load;
@@ -66,7 +67,25 @@ Module._load = function(request, parent, isMain) {
 
 (async () => {
   try {
-    const { compressSession, expandSessionMessages } = require(sourcePath);
+    const first = { content: '你好 🌍\n"' };
+    const second = { content: '第二条' };
+    const third = { content: '第三条' };
+    const contexts = [[first, second, third], [first, second, null], [first, second], ['new', third], [], null];
+    const input = contexts.map((messages, index) => ({ id: index + 1, messages }));
+    const encode = createSessionEncoder();
+    const encoded = input.map(encode);
+    const plan = buildCompressionPlan(input);
+    assert.deepEqual(encoded.map(({ row }) => row), plan);
+    assert.deepEqual(plan.map(row => row.delta_seq), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(plan.map(row => row.delta_base), [null, 2, 2, null, null, null]);
+    assert.deepEqual(plan.map(row => row.messages), [contexts[0], [null], [], contexts[3], [], []]);
+    assert.deepEqual(expandSessionMessages(plan), contexts.map(messages => messages ?? []));
+    for (const { row, storedBytes } of encoded) {
+      assert.equal(row.orig_ctx_bytes, Buffer.byteLength(JSON.stringify(contexts[row.id - 1] ?? [])));
+      assert.equal(storedBytes, Buffer.byteLength(JSON.stringify(row.messages)));
+    }
+
+    const { compressSession } = require(sourcePath);
     const dryRun = await compressSession('session-1', { dryRun: true });
     assert.equal(dryRun.recordCount, 18);
     assert.equal(dryRun.compressedCount, 17);
@@ -75,13 +94,14 @@ Module._load = function(request, parent, isMain) {
     assert.equal(metadataReads, 1);
 
     const result = await compressSession('session-1');
+    assert.deepEqual(result, dryRun);
     assert.equal(result.recordCount, 18);
     assert.equal(result.compressedCount, 17);
     assert.deepEqual(updates.map(batch => batch.length), [16, 2]);
     assert.equal(migrations, 5);
     assert.deepEqual(lockedMessageReads, [records.slice(0, 16).map(row => row.id), [17, 18]]);
     const written = updates.flat();
-    assert.deepEqual(written.map(row => row.id), records.map(row => row.id));
+    assert.deepEqual(written, buildCompressionPlan(records));
     const restored = expandSessionMessages(written);
     assert.deepEqual(restored, records.map((row) => row.messages));
     console.log('usage-compress-bounded: bounded reads and round-trip passed');

@@ -4,12 +4,12 @@
  *
  * 原理：同一会话（plugin_meta->'attribution'->>'sessionId'）内客户端每请求重放全量
  * 上下文，messages 是前缀累积。把第 2 条起的记录改写为「相对前一条新增尾部」（delta），
- * 渲染时按序 concat 还原，省 ~99% 体积且保留请求边界。
+ * 渲染时保留上一条的公共前缀，再接上当前尾部，保留请求边界。
  *
  * 数据模型（usage_records 新增列，全部 IF NOT EXISTS 单条执行）：
  * - storage_mode：'full'（完整存储，含压缩锚点）| 'delta'（相对前一条的尾部）| NULL（未压缩记录）
  * - delta_seq：会话内序号（第 1 条为 1，delta 依次递增）；展开时保证顺序
- * - orig_ctx_msgs / orig_ctx_bytes：压缩前 messages 数组长度与 messages::text 字节数，
+ * - orig_ctx_msgs / orig_ctx_bytes：压缩前 messages 数组长度与紧凑 JSON 的 UTF-8 字节数，
  *   上下文压力曲线直读（Phase 4）；usage_message_analysis 有 usage_id 外键，压缩不动它
  * - plugin_meta->'attribution'.archived=true + compressedAt=now 标记会话已压缩
  *
@@ -18,18 +18,16 @@
  * 全程 retention.log。
  */
 
-const crypto = require('crypto');
 const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 const { isHealthy, getRetentionConfig } = require('./usage-agg');
 const { SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
+const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 
 const GB = 1024 * 1024 * 1024;
 // 大小阈值模式：压缩到表大小回落到阈值的 90% 以下才算达标
 const SIZE_RECOVER_RATIO = 0.9;
-// 展开链最长拉取上限（防御性护栏，正常会话远小于此）
-const MAX_CHAIN_RECORDS = 2000;
 // 手动 runCompressOnce 单次运行的总会话数上限（可被 opts 覆盖）
 const DEFAULT_MAX_TOTAL_SESSIONS = 200;
 const MESSAGE_BATCH_SIZE = 16;
@@ -71,11 +69,6 @@ function formatBytes(n) {
 function isArchived(pluginMeta) {
   const archived = pluginMeta?.attribution?.archived;
   return archived === true || archived === 'true';
-}
-
-function jsonBytes(value) {
-  if (value == null) return 0;
-  return Buffer.byteLength(JSON.stringify(value), 'utf8');
 }
 
 async function tableSizeBytes() {
@@ -129,69 +122,6 @@ async function writeSessionMessages(client, rows, compressedAt) {
     WHERE usage.id = batch.id
   `, [JSON.stringify(rows), compressedAt]);
   if (rowCount !== rows.length) throw new Error('会话压缩写入数量不一致');
-}
-
-// ---------- 公共前缀（数组元素级，JSON 序列化 hash 比对） ----------
-
-/** 每条消息取一次 JSON 序列化 hash，前缀比对复用，避免重复 stringify 大对象 */
-function elementHashes(messages) {
-  const arr = Array.isArray(messages) ? messages : [];
-  return arr.map((message) => crypto.createHash('sha256').update(JSON.stringify(message)).digest('hex'));
-}
-
-/** 两个 hash 数组的最长公共前缀长度（元素级相同则前缀继续，直到不同） */
-function commonPrefixLen(prevHashes, curHashes) {
-  const n = Math.min(prevHashes.length, curHashes.length);
-  let L = 0;
-  while (L < n && prevHashes[L] === curHashes[L]) L++;
-  return L;
-}
-
-// ---------- 压缩计划（纯函数，dry-run 与真实压缩共用） ----------
-
-/**
- * 生成会话压缩计划（不落库）：
- * - 第 1 条保持 full（delta_seq=1，orig_ctx_* 记录原值）
- * - 第 i 条(i>=2)：公共前缀 L >= max(1, 原长度一半) → messages=原.slice(L)，
- *   storage_mode='delta', delta_seq=i；否则视为异常保持 full
- * - 每条都记 orig_ctx_msgs / orig_ctx_bytes（原 messages::text 字节数）
- * @param {Array<object>} records loadSessionRecords 输出（created_at,id 有序）
- * @returns {Array<{id, storage_mode, delta_seq, orig_ctx_msgs, orig_ctx_bytes, messages}>}
- */
-function buildCompressionPlan(records) {
-  const plan = [];
-  let prevHashes = null;
-  for (let i = 0; i < records.length; i++) {
-    const rec = records[i];
-    const msgs = Array.isArray(rec.messages) ? rec.messages : [];
-    const curHashes = elementHashes(msgs);
-    let newMessages = msgs;
-    let mode = 'full';
-    let seq = null;
-    let base = null;
-    if (i === 0) {
-      seq = 1;
-    } else if (prevHashes) {
-      const L = commonPrefixLen(prevHashes, curHashes);
-      if (L >= Math.max(1, Math.ceil(msgs.length / 2))) {
-        newMessages = msgs.slice(L);
-        mode = 'delta';
-        seq = i + 1;
-        base = L;
-      }
-    }
-    plan.push({
-      id: rec.id,
-      storage_mode: mode,
-      delta_seq: seq,
-      delta_base: typeof base === 'undefined' ? null : base,
-      orig_ctx_msgs: msgs.length,
-      orig_ctx_bytes: jsonBytes(rec.messages),
-      messages: newMessages,
-    });
-    prevHashes = curHashes;
-  }
-  return plan;
 }
 
 // ---------- 导出 1：可压缩会话清单 ----------
@@ -248,12 +178,10 @@ async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
  * 压缩一个会话的全部记录。dryRun=true 只计算不写库（供首次 dry-run 校验）。
  * 已压缩（archived=true）的会话直接跳过，避免对已有 delta 链二次压缩。
  * @returns {Promise<{sessionId, recordCount, compressedCount, originalBytes,
- *   deltaBytes, savedBytes, skipped?: string, records?: Array}>}
+ *   deltaBytes, savedBytes, skipped?: string}>}
  */
 async function compressSession(sessionId, { dryRun = false } = {}) {
   await ensureUsageCompressColumns();
-  let previousHashes = null;
-  let seq = 0;
   let compressedCount = 0;
   let originalBytes = 0;
   let deltaBytes = 0;
@@ -274,36 +202,20 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
     }
     const pending = [];
     const compressedAt = client ? new Date().toISOString() : null;
+    const encode = createSessionEncoder();
     for await (const rec of readSessionMessages(db, sessionId, metadata)) {
       if (client && client._connected === false) throw new Error('数据库连接已关闭，取消当前会话压缩');
-      const msgs = Array.isArray(rec.messages) ? rec.messages : [];
-      const curHashes = elementHashes(msgs);
-      const originalSize = jsonBytes(msgs);
-      let storedMessages = msgs;
-      let mode = 'full';
-      let base = null;
-      seq++;
-      if (previousHashes !== null) {
-        const prefix = commonPrefixLen(previousHashes, curHashes);
-        if (prefix >= Math.max(1, Math.ceil(msgs.length / 2))) {
-          storedMessages = msgs.slice(prefix);
-          mode = 'delta';
-          base = prefix;
-          compressedCount++;
-        }
-      }
-      const storedSize = jsonBytes(storedMessages);
-      originalBytes += originalSize;
-      deltaBytes += storedSize;
+      const { row, storedBytes } = encode(rec);
+      if (row.storage_mode === 'delta') compressedCount++;
+      originalBytes += row.orig_ctx_bytes;
+      deltaBytes += storedBytes;
       if (client) {
-        pending.push({ id: rec.id, messages: storedMessages, storage_mode: mode, delta_seq: seq,
-          delta_base: base, orig_ctx_msgs: msgs.length, orig_ctx_bytes: originalSize });
+        pending.push(row);
         if (pending.length === MESSAGE_BATCH_SIZE) {
           await writeSessionMessages(client, pending, compressedAt);
           pending.length = 0;
         }
       }
-      previousHashes = curHashes;
     }
     if (client) {
       if (client._connected === false) throw new Error('数据库连接已关闭，取消提交');
@@ -395,36 +307,7 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
   return { sessions: totalSessions, records: totalRecords, savedBytes: totalSaved, batches, aborted, dryRun };
 }
 
-// ---------- 导出 4：展开还原 ----------
-
-/**
- * 把会话记录展开为「截至每条时的完整消息数组」（按输入顺序，逐条对齐）。
- * - full 记录（或未压缩/NULL 记录）自带完整上下文（客户端重放），直接取自身 messages 并重新锚定
- * - delta 记录按序 concat 到锚点上（保持消息顺序）
- * 所有记录均为 full 时逐条返回自身 messages（兼容未压缩会话；需要整段拼接时
- * 消费方自行 [].concat(...result)，与原渲染等价）。
- * @param {Array<object>} records create_at,id 有序的原始行（需含 messages/storage_mode/delta_seq）
- * @returns {Array<Array>} 与输入对齐的完整消息数组列表
- */
-function expandSessionMessages(records) {
-  const out = [];
-  let acc = null;
-  for (const rec of records || []) {
-    const msgs = Array.isArray(rec && rec.messages) ? rec.messages : [];
-    const isDelta = String(rec && rec.storage_mode || '') === 'delta' && rec.delta_seq != null;
-    if (isDelta && acc) {
-      // 替换语义：delta 从公共前缀 delta_base 之后覆盖（兼容尾部替换/删改）
-      const base = Number(rec && rec.delta_base) || 0;
-      acc = acc.slice(0, base).concat(msgs);
-    } else {
-      acc = msgs;
-    }
-    out.push(acc);
-  }
-  return out;
-}
-
-// ---------- 导出 5：手动触发（Phase 4 /admin 界面接入点） ----------
+// ---------- 手动触发（Phase 4 /admin 界面接入点） ----------
 
 /**
  * 手动触发一次压缩（Phase 4 /admin 界面只用这个函数，界面本任务不做）。
