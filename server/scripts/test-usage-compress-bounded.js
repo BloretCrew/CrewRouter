@@ -100,6 +100,12 @@ Module._load = function(request, parent, isMain) {
     const finalAnchor = longPlan.findLastIndex(row => row.storage_mode === 'full');
     assert.deepEqual(expandSessionMessages(longPlan.slice(finalAnchor), 1), longContexts.slice(finalAnchor + 1).map(row => row.messages));
 
+    const oversized = { content: '大'.repeat(100000) };
+    const mixed = [[first, oversized, third], [first, oversized, second], [first, oversized, second, third], [first, second]];
+    const mixedPlan = buildCompressionPlan(mixed.map((messages, index) => ({ id: index + 1, messages })));
+    assert.deepEqual(mixedPlan.map(row => row.delta_base), [null, 2, 3, 1]);
+    assert.deepEqual(expandSessionMessages(mixedPlan), mixed);
+
     const { compressSession } = require(sourcePath);
     const dryRun = await compressSession('session-1', { dryRun: true });
     assert.equal(dryRun.recordCount, 34);

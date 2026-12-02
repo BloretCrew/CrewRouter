@@ -1,32 +1,39 @@
 const { createHash } = require('node:crypto');
 
 const MAX_CONSECUTIVE_DELTAS = 31;
+const MAX_CACHED_CONTEXT_BYTES = 256 * 1024;
 
 function createSessionEncoder() {
-  let previousHashes = [];
+  let previousMessages = [];
   let sequence = 0;
   let consecutiveDeltas = 0;
 
   return function encode({ id, messages }) {
     const context = Array.isArray(messages) ? messages : [];
     const canUseDelta = consecutiveDeltas < MAX_CONSECUTIVE_DELTAS;
-    const hashes = [];
+    const fingerprints = [];
+    let cacheRemaining = MAX_CACHED_CONTEXT_BYTES;
     let originalBytes = 2;
     let prefix = 0;
     let prefixBytes = 0;
 
-    for (const message of context) {
+    for (const [index, message] of context.entries()) {
       const serialized = JSON.stringify(message);
-      const hash = createHash('sha256').update(serialized).digest('hex');
-      originalBytes += Buffer.byteLength(serialized, 'utf8') + (hashes.length ? 1 : 0);
-      if (canUseDelta && prefix === hashes.length && hash === previousHashes[prefix]) {
+      const bytes = Buffer.byteLength(serialized, 'utf8');
+      const cacheText = bytes <= cacheRemaining;
+      if (cacheText) cacheRemaining -= bytes;
+      const previous = canUseDelta && prefix === index ? previousMessages[index] : undefined;
+      const hash = !cacheText || previous?.hash !== undefined
+        ? createHash('sha256').update(serialized).digest('hex') : undefined;
+      originalBytes += bytes + (index ? 1 : 0);
+      if (previous && (previous.hash === undefined ? previous.text === serialized : previous.hash === hash)) {
         prefix++;
         prefixBytes = originalBytes;
       }
-      hashes.push(hash);
+      fingerprints.push(cacheText ? { text: serialized } : { hash });
     }
 
-    previousHashes = hashes;
+    previousMessages = fingerprints;
     const isDelta = prefix >= Math.max(1, Math.ceil(context.length / 2));
     consecutiveDeltas = isDelta ? consecutiveDeltas + 1 : 0;
     const messagesToStore = isDelta ? context.slice(prefix) : context;
