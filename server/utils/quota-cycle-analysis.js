@@ -224,8 +224,8 @@ async function requestFacts(db, cycleId, userId) {
 function filterFacts(rows, options = {}) {
   return rows.filter(row => Object.entries({ user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' }).every(([key, field]) => !options[key] || String(row.snapshot[field]) === String(options[key])));
 }
-async function report(db, cycle, userId, options = {}) {
-  const rows = filterFacts(await requestFacts(db, cycle.id, userId), options);
+async function report(db, cycle, facts, { userId, options = {}, coverage = captureCoverage(facts) } = {}) {
+  const rows = filterFacts(facts, options);
   const summary = summarize(rows), dimensions = {};
   for (const dimension of DIMENSIONS) {
     const groups = new Map();
@@ -244,11 +244,11 @@ async function report(db, cycle, userId, options = {}) {
   const totals = await db.query(`SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
     COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`, [cycle.id]);
   return { cycle, summary, dimensions, quota: totals.rows[0], contribution_scope: userId == null ? 'all_authorized_requests' : 'self',
-    coverage: { exact_request_cost: false, platform_requests_complete: false, samples_preserved: true, requests_preserved: true, ...await captureCoverage(db, cycle, userId) },
+    coverage: { exact_request_cost: false, platform_requests_complete: false, samples_preserved: true, requests_preserved: true, ...coverage },
     caveats: ['额度为区间观测，不是单请求账单；可能包含平台外使用。', '请求、Token和积分贡献比例不代表上游额度分摊。'] };
 }
-async function publish(db, cycle, reason) {
-  const payload = await report(db, cycle);
+async function publish(db, cycle, reason, facts, coverage) {
+  const payload = await report(db, cycle, facts, { coverage });
   const previous = await db.query('SELECT report FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC LIMIT 1', [cycle.id]);
   if (previous.rows.length) {
     const old = previous.rows[0].report;
@@ -360,7 +360,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
   for (const stale of old.rows) if (!activeIds.has(stale.id)) {
     stale.state = 'invalidated'; stale.version++;
     await db.query("UPDATE quota_cycles SET state='invalidated',version=$2 WHERE id=$1", [stale.id, stale.version]);
-    await publish(db, stale, 'reconciliation_invalidated');
+    await publish(db, stale, 'reconciliation_invalidated', await requestFacts(db, stale.id));
   }
   return [...activeIds];
 }
@@ -370,8 +370,7 @@ async function markSeriesDirty(db, accountId) {
   if (!installed.rows[0]?.name) return;
   await db.query('UPDATE quota_cycle_series SET dirty=TRUE,request_dirty=TRUE WHERE account_id=$1', [accountId]);
 }
-async function captureCoverage(db, cycle, userId) {
-  const facts = await requestFacts(db, cycle.id, userId);
+function captureCoverage(facts) {
   const result = { failed_samples: 0, unsupported_samples: 0, missing_samples: 0, post_start_baselines: 0, cached_samples: 0 };
   for (const row of facts) {
     const samples = row.snapshot.quota_samples || [];
@@ -515,17 +514,17 @@ async function reconcileCycles(db, options = {}) {
           await linkRequests(client,interval,cycle,cycle.version);
           await client.query('UPDATE quota_change_intervals SET needs_link=FALSE WHERE id=$1',[interval.id]);
         }
-        const coverage=await captureCoverage(client,cycle);
+        const facts = await requestFacts(client, cycle.id);
+        const coverage = captureCoverage(facts);
         cycle.quality={...cycle.quality,capture:coverage};
         if (cycle.exhausted_at && cycle.reconciliation_due_at && now>=new Date(cycle.reconciliation_due_at) && !['adjusted','reset_before_exhaustion'].includes(cycle.state)) {
-          const facts=await requestFacts(client,cycle.id);
           cycle.quality.pending_requests=facts.filter(fact=>fact.relation==='pending').length;
           cycle.state=num(cycle.start_percent)===0 && cycle.end_percent>=100 && !cycle.quality.gap && !cycle.quality.correction && !coverage.gap && !cycle.quality.pending_requests?'complete':'partial';
           cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
         }
         cycle.version++;
         await client.query('UPDATE quota_cycles SET state=$2,confirmed_at=$3,quality=$4::jsonb,version=$5 WHERE id=$1',[cycle.id,cycle.state,cycle.confirmed_at,JSON.stringify(cycle.quality),cycle.version]);
-        await publish(client,cycle,row.rebuild_required?'backfill':'reconciliation');
+        await publish(client,cycle,row.rebuild_required?'backfill':'reconciliation',facts,coverage);
       }
       await client.query(`UPDATE quota_cycle_series SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$5,
         due_at=(SELECT MIN(reconciliation_due_at) FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND confirmed_at IS NULL AND state='exhausted_pending_reconciliation')
@@ -582,7 +581,9 @@ async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
     if (!saved.rows.length) throw stats.invalid('报告版本不存在');
     return saved.rows[0].report;
   }
-  const result = await report(db, cycle, scope === 'user' ? userId : null, options);
+  const contributionUser = scope === 'user' ? userId : null;
+  const facts = await requestFacts(db, cycle.id, contributionUser);
+  const result = await report(db, cycle, facts, { userId: contributionUser, options });
   if (options.dimension) result.dimensions = { [options.dimension]: result.dimensions[options.dimension] };
   if (scope === 'admin') {
     const versions = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]);
@@ -642,12 +643,14 @@ async function exportCurrentQuotaCycle(db, id, query, scope, userId) {
   if (options.version && options.version !== cycle.version) throw stats.invalid('不支持历史版本导出，请查看历史报告');
   const expectedVersion = query.expected_version ?? query.version;
   if (expectedVersion != null && (!/^[1-9]\d*$/.test(String(expectedVersion)) || Number(expectedVersion) !== cycle.version)) throw stats.invalid('报告版本已变化，请刷新后重试导出');
-  const payload = await report(db,cycle,scope==='user'?userId:null,options);
+  const contributionUser = scope === 'user' ? userId : null;
+  const allFacts = await requestFacts(db, cycle.id, contributionUser);
+  const payload = await report(db, cycle, allFacts, { userId: contributionUser, options });
   const cap = 10000;
   const cursor = query.cursor == null ? 0 : Number(query.cursor);
   if (!Number.isInteger(cursor) || cursor < 0) throw stats.invalid('无效的导出游标');
   if (cursor && expectedVersion == null) throw stats.invalid('继续导出需要expected_version绑定报告版本');
-  const facts=filterFacts(await requestFacts(db,cycle.id,scope==='user'?userId:null),options)
+  const facts=filterFacts(allFacts,options)
     .sort((a,b)=>a.attempt_id.localeCompare(b.attempt_id));
   const rows=facts.slice(cursor,cursor+cap);
   for (const row of rows) row.samples=row.snapshot.quota_samples||[];

@@ -20,12 +20,16 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   const intervalWrites = [];
+  const factReads = new Map();
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
+    if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
+      factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
+    }
     return pool.query(sql, params);
   } };
   const account = crypto.randomUUID();
@@ -107,12 +111,20 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal((await cycle.queryQuotaCycle(db,id,range,'user',1)).summary.total_tokens,25);
     await db.query(`UPDATE request_quota_samples SET quality='{"status":"unsupported"}' WHERE attempt_id=$1 AND phase='terminal'`,[own]);
     await cycle.markSeriesDirty(db,account);
+    factReads.delete(id);
     await cycle.reconcileCycles(db,{now:t(1200)});
+    assert.equal(factReads.get(id), 1, '完成对账和发布应共用一次请求快照读取');
     assert.equal((await cycle.queryQuotaCycle(db,id,range)).cycle.state,'partial');
+    factReads.delete(id);
     const full = await cycle.exportQuotaCycle(db,id,range,'user',1);
+    assert.equal(factReads.get(id), 1, '导出汇总、采样覆盖率和明细应共用请求快照');
     assert.equal(full.export.complete,true);
     assert.equal(full.requests.rows.length,2);
     assert.ok(!JSON.stringify(full).includes(other));
+    const filtered = await cycle.exportQuotaCycle(db,id,{...range,model_id:'unmatched'},'user',1);
+    assert.equal(filtered.summary.attempts, 0);
+    assert.equal(filtered.requests.total, 0);
+    assert.deepEqual(filtered.coverage, full.coverage);
     await db.query(`INSERT INTO request_attempts(id,logical_request_id,user_id,provider_id,account_id,started_at,ended_at,status,capture_status)
       SELECT gen_random_uuid(),gen_random_uuid(),1,'p',$1,$2,$3,'failed','unsupported' FROM generate_series(1,205)`,[account,t(1),t(2)]);
     await cycle.markSeriesDirty(db,account);
