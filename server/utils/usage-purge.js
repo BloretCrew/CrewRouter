@@ -73,7 +73,8 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
        WHERE (${sizeTriggered ? 'TRUE' : 'FALSE'} OR u.created_at < $1::timestamptz)
          AND ${archivedOrUnownedSql('u')}
        ORDER BY u.created_at ASC, u.id ASC
-       LIMIT $2`,
+       LIMIT $2
+       FOR UPDATE OF u`,
       [cutoff, batchSize]
     );
     const ids = candidates.rows.map((row) => row.id);
@@ -186,15 +187,16 @@ async function runPurgeOnce(opts = {}) {
     }
     consecutiveFailures = 0;
 
-    const result = await deleteBatch(cutoff, batchSize, sizeTriggered);
+    const currentBatchSize = Math.min(batchSize, maxTotal - deleted);
+    const result = await deleteBatch(cutoff, currentBatchSize, sizeTriggered);
     if (result.deleted === 0) break;
     deleted += result.deleted;
     analysisDeleted += result.analysisDeleted;
     batches += 1;
     logRetention(`[清除] 批次 ${batches}：删除 usage_records ${result.deleted} 行，analysis ${result.analysisDeleted} 行，累计 ${deleted} 行`);
 
+    if (deleted >= maxTotal || result.deleted < currentBatchSize) break;
     if (sizeTriggered && (await tableSizeBytes()) <= purgeSizeGb * GB) break;
-    if (result.deleted < batchSize) break;
     await sleep(batchIntervalMs);
   }
 

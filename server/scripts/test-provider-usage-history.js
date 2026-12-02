@@ -6,19 +6,25 @@ const vm = require('node:vm');
 const { Client } = require('pg');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
 
-function loadDeleteBatch(client) {
+function loadUsagePurge(client, onCandidates) {
   const filename = require.resolve('../utils/usage-purge');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
   const dependencies = {
-    '../models/database': { pool: { async connect() { return { query: client.query.bind(client), release() {} }; } } },
-    './retention-log': {},
-    './usage-agg': {},
+    '../models/database': { pool: { query: client.query.bind(client), async connect() {
+      return { async query(sql, params) {
+        const result = await client.query(sql, params);
+        if (onCandidates && sql.includes('ORDER BY u.created_at ASC, u.id ASC')) await onCandidates(result.rows);
+        return result;
+      }, release() {} };
+    } } },
+    './retention-log': { logRetention() {} },
+    './usage-agg': { async getRetentionConfig() { return { purgeDays: 1, purgeSizeGb: 0 }; }, async isHealthy() { return true; } },
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-    module, require: name => dependencies[name] ?? localRequire(name),
+    module, setTimeout, require: name => dependencies[name] ?? localRequire(name),
   }, { filename });
-  return module.exports.deleteBatch;
+  return module.exports;
 }
 
 async function main() {
@@ -130,7 +136,7 @@ async function main() {
       $$;
       CREATE TRIGGER reject_usage_delete BEFORE DELETE ON usage_records
       FOR EACH ROW WHEN (OLD.id = 12) EXECUTE FUNCTION reject_usage_delete();`);
-    const deleteBatch = loadDeleteBatch(client);
+    const { deleteBatch } = loadUsagePurge(client);
     await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), /test purge failure/);
     assert.equal((await client.query('SELECT usage_id::int FROM usage_message_analysis WHERE usage_id = 12')).rows[0].usage_id, 12);
     assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id IN (12,13)')).rowCount, 0);
@@ -139,6 +145,25 @@ async function main() {
     const purged = (await client.query("SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-01' ORDER BY tokens_used")).rows;
     assert.deepEqual(purged, [{ workspace_path: '__unknown__', tokens_used: 7 }, { workspace_path: '/purge', tokens_used: 9 }]);
     assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 14')).rowCount, 1);
+    await client.query(`INSERT INTO usage_records
+      SELECT id, '2024-01-01'::timestamp + id * interval '1 minute', 1, 'p', 'm', 1, 'codex', 1, 0, NULL
+      FROM generate_series(21, 24) id`);
+    const lockProbe = new Client({ connectionString: url, options: `-c search_path=${schema}` });
+    try {
+      await lockProbe.connect();
+      const batches = [];
+      const { runPurgeOnce } = loadUsagePurge(client, async candidates => {
+        const ids = candidates.map(row => Number(row.id));
+        batches.push(ids);
+        await assert.rejects(lockProbe.query('SELECT id FROM usage_records WHERE id = ANY($1::bigint[]) FOR UPDATE NOWAIT', [ids]), { code: '55P03' });
+      });
+      const capped = await runPurgeOnce({ batchSize: 2, maxTotalRecords: 3, batchIntervalMs: 0 });
+      assert.equal(capped.deleted, 3);
+      assert.deepEqual(batches, [[21, 22], [23]]);
+      assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 24')).rowCount, 1);
+    } finally {
+      await lockProbe.end();
+    }
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
