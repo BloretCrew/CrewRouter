@@ -10,11 +10,22 @@ async function transaction(db, fn, isolation = '') {
   finally { client.release(); }
 }
 
-function selectPreferredAttempts({ columns = '', joins = '', conditions, limit = '' }) {
-  return `SELECT DISTINCT ON(attempt_id) attempt_id,interval_id${columns}
+function selectPreferredAttempts({ columns = '', joins = '', conditions, limit = '', byCycle = false }) {
+  const keys = byCycle ? 'cycle_id,attempt_id' : 'attempt_id';
+  return `SELECT DISTINCT ON(${keys}) ${keys},interval_id${columns}
     FROM quota_interval_requests request ${joins} WHERE ${conditions.join(' AND ')}
-    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,request.version DESC,interval_id
+    ORDER BY ${keys},CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,request.version DESC,interval_id
     ${limit}`;
+}
+
+async function requestFactsByCycle(db, cycleIds) {
+  if (cycleIds.length === 1) return new Map([[cycleIds[0], await requestFacts(db, cycleIds[0])]]);
+  const picked = selectPreferredAttempts({ conditions: ['cycle_id=ANY($1::uuid[])'], byCycle: true });
+  const { rows } = await db.query(`WITH picked AS (${picked})
+    SELECT picked.cycle_id,picked.attempt_id,detail.snapshot,detail.relation FROM picked
+    JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    ORDER BY picked.cycle_id,picked.attempt_id`, [cycleIds]);
+  return groupRowsBy(rows, 'cycle_id');
 }
 
 async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters } = {}) {
@@ -100,4 +111,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals, readReportPublication, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals, readReportPublication, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

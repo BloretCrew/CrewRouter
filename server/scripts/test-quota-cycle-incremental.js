@@ -27,6 +27,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const intervalWrites = [];
   const dirtyAttemptChecks = [];
   const intervalBatchReads = [];
+  const factBatchReads = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
   let standalonePendingClears = 0;
@@ -60,7 +61,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     }
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
-    if (text.includes('SELECT DISTINCT ON(attempt_id)') && text.includes('CASE relation')) requestPageReads.push(text);
+    if (text.startsWith('WITH authorized AS (') && text.includes('SELECT DISTINCT ON(attempt_id)')) requestPageReads.push(text);
+    if (text.startsWith('WITH picked AS (') && text.includes('SELECT DISTINCT ON(cycle_id,attempt_id)')) factBatchReads.push(params[0]);
     if (text.startsWith('SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests')) standaloneLinkReads++;
     if (text.startsWith('UPDATE quota_change_intervals SET needs_link=FALSE')) standalonePendingClears++;
     if (text.startsWith('DELETE FROM quota_cycle_dirty_attempts')) dirtyAttemptCleanups++;
@@ -250,10 +252,19 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(transition.before_snapshot.used_percent, 100);
     assert.equal(transition.after_snapshot.used_percent, 0);
     intervalBatchReads.length = 0;
+    factBatchReads.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
     assert.equal(intervalBatchReads.length, 1, '同一序列的待处理区间应一次读取');
     assert.deepEqual(new Set(intervalBatchReads[0]), new Set([id, openedId]));
-    const closed = (await cycle.queryQuotaCycle(db,id,range)).cycle;
+    assert.equal(factBatchReads.length, 1, '同一批报告应合并读取各周期的请求快照');
+    assert.deepEqual(new Set(factBatchReads[0]), new Set([id, openedId]));
+    const closedReport = await cycle.queryQuotaCycle(db,id,range);
+    const closed = closedReport.cycle;
+    const openedReport = await cycle.queryQuotaCycle(db, openedId, range);
+    const { rows: publishedReports } = await db.query(`SELECT cycle_id,report FROM quota_cycle_reports
+      WHERE (cycle_id,version) IN (($1,$2),($3,$4))`, [id, closed.version, openedId, openedReport.cycle.version]);
+    assert.deepEqual(new Map(publishedReports.map(row => [row.cycle_id, row.report.summary.attempts])),
+      new Map([[id, 208], [openedId, 0]]));
     assert.equal(Number(closed.end_percent),100);
     assert.equal(closed.final_snapshot.used_percent,100);
     assert.equal(standaloneLatestIntervalReads, 0, '增量写入和换窗都不应单独读取最后区间');

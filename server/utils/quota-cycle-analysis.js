@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
 const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
-const { transaction, requestFacts, readReportPublication, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { transaction, requestFacts, requestFactsByCycle, readReportPublication, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -191,6 +191,7 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
   [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality), clearPending]);
 }
 const MAX_REPORT_VERSIONS = 10;
+const RECONCILE_REPORT_BATCH_SIZE = 8;
 
 async function publish(db, cycle, reason, facts, coverage) {
   const { payload, previousVersion, previousReport } = await readReportPublication(db, cycle, facts, coverage);
@@ -465,20 +466,26 @@ async function reconcileCycles(db, options = {}) {
           intervalsByCycle.get(interval.cycle_id).push(interval);
         }
       }
-      for (const cycle of cycles.rows) {
-        for (const interval of intervalsByCycle.get(cycle.id) ?? []) {
-          await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
+      for (let offset = 0; offset < cycles.rows.length; offset += RECONCILE_REPORT_BATCH_SIZE) {
+        const batch = cycles.rows.slice(offset, offset + RECONCILE_REPORT_BATCH_SIZE);
+        for (const cycle of batch) {
+          for (const interval of intervalsByCycle.get(cycle.id) ?? []) {
+            await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
+          }
         }
-        const facts = await requestFacts(client, cycle.id);
-        const coverage = captureCoverage(facts);
-        cycle.quality={...cycle.quality,capture:coverage};
-        if (cycle.exhausted_at && cycle.reconciliation_due_at && now>=new Date(cycle.reconciliation_due_at) && !['adjusted','reset_before_exhaustion'].includes(cycle.state)) {
-          cycle.quality.pending_requests=facts.filter(fact=>fact.relation==='pending').length;
-          cycle.state=num(cycle.start_percent)===0 && cycle.end_percent>=100 && !cycle.quality.gap && !cycle.quality.correction && !coverage.gap && !cycle.quality.pending_requests?'complete':'partial';
-          cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
+        const factsByCycle = await requestFactsByCycle(client, batch.map(cycle => cycle.id));
+        for (const cycle of batch) {
+          const facts = factsByCycle.get(cycle.id) ?? [];
+          const coverage = captureCoverage(facts);
+          cycle.quality={...cycle.quality,capture:coverage};
+          if (cycle.exhausted_at && cycle.reconciliation_due_at && now>=new Date(cycle.reconciliation_due_at) && !['adjusted','reset_before_exhaustion'].includes(cycle.state)) {
+            cycle.quality.pending_requests=facts.filter(fact=>fact.relation==='pending').length;
+            cycle.state=num(cycle.start_percent)===0 && cycle.end_percent>=100 && !cycle.quality.gap && !cycle.quality.correction && !coverage.gap && !cycle.quality.pending_requests?'complete':'partial';
+            cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
+          }
+          cycle.version++;
+          await publish(client,cycle,state.rebuild_required?'backfill':'reconciliation',facts,coverage);
         }
-        cycle.version++;
-        await publish(client,cycle,state.rebuild_required?'backfill':'reconciliation',facts,coverage);
       }
       await client.query(`UPDATE quota_cycle_series SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$5,
         due_at=(SELECT MIN(reconciliation_due_at) FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND confirmed_at IS NULL AND state='exhausted_pending_reconciliation')
