@@ -22,12 +22,16 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
       jsonb_typeof(snapshot->'${field}') IN ('number','array','object'))`);
   }
   const limitSql = limit == null ? '' : `LIMIT $${params.push(limit)}`;
-  const deduplicated = `SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests
+  const selectedKeys = `SELECT DISTINCT ON(attempt_id) attempt_id,interval_id FROM quota_interval_requests
     WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"} ${afterSql}
-    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id`;
-  const selection = candidates.length ? `SELECT * FROM (${deduplicated}) facts
-    WHERE ${candidates.join(' AND ')} ORDER BY attempt_id` : deduplicated;
-  const result = await db.query(`${selection} ${limitSql}`, params);
+    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id
+    ${candidates.length ? '' : limitSql}`;
+  const candidateWhere = candidates.length ? `WHERE ${candidates.join(' AND ')}` : '';
+  const result = await db.query(`WITH picked AS (
+    ${selectedKeys}
+  ) SELECT picked.attempt_id,detail.snapshot,detail.relation FROM picked
+    JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    ${candidateWhere} ORDER BY attempt_id ${candidates.length ? limitSql : ''}`, params);
   return result.rows;
 }
 

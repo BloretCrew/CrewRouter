@@ -60,7 +60,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.includes('FROM request_quota_samples WHERE attempt_id=ANY')) {
       for (const id of params[0]) sampleReads.set(id, (sampleReads.get(id) ?? 0) + 1);
     }
-    if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
+    if (text.startsWith('WITH picked AS (') && text.includes('SELECT picked.attempt_id,detail.snapshot,detail.relation')) {
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
     const result = await pool.query(sql, params);

@@ -40,8 +40,8 @@ test('无筛选 CSV 达到安全上限后拒绝，而不是导出截断文件', 
   const id = 'abcdef00-1234-0000-0000-000000000000';
   const db = { async query(sql, params) {
     if (sql.includes('FROM quota_cycles')) return { rows: [{ id, version: 1 }] };
-    assert.match(sql, /DISTINCT ON\(attempt_id\)/);
-    assert.match(sql, /LIMIT \$2/);
+    assert.match(sql, /DISTINCT ON\(attempt_id\) attempt_id,interval_id FROM quota_interval_requests/);
+    assert.match(sql, /LIMIT \$2\s*\) SELECT picked\.attempt_id,detail\.snapshot/);
     assert.deepEqual(params, [id, 10001]);
     return { rows: Array(10001).fill({ snapshot: {} }) };
   } };
@@ -246,9 +246,22 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const filteredCsv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv', model_id: 'm' }, 'user', 1);
     assert.ok(filteredCsv.includes(a));
     assert.ok(!filteredCsv.includes(c));
-    assert.match(reads[1].sql, /\) facts\s+WHERE/);
+    assert.match(reads[1].sql, /JOIN quota_interval_requests detail USING \(interval_id,attempt_id\)\s+WHERE/);
     assert.match(reads[1].sql, /LIMIT \$4/);
     assert.deepEqual(reads[1].params, [id, '1', 'm', 10001]);
+    const duplicate = crypto.randomUUID();
+    await db.query(`INSERT INTO quota_interval_requests(interval_id,attempt_id,cycle_id,relation,snapshot,version)
+      VALUES ($1,$3,$4,'certain','{"user_id":1,"model":"preferred"}',1),
+             ($2,$3,$4,'candidate','{"user_id":1,"model":"older"}',2)`,
+    [intervals.rows[0].id, intervals.rows[1].id, duplicate, id]);
+    try {
+      const preferred = await cycle.exportQuotaCycle(db, id, { ...range, format: 'csv', model_id: 'preferred' }, 'user', 1);
+      const older = await cycle.exportQuotaCycle(db, id, { ...range, format: 'csv', model_id: 'older' }, 'user', 1);
+      assert.ok(preferred.includes(duplicate));
+      assert.ok(!older.includes(duplicate), '筛选不应复活优先级较低的快照');
+    } finally {
+      await db.query('DELETE FROM quota_interval_requests WHERE attempt_id=$1', [duplicate]);
+    }
     const exported = await cycle.exportQuotaCycle(db, id, range, 'user', 1);
     const orderedIds = exported.requests.rows.map(row => row.attempt_id);
     assert.deepEqual(orderedIds, [...orderedIds].sort());
