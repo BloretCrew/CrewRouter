@@ -6,6 +6,7 @@ const { buildCompressionPlan, createSessionEncoder, expandSessionMessages } = re
 const sourcePath = path.resolve(__dirname, '../utils/usage-compress.js');
 const originalLoad = Module._load;
 const updates = [];
+const updateBytes = [];
 const records = [
   { id: 1, created_at: '2026-01-01 00:00:00', messages: [{ role: 'user', content: 'x'.repeat(1000) }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
   { id: 2, created_at: '2026-01-01 00:00:01', messages: [{ role: 'user', content: 'x'.repeat(1000) }, { role: 'assistant', content: 'ok' }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
@@ -45,6 +46,7 @@ const client = {
       assert.equal(args[2], 'session-1');
       assert.match(sql, /sessionId'\) = \$3/);
       updates.push(batch);
+      updateBytes.push(Buffer.byteLength(args[0]));
       return { rowCount: batch.length };
     }
     return { rows: [], rowCount: 1 };
@@ -109,6 +111,7 @@ Module._load = function(request, parent, isMain) {
     const encodeForWrite = createSessionEncoder({ serializeForWrite: true });
     const writeRows = input.map(encodeForWrite);
     assert.deepEqual(writeRows.map(({ writeJson }) => JSON.parse(writeJson)), plan);
+    for (const { writeJson, writeBytes } of writeRows) assert.equal(writeBytes, Buffer.byteLength(writeJson));
     let serializations = 0;
     const once = { toJSON() { serializations++; return { content: '引号 "、换行\n和反斜杠\\' }; } };
     const { writeJson } = encodeForWrite({ id: 99, messages: [once] });
@@ -133,6 +136,22 @@ Module._load = function(request, parent, isMain) {
     assert.deepEqual(written.filter(row => row.storage_mode === 'full').map(row => row.id), [1, 33]);
     const restored = expandSessionMessages(written);
     assert.deepEqual(restored, records.map((row) => row.messages));
+
+    const writeLimit = 4 * 1024 * 1024;
+    const largeContexts = [
+      { content: '甲'.repeat(550000) },
+      { content: '乙'.repeat(550000) },
+      { content: '丙'.repeat(550000) },
+      { content: '丁'.repeat(1500000) },
+      { content: '尾' },
+    ];
+    records.splice(0, records.length, ...largeContexts.map((message, index) => ({ id: index + 1, messages: [message] })));
+    updates.length = 0;
+    updateBytes.length = 0;
+    await compressSession('session-1');
+    assert.deepEqual(updates.map(batch => batch.map(row => row.id)), [[1, 2], [3], [4], [5]]);
+    assert.deepEqual(updateBytes.map(bytes => bytes <= writeLimit), [true, true, false, true]);
+    assert.deepEqual(updates.flat(), buildCompressionPlan(records));
     console.log('usage-compress-bounded: bounded reads and round-trip passed');
   } finally {
     Module._load = originalLoad;

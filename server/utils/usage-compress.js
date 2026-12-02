@@ -34,6 +34,7 @@ const SIZE_RECOVER_RATIO = 0.9;
 const DEFAULT_MAX_TOTAL_SESSIONS = 200;
 const CANDIDATE_WINDOW_SIZE = 200;
 const MESSAGE_BATCH_SIZE = 16;
+const MAX_WRITE_BATCH_BYTES = 4 * 1024 * 1024;
 
 // ---------- DDL（幂等） ----------
 
@@ -207,22 +208,28 @@ async function encodeSession(db, sessionId, persist) {
   let originalBytes = 0;
   let deltaBytes = 0;
   const pending = [];
+  let pendingBytes = 2;
   const compressedAt = persist ? new Date().toISOString() : null;
   const encode = createSessionEncoder({ serializeForWrite: persist });
+  async function flushPending() {
+    await writeSessionMessages(db, pending, compressedAt, sessionId);
+    pending.length = 0;
+    pendingBytes = 2;
+  }
+
   for await (const rec of readSessionMessages(db, sessionId, metadata, persist)) {
-    const { row, storedBytes, writeJson } = encode(rec);
+    const { row, storedBytes, writeJson, writeBytes } = encode(rec);
     if (row.storage_mode === 'delta') compressedCount++;
     originalBytes += row.orig_ctx_bytes;
     deltaBytes += storedBytes;
     if (persist) {
+      if (pending.length && pendingBytes + 1 + writeBytes > MAX_WRITE_BATCH_BYTES) await flushPending();
+      pendingBytes += writeBytes + (pending.length ? 1 : 0);
       pending.push(writeJson);
-      if (pending.length === MESSAGE_BATCH_SIZE) {
-        await writeSessionMessages(db, pending, compressedAt, sessionId);
-        pending.length = 0;
-      }
+      if (pending.length === MESSAGE_BATCH_SIZE || pendingBytes >= MAX_WRITE_BATCH_BYTES) await flushPending();
     }
   }
-  if (pending.length) await writeSessionMessages(db, pending, compressedAt, sessionId);
+  if (pending.length) await flushPending();
   return { sessionId, recordCount, compressedCount, originalBytes, deltaBytes, savedBytes: originalBytes - deltaBytes };
 }
 

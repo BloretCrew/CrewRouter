@@ -49,8 +49,10 @@ function createSessionEncoder({ serializeForWrite = false } = {}) {
     };
     if (!serializedMessages) return { row: { ...metadata, messages: isDelta ? context.slice(prefix) : context }, storedBytes };
     const body = (isDelta ? serializedMessages.slice(prefix) : serializedMessages).join(',');
-    const writeJson = `${JSON.stringify(metadata).slice(0, -1)},"messages":[${body}]}`;
-    return { row: metadata, storedBytes, writeJson };
+    const header = `${JSON.stringify(metadata).slice(0, -1)},"messages":`;
+    const writeJson = `${header}[${body}]}`;
+    const writeBytes = Buffer.byteLength(header) + storedBytes + 1;
+    return { row: metadata, storedBytes, writeJson, writeBytes };
   };
 }
 
