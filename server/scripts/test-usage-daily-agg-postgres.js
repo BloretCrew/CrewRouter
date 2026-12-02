@@ -9,7 +9,8 @@ const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory } = require('../utils/provider-usage-history');
 const { fetchArchivedUserOverview } = require('../utils/archived-user-usage-overview');
-const { ensurePurgedUsageHistory } = require('../utils/purged-usage-history');
+const { ensurePurgedUsageHistory, archivePurgedUsage } = require('../utils/purged-usage-history');
+const { withTransaction } = require('../utils/postgres-transaction');
 
 function loadUsageAgg(pool, healthCheck = () => 200, clock = Date) {
   const filename = require.resolve('../utils/usage-agg');
@@ -45,6 +46,7 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
       (3, '2026-01-01 12:00:00', 1, 'p', 'model', 1, 'codex', 5, 0, 5, 0, 40, 3, 2),
       (4, '2026-01-02 00:00:00', 0, 'p', '', 0, '', 200, 0, 200, 0, 1, 100, 100)`);
   await ensureProviderUsageHistory(client);
+  await ensurePurgedUsageHistory(client);
   const { ensureUsageDailyAggTable, aggregateDateRange, backfillDailyAgg, computeDualPlan } = loadUsageAgg(client);
   await ensureUsageDailyAggTable();
 
@@ -89,6 +91,18 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   await client.query(`INSERT INTO usage_records (id, created_at) VALUES (5, $1::date)`, [archivedDay]);
   assert.equal((await aggregateDateRange(archivedDay, archivedDay)).rows, 1);
   assert.deepEqual({ ...(await computeDualPlan(archivedDay, archivedDay)).agg }, { start: archivedDay, end: archivedDay });
+
+  await withTransaction(client, async transaction => {
+    await archivePurgedUsage(transaction, [1]);
+    await transaction.query('DELETE FROM usage_records WHERE id = 1');
+  });
+  await client.query(`INSERT INTO usage_records (id, created_at, user_id, tokens_used) VALUES
+    (6, '2026-01-01 10:00', 0, 40), (7, '2026-01-01 11:00', 1, 8)`);
+  assert.equal((await aggregate()).rows, 1);
+  const afterPurge = await read();
+  assert.deepEqual(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 0), updated[0]);
+  assert.equal(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 1 && row.model_id === '').tokens_used, 8);
+  assert.equal((await aggregate()).rows, 0);
 });
 
 test('归档表探测失败有退避，并在表上线后自动恢复', async () => {
@@ -352,6 +366,7 @@ test('每日补跑自动初始化空归档，跳过空档和今天，健康检�
     CREATE TABLE usage_message_analysis (usage_id bigint UNIQUE, workspace_path text);
     INSERT INTO usage_records (id, created_at) VALUES (1, '2023-06-01'), (2, '2025-12-30'), (3, '2026-01-01');`);
   await ensureProviderUsageHistory(client);
+  await ensurePurgedUsageHistory(client);
   const statuses = [503, 503, 503, 200, 200];
   const probes = [];
   const { runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {

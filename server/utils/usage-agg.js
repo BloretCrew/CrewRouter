@@ -8,8 +8,7 @@
  * 设计约定：
  * - 键列写入归一化值：NULL → user_id=0 / model_id='' / api_key_id=0 /
  *   request_source='unknown'，使普通 UNIQUE 约束与 ON CONFLICT 可直接使用。
- * - upsert 是「整日重算替换」语义：聚合 SELECT 每次覆盖完整一天，重复执行幂等，
- *   不会把两次运行的数字累加翻倍。
+ * - 按用户和自然日重算明细快照。开始清理后保留原有快照，清理归档独立累加。
  * - 聚合数据永不删除（任务书追加约束）。
  * - 任务书列清单之外额外加了 prompt_tokens / completion_tokens 两列：
  *   统计页「输入/输出」卡片需要窗口外这部分数据，否则双轨合并后会断档。
@@ -240,7 +239,7 @@ async function confirmAggBatchHealth() {
 // ---------- 聚合 upsert ----------
 
 /**
- * 聚合 [startDate, endDate]（含，整日历日）并 upsert 入表。
+ * 聚合 [startDate, endDate]（含，整日历日）中尚未开始清理的用户日用量。
  * 替换语义保证幂等。返回 { rows, startDate, endDate }（rows 仅计实际新增或变更的行）。
  */
 async function aggregateDateRange(startDate, endDate) {
@@ -252,6 +251,12 @@ async function aggregateDateRange(startDate, endDate) {
      SELECT ${DAILY_USAGE_GROUP}, ${Object.values(DAILY_USAGE_METRICS).join(', ')}
      FROM usage_records
      WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
+       AND NOT EXISTS (
+         SELECT 1 FROM usage_purged_daily_agg purged
+         WHERE purged.agg_date BETWEEN $1::date AND $2::date
+           AND purged.agg_date = usage_records.created_at::date
+           AND purged.user_id = COALESCE(usage_records.user_id, 0)
+       )
      GROUP BY 1, 2, 3, 4, 5
      ON CONFLICT (${DAILY_USAGE_KEYS}) DO UPDATE SET
        ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}
