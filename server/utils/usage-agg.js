@@ -484,6 +484,25 @@ async function stopUsageAggSchedulers() {
 
 // ---------- 双轨查询辅助（/stats、/leaderboard 共用） ----------
 
+async function fetchArchivedUserDaily({ start, end, userId, modelId, requestSource, teamId }) {
+  const params = [start, end, userId];
+  const filters = ['agg_date BETWEEN $1::date AND $2::date', 'user_id = $3'];
+  if (modelId) filters.push(`model_id = $${params.push(modelId)}`);
+  if (requestSource) filters.push(`request_source = $${params.push(requestSource)}`);
+  if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
+  const { rows } = await pool.query(`
+    SELECT to_char(agg_date, 'YYYY-MM-DD') AS date,
+      SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
+      SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
+      SUM(cached_tokens) AS cached_tokens,
+      SUM(latency_sum)::numeric / NULLIF(SUM(latency_count), 0) AS avg_latency
+    FROM ${AGG_TABLE}
+    WHERE ${filters.join(' AND ')}
+    GROUP BY agg_date
+    ORDER BY agg_date`, params);
+  return rows;
+}
+
 /**
  * 拉取窗口外聚合明细行（含名称联表）。
  * @param {object} opts { start, end, userId, userIds, modelId, requestSource, teamId, providerId }
@@ -842,6 +861,7 @@ module.exports = {
   startRetentionScheduler,
   stopUsageAggSchedulers,
   fetchAggRows,
+  fetchArchivedUserDaily,
   foldAggRows,
   foldAgg,
   foldAggDaily,

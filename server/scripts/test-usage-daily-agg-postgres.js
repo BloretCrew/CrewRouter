@@ -114,6 +114,39 @@ test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式
   assert.equal(daily[0].avg_latency, 20);
 });
 
+test('用户归档统计在数据库内按日汇总，不读取展示元数据', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'usage-archive-daily');
+  const client = cluster.track(new Client(cluster.connection));
+  await client.connect();
+  await cluster.assertIsolation(client);
+  const agg = loadUsageAgg(client);
+  await agg.ensureUsageDailyAggTable();
+  await client.query(`CREATE TEMP TABLE team_models (team_id int, model_id text);
+    INSERT INTO team_models VALUES (9, 'included'), (9, 'included'), (10, 'other');
+    INSERT INTO usage_daily_agg (agg_date, user_id, model_id, api_key_id, request_source,
+      request_count, tokens_used, prompt_tokens, completion_tokens, cached_tokens, cost, latency_sum, latency_count)
+    VALUES
+      ('2025-08-02', 41, 'included', 1, 'codex', 1, 0, 0, 0, 0, 0, 0, 0),
+      ('2025-08-01', 41, 'included', 1, 'codex', 2, 20, 15, 5, 4, 0.25, 50, 2),
+      ('2025-08-01', 41, 'included', 2, 'codex', 1, 10, 7, 3, 2, 0.50, 10, 1),
+      ('2025-08-01', 41, 'other', 1, 'codex', 4, 99, 99, 0, 0, 0, 0, 0),
+      ('2025-08-01', 41, 'included', 1, 'unknown', 8, 99, 99, 0, 0, 0, 0, 0),
+      ('2025-08-01', 42, 'included', 1, 'codex', 16, 99, 99, 0, 0, 0, 0, 0),
+      ('2025-08-03', 41, 'included', 1, 'codex', 32, 99, 99, 0, 0, 0, 0, 0)`);
+
+  const options = { start: '2025-08-01', end: '2025-08-02', userId: 41 };
+  const daily = await agg.fetchArchivedUserDaily({ ...options, requestSource: 'codex', teamId: 9 });
+  assert.deepEqual(daily.map(row => row.date), ['2025-08-01', '2025-08-02']);
+  assert.deepEqual({ ...daily[0], avg_latency: Number(daily[0].avg_latency) }, {
+    date: '2025-08-01', requests: '3', tokens: '30', prompt_tokens: '22', completion_tokens: '8',
+    cached_tokens: '6', cost: '0.75', avg_latency: 20,
+  });
+  assert.equal(daily[1].avg_latency, null);
+  assert.equal((await agg.fetchArchivedUserDaily(options))[0].requests, '15');
+  assert.equal((await agg.fetchArchivedUserDaily({ ...options, modelId: 'other' }))[0].requests, '4');
+  assert.deepEqual(await agg.fetchArchivedUserDaily({ ...options, modelId: 'other', teamId: 9 }), []);
+});
+
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-backfill-bounds');
   const client = cluster.track(new Client(cluster.connection));

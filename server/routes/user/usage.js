@@ -121,8 +121,7 @@ router.get('/stats', requireAuth, async (req, res) => {
         const agg = require('../../utils/usage-agg');
         const plan = await agg.computeDualPlan(start_date, end_date);
         if (plan?.agg) {
-          const rows = await agg.fetchAggRows({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
-          archivedDaily = agg.foldAggDaily(rows, { latency: true }).sort((left, right) => left.date.localeCompare(right.date));
+          archivedDaily = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
           detail = plan.detail;
         }
       }

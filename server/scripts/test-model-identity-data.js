@@ -740,12 +740,11 @@ async function testUsageOverviews(client) {
     require(name) {
       if (name === '../../utils/usage-agg') return {
         computeDualPlan: async () => dualPlan,
-        async fetchAggRows(options) {
+        async fetchArchivedUserDaily(options) {
           archiveCalls.push(options);
           if (failArchive) throw new Error('归档读取失败');
           return [{ date: '2026-11-01', requests: 2, tokens: 30, cost: 0.75 }];
         },
-        foldAggDaily: rows => rows,
       };
       if (name === '../../utils/usage-logs-filter') return filters;
       if (name === '../../utils/source-stats') return require('../utils/source-stats');
