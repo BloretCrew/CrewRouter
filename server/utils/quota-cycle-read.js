@@ -61,11 +61,16 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
 async function readCsvFacts(db, cycleId, userId, filters, limit) {
   const matches = [];
   let afterAttemptId;
+  let pageSize = limit;
   while (matches.length < limit) {
-    const candidates = await requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters: filters, csv: true });
-    matches.push(...filterFacts(candidates, filters));
-    if (candidates.length < limit) break;
+    const candidates = await requestFacts(db, cycleId, userId, {
+      limit: pageSize, afterAttemptId, candidateFilters: filters, csv: true,
+    });
+    const matchingPage = filterFacts(candidates, filters);
+    matches.push(...matchingPage);
+    if (candidates.length < pageSize) break;
     afterAttemptId = candidates.at(-1).attempt_id;
+    pageSize = matchingPage.length ? limit - matches.length : Math.min(limit, pageSize * 2);
   }
   return matches.slice(0, limit);
 }

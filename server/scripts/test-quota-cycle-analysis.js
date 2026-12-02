@@ -118,19 +118,20 @@ test('CSV 候选页存在不匹配的旧值时继续读取，直到匹配上限'
   const id = 'abcdef00-1234-0000-0000-000000000000';
   const candidate = (attempt_id, model) => ({ attempt_id, snapshot: { model } });
   const matches = [candidate('second', ['legacy']), candidate('third', 'legacy')];
-  const pages = [[candidate('first', 123), matches[0]], [matches[1], candidate('fourth', 'legacy')]];
+  const pages = [[candidate('first', 123), matches[0]], [candidate('between', 456)], [matches[1], candidate('fourth', 'legacy')]];
+  const reads = [];
   const db = { async query(sql, params) {
-    if (pages.length === 2) {
+    if (pages.length === 3) {
       assert.match(sql, /ORDER BY attempt_id LIMIT \$3/);
-      assert.deepEqual(params, [id, 'legacy', 2]);
     } else {
       assert.match(sql, /attempt_id > \$2/);
       assert.match(sql, /ORDER BY attempt_id LIMIT \$4/);
-      assert.deepEqual(params, [id, 'second', 'legacy', 2]);
     }
+    reads.push(params);
     return { rows: pages.shift() };
   } };
   assert.deepEqual(await readCsvFacts(db, id, null, { model_id: 'legacy' }, 2), matches);
+  assert.deepEqual(reads, [[id, 'legacy', 2], [id, 'second', 'legacy', 1], [id, 'between', 'legacy', 2]]);
 });
 
 test('周期数值、变更分类、百分位与未知用量', () => {
