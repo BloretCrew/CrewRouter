@@ -24,7 +24,6 @@ const REPORT_SNAPSHOT = `${projectSnapshot('detail.snapshot', REPORT_SNAPSHOT_FI
     FROM jsonb_array_elements(detail.snapshot->'quota_samples') samples(sample)
     WHERE sample->>'phase' IN ('baseline','terminal')
   ) END AS coverage_samples`;
-const FACT_SNAPSHOTS = { full: 'detail.snapshot', csv: `${CSV_SNAPSHOT} AS snapshot` };
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -42,10 +41,15 @@ function selectPreferredAttempts({ columns = '', joins = '', conditions, limit =
     ${limit}`;
 }
 
-async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters, projection = 'full' } = {}) {
+function cycleAttemptScope(cycleId, userId) {
   const params = userId == null ? [cycleId] : [cycleId, String(userId)];
   const conditions = ['cycle_id=$1'];
   if (userId != null) conditions.push("snapshot->>'user_id'=$2");
+  return { params, conditions };
+}
+
+async function readCsvCandidates(db, cycleId, userId, { limit, afterAttemptId, candidateFilters }) {
+  const { params, conditions } = cycleAttemptScope(cycleId, userId);
   if (afterAttemptId) conditions.push(`attempt_id > $${params.push(afterAttemptId)}`);
   const candidates = [];
   for (const [key, field] of Object.entries(FACT_FILTERS)) {
@@ -60,7 +64,7 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
   const candidateWhere = candidates.length ? `WHERE ${candidates.join(' AND ')}` : '';
   const result = await db.query(`WITH picked AS (
     ${selectedKeys}
-  ) SELECT picked.attempt_id,${FACT_SNAPSHOTS[projection]},detail.relation FROM picked
+  ) SELECT picked.attempt_id,${CSV_SNAPSHOT} AS snapshot,detail.relation FROM picked
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ${candidateWhere} ORDER BY attempt_id ${candidates.length ? limitSql : ''}`, params);
   return result.rows;
@@ -71,8 +75,8 @@ async function readCsvFacts(db, cycleId, userId, filters, limit) {
   let afterAttemptId;
   let pageSize = limit;
   while (matches.length < limit) {
-    const candidates = await requestFacts(db, cycleId, userId, {
-      limit: pageSize, afterAttemptId, candidateFilters: filters, projection: 'csv',
+    const candidates = await readCsvCandidates(db, cycleId, userId, {
+      limit: pageSize, afterAttemptId, candidateFilters: filters,
     });
     const matchingPage = filterFacts(candidates, filters);
     matches.push(...matchingPage);
@@ -85,9 +89,19 @@ async function readCsvFacts(db, cycleId, userId, filters, limit) {
 const INTERVAL_TOTALS = `SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
     COUNT(*)::int AS intervals FROM quota_change_intervals`;
 
-async function readIntervalTotals(db, cycleId) {
-  const { rows: [quota] } = await db.query(`${INTERVAL_TOTALS} WHERE cycle_id=$1`, [cycleId]);
-  return quota;
+async function readJsonExportInputs(db, cycleId, userId) {
+  const { params, conditions } = cycleAttemptScope(cycleId, userId);
+  const picked = selectPreferredAttempts({ conditions });
+  const { rows: [totals, ...rows] } = await db.query(`WITH picked AS (${picked})
+    SELECT NULL::uuid AS attempt_id,NULL::jsonb AS snapshot,NULL::text AS relation,totals.*
+    FROM (${INTERVAL_TOTALS} WHERE cycle_id=$1) totals
+    UNION ALL
+    SELECT picked.attempt_id,detail.snapshot,detail.relation,NULL,NULL,NULL
+    FROM picked JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    ORDER BY attempt_id NULLS FIRST`, params);
+  const { observed_consumption, percent_change, intervals } = totals;
+  const allFacts = rows.map(({ attempt_id, snapshot, relation }) => ({ attempt_id, snapshot, relation }));
+  return { allFacts, quota: { observed_consumption, percent_change, intervals } };
 }
 
 async function readCurrentReportInputs(db, lookup, userId, includeVersions, expectedVersion) {
@@ -199,5 +213,5 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
+module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, readCsvFacts, readJsonExportInputs,
   readCurrentReportInputs, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

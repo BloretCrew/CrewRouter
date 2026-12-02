@@ -2,7 +2,7 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
+const { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, readJsonExportInputs, readCsvFacts,
   readCurrentReportInputs, loadRequestSamples } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -198,11 +198,12 @@ async function readQuotaCycleExport(db, lookup, query, scope, userId) {
   if (cursor && expectedVersion == null) throw stats.invalid('继续导出需要expected_version绑定报告版本');
   if (cursor && query.format === 'csv') throw stats.invalid(CSV_LIMIT_MESSAGE);
   const contributionUser = scope === 'user' ? userId : null;
-  const csv = query.format === 'csv';
-  const allFacts = csv ? await readCsvFacts(db, cycle.id, contributionUser, options, EXPORT_PAGE_LIMIT + 1)
-    : await requestFacts(db, cycle.id, contributionUser);
-  const quota = csv ? null : await readIntervalTotals(db, cycle.id);
-  return { cycle, allFacts, contributionUser, quota, cursor };
+  if (query.format === 'csv') {
+    const allFacts = await readCsvFacts(db, cycle.id, contributionUser, options, EXPORT_PAGE_LIMIT + 1);
+    return { allFacts };
+  }
+  const inputs = await readJsonExportInputs(db, cycle.id, contributionUser);
+  return { cycle, contributionUser, cursor, ...inputs };
 }
 
 function formatQuotaCycleCsv(rows) {

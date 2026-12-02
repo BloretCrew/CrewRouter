@@ -272,10 +272,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.deepEqual(savedReport.summary, liveReport.summary);
     assert.deepEqual(savedReport.dimensions, liveReport.dimensions);
     factReads.delete(id);
-    const full = await cycle.exportQuotaCycle(db,id,range,'user',1);
+    const { result: full, queries: exportQueries } = await measureQueries(() => cycle.exportQuotaCycle(db,id,range,'user',1));
+    assert.equal(exportQueries, 2, '版本校验后，JSON 导出的区间汇总和明细应合并读取');
     assert.equal(factReads.get(id), 1, '导出汇总、采样覆盖率和明细应共用请求快照');
     assert.equal(full.export.complete,true);
     assert.equal(full.requests.rows.length,2);
+    assert.deepEqual(full.quota, liveReport.quota);
+    assert.ok(full.requests.rows.every(row => !Object.hasOwn(row, 'observed_consumption') && Array.isArray(row.samples)));
     assert.ok(!JSON.stringify(full).includes(other));
     const filtered = await cycle.exportQuotaCycle(db,id,{...range,model_id:'unmatched'},'user',1);
     assert.equal(filtered.summary.attempts, 0);
