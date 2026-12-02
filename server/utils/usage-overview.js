@@ -4,7 +4,17 @@ const { userUsageBreakdownSql, splitUserUsageBreakdown } = require('./user-usage
 const { adminUsageOverviewSql, splitUsageMembershipRankings } = require('./usage-membership-rankings');
 const { splitUsageCatalogRankings } = require('./usage-catalog-rankings');
 
+const OVERVIEW_GROUPS = { daily: ['day'], source: ['request_source'], daily_source: ['day', 'request_source'] };
+const USER_GROUPS = { hourly: ['hour'], summary: [], model: ['model_id'], source_model: ['model_id', 'request_source'], api_key: ['api_key_id'] };
+const ADMIN_GROUPS = { member: ['user_id'], model_provider: ['model_id', 'provider_id'], provider: ['provider_id'], source_model: ['model_id', 'request_source'] };
+
 async function readUsageOverview(db, where, params, { user = false, admin = false } = {}) {
+  const groups = Object.entries({ ...OVERVIEW_GROUPS, ...(user ? USER_GROUPS : admin ? ADMIN_GROUPS : {}) });
+  const columns = [...new Set(groups.flatMap(([, columns]) => columns))];
+  const groupNames = groups.map(([name, keys]) => {
+    const mask = columns.reduce((mask, column) => (mask << 1) | Number(!keys.includes(column)), 0);
+    return `WHEN ${mask} THEN '${name}'`;
+  });
   const detailSql = `SELECT to_char(u.created_at, 'YYYY-MM-DD') AS day,
     COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
     ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at, u.model_id, u.api_key_id, u.plugin_meta,' : ''}
@@ -14,7 +24,7 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
     ${where}`;
   const groupedSql = `
     SELECT
-      GROUPING(day, request_source${user ? ', hour, model_id, api_key_id' : admin ? ', user_id, model_id, provider_id' : ''}) AS dimensions,
+      CASE GROUPING(${columns.join(', ')}) ${groupNames.join(' ')} END AS dimensions,
       day AS date,
       request_source,
       ${user ? 'hour, model_id, api_key_id,' : ''}
@@ -29,7 +39,7 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
       ${user ? ', MIN(created_at) AS first_request, MAX(created_at) AS last_request' : ''}
       ${admin ? ', SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples' : ''}
     FROM ${user ? 'filtered_usage' : `(${detailSql}) detail`}
-    GROUP BY GROUPING SETS ((day), (request_source), (day, request_source)${user ? ', (hour), (), (model_id), (model_id, request_source), (api_key_id)' : admin ? ', (user_id), (model_id, provider_id), (provider_id), (model_id, request_source)' : ''})`;
+    GROUP BY GROUPING SETS (${groups.map(([, keys]) => `(${keys.join(', ')})`).join(', ')})`;
   const sql = user ? userUsageBreakdownSql(detailSql, groupedSql)
     : admin ? adminUsageOverviewSql(groupedSql)
       : `${groupedSql} ORDER BY dimensions, date ASC, requests DESC, request_source ASC`;
@@ -46,21 +56,20 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
   } of rows) {
     const totals = { requests, tokens, cost };
     const metrics = { ...totals, prompt_tokens, completion_tokens, cached_tokens };
-    if (dimensions < 0 || (user && (dimensions & 3) !== 3)) continue;
-    switch (user ? dimensions >> 2 : ((admin ? dimensions >> 3 : dimensions) << 1) | 1) {
-      case 0b011:
+    switch (dimensions) {
+      case 'daily':
         daily.push(user ? { date, ...metrics, avg_latency } : { date, ...metrics });
         break;
-      case 0b101:
+      case 'source':
         sources.push({ request_source, ...metrics, avg_latency });
         break;
-      case 0b001:
+      case 'daily_source':
         dailyBySource.push({ date, request_source, ...totals });
         break;
-      case 0b110:
+      case 'hourly':
         hourly.push({ hour, ...totals, cached_tokens });
         break;
-      case 0b111:
+      case 'summary':
         summary = {
           total_requests: requests,
           total_tokens: tokens,

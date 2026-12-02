@@ -1,16 +1,11 @@
 'use strict';
 
-const MODEL_GROUP = 0b11101;
-const SOURCE_MODEL_GROUP = 0b10101;
-const KEY_GROUP = 0b11110;
-const PLUGIN_GROUP = -1;
-
 function userUsageBreakdownSql(detailSql, groupedSql) {
   return `WITH filtered_usage AS MATERIALIZED (${detailSql}),
     grouped_usage AS MATERIALIZED (${groupedSql}), model_usage AS (
-      SELECT * FROM grouped_usage WHERE dimensions = ${MODEL_GROUP}
+      SELECT * FROM grouped_usage WHERE dimensions = 'model'
       UNION ALL
-      (SELECT * FROM grouped_usage WHERE dimensions = ${SOURCE_MODEL_GROUP}
+      (SELECT * FROM grouped_usage WHERE dimensions = 'source_model'
        ORDER BY requests DESC, request_source ASC, model_id ASC LIMIT 80)
     )
     SELECT usage.*, models.name, NULL AS key_prefix
@@ -20,11 +15,12 @@ function userUsageBreakdownSql(detailSql, groupedSql) {
     SELECT usage.*, api_keys.name, api_keys.key_prefix
     FROM grouped_usage usage
     JOIN api_keys ON api_keys.id = usage.api_key_id
-    WHERE usage.dimensions = ${KEY_GROUP}
+    WHERE usage.dimensions = 'api_key'
     UNION ALL
-    SELECT usage.*, NULL AS name, NULL AS key_prefix FROM grouped_usage usage WHERE (dimensions & 3) = 3
+    SELECT usage.*, NULL AS name, NULL AS key_prefix FROM grouped_usage usage
+    WHERE dimensions IN ('daily', 'source', 'daily_source', 'hourly', 'summary')
     UNION ALL
-    (SELECT ${PLUGIN_GROUP}, NULL, NULL, NULL, NULL, NULL,
+    (SELECT 'plugin', NULL, NULL, NULL, NULL, NULL,
         COUNT(*), SUM(usage.tokens_used), NULL, NULL, NULL, SUM(usage.cost), NULL, NULL, NULL,
         plugin.plugin_dim, NULL
      FROM filtered_usage usage
@@ -48,16 +44,16 @@ function splitUserUsageBreakdown(rows) {
   } of rows) {
     const totals = { requests, tokens, cost };
     switch (dimensions) {
-      case PLUGIN_GROUP:
+      case 'plugin':
         byPlugin.push({ plugin_dim: name, ...totals });
         break;
-      case MODEL_GROUP:
+      case 'model':
         byModel.push({ model_id, model_name: name, ...totals, prompt_tokens, completion_tokens, cached_tokens, avg_latency });
         break;
-      case SOURCE_MODEL_GROUP:
+      case 'source_model':
         bySourceModel.push({ request_source, model_id, model_name: name, ...totals });
         break;
-      case KEY_GROUP:
+      case 'api_key':
         byApiKey.push({ key_id: api_key_id, key_name: name, key_prefix, ...totals, cached_tokens });
         break;
     }

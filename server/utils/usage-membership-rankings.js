@@ -2,11 +2,9 @@
 
 const { usageCatalogRankingsSql } = require('./usage-catalog-rankings');
 
-const MEMBER_GROUP = 0b11011;
-
 function adminUsageOverviewSql(groupedSql) {
   return `WITH grouped_usage AS MATERIALIZED (${groupedSql}), member_usage AS (
-      SELECT * FROM grouped_usage WHERE dimensions = ${MEMBER_GROUP}
+      SELECT * FROM grouped_usage WHERE dimensions = 'member'
     ), top_users AS (
       SELECT * FROM member_usage
       ORDER BY requests DESC, user_id ASC
@@ -26,15 +24,15 @@ function adminUsageOverviewSql(groupedSql) {
     ), usage_report AS (
     SELECT dimensions, date, request_source, requests, tokens, prompt_tokens, completion_tokens,
       cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name, NULL::text AS model_id
-    FROM grouped_usage WHERE (dimensions & 7) = 7
+    FROM grouped_usage WHERE dimensions IN ('daily', 'source', 'daily_source')
     UNION ALL
-    SELECT -1, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost,
+    SELECT 'user', NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost,
       latency_total::numeric / NULLIF(latency_samples, 0) AS avg_latency,
       top_users.user_id, COALESCE(users.username, '未知成员'), NULL
     FROM top_users
     LEFT JOIN users ON users.id = top_users.user_id
     UNION ALL
-    SELECT -2, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name, NULL
+    SELECT 'team', NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name, NULL
     FROM top_teams
     UNION ALL
     SELECT dimensions, NULL, request_source, requests, tokens, NULL, NULL, cached_tokens, cost,
@@ -42,7 +40,7 @@ function adminUsageOverviewSql(groupedSql) {
     )
     SELECT usage_report.*, NULL::jsonb AS catalog_counts FROM usage_report
     UNION ALL
-    SELECT -6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+    SELECT 'catalog_counts', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
       jsonb_build_object(
         'users', (SELECT COUNT(*) FROM users),
         'models', (SELECT COUNT(*) FROM models WHERE enabled = TRUE),
@@ -56,8 +54,8 @@ function splitUsageMembershipRankings(rows) {
   const byTeam = [];
   for (const { dimensions, member_id, member_name, requests, tokens, cached_tokens, cost, avg_latency } of rows) {
     const metrics = { requests, tokens, cached_tokens, cost, avg_latency };
-    if (dimensions === -1) byUser.push({ user_id: member_id, user_name: member_name, ...metrics });
-    if (dimensions === -2) byTeam.push({ team_id: member_id, team_name: member_name, ...metrics });
+    if (dimensions === 'user') byUser.push({ user_id: member_id, user_name: member_name, ...metrics });
+    if (dimensions === 'team') byTeam.push({ team_id: member_id, team_name: member_name, ...metrics });
   }
   return { byUser, byTeam };
 }
