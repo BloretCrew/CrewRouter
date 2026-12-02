@@ -88,26 +88,25 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
         messages: expanded[index],
       }));
     } else {
-      const countResult = await pool.query(
-        `SELECT COUNT(*)::int AS total FROM usage_records WHERE ${baseWhere}`,
-        [userId, sessionKey]
-      );
-      total = Number(countResult.rows[0]?.total || 0);
-      if (!total) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
       const cursorWhere = hasCursor ? 'AND (created_at, id) < ($3::timestamptz, $4::int)' : '';
       const queryParams = hasCursor ? [userId, sessionKey, cursorCreatedAt, cursorId] : [userId, sessionKey];
-      const recordsResult = await pool.query(`
-        SELECT * FROM (
+      const { rows } = await pool.query(`
+        SELECT page_rows.*, metadata.total
+        FROM (SELECT COUNT(*)::int AS total FROM usage_records WHERE ${baseWhere}) metadata
+        LEFT JOIN (
           SELECT ${DETAIL_COLUMNS}, response, reasoning_content FROM usage_records
           WHERE ${baseWhere}
             ${cursorWhere}
           ORDER BY created_at DESC, id DESC
           ${hasCursor ? '' : `OFFSET ${offset}`} LIMIT ${pageSize + 1}
-        ) page_rows
+        ) page_rows ON true
         ORDER BY created_at ASC, id ASC
       `, queryParams);
-      hasMore = hasMoreCursorPage(recordsResult.rows.length, pageSize);
-      rawDetailRows = recordsResult.rows.slice(-pageSize);
+      total = rows[0].total;
+      if (!total) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
+      const pageRows = rows[0].id == null ? [] : rows;
+      hasMore = hasMoreCursorPage(pageRows.length, pageSize);
+      rawDetailRows = pageRows.slice(-pageSize);
     }
 
     const records = buildDetailRecords(rawDetailRows);
@@ -121,20 +120,19 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
     const clientParams = rawFirst && rawLast
       ? [userId, sessionKey, rawFirst, rawLast]
       : [userId, sessionKey];
-    const clientResult = await pool.query(
-      `SELECT id, harness, event, session_id, tool_name, cwd, ts, payload
-         FROM client_events
-        WHERE user_id = $1 AND logical_session_id = $2
-          AND ts >= NOW() - INTERVAL '90 days' ${clientBounds}
-        ORDER BY ts ASC, id ASC`,
+    const clientWhere = `user_id = $1 AND logical_session_id = $2 AND ts >= NOW() - INTERVAL '90 days'`;
+    const { rows: clientRows } = await pool.query(
+      `SELECT page_events.*, metadata.total
+       FROM (SELECT COUNT(*)::int AS total FROM client_events WHERE ${clientWhere}) metadata
+       LEFT JOIN (
+         SELECT id, harness, event, session_id, tool_name, cwd, ts, payload
+         FROM client_events WHERE ${clientWhere} ${clientBounds}
+       ) page_events ON true
+       ORDER BY ts ASC, id ASC`,
       clientParams
     );
-    const clientCountResult = await pool.query(
-      `SELECT COUNT(*)::int AS count FROM client_events
-        WHERE user_id = $1 AND logical_session_id = $2 AND ts >= NOW() - INTERVAL '90 days'`,
-      [userId, sessionKey]
-    );
-    for (const row of clientResult.rows) {
+    for (const row of clientRows) {
+      if (row.id == null) continue;
       records.push({
         id: `client-${row.id}`,
         ts: row.ts,
@@ -153,7 +151,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
     const lastRecord = rawDetailRows[0];
     const nextCursor = buildDetailNextCursor(hasMore, lastRecord);
 
-    res.json({ sessionKey, page, pageSize, total: total + Number(clientCountResult.rows[0]?.count || 0), records, nextCursor });
+    res.json({ sessionKey, page, pageSize, total: total + clientRows[0].total, records, nextCursor });
   } catch (error) {
     Logger.error('[会话详情] 查询错误:', error);
     res.status(500).json({ error: '服务器错误' });

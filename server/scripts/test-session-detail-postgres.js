@@ -42,17 +42,30 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     FROM generate_series(1000, 11000) AS input(id);
     INSERT INTO usage_records (id, user_id, created_at, plugin_meta)
     SELECT 11001, 42, NOW(), jsonb_build_object('attribution', jsonb_build_object('sessionId', string_agg(md5(random()::text), '')))
-    FROM generate_series(1, 200)`);
+    FROM generate_series(1, 200);
+    CREATE TABLE client_events (
+      id bigserial PRIMARY KEY, user_id int, logical_session_id text, harness text, event text,
+      session_id text, tool_name text, cwd text, ts timestamptz NOT NULL, payload jsonb
+    );
+    INSERT INTO client_events (user_id, logical_session_id, event, ts)
+    SELECT user_id, session_key, 'session_start', date_trunc('day', NOW()) - make_interval(days => age)
+    FROM (VALUES (42, 'other', 1), (42, 'other', 2), (42, 'other', 91),
+      (99, 'other', 1), (42, 'unrelated', 1), (42, 'events-only', 1), (42, 'empty-events-page', 2))
+      input(user_id, session_key, age);
+    INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
+    SELECT 9, 42, created_at, '{"attribution":{"sessionId":"empty-events-page"}}', messages
+    FROM usage_records WHERE id = 8`);
   await ensureUsageSessionIndex(db);
   await ensureUsageSessionIndex(db);
   await db.query('ANALYZE usage_records');
   const queries = [];
+  const queryLog = [];
   let compressedPlan;
   const shared = {
     ...pagination,
     expandSessionMessages,
     pool: { async query(sql, params) {
-      if (sql.includes('FROM client_events')) return { rows: [] };
+      queryLog.push(sql);
       const result = await db.query(sql, params);
       if (sql.includes('chain_rows')) {
         queries.push(result.rows);
@@ -113,10 +126,23 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.equal(missing.records.length, 0);
   assert.equal(missing.nextCursor, null);
 
+  const queryStart = queryLog.length;
   const plain = await request({ pageSize: 2 }, 'other');
-  assert.equal(plain.total, 1);
-  assert.deepEqual(plain.records.map(row => row.messages), [['other session']]);
+  assert.equal(queryLog.length - queryStart, 3);
+  assert.equal(plain.total, 3);
+  assert.deepEqual(plain.records.map(row => row.id), [8, 'client-1']);
+  assert.deepEqual(plain.records[0].messages, ['other session']);
   assert.equal(plain.nextCursor, null);
+  const emptyEventsPage = await request({ pageSize: 2 }, 'empty-events-page');
+  assert.equal(emptyEventsPage.total, 2);
+  assert.deepEqual(emptyEventsPage.records.map(row => row.id), [9]);
+  const beyondEnd = await request({ page: 3, pageSize: 2 }, 'other');
+  assert.equal(beyondEnd.total, 3);
+  assert.deepEqual(beyondEnd.records.map(row => row.id), ['client-2', 'client-1']);
+  assert.equal(beyondEnd.nextCursor, null);
+  const noUsage = await request({ pageSize: 2 }, 'events-only');
+  assert.equal(noUsage.total, 0);
+  assert.equal(noUsage.records.length, 0);
   assert.equal(queries.length, 4);
 
   const longSession = Array.from({ length: 68 }, (_, index) => ({
