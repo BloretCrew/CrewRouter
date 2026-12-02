@@ -219,7 +219,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const trendParams = [options.start, options.end];
   const trendScope = accountScope(options, scope, userId, trendParams);
   const trendFilter = itemScope(options, 'd', trendParams);
-  const daily = await pool.query(`WITH scoped_accounts AS MATERIALIZED (
+  const { rows: historyRows } = await pool.query(`WITH scoped_accounts AS MATERIALIZED (
     SELECT a.id, a.provider_id, a.label FROM ${ACCOUNT_RELATION} a WHERE ${trendScope}
   ), daily AS (
     SELECT d.account_id, d.date, d.kind, d.unit, d.window_key, ${DAILY_METRICS}
@@ -227,19 +227,24 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     WHERE d.date >= $1::date AND d.date <= $2::date AND d.kind != 'status'${trendFilter}
       AND EXISTS (SELECT 1 FROM scoped_accounts a WHERE a.id = d.account_id)
     GROUP BY d.account_id, d.date, d.kind, d.unit, d.window_key
+  ), historical_coverage AS (
+    SELECT d.account_id, MIN(d.first_observed_at) AS first_observed_at
+    FROM provider_quota_daily_agg d WHERE d.kind != 'status'${trendFilter}
+      AND EXISTS (SELECT 1 FROM scoped_accounts a WHERE a.id = d.account_id)
+    GROUP BY d.account_id
   )
     SELECT a.provider_id, a.id AS account_id, d.date::text AS date, d.kind, d.unit, d.window_key,
     d.last_total AS total, d.last_used AS used, d.last_remaining AS remaining, d.last_used_percent AS used_percent,
     d.last_observed_at AS observed_at, COALESCE(p.name, d.provider_name) AS provider_name, a.label, d.observed_consumption, d.anomaly_count, d.sample_count, d.success_count, d.failure_count, d.quality,
     d.percent_change, d.first_observed_at
     FROM daily d JOIN scoped_accounts a ON a.id = d.account_id LEFT JOIN providers p ON p.id = a.provider_id
-    ORDER BY d.date, a.id`, trendParams);
-  const coverageParams = [];
-  const coverageScope = accountScope(options, scope, userId, coverageParams);
-  const coverageFilter = itemScope(options, 'd', coverageParams);
-  const historicalCoverage = await pool.query(`SELECT a.id AS account_id, a.provider_id, MIN(d.first_observed_at) AS first_observed_at
-    FROM provider_quota_daily_agg d JOIN ${ACCOUNT_RELATION} a ON a.id = d.account_id
-    WHERE d.kind != 'status' AND ${coverageScope}${coverageFilter} GROUP BY a.id, a.provider_id`, coverageParams);
+    UNION ALL
+    SELECT a.provider_id,a.id,NULL AS date,NULL AS kind,NULL AS unit,NULL AS window_key,
+      NULL AS total,NULL AS used,NULL AS remaining,NULL AS used_percent,NULL AS observed_at,NULL AS provider_name,NULL AS label,
+      NULL AS observed_consumption,NULL AS anomaly_count,NULL AS sample_count,NULL AS success_count,NULL AS failure_count,
+      NULL AS quality,NULL AS percent_change,h.first_observed_at
+    FROM historical_coverage h JOIN scoped_accounts a ON a.id = h.account_id
+    ORDER BY date, account_id`, trendParams);
   const usage = await queryUsageContribution(pool, options, scope, userId);
   const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
   const contributionByProvider = new Map();
@@ -270,14 +275,21 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const selectedAccounts = new Set(accounts.map(row => JSON.stringify([String(row.account_id), String(row.provider_id)])));
   const matchesSelectedStatus = row => !options.status || selectedAccounts.has(JSON.stringify([String(row.account_id), String(row.provider_id)]));
   const trendSeen = new Set();
-  const trendRows = daily.rows.filter(row => {
-    if (!matchesSelectedStatus(row)) return false;
-    if (contributionFiltered && !hasContribution(row)) return false;
+  const trendRows = [];
+  let firstObserved = null;
+  for (const row of historyRows) {
+    if (!matchesSelectedStatus(row) || (contributionFiltered && !hasContribution(row))) continue;
+    if (row.date == null) {
+      if (row.first_observed_at && (!firstObserved || Date.parse(row.first_observed_at) < Date.parse(firstObserved))) {
+        firstObserved = row.first_observed_at;
+      }
+      continue;
+    }
     const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date, row.provider_id]);
-    if (trendSeen.has(key)) return false;
-    trendSeen.add(key); return true;
-  });
-  const firstObserved = historicalCoverage.rows.filter(row => matchesSelectedStatus(row) && (!contributionFiltered || hasContribution(row))).map(row => row.first_observed_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b))[0] || null;
+    if (trendSeen.has(key)) continue;
+    trendSeen.add(key);
+    trendRows.push(row);
+  }
   const { gaps, samples, consumptionByGroup } = summarizeQuotaTrend(trendRows);
   const coverage = {
     start: options.start, end: options.end, timezone: 'Asia/Shanghai',
