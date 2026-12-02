@@ -2,7 +2,7 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { CSV_FIELDS, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
+const { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
   readIntervalTotalsAndVersions, loadRequestSamples } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -99,8 +99,9 @@ async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) 
       SELECT * FROM quota_change_intervals WHERE cycle_id=authorized.id ORDER BY sequence LIMIT $${limitParam} OFFSET $${offsetParam}
     ) page ON TRUE
     ${personal ? `LEFT JOIN LATERAL (
-      SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'snapshot',snapshot,'relation',relation) ORDER BY attempt_id) AS facts
-      FROM quota_interval_requests WHERE interval_id=page.id AND snapshot->>'user_id'=$${userParam}
+      SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'snapshot',${INTERVAL_SUMMARY_SNAPSHOT},'relation',relation)
+        ORDER BY attempt_id) AS facts
+      FROM quota_interval_requests request WHERE interval_id=page.id AND snapshot->>'user_id'=$${userParam}
     ) contribution ON TRUE` : ''}
     ORDER BY page.sequence`, params);
   if (!rows.length) throw cycleNotFound();

@@ -1,12 +1,17 @@
 'use strict';
 
-const { FACT_FILTERS, numericFields, filterFacts } = require('./quota-cycle-report');
+const { FACT_FILTERS, SUMMARY_SNAPSHOT_FIELDS, numericFields, filterFacts } = require('./quota-cycle-report');
 
 const CSV_FIELDS = ['attempt_id', 'relation', 'user_id', 'team_id', 'model', 'project_id', 'source', 'api_key_id', 'session_id', 'status', ...numericFields];
-const CSV_SNAPSHOT_KEYS = [...new Set([...CSV_FIELDS.slice(2), ...Object.values(FACT_FILTERS)])];
-const CSV_SNAPSHOT = `COALESCE((SELECT jsonb_object_agg(field.key,detail.snapshot->field.key)
-    FROM unnest(ARRAY[${CSV_SNAPSHOT_KEYS.map(key => `'${key}'`).join(',')}]::text[]) field(key)
-    WHERE detail.snapshot->field.key IS NOT NULL), '{}'::jsonb) AS snapshot`;
+function projectSnapshot(snapshot, keys) {
+  const fields = [...new Set([...keys, ...Object.values(FACT_FILTERS)])];
+  return `COALESCE((SELECT jsonb_object_agg(field.key,${snapshot}->field.key)
+    FROM unnest(ARRAY[${fields.map(key => `'${key}'`).join(',')}]::text[]) field(key)
+    WHERE ${snapshot}->field.key IS NOT NULL), '{}'::jsonb)`;
+}
+
+const CSV_SNAPSHOT = projectSnapshot('detail.snapshot', CSV_FIELDS.slice(2));
+const INTERVAL_SUMMARY_SNAPSHOT = projectSnapshot('request.snapshot', SUMMARY_SNAPSHOT_FIELDS);
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -52,7 +57,7 @@ async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candid
   const candidateWhere = candidates.length ? `WHERE ${candidates.join(' AND ')}` : '';
   const result = await db.query(`WITH picked AS (
     ${selectedKeys}
-  ) SELECT picked.attempt_id,${csv ? CSV_SNAPSHOT : 'detail.snapshot'},detail.relation FROM picked
+  ) SELECT picked.attempt_id,${csv ? `${CSV_SNAPSHOT} AS snapshot` : 'detail.snapshot'},detail.relation FROM picked
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ${candidateWhere} ORDER BY attempt_id ${candidates.length ? limitSql : ''}`, params);
   return result.rows;
@@ -138,5 +143,5 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { CSV_FIELDS, transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals,
+module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals,
   readIntervalTotalsAndVersions, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

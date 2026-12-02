@@ -91,6 +91,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
     const result = await pool.query(sql, params);
+    if (text.includes('contribution.facts')) {
+      for (const row of result.rows) for (const { snapshot } of row.facts ?? []) {
+        assert.equal(Object.hasOwn(snapshot, 'quota_samples'), false);
+        assert.equal(Object.hasOwn(snapshot, 'capture_status'), false);
+        assert.ok(Object.hasOwn(snapshot, 'termination_quality'));
+      }
+    }
     if (text.startsWith('WITH candidate_cycles AS (')) {
       reconciliationWorkReads.push(result.rows.map(row => [row.id, row.pending_intervals?.map(interval => interval.id) ?? []]));
     }

@@ -6,6 +6,8 @@ const DIMENSIONS = ['user', 'team', 'model', 'project', 'client', 'key', 'sessio
 const dimensionColumns = { user: 'user_id', team: 'team_id', model: 'model', project: 'project_id', client: 'source', key: 'api_key_id', session: 'session_id' };
 const tokenFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens'];
 const numericFields = [...tokenFields, 'points'];
+const SUMMARY_SNAPSHOT_FIELDS = ['logical_request_id', 'started_at', 'ended_at', 'status', 'usage_quality', 'streaming',
+  'termination_quality', ...numericFields];
 const FACT_FILTERS = { user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' };
 const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'running']);
 const LATENCY_PERCENTILES = [['p50', .5], ['p95', .95], ['p99', .99]];
@@ -170,4 +172,4 @@ function buildReport(cycle, quota, rows, { userId, dimension, coverage = capture
     caveats: ['额度为区间观测，不是单请求账单；可能包含平台外使用。', '请求、Token和积分贡献比例不代表上游额度分摊。'] };
 }
 
-module.exports = { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport };
+module.exports = { DIMENSIONS, FACT_FILTERS, SUMMARY_SNAPSHOT_FIELDS, numericFields, summarize, filterFacts, captureCoverage, buildReport };
