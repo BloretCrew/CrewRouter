@@ -811,6 +811,70 @@ test('PostgreSQL capture inserts complete attempts and schedules terminal sampli
   ]);
 });
 
+test('PostgreSQL capture reads a reusable baseline and its ordered items in one query', async context => {
+  const { Pool } = require('pg');
+  const { randomUUID } = require('node:crypto');
+  const cluster = createIsolatedPostgresFixture(context, 'quota-baseline');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  const capture = require('../utils/request-quota-capture');
+  await db.query('CREATE TABLE providers(id TEXT PRIMARY KEY)');
+  await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
+  await capture.ensureRequestQuotaSchema(db);
+  const baselineReads = [];
+  const instrumentedPool = {
+    query: db.query.bind(db),
+    async connect() {
+      const client = await db.connect();
+      return {
+        query(sql, params) {
+          if (sql.includes('FROM provider_quota_observation')) baselineReads.push(sql);
+          return client.query(sql, params);
+        },
+        release() { client.release(); },
+      };
+    },
+  };
+  const provider = { id: 'fixture', name: 'Fixture', quota_enabled: true };
+  const startedAt = '2026-01-01T00:00:03.000Z';
+  const observedAt = '2026-01-01T00:00:01.000Z';
+  const checkedAt = '2026-01-01T00:00:02.000Z';
+  const attemptOptions = { pool: instrumentedPool, mode: 'async' };
+  const begin = () => capture.beginAttempt({ started_at: startedAt }, provider, 'fixture-key', attemptOptions);
+  const firstAttempt = await begin();
+  const { account_id: accountId } = (await db.query('SELECT account_id FROM request_attempts WHERE id=$1', [firstAttempt])).rows[0];
+  assert.deepEqual((await db.query('SELECT phase,status FROM quota_capture_jobs WHERE attempt_id=$1', [firstAttempt])).rows,
+    [{ phase: 'baseline', status: 'pending' }]);
+  const reusable = randomUUID();
+  for (const [id, timestamp, status] of [[reusable, observedAt, 'partial'], [randomUUID(), checkedAt, 'success']]) {
+    await db.query(`INSERT INTO provider_quota_batches(batch_id,provider_id,checked_at,source,status)
+      VALUES($1,'fixture',$2,'fixture',$3)`, [id, checkedAt, status]);
+    await db.query(`INSERT INTO provider_quota_observations(id,batch_id,provider_id,account_id,provider_name,source,checked_at,observed_at,status,quality)
+      VALUES($1,$1::uuid::text,'fixture',$2,'Fixture','fixture',$3,$4,$5,'{"observation":true}')`, [id, accountId, checkedAt, timestamp, status]);
+  }
+  await db.query(`INSERT INTO provider_quota_observation_items(observation_id,account_id,provider_id,observed_at,kind,unit,window_key,remaining,quality)
+    VALUES($1,$2,'fixture',$3,'tokens','token','weekly',20.50,'{"item":"weekly"}'),
+          ($1,$2,'fixture',$3,'tokens','token','daily',10.25,'{"item":"daily"}')`, [reusable, accountId, observedAt]);
+
+  baselineReads.length = 0;
+  const attempt = await begin();
+  assert.equal(baselineReads.length, 1);
+  const { rows } = await db.query(`SELECT observation_id,sample_age_ms,reused,quality,normalized_snapshot
+    FROM request_quota_samples WHERE attempt_id=$1 AND phase='baseline'`, [attempt]);
+  assert.deepEqual(rows, [{
+    observation_id: reusable, sample_age_ms: '2000', reused: true,
+    quality: { observation: true, baseline_reference: true },
+    normalized_snapshot: {
+      account_id: accountId, observed_at: observedAt, checked_at: checkedAt, status: 'partial', quality: { observation: true },
+      items: [['daily', '10.25'], ['weekly', '20.50']].map(([window_key, remaining]) => ({
+        kind: 'tokens', unit: 'token', window_key, total: null, used: null, remaining, used_percent: null, resets_at: null,
+        quality: { item: window_key },
+      })),
+    },
+  }]);
+  assert.equal((await db.query('SELECT 1 FROM quota_capture_jobs WHERE attempt_id=$1', [attempt])).rowCount, 0);
+});
+
 test('logical request schema is idempotent in isolated PostgreSQL', async context => {
   const { Pool } = require('pg');
   const cluster = createIsolatedPostgresFixture(context, 'quota-logical');

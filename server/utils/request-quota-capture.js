@@ -49,8 +49,28 @@ async function normalizedSnapshot(db, observation) {
   if (!observation) return {};
   const items = await db.query(`SELECT kind,unit,window_key,total,used,remaining,used_percent,resets_at,quality
     FROM provider_quota_observation_items WHERE observation_id=$1 ORDER BY kind,unit,window_key`, [observation.id]);
-  return { account_id: observation.account_id, observed_at: observation.observed_at, checked_at: observation.checked_at,
-    status: observation.status, quality: observation.quality, items: items.rows };
+  return snapshotFromObservation(observation, items.rows);
+}
+
+function snapshotFromObservation({ account_id, observed_at, checked_at, status, quality }, items) {
+  return { account_id, observed_at, checked_at, status, quality, items };
+}
+
+async function findReusableBaseline(db, accountId, started) {
+  const { rows } = await db.query(`WITH latest AS (
+      SELECT id,account_id,observed_at,checked_at,status,quality FROM provider_quota_observations o
+      WHERE account_id=$1 AND status IN ('success','partial') AND observed_at<=$2::timestamptz
+        AND EXISTS(SELECT 1 FROM provider_quota_observation_items i WHERE i.observation_id=o.id)
+      ORDER BY observed_at DESC LIMIT 1
+    ) SELECT latest.*,i.kind,i.unit,i.window_key,i.total,i.used,i.remaining,i.used_percent,i.resets_at,i.quality AS item_quality
+      FROM latest JOIN provider_quota_observation_items i ON i.observation_id=latest.id
+      ORDER BY i.kind,i.unit,i.window_key`, [accountId, started]);
+  if (!rows.length) return null;
+  const observation = rows[0];
+  const items = rows.map(({ kind, unit, window_key, total, used, remaining, used_percent, resets_at, item_quality }) => (
+    { kind, unit, window_key, total, used, remaining, used_percent, resets_at, quality: item_quality }
+  ));
+  return { observation, snapshot: snapshotFromObservation(observation, items) };
 }
 
 function captureReason(provider) {
@@ -227,15 +247,13 @@ async function beginAttempt(context = {}, provider, key, options = {}) {
       text('project_id'), text('session_id'), text('source'), text('platform'), text('model'), text('requested_model'), !!context.streaming,
       provider.id, accountId, identity?.identity || null, identity ? configIdentity(provider, identity.identity) : null, started,
       reason ? 'unsupported' : 'pending', strict ? 'strict' : 'async', ownerId]);
-    const baseline = accountId && !reason && !strict ? await client.query(`SELECT * FROM provider_quota_observations o
-      WHERE account_id=$1 AND status IN ('success','partial') AND observed_at<=$2::timestamptz
-        AND EXISTS(SELECT 1 FROM provider_quota_observation_items i WHERE i.observation_id=o.id)
-      ORDER BY observed_at DESC LIMIT 1`, [accountId, started]) : { rows: [] };
-    if (baseline.rows.length) {
-      const sample = baseline.rows[0];
+    const baseline = accountId && !reason && !strict ? await findReusableBaseline(client, accountId, started) : null;
+    if (baseline) {
+      const { observation, snapshot } = baseline;
       await client.query(`INSERT INTO request_quota_samples(id,attempt_id,phase,observation_id,sample_age_ms,reused,quality,normalized_snapshot)
         VALUES($1,$2,'baseline',$3,$4,TRUE,$5::jsonb,$6::jsonb)`,
-      [crypto.randomUUID(), id, sample.id, Math.max(0, new Date(started) - new Date(sample.observed_at)), JSON.stringify({ ...sample.quality, baseline_reference: true }), JSON.stringify(await normalizedSnapshot(client, sample))]);
+      [crypto.randomUUID(), id, observation.id, Math.max(0, new Date(started) - new Date(observation.observed_at)),
+        JSON.stringify({ ...observation.quality, baseline_reference: true }), JSON.stringify(snapshot)]);
     } else await enqueue(client, { id, account_id: accountId }, 'baseline', reason);
     await client.query('COMMIT');
 
