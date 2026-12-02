@@ -9,7 +9,7 @@ const { createIsolatedPostgresFixture } = require('./test-support/isolated-postg
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
 
-function loadUsagePurge(client, onCandidates, query = client.query.bind(client)) {
+function loadUsagePurge(client, onCandidates, query = client.query.bind(client), release = () => {}) {
   const filename = require.resolve('../utils/usage-purge');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
@@ -19,7 +19,7 @@ function loadUsagePurge(client, onCandidates, query = client.query.bind(client))
         const result = await client.query(sql, params);
         if (onCandidates && sql.includes('ORDER BY u.created_at ASC, u.id ASC')) await onCandidates(result.rows, sql, params);
         return result;
-      }, release() {} };
+      }, release };
     } } },
     './retention-log': { logRetention() {} },
     './usage-agg': { async getRetentionConfig() { return { purgeDays: 1, purgeSizeGb: 0 }; }, async isHealthy() { return true; } },
@@ -29,6 +29,23 @@ function loadUsagePurge(client, onCandidates, query = client.query.bind(client))
   }, { filename });
   return module.exports;
 }
+
+test('用量清理回滚失败时丢弃连接，并返回原始删除错误', async () => {
+  const deleteError = new Error('delete failed');
+  const rollbackError = new Error('rollback failed');
+  const calls = [];
+  const client = { async query(sql) {
+    if (sql === 'BEGIN') { calls.push('begin'); return; }
+    if (sql.includes('FOR UPDATE OF u')) { calls.push('lock'); return { rows: [{ id: 1 }] }; }
+    if (sql.includes('INSERT INTO provider_usage_archived')) { calls.push('archive'); return { rowCount: 1 }; }
+    if (sql.includes('DELETE FROM usage_records')) { calls.push('delete'); throw deleteError; }
+    if (sql === 'ROLLBACK') { calls.push('rollback'); throw rollbackError; }
+    assert.fail(`Unexpected query: ${sql}`);
+  } };
+  const { deleteBatch } = loadUsagePurge(client, null, undefined, error => calls.push(error));
+  await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), error => error === deleteError);
+  assert.deepEqual(calls, ['begin', 'lock', 'archive', 'delete', 'rollback', rollbackError]);
+});
 
 test('批量用量按工作区读取和归档保持计数，并允许数据库使用集合连接', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'provider-workspaces');

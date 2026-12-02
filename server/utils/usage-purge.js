@@ -4,6 +4,8 @@ const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
+const { archiveProviderUsage } = require('./provider-usage-history');
+const { withTransaction } = require('./postgres-transaction');
 
 const DEFAULTS = {
   batchSize: 500,
@@ -71,9 +73,7 @@ function estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb, maxTo
 }
 
 async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  return withTransaction(pool, async client => {
     const candidates = await client.query(
       `SELECT id
        FROM usage_records u
@@ -84,12 +84,9 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
       [cutoff, batchSize]
     );
     const ids = candidates.rows.map((row) => row.id);
-    if (ids.length === 0) {
-      await client.query('COMMIT');
-      return { deleted: 0, analysisDeleted: 0 };
-    }
+    if (ids.length === 0) return { deleted: 0, analysisDeleted: 0 };
 
-    await require('./provider-usage-history').archiveProviderUsage(client, { ids });
+    await archiveProviderUsage(client, { ids });
     const { rows: [counts] } = await client.query(
       `WITH removed_analysis AS (
          DELETE FROM usage_message_analysis WHERE usage_id = ANY($1::int[]) RETURNING 1
@@ -104,18 +101,8 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
               (SELECT total FROM analysis_count) AS "analysisDeleted"`,
       [ids]
     );
-    await client.query('COMMIT');
     return counts;
-  } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (_) {
-      // 保留原始删除错误，避免掩盖根因。
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /**
