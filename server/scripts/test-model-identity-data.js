@@ -11,7 +11,6 @@ const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
 const { readUserUsageFilterOptions } = require('../utils/user-usage-filter-options');
 const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
-const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
 const { buildAdminMultiStatsResponse } = require('../utils/admin-multi-stats-response');
 const { readAdminMultiStats } = require('../utils/admin-multi-stats-query');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
@@ -851,7 +850,6 @@ async function testUsageOverviews(client) {
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,
-    readUsageCatalogRankings,
     ...require('../utils/cache-hit-anomaly'),
     require(name) {
       assert.equal(name, '../../utils/source-stats');
@@ -863,7 +861,7 @@ async function testUsageOverviews(client) {
     const res = response();
     await adminHandler({ query }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 2);
     return JSON.parse(JSON.stringify(res.data));
   }
   const range = { start: '2026-11-01', end: '2026-11-02' };
@@ -910,7 +908,7 @@ async function testUsageOverviews(client) {
       (32005, 78, 'first', 'primary', 100, 100, 100);
   `);
   calls.length = 0;
-  const rankings = await readUsageCatalogRankings(db, 'WHERE u.user_id = $1', [77]);
+  const rankings = await readUsageOverview(db, 'WHERE u.user_id = $1', [77], { admin: true });
   assert.deepStrictEqual(rankings.byModel, [
     { model_id: 'first', model_name: 'Historical disabled', requests: '1001', tokens: '2000000000001', cached_tokens: '2000000000000', cost: '10.25' },
     { model_id: 'upstream', model_name: 'Exact', requests: '2', tokens: '5', cached_tokens: '1', cost: '0.50' },
@@ -944,7 +942,7 @@ async function testUsageOverviews(client) {
 
   await client.query(`INSERT INTO providers VALUES ('other', 'Primary');
     UPDATE usage_records SET request_source = '' WHERE id = 32002;`);
-  const sharedName = await readUsageCatalogRankings(db, 'WHERE u.user_id = $1', [77]);
+  const sharedName = await readUsageOverview(db, 'WHERE u.user_id = $1', [77], { admin: true });
   assert.deepStrictEqual(sharedName.byProvider[0], {
     provider: 'Primary', requests: '1003', tokens: '2000000000003', cached_tokens: '2000000000001', cost: '10.75'
   });

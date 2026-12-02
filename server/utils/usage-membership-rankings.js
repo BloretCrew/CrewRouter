@@ -1,8 +1,10 @@
 'use strict';
 
-const MEMBER_GROUP = 0b110;
+const { usageCatalogRankingsSql } = require('./usage-catalog-rankings');
 
-function usageOverviewWithMembershipSql(groupedSql) {
+const MEMBER_GROUP = 0b11011;
+
+function adminUsageOverviewSql(groupedSql) {
   return `WITH grouped_usage AS MATERIALIZED (${groupedSql}), member_usage AS (
       SELECT * FROM grouped_usage WHERE dimensions = ${MEMBER_GROUP}
     ), top_users AS (
@@ -23,18 +25,21 @@ function usageOverviewWithMembershipSql(groupedSql) {
       LIMIT 100
     )
     SELECT dimensions, date, request_source, requests, tokens, prompt_tokens, completion_tokens,
-      cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name
-    FROM grouped_usage WHERE dimensions <> ${MEMBER_GROUP}
+      cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name, NULL::text AS model_id
+    FROM grouped_usage WHERE (dimensions & 7) = 7
     UNION ALL
     SELECT -1, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost,
       latency_total::numeric / NULLIF(latency_samples, 0) AS avg_latency,
-      top_users.user_id, COALESCE(users.username, '未知成员')
+      top_users.user_id, COALESCE(users.username, '未知成员'), NULL
     FROM top_users
     LEFT JOIN users ON users.id = top_users.user_id
     UNION ALL
-    SELECT -2, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name
+    SELECT -2, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name, NULL
     FROM top_teams
-    ORDER BY dimensions, date ASC, requests DESC, request_source ASC, member_id ASC`;
+    UNION ALL
+    SELECT dimensions, NULL, request_source, requests, tokens, NULL, NULL, cached_tokens, cost,
+      NULL, NULL, name, model_id FROM (${usageCatalogRankingsSql()}) catalog
+    ORDER BY dimensions, date ASC, requests DESC, request_source ASC, member_id ASC, model_id ASC, member_name ASC`;
 }
 
 function splitUsageMembershipRankings(rows) {
@@ -48,4 +53,4 @@ function splitUsageMembershipRankings(rows) {
   return { byUser, byTeam };
 }
 
-module.exports = { usageOverviewWithMembershipSql, splitUsageMembershipRankings };
+module.exports = { adminUsageOverviewSql, splitUsageMembershipRankings };

@@ -12,7 +12,6 @@ const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
 const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
-const { readUsageCatalogRankings } = require('../../utils/usage-catalog-rankings');
 const { buildAdminMultiStatsResponse } = require('../../utils/admin-multi-stats-response');
 const { readAdminMultiStats } = require('../../utils/admin-multi-stats-query');
 const { readMessageAnalysisStats } = require('../../utils/message-analysis-store');
@@ -102,9 +101,8 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
         (SELECT COUNT(*) FROM models WHERE enabled = TRUE) AS models,
         (SELECT COUNT(*) FROM api_keys) AS api_keys
     `);
-    const overview = await readUsageOverview(pool, whereUsage, baseParams, { membership: true });
-    const { byModel, byProvider, bySourceModel } = await readUsageCatalogRankings(pool, whereUsage, baseParams);
-    const { byUser, byTeam } = overview;
+    const overview = await readUsageOverview(pool, whereUsage, baseParams, { admin: true });
+    const { byModel, byProvider, bySourceModel, byUser, byTeam } = overview;
 
     const { buildSourceStats } = require('../../utils/source-stats');
     const { bySource, sourceSummary } = buildSourceStats(overview.sources);

@@ -1,23 +1,24 @@
 'use strict';
 
 const { userUsageBreakdownSql, splitUserUsageBreakdown } = require('./user-usage-breakdown');
-const { usageOverviewWithMembershipSql, splitUsageMembershipRankings } = require('./usage-membership-rankings');
+const { adminUsageOverviewSql, splitUsageMembershipRankings } = require('./usage-membership-rankings');
+const { splitUsageCatalogRankings } = require('./usage-catalog-rankings');
 
-async function readUsageOverview(db, where, params, { user = false, membership = false } = {}) {
+async function readUsageOverview(db, where, params, { user = false, admin = false } = {}) {
   const detailSql = `SELECT to_char(u.created_at, 'YYYY-MM-DD') AS day,
     COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
     ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at, u.model_id, u.api_key_id, u.plugin_meta,' : ''}
-    ${membership ? 'u.user_id,' : ''}
+    ${admin ? 'u.user_id, u.model_id, u.provider_id,' : ''}
     u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms
     FROM usage_records u
     ${where}`;
   const groupedSql = `
     SELECT
-      GROUPING(day, request_source${user ? ', hour, model_id, api_key_id' : membership ? ', user_id' : ''}) AS dimensions,
+      GROUPING(day, request_source${user ? ', hour, model_id, api_key_id' : admin ? ', user_id, model_id, provider_id' : ''}) AS dimensions,
       day AS date,
       request_source,
       ${user ? 'hour, model_id, api_key_id,' : ''}
-      ${membership ? 'user_id,' : ''}
+      ${admin ? 'user_id, model_id, provider_id,' : ''}
       COUNT(*) AS requests,
       SUM(tokens_used) AS tokens,
       SUM(prompt_tokens) AS prompt_tokens,
@@ -26,11 +27,11 @@ async function readUsageOverview(db, where, params, { user = false, membership =
       SUM(cost) AS cost,
       AVG(latency_ms) AS avg_latency
       ${user ? ', MIN(created_at) AS first_request, MAX(created_at) AS last_request' : ''}
-      ${membership ? ', SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples' : ''}
+      ${admin ? ', SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples' : ''}
     FROM ${user ? 'filtered_usage' : `(${detailSql}) detail`}
-    GROUP BY GROUPING SETS ((day), (request_source), (day, request_source)${user ? ', (hour), (), (model_id), (model_id, request_source), (api_key_id)' : membership ? ', (user_id)' : ''})`;
+    GROUP BY GROUPING SETS ((day), (request_source), (day, request_source)${user ? ', (hour), (), (model_id), (model_id, request_source), (api_key_id)' : admin ? ', (user_id), (model_id, provider_id), (provider_id), (model_id, request_source)' : ''})`;
   const sql = user ? userUsageBreakdownSql(detailSql, groupedSql)
-    : membership ? usageOverviewWithMembershipSql(groupedSql)
+    : admin ? adminUsageOverviewSql(groupedSql)
       : `${groupedSql} ORDER BY dimensions, date ASC, requests DESC, request_source ASC`;
   const { rows } = await db.query(sql, params);
 
@@ -45,8 +46,8 @@ async function readUsageOverview(db, where, params, { user = false, membership =
   } of rows) {
     const totals = { requests, tokens, cost };
     const metrics = { ...totals, prompt_tokens, completion_tokens, cached_tokens };
-    if (user && (dimensions & 3) !== 3) continue;
-    switch (user ? dimensions >> 2 : membership ? dimensions : (dimensions << 1) | 1) {
+    if (dimensions < 0 || (user && (dimensions & 3) !== 3)) continue;
+    switch (user ? dimensions >> 2 : ((admin ? dimensions >> 3 : dimensions) << 1) | 1) {
       case 0b011:
         daily.push(user ? { date, ...metrics, avg_latency } : { date, ...metrics });
         break;
@@ -75,7 +76,7 @@ async function readUsageOverview(db, where, params, { user = false, membership =
     }
   }
   return { daily, hourly, sources, dailyBySource, summary,
-    ...(user ? splitUserUsageBreakdown(rows) : membership ? splitUsageMembershipRankings(rows) : {}) };
+    ...(user ? splitUserUsageBreakdown(rows) : admin ? { ...splitUsageMembershipRankings(rows), ...splitUsageCatalogRankings(rows) } : {}) };
 }
 
 module.exports = { readUsageOverview };
