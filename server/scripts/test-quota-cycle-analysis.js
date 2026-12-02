@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const cycle = require('../utils/quota-cycle-analysis');
 const cycleQueries = require('../utils/quota-cycle-queries');
 const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
+const { preparePublication, reportBatches } = require('../utils/quota-cycle-publication');
 const { readCsvFacts } = require('../utils/quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
@@ -17,6 +18,24 @@ test('原周期入口继续导出独立查询模块的公开接口', () => {
     assert.equal(typeof cycleQueries[name], 'function');
     assert.equal(cycle[name], cycleQueries[name]);
   }
+});
+
+test('报告发布复用未变版本，按较新版本裁剪历史，且不修改输入周期', () => {
+  const quota = { intervals: 0 };
+  const current = { id: 'cycle', state: 'active', version: 12 };
+  const previousReport = buildReport({ ...current, version: 11 }, quota, []);
+  const unchanged = preparePublication(current, 'reconciliation', [], undefined, { quota, previousVersion: 11, previousReport });
+  assert.equal(unchanged.version, 11);
+  assert.equal(unchanged.report, null);
+  assert.equal(unchanged.cutoff, null);
+  assert.equal(current.version, 12);
+  const changed = preparePublication(current, 'backfill', [], undefined, {
+    quota: { intervals: 1 }, previousVersion: 13, previousReport,
+  });
+  assert.equal(changed.version, 12);
+  assert.equal(changed.report.quota.intervals, 1);
+  assert.equal(changed.cutoff, 3);
+  assert.deepEqual([...reportBatches(Array(17).fill(current))].map(batch => batch.length), [8, 8, 1]);
 });
 
 test('顺序回补只读取与当前区间重叠的历史请求', () => {

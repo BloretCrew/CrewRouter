@@ -1,10 +1,10 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
-const { numericFields, summarize, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { transaction, requestFactsByCycle, readReportPublicationInputs, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
+const { transaction, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { reportBatches, readPublicationBatch, preparePublication, publishReports } = require('./quota-cycle-publication');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -190,55 +190,6 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
     WHERE id=$1 AND (quality IS DISTINCT FROM $5::jsonb OR (needs_link AND $6::boolean))`,
   [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality), clearPending]);
 }
-const MAX_REPORT_VERSIONS = 10;
-const RECONCILE_REPORT_BATCH_SIZE = 8;
-
-function* reportBatches(cycles) {
-  for (let offset = 0; offset < cycles.length; offset += RECONCILE_REPORT_BATCH_SIZE) {
-    yield cycles.slice(offset, offset + RECONCILE_REPORT_BATCH_SIZE);
-  }
-}
-
-function preparePublication(cycle, reason, facts, coverage, { quota, previousVersion, previousReport }) {
-  const payload = buildReport(cycle, quota, facts, { coverage });
-  let report = payload;
-  if (previousReport) {
-    const comparable = value => { const copy = JSON.parse(JSON.stringify(value)); delete copy.cycle.version;
-      for (const interval of copy.audit?.intervals || []) { delete interval.version; delete interval.needs_link; }
-      return copy; };
-    if (isDeepStrictEqual(comparable(previousReport), comparable(payload))) {
-      cycle.version = previousReport.cycle.version;
-      report = null;
-    }
-  }
-  const { id, state, confirmed_at, quality, version } = cycle;
-  return { id, state, confirmed_at, quality, version, reason, report,
-    cutoff: report ? Math.max(version, previousVersion ?? 0) - MAX_REPORT_VERSIONS : null };
-}
-
-async function publishReports(db, publications) {
-  await db.query(`WITH publications AS (
-    SELECT * FROM jsonb_to_recordset($1::jsonb) AS item(id uuid,state text,confirmed_at timestamptz,
-      quality jsonb,version integer,reason text,report jsonb,cutoff integer)
-  ), synced_intervals AS (
-    UPDATE quota_change_intervals target SET version=item.version FROM publications item
-    WHERE target.cycle_id=item.id AND item.report IS NULL AND target.version<>item.version
-  ), synced_requests AS (
-    UPDATE quota_interval_requests target SET version=item.version FROM publications item
-    WHERE target.cycle_id=item.id AND item.report IS NULL AND target.version<>item.version
-  ), updated AS (
-    UPDATE quota_cycles target SET state=item.state,confirmed_at=item.confirmed_at,quality=item.quality,version=item.version
-    FROM publications item WHERE target.id=item.id AND (item.report IS NOT NULL OR
-      (target.state,target.confirmed_at,target.quality,target.version) IS DISTINCT FROM (item.state,item.confirmed_at,item.quality,item.version))
-    RETURNING target.id,target.version
-  ), saved AS (
-    INSERT INTO quota_cycle_reports(cycle_id,version,reason,report)
-    SELECT updated.id,updated.version,item.reason,item.report FROM updated JOIN publications item USING (id)
-    WHERE updated.version>item.cutoff ON CONFLICT DO NOTHING
-  ) DELETE FROM quota_cycle_reports target USING publications item
-    WHERE target.cycle_id=item.id AND target.version<=item.cutoff`, [JSON.stringify(publications)]);
-}
-
 async function saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite = false, progress } = {}) {
   const id = uuid(`${cycle.id}:${sequence}`);
   const writeInterval = `INSERT INTO quota_change_intervals AS current
@@ -351,14 +302,11 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
     await saveCycle();
   }
   for (const batch of reportBatches(old.rows.filter(stale => !activeIds.has(stale.id)))) {
-    const cycleIds = batch.map(stale => stale.id);
-    const factsByCycle = await requestFactsByCycle(db, cycleIds);
-    const inputsByCycle = await readReportPublicationInputs(db, cycleIds);
-    const publications = batch.map(stale => {
+    const reports = await readPublicationBatch(db, batch);
+    const publications = reports.map(({ cycle: stale, facts, inputs }) => {
       stale.state = 'invalidated';
       stale.version++;
-      return preparePublication(stale, 'reconciliation_invalidated', factsByCycle.get(stale.id) ?? [],
-        undefined, inputsByCycle.get(stale.id));
+      return preparePublication(stale, 'reconciliation_invalidated', facts, undefined, inputs);
     });
     await publishReports(db, publications);
   }
@@ -498,12 +446,9 @@ async function reconcileCycles(db, options = {}) {
             await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
           }
         }
-        const cycleIds = batch.map(cycle => cycle.id);
-        const factsByCycle = await requestFactsByCycle(client, cycleIds);
-        const inputsByCycle = await readReportPublicationInputs(client, cycleIds);
+        const reports = await readPublicationBatch(client, batch);
         const publications = [];
-        for (const cycle of batch) {
-          const facts = factsByCycle.get(cycle.id) ?? [];
+        for (const { cycle, facts, inputs } of reports) {
           const coverage = captureCoverage(facts);
           cycle.quality={...cycle.quality,capture:coverage};
           if (cycle.exhausted_at && cycle.reconciliation_due_at && now>=new Date(cycle.reconciliation_due_at) && !['adjusted','reset_before_exhaustion'].includes(cycle.state)) {
@@ -512,7 +457,7 @@ async function reconcileCycles(db, options = {}) {
             cycle.confirmed_at=cycle.confirmed_at||now.toISOString();
           }
           cycle.version++;
-          publications.push(preparePublication(cycle, state.rebuild_required ? 'backfill' : 'reconciliation', facts, coverage, inputsByCycle.get(cycle.id)));
+          publications.push(preparePublication(cycle, state.rebuild_required ? 'backfill' : 'reconciliation', facts, coverage, inputs));
         }
         await publishReports(client, publications);
       }
