@@ -112,7 +112,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       end_date = range.end;
     }
     // 数据保留双轨：窗口 > 90 天时，明细查询上移到保留窗口起点，旧段走聚合表
-    let detail = { start: start_date, end: end_date };
+    let detailRanges = [{ start: start_date, end: end_date }];
     let archivedDaily = [];
     try {
       if (!filterProvider) {
@@ -120,15 +120,16 @@ router.get('/stats', requireAuth, async (req, res) => {
         const plan = await agg.computeDualPlan(start_date, end_date);
         if (plan?.agg) {
           archivedDaily = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
-          detail = plan.detail;
+          detailRanges = plan.detailRanges;
         }
       }
     } catch (e) {
       Logger.warn('[stats] 双轨计划计算失败，回退全明细:', e.message);
     }
 
-    const dateFilter = `AND u.created_at >= $2::date AND u.created_at < ($3::date + INTERVAL '1 day')`;
-    const params = [userId, detail?.start, detail?.end];
+    const params = [userId];
+    const dateFilters = detailRanges.map(({ start, end }) =>
+      `(u.created_at >= $${params.push(start)}::date AND u.created_at < ($${params.push(end)}::date + INTERVAL '1 day'))`);
 
     // 额外筛选条件
     let extraFilter = '';
@@ -145,8 +146,8 @@ router.get('/stats', requireAuth, async (req, res) => {
       extraFilter += ` AND COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`;
     }
 
-    const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
-    const overview = detail ? await readUsageOverview(pool, where, params, { user: true }) : {
+    const where = `WHERE u.user_id = $1 AND (${dateFilters.join(' OR ')})${extraFilter}`;
+    const overview = detailRanges.length ? await readUsageOverview(pool, where, params, { user: true }) : {
       daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
       summary: { avg_latency: null, first_request: null, last_request: null },
     };
@@ -160,8 +161,10 @@ router.get('/stats', requireAuth, async (req, res) => {
     summary.active_sources = sourceSummary.active_sources;
 
     // 数据保留双轨：合并聚合段（>90 天旧数据）到日序列/汇总
-    const daily = archivedDaily.length ? archivedDaily.concat(overview.daily) : overview.daily;
-    if (!detail || archivedDaily.length) {
+    const daily = archivedDaily.length
+      ? archivedDaily.concat(overview.daily).sort((left, right) => left.date.localeCompare(right.date))
+      : overview.daily;
+    if (!detailRanges.length || archivedDaily.length) {
       for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
         const key = `total_${field}`;
         summary[key] = archivedDaily.reduce((sum, row) => sum + (Number(row[field]) || 0), Number(summary[key]) || 0);

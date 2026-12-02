@@ -98,10 +98,16 @@ test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式
     INSERT INTO usage_daily_agg (agg_date) VALUES ('2025-01-01'), ('2025-08-31')`);
   for (const attempt of [1, 2]) {
     const plan = await agg.computeDualPlan('2025-08-01', '2025-08-31');
-    assert.equal(plan.detail, null, `第 ${attempt} 次规划`);
+    assert.equal(plan.detailRanges.length, 0, `第 ${attempt} 次规划`);
     assert.deepEqual({ ...plan.agg }, { start: '2025-08-01', end: '2025-08-31' });
   }
   assert.equal(coverageReads, 1);
+  const partial = await agg.computeDualPlan('2024-12-31', '2025-12-01');
+  assert.deepEqual({ ...partial.agg }, { start: '2025-01-01', end: '2025-08-31' });
+  assert.deepEqual(Array.from(partial.detailRanges, range => ({ ...range })), [
+    { start: '2024-12-31', end: '2024-12-31' }, { start: '2025-09-01', end: '2025-12-01' },
+  ]);
+  assert.equal(partial.aggPartial, true);
   agg.invalidateAggCoverageCache();
   await agg.computeDualPlan('2025-08-01', '2025-08-31');
   assert.equal(coverageReads, 2);

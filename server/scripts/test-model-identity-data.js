@@ -737,7 +737,7 @@ async function testUsageOverviews(client) {
         async fetchArchivedUserDaily(options) {
           archiveCalls.push(options);
           if (failArchive) throw new Error('归档读取失败');
-          return [{ date: '2026-11-01', requests: 2, tokens: 30, cost: 0.75 }];
+          return [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
         },
       };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -835,7 +835,7 @@ async function testUsageOverviews(client) {
   assert.equal(empty.summary.total_requests, '0');
   assert.equal(empty.summary.total_cost, null);
 
-  dualPlan = { agg: { start: '2026-11-01', end: '2026-11-02' }, detail: null };
+  dualPlan = { agg: { start: '2026-11-01', end: '2026-11-02' }, detailRanges: [] };
   const archived = await overview({ team_id: '9' }, 0);
   assert.equal(archived.daily.length, 1);
   assert.equal(archived.summary.total_requests, 2);
@@ -847,6 +847,19 @@ async function testUsageOverviews(client) {
   assert.equal((await overview()).summary.total_requests, '4');
   assert.equal(archiveCalls.length, 2);
   assert.equal(empty.summary.first_request, null);
+
+  failArchive = false;
+  dualPlan = {
+    agg: { start: '2026-11-02', end: '2026-11-02' },
+    detailRanges: [{ start: '2026-11-01', end: '2026-11-01' }, { start: '2026-11-03', end: '2026-11-03' }],
+  };
+  const partial = await overview({ end: '2026-11-03' });
+  assert.deepEqual(Array.from(partial.daily, row => [row.date, Number(row.tokens)]), [
+    ['2026-11-01', 30], ['2026-11-02', 30], ['2026-11-03', 99],
+  ]);
+  assert.equal(partial.summary.total_requests, 5);
+  assert.equal(partial.summary.total_tokens, 159);
+  await assertSingleOverviewScan();
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,

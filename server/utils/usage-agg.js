@@ -160,19 +160,15 @@ async function readAggCoverage() {
 
 /**
  * 计算 [startDate, endDate]（上海日历日，含）的双轨查询计划。
- * 返回 { detail: {start,end}|null, agg: {start,end}|null, detailWindowDays, aggAvailable, aggPartial }
- * - detail=null 表示整段都走聚合；agg=null 表示整段都走明细。
- * - 不变量：detail 与 agg 两段严格不相交（无重叠）；除「聚合表未覆盖的
- *   外层窗口旧端」（完整回填下这些日期本就无数据）外无空洞。
- * - 聚合表实际未覆盖的窗口外侧（回填滞后）由明细兜底，避免两段之间出现空洞。
+ * detailRanges 和 agg 互不重叠，合起来覆盖整个请求区间。
  */
 async function computeDualPlan(startDate, endDate) {
   const cfg = await getRetentionConfig();
   const aggReady = await isAggTableReady();
-  const full = { detail: { start: startDate, end: endDate }, agg: null, detailWindowDays: cfg.purgeDays, aggAvailable: aggReady, aggPartial: false };
+  const full = { detailRanges: [{ start: startDate, end: endDate }], agg: null, detailWindowDays: cfg.purgeDays, aggAvailable: aggReady, aggPartial: false };
   if (!cfg.aggEnabled || !aggReady || !cfg.purgeDays) return full;
   const split = computeSplit(startDate, endDate, cfg.purgeDays);
-  if (!split.agg) return { ...split, detailWindowDays: cfg.purgeDays, aggAvailable: true, aggPartial: false };
+  if (!split.agg) return full;
 
   const cov = await readAggCoverage();
   if (!cov.min) return { ...full, aggAvailable: true }; // 表存在但为空（历史未回填）：全部走明细
@@ -182,33 +178,14 @@ async function computeDualPlan(startDate, endDate) {
   const aggEnd = minStr(split.agg.end, cov.max);
   if (aggStart > aggEnd) return { ...full, aggAvailable: true, aggPartial: true };
 
-  // 请求段整体都在明细保留窗口之外
-  if (!split.detail) {
-    // 覆盖不全（回填起点晚于请求起点 / 未回填到请求终点）→ 全部交回明细，避免丢数据
-    if (aggStart > split.agg.start || aggEnd < split.agg.end) {
-      return { ...full, aggAvailable: true, aggPartial: true };
-    }
-    return { detail: null, agg: { start: aggStart, end: aggEnd }, detailWindowDays: cfg.purgeDays, aggAvailable: true, aggPartial: false };
-  }
-
-  let detailStart = split.detail.start;
-  let aggPartial = false;
-  if (aggStart > split.agg.start) {
-    // 聚合表未覆盖外层窗口旧端：完整回填（MIN(usage_records) 同步启动）下
-    // 这些日期本就无数据，直接丢弃即可，不回拉明细（避免与聚合段重叠）。
-    aggPartial = true;
-  }
-  if (aggEnd < split.agg.end) {
-    // 聚合表未覆盖到外层窗口新端（回填滞后）→ 缺口段交回明细
-    detailStart = minStr(detailStart, addDays(aggEnd, 1));
-    aggPartial = true;
-  }
+  const detailRanges = [];
+  if (startDate < aggStart) detailRanges.push({ start: startDate, end: addDays(aggStart, -1) });
+  if (aggEnd < endDate) detailRanges.push({ start: addDays(aggEnd, 1), end: endDate });
   return {
-    detail: { start: detailStart, end: split.detail.end },
+    ...full,
+    detailRanges,
     agg: { start: aggStart, end: aggEnd },
-    detailWindowDays: cfg.purgeDays,
-    aggAvailable: true,
-    aggPartial,
+    aggPartial: aggStart > split.agg.start || aggEnd < split.agg.end,
   };
 }
 
