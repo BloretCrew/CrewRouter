@@ -138,22 +138,21 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   const estimateMode = query.quota_mode === 'member_estimate' || query.quota_estimate_internal === 'true';
   const aggregationLimit = estimateMode && dimensions.includes('user') ? 10000 : 30;
   const params = association ? [filters.start, filters.end] : start ? [start, end] : [days];
-  let userParam;
-  let providerParam;
+  const sourceOptions = { bounded: true, includeWorkspace };
+  const sourceFilters = { user_id: 'userParam', provider_id: 'providerParam', model_id: 'modelParam', api_key_id: 'apiKeyParam', request_source: 'requestSourceParam' };
   if (scope === 'user') {
     params.push(userId);
-    if (association) userParam = params.length;
+    if (association) sourceOptions.userParam = params.length;
     else conditions.push(`u.user_id = $${params.length}`);
   }
   if (scope === 'user' && (filters.user_id || filters.team_id)) throw invalid('无效的用户关联筛选');
   for (const [key, column] of Object.entries({ provider_id: 'u.provider_id', model_id: 'u.model_id', user_id: 'u.user_id', team_id: 'usr.team_id', api_key_id: 'u.api_key_id', request_source: DIMENSIONS.source.value, workspace_path: project.value })) {
     if (!filters[key]) continue;
     params.push(filters[key]);
-    if (association && key === 'user_id') userParam = params.length;
-    else if (association && key === 'provider_id') providerParam = params.length;
+    if (association && sourceFilters[key]) sourceOptions[sourceFilters[key]] = params.length;
     else conditions.push(`${column} = $${params.length}`);
   }
-  const usageSource = association ? makeProviderUsageSourceSql({ bounded: true, userParam, providerParam, includeWorkspace }) : 'usage_records';
+  const usageSource = association ? makeProviderUsageSourceSql(sourceOptions) : 'usage_records';
   const requestCount = association ? 'SUM(u.request_count)' : METRICS.requests;
   const sortMetric = metric === 'requests' ? requestCount : METRICS[metric];
   const ordering = query.quota_estimate_internal === 'true' && dimensions.includes('user')

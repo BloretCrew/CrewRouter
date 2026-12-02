@@ -45,20 +45,22 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
-function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam, includeWorkspace = true } = {}) {
+function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam, modelParam, apiKeyParam, requestSourceParam, includeWorkspace = true } = {}) {
   const archived = bounded ? ['agg_date >= $1::date', 'agg_date <= $2::date'] : [];
   const live = bounded ? ["u.created_at >= $1::date", "u.created_at < ($2::date + INTERVAL '1 day')"] : [];
-  if (userParam !== undefined) {
-    if (!Number.isSafeInteger(userParam) || userParam < 1) throw new TypeError('无效的用户参数位置');
-    const user = `$${userParam}::int`;
-    archived.push(`user_id = ${user}`);
-    live.push(`(u.user_id = ${user} OR (${user} = 0 AND u.user_id IS NULL))`);
+  for (const [column, position, type, missing] of [
+    ['user_id', userParam, 'int', '0'], ['provider_id', providerParam, 'text', "''"],
+    ['model_id', modelParam, 'text', "''"], ['api_key_id', apiKeyParam, 'int', '0'],
+  ]) {
+    if (position === undefined) continue;
+    const parameter = usageParameter(position, type);
+    archived.push(`${column} = ${parameter}`);
+    live.push(`(u.${column} = ${parameter} OR (${parameter} = ${missing} AND u.${column} IS NULL))`);
   }
-  if (providerParam !== undefined) {
-    if (!Number.isSafeInteger(providerParam) || providerParam < 1) throw new TypeError('无效的供应商参数位置');
-    const provider = `$${providerParam}::text`;
-    archived.push(`provider_id = ${provider}`);
-    live.push(`(u.provider_id = ${provider} OR (${provider} = '' AND u.provider_id IS NULL))`);
+  if (requestSourceParam !== undefined) {
+    const source = usageParameter(requestSourceParam, 'text');
+    archived.push(`(request_source = ${source} OR (${source} = 'unknown' AND request_source = ''))`);
+    live.push(`(u.request_source = ${source} OR (${source} = 'unknown' AND (u.request_source IS NULL OR u.request_source = '')))`);
   }
   live.push('NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id)');
   const liveWorkspace = includeWorkspace ? ",COALESCE(NULLIF(TRIM(a.workspace_path),''),'__unknown__')" : '';
@@ -73,6 +75,11 @@ function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam,
       COALESCE(u.tokens_used,0)::bigint,COALESCE(u.cost,0)::numeric
     FROM usage_records u ${workspaceJoin}
     WHERE ${live.join(' AND ')})`;
+}
+
+function usageParameter(position, type) {
+  if (!Number.isSafeInteger(position) || position < 1) throw new TypeError('无效的用量筛选参数位置');
+  return `$${position}::${type}`;
 }
 
 module.exports = { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql };

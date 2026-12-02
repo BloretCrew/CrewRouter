@@ -79,7 +79,7 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       assert.deepEqual(activity.rows.map(row => [row.values, row.requests]), [[['cli'], 3]], '非项目维度不访问分析表');
     }
     await db.query('ROLLBACK TO SAVEPOINT usage_visibility');
-    const projectQuery = { ...range, dimensions: 'project', workspace_path: 'project' };
+    const projectQuery = { ...range, dimensions: 'project', workspace_path: 'project', model_id: 'm1', api_key_id: '1', request_source: 'cli' };
     const liveProject = await queryMultiDimensionStats(db, projectQuery, 'user', 1);
     const associatedProject = await queryMultiDimensionStats(db, { ...projectQuery, data_source: 'association' }, 'user', 1);
     assert.deepEqual(liveProject.rows.map(row => [row.values, row.labels, row.requests]), [[['project'], ['project'], 1]]);
@@ -352,6 +352,12 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
       assert.equal(Number(multiData.summary.requests), 2, '固定组合关联分析读取清理后的归档请求');
       assert.equal(multiData.summary.avg_latency, null);
       assert.deepEqual(multiData.unavailable_dimensions, ['plugin', 'latency']);
+      const multiFiltered = await fetch(`${url}/stats/multi?data_source=association&start=2026-01-01&end=2026-01-03&model_id=m1&request_source=cli`);
+      assert.equal(multiFiltered.status, 200);
+      assert.equal(Number((await multiFiltered.json()).summary.requests), 2, '固定组合筛选同时匹配归档与实时用量');
+      const multiExcluded = await fetch(`${url}/stats/multi?data_source=association&start=2026-01-01&end=2026-01-03&model_id=m1&request_source=missing`);
+      assert.equal(multiExcluded.status, 200);
+      assert.equal((await multiExcluded.json()).summary.requests, null);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

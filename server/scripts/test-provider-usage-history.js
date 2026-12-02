@@ -47,6 +47,22 @@ async function main() {
     await client.query("INSERT INTO usage_message_analysis VALUES(4,'/project')");
     await archiveProviderUsage(client,{start:'2026-01-01',end:'2026-01-01'});
     assert.deepEqual(await totals(),{requests:4,tokens:100,cost:'2.50'});
+    await client.query(`INSERT INTO usage_records VALUES
+      (5,'2026-01-02 01:00',2,'q',NULL,NULL,NULL,1,0),
+      (6,'2026-01-02 02:00',2,'q','',0,'',2,0),
+      (7,'2026-01-02 03:00',2,'q','',0,'unknown',4,0),
+      (8,'2026-01-02 04:00',2,'q','',0,'codex',8,0),
+      (9,'2026-01-02 05:00',2,'q','',9,'unknown',16,0)`);
+    const filteredSource = makeProviderUsageSourceSql({ bounded: true, modelParam: 3, apiKeyParam: 4, requestSourceParam: 5, includeWorkspace: false });
+    const sumFiltered = async (model, key, source) => (await client.query(`SELECT SUM(tokens_used)::int AS total FROM ${filteredSource} usage`,
+      ['2026-01-01', '2026-01-02', model, key, source])).rows[0].total;
+    assert.equal(await sumFiltered('', 0, 'unknown'), 7);
+    assert.equal(await sumFiltered('m', 1, 'codex'), 70);
+    assert.equal(await sumFiltered('', 0, 'codex'), 8);
+    await archiveProviderUsage(client, { ids: [5, 6] });
+    assert.equal(await sumFiltered('', 0, 'unknown'), 7, '混合实时与归档时保持缺失值语义且不重复计数');
+    await client.query('DELETE FROM usage_records WHERE id IN (5,6)');
+    assert.equal(await sumFiltered('', 0, 'unknown'), 7);
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
