@@ -99,7 +99,9 @@ async function loadRequestSamples(db, attemptIds) {
 function createRequestTableProbe(db) {
   let result;
   return () => result ??= db.query(`SELECT to_regclass('request_attempts') IS NOT NULL AS has_attempts,
-    to_regclass('request_quota_samples') IS NOT NULL AS has_samples`).then(({ rows }) => rows[0]);
+    to_regclass('request_quota_samples') IS NOT NULL AS has_samples,
+    ARRAY(SELECT attname::text FROM pg_attribute
+      WHERE attrelid=to_regclass('request_attempts') AND attnum>0 AND NOT attisdropped) AS attempt_columns`).then(({ rows }) => rows[0]);
 }
 
 function createRequestSampleReader(db, requestTables) {

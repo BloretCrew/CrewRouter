@@ -83,6 +83,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       assert.match(text, /DISTINCT ON\(attempt_id\) attempt_id AS saved_attempt_id,interval_id\s+FROM/);
       assert.match(text, /detail\.interval_id=saved\.interval_id AND live\.id IS NULL/);
       for (const row of result.rows) {
+        assert.ok(!Object.hasOwn(row, 'credential_identity') && !Object.hasOwn(row, 'config_version') && !Object.hasOwn(row, 'owner_id'));
         if (!row.id || !row.saved_attempt_id) continue;
         liveRowsWithSavedMatch++;
         assert.equal(row.saved_snapshot, null, '实时请求已有数据，不应传输同一请求的历史快照');
