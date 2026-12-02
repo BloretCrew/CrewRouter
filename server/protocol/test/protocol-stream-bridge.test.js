@@ -35,6 +35,44 @@ test('bridge recognizes Gemini prompt blocks and preserves usage after the finis
   assert.equal(events.at(-1).usage.inputTokens, 3);
 });
 
+test('Anthropic bridge keeps input and cache usage when message_delta only updates output', async () => {
+  const [start, delta, stop] = await readBridgeFrames('anthropic',
+    { type: 'message_start', message: { usage: { input_tokens: 3, cache_read_input_tokens: 4, cache_creation_input_tokens: 1, output_tokens: 1 } } },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } },
+    { type: 'message_stop' },
+  );
+  assert.equal(start.usage.outputTokens, 1);
+  assert.deepEqual({ ...delta.usage, passthrough: undefined }, {
+    inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, passthrough: undefined,
+  });
+  assert.equal(stop.usage, undefined);
+});
+
+test('OpenAI bridge keeps cumulative usage through a cache-only tail before DONE', async () => {
+  const [initial, tail] = await readBridgeFrames('openai',
+    { choices: [{ finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 5, total_tokens: 15 } },
+    { choices: [], usage: { prompt_tokens_details: { cached_tokens: 4 } } },
+    '[DONE]',
+  );
+  assert.equal(initial.usage.cachedInputTokens, 0);
+  assert.deepEqual({ ...tail.usage, passthrough: undefined }, {
+    inputTokens: 8, outputTokens: 5, totalTokens: 15, cachedInputTokens: 4,
+    cacheCreationInputTokens: 0, reasoningTokens: 0, passthrough: undefined,
+  });
+});
+
+test('Responses bridge merges both usage locations before decoding the terminal event', async () => {
+  const [progress, terminal] = await readBridgeFrames('responses',
+    { type: 'response.in_progress', usage: { input_tokens: 8, input_tokens_details: { cached_tokens: 4, cache_write_tokens: 1 } } },
+    { type: 'response.completed', usage: { output_tokens: 5 }, response: { usage: { total_tokens: 15, output_tokens_details: { reasoning_tokens: 2 } } } },
+  );
+  assert.equal(progress.usage.outputTokens, 0);
+  assert.deepEqual({ ...terminal.usage, passthrough: undefined }, {
+    inputTokens: 8, outputTokens: 5, candidatesTokens: 3, totalTokens: 15, cachedInputTokens: 4,
+    cacheCreationInputTokens: 1, reasoningTokens: 2, passthrough: undefined,
+  });
+});
+
 test('Gemini bridge recomputes changed totals and retains usage details across frames', async () => {
   const details = [{ modality: 'TEXT', tokenCount: 8 }];
   const [initial, changed, ignored, extrasOnly] = await readBridgeFrames('gemini',

@@ -184,6 +184,7 @@ function startUpstream() {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { role: 'assistant', content: 'hello' }, finish_reason: null }] })}\n\n`);
         res.write(`data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 2, completion_tokens: 3 } })}\n\n`);
+        res.write('data: {"choices":[],"usage":{"prompt_tokens_details":{"cached_tokens":1}}}\n\n');
         return res.end('data: [DONE]\n\n');
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -362,6 +363,7 @@ for (const { name, route, body, expectedError } of [
 
 test('Gemini streamGenerateContent emits data-only SSE', async () => {
   await withGateway(async server => {
+    const before = state.billedUsage.length;
     const out = await request(server, 'POST', '/v1beta/models/route-primary:streamGenerateContent?alt=sse', {
       contents: [{ role: 'user', parts: [{ text: 'hello' }] }]
     }, { 'x-goog-api-key': 'local-key-primary' });
@@ -369,7 +371,11 @@ test('Gemini streamGenerateContent emits data-only SSE', async () => {
     assert.match(out.text, /^data: /);
     assert.match(out.text, /"text":"hello"/);
     assert.match(out.text, /"finishReason":"STOP"/);
-    assert.match(out.text, /"promptTokenCount":2/);
+    const terminal = [...out.text.matchAll(/^data: (\{.+\})$/gm)].map(match => JSON.parse(match[1])).at(-1);
+    assert.deepEqual(terminal.usageMetadata, {
+      promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5, cachedContentTokenCount: 1,
+    });
+    assert.deepEqual(state.billedUsage.slice(before), [{ promptTokens: 2, completionTokens: 3, cachedTokens: 1 }]);
     assert.doesNotMatch(out.text, /\[DONE\]/);
     const upstream = state.received.at(-1);
     assert.match(upstream.url, /\/v1\/chat\/completions$/);

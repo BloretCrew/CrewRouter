@@ -130,17 +130,18 @@ const USAGE_KEYS = new Set([
 
 function decodeUsage(usage) {
   if (!usage) return undefined;
-  const input = usage.input_tokens ?? 0;
-  const output = usage.output_tokens ?? 0;
-  const reasoning = usage.output_tokens_details?.reasoning_tokens ?? 0;
+  const input = usage.prompt_tokens ?? usage.input_tokens ?? 0;
+  const output = usage.completion_tokens ?? usage.output_tokens ?? 0;
+  const reasoning = usage.output_tokens_details?.reasoning_tokens ?? usage.completion_tokens_details?.reasoning_tokens ?? 0;
   const inputDetails = usage.input_tokens_details;
   return {
     inputTokens: input,
     outputTokens: output,
     candidatesTokens: Math.max(0, output - reasoning),
     totalTokens: usage.total_tokens ?? (input + output),
-    cachedInputTokens: inputDetails?.cached_tokens ?? usage.cached_tokens ?? 0,
-    cacheCreationInputTokens: inputDetails?.cache_write_tokens ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
+    cachedInputTokens: inputDetails?.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0,
+    cacheCreationInputTokens: inputDetails?.cache_write_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
+      ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
     reasoningTokens: reasoning,
     passthrough: { responses: omitKnown(usage, USAGE_KEYS) }
   };

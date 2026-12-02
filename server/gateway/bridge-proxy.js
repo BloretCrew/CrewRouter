@@ -1,7 +1,7 @@
 'use strict';
 
 const protocolBridge = require('../protocol/bridge');
-const { mergeGeminiUsageSnapshot } = require('../protocol/gemini-usage');
+const { createBridgeStreamUsage } = require('./bridge-stream-usage');
 const { createUpstreamSSEChunkReader } = require('../protocol/sse');
 const { createStreamReaderCleanup } = require('../utils/stream-reader-cleanup');
 const { cleanBaseUrl, upstreamUrl, validateUrl } = require('../utils/url-validator');
@@ -79,7 +79,7 @@ function incompleteStream() {
   return Object.assign(new Error('Upstream stream ended without a completion event'), { code: 'upstream_stream_incomplete' });
 }
 
-function parseFrame(format, frame, geminiUsage) {
+function parseFrame(format, frame, mergeUsage) {
   const namedFailure = frame.event === 'error' || frame.event === 'response.failed';
   if (!frame.data && !namedFailure) return null;
   if (frame.done && !namedFailure) return { done: true, event: null };
@@ -101,10 +101,7 @@ function parseFrame(format, frame, geminiUsage) {
     error.status = Number(upstreamError?.code) || 502;
     throw error;
   }
-  if (geminiUsage && parsed?.usageMetadata !== undefined) {
-    parsed.usageMetadata = mergeGeminiUsageSnapshot(geminiUsage, parsed.usageMetadata);
-  }
-  const event = protocolBridge.decodeStreamEvent(format, parsed);
+  const event = protocolBridge.decodeStreamEvent(format, mergeUsage(parsed));
   return { event, terminal: isTerminalEvent(format, event) };
 }
 
@@ -120,9 +117,9 @@ async function* readUpstreamEvents(response, format, options = {}) {
   const onAbort = () => cleanup.interrupt(signal.reason);
   let terminal = false;
   let finished = false;
-  const geminiUsage = format === 'gemini' ? {} : null;
+  const mergeUsage = createBridgeStreamUsage(format);
   const readChunk = createUpstreamSSEChunkReader(frame => {
-    const parsed = parseFrame(format, frame, geminiUsage);
+    const parsed = parseFrame(format, frame, mergeUsage);
     if (!parsed) return;
     if (parsed.done) {
       if (format !== 'openai' && !terminal) throw incompleteStream();
