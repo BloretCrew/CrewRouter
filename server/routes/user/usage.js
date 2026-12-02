@@ -11,7 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
-const { remainingUsageRanges } = require('../../utils/usage-detail-ranges');
+const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
 // 获取用户总使用统计
@@ -130,8 +130,9 @@ router.get('/stats', requireAuth, async (req, res) => {
     }
 
     const params = [userId];
-    const dateFilters = detailRanges.map(({ start, end }) =>
-      `(u.created_at >= $${params.push(start)}::date AND u.created_at < ($${params.push(end)}::date + INTERVAL '1 day'))`);
+    const dateFilter = detailRanges.length ? usageDetailDateFilter(params, {
+      start: start_date, end: end_date, archivedDays: archivedDaily, ranges: detailRanges,
+    }) : '';
 
     // 额外筛选条件
     let extraFilter = '';
@@ -148,7 +149,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       extraFilter += ` AND COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`;
     }
 
-    const where = `WHERE u.user_id = $1 AND (${dateFilters.join(' OR ')})${extraFilter}`;
+    const where = `WHERE u.user_id = $1 AND ${dateFilter}${extraFilter}`;
     const overview = detailRanges.length ? await readUsageOverview(pool, where, params, { user: true }) : {
       daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
       summary: { avg_latency: null, first_request: null, last_request: null },

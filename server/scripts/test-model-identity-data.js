@@ -732,7 +732,7 @@ async function testUsageOverviews(client) {
   const archiveCalls = [];
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
-    remainingUsageRanges: require('../utils/usage-detail-ranges').remainingUsageRanges,
+    ...require('../utils/usage-detail-ranges'),
     require(name) {
       if (name === '../../utils/usage-agg') return {
         computeDualPlan: async () => dualPlan,
@@ -875,6 +875,19 @@ async function testUsageOverviews(client) {
   assert.equal(gap.summary.total_tokens, 159);
   archiveRows = [];
   assert.equal((await overview()).summary.total_requests, '4');
+
+  dualPlan = { agg: { start: '2026-11-01', end: '2026-11-19' } };
+  archiveRows = Array.from({ length: 10 }, (_, index) => ({
+    date: `2026-11-${String(index * 2 + 1).padStart(2, '0')}`, requests: 1, tokens: 1,
+  }));
+  const fragmented = await overview({ end: '2026-11-20', model_id: 'local' });
+  assert.match(calls[0].sql, /created_at::date <> ALL\(\$4::date\[\]\)/);
+  assert.deepEqual(Array.from(calls[0].params, param => Array.isArray(param) ? Array.from(param) : param), [
+    41, '2026-11-01', '2026-11-20', archiveRows.map(row => row.date), 'local',
+  ]);
+  assert.equal(fragmented.summary.total_requests, 12);
+  assert.equal(fragmented.summary.total_tokens, 40);
+  await assertSingleOverviewScan();
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,
