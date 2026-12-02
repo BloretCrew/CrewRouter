@@ -186,16 +186,21 @@ function contentToText(content) {
   try { return JSON.stringify(content); } catch { return ''; }
 }
 
-function parseMessagesToEvents(messages, { startIndex = 0, pendingToolNames = Object.create(null), includeAttachments = true } = {}) {
+function parseMessagesToEvents(messages, {
+  startIndex = 0, endIndex = Infinity, pendingToolNames = Object.create(null), summaryOnly = false, indexOnly = false,
+} = {}) {
   const events = [];
   const list = Array.isArray(messages) ? messages : [];
 
-  for (let index = startIndex; index < list.length; index++) {
+  const end = Math.min(endIndex, list.length);
+  for (let index = startIndex; index < end; index++) {
     const m = list[index];
     if (!m || typeof m !== 'object') continue;
     const role = String(m.role || '');
+    if (indexOnly && role !== 'assistant') continue;
 
     if (role === 'system' || role === 'developer') {
+      if (summaryOnly) continue;
       const text = cleanDisplayText(contentToText(m.content));
       if (text) events.push({ type: 'text', role: 'system', text: truncStr(text, LIMIT_TEXT), truncated: text.length > LIMIT_TEXT });
       continue;
@@ -216,14 +221,14 @@ function parseMessagesToEvents(messages, { startIndex = 0, pendingToolNames = Ob
         }
         const blocks = m.content.filter(b => b && b.type !== 'tool_result');
         const cleaned = cleanDisplayText(contentToText(blocks));
-        const attachments = includeAttachments ? blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
+        const attachments = summaryOnly ? [] : blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
           const url = b.image_url?.url || (typeof b.image_url === 'string' ? b.image_url : '') || b.url;
           const source = b.source;
           // 只返回可安全内联的光栅图片；远程图片保留占位，避免自动请求第三方。
           const inline = source?.type === 'base64' ? `data:${source.media_type};base64,${source.data}` : url;
           const safe = typeof inline === 'string' && inline.length <= 2 * 1024 * 1024 && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(inline);
           return { type: 'image', url: safe ? inline : null };
-        }) : [];
+        });
         if (cleaned || attachments.length) events.push({ type: 'text', role: 'user', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT, attachments });
       } else {
         const cleaned = cleanDisplayText(contentToText(m.content));
@@ -245,11 +250,11 @@ function parseMessagesToEvents(messages, { startIndex = 0, pendingToolNames = Ob
     }
 
     if (role === 'assistant') {
-      if (m.reasoning_content) {
+      if (!summaryOnly && !indexOnly && m.reasoning_content) {
         const raw = String(m.reasoning_content).trim();
         if (raw) events.push({ type: 'thinking', preview: truncStr(raw, LIMIT_THINKING), truncated: raw.length > LIMIT_THINKING });
       }
-      const cleanedA = cleanDisplayText(contentToText(m.content));
+      const cleanedA = indexOnly ? '' : cleanDisplayText(contentToText(m.content));
       if (cleanedA) {
         events.push({ type: 'text', role: 'assistant', text: truncStr(cleanedA, LIMIT_TEXT), truncated: cleanedA.length > LIMIT_TEXT });
       }
@@ -257,11 +262,12 @@ function parseMessagesToEvents(messages, { startIndex = 0, pendingToolNames = Ob
         for (const block of m.content) {
           if (block && block.type === 'tool_use') {
             if (block.id) pendingToolNames[block.id] = block.name || 'unknown';
+            if (indexOnly) continue;
             events.push({
               type: 'tool_call',
               name: block.name || 'unknown',
               argsPreview: truncStr(safeStringify(block.input), LIMIT_TOOL_ARGS),
-              argsObj: (block.input && typeof block.input === 'object') ? block.input : null,
+              ...(!summaryOnly && { argsObj: block.input && typeof block.input === 'object' ? block.input : null }),
             });
           }
         }
@@ -271,16 +277,19 @@ function parseMessagesToEvents(messages, { startIndex = 0, pendingToolNames = Ob
           if (!tc || typeof tc !== 'object') continue;
           const name = tc.function?.name || tc.name || 'unknown';
           if (tc.id) pendingToolNames[tc.id] = name;
+          if (indexOnly) continue;
           const args = tc.function?.arguments ?? tc.arguments ?? tc.input;
-          let argsObj = null;
-          if (args && typeof args === 'object') argsObj = args;
-          else if (typeof args === 'string') { try { argsObj = JSON.parse(args); } catch (_) {} }
-          events.push({
+          const event = {
             type: 'tool_call',
             name,
             argsPreview: truncStr(typeof args === 'string' ? args : safeStringify(args), LIMIT_TOOL_ARGS),
-            argsObj,
-          });
+          };
+          if (!summaryOnly) {
+            event.argsObj = null;
+            if (args && typeof args === 'object') event.argsObj = args;
+            else if (typeof args === 'string') { try { event.argsObj = JSON.parse(args); } catch (_) {} }
+          }
+          events.push(event);
         }
       }
       continue;

@@ -44,10 +44,10 @@ async function readSummaryRecords(pool, userId, sessionKey) {
         if (!prefixLength || prefixLength < previousLength) {
           pendingToolNames = Object.create(null);
           if (prefixLength) {
-            parseMessagesToEvents(messages.slice(0, prefixLength), { pendingToolNames, includeAttachments: false });
+            parseMessagesToEvents(messages, { endIndex: prefixLength, pendingToolNames, indexOnly: true });
           }
         }
-        const events = parseMessagesToEvents(messages, { startIndex: prefixLength, pendingToolNames, includeAttachments: false });
+        const events = parseMessagesToEvents(messages, { startIndex: prefixLength, pendingToolNames, summaryOnly: true });
         const response = String(row.response || '').trim().slice(0, LIMIT_TEXT);
         if (response) events.push({ type: 'text', role: 'assistant', text: response });
         digest.add(events);

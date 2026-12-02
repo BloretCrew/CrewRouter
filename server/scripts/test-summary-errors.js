@@ -111,6 +111,25 @@ async function main() {
   assert.equal((await invoke(false)).status, 404);
   assert.equal(reads, 1);
   missing = false;
+  const args = '{"value":"example"}';
+  const fixtureMessages = [
+    { role: 'system', content: 'system context' },
+    { role: 'assistant', reasoning_content: 'private reasoning', tool_calls: [
+      { id: 'example', function: { name: 'lookup', arguments: args } },
+    ] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'outside', name: 'outside' }] },
+  ];
+  const names = Object.create(null);
+  const indexed = sessionShared.parseMessagesToEvents(fixtureMessages, { endIndex: 2, pendingToolNames: names, indexOnly: true });
+  assert.deepEqual(indexed, []);
+  assert.equal(names.example, 'lookup');
+  assert.equal(names.outside, undefined);
+  const summaryEvents = sessionShared.parseMessagesToEvents(fixtureMessages, { endIndex: 2, summaryOnly: true });
+  assert.deepEqual(summaryEvents, [{ type: 'tool_call', name: 'lookup', argsPreview: args }]);
+  const detailEvents = sessionShared.parseMessagesToEvents(fixtureMessages);
+  assert.equal(detailEvents[0].role, 'system');
+  assert.equal(detailEvents[1].type, 'thinking');
+  assert.deepEqual(detailEvents[2].argsObj, { value: 'example' });
   for (const count of [1, 13, 20, 30]) {
     const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(1494, '文') }));
     const text = events.map(event => `[用户] ${event.text}`).join('\n');
