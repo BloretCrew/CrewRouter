@@ -18,6 +18,10 @@ function loadCompression(pool) {
   return module.exports;
 }
 
+function poolOnClient(query) {
+  return { query, async connect() { return { query, release() {} }; } };
+}
+
 test('压缩候选只扫描一次，排除部分归档和单条会话', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-candidates');
   const db = cluster.track(new Client(cluster.connection));
@@ -37,7 +41,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   let plan;
   let skipOld = false;
   const pages = [];
-  const pool = { async query(sql, params) {
+  const pool = poolOnClient(async (sql, params) => {
     if (sql.includes('HAVING COUNT(*) >= 2')) {
       const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
       plan = rows[0]['QUERY PLAN'][0].Plan;
@@ -47,7 +51,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
     }
     if (sql.includes('AS archived') && (params[0].startsWith('undated-') || (skipOld && params[0] === 'old'))) return { rows: [] };
     return db.query(sql, params);
-  } };
+  });
   const { findCompressibleSessions, compressBatch } = loadCompression(pool);
   const collect = async (days, limit) => Array.from(await findCompressibleSessions(days, limit), row => [row.sessionId, row.recordCount]);
   assert.deepEqual(await collect(14, 20), [['old', 2], ['tied', 2]]);
@@ -139,6 +143,38 @@ test('后续批次写入数量不一致时回滚整个会话', async context => 
   assert.deepEqual((await pool.query(snapshotSql)).rows, before, '归属变化时不应写入其他会话，且前一批也必须回滚');
 });
 
+test('压缩预演在并发归档提交后仍读取同一只读快照', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-snapshot');
+  const options = { ...cluster.connection, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000 };
+  const writer = cluster.track(new Pool(options));
+  const reader = cluster.track(new Client(options));
+  await reader.connect();
+  await cluster.assertIsolation(writer);
+  await writer.query(`CREATE TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records
+    SELECT id, '2026-01-01'::timestamp, '{"attribution":{"sessionId":"shared"}}',
+      jsonb_build_array('prefix'::text, id::text)
+    FROM generate_series(1, 18) AS input(id)`);
+  const actual = loadCompression(writer);
+  await actual.ensureUsageCompressColumns();
+  let messageReads = 0;
+  let archived;
+  const preview = loadCompression(poolOnClient(async (sql, params) => {
+    if (sql.includes('SELECT usage.id, usage.messages') && ++messageReads === 2) {
+      const { rows: [settings] } = await reader.query(`SELECT current_setting('transaction_read_only') AS read_only,
+        current_setting('transaction_isolation') AS isolation`);
+      assert.deepEqual(settings, { read_only: 'on', isolation: 'repeatable read' });
+      archived = await actual.compressSession('shared');
+    }
+    return reader.query(sql, params);
+  }));
+  const result = await preview.compressSession('shared', { dryRun: true });
+  assert.equal(messageReads, 2);
+  assert.equal(result.compressedCount, 17);
+  assert.deepEqual({ ...result }, { ...archived });
+  assert.equal((await preview.compressSession('shared', { dryRun: true })).skipped, 'already-archived');
+});
+
 test('压缩预检使用部分索引过滤长会话 ID，并保持记录顺序', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-index');
   const db = cluster.track(new Client(cluster.connection));
@@ -155,10 +191,10 @@ test('压缩预检使用部分索引过滤长会话 ID，并保持记录顺序',
   await ensureUsageCompressionIndex(db);
   await ensureUsageCompressionIndex(db);
   await db.query('ANALYZE usage_records');
-  const compression = loadCompression({ async query(sql, params) {
+  const compression = loadCompression(poolOnClient(async (sql, params) => {
     const result = await db.query(sql, params);
     if (sql.includes('AS archived')) {
-      const { rows } = await db.query(`EXPLAIN (COSTS OFF) ${sql} FOR UPDATE`, params);
+      const { rows } = await db.query(`EXPLAIN (COSTS OFF) ${sql}`, params);
       const plan = rows.map(row => row['QUERY PLAN']).join('\n');
       assert.match(plan, /Index Scan (?:using|on) idx_usage_records_compression_session/);
       assert.doesNotMatch(plan, /Seq Scan on usage_records/);
@@ -166,6 +202,6 @@ test('压缩预检使用部分索引过滤长会话 ID，并保持记录顺序',
       assert.deepEqual(result.rows.map(row => row.id), [10002, 10001]);
     }
     return result;
-  } });
+  }));
   assert.equal((await compression.compressSession(sessionId, { dryRun: true })).recordCount, 2);
 });

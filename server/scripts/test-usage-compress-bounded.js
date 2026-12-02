@@ -16,10 +16,10 @@ for (let id = 4; id <= 34; id++) records.push({ ...records[2], id });
 let metadataReads = 0;
 let migrations = 0;
 const lockedMessageReads = [];
+let readOnly = false;
 function readRows(sql, args) {
   if (sql.includes('SELECT usage.id, usage.messages')) {
-    const [ids, sessionId] = args;
-    if (sessionId !== undefined) assert.equal(sessionId, 'session-1');
+    const [ids] = args;
     return { rows: ids.map(id => records.find(row => row.id === id)) };
   }
   if (sql.includes('AS archived')) {
@@ -31,17 +31,22 @@ function readRows(sql, args) {
 }
 const client = {
   async query(sql, args) {
+    if (sql.startsWith('BEGIN')) {
+      readOnly = sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
+      return { rows: [] };
+    }
     if (sql.includes('AS archived')) {
-      assert.match(sql, /FOR UPDATE/);
+      assert.equal(sql.includes('FOR UPDATE'), !readOnly);
       return readRows(sql, args);
     }
     if (sql.includes('SELECT usage.id, usage.messages')) {
       assert.equal(args.length, 1);
       assert.doesNotMatch(sql, /plugin_meta/);
-      lockedMessageReads.push(args[0]);
+      if (!readOnly) lockedMessageReads.push(args[0]);
       return readRows(sql, args);
     }
     if (sql.includes('UPDATE usage_records') && sql.includes('SET messages')) {
+      assert.equal(readOnly, false);
       const batch = JSON.parse(args[0]);
       assert.equal(args[2], 'session-1');
       assert.match(sql, /sessionId'\) = \$3/);
@@ -58,9 +63,7 @@ const client = {
 const pool = {
   async query(sql, args) {
     if (sql.includes('ALTER TABLE')) { migrations++; return { rows: [] }; }
-    assert.equal(updates.length, 0);
-    if (sql.includes('SELECT usage.id, usage.messages')) assert.match(sql, /sessionId'\) = \$2/);
-    return readRows(sql, args);
+    throw new Error(`Unexpected pool query: ${sql}`);
   },
   async connect() { return client; },
 };
@@ -120,6 +123,7 @@ Module._load = function(request, parent, isMain) {
 
     const { compressSession } = require(sourcePath);
     const dryRun = await compressSession('session-1', { dryRun: true });
+    assert.equal(readOnly, true);
     assert.equal(dryRun.recordCount, 34);
     assert.equal(dryRun.compressedCount, 32);
     assert.ok(dryRun.savedBytes > 0);

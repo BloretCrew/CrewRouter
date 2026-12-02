@@ -26,6 +26,7 @@ const { isHealthy, getRetentionConfig } = require('./usage-agg');
 const { ATTRIBUTION_SESSION_ID, SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 const { withTransaction } = require('./postgres-transaction');
+const { withReadSnapshot } = require('./postgres-read-snapshot');
 
 const GB = 1024 * 1024 * 1024;
 // 大小阈值模式：压缩到表大小回落到阈值的 90% 以下才算达标
@@ -86,17 +87,15 @@ async function loadSessionRecords(db, sessionId, lockRows) {
   return r.rows;
 }
 
-async function* readSessionMessages(db, sessionId, metadata, locked) {
-  const membership = locked ? '' : `WHERE ${ATTRIBUTION_SESSION_ID} = $2`;
+async function* readSessionMessages(db, metadata) {
   for (let offset = 0; offset < metadata.length; offset += MESSAGE_BATCH_SIZE) {
     const ids = metadata.slice(offset, offset + MESSAGE_BATCH_SIZE).map(row => row.id);
     const { rows } = await db.query(`
       SELECT usage.id, usage.messages
       FROM unnest($1::bigint[]) WITH ORDINALITY AS requested(id, position)
       JOIN usage_records usage ON usage.id = requested.id
-      ${membership}
       ORDER BY requested.position
-    `, locked ? [ids] : [ids, sessionId]);
+    `, [ids]);
     for (const [index, id] of ids.entries()) {
       const row = rows[index];
       if (!row || String(row.id) !== String(id)) throw new Error(`会话记录读取不一致: ${id}`);
@@ -184,8 +183,8 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
   await ensureUsageCompressColumns();
   let result;
   try {
-    result = dryRun ? await encodeSession(pool, sessionId, false)
-      : await withTransaction(pool, client => encodeSession(client, sessionId, true));
+    const runInTransaction = dryRun ? withReadSnapshot : withTransaction;
+    result = await runInTransaction(pool, client => encodeSession(client, sessionId, !dryRun));
   } catch (err) {
     Logger.error(`[压缩] 会话 ${sessionId} 处理失败: ${err.message}`);
     throw err;
@@ -217,7 +216,7 @@ async function encodeSession(db, sessionId, persist) {
     pendingBytes = 2;
   }
 
-  for await (const rec of readSessionMessages(db, sessionId, metadata, persist)) {
+  for await (const rec of readSessionMessages(db, metadata)) {
     const { row, storedBytes, writeJson, writeBytes } = encode(rec);
     if (row.storage_mode === 'delta') compressedCount++;
     originalBytes += row.orig_ctx_bytes;
