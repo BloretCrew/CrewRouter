@@ -64,10 +64,11 @@ test('OpenAI bridge keeps cumulative usage through a cache-only tail before DONE
 
 test('Responses bridge merges both usage locations before decoding the terminal event', async () => {
   const [progress, terminal] = await readBridgeFrames('responses',
-    { type: 'response.in_progress', usage: { input_tokens: 8, input_tokens_details: { cached_tokens: 4, cache_write_tokens: 1 } } },
-    { type: 'response.completed', usage: { output_tokens: 5 }, response: { usage: { total_tokens: 15, output_tokens_details: { reasoning_tokens: 2 } } } },
+    { type: 'response.in_progress', usage: { input_tokens: 8, input_tokens_details: { cached_tokens: 4, cache_write_tokens: 1 }, output_tokens_details: { reasoning_tokens: 1 } } },
+    { type: 'response.completed', usage: { output_tokens: 5, completion_tokens_details: { reasoning_tokens: 2 } }, response: { usage: { total_tokens: 15 } } },
   );
   assert.equal(progress.usage.outputTokens, 0);
+  assert.equal(progress.usage.reasoningTokens, 1);
   assert.deepEqual({ ...terminal.usage, passthrough: undefined }, {
     inputTokens: 8, outputTokens: 5, candidatesTokens: 3, totalTokens: 15, cachedInputTokens: 4,
     cacheCreationInputTokens: 1, reasoningTokens: 2, imageTokens: null, passthrough: undefined,

@@ -7,6 +7,12 @@ const { geminiOutputTokens } = require('../protocol/gemini-usage');
 const OPENAI_USAGE_DETAILS = ['prompt_tokens_details', 'completion_tokens_details', 'input_tokens_details', 'output_tokens_details'];
 const OPENAI_DETAIL_FIELDS = ['cached_tokens', 'cache_creation_tokens', 'cache_write_tokens', 'reasoning_tokens', 'image_tokens', 'audio_tokens', 'accepted_prediction_tokens', 'rejected_prediction_tokens'];
 const OPENAI_CACHE_DETAILS = [['prompt_tokens_details', 'cache_creation_tokens'], ['input_tokens_details', 'cache_write_tokens']];
+const OPENAI_REASONING_DETAILS = ['completion_tokens_details', 'output_tokens_details'];
+
+function updateUsageDetail(target, detail, field, count) {
+  const previous = target[detail];
+  if (previous?.[field] !== count) target[detail] = { ...previous, [field]: count };
+}
 
 function mergeOpenAIUsageSnapshot(target, update, { strict = true } = {}) {
   if (!update) return;
@@ -16,17 +22,27 @@ function mergeOpenAIUsageSnapshot(target, update, { strict = true } = {}) {
   if (imageTokens != null) target.image_tokens = imageTokens;
   for (const detail of OPENAI_USAGE_DETAILS) {
     if (!update[detail] || typeof update[detail] !== 'object') continue;
-    const counts = target[detail] ||= {};
+    let counts;
     for (const field of OPENAI_DETAIL_FIELDS) {
       const count = observedTokenCount(update[detail][field]);
-      if (count != null) counts[field] = count;
+      if (count == null || target[detail]?.[field] === count) continue;
+      counts ??= { ...target[detail] };
+      counts[field] = count;
     }
+    if (counts) target[detail] = counts;
   }
   for (const [detail, writeKey] of OPENAI_CACHE_DETAILS) {
     const counts = target[detail];
     if (!counts) continue;
-    if (counts.cached_tokens != null) counts.cached_tokens = target.cached_tokens;
-    if (counts[writeKey] != null) counts[writeKey] = target.cache_creation_input_tokens;
+    if (counts.cached_tokens != null) updateUsageDetail(target, detail, 'cached_tokens', target.cached_tokens);
+    if (counts[writeKey] != null) updateUsageDetail(target, detail, writeKey, target.cache_creation_input_tokens);
+  }
+  const reasoning = observedTokenCount(update.completion_tokens_details?.reasoning_tokens)
+    ?? observedTokenCount(update.output_tokens_details?.reasoning_tokens);
+  if (reasoning != null) {
+    for (const detail of OPENAI_REASONING_DETAILS) {
+      if (target[detail]?.reasoning_tokens != null) updateUsageDetail(target, detail, 'reasoning_tokens', reasoning);
+    }
   }
 }
 

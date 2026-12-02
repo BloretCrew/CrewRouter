@@ -36,6 +36,21 @@ test('OpenAI snapshots keep numeric totals and cache corrections consistent acro
   assert.equal(usage.total_tokens, undefined);
 });
 
+test('OpenAI details retain prior snapshots as reasoning and cache aliases change', () => {
+  const usage = {};
+  mergeOpenAIUsageSnapshot(usage, {
+    prompt_tokens_details: { cached_tokens: 3, audio_tokens: 1 }, completion_tokens_details: { reasoning_tokens: 4 },
+  });
+  const earlier = { ...usage };
+  mergeOpenAIUsageSnapshot(usage, { input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: '0' } });
+  mergeOpenAIUsageSnapshot(usage, { completion_tokens_details: { reasoning_tokens: -1 } });
+  assert.deepEqual(earlier.prompt_tokens_details, { cached_tokens: 3, audio_tokens: 1 });
+  assert.deepEqual(earlier.completion_tokens_details, { reasoning_tokens: 4 });
+  assert.deepEqual(usage.prompt_tokens_details, { cached_tokens: 0, audio_tokens: 1 });
+  assert.equal(usage.completion_tokens_details.reasoning_tokens, 0);
+  assert.equal(usage.output_tokens_details.reasoning_tokens, 0);
+});
+
 test('Anthropic cumulative snapshots preserve absent fields and apply explicit zeroes and image aliases', () => {
   const usage = {};
   mergeAnthropicUsageSnapshot(usage, { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 10, image_tokens: 5 });

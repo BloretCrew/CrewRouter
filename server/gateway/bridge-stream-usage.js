@@ -45,7 +45,7 @@ function createBridgeStreamUsage(format) {
         return { ...frame, usage: { ...omitKnown(frame.usage, OPENAI_USAGE_COUNT_KEYS), ...snapshot } };
       case 'responses':
         if (!mergeUsageUpdate(mergeCompatibleUsage, snapshot, frame.usage, frame.response?.usage)) return frame;
-        return { ...frame, response: { ...frame.response, usage: { ...omitKnown(frame.response?.usage, OPENAI_USAGE_COUNT_KEYS), ...structuredClone(snapshot) } } };
+        return { ...frame, response: { ...frame.response, usage: { ...omitKnown(frame.response?.usage, OPENAI_USAGE_COUNT_KEYS), ...snapshot } } };
       default:
         return frame;
     }
