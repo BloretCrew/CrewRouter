@@ -469,8 +469,8 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
   if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
   const { rows } = await db.query(`
     WITH grouped AS (
-    SELECT GROUPING(agg_date, request_source, model_id) AS dimensions,
-      to_char(agg_date, 'YYYY-MM-DD') AS date, request_source, NULLIF(model_id, '') AS model_id,
+    SELECT GROUPING(agg_date, request_source, model_id, api_key_id) AS dimensions,
+      to_char(agg_date, 'YYYY-MM-DD') AS date, request_source, NULLIF(model_id, '') AS model_id, api_key_id,
       SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
       SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
       SUM(cached_tokens) AS cached_tokens,
@@ -478,17 +478,23 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
       SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples
     FROM ${AGG_TABLE}
     WHERE ${filters.join(' AND ')}
-    GROUP BY GROUPING SETS ((agg_date), (request_source), (agg_date, request_source), (model_id))
+    GROUP BY GROUPING SETS ((agg_date), (request_source), (agg_date, request_source), (model_id), (api_key_id))
     )
-    SELECT grouped.*, models.name AS model_name
-    FROM grouped LEFT JOIN models ON grouped.dimensions = 6 AND models.id = grouped.model_id
-    ORDER BY date, requests DESC, request_source`, params);
-  const report = { daily: [], sources: [], dailyBySource: [], byModel: [] };
-  for (const { dimensions, date, request_source, model_id, model_name, latency_total, latency_samples, ...metrics } of rows) {
-    if (dimensions === 3) report.daily.push({ date, ...metrics });
-    if (dimensions === 5) report.sources.push({ request_source, ...metrics, latency_total, latency_samples });
-    if (dimensions === 1) report.dailyBySource.push({ date, request_source, requests: metrics.requests, tokens: metrics.tokens, cost: metrics.cost });
-    if (dimensions === 6) report.byModel.push({ model_id, model_name, ...metrics, latency_total, latency_samples });
+    SELECT grouped.*, models.name AS model_name, api_keys.name AS key_name, api_keys.key_prefix
+    FROM grouped
+    LEFT JOIN models ON grouped.dimensions = 13 AND models.id = grouped.model_id
+    LEFT JOIN api_keys ON grouped.dimensions = 14 AND api_keys.id = grouped.api_key_id AND api_keys.user_id = $3
+    WHERE grouped.dimensions <> 14 OR api_keys.id IS NOT NULL
+    ORDER BY date, requests DESC, request_source, api_key_id`, params);
+  const report = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [] };
+  for (const { dimensions, date, request_source, model_id, model_name, api_key_id, key_name, key_prefix,
+    latency_total, latency_samples, ...metrics } of rows) {
+    if (dimensions === 7) report.daily.push({ date, ...metrics });
+    if (dimensions === 11) report.sources.push({ request_source, ...metrics, latency_total, latency_samples });
+    if (dimensions === 3) report.dailyBySource.push({ date, request_source, requests: metrics.requests, tokens: metrics.tokens, cost: metrics.cost });
+    if (dimensions === 13) report.byModel.push({ model_id, model_name, ...metrics, latency_total, latency_samples });
+    if (dimensions === 14) report.byApiKey.push({ key_id: api_key_id, key_name, key_prefix, requests: metrics.requests,
+      tokens: metrics.tokens, cached_tokens: metrics.cached_tokens, cost: metrics.cost });
   }
   return report;
 }

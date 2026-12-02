@@ -763,7 +763,9 @@ async function testUsageOverviews(client) {
             requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
           const byModel = daily.length ? [{ model_id: 'local', model_name: 'Resolved model', requests: sources[0].requests,
             tokens: daily.reduce((sum, row) => sum + row.tokens, 0), ...archiveLatency }] : [];
-          return { daily, sources, dailyBySource, byModel };
+          const byApiKey = daily.length ? [{ key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test',
+            requests: byModel[0].requests, tokens: byModel[0].tokens, cost: 0.75, cached_tokens: 1 }] : [];
+          return { daily, sources, dailyBySource, byModel, byApiKey };
         },
       };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -868,6 +870,7 @@ async function testUsageOverviews(client) {
   assert.equal(archived.sourceSummary.total_requests, 2);
   assert.equal(archived.summary.avg_latency, 30);
   assert.equal(archived.byModel[0].requests, 2);
+  assert.equal(archived.byApiKey[0].requests, 2);
   assert.equal(archived.summary.total_tokens, 30);
   assert.equal(archiveCalls[0].teamId, '9');
   const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -896,6 +899,9 @@ async function testUsageOverviews(client) {
   assert.equal(partial.summary.avg_latency, 36);
   assert.equal(partial.byModel[0].requests, 5);
   assert.equal(partial.byModel[0].tokens, 159);
+  assert.deepEqual(partial.byApiKey[0], {
+    key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test', requests: 4, tokens: 60, cost: 1.5, cached_tokens: 7,
+  });
   assert.equal(partial.byModel[0].avg_latency, 36);
   assert.equal(Object.hasOwn(partial.byModel[0], 'latency_samples'), false);
   assert.deepEqual(Array.from(partial.dailyBySource, row => row.date), ['2026-11-01', '2026-11-02', '2026-11-03']);

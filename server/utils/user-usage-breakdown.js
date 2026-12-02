@@ -61,16 +61,20 @@ function splitUserUsageBreakdown(rows) {
   return { byModel, bySourceModel, byApiKey, byPlugin };
 }
 
+function addUsageFields(target, row, fields) {
+  for (const field of fields) {
+    if (row[field] != null) target[field] = (Number(target[field]) || 0) + Number(row[field]);
+    else target[field] ??= null;
+  }
+}
+
 function mergeUserModelUsage(detail, archived) {
   if (!archived.length) return detail.map(({ latency_total, latency_samples, ...row }) => row);
   const models = new Map();
   for (const row of [...detail, ...archived]) {
     const id = row.model_id || null;
     const model = models.get(id) ?? { model_id: id, model_name: row.model_name };
-    for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'latency_total', 'latency_samples']) {
-      if (row[field] != null) model[field] = (Number(model[field]) || 0) + Number(row[field]);
-      else model[field] ??= null;
-    }
+    addUsageFields(model, row, ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'latency_total', 'latency_samples']);
     models.set(id, model);
   }
   return [...models.values()].sort((left, right) => right.requests - left.requests ||
@@ -78,4 +82,16 @@ function mergeUserModelUsage(detail, archived) {
     .map(({ latency_total, latency_samples, ...row }) => ({ ...row, avg_latency: latency_samples ? latency_total / latency_samples : null }));
 }
 
-module.exports = { userUsageBreakdownSql, splitUserUsageBreakdown, mergeUserModelUsage };
+function mergeUserApiKeyUsage(detail, archived) {
+  if (!archived.length) return detail;
+  const keys = new Map();
+  for (const row of [...detail, ...archived]) {
+    const { key_id, key_name, key_prefix } = row;
+    const key = keys.get(key_id) ?? { key_id, key_name, key_prefix };
+    addUsageFields(key, row, ['requests', 'tokens', 'cost', 'cached_tokens']);
+    keys.set(key_id, key);
+  }
+  return [...keys.values()].sort((left, right) => right.requests - left.requests || left.key_id - right.key_id);
+}
+
+module.exports = { userUsageBreakdownSql, splitUserUsageBreakdown, mergeUserModelUsage, mergeUserApiKeyUsage };
