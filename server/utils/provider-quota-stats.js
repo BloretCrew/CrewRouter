@@ -207,7 +207,14 @@ function collectOverviewTrend(historyRows) {
   return { trend, firstObserved, samples, gaps, consumptionByGroup };
 }
 
+function validateUsageScope(options, scope, userId) {
+  if (scope !== 'user') return;
+  if (userId == null) throw invalid('无效的用户范围');
+  if (options.user_id || options.team_id) throw invalid('无效的用户关联筛选');
+}
+
 async function queryUsageContribution(pool, options, scope, userId) {
+  validateUsageScope(options, scope, userId);
   const params = [options.start, options.end];
   const conditions = [];
   const bind = value => { params.push(value); return `$${params.length}`; };
@@ -218,7 +225,6 @@ async function queryUsageContribution(pool, options, scope, userId) {
     const visibleParams = [];
     const visible = accountScope({}, scope, userId, visibleParams).replace(/\$1\b/g, bind(userId));
     conditions.push(`EXISTS (SELECT 1 FROM ${ACCOUNT_RELATION} a WHERE a.provider_id = u.provider_id AND ${visible})`);
-    if (options.user_id || options.team_id) throw invalid('无效的用户关联筛选');
   }
   for (const [key, column] of Object.entries({ provider_id: 'u.provider_id', user_id: 'u.user_id', model_id: 'u.model_id', api_key_id: 'u.api_key_id', request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')" })) {
     if (!options[key]) continue;
@@ -235,10 +241,7 @@ async function queryUsageContribution(pool, options, scope, userId) {
   return result.rows.map(row => ({ provider_id: row.provider_id, date: row.date, requests: Number(row.requests), tokens: Number(row.tokens), cost: Number(row.cost) }));
 }
 
-async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) {
-  const options = parseQuotaQuery(query);
-  const usage = await queryUsageContribution(pool, options, scope, userId);
-  const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
+function summarizeUsageContribution(usage) {
   const contributionByProvider = new Map();
   for (const row of usage) {
     const providerId = String(row.provider_id);
@@ -248,11 +251,26 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     total.cost += row.cost;
     contributionByProvider.set(providerId, total);
   }
-  const contributingProviders = contributionFiltered ? [...contributionByProvider.keys()] : null;
-  const latest = await queryOverviewLatest(pool, options, scope, userId, contributingProviders);
+  return contributionByProvider;
+}
+
+async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) {
+  const options = parseQuotaQuery(query);
+  validateUsageScope(options, scope, userId);
+  const canQueryInParallel = typeof pool.connect === 'function' && typeof pool.totalCount === 'number';
+  const contributionFiltered = ['user_id', 'team_id', 'model_id', 'request_source', 'workspace_path', 'api_key_id'].some(key => options[key]);
+  const usageQuery = queryUsageContribution(pool, options, scope, userId);
+  const resolvedUsage = contributionFiltered || !canQueryInParallel ? await usageQuery : null;
+  const filteredContribution = contributionFiltered ? summarizeUsageContribution(resolvedUsage) : null;
+  const contributingProviders = filteredContribution ? [...filteredContribution.keys()] : null;
+  const [usage, latest, independentHistory] = await Promise.all([
+    resolvedUsage ?? usageQuery,
+    queryOverviewLatest(pool, options, scope, userId, contributingProviders),
+    options.status || !canQueryInParallel ? null : queryOverviewTrend(pool, options, scope, userId, { contributingProviders }),
+  ]);
   const { accounts, allowedProviders, selectedMappings, summary, lastObserved } =
-    summarizeOverviewAccounts(latest, options, contributionByProvider);
-  const historyRows = await queryOverviewTrend(pool, options, scope, userId, {
+    summarizeOverviewAccounts(latest, options, filteredContribution || summarizeUsageContribution(usage));
+  const historyRows = independentHistory ?? await queryOverviewTrend(pool, options, scope, userId, {
     selectedMappings: options.status ? selectedMappings : null,
     contributingProviders: options.status ? null : contributingProviders,
   });

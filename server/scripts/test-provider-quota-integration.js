@@ -49,7 +49,7 @@ async function main() {
     await history.recordQuotaHistory(pool,provider,{ok:false,error:provider.api_key},{checkedAt:'2026-10-11T04:00:00Z'});
     const range = {start:'2026-10-11',end:'2026-10-12'};
     const plans = [];
-    const explainPool = {async query(sql,params) {
+    const explainPool = {get totalCount() { return pool.totalCount; }, connect: pool.connect.bind(pool), async query(sql,params) {
       const plan = await pool.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`,params);
       plans.push(plan.rows[0]['QUERY PLAN'][0]);
       return pool.query(sql,params);

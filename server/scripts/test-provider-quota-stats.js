@@ -107,6 +107,47 @@ test('无可见账户时概览不会泄漏请求或趋势', async () => {
   assert.equal(result.usage_trend.length, 0);
 });
 
+test('概览并行启动独立查询，但等待关联贡献和状态筛选确定范围', async () => {
+  function controlledExecutor(canParallelize) {
+    const queries = [];
+    const executor = { queries, query(sql) { return new Promise(resolve => queries.push({ sql, resolve })); } };
+    return canParallelize ? { ...executor, totalCount: 0, connect() {} } : executor;
+  }
+
+  const independent = controlledExecutor(true);
+  const overview = queryProviderQuotaOverview(independent, range);
+  assert.equal(independent.queries.length, 3);
+  for (const query of independent.queries) query.resolve({ rows: [] });
+  await overview;
+
+  const filtered = controlledExecutor(true);
+  const pending = queryProviderQuotaOverview(filtered, { ...range, status: 'failed', model_id: 'm1' });
+  assert.equal(filtered.queries.length, 1);
+  filtered.queries[0].resolve({ rows: [{ provider_id: 'p1', requests: '1', tokens: '2', cost: '3' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(filtered.queries.length, 2);
+  assert.match(filtered.queries[1].sql, /eligible_mappings AS/);
+  filtered.queries[1].resolve({ rows: [sample] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(filtered.queries.length, 3);
+  assert.match(filtered.queries[2].sql, /historical_coverage AS/);
+  filtered.queries[2].resolve({ rows: [] });
+  assert.equal((await pending).accounts.length, 1);
+
+  const singleConnection = controlledExecutor(false);
+  const serial = queryProviderQuotaOverview(singleConnection, range);
+  for (const expectedCount of [1, 2, 3]) {
+    assert.equal(singleConnection.queries.length, expectedCount);
+    singleConnection.queries.at(-1).resolve({ rows: [] });
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  await serial;
+
+  const denied = mockPool([]);
+  await assert.rejects(queryProviderQuotaOverview(denied, { ...range, user_id: 2 }, 'user', 7), /无效的用户关联筛选/);
+  assert.deepEqual(denied.calls, []);
+});
+
 test('概览按账户去重各状态，最新观测只取贡献筛选后的账户行', async () => {
   const now = Date.now();
   const time = hours => new Date(now - hours * 3600000).toISOString();
