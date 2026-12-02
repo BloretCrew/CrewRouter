@@ -157,10 +157,12 @@ test('历史分页使用同一权限和筛选，不返回错误详情、凭据�
   assert.equal(pool.calls.length, 1);
   const { sql, params } = pool.calls[0];
   assert.deepEqual(params, [range.start, range.end, 9, 'a1', 'month', 'failed', 10, 10]);
-  assert.match(sql, /COUNT\(\*\) AS matched_total/);
-  assert.equal([...sql.matchAll(/hide_provider_quota/g)].length, 2);
-  assert.equal([...sql.matchAll(/a\.id::text = \$4/g)].length, 2);
-  assert.match(sql, /o.checked_at DESC, o.id DESC, i.kind, i.unit, i.window_key/);
+  assert.match(sql, /COUNT\(\*\) AS matched_total FROM matched/);
+  assert.equal([...sql.matchAll(/hide_provider_quota/g)].length, 1);
+  assert.equal([...sql.matchAll(/a\.id::text = \$4/g)].length, 1);
+  assert.match(sql, /WITH matched AS MATERIALIZED \(\s*SELECT o\.id AS observation_id,i\.id AS item_id,o\.checked_at,i\.kind,i\.unit,i\.window_key/);
+  assert.match(sql, /FROM matched ORDER BY checked_at DESC,observation_id DESC,kind,unit,window_key\s+LIMIT \$7 OFFSET \$8/);
+  assert.match(sql, /LEFT JOIN provider_quota_observation_items i ON i\.id=page_keys\.item_id/);
   assert.match(sql, /page_rows.checked_at DESC, page_rows.observation_id DESC, page_rows.kind, page_rows.unit, page_rows.window_key/);
 });
 
