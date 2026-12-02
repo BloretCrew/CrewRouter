@@ -63,7 +63,7 @@ test('write guards reject new invalid data without rewriting or blocking untouch
     const analyzableUsage = analysisSource.match(/const ANALYZABLE_USAGE = `([^`]+)`/);
     const pendingQuery = analysisSource.match(/`(SELECT ur\.id[\s\S]*?LIMIT \$1)`/);
     assert(analyzableUsage && pendingQuery);
-    const pendingSql = pendingQuery[1].replace('${ANALYZABLE_USAGE}', analyzableUsage[1]);
+    const pendingSql = pendingQuery[1].replace('${ANALYZABLE_USAGE}', analyzableUsage[1]).replace('${cursorFilter}', '');
     assert.deepEqual((await client.query(pendingSql, [50])).rows.map(row => row.id), [usageId]);
     const implicit = await client.query(`INSERT INTO usage_records DEFAULT VALUES RETURNING
       abs(extract(epoch FROM (created_at - (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')))) < 5 AS current_time`);

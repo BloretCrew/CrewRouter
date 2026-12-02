@@ -1,19 +1,14 @@
 'use strict';
 
 const { pool } = require('../models/database');
-const { scanPendingMessageAnalysis } = require('../utils/message-analysis-store');
+const { backfillMessageAnalysis } = require('../utils/message-analysis-store');
 const Logger = require('../logger');
 
 async function main() {
   const args = process.argv.slice(2);
   const batchIndex = args.indexOf('--batch');
   const batchSize = batchIndex >= 0 ? Number(args[batchIndex + 1]) || 100 : 100;
-  let total = 0;
-  while (true) {
-    const result = await scanPendingMessageAnalysis({ batchSize });
-    total += result.scanned || 0;
-    if (!result.scanned || result.error) break;
-  }
+  const total = await backfillMessageAnalysis(batchSize);
   Logger.info(`[消息分析回填] 完成，共处理 ${total} 条记录`);
   await pool.end();
   process.exit(0);

@@ -93,3 +93,33 @@ test('消息分析状态合并计数并保留原始用量和分析记录各自�
     assert.equal(countScans(statusPlan, 'usage_message_analysis'), 2);
   }
 });
+
+test('消息分析回填从上一批末尾继续，零写入不提前结束，读取错误不报成功', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'message-backfill');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE users (id integer PRIMARY KEY);
+    CREATE TABLE usage_records (id integer PRIMARY KEY, user_id integer, created_at timestamp,
+      request_source text, messages jsonb, tokens_used bigint, cost numeric);
+    INSERT INTO usage_records (id, created_at, messages)
+      SELECT id, '2024-01-01', '[]' FROM generate_series(1, 5) id`);
+
+  const cursors = [];
+  let failRead = false;
+  const store = loadStore({ async query(sql, params) {
+    if (!sql.includes('SELECT ur.id, ur.messages')) return db.query(sql, params);
+    if (failRead) throw new Error('无法读取待分析记录');
+    cursors.push(params[1] ?? null);
+    const result = await db.query(sql, params);
+    if (cursors.length === 1) {
+      await db.query(`DELETE FROM usage_records WHERE id = 1;
+        INSERT INTO usage_message_analysis(usage_id, created_at) VALUES (2, '2024-01-01')`);
+    }
+    return result;
+  } });
+  assert.equal(await store.backfillMessageAnalysis(2), 3);
+  assert.deepEqual(cursors, [null, 2, 4, 5]);
+  assert.deepEqual((await db.query('SELECT usage_id FROM usage_message_analysis ORDER BY usage_id')).rows.map(row => row.usage_id), [2, 3, 4, 5]);
+  failRead = true;
+  await assert.rejects(store.backfillMessageAnalysis(2), /无法读取待分析记录/);
+});

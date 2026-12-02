@@ -108,7 +108,10 @@ async function persistAnalysisBatch(analyses) {
 async function scanPendingMessageAnalysis(options = {}) {
   if (scanRunning) return { scanned: 0, skipped: true };
   scanRunning = true;
-  const batchSize = Math.min(Math.max(Number(options.batchSize) || 50, 1), 500);
+  const batchSize = Math.min(Math.max(Math.trunc(Number(options.batchSize)) || 50, 1), 500);
+  const { afterId } = options;
+  const params = afterId == null ? [batchSize] : [batchSize, afterId];
+  const cursorFilter = afterId == null ? '' : 'AND ur.id > $2';
   try {
     await ensureMessageAnalysisTable();
     // 不在长事务里持有 usage_records 行锁：analyzeMessages 可能很慢，
@@ -118,21 +121,34 @@ async function scanPendingMessageAnalysis(options = {}) {
       `SELECT ur.id, ur.messages
        FROM usage_records ur
        LEFT JOIN usage_message_analysis uma ON uma.usage_id = ur.id
-       WHERE uma.usage_id IS NULL AND ${ANALYZABLE_USAGE}
+       WHERE uma.usage_id IS NULL AND ${ANALYZABLE_USAGE} ${cursorFilter}
        ORDER BY ur.id ASC
        LIMIT $1`,
-      [batchSize]
+      params
     );
 
     const persisted = await persistAnalysisBatch(pending.rows.map(analyzePendingRow));
     if (persisted) Logger.info(`[消息分析] 已持久化 ${persisted} 条请求的结构化标记`);
-    return { scanned: persisted, skipped: false };
+    return { scanned: persisted, skipped: false, lastId: pending.rows.at(-1)?.id ?? null };
   } catch (error) {
     Logger.warn(`[消息分析] 后台扫描失败: ${error.message}`);
     return { scanned: 0, error: error.message };
   } finally {
     scanRunning = false;
   }
+}
+
+async function backfillMessageAnalysis(batchSize) {
+  let total = 0;
+  let afterId = null;
+  do {
+    const result = await scanPendingMessageAnalysis({ batchSize, afterId });
+    if (result.error) throw new Error(result.error);
+    if (result.skipped) throw new Error('已有消息分析扫描正在运行');
+    total += result.scanned;
+    afterId = result.lastId;
+  } while (afterId !== null);
+  return total;
 }
 
 function startMessageAnalysisWorker(options = {}) {
@@ -184,4 +200,4 @@ async function getMessageAnalysisStatus(userId = null) {
   };
 }
 
-module.exports = { scanPendingMessageAnalysis, startMessageAnalysisWorker, stopMessageAnalysisWorker, getMessageAnalysisStatus, ensureMessageAnalysisTable };
+module.exports = { scanPendingMessageAnalysis, backfillMessageAnalysis, startMessageAnalysisWorker, stopMessageAnalysisWorker, getMessageAnalysisStatus, ensureMessageAnalysisTable };
