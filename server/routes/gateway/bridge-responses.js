@@ -397,8 +397,7 @@ async function proxyOpenAIForResponses(provider, model, chatBody, res, req, resp
 
   const startTime = Date.now();
   if (model === 'gpt-6-luna' && chatBody.tools?.length) {
-    const { reasoning_effort: ignored, ...upstreamBody } = chatBody;
-    chatBody = upstreamBody;
+    chatBody = { ...chatBody, reasoning_effort: 'none' };
   }
   return proxyJsonForResponses({
     provider, model, res, req, startTime, format: 'openai', options,

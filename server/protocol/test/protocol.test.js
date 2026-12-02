@@ -448,15 +448,15 @@ test('actual proxy request builders preserve system/tools caches and opaque assi
   }
 });
 
-test('gpt-6-luna omits reasoning_effort only when tools are present', async () => {
-  assert.match(routeSource, /body\.reasoning_effort !== undefined && !\(model === 'gpt-6-luna' && body\.tools\?\.length\)/);
-  assert.match(routeSource, /upstreamModel === 'gpt-6-luna' && chatBody\.tools\?\.length\)[\s\S]{0,80}delete chatBody\.reasoning_effort/);
-  assert.match(streamRouteSource, /upstreamModel === 'gpt-6-luna' && payload\.tools\?\.length\)[\s\S]{0,80}delete payload\.reasoning_effort/);
+test('gpt-6-luna forces reasoning_effort none when tools are present', async () => {
+  assert.match(routeSource, /model === 'gpt-6-luna' && body\.tools\?\.length\)[\s\S]{0,80}reasoning_effort = 'none'/);
+  assert.match(routeSource, /upstreamModel === 'gpt-6-luna' && chatBody\.tools\?\.length\)[\s\S]{0,80}reasoning_effort = 'none'/);
+  assert.match(streamRouteSource, /upstreamModel === 'gpt-6-luna' && payload\.tools\?\.length\)[\s\S]{0,80}reasoning_effort: 'none'/);
   const context = cacheRouteContext();
   context.proxyJsonForResponses = ({ upstreamRequest }) => upstreamRequest.body;
   vm.runInContext(extract('proxyOpenAIForResponses'), context);
   for (const [model, tools, expected] of [
-    ['gpt-6-luna', [{ type: 'function' }], undefined],
+    ['gpt-6-luna', [{ type: 'function' }], 'none'],
     ['gpt-6-luna', [], 'high'],
     ['other-model', [{ type: 'function' }], 'high'],
   ]) {

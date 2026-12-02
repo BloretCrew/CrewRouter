@@ -98,8 +98,11 @@ async function proxyOpenAI(provider, model, body, stream, res, req, options = {}
   if (body.user !== undefined) upstreamBody.user = body.user;
   if (body.prompt_cache_key !== undefined) upstreamBody.prompt_cache_key = body.prompt_cache_key;
   if (body.service_tier !== undefined) upstreamBody.service_tier = body.service_tier;
-  // gpt-6-luna 的 Chat Completions 不支持同时使用工具和 reasoning_effort。
-  if (body.reasoning_effort !== undefined && !(model === 'gpt-6-luna' && body.tools?.length)) {
+  // gpt-6-luna 的 Chat Completions 不支持工具与默认 reasoning_effort 并存；
+  // 省略时上游会补默认值，必须显式传 none。
+  if (model === 'gpt-6-luna' && body.tools?.length) {
+    upstreamBody.reasoning_effort = 'none';
+  } else if (body.reasoning_effort !== undefined) {
     upstreamBody.reasoning_effort = body.reasoning_effort;
   }
 

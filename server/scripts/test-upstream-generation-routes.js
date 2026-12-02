@@ -1095,7 +1095,7 @@ async function main() {
     assert.equal(state.lastBilling.usageValues[12], 0);
     assert.deepEqual(state.quotaEntries, [[1, 'route-primary', 5, 0, 0.000007]]);
   });
-  test('Streaming Responses to Luna preserves reasoning effort only without tools', {
+  test('Streaming Responses to Luna forces reasoning effort none with tools', {
     modelOverrides: { upstream_model_id: 'gpt-6-luna', forward_reasoning_effort: true },
   }, async f => {
     const request = { ...responsesBody, reasoning: { effort: 'low' } };
@@ -1104,7 +1104,7 @@ async function main() {
     assert.equal((await post(f, '/responses', { ...request, tools })).status, 200);
     assert.equal(f.received.length, 2);
     assert.equal(f.received[0].body.reasoning_effort, 'low');
-    assert.equal(f.received[1].body.reasoning_effort, undefined);
+    assert.equal(f.received[1].body.reasoning_effort, 'none');
     assert.equal(f.received[1].body.tools[0].function.name, 'lookup');
   });
   const upstreamJson = JSON.stringify({

@@ -476,7 +476,7 @@ test('Responses→OpenAI Luna tool requests do not mutate the shared fallback pa
   const { req, res } = mockClient();
   const chatBody = Object.freeze({ model: 'gpt-6-luna', tools: [{ type: 'function', function: { name: 'lookup' } }], reasoning_effort: 'high' });
   await context.proxyOpenAIForResponses({ id: 'mock', base_url: 'http://mock' }, 'gpt-6-luna', chatBody, res, req, 'resp_mock', {});
-  assert.equal(payload.reasoning_effort, undefined);
+  assert.equal(payload.reasoning_effort, 'none');
   assert.deepEqual(payload.tools, chatBody.tools);
   assert.equal(chatBody.reasoning_effort, 'high');
 });
