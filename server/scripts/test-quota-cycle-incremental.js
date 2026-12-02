@@ -19,11 +19,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   await admin.query(`CREATE SCHEMA ${schema}`);
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
+  const intervalWrites = [];
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
+    if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
     return pool.query(sql, params);
   } };
   const account = crypto.randomUUID();
@@ -114,7 +116,19 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     await db.query(`INSERT INTO request_attempts(id,logical_request_id,user_id,provider_id,account_id,started_at,ended_at,status,capture_status)
       SELECT gen_random_uuid(),gen_random_uuid(),1,'p',$1,$2,$3,'failed','unsupported' FROM generate_series(1,205)`,[account,t(1),t(2)]);
     await cycle.markSeriesDirty(db,account);
+    intervalWrites.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
+    const crowded = (await db.query(`SELECT interval_id,COUNT(*)::int AS attempts FROM quota_interval_requests
+      WHERE cycle_id=$1 GROUP BY interval_id ORDER BY attempts DESC LIMIT 1`, [id])).rows[0];
+    assert.equal(crowded.attempts, 206);
+    assert.equal(intervalWrites.filter(intervalId => intervalId === crowded.interval_id).length, 1);
+    await db.query(`INSERT INTO quota_interval_requests(interval_id,attempt_id,cycle_id,relation,snapshot,version)
+      SELECT interval_id,$2,cycle_id,relation,snapshot || jsonb_build_object('started_at',$3::text),version
+      FROM quota_interval_requests WHERE interval_id=$1 LIMIT 1`, [crowded.interval_id, crypto.randomUUID(), t(1000)]);
+    await db.query('UPDATE quota_change_intervals SET needs_link=TRUE WHERE id=$1', [crowded.interval_id]);
+    await cycle.markSeriesDirty(db,account);
+    await cycle.reconcileCycles(db,{now:t(1200)});
+    assert.equal((await db.query('SELECT COUNT(*)::int AS attempts FROM quota_interval_requests WHERE interval_id=$1', [crowded.interval_id])).rows[0].attempts, 206);
     const exported = await cycle.exportQuotaCycle(db,id,range,'user',1);
     assert.equal(exported.requests.rows.length,207,'完整导出不能截断200条');
     const { result: largePage, queries: largePageQueries } = await readRequests(200);

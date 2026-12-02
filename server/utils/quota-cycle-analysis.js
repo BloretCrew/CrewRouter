@@ -158,18 +158,30 @@ async function linkRequests(db, interval, cycle, version, preserved = []) {
       attempts.set(row.id,snapshot);
     }
   }
-  await db.query('DELETE FROM quota_interval_requests WHERE interval_id=$1', [interval.id]);
-  let certain = 0, candidate = 0, pending = 0;
+  const links = [];
+  const counts = { certain: 0, candidate: 0, pending: 0 };
+  const intervalStart = new Date(interval.started_at);
+  const intervalEnd = new Date(interval.ended_at);
   for (const [id, snapshot] of attempts) {
     const start = new Date(snapshot.started_at), end = snapshot.ended_at && new Date(snapshot.ended_at);
-    if (start >= new Date(interval.ended_at) || (end && end <= new Date(interval.started_at))) continue;
-    const relation = !end ? 'pending' : !snapshot.termination_quality?.end_time_inferred && start >= new Date(interval.started_at) && end <= new Date(interval.ended_at) ? 'certain' : 'candidate';
-    if (relation === 'certain') certain++; else if (relation === 'candidate') candidate++; else pending++;
-    await db.query(`INSERT INTO quota_interval_requests(interval_id,attempt_id,cycle_id,relation,snapshot,version)
-      VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(interval_id,attempt_id) DO UPDATE SET relation=EXCLUDED.relation,snapshot=EXCLUDED.snapshot,version=EXCLUDED.version`,
-    [interval.id, id, cycle.id, relation, JSON.stringify(snapshot), version]);
+    if (start >= intervalEnd || (end && end <= intervalStart)) continue;
+    const relation = !end ? 'pending' : !snapshot.termination_quality?.end_time_inferred && start >= intervalStart && end <= intervalEnd ? 'certain' : 'candidate';
+    counts[relation]++;
+    links.push({ attempt_id: id, relation, snapshot });
   }
-  await db.query('UPDATE quota_change_intervals SET quality=$2::jsonb WHERE id=$1', [interval.id, JSON.stringify({ certain, candidate, pending, unexplained_change: !(certain + candidate + pending) && interval.event === 'consumption', attribution: 'observed_interval_not_request_cost' })]);
+  const quality = { ...counts, unexplained_change: !links.length && interval.event === 'consumption', attribution: 'observed_interval_not_request_cost' };
+  await db.query(`WITH links AS (
+    SELECT * FROM jsonb_to_recordset($4::jsonb) AS link(attempt_id uuid, relation text, snapshot jsonb)
+  ), removed AS (
+    DELETE FROM quota_interval_requests existing WHERE existing.interval_id=$1
+      AND NOT EXISTS(SELECT 1 FROM links WHERE links.attempt_id=existing.attempt_id)
+  ), saved AS (
+    INSERT INTO quota_interval_requests AS existing(interval_id,attempt_id,cycle_id,relation,snapshot,version)
+    SELECT $1,attempt_id,$2,relation,snapshot,$3 FROM links
+    ON CONFLICT(interval_id,attempt_id) DO UPDATE SET relation=EXCLUDED.relation,snapshot=EXCLUDED.snapshot,version=EXCLUDED.version
+    WHERE (existing.relation,existing.snapshot,existing.version) IS DISTINCT FROM (EXCLUDED.relation,EXCLUDED.snapshot,EXCLUDED.version)
+  ) UPDATE quota_change_intervals SET quality=$5::jsonb WHERE id=$1`,
+  [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality)]);
 }
 function summarize(rows) {
   const result = { attempts: rows.length, logical_requests: new Set(rows.map(row => row.snapshot.logical_request_id || row.attempt_id)).size,
