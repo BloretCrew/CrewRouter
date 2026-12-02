@@ -167,6 +167,12 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       const result = await read();
       return { result, queries: queryCount - before };
     };
+    const currentReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, range));
+    assert.equal(currentReportRead.queries, 3, '当前管理员报告应共用一次汇总与版本列表查询');
+    assert.deepEqual(currentReportRead.result, report);
+    const historicalReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, { ...range, version: report.cycle.version }));
+    assert.equal(historicalReportRead.queries, 1, '历史报告应一次完成授权与版本读取');
+    assert.equal(historicalReportRead.result.summary.points, report.summary.points);
     const readRequests = limit => measureQueries(() => cycle.queryQuotaRequests(db,id,{...range,limit},'user',1));
     const { queries: singleRequestQueries } = await readRequests(1);
     const { result: requests, queries: twoRequestQueries } = await readRequests(2);

@@ -91,6 +91,7 @@ test('最终复审：缺series不污染事务、推断终止长期快照、导�
     assert.equal(latest.summary.total_tokens, 31);
     assert.deepEqual(latest.versions.map(row => row.version), Array.from({ length: 10 }, (_, index) => latest.cycle.version - index));
     await assert.rejects(cycle.queryQuotaCycle(db, id, { ...range, version: String(version) }), error => error.status === 400);
+    await assert.rejects(cycle.queryQuotaCycle(db, crypto.randomUUID(), { ...range, version: String(version) }), error => error.status === 404);
     await db.query('DELETE FROM request_quota_samples; DELETE FROM quota_capture_jobs; DELETE FROM request_attempts');
     const retained = await cycle.queryQuotaRequests(db, id, range);
     assert.equal(retained.rows[0].snapshot.termination_quality.end_time_inferred, true);

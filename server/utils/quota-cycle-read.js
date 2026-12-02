@@ -71,6 +71,15 @@ async function readIntervalTotals(db, cycleId) {
   return quota;
 }
 
+async function readIntervalTotalsAndVersions(db, cycleId) {
+  const { rows } = await db.query(`SELECT totals.*, history.version, history.reason, history.created_at
+    FROM (${INTERVAL_TOTALS} WHERE cycle_id=$1) totals
+    LEFT JOIN quota_cycle_reports history ON history.cycle_id=$1 ORDER BY history.version DESC`, [cycleId]);
+  const { observed_consumption, percent_change, intervals } = rows[0];
+  return { quota: { observed_consumption, percent_change, intervals },
+    versions: rows.flatMap(({ version, reason, created_at }) => version == null ? [] : [{ version, reason, created_at }]) };
+}
+
 async function readReportPublicationInputs(db, cycleIds) {
   const { rows } = await db.query(`SELECT requested.cycle_id,totals.*,previous.version AS previous_version,previous.report AS previous_report
     FROM unnest($1::uuid[]) requested(cycle_id)
@@ -118,4 +127,5 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, selectPreferredAttempts, requestFacts, requestFactsByCycle, readCsvFacts, readIntervalTotals,
+  readIntervalTotalsAndVersions, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

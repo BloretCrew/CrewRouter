@@ -2,7 +2,8 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals, loadRequestSamples } = require('./quota-cycle-read');
+const { transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
+  readIntervalTotalsAndVersions, loadRequestSamples } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -67,21 +68,21 @@ async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
 }
 
 async function readQuotaCycleReport(db, lookup, scope, userId) {
-  const { cycle, options } = await readAuthorizedCycle(db, lookup);
-  if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
+  const { options, params, permission } = lookup;
   if (scope === 'admin' && options.version) {
-    const saved = await db.query('SELECT report FROM quota_cycle_reports WHERE cycle_id=$1 AND version=$2', [cycle.id, options.version]);
-    if (!saved.rows.length) throw stats.invalid('报告版本不存在');
-    return { savedReport: saved.rows[0].report };
+    const { rows: [saved] } = await db.query(`SELECT history.version,history.report FROM quota_cycles c
+      LEFT JOIN quota_cycle_reports history ON history.cycle_id=c.id AND history.version=$${params.length + 1}
+      WHERE c.id=$1 AND ${permission}`, [...params, options.version]);
+    if (!saved) throw cycleNotFound();
+    if (saved.version == null) throw stats.invalid('报告版本不存在');
+    return { savedReport: saved.report };
   }
+  const { cycle } = await readAuthorizedCycle(db, lookup);
+  if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
   const contributionUser = scope === 'user' ? userId : null;
   const facts = await requestFacts(db, cycle.id, contributionUser);
-  const quota = await readIntervalTotals(db, cycle.id);
-  let versions;
-  if (scope === 'admin') {
-    ({ rows: versions } = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]));
-  }
-  return { cycle, facts, quota, contributionUser, versions };
+  const metadata = scope === 'admin' ? await readIntervalTotalsAndVersions(db, cycle.id) : { quota: await readIntervalTotals(db, cycle.id) };
+  return { cycle, facts, contributionUser, ...metadata };
 }
 async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
   const { options, params, permission } = cycleLookup(id, query, scope, userId);
