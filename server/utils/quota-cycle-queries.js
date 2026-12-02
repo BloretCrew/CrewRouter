@@ -2,13 +2,18 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, readJsonExportInputs, readCsvFacts,
+const { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, selectPreferredAttempts, readJsonExportInputs, readCsvFacts,
   readCurrentReportInputs, loadRequestSamples } = require('./quota-cycle-read');
+const { withReadSnapshot } = require('./postgres-read-snapshot');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
 const EXPORT_PAGE_LIMIT = 10000;
 const CSV_LIMIT_MESSAGE = 'CSV导出超过安全上限，请使用JSON游标分段导出';
+
+function readQuotaSnapshot(db, read) {
+  if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return read(db);
+  return withReadSnapshot(db, read);
+}
 
 function parseQuery(query = {}, scope) {
   if (scope === 'user' && (query.user_id || query.team_id)) throw stats.invalid('无效的用户关联筛选');
@@ -121,7 +126,7 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   if (!/^[1-9]\d*$/.test(String(expectedVersion)) || !Number.isSafeInteger(Number(expectedVersion))) {
     throw stats.invalid('无效的报告版本');
   }
-  return transaction(db, client => readQuotaRequests(client, lookup, scope, userId, Number(expectedVersion)), READ_SNAPSHOT);
+  return readQuotaSnapshot(db, client => readQuotaRequests(client, lookup, scope, userId, Number(expectedVersion)));
 }
 
 async function readQuotaRequests(db, { options, params: lookupParams, permission }, scope, userId, expectedVersion) {
@@ -169,8 +174,8 @@ async function readQuotaRequests(db, { options, params: lookupParams, permission
 async function exportQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   if (query.format && !['json', 'csv'].includes(query.format)) throw stats.invalid('无效的导出格式');
   const lookup = cycleLookup(id, query, scope, userId);
-  const { cycle, allFacts, contributionUser, quota, cursor } = await transaction(
-    db, client => readQuotaCycleExport(client, lookup, query, scope, userId), READ_SNAPSHOT,
+  const { cycle, allFacts, contributionUser, quota, cursor } = await readQuotaSnapshot(
+    db, client => readQuotaCycleExport(client, lookup, query, scope, userId),
   );
   if (query.format === 'csv') {
     if (allFacts.length > EXPORT_PAGE_LIMIT) throw stats.invalid(CSV_LIMIT_MESSAGE);

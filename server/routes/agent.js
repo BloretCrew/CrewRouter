@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { pool } = require('../models/database');
+const { withReadSnapshot } = require('../utils/postgres-read-snapshot');
 const { claimThread, decideApproval } = require('../utils/agent-state');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { upstreamUrl, validateUrl } = require('../utils/url-validator');
@@ -593,44 +594,43 @@ router.get('/manage/threads', requireAuth, requireAdmin, async (req, res) => {
 });
 
 router.get('/manage/threads/:id', requireAuth, requireAdmin, async (req, res) => {
-  let client;
   try {
-    client = await pool.connect();
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const thread = await client.query(
-      `SELECT id, title, model_id, created_at, updated_at
-       FROM agent_threads WHERE id = $1 AND user_id = $2 AND mode = 'manage'`,
-      [req.params.id, req.authUser.id]
-    );
-    if (!thread.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({ error: '对话不存在' }); }
-    const messages = await client.query(
-      `SELECT role, content, tool_calls, tool_call_id, tool_name, attachments
-       FROM agent_messages WHERE thread_id = $1 ORDER BY id`,
-      [req.params.id]
-    );
-    const approval = await client.query(
-      `SELECT id, tool_call_id, tool_name, arguments, status, preview
-       FROM agent_approvals
-       WHERE thread_id = $1 AND user_id = $2 AND status = 'pending'
-       ORDER BY id DESC LIMIT 1`,
-      [req.params.id, req.authUser.id]
-    );
-    const attachments = await listThreadAttachments(client, {
-      userId: req.authUser.id,
-      threadId: Number(req.params.id)
+    const threadId = req.params.id;
+    const userId = req.authUser.id;
+    const result = await withReadSnapshot(pool, async client => {
+      const { rows: [thread] } = await client.query(
+        `SELECT id, title, model_id, created_at, updated_at
+         FROM agent_threads WHERE id = $1 AND user_id = $2 AND mode = 'manage'`,
+        [threadId, userId]
+      );
+      if (!thread) return null;
+      const { rows: messages } = await client.query(
+        `SELECT role, content, tool_calls, tool_call_id, tool_name, attachments
+         FROM agent_messages WHERE thread_id = $1 ORDER BY id`,
+        [threadId]
+      );
+      const { rows: [approval] } = await client.query(
+        `SELECT id, tool_call_id, tool_name, arguments, status, preview
+         FROM agent_approvals
+         WHERE thread_id = $1 AND user_id = $2 AND status = 'pending'
+         ORDER BY id DESC LIMIT 1`,
+        [threadId, userId]
+      );
+      const attachments = await listThreadAttachments(client, { userId, threadId: Number(threadId) });
+      return { thread, messages, approval, attachments };
     });
-    await client.query('COMMIT');
+    if (!result) return res.status(404).json({ error: '对话不存在' });
+    const { thread, messages, approval, attachments } = result;
     res.json({
-      ...thread.rows[0],
-      messages: messages.rows.map(normalizeMessage),
-      approval: approval.rows[0] || null,
+      ...thread,
+      messages: messages.map(normalizeMessage),
+      approval: approval || null,
       attachments
     });
   } catch (err) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
     logAgentError('thread', err);
     res.status(500).json({ error: '读取管理对话失败' });
-  } finally { if (client) client.release(); }
+  }
 });
 
 router.post('/manage/runs', requireAuth, requireAdmin, async (req, res) => {

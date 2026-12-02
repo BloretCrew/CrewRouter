@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
+const { withReadSnapshot } = require('../utils/postgres-read-snapshot');
 const { claimThread, decideApproval } = require('../utils/agent-state');
 const { resolveToolDecision, redactSecrets } = require('../utils/agent-tools');
 const { insertImage, getImageContent, TEST_IMAGE_PNG } = require('../utils/agent-images');
@@ -116,6 +117,7 @@ async function main() {
     try {
       const writerSave = vm.runInNewContext(`(${routeFunction('saveThreadMessages')})`, { pool: writer });
       let interleaved = false;
+      let released = false;
       const snapshotPool = { async connect() {
         const client = await pool.connect();
         return { async query(sql, args) {
@@ -125,20 +127,26 @@ async function main() {
             await writerSave(1, [{ role: 'user', content: 'new-snapshot' }]);
           }
           return result;
-        }, release() { client.release(); } };
+        }, release(error) { client.release(error); released = true; } };
       } };
       const read = vm.runInNewContext(`(${routeBody("router.get('/manage/threads/:id'")})`, {
-        pool: snapshotPool, normalizeMessage: row => row, logAgentError() {},
+        pool: snapshotPool, withReadSnapshot, normalizeMessage: row => row, logAgentError() {},
         listThreadAttachments: async () => []
       });
       const readResponse = response();
       await read({ params: { id: 1 }, session: { user: { id: 1 } }, authUser: { id: 1 } }, readResponse);
       assert.equal(readResponse.statusCode, 200);
+      assert.ok(released);
       assert.equal(readResponse.body.messages[0].content, 'first-run', 'thread reads must retain a single snapshot across replacement');
       assert.equal((await pool.query('SELECT content FROM agent_messages')).rows[0].content, 'new-snapshot');
+      const foreignResponse = response();
+      released = false;
+      await read({ params: { id: 2 }, authUser: { id: 1 } }, foreignResponse);
+      assert.equal(foreignResponse.statusCode, 404);
+      assert.ok(released);
     } finally { await writer.end(); }
     const unavailableRead = vm.runInNewContext(`(${routeBody("router.get('/manage/threads/:id'")})`, {
-      pool: { async connect() { throw new Error('isolated pool failure'); } }, logAgentError() {},
+      pool: { async connect() { throw new Error('isolated pool failure'); } }, withReadSnapshot, logAgentError() {},
     });
     const unavailableReadResponse = response();
     await unavailableRead({ params: { id: 1 }, session: { user: { id: 1 } }, authUser: { id: 1 } }, unavailableReadResponse);
