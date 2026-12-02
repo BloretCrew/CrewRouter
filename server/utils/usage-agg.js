@@ -22,88 +22,13 @@ const config = require('../config-loader');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 const { shanghaiDateString, shanghaiDateRange } = require('./timezone');
+const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
 
-// 明细保留窗口默认值 = Phase 4 retention.purge_days 的默认值（90 天）
-const DEFAULT_DETAIL_WINDOW_DAYS = 90;
-// 会话增量压缩年龄门槛默认值（Phase 2）：超过该天数的会话才压缩
-const DEFAULT_COMPRESS_DAYS = 14;
-const RETENTION_LIMITS = { days: 3650, sizeGb: 1024 };
 const AGG_TABLE = 'usage_daily_agg';
 const HEALTH_PORT = (config.app && config.app.port) || 20003;
 
-// settings 读取走短 TTL 缓存，避免每个统计请求都查库
-let configCache = { value: null, loadedAt: 0 };
-const CONFIG_TTL_MS = 30000;
-
 let aggTableReady = false;
 let aggTableChecked = false;
-
-// ---------- 配置 ----------
-
-async function readSetting(key) {
-  try {
-    const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
-    if (rows.length === 0) return null;
-    const raw = rows[0].value;
-    if (typeof raw === 'string') {
-      try {
-        return JSON.parse(raw);
-      } catch {
-        return raw;
-      }
-    }
-    return raw;
-  } catch (err) {
-    Logger.warn(`[每日聚合] 读取设置 ${key} 失败: ${err.message}`);
-    return null;
-  }
-}
-
-async function readSettingInt(key, fallback, max) {
-  const raw = await readSetting(key);
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 0 && n <= max ? n : fallback;
-}
-
-async function readSettingBool(key, fallback) {
-  const raw = await readSetting(key);
-  if (typeof raw === 'boolean') return raw;
-  if (raw === 'true' || raw === 'false') return raw === 'true';
-  return fallback;
-}
-
-/**
- * 读取保留配置（Phase 4 的 key 先行生效，缺省用任务书默认值）。
- * @returns {Promise<{aggEnabled: boolean, purgeDays: number, compressDays: number, compressSizeGb: number}>}
- *   purgeDays=0 表示永不按时长删除 → 明细窗口视为无限，双轨恒走明细。
- *   compressDays 为会话增量压缩的年龄门槛（默认 14 天）；compressSizeGb=0 表示
- *   不启用大小阈值触发（Phase 2 增量压缩，Phase 4 配置联动）。
- */
-async function getRetentionConfig({ fresh = false } = {}) {
-  const now = Date.now();
-  if (!fresh && configCache.value && now - configCache.loadedAt < CONFIG_TTL_MS) {
-    return configCache.value;
-  }
-  const aggEnabled = await readSettingBool('retention.agg_enabled', true);
-  const purgeDays = await readSettingInt('retention.purge_days', DEFAULT_DETAIL_WINDOW_DAYS, RETENTION_LIMITS.days);
-  const compressDays = await readSettingInt('retention.compress_days', DEFAULT_COMPRESS_DAYS, RETENTION_LIMITS.days);
-  const compressSizeGb = await readSettingInt('retention.compress_size_gb', 0, RETENTION_LIMITS.sizeGb);
-  const purgeSizeGb = await readSettingInt('retention.purge_size_gb', 0, RETENTION_LIMITS.sizeGb);
-  const value = {
-    aggEnabled,
-    purgeDays: purgeDays > 0 ? purgeDays : 0,
-    compressDays: compressDays > 0 ? compressDays : 0,
-    compressSizeGb: compressSizeGb > 0 ? compressSizeGb : 0,
-    purgeSizeGb: purgeSizeGb > 0 ? purgeSizeGb : 0,
-  };
-  configCache = { value, loadedAt: now };
-  return value;
-}
-
-/** 管理后台修改 retention.* 设置后调用使配置立即生效 */
-function invalidateRetentionConfigCache() {
-  configCache = { value: null, loadedAt: 0 };
-}
 
 // ---------- 表 ----------
 

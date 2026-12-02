@@ -16,7 +16,7 @@ const {
   MASKED_SECRET,
 } = require('../../utils/feishu-config');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
-const { getRetentionConfig, invalidateRetentionConfigCache } = require('../../utils/usage-agg');
+const { getRetentionConfig, saveRetentionConfig } = require('../../utils/retention-config');
 const { runCompressOnce } = require('../../utils/usage-compress');
 const { runPurgeOnce } = require('../../utils/usage-purge');
 const retentionRunner = require('../../utils/retention-runner');
@@ -78,10 +78,8 @@ router.put('/request-quota-config', requireAuth, requireAdmin, async (req, res) 
 router.get('/retention-config', requireAuth, requireAdmin, async (req, res) => {
   try {
     const cfg = await getRetentionConfig({ fresh: true });
-    const quotaSetting = await pool.query("SELECT value FROM settings WHERE key='retention.provider_quota_days'");
-    const quotaDays = quotaSetting.rows.length ? Number(quotaSetting.rows[0].value) : 90;
     res.json({
-      provider_quota_days: Number.isInteger(quotaDays) && quotaDays >= 0 && quotaDays <= 3650 ? quotaDays : 90,
+      provider_quota_days: cfg.providerQuotaDays,
       compress_days: cfg.compressDays,
       purge_days: cfg.purgeDays,
       compress_size_gb: cfg.compressSizeGb,
@@ -100,18 +98,7 @@ router.put('/retention-config', requireAuth, requireAdmin, auditMiddleware(ACTIO
 }), async (req, res) => {
   try {
     const cfg = normalizeRetentionPayload(req.body);
-    const values = {
-      'retention.compress_days': cfg.compressDays,
-      'retention.purge_days': cfg.purgeDays,
-      'retention.compress_size_gb': cfg.compressSizeGb,
-      'retention.purge_size_gb': cfg.purgeSizeGb,
-      'retention.agg_enabled': cfg.aggEnabled,
-    };
-    if (cfg.providerQuotaDays !== undefined) values['retention.provider_quota_days'] = cfg.providerQuotaDays;
-    for (const [key, value] of Object.entries(values)) {
-      await pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, JSON.stringify(value)]);
-    }
-    invalidateRetentionConfigCache();
+    await saveRetentionConfig(cfg);
     res.json({ success: true, ...req.body });
   } catch (error) {
     res.status(400).json({ code: error.code || 'RETENTION_INVALID_VALUE', error: error.message });
