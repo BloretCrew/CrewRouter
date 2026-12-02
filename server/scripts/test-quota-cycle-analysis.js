@@ -51,6 +51,18 @@ test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范�
   assert.equal(result.contribution_scope, 'self');
 });
 
+test('采样覆盖率按阶段计算缺失，按样本计算质量', () => {
+  const populated = { items: [{}] };
+  const fact = (...quota_samples) => ({ snapshot: { quota_samples } });
+  assert.deepEqual(captureCoverage([
+    fact({ phase: 'terminal', quality: { status: 'unsupported', post_start_baseline: true } },
+      { phase: 'baseline', quality: { status: 'rate_limited', post_start_baseline: true } },
+      { phase: 'baseline', reused: true, quality: { cached: true }, normalized_snapshot: populated },
+      { phase: 'legacy', reused: true, quality: { status: 'failed' }, normalized_snapshot: populated }),
+    fact({ phase: 'terminal', normalized_snapshot: populated }),
+  ]), { failed_samples: 1, unsupported_samples: 1, missing_samples: 2, post_start_baselines: 1, cached_samples: 1, gap: true });
+});
+
 test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重叠、保留、权限和导出', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'quota-cycle');
   const db = cluster.track(new Client(cluster.connection));

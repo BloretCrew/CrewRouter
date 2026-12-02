@@ -6,14 +6,17 @@ const DIMENSIONS = ['user', 'team', 'model', 'project', 'client', 'key', 'sessio
 const dimensionColumns = { user: 'user_id', team: 'team_id', model: 'model', project: 'project_id', client: 'source', key: 'api_key_id', session: 'session_id' };
 const numericFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens', 'points'];
 const FACT_FILTERS = { user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' };
+const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'running']);
 
 function summarize(rows) {
-  const result = { attempts: rows.length, logical_requests: new Set(rows.map(row => row.snapshot.logical_request_id || row.attempt_id)).size,
+  const result = { attempts: rows.length, logical_requests: 0,
     certain: 0, candidate: 0, pending: 0, success: 0, failed: 0, cancelled: 0, retries: 0, streaming: 0, unknown_usage: 0, estimated_usage: 0, inferred_terminal: 0,
     first_request_at: null, last_request_at: null, latency_ms: { p50: null, p95: null, p99: null }, throughput_per_second: null };
   for (const field of numericFields) result[field] = null;
   const latency = [];
-  for (const { snapshot, relation } of rows) {
+  const logicalRequests = new Set();
+  for (const { attempt_id, snapshot, relation } of rows) {
+    logicalRequests.add(snapshot.logical_request_id || attempt_id);
     if (snapshot.termination_quality?.end_time_inferred) result.inferred_terminal++;
     result[relation]++;
     if (snapshot.status === 'success') result.success++; else if (snapshot.status === 'cancelled') result.cancelled++; else result.failed++;
@@ -26,6 +29,7 @@ function summarize(rows) {
     if (last && (!result.last_request_at || new Date(last) > new Date(result.last_request_at))) result.last_request_at = last;
     if (snapshot.ended_at && !snapshot.termination_quality?.end_time_inferred) latency.push(new Date(snapshot.ended_at) - new Date(snapshot.started_at));
   }
+  result.logical_requests = logicalRequests.size;
   result.retries = result.attempts - result.logical_requests;
   latency.sort((a, b) => a - b);
   for (const [key, percentile] of [['p50', .5], ['p95', .95], ['p99', .99]]) {
@@ -45,19 +49,22 @@ function filterFacts(rows, options = {}) {
 
 function captureCoverage(facts) {
   const result = { failed_samples: 0, unsupported_samples: 0, missing_samples: 0, post_start_baselines: 0, cached_samples: 0 };
-  for (const row of facts) {
-    const samples = row.snapshot.quota_samples || [];
-    for (const phase of ['baseline', 'terminal']) {
-      const phased = samples.filter(sample => sample.phase === phase);
-      if (!phased.length || !phased.some(sample => sample.normalized_snapshot?.items?.length)) result.missing_samples++;
-      for (const sample of phased) {
-        const quality = sample.quality || {};
-        if (['failed', 'rate_limited', 'pending', 'running'].includes(quality.status)) result.failed_samples++;
-        if (quality.status === 'unsupported') result.unsupported_samples++;
-        if (quality.post_start_baseline && phase === 'baseline') result.post_start_baselines++;
-        if (sample.reused || quality.cached) result.cached_samples++;
+  for (const { snapshot } of facts) {
+    let hasBaseline = false;
+    let hasTerminal = false;
+    for (const { phase, quality, reused, normalized_snapshot } of snapshot.quota_samples ?? []) {
+      if (phase !== 'baseline' && phase !== 'terminal') continue;
+      if (normalized_snapshot?.items?.length) {
+        if (phase === 'baseline') hasBaseline = true;
+        else hasTerminal = true;
       }
+      if (FAILED_SAMPLE_STATUSES.has(quality?.status)) result.failed_samples++;
+      if (quality?.status === 'unsupported') result.unsupported_samples++;
+      if (phase === 'baseline' && quality?.post_start_baseline) result.post_start_baselines++;
+      if (reused || quality?.cached) result.cached_samples++;
     }
+    if (!hasBaseline) result.missing_samples++;
+    if (!hasTerminal) result.missing_samples++;
   }
   result.gap = Object.values(result).some(value => value > 0);
   return result;
