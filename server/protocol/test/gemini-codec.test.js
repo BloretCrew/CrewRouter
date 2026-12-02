@@ -104,6 +104,16 @@ test('Gemini response maps thought signatures, tool calls and usage', () => {
   assert.equal(body.usageMetadata.thoughtsTokenCount, 2);
 });
 
+test('Gemini usage counts reasoning-only output and includes tool input in a derived total', () => {
+  const { usage } = gemini.decodeResponse({ usageMetadata: {
+    promptTokenCount: '8', thoughtsTokenCount: '2', toolUsePromptTokenCount: '3', totalTokenCount: -1,
+  } });
+  assert.equal(usage.outputTokens, 2);
+  assert.equal(usage.totalTokens, 13);
+  assert.equal(gemini.encodeResponse({ usage: { ...usage, totalTokens: undefined } }).usageMetadata.totalTokenCount, 13);
+  assert.equal(gemini.decodeResponse({ usageMetadata: { promptTokenCount: 8, totalTokenCount: 0 } }).usage.totalTokens, 0);
+});
+
 test('Gemini finish reasons and prompt blocking map to IR', () => {
   assert.equal(gemini.decodeResponse({ candidates: [{ finishReason: 'MAX_TOKENS' }] }).finishReason, 'length');
   assert.equal(gemini.decodeResponse({ candidates: [{ finishReason: 'SAFETY' }] }).finishReason, 'content_filter');

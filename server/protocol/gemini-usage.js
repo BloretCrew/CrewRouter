@@ -33,4 +33,12 @@ function mergeGeminiUsageSnapshot(snapshot, usage) {
   return updated || Object.keys(extras).length ? snapshot : undefined;
 }
 
-module.exports = { GEMINI_USAGE_KEYS, mergeGeminiUsageCounts, mergeGeminiUsageSnapshot };
+function geminiOutputTokens(candidates, thoughts) {
+  return candidates == null && thoughts == null ? undefined : (candidates ?? 0) + (thoughts ?? 0);
+}
+
+function geminiTotalTokens(counts, output) {
+  return counts.totalTokenCount ?? ((counts.promptTokenCount ?? 0) + (output ?? 0) + (counts.toolUsePromptTokenCount ?? 0));
+}
+
+module.exports = { GEMINI_USAGE_KEYS, mergeGeminiUsageCounts, mergeGeminiUsageSnapshot, geminiOutputTokens, geminiTotalTokens };

@@ -2,6 +2,7 @@ const { usageImageTokens } = require('./usage-image-tokens');
 const { observedTokenCount } = require('./usage-token-count');
 const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
 const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
+const { geminiOutputTokens } = require('../protocol/gemini-usage');
 
 const OPENAI_USAGE_DETAILS = ['prompt_tokens_details', 'completion_tokens_details', 'input_tokens_details', 'output_tokens_details'];
 const OPENAI_DETAIL_FIELDS = ['cached_tokens', 'cache_creation_tokens', 'cache_write_tokens', 'reasoning_tokens', 'image_tokens', 'audio_tokens', 'accepted_prediction_tokens', 'rejected_prediction_tokens'];
@@ -102,9 +103,15 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
       usage.promptTokenCount ?? usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens'
     );
     const candidates = usage.candidatesTokenCount ?? usage.completion_tokens;
-    const thoughts = usage.thoughtsTokenCount ?? 0;
+    const thoughts = usage.thoughtsTokenCount;
+    const output = candidates == null && usage.output_tokens != null
+      ? usage.output_tokens
+      : geminiOutputTokens(
+        candidates == null ? undefined : normalizeTokenCount(candidates, 'candidatesTokenCount'),
+        thoughts == null ? undefined : normalizeTokenCount(thoughts, 'thoughtsTokenCount')
+      );
     completionTokens = normalizeTokenCount(
-      candidates == null ? (usage.output_tokens ?? 0) : normalizeTokenCount(candidates, 'candidatesTokenCount') + normalizeTokenCount(thoughts, 'thoughtsTokenCount'),
+      output,
       'completion_tokens'
     );
     cachedTokens = normalizeTokenCount(

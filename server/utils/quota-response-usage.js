@@ -1,6 +1,6 @@
 'use strict';
 
-const { mergeGeminiUsageCounts } = require('../protocol/gemini-usage');
+const { mergeGeminiUsageCounts, geminiOutputTokens, geminiTotalTokens } = require('../protocol/gemini-usage');
 const { MAX_USAGE_TOKEN_COUNT } = require('./usage-token-count');
 const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
 const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
@@ -27,9 +27,9 @@ function openAIQuotaUsage(counts) {
 }
 
 function geminiQuotaUsage(counts) {
-  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
-  const output = candidatesTokenCount == null && thoughtsTokenCount == null ? undefined : (candidatesTokenCount ?? 0) + (thoughtsTokenCount ?? 0);
-  const total = counts.totalTokenCount ?? ((promptTokenCount ?? 0) + (output ?? 0) + (toolUsePromptTokenCount ?? 0));
+  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount } = counts;
+  const output = geminiOutputTokens(candidatesTokenCount, thoughtsTokenCount);
+  const total = geminiTotalTokens(counts, output);
   if (output > MAX_USAGE_TOKEN_COUNT || total > MAX_USAGE_TOKEN_COUNT) return null;
   return {
     input_tokens: promptTokenCount,

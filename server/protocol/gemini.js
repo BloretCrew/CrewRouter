@@ -4,7 +4,7 @@ const {
   omitKnown, withPassthrough, safeParseJson,
   imageSourceToGemini, parseDataUri, mediaPlaceholder, splitMediaBlocks
 } = require('./helpers');
-const { GEMINI_USAGE_KEYS } = require('./gemini-usage');
+const { GEMINI_USAGE_KEYS, mergeGeminiUsageCounts, geminiOutputTokens, geminiTotalTokens } = require('./gemini-usage');
 const { usageImageTokens } = require('../utils/usage-image-tokens');
 
 const TOOL_RESULT_MEDIA_NOTICE = '[tool result media]';
@@ -360,19 +360,19 @@ function decodeTools(tools) {
 
 function decodeUsage(usage) {
   if (!usage) return undefined;
-  const prompt = numeric(usage.promptTokenCount);
-  const candidates = numeric(usage.candidatesTokenCount);
-  const thoughts = numeric(usage.thoughtsTokenCount);
-  const toolUse = numeric(usage.toolUsePromptTokenCount);
+  const counts = {};
+  mergeGeminiUsageCounts(counts, usage);
+  const { promptTokenCount, candidatesTokenCount, thoughtsTokenCount, cachedContentTokenCount, toolUsePromptTokenCount } = counts;
+  const output = geminiOutputTokens(candidatesTokenCount, thoughtsTokenCount);
   return {
-    inputTokens: prompt,
-    outputTokens: candidates + thoughts,
-    candidatesTokens: candidates,
-    totalTokens: usage.totalTokenCount !== undefined ? numeric(usage.totalTokenCount) : prompt + candidates + thoughts + toolUse,
-    cachedInputTokens: numeric(usage.cachedContentTokenCount),
+    inputTokens: promptTokenCount ?? 0,
+    outputTokens: output ?? 0,
+    candidatesTokens: candidatesTokenCount ?? 0,
+    totalTokens: geminiTotalTokens(counts, output),
+    cachedInputTokens: cachedContentTokenCount ?? 0,
     imageTokens: usageImageTokens(usage, 'gemini'),
-    reasoningTokens: thoughts,
-    toolUseInputTokens: toolUse,
+    reasoningTokens: thoughtsTokenCount ?? 0,
+    toolUseInputTokens: toolUsePromptTokenCount ?? 0,
     passthrough: { gemini: omitKnown(usage, GEMINI_USAGE_KEYS) }
   };
 }
@@ -383,16 +383,18 @@ function encodeUsage(usage) {
   const candidates = usage.candidatesTokens !== undefined
     ? numeric(usage.candidatesTokens)
     : Math.max(0, numeric(usage.outputTokens) - reasoning);
+  const prompt = numeric(usage.inputTokens);
+  const toolUse = numeric(usage.toolUseInputTokens);
   const result = {
-    promptTokenCount: numeric(usage.inputTokens),
+    promptTokenCount: prompt,
     candidatesTokenCount: candidates,
     totalTokenCount: usage.totalTokens !== undefined
       ? numeric(usage.totalTokens)
-      : numeric(usage.inputTokens) + candidates + reasoning
+      : geminiTotalTokens({ promptTokenCount: prompt, toolUsePromptTokenCount: toolUse }, candidates + reasoning)
   };
   if (usage.cachedInputTokens) result.cachedContentTokenCount = numeric(usage.cachedInputTokens);
   if (reasoning) result.thoughtsTokenCount = reasoning;
-  if (usage.toolUseInputTokens) result.toolUsePromptTokenCount = numeric(usage.toolUseInputTokens);
+  if (toolUse) result.toolUsePromptTokenCount = toolUse;
   return withPassthrough(result, usage.passthrough?.gemini);
 }
 

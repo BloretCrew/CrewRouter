@@ -14,7 +14,10 @@ async function main() {
   const validator = require('../utils/url-validator');
   // Only this process permits its own loopback fixture; production validation is unchanged.
   let origin;
-  mock('../utils/url-validator', { ...validator, validateUrl: async url => ({ ok: new URL(url).origin === origin }) });
+  mock('../utils/url-validator', { ...validator, validateUrl: async input => {
+    const url = new URL(input);
+    return { ok: url.origin === origin, url };
+  } });
   mock('../models/database', { pool: { query: async () => { throw new Error('Transport test must not query any database'); } } });
   mock('../logger', { info() {}, warn() {}, error() {} });
   const proxyPool = require('../proxy-pool');
@@ -85,6 +88,17 @@ async function main() {
         assert.equal(result.error.includes(key), false);
       }
     }
+    reply = { modelVersion: 'served-model', usageMetadata: {
+      promptTokenCount: '100', thoughtsTokenCount: '5', cachedContentTokenCount: '10',
+      promptTokensDetails: [{ modality: 'IMAGE', tokenCount: 20 }],
+    } };
+    const gemini = await send('gemini');
+    assert.equal(gemini.usage.promptTokens, 100);
+    assert.equal(gemini.usage.completionTokens, 5);
+    assert.equal(gemini.usage.cachedTokens, 10);
+    assert.equal(gemini.usage.imageTokens, 20);
+    reply.usageMetadata.thoughtsTokenCount = -1;
+    assert.equal((await send('gemini')).usage, null);
     for (const code of [401, 429, 500]) {
       status = code;
       reply = { ...fixtures.openai, error: { message: key } };

@@ -80,6 +80,13 @@ test('image token snapshots accept a zero correction through any alias and ignor
   assert.equal(normalizeUsageTokens(usage).imageTokens, 0);
 });
 
+test('Gemini reasoning counts as output without a candidate count, but not twice with aggregate output', () => {
+  assert.equal(normalizeUsageTokens({ promptTokenCount: '8', thoughtsTokenCount: '2' }, 'gemini').completionTokens, 2);
+  assert.equal(normalizeUsageTokens({ completion_tokens: '3', thoughtsTokenCount: '2' }, 'gemini').completionTokens, 5);
+  assert.equal(normalizeUsageTokens({ output_tokens: '5', thoughtsTokenCount: '2' }, 'gemini').completionTokens, 5);
+  assert.throws(() => normalizeUsageTokens({ thoughtsTokenCount: -1 }, 'gemini'), /Invalid token count/);
+});
+
 test('malformed and out-of-range upstream counts are rejected rather than clamped', () => {
   for (const invalid of [-1, '-1', NaN, Infinity, -Infinity, 1.5, '1.5', '', ' ', '1e3', true, false, [], {}, 2147483648]) {
     assert.throws(() => normalizeUsageTokens({ prompt_tokens: invalid }), /Invalid token count/);

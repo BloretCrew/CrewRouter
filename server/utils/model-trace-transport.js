@@ -51,17 +51,14 @@ function parseResponse(data, format, secrets = []) {
   const usageSource = format === 'gemini' ? data.usageMetadata : data.usage;
   if (usageSource && typeof usageSource === 'object') {
     if (format === 'gemini') {
-      const input = usageSource.promptTokenCount;
-      const output = (usageSource.candidatesTokenCount || 0) + (usageSource.thoughtsTokenCount || 0);
-      if ([input, output].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 10000000)) {
-        const normalized = normalizeUsageTokens({
-          promptTokenCount: input,
-          candidatesTokenCount: usageSource.candidatesTokenCount || 0,
-          thoughtsTokenCount: usageSource.thoughtsTokenCount || 0,
-          cachedContentTokenCount: usageSource.cachedContentTokenCount || 0
-        }, 'gemini');
-        if ([normalized.promptTokens, normalized.completionTokens, normalized.cachedTokens].every(value => Number.isSafeInteger(value) && value >= 0 && value <= 10000000)) {
-          usage = normalized;
+      if (usageSource.promptTokenCount != null) {
+        try {
+          const normalized = normalizeUsageTokens(usageSource, 'gemini');
+          if ([normalized.promptTokens, normalized.completionTokens, normalized.cachedTokens].every(value => value <= 10000000)) {
+            usage = normalized;
+          }
+        } catch (error) {
+          if (!(error instanceof TypeError || error instanceof RangeError)) throw error;
         }
       }
     } else {
