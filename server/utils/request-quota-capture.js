@@ -11,6 +11,7 @@ const KEY_MODES = new Set(['script', 'opencode_go', 'commandcode', 'newapi', 'de
 const TERMINAL = new Set(['success', 'failed', 'cancelled', 'timeout', 'rejected']);
 const ERROR_CLASSES = new Set(['network_error', 'upstream_error', 'protocol_error', 'stream_error', 'rate_limited', 'failed', 'cancelled', 'timeout', 'rejected']);
 const USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens', 'points'];
+const USAGE_ASSIGNMENTS = USAGE_FIELDS.map((field, index) => `${field}=COALESCE($${index + 7}::numeric,a.${field})`).join(',');
 const INSTANCE_ID = crypto.randomUUID();
 let heartbeatTimer;
 let timer;
@@ -276,18 +277,18 @@ async function endAttempt(id, metadata = {}, options = {}) {
   let runTerminalSampling = false;
   try {
     await client.query('BEGIN');
-    const existing = await client.query('SELECT id,account_id,status,capture_mode,capture_status FROM request_attempts WHERE id=$1 FOR UPDATE', [id]);
-    if (!existing.rows.length) throw new Error('request_attempt_missing');
-    const attempt = existing.rows[0];
-    const firstTerminalWrite = attempt.status === 'running';
-    const assignments = USAGE_FIELDS.map((field, i) => `${field}=COALESCE($${i + 7}::numeric,${field})`).join(',');
-    await client.query(`UPDATE request_attempts SET ended_at=COALESCE(ended_at,$2::timestamptz),
-      status=CASE WHEN status='running' THEN $3 ELSE status END, error_class=COALESCE(error_class,$4),
-      usage_record_id=COALESCE($5::bigint,usage_record_id),usage_quality=COALESCE($6,usage_quality),${assignments} WHERE id=$1`,
+    const { rows: [attempt] } = await client.query(`WITH previous AS (
+      SELECT id,status FROM request_attempts WHERE id=$1 FOR UPDATE
+    ) UPDATE request_attempts a SET ended_at=COALESCE(a.ended_at,$2::timestamptz),
+      status=CASE WHEN previous.status='running' THEN $3 ELSE previous.status END, error_class=COALESCE(a.error_class,$4),
+      usage_record_id=COALESCE($5::bigint,a.usage_record_id),usage_quality=COALESCE($6,a.usage_quality),${USAGE_ASSIGNMENTS}
+      FROM previous WHERE a.id=previous.id
+      RETURNING a.id,a.account_id,a.capture_mode,a.capture_status,previous.status='running' AS first_terminal_write`,
     [id, metadata.ended_at || new Date().toISOString(), TERMINAL.has(metadata.status) ? metadata.status : 'failed',
       ERROR_CLASSES.has(metadata.error_class) ? metadata.error_class : null, metadata.usage_record_id || null,
       ['actual', 'estimated', 'unknown'].includes(metadata.usage_quality) ? metadata.usage_quality : null, ...usageValues(metadata)]);
-    if (firstTerminalWrite) {
+    if (!attempt) throw new Error('request_attempt_missing');
+    if (attempt.first_terminal_write) {
       const reason = !config.enabled ? 'capture_disabled' : attempt.capture_status === 'unsupported' ? 'capture_unavailable' : null;
       await enqueue(client, attempt, 'terminal', reason);
       runTerminalSampling = !reason && (options.mode || attempt.capture_mode || config.mode) === 'strict';

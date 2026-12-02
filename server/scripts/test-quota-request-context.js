@@ -802,6 +802,7 @@ test('PostgreSQL capture inserts complete attempts and schedules terminal sampli
   await capture.endAttempt(id, { status: 'failed', usage_record_id: 77, total_tokens: 20, points: '0.000020' }, {
     pool: instrumentedPool, mode: 'strict', strictTimeoutMs: 100,
   });
+  assert.equal(statements.filter(sql => sql.includes('request_attempts')).length, 1);
   assert.ok(statements.every(sql => !sql.includes('quota_capture_jobs')));
   assert.deepEqual((await db.query('SELECT status,total_tokens,points,usage_record_id FROM request_attempts WHERE id=$1', [id])).rows, [
     { status: 'success', total_tokens: '20', points: '0.000020', usage_record_id: '77' },
@@ -809,6 +810,19 @@ test('PostgreSQL capture inserts complete attempts and schedules terminal sampli
   assert.deepEqual((await db.query('SELECT phase,status FROM quota_capture_jobs WHERE attempt_id=$1', [id])).rows, [
     { phase: 'terminal', status: 'running' },
   ]);
+  const concurrentId = randomUUID();
+  await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,capture_mode)
+    VALUES($1,$2,'fixture',NOW(),'running','pending','async')`, [concurrentId, randomUUID()]);
+  statements.length = 0;
+  await Promise.all([
+    capture.endAttempt(concurrentId, { status: 'success', input_tokens: 10 }, { pool: instrumentedPool }),
+    capture.endAttempt(concurrentId, { status: 'failed', output_tokens: 5 }, { pool: instrumentedPool }),
+  ]);
+  assert.equal(statements.filter(sql => sql.includes('request_attempts')).length, 2);
+  assert.equal(statements.filter(sql => sql.includes('INSERT INTO quota_capture_jobs')).length, 1);
+  assert.deepEqual((await db.query('SELECT input_tokens,output_tokens FROM request_attempts WHERE id=$1', [concurrentId])).rows,
+    [{ input_tokens: '10', output_tokens: '5' }]);
+  await assert.rejects(capture.endAttempt(randomUUID(), {}, { pool: instrumentedPool }), /request_attempt_missing/);
 });
 
 test('PostgreSQL capture reads a reusable baseline and its ordered items in one query', async context => {
