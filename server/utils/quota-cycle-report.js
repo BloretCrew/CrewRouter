@@ -11,8 +11,21 @@ const FAILED_SAMPLE_STATUSES = new Set(['failed', 'rate_limited', 'pending', 'ru
 
 const timestamp = value => new Date(value).getTime();
 
-function summarize(rows, readTimestamp = timestamp, readPoints = toMoneyMicros) {
-  const result = { attempts: rows.length, logical_requests: 0,
+function prepareFact({ attempt_id, snapshot, relation }, readTimestamp, readPoints) {
+  const { started_at: startedAt, ended_at: endedAt, points, status, usage_quality: usageQuality, total_tokens: totalTokens } = snapshot;
+  const start = readTimestamp(startedAt);
+  return { logicalId: snapshot.logical_request_id || attempt_id, relation, status, usageQuality,
+    streaming: snapshot.streaming, unknown: usageQuality === 'unknown' || totalTokens == null,
+    inferred: snapshot.termination_quality?.end_time_inferred, startedAt, endedAt, start,
+    end: endedAt ? readTimestamp(endedAt) : start, points: points == null ? null : readPoints(points),
+    tokens: tokenFields.map(field => {
+      const value = field === 'total_tokens' ? totalTokens : snapshot[field];
+      return value == null ? null : Number(value);
+    }) };
+}
+
+function createSummary() {
+  const result = { attempts: 0, logical_requests: 0,
     certain: 0, candidate: 0, pending: 0, success: 0, failed: 0, cancelled: 0, retries: 0, streaming: 0, unknown_usage: 0, estimated_usage: 0, inferred_terminal: 0,
     first_request_at: null, last_request_at: null, latency_ms: { p50: null, p95: null, p99: null }, throughput_per_second: null };
   for (const field of numericFields) result[field] = null;
@@ -21,20 +34,20 @@ function summarize(rows, readTimestamp = timestamp, readPoints = toMoneyMicros) 
   let pointsMicros = null;
   let firstTime = 0;
   let lastTime = 0;
-  for (const { attempt_id, snapshot, relation } of rows) {
-    logicalRequests.add(snapshot.logical_request_id || attempt_id);
-    if (snapshot.termination_quality?.end_time_inferred) result.inferred_terminal++;
+  function add({ logicalId, relation, status, streaming, usageQuality, unknown, inferred, startedAt, endedAt, start, end, points, tokens }) {
+    result.attempts++;
+    logicalRequests.add(logicalId);
+    if (inferred) result.inferred_terminal++;
     result[relation]++;
-    if (snapshot.status === 'success') result.success++; else if (snapshot.status === 'cancelled') result.cancelled++; else result.failed++;
-    if (snapshot.streaming) result.streaming++;
-    if (snapshot.usage_quality === 'estimated') result.estimated_usage++;
-    if (snapshot.usage_quality === 'unknown' || snapshot.total_tokens == null) result.unknown_usage++;
-    for (const field of tokenFields) if (snapshot[field] != null) result[field] = (result[field] || 0) + Number(snapshot[field]);
-    const { points } = snapshot;
-    if (points != null) pointsMicros = (pointsMicros ?? 0n) + readPoints(points);
-    const { started_at: startedAt, ended_at: endedAt } = snapshot;
-    const start = readTimestamp(startedAt);
-    const end = endedAt ? readTimestamp(endedAt) : start;
+    if (status === 'success') result.success++; else if (status === 'cancelled') result.cancelled++; else result.failed++;
+    if (streaming) result.streaming++;
+    if (usageQuality === 'estimated') result.estimated_usage++;
+    if (unknown) result.unknown_usage++;
+    for (let index = 0; index < tokenFields.length; index++) {
+      const field = tokenFields[index];
+      if (tokens[index] !== null) result[field] = (result[field] || 0) + tokens[index];
+    }
+    if (points !== null) pointsMicros = (pointsMicros ?? 0n) + points;
     if (startedAt && (!result.first_request_at || start < firstTime)) {
       result.first_request_at = startedAt;
       firstTime = start;
@@ -43,20 +56,29 @@ function summarize(rows, readTimestamp = timestamp, readPoints = toMoneyMicros) 
       result.last_request_at = endedAt || startedAt;
       lastTime = end;
     }
-    if (endedAt && !snapshot.termination_quality?.end_time_inferred) latency.push(end - start);
+    if (endedAt && !inferred) latency.push(end - start);
   }
-  if (pointsMicros !== null) result.points = moneyMicrosToString(pointsMicros);
-  result.logical_requests = logicalRequests.size;
-  result.retries = result.attempts - result.logical_requests;
-  latency.sort((a, b) => a - b);
-  for (const [key, percentile] of [['p50', .5], ['p95', .95], ['p99', .99]]) {
-    if (!latency.length) continue;
-    const index = (latency.length - 1) * percentile, lower = Math.floor(index), upper = Math.ceil(index);
-    result.latency_ms[key] = latency[lower] + (latency[upper] - latency[lower]) * (index - lower);
+  function finish() {
+    if (pointsMicros !== null) result.points = moneyMicrosToString(pointsMicros);
+    result.logical_requests = logicalRequests.size;
+    result.retries = result.attempts - result.logical_requests;
+    latency.sort((left, right) => left - right);
+    for (const [key, percentile] of [['p50', .5], ['p95', .95], ['p99', .99]]) {
+      if (!latency.length) continue;
+      const index = (latency.length - 1) * percentile, lower = Math.floor(index), upper = Math.ceil(index);
+      result.latency_ms[key] = latency[lower] + (latency[upper] - latency[lower]) * (index - lower);
+    }
+    const seconds = (lastTime - firstTime) / 1000;
+    if (seconds > 0) result.throughput_per_second = result.attempts / seconds;
+    return result;
   }
-  const seconds = (lastTime - firstTime) / 1000;
-  if (seconds > 0) result.throughput_per_second = result.attempts / seconds;
-  return result;
+  return { add, finish };
+}
+
+function summarize(rows, readTimestamp = timestamp, readPoints = toMoneyMicros) {
+  const summary = createSummary();
+  for (const row of rows) summary.add(prepareFact(row, readTimestamp, readPoints));
+  return summary.finish();
 }
 
 function filterFacts(rows, options = {}) {
@@ -98,16 +120,31 @@ function cacheConversion(convert) {
 function buildReport(cycle, quota, rows, { userId, dimension, coverage = captureCoverage(rows) } = {}) {
   const readTimestamp = cacheConversion(timestamp);
   const readPoints = cacheConversion(toMoneyMicros);
-  const summary = summarize(rows, readTimestamp, readPoints), dimensions = {};
-  for (const name of dimension ? [dimension] : DIMENSIONS) {
-    const groups = new Map();
-    for (const row of rows) {
-      const key = row.snapshot[dimensionColumns[name]] ?? null;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(row);
+  const overall = createSummary();
+  const dimensions = {};
+  const grouped = (dimension ? [dimension] : DIMENSIONS).map(name => ({ name, column: dimensionColumns[name], groups: new Map() }));
+  for (const row of rows) {
+    const fact = prepareFact(row, readTimestamp, readPoints);
+    overall.add(fact);
+    for (const { column, groups } of grouped) {
+      const key = row.snapshot[column] ?? null;
+      const group = groups.get(key);
+      if (!group) groups.set(key, fact);
+      else if (group.add) group.add(fact);
+      else {
+        const accumulator = createSummary();
+        accumulator.add(group);
+        accumulator.add(fact);
+        groups.set(key, accumulator);
+      }
     }
-    dimensions[name] = [...groups].map(([key, members]) => {
-      const value = summarize(members, readTimestamp, readPoints);
+  }
+  const summary = overall.finish();
+  for (const { name, groups } of grouped) {
+    dimensions[name] = Array.from(groups, ([key, group]) => {
+      const accumulator = group.finish ? group : createSummary();
+      if (!group.finish) accumulator.add(group);
+      const value = accumulator.finish();
       return { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
         token_share: summary.total_tokens > 0 ? (value.total_tokens || 0) / summary.total_tokens : null,
         points_share: summary.points > 0 ? (value.points || 0) / summary.points : null };

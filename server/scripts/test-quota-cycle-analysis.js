@@ -196,6 +196,18 @@ test('单维度报告不读取未请求的分组字段', () => {
   assert.equal(report.dimensions.model[0].total_tokens, 5);
 });
 
+test('报告总览和各维度共用一次 token 转换，分组并列时保留首次出现顺序', () => {
+  let conversions = 0;
+  const facts = ['second', 'first', 'second', 'first'].map((model, index) => ({
+    attempt_id: `attempt-${index}`, relation: 'certain', snapshot: { model, total_tokens: { valueOf() { conversions++; return 2; } } },
+  }));
+  const { summary, dimensions } = buildReport({}, {}, facts);
+  assert.equal(conversions, facts.length);
+  assert.equal(summary.total_tokens, 8);
+  assert.deepEqual(dimensions.model.map(group => [group.key, group.total_tokens]), [['second', 4], ['first', 4]]);
+  assert.equal(dimensions.user[0].total_tokens, 8);
+});
+
 test('报告在各维度复用时间戳解析，保留原时间字段与推断延迟规则', () => {
   let conversions = 0;
   const time = milliseconds => ({ valueOf() { conversions++; return milliseconds; } });
