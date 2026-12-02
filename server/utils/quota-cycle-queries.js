@@ -49,8 +49,9 @@ async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   }
   const contributionUser = scope === 'user' ? userId : null;
   const facts = await requestFacts(db, cycle.id, contributionUser);
-  const result = await report(db, cycle, filterFacts(facts, options), { userId: contributionUser, coverage: captureCoverage(facts) });
-  if (options.dimension) result.dimensions = { [options.dimension]: result.dimensions[options.dimension] };
+  const result = await report(db, cycle, filterFacts(facts, options), {
+    userId: contributionUser, dimension: options.dimension, coverage: captureCoverage(facts),
+  });
   if (scope === 'admin') {
     const versions = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]);
     result.versions = versions.rows;

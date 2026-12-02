@@ -82,21 +82,21 @@ function captureCoverage(facts) {
   return result;
 }
 
-function buildReport(cycle, quota, rows, { userId, coverage = captureCoverage(rows) } = {}) {
+function buildReport(cycle, quota, rows, { userId, dimension, coverage = captureCoverage(rows) } = {}) {
   const timestamps = new Map();
   const readTimestamp = value => {
     if (!timestamps.has(value)) timestamps.set(value, timestamp(value));
     return timestamps.get(value);
   };
   const summary = summarize(rows, readTimestamp), dimensions = {};
-  for (const dimension of DIMENSIONS) {
+  for (const name of dimension ? [dimension] : DIMENSIONS) {
     const groups = new Map();
     for (const row of rows) {
-      const key = row.snapshot[dimensionColumns[dimension]] ?? null;
+      const key = row.snapshot[dimensionColumns[name]] ?? null;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(row);
     }
-    dimensions[dimension] = [...groups].map(([key, members]) => {
+    dimensions[name] = [...groups].map(([key, members]) => {
       const value = summarize(members, readTimestamp);
       return { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
         token_share: summary.total_tokens > 0 ? (value.total_tokens || 0) / summary.total_tokens : null,

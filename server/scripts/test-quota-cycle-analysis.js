@@ -51,6 +51,15 @@ test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范�
   assert.equal(result.contribution_scope, 'self');
 });
 
+test('单维度报告不读取未请求的分组字段', () => {
+  const snapshot = { model: 'primary', status: 'success', total_tokens: 5,
+    get user_id() { assert.fail('单维度报告不应计算用户分组'); },
+  };
+  const report = buildReport({ id: 'cycle' }, {}, [{ attempt_id: 'measured', relation: 'certain', snapshot }], { dimension: 'model' });
+  assert.deepEqual(Object.keys(report.dimensions), ['model']);
+  assert.equal(report.dimensions.model[0].total_tokens, 5);
+});
+
 test('报告在各维度复用时间戳解析，保留原时间字段与推断延迟规则', () => {
   let conversions = 0;
   const time = milliseconds => ({ valueOf() { conversions++; return milliseconds; } });
@@ -142,6 +151,10 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.equal(self.summary.total_tokens, 15);
     assert.equal(self.dimensions.user.length, 1);
     assert.equal(self.dimensions.model.find(row => row.key === 'm').attempts, 1);
+    const modelOnly = await cycle.queryQuotaCycle(db, id, { ...range, dimension: 'model' }, 'user', 1);
+    assert.deepEqual(modelOnly.dimensions, { model: self.dimensions.model });
+    assert.deepEqual(modelOnly.summary, self.summary);
+    assert.deepEqual(modelOnly.coverage, self.coverage);
     assert.equal(self.versions, undefined);
     await assert.rejects(cycle.queryQuotaCycle(db, id, { ...range, user_id: '2' }, 'user', 1), /无效/);
     const intervals = await cycle.queryQuotaIntervals(db, id, range, 'user', 1);
