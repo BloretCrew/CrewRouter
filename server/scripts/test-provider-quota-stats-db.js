@@ -62,6 +62,28 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.equal(overview.accounts[0].tokens, 10);
     assert.equal(overview.groups[0].observed_consumption, 5);
     assert.equal(overview.trend[0].date, '2026-01-02');
+    await db.query(`SAVEPOINT latest_attempt;
+      INSERT INTO provider_quota_batches VALUES
+        ('later-check','p1','2026-01-02T02:00:00Z','manual','failed'),
+        ('outside-range','p1','2026-01-04T00:00:00Z','manual','success'),
+        ('other-provider','p2','2026-01-02T03:00:00Z','manual','partial');
+      INSERT INTO provider_quota_observations(id,batch_id,provider_id,account_id,provider_name,source,checked_at,observed_at,status) VALUES
+        ('00000000-0000-0000-0000-000000000013','later-check','p1','00000000-0000-0000-0000-000000000001','供应商','manual','2026-01-02T02:00:00Z','2026-01-01T00:00:00Z','failed'),
+        ('00000000-0000-0000-0000-000000000014','outside-range','p1','00000000-0000-0000-0000-000000000001','供应商','manual','2026-01-04T00:00:00Z','2026-01-04T00:00:00Z','success'),
+        ('00000000-0000-0000-0000-000000000015','other-provider','p2','00000000-0000-0000-0000-000000000001','其他供应商','manual','2026-01-02T03:00:00Z','2026-01-02T03:00:00Z','partial');
+      SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off;`);
+    let latestAttemptPlan;
+    const checkedOverview = await queryProviderQuotaOverview({ async query(sql, params) {
+      if (sql.includes('o0.checked_at')) {
+        latestAttemptPlan = (await db.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+      }
+      return db.query(sql, params);
+    } }, range, 'user', 1);
+    assert.match(latestAttemptPlan, /using idx_quota_observation_account_provider_checked on provider_quota_observations o0[^\n]*\n\s*Index Cond: .*account_id.*provider_id.*checked_at </);
+    assert.doesNotMatch(latestAttemptPlan, /Sort Key: o0\.checked_at/);
+    assert.equal(checkedOverview.accounts[0].last_attempt_status, 'failed');
+    assert.equal(checkedOverview.accounts[0].remaining, 80);
+    await db.query('ROLLBACK TO SAVEPOINT latest_attempt');
     await db.query(`INSERT INTO provider_quota_observation_items(observation_id,account_id,provider_id,observed_at,kind,unit,window_key,used_percent)
       VALUES('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','p1','2026-01-02T00:00:00Z','window','percent','monthly',20)`);
     const history = await queryProviderQuotaHistory(db, { ...range, limit: 1 }, 'user', 1);

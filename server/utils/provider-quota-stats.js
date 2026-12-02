@@ -192,7 +192,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     COALESCE(i.observed_at, o.observed_at, fallback.last_observed_at) AS observed_at, CASE WHEN o.id IS NOT NULL THEN o.status WHEN fallback.last_observed_at IS NOT NULL THEN 'success' ELSE 'unknown' END AS status, COALESCE(attempt.checked_at, CASE WHEN a.last_attempt_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') THEN a.last_attempt_at END) AS last_attempt_at,
     COALESCE(attempt.status, CASE WHEN a.last_attempt_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') THEN a.last_attempt_status END) AS last_attempt_status
     FROM ${ACCOUNT_RELATION} a LEFT JOIN providers p ON p.id = a.provider_id
-    LEFT JOIN LATERAL (SELECT o0.* FROM provider_quota_observations o0 WHERE o0.account_id = a.id AND o0.provider_id = a.provider_id
+    LEFT JOIN LATERAL (SELECT o0.checked_at,o0.status FROM provider_quota_observations o0 WHERE o0.account_id = a.id AND o0.provider_id = a.provider_id
       AND o0.checked_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') ORDER BY o0.checked_at DESC, o0.id DESC LIMIT 1) attempt ON TRUE
     LEFT JOIN LATERAL (SELECT o1.* FROM provider_quota_observations o1 WHERE o1.account_id = a.id
       AND o1.status IN ('success', 'partial') AND EXISTS (SELECT 1 FROM provider_quota_observation_items vi WHERE vi.observation_id = o1.id) AND o1.observed_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')
