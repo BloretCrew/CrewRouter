@@ -1,5 +1,7 @@
 'use strict';
 
+const { withSchemaLock, ensureOnlineIndexes } = require('./postgres-online-indexes');
+
 async function ensureModelTraceTables(db) {
   await db.query(`CREATE TABLE IF NOT EXISTS model_trace_jobs (
     id UUID PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -36,4 +38,10 @@ async function ensureModelTraceTables(db) {
     WHERE status = 'reserved' AND quota_covered = TRUE`);
 }
 
-module.exports = { ensureModelTraceTables };
+async function ensureModelTraceUsageIndex(client) {
+  await withSchemaLock(client, 'model_trace_probe_indexes', () => ensureOnlineIndexes(client, 'model_trace_probes', [
+    ['model_trace_probes_usage_record', '(usage_record_id) WHERE usage_record_id IS NOT NULL'],
+  ]));
+}
+
+module.exports = { ensureModelTraceTables, ensureModelTraceUsageIndex };

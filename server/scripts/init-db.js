@@ -6,6 +6,7 @@ const { ensureUsageModelIdentityColumns } = require('../utils/usage-model-migrat
 const { ensureUsageLatencyColumns } = require('../utils/usage-latency-migration');
 const { ensureUsageLogIndexes } = require('../utils/usage-log-indexes');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history-schema');
+const { ensureModelTraceTables, ensureModelTraceUsageIndex } = require('../utils/model-trace-migration');
 
 async function ensureDatabase() {
   const adminPool = new Pool({
@@ -918,9 +919,10 @@ async function initDatabase() {
     await require('../utils/request-quota-capture').ensureRequestQuotaSchema(client);
     await require('../utils/quota-cycle-schema').ensureQuotaCycleSchema(client);
     await require('../utils/provider-usage-history').ensureProviderUsageHistory(client);
-    await require('../utils/model-trace-migration').ensureModelTraceTables(client);
+    await ensureModelTraceTables(client);
     await client.query('COMMIT');
     await ensureUsageLogIndexes(client);
+    await ensureModelTraceUsageIndex(client);
     Logger.success('[数据库初始化] 完成!');
   } catch (error) {
     releaseError = error;
