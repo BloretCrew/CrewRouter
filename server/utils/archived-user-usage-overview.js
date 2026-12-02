@@ -6,25 +6,33 @@ const { splitUserUsageBreakdown } = require('./user-usage-breakdown');
 
 const { dimensions, groupBy } = usageGroupingSql({ ...OVERVIEW_GROUPS, ...USER_RANKING_GROUPS });
 
-async function fetchArchivedUserOverview({ start, end, userId, modelId, requestSource, teamId }, db) {
+async function fetchArchivedUserOverview({ start, end, userId, modelId, requestSource, teamId, legacy }, db) {
   const params = [start, end, userId];
   const filters = ['agg_date BETWEEN $1::date AND $2::date', 'user_id = $3'];
   if (modelId) filters.push(`model_id = $${params.push(modelId)}`);
   if (requestSource) filters.push(`request_source = $${params.push(requestSource)}`);
   if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
+  const columns = `agg_date AS day, request_source, model_id, api_key_id,
+    request_count, tokens_used, cost, prompt_tokens, completion_tokens, cached_tokens, latency_sum, latency_count`;
+  const legacyFilter = legacy ? `AND agg_date BETWEEN $${params.push(legacy.start)}::date AND $${params.push(legacy.end)}::date` : '';
+  const legacyCte = legacy ? `legacy AS MATERIALIZED (
+      SELECT ${columns} FROM usage_daily_agg WHERE ${filters.join(' AND ')} ${legacyFilter}
+    ),` : '';
   const { rows } = await db.query(`
-    WITH grouped AS (
+    WITH ${legacyCte} archive AS (
+      ${legacy ? 'SELECT legacy.*, TRUE AS snapshot FROM legacy UNION ALL' : ''}
+      SELECT ${columns}, FALSE AS snapshot FROM usage_purged_daily_agg purged
+      WHERE ${filters.join(' AND ')}
+      ${legacy ? 'AND NOT EXISTS (SELECT 1 FROM legacy WHERE day = purged.agg_date)' : ''}
+    ), grouped AS (
       SELECT ${dimensions},
         to_char(day, 'YYYY-MM-DD') AS date, request_source, NULLIF(model_id, '') AS model_id, api_key_id,
         SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
         SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
         SUM(cached_tokens) AS cached_tokens,
         SUM(latency_sum)::numeric / NULLIF(SUM(latency_count), 0) AS avg_latency,
-        SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples
-      FROM (SELECT agg_date AS day, request_source, model_id, api_key_id,
-          request_count, tokens_used, cost, prompt_tokens, completion_tokens, cached_tokens, latency_sum, latency_count
-        FROM usage_daily_agg
-        WHERE ${filters.join(' AND ')}) archive
+        SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples, BOOL_OR(snapshot) AS snapshot
+      FROM archive
       ${groupBy}
     )
     SELECT grouped.*, COALESCE(models.name, api_keys.name) AS name, api_keys.key_prefix
@@ -34,8 +42,9 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
     WHERE grouped.dimensions <> 'api_key' OR api_keys.id IS NOT NULL
     ORDER BY date, requests DESC, request_source, model_id, api_key_id`, params);
   const { daily, sources, dailyBySource } = splitUsageOverview(rows, { user: true });
+  const coveredDays = rows.filter(row => row.dimensions === 'daily' && row.snapshot).map(({ date }) => ({ date }));
   const { byModel, byApiKey, bySourceModel } = splitUserUsageBreakdown(rows);
-  return { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel };
+  return { daily, coveredDays, sources, dailyBySource, byModel, byApiKey, bySourceModel };
 }
 
 module.exports = { fetchArchivedUserOverview };

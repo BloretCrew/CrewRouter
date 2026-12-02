@@ -12,6 +12,7 @@ const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { fetchArchivedUserOverview } = require('../../utils/archived-user-usage-overview');
+const { mergeUsageDailyRows } = require('../../utils/usage-overview-rows');
 const { mergeUserModelUsage, mergeUserApiKeyUsage, mergeUserSourceModelUsage } = require('../../utils/user-usage-breakdown');
 const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
@@ -116,15 +117,15 @@ router.get('/stats', requireAuth, async (req, res) => {
       start_date = range.start;
       end_date = range.end;
     }
-    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
-      const archivedDaily = archive.daily;
-      const ranges = remainingUsageRanges(start_date, end_date, archivedDaily);
+    const readOverview = async (db, archive = { daily: [], coveredDays: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
+      const { coveredDays } = archive;
+      const ranges = remainingUsageRanges(start_date, end_date, coveredDays);
       if (!ranges.length) return { archive, overview: {
         daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
         summary: { avg_latency: null, first_request: null, last_request: null },
       } };
       const params = [userId];
-      const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, archivedDays: archivedDaily, ranges });
+      const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, archivedDays: coveredDays, ranges });
       const filters = ['u.user_id = $1', dateFilter];
       if (filterModel) filters.push(`u.model_id = $${params.push(filterModel)}`);
       if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);
@@ -141,8 +142,9 @@ router.get('/stats', requireAuth, async (req, res) => {
       try {
         const agg = require('../../utils/usage-agg');
         const plan = await agg.computeDualPlan(start_date, end_date);
-        if (plan?.agg) result = await withReadSnapshot(pool, async client => {
-          const archived = await fetchArchivedUserOverview({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
+        result = await withReadSnapshot(pool, async client => {
+          const archived = await fetchArchivedUserOverview({ start: start_date, end: end_date, legacy: plan?.agg,
+            userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
           return readOverview(client, archived);
         });
       } catch (error) {
@@ -160,10 +162,7 @@ router.get('/stats', requireAuth, async (req, res) => {
     summary.identified_rate = sourceSummary.identified_rate;
     summary.active_sources = sourceSummary.active_sources;
 
-    // 数据保留双轨：合并聚合段（>90 天旧数据）到日序列/汇总
-    const daily = archivedDaily.length
-      ? archivedDaily.concat(overview.daily).sort((left, right) => left.date.localeCompare(right.date))
-      : overview.daily;
+    const daily = mergeUsageDailyRows(overview.daily, archivedDaily);
     if (archivedDaily.length) {
       summary.avg_latency = avgLatency;
       for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
@@ -178,9 +177,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       hourly: overview.hourly,
       byApiKey: mergeUserApiKeyUsage(overview.byApiKey, archive.byApiKey),
       bySource,
-      dailyBySource: archive.dailyBySource.length
-        ? archive.dailyBySource.concat(overview.dailyBySource).sort((left, right) => left.date.localeCompare(right.date))
-        : overview.dailyBySource,
+      dailyBySource: mergeUsageDailyRows(overview.dailyBySource, archive.dailyBySource, { bySource: true }),
       bySourceModel: mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel),
       byPlugin: overview.byPlugin,
       sourceSummary,

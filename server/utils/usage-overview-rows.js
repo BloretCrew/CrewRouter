@@ -14,7 +14,7 @@ function splitUsageOverview(rows, { user = false } = {}) {
     const metrics = { ...totals, prompt_tokens, completion_tokens, cached_tokens };
     switch (dimensions) {
       case 'daily':
-        daily.push(user ? { date, ...metrics, avg_latency } : { date, ...metrics });
+        daily.push(user ? { date, ...metrics, avg_latency, latency_total, latency_samples } : { date, ...metrics });
         break;
       case 'source':
         sources.push({ request_source, ...metrics, avg_latency, ...(user ? { latency_total, latency_samples } : {}) });
@@ -43,4 +43,25 @@ function splitUsageOverview(rows, { user = false } = {}) {
   return { daily, hourly, sources, dailyBySource, summary };
 }
 
-module.exports = { splitUsageOverview };
+function mergeUsageDailyRows(detail, archived, { bySource = false } = {}) {
+  const rows = new Map();
+  const metrics = bySource ? ['requests', 'tokens', 'cost'] : [
+    'requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'latency_total', 'latency_samples',
+  ];
+  for (const row of [...detail, ...archived]) {
+    const key = bySource ? JSON.stringify([row.date, row.request_source]) : row.date;
+    const previous = rows.get(key);
+    if (!previous) {
+      rows.set(key, { ...row });
+      continue;
+    }
+    for (const metric of metrics) {
+      if (row[metric] != null) previous[metric] = Number(previous[metric] ?? 0) + Number(row[metric]);
+    }
+    if (!bySource) previous.avg_latency = Number(previous.latency_samples) ? previous.latency_total / previous.latency_samples : null;
+  }
+  return [...rows.values()].sort((left, right) => left.date.localeCompare(right.date))
+    .map(({ latency_total, latency_samples, ...row }) => row);
+}
+
+module.exports = { splitUsageOverview, mergeUsageDailyRows };

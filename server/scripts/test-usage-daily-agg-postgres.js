@@ -9,6 +9,7 @@ const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory } = require('../utils/provider-usage-history');
 const { fetchArchivedUserOverview } = require('../utils/archived-user-usage-overview');
+const { ensurePurgedUsageHistory } = require('../utils/purged-usage-history');
 
 function loadUsageAgg(pool, healthCheck = () => 200, clock = Date) {
   const filename = require.resolve('../utils/usage-agg');
@@ -205,7 +206,13 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
       ('2025-08-01', 42, 'included', 1, 'codex', 16, 99, 99, 0, 0, 0, 0, 0),
       ('2025-08-03', 41, 'included', 1, 'codex', 32, 99, 99, 0, 0, 0, 0, 0)`);
 
-  const options = { start: '2025-08-01', end: '2025-08-02', userId: 41 };
+  await ensurePurgedUsageHistory(client);
+  await client.query(`INSERT INTO usage_purged_daily_agg (agg_date, user_id, model_id, api_key_id, request_source,
+    request_count, tokens_used, prompt_tokens, completion_tokens, cached_tokens, cost, latency_sum, latency_count, weighted_tokens)
+    VALUES ('2025-08-01', 41, 'included', 1, 'codex', 2, 20, 15, 5, 4, 0.25, 50, 2, 20),
+           ('2025-07-31', 41, 'included', 1, 'codex', 1, 5, 4, 1, 0, 0.25, 10, 1, 5)`);
+  const legacy = { start: '2025-08-01', end: '2025-08-02' };
+  const options = { ...legacy, userId: 41, legacy };
   const reads = [];
   const filtered = await fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 }, {
     query(sql, params) {
@@ -225,7 +232,7 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.deepEqual(Array.from(daily, row => row.date), ['2025-08-01', '2025-08-02']);
   assert.deepEqual({ ...daily[0], avg_latency: Number(daily[0].avg_latency) }, {
     date: '2025-08-01', requests: '3', tokens: '30', prompt_tokens: '22', completion_tokens: '8',
-    cached_tokens: '6', cost: '0.75', avg_latency: 20,
+    cached_tokens: '6', cost: '0.75', avg_latency: 20, latency_total: '60', latency_samples: '3',
   });
   assert.equal(daily[1].avg_latency, null);
   assert.equal(sources[0].request_source, 'codex');
@@ -254,6 +261,14 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.equal(removedModel.byModel[0].model_name, null);
   assert.equal(removedModel.byApiKey.length, 0);
   assert.equal((await fetchArchivedUserOverview({ ...options, modelId: 'other', teamId: 9 }, client)).daily.length, 0);
+  const mixed = await fetchArchivedUserOverview({ ...options, start: '2025-07-31' }, client);
+  assert.deepEqual(mixed.daily.map(row => [row.date, row.requests]), [
+    ['2025-07-31', '1'], ['2025-08-01', '15'], ['2025-08-02', '1'],
+  ]);
+  assert.deepEqual(mixed.coveredDays, [{ date: '2025-08-01' }, { date: '2025-08-02' }]);
+  const purged = await fetchArchivedUserOverview({ ...options, legacy: null }, client);
+  assert.deepEqual(purged.coveredDays, []);
+  assert.equal(purged.daily[0].requests, '2');
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {

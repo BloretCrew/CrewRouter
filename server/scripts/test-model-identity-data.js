@@ -738,6 +738,7 @@ async function testUsageOverviews(client) {
     return result;
   } };
   let dualPlan = null;
+  let purgedOnly = false;
   let failArchive = false;
   let archiveRows;
   let archivedSourceModels;
@@ -756,6 +757,7 @@ async function testUsageOverviews(client) {
   db.connect = async () => snapshotClient;
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
+    ...require('../utils/usage-overview-rows'),
     ...require('../utils/user-usage-breakdown'),
     ...require('../utils/postgres-read-snapshot'),
     ...require('../utils/usage-detail-ranges'),
@@ -766,7 +768,8 @@ async function testUsageOverviews(client) {
       assert.deepEqual(settings, { isolation: 'repeatable read', read_only: 'on' });
       archiveCalls.push(options);
       if (failArchive) throw new Error('归档读取失败');
-      const daily = archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
+      const daily = archiveRows ?? (options.legacy || purgedOnly ? [{ date: options.legacy?.start ?? options.start,
+        requests: 2, tokens: 30, cost: 0.75, latency_total: 30, latency_samples: 1 }] : []);
       const dailyBySource = daily.map(row => ({ ...row, request_source: 'codex' }));
       const sources = daily.length ? [{ request_source: 'codex', ...archiveLatency,
         requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
@@ -777,7 +780,7 @@ async function testUsageOverviews(client) {
       const bySourceModel = archivedSourceModels ?? byModel.map(({ model_id, model_name, requests, tokens }) => ({
         request_source: 'codex', model_id, model_name, requests, tokens, cost: 0.75,
       }));
-      return { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel };
+      return { daily, coveredDays: options.legacy ? daily : [], sources, dailyBySource, byModel, byApiKey, bySourceModel };
     },
     require(name) {
       if (name === '../../utils/usage-agg') return { computeDualPlan: async () => dualPlan };
@@ -877,6 +880,16 @@ async function testUsageOverviews(client) {
   assert.equal(empty.summary.total_requests, '0');
   assert.equal(empty.summary.total_cost, null);
 
+  purgedOnly = true;
+  const combined = await overview({ end: '2026-11-01' });
+  assert.equal(combined.summary.total_requests, 4);
+  assert.deepEqual(combined.daily.map(row => [row.date, row.requests, row.avg_latency]), [['2026-11-01', 4, 15]]);
+  assert.equal(combined.dailyBySource.length, 1);
+  assert.equal(combined.dailyBySource[0].requests, 4);
+  assert.equal(combined.bySourceModel[0].requests, 4);
+  assert.equal(Object.hasOwn(combined.daily[0], 'latency_samples'), false);
+  purgedOnly = false;
+  archiveCalls.length = snapshotCommands.length = snapshotDetailReads = 0;
   dualPlan = { agg: { start: '2026-11-01', end: '2026-11-02' }, detailRanges: [] };
   const archived = await overview({ team_id: '9', end: '2026-11-01' }, 0);
   assert.equal(archived.daily.length, 1);
