@@ -2,7 +2,7 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage } = require('./quota-cycle-report');
-const { transaction, requestFacts, report, groupRowsBy, requestSamplesByAttempt } = require('./quota-cycle-read');
+const { transaction, requestFacts, report, requestSamplesByAttempt } = require('./quota-cycle-read');
 
 async function access(db, query, scope, userId) {
   if (scope === 'user' && (query.user_id || query.team_id)) throw stats.invalid('无效的用户关联筛选');
@@ -64,19 +64,28 @@ async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
 }
 async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
   const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
-  const total = await db.query('SELECT COUNT(*)::int AS total FROM quota_change_intervals WHERE cycle_id=$1', [cycle.id]);
-  const rows = await db.query(`SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence LIMIT $2 OFFSET $3`, [cycle.id, options.limit, (options.page - 1) * options.limit]);
-  if (scope === 'user' && rows.rows.length) {
-    const intervalIds = rows.rows.map(row => row.id);
-    const facts = await db.query(`SELECT interval_id,attempt_id,snapshot,relation FROM quota_interval_requests
-      WHERE interval_id=ANY($1::uuid[]) AND snapshot->>'user_id'=$2`, [intervalIds, String(userId)]);
-    const byInterval = groupRowsBy(facts.rows, 'interval_id');
-    for (const row of rows.rows) {
-      row.quality = { attribution: 'observed_interval_not_request_cost' };
-      row.summary = summarize(filterFacts(byInterval.get(row.id) ?? [], options));
+  const personal = scope === 'user';
+  const params = [cycle.id, options.limit, (options.page - 1) * options.limit];
+  if (personal) params.push(String(userId));
+  const { rows } = await db.query(`SELECT tally.total,page.*${personal ? ',contribution.facts' : ''}
+    FROM (SELECT COUNT(*)::int AS total FROM quota_change_intervals WHERE cycle_id=$1) tally
+    LEFT JOIN (
+      SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence LIMIT $2 OFFSET $3
+    ) page ON TRUE
+    ${personal ? `LEFT JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'snapshot',snapshot,'relation',relation) ORDER BY attempt_id) AS facts
+      FROM quota_interval_requests WHERE interval_id=page.id AND snapshot->>'user_id'=$4
+    ) contribution ON TRUE` : ''}
+    ORDER BY page.sequence`, params);
+  const intervals = rows.flatMap(({ total, facts, ...interval }) => {
+    if (!interval.id) return [];
+    if (personal) {
+      interval.quality = { attribution: 'observed_interval_not_request_cost' };
+      interval.summary = summarize(filterFacts(facts ?? [], options));
     }
-  }
-  return { rows: rows.rows, total: total.rows[0].total, page: options.page, limit: options.limit };
+    return [interval];
+  });
+  return { rows: intervals, total: rows[0].total, page: options.page, limit: options.limit };
 }
 async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);

@@ -148,8 +148,16 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const { queries: oneIntervalQueries } = await readIntervals(1);
     const { result: intervals, queries: tenIntervalQueries } = await readIntervals(10);
     assert.equal(tenIntervalQueries, oneIntervalQueries, '用户区间汇总查询数不应随页内区间增加');
+    assert.equal(tenIntervalQueries, 2, '授权后应在一条查询内读取区间总数、分页及个人请求');
     assert.equal(intervals.rows.length, 10);
     assert.equal(intervals.rows.reduce((total, row) => total + (row.summary.total_tokens ?? 0), 0), 15);
+    const emptyIntervals = await cycle.queryQuotaIntervals(db,id,{...range,limit: 1,page: intervals.total + 1},'user',1);
+    assert.deepEqual(emptyIntervals, { rows: [], total: intervals.total, page: intervals.total + 1, limit: 1 });
+    const adminIntervals = await cycle.queryQuotaIntervals(db,id,{...range,limit: 1});
+    assert.equal(adminIntervals.total, intervals.total);
+    assert.equal(adminIntervals.rows[0].id, intervals.rows[0].id);
+    assert.equal(adminIntervals.rows[0].summary, undefined);
+    assert.equal(adminIntervals.rows[0].facts, undefined);
     const membership = await db.query(`SELECT i.started_at,i.ended_at,r.relation FROM quota_interval_requests r JOIN quota_change_intervals i ON i.id=r.interval_id WHERE r.attempt_id=$1`,[boundary]);
     assert.equal(membership.rows.length,1,'精确start=end边界不应重复归集');
     const beforeScan=historyReads,beforeQueries=queryCount;
