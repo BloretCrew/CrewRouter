@@ -61,57 +61,43 @@ router.get('/sessions', requireAuth, async (req, res) => {
     const rows = aggregated.rows;
     const total = rows.length ? Number(rows[0].grand_total || 0) : 0;
 
-    // 本页会话的最后一条记录 → 工具调用统计 / 最近工具名 / cwd 痕迹。
-    // 转发请求带全量历史消息，最后一条记录即覆盖整个会话的累计工具调用。
     const details = new Map();
     const ids = rows.map(row => row.last_record_id).filter(id => id != null);
     if (ids.length) {
       const detailRows = await pool.query(`
-        SELECT id,
-          (
-            SELECT COUNT(*)::int FROM jsonb_array_elements(
-              CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END
-            ) e
-            WHERE (e->>'role') = 'tool'
-          ) AS tool_call_count,
-          COALESCE(
-            (SELECT e->>'name'
-             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END) WITH ORDINALITY t(e, ord)
-             WHERE (e->>'role') = 'tool' AND NULLIF(e->>'name', '') IS NOT NULL
-             ORDER BY t.ord DESC LIMIT 1),
-            (SELECT tc->'function'->>'name'
-             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END) WITH ORDINALITY tm(m, mo),
-                  jsonb_array_elements(COALESCE(m->'tool_calls', '[]'::jsonb)) WITH ORDINALITY tt(tc, tn)
-             WHERE (m->>'role') = 'assistant' AND NULLIF(tc->'function'->>'name', '') IS NOT NULL
-             ORDER BY tm.mo DESC, tt.tn DESC LIMIT 1)
-          ) AS last_tool_name,
-          (SELECT LEFT(e->>'content', 4000)
-           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END) e
-           WHERE (e->>'role') IN ('system', 'developer')
-           LIMIT 1) AS system_head,
+        SELECT id, stats.tool_call_count, tool.last_tool_name,
+          CASE WHEN tool.last_tool_name IS NULL OR NULLIF(LEFT(u.messages->stats.system_index->>'content', 4000), '') IS NOT NULL
+               THEN u.messages END AS raw_messages,
           LEFT(COALESCE(u.response, ''), 500) AS response_preview
         FROM usage_records u
+        CROSS JOIN LATERAL (
+          SELECT COUNT(*) FILTER (WHERE message->>'role' = 'tool')::int AS tool_call_count,
+            (MAX(position) FILTER (WHERE message->>'role' = 'tool' AND NULLIF(message->>'name', '') IS NOT NULL) - 1)::int AS tool_index,
+            (MIN(position) FILTER (WHERE message->>'role' IN ('system', 'developer')) - 1)::int AS system_index
+          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END)
+            WITH ORDINALITY AS entry(message, position)
+        ) stats
+        CROSS JOIN LATERAL (
+          SELECT COALESCE(u.messages->stats.tool_index->>'name', (
+            SELECT call->'function'->>'name'
+            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END)
+              WITH ORDINALITY AS entry(message, position)
+            CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(message->'tool_calls') = 'array'
+              THEN message->'tool_calls' ELSE '[]'::jsonb END) WITH ORDINALITY AS calls(call, call_position)
+            WHERE message->>'role' = 'assistant' AND NULLIF(call->'function'->>'name', '') IS NOT NULL
+            ORDER BY position DESC, call_position DESC LIMIT 1
+          )) AS last_tool_name
+          OFFSET 0
+        ) tool
         WHERE u.id = ANY($1::int[])
       `, [ids]);
 
-      const parsedById = new Map();
-      const needNodeParse = detailRows.rows.filter(r => !r.last_tool_name || r.tool_call_count === null || r.system_head);
-      if (needNodeParse.length) {
-        const missing = needNodeParse.map(r => r.id).filter(id => !parsedById.has(id));
-        if (missing.length) {
-          const rawRows = await pool.query(
-            'SELECT id, messages FROM usage_records WHERE id = ANY($1::int[])',
-            [missing]
-          );
-          for (const row of rawRows.rows) parsedById.set(row.id, row.messages);
-        }
-      }
       for (const row of detailRows.rows) {
         let toolCallCount = Number(row.tool_call_count || 0);
         let lastToolName = row.last_tool_name || null;
         let cwd = null;
         let lastMessagePreview = cleanDisplayText(row.response_preview || '');
-        const rawMessages = parsedById.get(row.id);
+        const rawMessages = row.raw_messages;
         if (rawMessages) {
           const events = parseMessagesToEvents(rawMessages);
           if (!row.tool_call_count) {
@@ -124,8 +110,6 @@ router.get('/sessions', requireAuth, async (req, res) => {
           cwd = extractCwd(rawMessages);
           const textEvents = events.filter(e => e.type === 'text' && (e.role === 'user' || e.role === 'assistant'));
           if (textEvents.length) lastMessagePreview = cleanDisplayText(textEvents[textEvents.length - 1].text || '');
-        } else if (row.system_head) {
-          cwd = extractCwd([{ role: 'system', content: row.system_head }]);
         }
         details.set(row.id, { toolCallCount, lastToolName, cwd, lastMessagePreview: truncStr(lastMessagePreview, 500) });
       }

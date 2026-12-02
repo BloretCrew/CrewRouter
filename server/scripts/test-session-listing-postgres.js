@@ -33,12 +33,15 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
       (99, 'shared', 'private', NOW()), (42, 'client-only', 'hook summary', NOW());`);
 
   const calls = [];
+  let previewRows;
   const shared = {
     ...viewData,
     SESSION_KEY_SQL,
     pool: { async query(sql, params) {
       calls.push(structuredClone(params));
-      return db.query(sql, params);
+      const result = await db.query(sql, params);
+      if (sql.includes('AS raw_messages')) previewRows = result.rows;
+      return result;
     } },
     ensureClientEventsTable: async () => {},
     Logger: { error(_message, error) { throw error; } },
@@ -68,9 +71,23 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   assert.equal(second.items[0].summary, 'mine');
   assert.equal(second.items[0].lastMessagePreview, 'preview-3');
   assert.deepEqual(calls, [[42, 7], [[3]]]);
+  assert.equal(previewRows[0].raw_messages, null);
 
   const filtered = await request({ page: 2, pageSize: 1, source: 'one' });
   assert.equal(filtered.items[0].requestCount, 2);
   assert.equal(filtered.items[0].lastMessagePreview, 'preview-2');
   assert.deepEqual(calls, [[42, 7, 'one'], [[2]]]);
+
+  await db.query(`UPDATE usage_records SET messages = '[
+    {"role":"system","content":"<cwd>/workspace/demo</cwd>"},
+    {"role":"assistant","tool_calls":null},
+    {"role":"assistant","tool_calls":[{"function":{"name":"first"}},{"function":{"name":"last"}}]},
+    {"role":"user","content":"latest text"}
+  ]' WHERE id = 2`);
+  const parsed = await request({ page: 2, pageSize: 1, source: 'one' });
+  assert.deepEqual(calls, [[42, 7, 'one'], [[2]]]);
+  assert.equal(parsed.items[0].toolCallCount, 2);
+  assert.equal(parsed.items[0].lastToolName, 'last');
+  assert.equal(parsed.items[0].cwd, '/workspace/demo');
+  assert.equal(parsed.items[0].lastMessagePreview, 'latest text');
 });
