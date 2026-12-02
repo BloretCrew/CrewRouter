@@ -5,8 +5,17 @@ const { readFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
-const { Client } = require('pg');
+const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+
+function loadCompression(pool) {
+  const filename = require.resolve('../utils/usage-compress');
+  const localRequire = createRequire(filename);
+  const module = { exports: {} };
+  const stubs = { '../models/database': { pool }, '../logger': { error() {} }, './retention-log': { logRetention() {} }, './usage-agg': {} };
+  runInNewContext(readFileSync(filename, 'utf8'), { module, Buffer, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name) }, { filename });
+  return module.exports;
+}
 
 test('压缩候选只扫描一次，排除部分归档和单条会话', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-candidates');
@@ -34,15 +43,10 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
       pages.push(result.rows.map(row => row.session_id));
       return result;
     }
-    if (sql.includes('SELECT id, created_at, storage_mode') && params[0].startsWith('undated-')) return { rows: [] };
+    if (sql.includes('SELECT id, plugin_meta') && params[0].startsWith('undated-')) return { rows: [] };
     return db.query(sql, params);
   } };
-  const filename = require.resolve('../utils/usage-compress');
-  const localRequire = createRequire(filename);
-  const module = { exports: {} };
-  const stubs = { '../models/database': { pool }, '../logger': {}, './retention-log': { logRetention() {} }, './usage-agg': {} };
-  runInNewContext(readFileSync(filename, 'utf8'), { module, Buffer, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name) }, { filename });
-  const { findCompressibleSessions, compressBatch } = module.exports;
+  const { findCompressibleSessions, compressBatch } = loadCompression(pool);
   const collect = async (days, limit) => Array.from(await findCompressibleSessions(days, limit), row => [row.sessionId, row.recordCount]);
   assert.deepEqual(await collect(14, 20), [['old', 2], ['tied', 2]]);
   assert.deepEqual(await collect(0, 20), [['old', 2], ['tied', 2], ['pending', 2], ['undated-a', 2], ['undated-b', 2]]);
@@ -58,4 +62,25 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   const uncapped = await compressBatch(0, { dryRun: true, maxSessions: 1, checkHealth: false });
   assert.equal(uncapped.sessions, 3);
   assert.deepEqual(pages, [['old'], ['tied'], ['pending'], ['undated-a'], ['undated-b'], []]);
+});
+
+test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-transaction');
+  const options = { ...cluster.connection, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000 };
+  const pool = cluster.track(new Pool(options));
+  const competitor = cluster.track(new Pool(options));
+  await cluster.assertIsolation(pool);
+  await pool.query(`CREATE TABLE usage_records (id integer PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records VALUES
+      (1, '2026-01-01', '{"attribution":{"sessionId":"shared"}}', '[{"role":"user"}]'),
+      (2, '2026-01-01', '{"attribution":{"sessionId":"shared"}}', '[{"role":"user"},{"role":"assistant"}]')`);
+  const primary = loadCompression(pool);
+  const secondary = loadCompression(competitor);
+  await primary.ensureUsageCompressColumns();
+  await secondary.ensureUsageCompressColumns();
+  const outcomes = await Promise.all([primary.compressSession('shared'), secondary.compressSession('shared')]);
+  assert.equal(outcomes.filter(result => result.skipped === 'already-archived').length, 1);
+  assert.equal(outcomes.reduce((count, result) => count + result.compressedCount, 0), 1);
+  const { rows } = await pool.query('SELECT messages, storage_mode, delta_seq, delta_base FROM usage_records ORDER BY id');
+  assert.deepEqual(rows.map(row => row.messages), [[{ role: 'user' }], [{ role: 'assistant' }]]);
 });

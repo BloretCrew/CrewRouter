@@ -11,28 +11,42 @@ const records = [
   { id: 3, created_at: '2026-01-01 00:00:02', messages: [{ role: 'user', content: 'x'.repeat(1000) }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'next' }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
 ];
 let metadataReads = 0;
+let migrations = 0;
+const lockedMessageReads = [];
+function readRows(sql, args) {
+  if (sql.includes('SELECT id, messages')) {
+    const [sessionId, id] = args;
+    assert.equal(sessionId, 'session-1');
+    return { rows: records.filter(row => row.id === id) };
+  }
+  if (sql.includes('SELECT id, plugin_meta')) {
+    metadataReads++;
+    return { rows: records.map(({ id, plugin_meta }) => ({ id, plugin_meta })) };
+  }
+  throw new Error(`Unexpected read: ${sql}`);
+}
 const client = {
   async query(sql, args) {
+    if (sql.includes('SELECT id, plugin_meta')) {
+      assert.match(sql, /FOR UPDATE/);
+      return readRows(sql, args);
+    }
+    if (sql.includes('SELECT id, messages')) {
+      lockedMessageReads.push(args[1]);
+      return readRows(sql, args);
+    }
     if (sql.includes('UPDATE usage_records') && sql.includes('SET messages')) updates.push(args);
     return { rows: [], rowCount: 1 };
   },
   on() {},
+  removeListener() {},
   release() {},
 };
 const pool = {
   async query(sql, args) {
-    if (sql.includes('ALTER TABLE')) return { rows: [] };
-    if (sql.includes('SELECT id, created_at::text AS created_at, messages')) {
-      const [sessionId, afterTs, afterId] = args;
-      assert.equal(sessionId, 'session-1');
-      const row = records.find((item) => !afterTs ? true : item.created_at > afterTs || (item.created_at === afterTs && item.id > afterId));
-      return { rows: row ? [{ ...row }] : [] };
-    }
-    if (sql.includes('SELECT id, created_at, storage_mode, delta_seq, plugin_meta')) {
-      metadataReads++;
-      return { rows: records.map(({ id, created_at, storage_mode, delta_seq, plugin_meta }) => ({ id, created_at, storage_mode, delta_seq, plugin_meta })) };
-    }
-    throw new Error(`Unexpected pool query: ${sql}`);
+    if (sql.includes('ALTER TABLE')) { migrations++; return { rows: [] }; }
+    assert.equal(updates.length, 0);
+    return readRows(sql, args);
   },
   async connect() { return client; },
 };
@@ -59,6 +73,8 @@ Module._load = function(request, parent, isMain) {
     assert.equal(result.recordCount, 3);
     assert.equal(result.compressedCount, 2);
     assert.equal(updates.length, 3);
+    assert.equal(migrations, 5);
+    assert.deepEqual(lockedMessageReads, [1, 2, 3]);
     const restored = expandSessionMessages(records.map((row, i) => ({ ...row, messages: JSON.parse(updates[i][1]), storage_mode: updates[i][2], delta_seq: updates[i][3], delta_base: updates[i][4] })));
     assert.deepEqual(restored, records.map((row) => row.messages));
     console.log('usage-compress-bounded: 9 checks passed');

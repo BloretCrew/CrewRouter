@@ -36,7 +36,17 @@ const DEFAULT_MAX_TOTAL_SESSIONS = 200;
 // ---------- DDL（幂等） ----------
 
 /** 加列（任务书 A）：IF NOT EXISTS 单条执行，重复调用无副作用 */
-async function ensureUsageCompressColumns() {
+let compressionSchema;
+
+function ensureUsageCompressColumns() {
+  compressionSchema ??= addCompressionColumns().catch(error => {
+    compressionSchema = undefined;
+    throw error;
+  });
+  return compressionSchema;
+}
+
+async function addCompressionColumns() {
   await pool.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS storage_mode text DEFAULT 'full'`);
   await pool.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS delta_seq int`);
   await pool.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS orig_ctx_msgs int`);
@@ -58,7 +68,8 @@ function formatBytes(n) {
 }
 
 function isArchived(pluginMeta) {
-  return Boolean(pluginMeta && pluginMeta.attribution && pluginMeta.attribution.archived === true);
+  const archived = pluginMeta?.attribution?.archived;
+  return archived === true || archived === 'true';
 }
 
 function jsonBytes(value) {
@@ -71,26 +82,23 @@ async function tableSizeBytes() {
   return Number((r.rows[0] && r.rows[0].bytes) || 0);
 }
 
-/** 会话全部记录（created_at,id 排序），压缩与展开共用 */
-async function loadSessionRecords(sessionId) {
-  const r = await pool.query(`
-    SELECT id, created_at, storage_mode, delta_seq, plugin_meta
+async function loadSessionRecords(db, sessionId, lockRows) {
+  const r = await db.query(`
+    SELECT id, plugin_meta
     FROM usage_records
     WHERE plugin_meta->'attribution'->>'sessionId' = $1
     ORDER BY created_at ASC, id ASC
+    ${lockRows ? 'FOR UPDATE' : ''}
   `, [sessionId]);
   return r.rows;
 }
 
-async function loadSessionRecordMessages(sessionId, after = null) {
-  const r = await pool.query(`
-    SELECT id, created_at::text AS created_at, messages, storage_mode, delta_seq, plugin_meta
+async function loadSessionRecordMessages(db, sessionId, id) {
+  const r = await db.query(`
+    SELECT id, messages
     FROM usage_records
-    WHERE plugin_meta->'attribution'->>'sessionId' = $1
-      AND ($2::timestamp IS NULL OR (created_at, id) > ($2::timestamp, $3::int))
-    ORDER BY created_at ASC, id ASC
-    LIMIT 1
-  `, [sessionId, after?.created_at ?? null, after?.id ?? null]);
+    WHERE id = $2 AND plugin_meta->'attribution'->>'sessionId' = $1
+  `, [sessionId, id]);
   return r.rows[0] || null;
 }
 
@@ -215,30 +223,29 @@ async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
  */
 async function compressSession(sessionId, { dryRun = false } = {}) {
   await ensureUsageCompressColumns();
-  const metadata = await loadSessionRecords(sessionId);
-  const recordCount = metadata.length;
-  if (!recordCount) {
-    logRetention(`[压缩] 会话 ${sessionId} 无记录，跳过`);
-    return { sessionId, recordCount: 0, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped: 'no-records' };
-  }
-  if (metadata.some((r) => isArchived(r.plugin_meta))) {
-    logRetention(`[压缩] 会话 ${sessionId} 已压缩（archived=true），跳过避免二次压缩`);
-    return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped: 'already-archived' };
-  }
-
-  let previous = null;
+  let previousHashes = null;
   let seq = 0;
   let compressedCount = 0;
   let originalBytes = 0;
   let deltaBytes = 0;
+  let recordCount;
   const client = dryRun ? null : await pool.connect();
-  if (client) client.on('error', (err) => Logger.error(`[压缩] 会话 ${sessionId} 数据库连接错误: ${err.message}`));
-  const transactionStarted = Boolean(client);
+  const onError = err => Logger.error(`[压缩] 会话 ${sessionId} 数据库连接错误: ${err.message}`);
+  client?.on('error', onError);
+  const db = client ?? pool;
   try {
     if (client) await client.query('BEGIN');
+    const metadata = await loadSessionRecords(db, sessionId, Boolean(client));
+    recordCount = metadata.length;
+    const skipped = !recordCount ? 'no-records' : metadata.some(row => isArchived(row.plugin_meta)) ? 'already-archived' : null;
+    if (skipped) {
+      if (client) await client.query('COMMIT');
+      logRetention(`[压缩] 会话 ${sessionId} ${recordCount ? '已压缩' : '无记录'}，跳过`);
+      return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
+    }
     for (const meta of metadata) {
       if (client && client._connected === false) throw new Error('数据库连接已关闭，取消当前会话压缩');
-      const rec = await loadSessionRecordMessages(sessionId, { created_at: previous?.created_at ?? null, id: previous?.id ?? null });
+      const rec = await loadSessionRecordMessages(db, sessionId, meta.id);
       if (!rec || String(rec.id) !== String(meta.id)) throw new Error(`会话记录读取不一致: ${meta.id}`);
       const msgs = Array.isArray(rec.messages) ? rec.messages : [];
       const curHashes = elementHashes(msgs);
@@ -247,10 +254,8 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
       let mode = 'full';
       let base = null;
       seq++;
-      if (previous === null) {
-        // 首条记录作为锚点，保存完整内容。
-      } else {
-        const prefix = commonPrefixLen(previous.hashes, curHashes);
+      if (previousHashes !== null) {
+        const prefix = commonPrefixLen(previousHashes, curHashes);
         if (prefix >= Math.max(1, Math.ceil(msgs.length / 2))) {
           storedMessages = msgs.slice(prefix);
           mode = 'delta';
@@ -276,17 +281,18 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
           WHERE id = $1
         `, [rec.id, JSON.stringify(storedMessages), mode, seq, base, msgs.length, originalSize, JSON.stringify(new Date().toISOString())]);
       }
-      previous = { hashes: curHashes, created_at: rec.created_at, id: rec.id };
+      previousHashes = curHashes;
     }
     if (client) {
       if (client._connected === false) throw new Error('数据库连接已关闭，取消提交');
       await client.query('COMMIT');
     }
   } catch (err) {
-    if (client && transactionStarted) await client.query('ROLLBACK').catch(() => {});
+    if (client) await client.query('ROLLBACK').catch(() => {});
     Logger.error(`[压缩] 会话 ${sessionId} 事务回滚: ${err.message}`);
     throw err;
   } finally {
+    client?.removeListener('error', onError);
     client?.release();
   }
 
