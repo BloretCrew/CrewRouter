@@ -5,6 +5,7 @@ const {
   DEFAULT_IMAGE_MIME, toDataUri, imageSourceToResponses,
   parseDataUri, mediaPlaceholder
 } = require('./helpers');
+const { responsesUsageFromIr } = require('./wire-shapes');
 const REQUEST_KEYS = new Set(['model', 'input', 'instructions', 'max_output_tokens', 'temperature', 'top_p', 'stream', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning', 'metadata', 'store', 'text']);
 const RESPONSE_KEYS = new Set(['id', 'object', 'created_at', 'status', 'model', 'output', 'usage', 'error', 'incomplete_details', 'metadata']);
 const EVENT_KEYS = new Set(['type', 'sequence_number', 'response', 'item_id', 'output_index', 'content_index', 'summary_index', 'delta', 'item', 'part', 'arguments', 'arguments_delta', 'refusal', 'text']);
@@ -122,8 +123,32 @@ function encodeRequest(ir) {
   else if (p.responseMimeType === 'application/json') body.text = { format: { type: 'json_object' } };
   return withPassthrough(body, ir.passthrough?.responses);
 }
-function decodeUsage(u) { return u ? (() => { const reasoning = u.output_tokens_details?.reasoning_tokens || 0; const output = u.output_tokens || 0; return { inputTokens: u.input_tokens || 0, outputTokens: output, candidatesTokens: Math.max(0, output - reasoning), totalTokens: u.total_tokens ?? ((u.input_tokens || 0) + output), cachedInputTokens: u.cached_tokens || u.input_tokens_details?.cached_tokens || 0, reasoningTokens: reasoning, passthrough: { responses: omitKnown(u, new Set(['input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'input_tokens_details', 'output_tokens_details'])) } }; })() : undefined; }
-function encodeUsage(u) { return u ? withPassthrough({ input_tokens: u.inputTokens || 0, output_tokens: u.outputTokens || 0, total_tokens: u.totalTokens ?? ((u.inputTokens || 0) + (u.outputTokens || 0)), ...(u.cachedInputTokens ? { cached_tokens: u.cachedInputTokens } : {}), ...(u.reasoningTokens ? { output_tokens_details: { reasoning_tokens: u.reasoningTokens } } : {}) }, u.passthrough?.responses) : undefined; }
+const USAGE_KEYS = new Set([
+  'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'cache_creation_input_tokens',
+  'cache_write_tokens', 'input_tokens_details', 'output_tokens_details'
+]);
+
+function decodeUsage(usage) {
+  if (!usage) return undefined;
+  const input = usage.input_tokens ?? 0;
+  const output = usage.output_tokens ?? 0;
+  const reasoning = usage.output_tokens_details?.reasoning_tokens ?? 0;
+  const inputDetails = usage.input_tokens_details;
+  return {
+    inputTokens: input,
+    outputTokens: output,
+    candidatesTokens: Math.max(0, output - reasoning),
+    totalTokens: usage.total_tokens ?? (input + output),
+    cachedInputTokens: inputDetails?.cached_tokens ?? usage.cached_tokens ?? 0,
+    cacheCreationInputTokens: inputDetails?.cache_write_tokens ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
+    reasoningTokens: reasoning,
+    passthrough: { responses: omitKnown(usage, USAGE_KEYS) }
+  };
+}
+
+function encodeUsage(usage) {
+  return usage ? withPassthrough(responsesUsageFromIr(usage), usage.passthrough?.responses) : undefined;
+}
 
 function decodeReasoningItem(item) {
   const text = (item.summary || []).map(part => part?.text || '').join('');

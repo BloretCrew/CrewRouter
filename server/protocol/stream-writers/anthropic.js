@@ -2,7 +2,7 @@
 
 const wireShapes = require('../wire-shapes');
 const { formatSSE } = require('../sse');
-const { genId, snapshotUsage, wireUsageFromIr, createToolStateIndex } = require('./shared');
+const { genId, snapshotUsage, createToolStateIndex } = require('./shared');
 
 function createAnthropicWriter(options = {}) {
   const id = options.id || genId('msg');
@@ -165,7 +165,7 @@ function createAnthropicWriter(options = {}) {
       const mapped = wireShapes.anthropicStopReason(finalEvent.finishReason || finishReason || (tools.states.size ? 'tool_calls' : 'stop'));
       await emit('message_delta', {
         delta: { stop_reason: mapped, stop_sequence: finalEvent.stopSequence ?? null },
-        ...(finalUsage ? { usage: wireShapes.anthropicUsage(wireUsageFromIr(finalUsage)) } : {})
+        ...(finalUsage ? { usage: wireShapes.anthropicUsageFromIr(finalUsage) } : {})
       });
       await emit('message_stop', {});
     },

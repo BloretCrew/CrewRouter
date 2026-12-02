@@ -261,6 +261,32 @@ test('OpenAI writer emits content, reasoning, tool calls, usage and [DONE]', asy
   assert.match(output, /data: \[DONE\]/);
 });
 
+test('bridge writers map canonical usage to each client dialect without changing explicit totals', async () => {
+  const usage = { inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, reasoningTokens: 2 };
+  async function terminalUsage(dialect, totalTokens) {
+    let output = '';
+    const writer = createStreamWriter(dialect, { write: async chunk => { output += chunk; } });
+    await writer.end({ usage: { ...usage, totalTokens } });
+    const payloads = frames(output).filter(frame => !frame.done).map(frame => JSON.parse(frame.data));
+    return payloads.findLast(payload => payload.usage || payload.response?.usage);
+  }
+
+  assert.deepEqual((await terminalUsage('anthropic', 15)).usage, {
+    input_tokens: 3, output_tokens: 5, cache_read_input_tokens: 4, cache_creation_input_tokens: 1,
+  });
+  for (const totalTokens of [undefined, 0, 15]) {
+    const total = totalTokens ?? 13;
+    assert.deepEqual((await terminalUsage('openai', totalTokens)).usage, {
+      prompt_tokens: 8, completion_tokens: 5, total_tokens: total,
+      prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 2 },
+    });
+    assert.deepEqual((await terminalUsage('responses', totalTokens)).response.usage, {
+      input_tokens: 8, output_tokens: 5, total_tokens: total,
+      input_tokens_details: { cached_tokens: 4, cache_write_tokens: 1 }, output_tokens_details: { reasoning_tokens: 2 },
+    });
+  }
+});
+
 test('OpenAI writer uses dense tool indices and appends only missing snapshot suffixes', async () => {
   const upstream = await readBridgeFrames('responses',
     { type: 'response.output_text.delta', output_index: 0, delta: 'answer' },

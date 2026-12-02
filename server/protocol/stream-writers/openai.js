@@ -129,13 +129,7 @@ function createOpenAIWriter(options = {}) {
         created,
         model,
         choices: [{ index: 0, delta: {}, finish_reason: mapped }],
-        ...(finalUsage ? { usage: wireShapes.chatUsage({
-          prompt_tokens: finalUsage.inputTokens ?? 0,
-          completion_tokens: finalUsage.outputTokens ?? 0,
-          total_tokens: finalUsage.totalTokens,
-          prompt_tokens_details: { cached_tokens: finalUsage.cachedInputTokens },
-          completion_tokens_details: { reasoning_tokens: finalUsage.reasoningTokens }
-        }) } : {})
+        ...(finalUsage ? { usage: wireShapes.chatUsageFromIr(finalUsage) } : {})
       });
       await write(formatDone());
     },

@@ -4,7 +4,7 @@ const wireShapes = require('../wire-shapes');
 const responsesCodec = require('../responses');
 const { mediaPlaceholder } = require('../helpers');
 const { formatSSE } = require('../sse');
-const { nowSeconds, genId, snapshotUsage, wireUsageFromIr, createToolStateIndex } = require('./shared');
+const { nowSeconds, genId, snapshotUsage, createToolStateIndex } = require('./shared');
 
 function createResponsesWriter(options = {}) {
   const id = options.id || genId('resp');
@@ -31,14 +31,7 @@ function createResponsesWriter(options = {}) {
       status,
       model,
       output,
-      ...(usage ? { usage: wireShapes.responsesUsage(wireUsageFromIr(usage), {
-        promptTokens: usage.inputTokens,
-        completionTokens: usage.outputTokens,
-        totalTokens: usage.totalTokens,
-        cachedTokens: usage.cachedInputTokens,
-        cacheCreationTokens: usage.cacheCreationInputTokens,
-        reasoningTokens: usage.reasoningTokens
-      }) } : {})
+      ...(usage ? { usage: wireShapes.responsesUsageFromIr(usage) } : {})
     };
   }
 

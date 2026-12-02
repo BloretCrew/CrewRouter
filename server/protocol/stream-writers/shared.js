@@ -12,23 +12,6 @@ function snapshotUsage(usage) {
   return usage && typeof usage === 'object' ? { ...usage } : undefined;
 }
 
-function wireUsageFromIr(usage) {
-  if (!usage) return undefined;
-  const cached = Number(usage.cachedInputTokens || 0);
-  const created = Number(usage.cacheCreationInputTokens || 0);
-  const input = Number(usage.inputTokens || 0);
-  const output = Number(usage.outputTokens || 0);
-  return {
-    input_tokens: Math.max(0, input - cached - created),
-    output_tokens: output,
-    cache_read_input_tokens: cached,
-    cache_creation_input_tokens: created,
-    cached_tokens: cached,
-    total_tokens: usage.totalTokens !== undefined ? Number(usage.totalTokens) : input + output,
-    output_tokens_details: { reasoning_tokens: Number(usage.reasoningTokens || 0) }
-  };
-}
-
 function createToolStateIndex() {
   const states = new Set();
   const byIndex = new Map();
@@ -90,4 +73,4 @@ function createToolStateIndex() {
   };
 }
 
-module.exports = { nowSeconds, genId, snapshotUsage, wireUsageFromIr, createToolStateIndex };
+module.exports = { nowSeconds, genId, snapshotUsage, createToolStateIndex };

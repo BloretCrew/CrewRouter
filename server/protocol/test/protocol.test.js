@@ -119,6 +119,26 @@ test('Responses codec handles input, output and stream deltas', () => {
   assert.equal(transforms.hasTransform('responses', 'anthropic'), true);
 });
 
+test('Responses usage decodes legacy aliases and restores standard token details', () => {
+  const { decodeResponse, encodeResponse } = protocol.codecs.responses;
+  const decoded = decodeResponse({ usage: {
+    input_tokens: 8, output_tokens: 5, total_tokens: 0,
+    cached_tokens: 4, cache_creation_input_tokens: 1,
+    output_tokens_details: { reasoning_tokens: 2 }, vendor_usage: 'keep',
+  } });
+  assert.equal(decoded.usage.cacheCreationInputTokens, 1);
+  assert.deepEqual(encodeResponse(decoded).usage, {
+    input_tokens: 8, output_tokens: 5, total_tokens: 0,
+    input_tokens_details: { cached_tokens: 4, cache_write_tokens: 1 },
+    output_tokens_details: { reasoning_tokens: 2 }, vendor_usage: 'keep',
+  });
+  const { usage } = decodeResponse({ usage: {
+    cached_tokens: 4, cache_write_tokens: 1, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+  } });
+  assert.equal(usage.cachedInputTokens, 0);
+  assert.equal(usage.cacheCreationInputTokens, 0);
+});
+
 test('Responses stream round trips preserve completion frames alongside tool recovery data', () => {
   const { decodeStreamEvent, encodeStreamEvent } = protocol.codecs.responses;
   const item = { type: 'function_call', id: 'item_lookup', call_id: 'call_lookup', name: 'lookup', arguments: '{"key":1}', status: 'completed' };

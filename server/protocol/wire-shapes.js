@@ -117,6 +117,48 @@ function intToken(value) {
   return Math.trunc(n);
 }
 
+function irTotal(usage, input, output, normalize) {
+  return usage.totalTokens == null ? input + output : normalize(usage.totalTokens);
+}
+
+function chatUsageFromIr(usage) {
+  const input = num(usage.inputTokens);
+  const output = num(usage.outputTokens);
+  return {
+    prompt_tokens: input,
+    completion_tokens: output,
+    total_tokens: irTotal(usage, input, output, num),
+    prompt_tokens_details: { cached_tokens: num(usage.cachedInputTokens) },
+    completion_tokens_details: { reasoning_tokens: num(usage.reasoningTokens) }
+  };
+}
+
+function anthropicUsageFromIr(usage) {
+  const cached = num(usage.cachedInputTokens);
+  const created = num(usage.cacheCreationInputTokens);
+  return {
+    input_tokens: Math.max(0, num(usage.inputTokens) - cached - created),
+    output_tokens: num(usage.outputTokens),
+    cache_read_input_tokens: cached,
+    cache_creation_input_tokens: created
+  };
+}
+
+function responsesUsageFromIr(usage) {
+  const input = intToken(usage.inputTokens);
+  const output = intToken(usage.outputTokens);
+  return {
+    input_tokens: input,
+    output_tokens: output,
+    total_tokens: irTotal(usage, input, output, intToken),
+    input_tokens_details: {
+      cached_tokens: intToken(usage.cachedInputTokens),
+      cache_write_tokens: intToken(usage.cacheCreationInputTokens)
+    },
+    output_tokens_details: { reasoning_tokens: intToken(usage.reasoningTokens) }
+  };
+}
+
 function rawResponsesDetails(usage) {
   return {
     cached: intToken(usage?.input_tokens_details?.cached_tokens ?? usage?.prompt_tokens_details?.cached_tokens ?? usage?.cached_tokens),
@@ -612,6 +654,9 @@ module.exports = {
   anthropicUsage,
   chatUsage,
   responsesUsage,
+  anthropicUsageFromIr,
+  chatUsageFromIr,
+  responsesUsageFromIr,
   responsesBridgeEnvelope,
   responsesTerminal,
   collectResponsesTools,
