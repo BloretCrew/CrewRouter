@@ -33,6 +33,9 @@ async function openResponsesUpstreamStream({ req, res, provider, upstreamModel, 
       } else if (format !== 'openai') {
         decodedChatBody ??= protocolBridge.decodeRequest('openai', chatBody);
         payload = bridgeProxy.buildUpstreamPayload(endpointProvider, decodedChatBody, { stream: true });
+      } else if (upstreamModel === 'gpt-6-luna' && payload.tools?.length) {
+        payload = { ...payload };
+        delete payload.reasoning_effort;
       }
       payloadByFormat.set(format, { ...prepareUpstreamJsonBody(payload), reasoning: payload.reasoning });
     }

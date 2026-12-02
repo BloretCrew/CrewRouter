@@ -337,6 +337,10 @@ test('cache TTL survives OpenAI and Anthropic content, nested results, system an
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { source: routeSource, extract } = require('../../scripts/test-support/gateway-source');
+const streamRouteSource = require('node:fs').readFileSync(
+  require('node:path').resolve(__dirname, '../../routes/gateway/responses-stream-upstream.js'),
+  'utf8'
+);
 
 function cacheRouteContext() {
   const context = vm.createContext({
@@ -447,6 +451,7 @@ test('actual proxy request builders preserve system/tools caches and opaque assi
 test('gpt-6-luna omits reasoning_effort only when tools are present', async () => {
   assert.match(routeSource, /body\.reasoning_effort !== undefined && !\(model === 'gpt-6-luna' && body\.tools\?\.length\)/);
   assert.match(routeSource, /upstreamModel === 'gpt-6-luna' && chatBody\.tools\?\.length\)[\s\S]{0,80}delete chatBody\.reasoning_effort/);
+  assert.match(streamRouteSource, /upstreamModel === 'gpt-6-luna' && payload\.tools\?\.length\)[\s\S]{0,80}delete payload\.reasoning_effort/);
   const context = cacheRouteContext();
   context.proxyJsonForResponses = ({ upstreamRequest }) => upstreamRequest.body;
   vm.runInContext(extract('proxyOpenAIForResponses'), context);
