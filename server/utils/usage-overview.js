@@ -1,12 +1,14 @@
 'use strict';
 
+const { userUsageBreakdownSql, splitUserUsageBreakdown } = require('./user-usage-breakdown');
+
 async function readUsageOverview(db, where, params, { user = false } = {}) {
-  const { rows } = await db.query(`
+  const groupedSql = `
     SELECT
-      GROUPING(day, request_source${user ? ', hour' : ''}) AS dimensions,
+      GROUPING(day, request_source${user ? ', hour, model_id, api_key_id' : ''}) AS dimensions,
       day AS date,
       request_source,
-      ${user ? 'hour,' : ''}
+      ${user ? 'hour, model_id, api_key_id,' : ''}
       COUNT(*) AS requests,
       SUM(tokens_used) AS tokens,
       SUM(prompt_tokens) AS prompt_tokens,
@@ -18,14 +20,15 @@ async function readUsageOverview(db, where, params, { user = false } = {}) {
     FROM (
       SELECT to_char(u.created_at, 'YYYY-MM-DD') AS day,
         COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
-        ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at,' : ''}
+        ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at, u.model_id, u.api_key_id,' : ''}
         u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms
       FROM usage_records u
       ${where}
     ) detail
-    GROUP BY GROUPING SETS ((day), (request_source), (day, request_source)${user ? ', (hour), ()' : ''})
-    ORDER BY dimensions, date ASC, ${user ? 'hour ASC,' : ''} requests DESC, request_source ASC
-  `, params);
+    GROUP BY GROUPING SETS ((day), (request_source), (day, request_source)${user ? ', (hour), (), (model_id), (model_id, request_source), (api_key_id)' : ''})`;
+  const sql = user ? userUsageBreakdownSql(groupedSql)
+    : `${groupedSql} ORDER BY dimensions, date ASC, requests DESC, request_source ASC`;
+  const { rows } = await db.query(sql, params);
 
   const daily = [];
   const hourly = [];
@@ -38,7 +41,8 @@ async function readUsageOverview(db, where, params, { user = false } = {}) {
   } of rows) {
     const totals = { requests, tokens, cost };
     const metrics = { ...totals, prompt_tokens, completion_tokens, cached_tokens };
-    switch (user ? dimensions : (dimensions << 1) | 1) {
+    if (user && (dimensions & 3) !== 3) continue;
+    switch (user ? dimensions >> 2 : (dimensions << 1) | 1) {
       case 0b011:
         daily.push(user ? { date, ...metrics, avg_latency } : { date, ...metrics });
         break;
@@ -66,7 +70,7 @@ async function readUsageOverview(db, where, params, { user = false } = {}) {
         break;
     }
   }
-  return { daily, hourly, sources, dailyBySource, summary };
+  return { daily, hourly, sources, dailyBySource, summary, ...(user ? splitUserUsageBreakdown(rows) : {}) };
 }
 
 module.exports = { readUsageOverview };

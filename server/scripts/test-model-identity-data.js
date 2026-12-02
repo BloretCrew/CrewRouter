@@ -9,7 +9,6 @@ const filters = require('../utils/usage-logs-filter');
 const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
-const { readUserUsageBreakdown } = require('../utils/user-usage-breakdown');
 const { readUsagePluginBreakdown } = require('../utils/usage-plugin-breakdown');
 const { readUserUsageFilterOptions } = require('../utils/user-usage-filter-options');
 const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
@@ -735,7 +734,6 @@ async function testUsageOverviews(client) {
   const archiveCalls = [];
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
-    readUserUsageBreakdown,
     readUsagePluginBreakdown,
     require(name) {
       if (name === '../../utils/usage-agg') return {
@@ -751,7 +749,7 @@ async function testUsageOverviews(client) {
       throw new Error(`Unexpected overview dependency: ${name}`);
     }
   });
-  async function overview(query = {}, expectedQueries = 3) {
+  async function overview(query = {}, expectedQueries = 2) {
     calls.length = 0;
     const res = response();
     await handler({ authUser: { id: 41 }, query: { start: '2026-11-01', end: '2026-11-02', ...query } }, res);
@@ -803,9 +801,6 @@ async function testUsageOverviews(client) {
     assert.equal(usageScans(rows[0]['QUERY PLAN'][0].Plan), 1);
   }
   await assertSingleOverviewScan();
-  const breakdown = calls.find(({ sql }) => sql.includes('WITH grouped_usage'));
-  const breakdownPlan = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${breakdown.sql}`, breakdown.params);
-  assert.equal(usageScans(breakdownPlan.rows[0]['QUERY PLAN'][0].Plan), 1);
 
   const filtered = await overview({ model_id: 'local', provider_id: 'primary', team_id: '9', request_source: 'unknown' });
   assert.equal(filtered.summary.total_requests, '1');

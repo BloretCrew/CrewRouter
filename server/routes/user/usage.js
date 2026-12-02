@@ -11,7 +11,6 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
-const { readUserUsageBreakdown } = require('../../utils/user-usage-breakdown');
 const { readUsagePluginBreakdown } = require('../../utils/usage-plugin-breakdown');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
@@ -148,13 +147,12 @@ router.get('/stats', requireAuth, async (req, res) => {
     }
 
     const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
-    const [overview, breakdown, byPlugin] = detail ? await Promise.all([
+    const [overview, byPlugin] = detail ? await Promise.all([
       readUsageOverview(pool, where, params, { user: true }),
-      readUserUsageBreakdown(pool, where, params),
       readUsagePluginBreakdown(pool, where, params)
     ]) : [
-      { daily: [], hourly: [], sources: [], dailyBySource: [], summary: { avg_latency: null, first_request: null, last_request: null } },
-      { byModel: [], byApiKey: [], bySourceModel: [] }, [],
+      { daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [],
+        summary: { avg_latency: null, first_request: null, last_request: null } }, [],
     ];
 
     const { buildSourceStats } = require('../../utils/source-stats');
@@ -176,12 +174,12 @@ router.get('/stats', requireAuth, async (req, res) => {
 
     res.json({
       daily,
-      byModel: breakdown.byModel,
+      byModel: overview.byModel,
       hourly: overview.hourly,
-      byApiKey: breakdown.byApiKey,
+      byApiKey: overview.byApiKey,
       bySource,
       dailyBySource: overview.dailyBySource,
-      bySourceModel: breakdown.bySourceModel,
+      bySourceModel: overview.bySourceModel,
       byPlugin,
       sourceSummary,
       summary
