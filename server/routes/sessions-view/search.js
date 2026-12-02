@@ -2,7 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool, requireAuth, Logger, searchDaysParam, cleanDisplayText, contentToText, escapeLike, buildExcerpt, SESSION_KEY_SQL, LIMIT_TEXT } = require('./shared');
-const { SEARCH_EXCERPT_RADIUS } = require('./search-limits');
+const { SEARCH_EXCERPT_RADIUS, SEARCH_INLINE_MESSAGE_BYTES } = require('./search-limits');
 
 router.get('/sessions/search', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -32,19 +32,33 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
         FROM matches JOIN top_sessions USING (session_key)
       )
       SELECT top_sessions.*, ranked.harness, ranked.created_at,
-             CASE WHEN hit.position > 0 THEN substring(usage.response FROM bounds.start_at FOR bounds.span) END AS response_window,
-             CASE WHEN hit.position = 0 THEN usage.messages END AS messages,
-             CASE WHEN hit.position = 0 THEN LEFT(usage.messages::text, $6::int) END AS messages_head
+             CASE WHEN response_hit.position > 0 THEN
+               substring(usage.response FROM GREATEST(1, response_hit.position - $8::int)
+                 FOR LEAST(response_hit.position - 1, $8::int) + char_length($7::text) + $8::int)
+             END AS response_window,
+             CASE WHEN message_data.inline THEN usage.messages END AS messages,
+             CASE WHEN message_data.inline THEN LEFT(message_data.body, $6::int)
+                  WHEN message_hit.position > 0 THEN
+                    substring(message_data.body FROM GREATEST(1, message_hit.position - $8::int)
+                      FOR LEAST(message_hit.position - 1, $8::int) + char_length($7::text) + $8::int)
+             END AS message_excerpt_source
       FROM top_sessions JOIN ranked USING (session_key)
       JOIN usage_records usage ON usage.id = ranked.id
       CROSS JOIN LATERAL (
         SELECT COALESCE(strpos(lower(usage.response), lower($7::text)), 0) AS position OFFSET 0
-      ) hit
-      CROSS JOIN LATERAL (SELECT GREATEST(1, hit.position - $8::int) AS start_at,
-        LEAST(hit.position - 1, $8::int) + char_length($7::text) + $8::int AS span) bounds
+      ) response_hit
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN response_hit.position = 0 THEN usage.messages::text END AS body OFFSET 0
+      ) message_text
+      CROSS JOIN LATERAL (
+        SELECT message_text.body, octet_length(message_text.body) <= $9::int AS inline OFFSET 0
+      ) message_data
+      CROSS JOIN LATERAL (
+        SELECT CASE WHEN NOT message_data.inline THEN strpos(lower(message_data.body), lower($7::text)) END AS position OFFSET 0
+      ) message_hit
       WHERE ranked.rank <= $5::int
       ORDER BY last_seen DESC, session_key, ranked.rank
-    `, [userId, days, like, maxSessions, maxPreviewCandidates, LIMIT_TEXT, q, SEARCH_EXCERPT_RADIUS + 1]);
+    `, [userId, days, like, maxSessions, maxPreviewCandidates, LIMIT_TEXT, q, SEARCH_EXCERPT_RADIUS + 1, SEARCH_INLINE_MESSAGE_BYTES]);
 
     const sessions = new Map();
     const lowerQ = q.toLowerCase();
@@ -58,7 +72,7 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
       if (entry.previews.length < maxPreviews) {
         const excerpt = buildExcerpt(row.response_window, lowerQ)
           || buildExcerpt(cleanDisplayText(contentToText(row.messages)), lowerQ)
-          || buildExcerpt(row.messages_head, lowerQ);
+          || buildExcerpt(row.message_excerpt_source, lowerQ);
         if (excerpt) entry.previews.push({ ts: row.created_at, excerpt });
       }
     }
