@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const vm = require('node:vm');
+const { test } = require('node:test');
 const { Client } = require('pg');
+const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
 
@@ -28,14 +30,11 @@ function loadUsagePurge(client, onCandidates, query = client.query.bind(client))
   return module.exports;
 }
 
-async function main() {
-  const url = process.env.QUOTA_TEST_DATABASE_URL;
-  if (!url) throw new Error('设置 QUOTA_TEST_DATABASE_URL 为隔离测试库');
-  const parsed = new URL(url);
-  assert(['127.0.0.1','localhost'].includes(parsed.hostname));
-  assert(parsed.pathname.startsWith('/crewrouter_quota_test'));
-  const client = new Client({ connectionString: url });
+test('供应商用量归档与清理索引', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'provider-usage-history');
+  const client = cluster.track(new Client(cluster.connection));
   await client.connect();
+  await cluster.assertIsolation(client);
   const schema = `provider_usage_test_${process.pid}`;
   try {
     await client.query(`CREATE SCHEMA ${schema}`);
@@ -112,7 +111,7 @@ async function main() {
     assert.deepEqual(await readNormalized(), liveNormalized);
     await client.query(`DROP TRIGGER count_archive_insert ON provider_usage_archived;
       INSERT INTO usage_records VALUES (11,'2026-01-04 12:00',1,'p','m',1,'codex',5,0);`);
-    const secondClient = new Client({ connectionString: url, options: `-c search_path=${schema} -c timezone=Asia/Shanghai` });
+    const secondClient = new Client({ ...cluster.connection, options: `-c search_path=${schema} -c timezone=Asia/Shanghai` });
     try {
       await secondClient.connect();
       const date = { start: '2026-01-04', end: '2026-01-04' };
@@ -176,7 +175,7 @@ async function main() {
     assert.equal(fullPreview.sessions, 1);
     assert.ok(previewPlans.every(plan => !plan.includes('CTE Scan')));
     assert.equal((await client.query('SELECT id FROM usage_records WHERE id BETWEEN 21 AND 24')).rowCount, 4);
-    const lockProbe = new Client({ connectionString: url, options: `-c search_path=${schema}` });
+    const lockProbe = new Client({ ...cluster.connection, options: `-c search_path=${schema}` });
     try {
       await lockProbe.connect();
       const batches = [];
@@ -201,7 +200,5 @@ async function main() {
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    await client.end();
   }
-}
-main().catch(error => { console.error(error); process.exitCode=1; });
+});

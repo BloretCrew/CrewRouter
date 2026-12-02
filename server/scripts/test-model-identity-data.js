@@ -984,15 +984,17 @@ async function testUsagePageIndexes(client, connection) {
   const { Client } = require('pg');
   const blocker = new Client(connection);
   const writer = new Client(connection);
-  let migration;
+  const peer = new Client(connection);
+  let migrations;
   try {
     await blocker.connect();
     await writer.connect();
+    await peer.connect();
     await blocker.query('BEGIN');
     await blocker.query('LOCK TABLE usage_records IN ROW EXCLUSIVE MODE');
     const pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
-    migration = ensureUsageLogIndexes(client);
-    migration.catch(() => {});
+    migrations = Promise.all([ensureUsageLogIndexes(client), ensureUsageLogIndexes(peer)]);
+    migrations.catch(() => {});
     let waiting = false;
     for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
       const { rows } = await writer.query(`SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1`, [pid]);
@@ -1004,7 +1006,10 @@ async function testUsagePageIndexes(client, connection) {
     await writer.query(`INSERT INTO usage_records (id, user_id, created_at) VALUES (20010, 41, '2026-10-22 12:00')`);
   } finally {
     try { await Promise.all([writer.end(), blocker.end()]); }
-    finally { await migration; }
+    finally {
+      try { await migrations; }
+      finally { await peer.end(); }
+    }
   }
   await ensureUsageLogIndexes(client);
   const { rows: indexes } = await client.query(`SELECT indexrelid::regclass::text AS indexname, indisvalid FROM pg_index

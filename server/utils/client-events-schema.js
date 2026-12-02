@@ -1,6 +1,6 @@
 'use strict';
 
-const { setTimeout: delay } = require('node:timers/promises');
+const { withSchemaLock, ensureOnlineIndexes } = require('./postgres-online-indexes');
 const schemaByPool = new WeakMap();
 const SCHEMA_LOCK = 'client_events_schema';
 const EXTRA_COLUMNS = ['api_key_id', 'logical_session_id', 'parent_session_id', 'session_id_source', 'session_confidence'];
@@ -26,18 +26,15 @@ function ensureClientEventsSchema(pool) {
 async function migrate(pool) {
   const client = await pool.connect();
   let releaseError;
-  let locked = false;
   try {
-    while (!locked) {
-      const { rows } = await client.query('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [SCHEMA_LOCK]);
-      locked = rows[0].locked;
-      if (!locked) await delay(50);
-    }
-    await ensureColumns(client);
-    await ensureIndexes(client);
+    await withSchemaLock(client, SCHEMA_LOCK, async () => {
+      await ensureColumns(client);
+      await ensureOnlineIndexes(client, 'client_events', INDEXES);
+    });
+  } catch (error) {
+    releaseError = error;
+    throw error;
   } finally {
-    try { if (locked) await client.query('SELECT pg_advisory_unlock(hashtext($1))', [SCHEMA_LOCK]); }
-    catch (error) { releaseError = error; }
     client.release(releaseError);
   }
 }
@@ -69,22 +66,6 @@ async function ensureColumns(client) {
       ADD COLUMN IF NOT EXISTS parent_session_id TEXT,
       ADD COLUMN IF NOT EXISTS session_id_source TEXT,
       ADD COLUMN IF NOT EXISTS session_confidence TEXT`);
-}
-
-async function ensureIndexes(client) {
-  const { rows } = await client.query(`SELECT index_class.relname, index_state.indisvalid,
-      format('%I.%I', index_schema.nspname, index_class.relname) AS qualified_name
-    FROM pg_index index_state JOIN pg_class index_class ON index_class.oid = index_state.indexrelid
-    JOIN pg_namespace index_schema ON index_schema.oid = index_class.relnamespace
-    WHERE index_state.indrelid = 'client_events'::regclass AND index_class.relname = ANY($1::text[])`,
-  [INDEXES.map(([name]) => name)]);
-  const existing = new Map(rows.map(row => [row.relname, row]));
-  for (const [name, definition] of INDEXES) {
-    const index = existing.get(name);
-    if (index?.indisvalid) continue;
-    if (index) await client.query(`DROP INDEX CONCURRENTLY ${index.qualified_name}`);
-    await client.query(`CREATE INDEX CONCURRENTLY ${name} ON client_events ${definition}`);
-  }
 }
 
 module.exports = { ensureClientEventsSchema };
