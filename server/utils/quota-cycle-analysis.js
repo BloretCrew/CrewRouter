@@ -248,12 +248,8 @@ async function reconcileCycles(db, options = {}) {
       }
       finished.push(item);
     }
-    await finishReconciliationWork(client, finished, now);
-    if (work.length) {
-      const accountIds = [...new Set(work.map(row => row.account_id))];
-      await client.query(`DELETE FROM quota_cycle_dirty_attempts d WHERE d.account_id=ANY($1::uuid[])
-        AND NOT EXISTS(SELECT 1 FROM quota_cycle_series s WHERE s.account_id=d.account_id AND s.dirty)`, [accountIds]);
-    }
+    const accountIds = [...new Set(work.map(row => row.account_id))];
+    await finishReconciliationWork(client, finished, now, accountIds);
     return {reconciled:finished.length};
   });
 }

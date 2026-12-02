@@ -86,7 +86,10 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('WITH picked AS (') && text.includes('SELECT DISTINCT ON(cycle_id,attempt_id)')) factBatchReads.push(params[0]);
     if (text.startsWith('SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests')) standaloneLinkReads++;
     if (text.startsWith('UPDATE quota_change_intervals SET needs_link=FALSE')) standalonePendingClears++;
-    if (text.startsWith('DELETE FROM quota_cycle_dirty_attempts')) dirtyAttemptCleanups++;
+    if (text.includes('DELETE FROM quota_cycle_dirty_attempts')) {
+      assert.match(text, /^WITH finished AS \(/);
+      dirtyAttemptCleanups++;
+    }
     if (text.startsWith('WITH finished AS (')) finishedSeries.push(JSON.parse(params[0]));
     if (text.includes('FROM request_quota_samples WHERE attempt_id=ANY')) {
       for (const id of params[0]) sampleReads.set(id, (sampleReads.get(id) ?? 0) + 1);
@@ -484,6 +487,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
         assert.ok(result.rows.some(row => row.account_id === futureAccount));
         await pool.query('DELETE FROM quota_cycle_series WHERE account_id=$1', [removedAccount]);
         await pool.query('UPDATE quota_cycle_series SET due_at=$2 WHERE account_id=$1', [futureAccount, t(2201)]);
+      } else if (sql.startsWith('WITH finished AS (')) {
+        assert.deepEqual(JSON.parse(params[0]), [], '已移除或改期的序列不得重新读取到期周期');
       } else {
         assert.doesNotMatch(sql, /FROM quota_cycles/, '已移除或改期的序列不得进入对账');
         if (sql.includes('AS has_dirty_attempts')) assert.deepEqual(result.rows, []);

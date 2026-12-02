@@ -56,18 +56,24 @@ async function readReconciliationWork(db, series, { request_dirty: requestDirty,
   return rows.map(({ pending_intervals, ...cycle }) => ({ cycle, intervals: pending_intervals ?? [] }));
 }
 
-async function finishReconciliationWork(db, finished, now) {
-  if (!finished.length) return;
+async function finishReconciliationWork(db, finished, now, accountIds) {
+  if (!accountIds.length) return;
   await db.query(`WITH finished AS (
     SELECT * FROM jsonb_to_recordset($1::jsonb) AS item(account_id uuid,kind text,unit text,window_key text)
-  ) UPDATE quota_cycle_series AS series
+  ), cleared AS (
+    UPDATE quota_cycle_series AS series
     SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$2,
       due_at=(SELECT c.reconciliation_due_at FROM quota_cycles c
         WHERE (c.account_id,c.kind,c.unit,c.window_key)=(series.account_id,series.kind,series.unit,series.window_key)
           AND c.state='exhausted_pending_reconciliation' AND c.confirmed_at IS NULL AND c.reconciliation_due_at IS NOT NULL
         ORDER BY c.reconciliation_due_at LIMIT 1)
     FROM finished WHERE (series.account_id,series.kind,series.unit,series.window_key)=
-      (finished.account_id,finished.kind,finished.unit,finished.window_key)`, [JSON.stringify(finished), now]);
+      (finished.account_id,finished.kind,finished.unit,finished.window_key)
+    RETURNING series.account_id,series.kind,series.unit,series.window_key
+  ) DELETE FROM quota_cycle_dirty_attempts d WHERE d.account_id=ANY($3::uuid[])
+    AND NOT EXISTS(SELECT 1 FROM quota_cycle_series s WHERE s.account_id=d.account_id AND s.dirty
+      AND NOT EXISTS(SELECT 1 FROM cleared WHERE (cleared.account_id,cleared.kind,cleared.unit,cleared.window_key)=
+        (s.account_id,s.kind,s.unit,s.window_key)))`, [JSON.stringify(finished), now, accountIds]);
 }
 
 module.exports = { lockObservationSeries, listReconciliationSeries, lockReconciliationSeries, readReconciliationWork, finishReconciliationWork };

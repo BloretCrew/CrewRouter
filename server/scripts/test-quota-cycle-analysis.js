@@ -291,8 +291,11 @@ test('隔离PG：对账收尾按完整序列键读取最早未确认到期时间
   const time = second => new Date(Date.UTC(2026, 0, 2, 0, 0, second));
   const series = ['5h', '24h'].map(window_key => ({ account_id: account, kind: 'window', unit: 'percent', window_key }));
   await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key,dirty,due_at)
-    SELECT $1,'window','percent',window_key,TRUE,$2 FROM unnest($3::text[]) AS windows(window_key)`,
-  [account, time(80), series.map(({ window_key }) => window_key)]);
+    SELECT $1::uuid,'window','percent',window_key,TRUE,$2::timestamptz FROM unnest($3::text[]) AS windows(window_key)
+    UNION ALL SELECT $4,'window','percent','5h',TRUE,$2`,
+  [account, time(80), [...series.map(({ window_key }) => window_key), 'unfinished'], otherAccount]);
+  await db.query(`INSERT INTO quota_cycle_dirty_attempts(attempt_id,account_id,started_at)
+    SELECT gen_random_uuid(),account_id,$2 FROM unnest($1::uuid[]) AS accounts(account_id)`, [[account, otherAccount], time(0)]);
   await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,state,inferred,
       initial_snapshot,final_snapshot,reconciliation_due_at,confirmed_at)
     SELECT gen_random_uuid(),$1,'p','window','percent','5h',$2::timestamptz - second * interval '1 second','complete',FALSE,
@@ -313,11 +316,16 @@ test('隔离PG：对账收尾按完整序列键读取最早未确认到期时间
   let plan;
   await finishReconciliationWork({ async query(sql, params) {
     plan = (await db.query(`EXPLAIN (ANALYZE, BUFFERS OFF, COSTS OFF) ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
-  } }, series, time(10));
+  } }, series, time(10), [account, otherAccount]);
   assert.match(plan, /Limit .*loops=2\).*\n\s*->\s*Index Only Scan using idx_quota_cycles_series_due/);
   assert.match(plan, /Index Cond: .*account_id.*kind.*unit.*window_key/);
-  const { rows } = await db.query('SELECT window_key,due_at,dirty FROM quota_cycle_series ORDER BY window_key');
-  assert.deepEqual(rows, [{ window_key: '24h', due_at: null, dirty: false }, { window_key: '5h', due_at: time(30), dirty: false }]);
+  const { rows } = await db.query(`SELECT window_key,due_at,dirty FROM quota_cycle_series
+    WHERE account_id=$1 ORDER BY window_key`, [account]);
+  assert.deepEqual(rows, [{ window_key: '24h', due_at: null, dirty: false }, { window_key: '5h', due_at: time(30), dirty: false },
+    { window_key: 'unfinished', due_at: time(80), dirty: true }]);
+  assert.equal((await db.query('SELECT COUNT(*)::int AS pending FROM quota_cycle_dirty_attempts')).rows[0].pending, 2);
+  await finishReconciliationWork(db, [{ ...series[0], window_key: 'unfinished' }], time(10), [account, otherAccount]);
+  assert.deepEqual((await db.query('SELECT account_id FROM quota_cycle_dirty_attempts')).rows, [{ account_id: otherAccount }]);
 });
 
 test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重叠、保留、权限和导出', async context => {
