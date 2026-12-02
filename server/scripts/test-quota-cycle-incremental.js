@@ -34,6 +34,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let tableProbes = 0;
   let joinedAttributionReads = 0;
   let liveRowsWithSavedMatch = 0;
+  const preservedReads = new Map();
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
@@ -61,6 +62,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
     const result = await pool.query(sql, params);
+    if (text.includes('FROM quota_interval_requests r JOIN quota_cycles c') && text.includes('r.snapshot')) {
+      preservedReads.set(params[0], result.rows);
+    }
     if (text.includes('saved FULL JOIN live')) {
       for (const row of result.rows) {
         if (!row.id || !row.saved_attempt_id) continue;
@@ -269,6 +273,17 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(tableProbes - beforeProbes, 2);
     assert.equal(sampleReads.get(spanningAttempt), 2);
     assert.deepEqual(await linkedSampleStatuses(), ['failed', 'failed', 'failed']);
+    await db.query('DELETE FROM request_quota_samples WHERE attempt_id=$1', [spanningAttempt]);
+    await db.query('DELETE FROM request_attempts WHERE id=$1', [spanningAttempt]);
+    await db.query(`UPDATE quota_interval_requests AS request SET version=100,
+      snapshot=jsonb_set(request.snapshot,'{quota_samples,0,quality,status}','"success"')
+      FROM quota_change_intervals AS interval WHERE request.interval_id=interval.id AND request.attempt_id=$1 AND interval.sequence=2`, [spanningAttempt]);
+    await backfillObserve(2312, 12);
+    await cycle.reconcileCycles(db, { now: t(2350) });
+    const preserved = preservedReads.get(backfillAccount);
+    assert.deepEqual(preserved.map(row => row.attempt_id), [spanningAttempt]);
+    assert.equal(preserved[0].snapshot.quota_samples[0].quality.status, 'success');
+    assert.equal((await linkedSampleStatuses()).length, 4, '实时请求清理后仍能把快照关联到新增区间');
     const cleanupAccounts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await db.query(`INSERT INTO quota_cycle_dirty_attempts(attempt_id,account_id,started_at)
       SELECT gen_random_uuid(),account_id,$2 FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts, t(1)]);

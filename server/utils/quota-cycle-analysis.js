@@ -259,8 +259,10 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 ORDER BY observed_at,received_at DESC,id DESC`, [accountId, kind, unit, windowKey]);
   const old = await db.query('SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE', [accountId, kind, unit, windowKey]);
   const prior = new Map(old.rows.map(row => [row.id, row]));
-  const preserved = await db.query(`SELECT r.attempt_id,r.snapshot FROM quota_interval_requests r JOIN quota_cycles c ON c.id=r.cycle_id
-    WHERE c.account_id=$1 AND c.kind=$2 AND c.unit=$3 AND c.window_key=$4`, [accountId, kind, unit, windowKey]);
+  const preserved = await db.query(`SELECT DISTINCT ON(r.attempt_id) r.attempt_id,r.snapshot
+    FROM quota_interval_requests r JOIN quota_cycles c ON c.id=r.cycle_id
+    WHERE c.account_id=$1 AND c.kind=$2 AND c.unit=$3 AND c.window_key=$4
+    ORDER BY r.attempt_id,c.started_at DESC,r.version DESC,r.interval_id`, [accountId, kind, unit, windowKey]);
   let cycle, previous, baseline, sequence = 0;
   const activeIds = new Set();
   const now = options.now ? new Date(options.now) : new Date();
