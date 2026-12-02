@@ -8,7 +8,8 @@ const { reportBatches, readPublicationBatch, preparePublication, publishReports 
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
 const { saveObservationSample } = require('./quota-cycle-samples');
-const { listReconciliationSeries, lockReconciliationSeries, readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
+const { lockObservationSeries, listReconciliationSeries, lockReconciliationSeries,
+  readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -219,11 +220,13 @@ async function processObservation(db, observation, items = observation.items || 
   }
   return transaction(db,async client=>{
     const cycles=[];
-    for (const item of [...items].sort((a,b)=>JSON.stringify([a.kind,a.unit,a.window_key]).localeCompare(JSON.stringify([b.kind,b.unit,b.window_key])))) {
-      if (!['balance','window'].includes(item.kind)) continue;
-      const series=[accountId,item.kind,item.unit,item.window_key||''];
-      const seriesKey = JSON.stringify(series);
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[seriesKey]);
+    const samples = items.filter(item => ['balance', 'window'].includes(item.kind)).map(item => {
+      const series = [accountId, item.kind, item.unit, item.window_key || ''];
+      return { item, series, seriesKey: JSON.stringify(series), sortKey: JSON.stringify([item.kind, item.unit, item.window_key]) };
+    });
+    samples.sort((left, right) => left.sortKey.localeCompare(right.sortKey));
+    await lockObservationSeries(client, [...new Set(samples.map(({ seriesKey }) => seriesKey))]);
+    for (const { item, series, seriesKey } of samples) {
       const progress = await saveObservationSample(client, series, {
         sampleId: uuid(`${observationId}:${seriesKey}`), observationId, providerId, observedAt,
       }, item);

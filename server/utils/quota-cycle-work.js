@@ -8,6 +8,17 @@ async function listReconciliationSeries(db, now) {
   return rows;
 }
 
+async function lockObservationSeries(db, seriesKeys) {
+  if (!seriesKeys.length) return;
+  if (seriesKeys.length === 1) {
+    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', seriesKeys);
+    return;
+  }
+  await db.query(`SELECT pg_advisory_xact_lock(hashtextextended(series_key,0))
+    FROM unnest($1::text[]) AS requested(series_key)
+    ORDER BY (series_key::jsonb->>0)::uuid,series_key::jsonb->>1,series_key::jsonb->>2,series_key::jsonb->>3`, [seriesKeys]);
+}
+
 async function lockReconciliationSeries(db, series, now) {
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(series)]);
   const { rows: [state] } = await db.query(`SELECT request_dirty,rebuild_required,CASE WHEN request_dirty THEN EXISTS(
@@ -50,4 +61,4 @@ async function finishReconciliationWork(db, finished, now) {
       (finished.account_id,finished.kind,finished.unit,finished.window_key)`, [JSON.stringify(finished), now]);
 }
 
-module.exports = { listReconciliationSeries, lockReconciliationSeries, readReconciliationWork, finishReconciliationWork };
+module.exports = { lockObservationSeries, listReconciliationSeries, lockReconciliationSeries, readReconciliationWork, finishReconciliationWork };

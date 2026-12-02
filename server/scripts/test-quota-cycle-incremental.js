@@ -487,16 +487,29 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal((await db.query('SELECT COUNT(*)::int AS pending FROM quota_change_intervals WHERE needs_link')).rows[0].pending, 0);
     const concurrentAccount = crypto.randomUUID();
     const observation = { id: crypto.randomUUID(), account_id: concurrentAccount, provider_id: 'p', observed_at: t(2400) };
-    const items = [{ kind: 'window', unit: 'percent', window_key: 'concurrent', used_percent: 0 }];
+    const items = ['concurrent-a', 'concurrent-b'].map(window_key => ({ kind: 'window', unit: 'percent', window_key, used_percent: 0 }));
+    const lockQueries = [];
+    const measuredPool = {
+      get totalCount() { return pool.totalCount; },
+      async connect() {
+        const client = await pool.connect();
+        return { release: () => client.release(), query(sql, params) {
+          if (sql.includes('pg_advisory_xact_lock')) lockQueries.push(params);
+          return client.query(sql, params);
+        } };
+      },
+    };
     const concurrent = await Promise.all([
-      cycle.processObservation(pool, observation, items),
-      cycle.processObservation(pool, observation, items),
+      cycle.processObservation(measuredPool, observation, items),
+      cycle.processObservation(measuredPool, observation, [...items].reverse()),
     ]);
-    assert.deepEqual(concurrent.map(result => result.cycles.length).sort(), [0, 1]);
+    assert.deepEqual(concurrent.map(result => result.cycles.length).sort(), [0, 2]);
+    assert.equal(lockQueries.length, 2, '每个观测只应执行一条批量锁查询');
+    assert.ok(lockQueries.every(([keys]) => keys.length === 2));
     const { rows: concurrentSeries } = await pool.query(`SELECT dirty,rebuild_required,
       (SELECT COUNT(*)::int FROM quota_cycle_samples WHERE account_id=$1) AS samples
       FROM quota_cycle_series WHERE account_id=$1`, [concurrentAccount]);
-    assert.deepEqual(concurrentSeries, [{ dirty: true, rebuild_required: false, samples: 1 }]);
+    assert.deepEqual(concurrentSeries, Array(2).fill({ dirty: true, rebuild_required: false, samples: 2 }));
     console.log(`quota incremental perf: 1000 samples ${elapsed.toFixed(0)}ms, ${queryCount} SQL total, ${samplesRead} full-series reads`);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
