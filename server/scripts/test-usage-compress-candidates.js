@@ -13,31 +13,49 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TEMP TABLE usage_records (created_at timestamptz, plugin_meta jsonb);
-    INSERT INTO usage_records
+  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records (created_at, plugin_meta, messages)
     SELECT NOW() - make_interval(days => age), jsonb_build_object('attribution', jsonb_strip_nulls(
-      jsonb_build_object('sessionId', session_id, 'archived', archived)))
+      jsonb_build_object('sessionId', session_id, 'archived', archived))), '[]'::jsonb
     FROM (VALUES ('old', 30, NULL::boolean), ('old', 1, false), ('tied', 30, false), ('tied', 10, NULL),
       ('pending', 2, false), ('pending', 1, NULL), ('mixed', 40, false), ('mixed', 35, NULL),
       ('mixed', 1, true), ('single', 80, false), ('', 80, false), ('', 81, false),
-      (NULL, 90, NULL), (NULL, 91, NULL)) input(session_id, age, archived)`);
+      (NULL, 90, NULL), (NULL, 91, NULL), ('undated-a', NULL, false), ('undated-a', NULL, false),
+      ('undated-b', NULL, false), ('undated-b', NULL, false)) input(session_id, age, archived);
+    UPDATE usage_records SET created_at = created_at + interval '1 microsecond'
+    WHERE plugin_meta->'attribution'->>'sessionId' = 'tied'`);
   let plan;
+  const pages = [];
   const pool = { async query(sql, params) {
-    const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
-    plan = rows[0]['QUERY PLAN'][0].Plan;
+    if (sql.includes('HAVING COUNT(*) >= 2')) {
+      const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
+      plan = rows[0]['QUERY PLAN'][0].Plan;
+      const result = await db.query(sql, params);
+      pages.push(result.rows.map(row => row.session_id));
+      return result;
+    }
+    if (sql.includes('SELECT id, created_at, storage_mode') && params[0].startsWith('undated-')) return { rows: [] };
     return db.query(sql, params);
   } };
   const filename = require.resolve('../utils/usage-compress');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
-  const stubs = { '../models/database': { pool }, '../logger': {}, './retention-log': {}, './usage-agg': {} };
-  runInNewContext(readFileSync(filename, 'utf8'), { module, require: name => stubs[name] ?? localRequire(name) }, { filename });
-  const { findCompressibleSessions } = module.exports;
+  const stubs = { '../models/database': { pool }, '../logger': {}, './retention-log': { logRetention() {} }, './usage-agg': {} };
+  runInNewContext(readFileSync(filename, 'utf8'), { module, Buffer, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name) }, { filename });
+  const { findCompressibleSessions, compressBatch } = module.exports;
   const collect = async (days, limit) => Array.from(await findCompressibleSessions(days, limit), row => [row.sessionId, row.recordCount]);
   assert.deepEqual(await collect(14, 20), [['old', 2], ['tied', 2]]);
-  assert.deepEqual(await collect(0, 20), [['old', 2], ['tied', 2], ['pending', 2]]);
+  assert.deepEqual(await collect(0, 20), [['old', 2], ['tied', 2], ['pending', 2], ['undated-a', 2], ['undated-b', 2]]);
   assert.deepEqual(await collect(14, 1), [['old', 2]]);
   const usageScans = node => Number(node['Relation Name'] === 'usage_records') +
     (node.Plans || []).reduce((sum, child) => sum + usageScans(child), 0);
   assert.equal(usageScans(plan), 1);
+  pages.length = 0;
+  const capped = await compressBatch(0, { dryRun: true, maxSessions: 2, maxTotalSessions: 3, checkHealth: false });
+  assert.equal(capped.sessions, 3);
+  assert.deepEqual(pages, [['old', 'tied'], ['pending']]);
+  pages.length = 0;
+  const uncapped = await compressBatch(0, { dryRun: true, maxSessions: 1, checkHealth: false });
+  assert.equal(uncapped.sessions, 3);
+  assert.deepEqual(pages, [['old'], ['tied'], ['pending'], ['undated-a'], ['undated-b'], []]);
 });

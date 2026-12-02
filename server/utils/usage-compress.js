@@ -165,29 +165,44 @@ function buildCompressionPlan(records) {
  * @param {number} limitDays 年龄门槛（天）
  * @param {number} batchSize 单批会话数上限（默认 20，安全纪律：单事务 ≤20 会话）
  */
-async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
+async function readCompressibleSessions(limitDays, batchSize, after) {
   const params = [];
   let ageFilter = '';
   if (limitDays > 0) {
     params.push(limitDays);
     ageFilter = `AND MIN(u.created_at) < NOW() - ($${params.length}::int * INTERVAL '1 day')`;
   }
+  let cursorFilter = '';
+  if (after) {
+    const sessionParam = `$${params.push(after.sessionId)}`;
+    cursorFilter = after.cursorTime === null
+      ? `AND MIN(u.created_at) IS NULL AND ${SESSION_ID} > ${sessionParam}`
+      : `AND (MIN(u.created_at) IS NULL OR (MIN(u.created_at), ${SESSION_ID}) > ($${params.push(after.cursorTime)}, ${sessionParam}))`;
+  }
   const r = await pool.query(`
-    SELECT ${SESSION_ID} AS session_id, MIN(u.created_at) AS first_ts, COUNT(*)::int AS record_count
+    SELECT ${SESSION_ID} AS session_id, MIN(u.created_at) AS first_ts,
+      MIN(u.created_at)::text AS cursor_time, COUNT(*)::int AS record_count
     FROM usage_records u
     WHERE ${SESSION_ID} IS NOT NULL
     GROUP BY 1
     HAVING COUNT(*) >= 2
       AND BOOL_OR(${SESSION_ARCHIVED}) IS NOT TRUE
       ${ageFilter}
-    ORDER BY first_ts ASC, session_id ASC
+      ${cursorFilter}
+    ORDER BY first_ts ASC NULLS LAST, session_id ASC
     LIMIT $${params.length + 1}
   `, [...params, batchSize]);
   return r.rows.map((row) => ({
     sessionId: row.session_id,
     firstTs: row.first_ts,
+    cursorTime: row.cursor_time,
     recordCount: Number(row.record_count || 0),
   }));
+}
+
+async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
+  const sessions = await readCompressibleSessions(limitDays, batchSize);
+  return sessions.map(({ sessionId, firstTs, recordCount }) => ({ sessionId, firstTs, recordCount }));
 }
 
 // ---------- 导出 2：压缩单个会话（单会话事务） ----------
@@ -296,11 +311,11 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
   let batches = 0;
   let aborted = false;
   const maxHealthCheckRetries = Math.max(0, Number(healthCheckRetries) || 0);
+  let after;
 
   while (true) {
-    const sessions = await findCompressibleSessions(limitDays, maxSessions);
-    if (!sessions.length) break;
-
+    const batchSize = maxTotalSessions > 0 ? Math.min(maxSessions, maxTotalSessions - totalSessions) : maxSessions;
+    const sessions = await readCompressibleSessions(limitDays, batchSize, after);
     if (checkHealth) {
       let healthy = await isHealthy();
       for (let attempt = 0; !healthy && attempt < maxHealthCheckRetries; attempt++) {
@@ -342,6 +357,8 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
       logRetention(`[压缩] 达到单次运行会话数上限（${maxTotalSessions}），停止`);
       break;
     }
+    if (sessions.length < batchSize) break;
+    after = sessions.at(-1);
     await sleep(2000);
   }
 
