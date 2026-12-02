@@ -132,12 +132,15 @@ test('交错的日趋势独立计算各序列间隔，并使用当天去重后�
     day('a1', '2026-01-20', '2026-01-20T00:00:00Z'),
     day('a1', '2026-01-20', '2026-01-20T10:00:00Z', { provider_id: 'p2' }),
     day('a2', '2026-01-20', '2026-01-20T08:00:00Z'),
-    day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { first_observed_at: '2026-01-21T10:00:00Z' }),
-    day('a2', '2026-01-21', '2026-01-21T09:00:00Z'),
+    day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { first_observed_at: '2026-01-21T10:00:00Z', sample_count: 12 }),
+    day('a2', '2026-01-21', '2026-01-21T09:00:00Z', { sample_count: 2 }),
+    day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { provider_id: 'p2', first_observed_at: '2026-01-21T10:00:00Z', sample_count: 3 }),
+    day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { provider_id: 'p2', sample_count: 99 }),
   ];
   const result = await queryProviderQuotaOverview(mockPool([[sample], daily, []]), range);
   assert.equal(result.coverage.gaps, 1);
-  assert.equal(result.trend.length, 5);
+  assert.equal(result.coverage.samples, 5);
+  assert.equal(result.trend.length, 6);
 });
 
 test('供应商用量在多个账户间复用，但趋势只返回可见供应商的原始日期行', async () => {

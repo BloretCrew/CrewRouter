@@ -120,28 +120,35 @@ function groupItems(accounts) {
 }
 
 function summarizeOrderedQuotaTrend(trendRows) {
-  const uniqueByAccountDate = new Map();
-  for (const row of trendRows) {
-    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date]);
-    uniqueByAccountDate.set(key, row);
-  }
+  const rowsBySeries = new Map();
   const previousEndBySeries = new Map();
   const consumptionByGroup = new Map();
   let samples = 0;
   let gaps = 0;
-  for (const row of uniqueByAccountDate.values()) {
-    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]);
-    const previousEnd = previousEndBySeries.get(key);
-    const quality = row.quality || {};
-    if ((quality.last_event || quality.event) === 'gap' ||
-        (previousEnd !== undefined && Date.parse(row.first_observed_at || row.observed_at) - previousEnd > 86400000)) gaps++;
-    previousEndBySeries.set(key, Date.parse(row.observed_at));
-    samples += Number(row.sample_count || 0);
-    if (row.observed_consumption != null) {
-      const groupKey = quotaGroupKey(row);
-      consumptionByGroup.set(groupKey, (consumptionByGroup.get(groupKey) ?? 0) + Number(row.observed_consumption));
+  let currentDate;
+  function summarizeDay() {
+    for (const [series, row] of rowsBySeries) {
+      const previousEnd = previousEndBySeries.get(series);
+      const quality = row.quality || {};
+      if ((quality.last_event || quality.event) === 'gap' ||
+          (previousEnd !== undefined && Date.parse(row.first_observed_at || row.observed_at) - previousEnd > 86400000)) gaps++;
+      previousEndBySeries.set(series, Date.parse(row.observed_at));
+      samples += Number(row.sample_count || 0);
+      if (row.observed_consumption != null) {
+        const groupKey = quotaGroupKey(row);
+        consumptionByGroup.set(groupKey, (consumptionByGroup.get(groupKey) ?? 0) + Number(row.observed_consumption));
+      }
     }
+    rowsBySeries.clear();
   }
+  for (const row of trendRows) {
+    if (row.date !== currentDate) {
+      summarizeDay();
+      currentDate = row.date;
+    }
+    rowsBySeries.set(JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]), row);
+  }
+  summarizeDay();
   return { samples, gaps, consumptionByGroup };
 }
 
@@ -273,6 +280,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const trendSeen = new Set();
   const trendRows = [];
   let firstObserved = null;
+  let trendDate;
   for (const row of historyRows) {
     if (!matchesSelectedStatus(row) || (contributionFiltered && !hasContribution(row))) continue;
     if (row.date == null) {
@@ -281,7 +289,11 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
       }
       continue;
     }
-    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date, row.provider_id]);
+    if (trendDate !== row.date) {
+      trendSeen.clear();
+      trendDate = row.date;
+    }
+    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.provider_id]);
     if (trendSeen.has(key)) continue;
     trendSeen.add(key);
     trendRows.push(row);
