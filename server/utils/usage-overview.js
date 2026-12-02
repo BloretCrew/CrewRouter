@@ -8,7 +8,7 @@ const OVERVIEW_GROUPS = { daily: ['day'], source: ['request_source'], daily_sour
 const USER_GROUPS = { hourly: ['hour'], summary: [], model: ['model_id'], source_model: ['model_id', 'request_source'], api_key: ['api_key_id'] };
 const ADMIN_GROUPS = { member: ['user_id'], model_provider: ['model_id', 'provider_id'], provider: ['provider_id'], source_model: ['model_id', 'request_source'] };
 
-async function readUsageOverview(db, where, params, { user = false, admin = false } = {}) {
+async function readUsageOverview(db, where, params, { user = false, admin = false, limitSourceModels = true } = {}) {
   const groups = Object.entries({ ...OVERVIEW_GROUPS, ...(user ? USER_GROUPS : admin ? ADMIN_GROUPS : {}) });
   const columns = [...new Set(groups.flatMap(([, columns]) => columns))];
   const groupNames = groups.map(([name, keys]) => {
@@ -40,7 +40,7 @@ async function readUsageOverview(db, where, params, { user = false, admin = fals
       ${user || admin ? ', SUM(latency_ms) AS latency_total, COUNT(latency_ms) AS latency_samples' : ''}
     FROM ${user ? 'filtered_usage' : `(${detailSql}) detail`}
     GROUP BY GROUPING SETS (${groups.map(([, keys]) => `(${keys.join(', ')})`).join(', ')})`;
-  const sql = user ? userUsageBreakdownSql(detailSql, groupedSql)
+  const sql = user ? userUsageBreakdownSql(detailSql, groupedSql, limitSourceModels)
     : admin ? adminUsageOverviewSql(groupedSql)
       : `${groupedSql} ORDER BY dimensions, date ASC, requests DESC, request_source ASC`;
   const { rows } = await db.query(sql, params);

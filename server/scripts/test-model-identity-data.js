@@ -729,6 +729,7 @@ async function testUsageOverviews(client) {
   let dualPlan = null;
   let failArchive = false;
   let archiveRows;
+  let archivedSourceModels;
   let archiveLatency = { latency_total: 30, latency_samples: 1 };
   const archiveCalls = [];
   const snapshotCommands = [];
@@ -765,7 +766,10 @@ async function testUsageOverviews(client) {
             tokens: daily.reduce((sum, row) => sum + row.tokens, 0), ...archiveLatency }] : [];
           const byApiKey = daily.length ? [{ key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test',
             requests: byModel[0].requests, tokens: byModel[0].tokens, cost: 0.75, cached_tokens: 1 }] : [];
-          return { daily, sources, dailyBySource, byModel, byApiKey };
+          const bySourceModel = archivedSourceModels ?? byModel.map(({ model_id, model_name, requests, tokens }) => ({
+            request_source: 'codex', model_id, model_name, requests, tokens, cost: 0.75,
+          }));
+          return { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel };
         },
       };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -871,6 +875,9 @@ async function testUsageOverviews(client) {
   assert.equal(archived.summary.avg_latency, 30);
   assert.equal(archived.byModel[0].requests, 2);
   assert.equal(archived.byApiKey[0].requests, 2);
+  assert.deepEqual(archived.bySourceModel[0], {
+    request_source: 'codex', model_id: 'local', model_name: 'Resolved model', requests: 2, tokens: 30, cost: 0.75,
+  });
   assert.equal(archived.summary.total_tokens, 30);
   assert.equal(archiveCalls[0].teamId, '9');
   const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -899,6 +906,10 @@ async function testUsageOverviews(client) {
   assert.equal(partial.summary.avg_latency, 36);
   assert.equal(partial.byModel[0].requests, 5);
   assert.equal(partial.byModel[0].tokens, 159);
+  assert.deepEqual(partial.bySourceModel[0], {
+    request_source: 'codex', model_id: 'local', model_name: 'Resolved model', requests: 5, tokens: 159, cost: 100.5,
+  });
+  assert.equal(partial.bySourceModel.length, 1);
   assert.deepEqual(partial.byApiKey[0], {
     key_id: 4, key_name: 'key,"quoted"', key_prefix: 'sk-test', requests: 4, tokens: 60, cost: 1.5, cached_tokens: 7,
   });
@@ -937,6 +948,24 @@ async function testUsageOverviews(client) {
   ]);
   assert.equal(fragmented.summary.total_requests, 12);
   assert.equal(fragmented.summary.total_tokens, 40);
+  await assertSingleOverviewScan();
+
+  await client.query(`INSERT INTO usage_records (id, user_id, model_id, request_source, created_at)
+    SELECT 1000 + number, 41, 'missing-' || number, 'codex', '2026-11-05 09:00'
+    FROM generate_series(50001, 50080) AS number`);
+  dualPlan = { agg: { start: '2026-11-04', end: '2026-11-04' } };
+  archiveRows = [{ date: '2026-11-04', requests: 162, tokens: 11 }];
+  archivedSourceModels = [
+    ...Array.from({ length: 80 }, (_, index) => ({
+      request_source: 'codex', model_id: `archived-${index}`, model_name: null, requests: 2, tokens: 0, cost: 0,
+    })),
+    { request_source: 'codex', model_id: 'missing-50081', model_name: null, requests: 2, tokens: 11, cost: 0.25 },
+  ];
+  const mergedRanking = await overview({ start: '2026-11-04', end: '2026-11-05' });
+  assert.equal(mergedRanking.bySourceModel.length, 80);
+  assert.deepEqual(mergedRanking.bySourceModel[0], {
+    request_source: 'codex', model_id: 'missing-50081', model_name: null, requests: 3, tokens: 11, cost: 0.25,
+  });
   await assertSingleOverviewScan();
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {

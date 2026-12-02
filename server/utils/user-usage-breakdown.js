@@ -1,12 +1,14 @@
 'use strict';
 
-function userUsageBreakdownSql(detailSql, groupedSql) {
+const SOURCE_MODEL_LIMIT = 80;
+
+function userUsageBreakdownSql(detailSql, groupedSql, limitSourceModels) {
   return `WITH filtered_usage AS MATERIALIZED (${detailSql}),
     grouped_usage AS MATERIALIZED (${groupedSql}), model_usage AS (
       SELECT * FROM grouped_usage WHERE dimensions = 'model'
       UNION ALL
       (SELECT * FROM grouped_usage WHERE dimensions = 'source_model'
-       ORDER BY requests DESC, request_source ASC, model_id ASC LIMIT 80)
+       ${limitSourceModels ? `ORDER BY requests DESC, request_source ASC, model_id ASC LIMIT ${SOURCE_MODEL_LIMIT}` : ''})
     )
     SELECT usage.*, models.name, NULL AS key_prefix
     FROM model_usage usage
@@ -68,6 +70,11 @@ function addUsageFields(target, row, fields) {
   }
 }
 
+function compareModelIds(left, right) {
+  if (left == null) return Number(right != null);
+  return right == null ? -1 : left.localeCompare(right);
+}
+
 function mergeUserModelUsage(detail, archived) {
   if (!archived.length) return detail.map(({ latency_total, latency_samples, ...row }) => row);
   const models = new Map();
@@ -77,8 +84,7 @@ function mergeUserModelUsage(detail, archived) {
     addUsageFields(model, row, ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'latency_total', 'latency_samples']);
     models.set(id, model);
   }
-  return [...models.values()].sort((left, right) => right.requests - left.requests ||
-    (left.model_id == null ? Number(right.model_id != null) : right.model_id == null ? -1 : left.model_id.localeCompare(right.model_id)))
+  return [...models.values()].sort((left, right) => right.requests - left.requests || compareModelIds(left.model_id, right.model_id))
     .map(({ latency_total, latency_samples, ...row }) => ({ ...row, avg_latency: latency_samples ? latency_total / latency_samples : null }));
 }
 
@@ -94,4 +100,21 @@ function mergeUserApiKeyUsage(detail, archived) {
   return [...keys.values()].sort((left, right) => right.requests - left.requests || left.key_id - right.key_id);
 }
 
-module.exports = { userUsageBreakdownSql, splitUserUsageBreakdown, mergeUserModelUsage, mergeUserApiKeyUsage };
+function mergeUserSourceModelUsage(detail, archived) {
+  if (!archived.length) return detail;
+  const combinations = new Map();
+  for (const row of [...detail, ...archived]) {
+    const { request_source, model_name } = row;
+    const model_id = row.model_id || null;
+    const id = JSON.stringify([request_source, model_id]);
+    const combination = combinations.get(id) ?? { request_source, model_id, model_name };
+    addUsageFields(combination, row, ['requests', 'tokens', 'cost']);
+    combinations.set(id, combination);
+  }
+  return [...combinations.values()].sort((left, right) => right.requests - left.requests ||
+    left.request_source.localeCompare(right.request_source) ||
+    compareModelIds(left.model_id, right.model_id))
+    .slice(0, SOURCE_MODEL_LIMIT);
+}
+
+module.exports = { userUsageBreakdownSql, splitUserUsageBreakdown, mergeUserModelUsage, mergeUserApiKeyUsage, mergeUserSourceModelUsage };

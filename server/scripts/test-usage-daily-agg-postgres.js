@@ -145,7 +145,7 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
       ('2025-08-03', 41, 'included', 1, 'codex', 32, 99, 99, 0, 0, 0, 0, 0)`);
 
   const options = { start: '2025-08-01', end: '2025-08-02', userId: 41 };
-  const { daily, sources, dailyBySource, byModel, byApiKey } = await agg.fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 });
+  const { daily, sources, dailyBySource, byModel, byApiKey, bySourceModel } = await agg.fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 });
   assert.deepEqual(Array.from(daily, row => row.date), ['2025-08-01', '2025-08-02']);
   assert.deepEqual({ ...daily[0], avg_latency: Number(daily[0].avg_latency) }, {
     date: '2025-08-01', requests: '3', tokens: '30', prompt_tokens: '22', completion_tokens: '8',
@@ -159,13 +159,20 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.equal(byModel.length, 1);
   assert.equal(byModel[0].model_name, 'Included model');
   assert.equal(byModel[0].requests, '4');
+  assert.deepEqual(Array.from(bySourceModel, row => ({ ...row })), [{
+    request_source: 'codex', model_id: 'included', model_name: 'Included model', requests: '4', tokens: '30', cost: '0.75',
+  }]);
   assert.deepEqual(Array.from(byApiKey, row => ({ ...row })), [{
     key_id: 1, key_name: 'Visible key', key_prefix: 'test-key', requests: '3', tokens: '20', cached_tokens: '4', cost: '0.25',
   }]);
   assert.deepEqual(Array.from(dailyBySource, row => [row.date, row.request_source, row.requests]), [
     ['2025-08-01', 'codex', '3'], ['2025-08-02', 'codex', '1'],
   ]);
-  assert.equal((await agg.fetchArchivedUserOverview(options)).daily[0].requests, '15');
+  const unfiltered = await agg.fetchArchivedUserOverview(options);
+  assert.equal(unfiltered.daily[0].requests, '15');
+  assert.deepEqual(Array.from(unfiltered.bySourceModel, row => [row.request_source, row.model_id, row.model_name, row.requests]), [
+    ['unknown', 'included', 'Included model', '8'], ['codex', 'included', 'Included model', '4'], ['codex', 'other', null, '4'],
+  ]);
   assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).daily[0].requests, '4');
   assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).byModel[0].model_name, null);
   assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).byApiKey.length, 0);

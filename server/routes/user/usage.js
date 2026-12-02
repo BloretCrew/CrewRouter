@@ -11,7 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
-const { mergeUserModelUsage, mergeUserApiKeyUsage } = require('../../utils/user-usage-breakdown');
+const { mergeUserModelUsage, mergeUserApiKeyUsage, mergeUserSourceModelUsage } = require('../../utils/user-usage-breakdown');
 const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
@@ -114,7 +114,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       start_date = range.start;
       end_date = range.end;
     }
-    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [] }) => {
+    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
       const archivedDaily = archive.daily;
       const ranges = remainingUsageRanges(start_date, end_date, archivedDaily);
       if (!ranges.length) return { archive, overview: {
@@ -128,7 +128,9 @@ router.get('/stats', requireAuth, async (req, res) => {
       if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);
       if (filterTeam) filters.push(`u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`);
       if (filterSource) filters.push(`COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`);
-      const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, { user: true });
+      const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, {
+        user: true, limitSourceModels: !archive.bySourceModel.length,
+      });
       return { archive, overview };
     };
 
@@ -177,7 +179,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       dailyBySource: archive.dailyBySource.length
         ? archive.dailyBySource.concat(overview.dailyBySource).sort((left, right) => left.date.localeCompare(right.date))
         : overview.dailyBySource,
-      bySourceModel: overview.bySourceModel,
+      bySourceModel: mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel),
       byPlugin: overview.byPlugin,
       sourceSummary,
       summary
