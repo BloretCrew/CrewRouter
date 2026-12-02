@@ -30,25 +30,20 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   let fetched;
   let previewRows;
   const searchLimits = require('../routes/sessions-view/search-limits');
-  const sharedModule = { exports: {} };
-  const dependencies = {
-    '../../models/database': { pool: { async query(sql, params) {
+  const shared = {
+    ...require('../routes/sessions-view-data'),
+    pool: { async query(sql, params) {
       const result = await db.query(sql, params);
       fetched = result.rows.length;
       previewRows = result.rows;
       return result;
-    } } },
-    '../../logger': { error(_message, error) { throw error; } },
-    '../../utils/usage-session-sql': require('../utils/usage-session-sql'),
-    './search-limits': searchLimits,
+    } },
+    Logger: { error(_message, error) { throw error; } },
   };
-  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8'), {
-    module: sharedModule, require: name => dependencies[name] ?? {},
-  });
   let handler;
   const routeDependencies = {
     express: { Router: () => ({ get(_path, _auth, callback) { handler = callback; } }) },
-    './shared': sharedModule.exports,
+    './shared': shared,
     './search-limits': searchLimits,
   };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/search'), 'utf8'), {

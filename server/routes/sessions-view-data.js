@@ -1,18 +1,34 @@
 'use strict';
+const crypto = require('crypto');
+const { SESSION_KEY_SQL } = require('../utils/usage-session-sql');
+const { SEARCH_EXCERPT_RADIUS } = require('./sessions-view/search-limits');
 
 const DEFAULT_DAYS = 7;
+
 const MAX_DAYS = 90;
+
 const SEARCH_MAX_DAYS = 7;
+
 const DEFAULT_PAGE_SIZE = 20;
+
 const DETAIL_PAGE_SIZE = 10;
+
 const MAX_PAGE_SIZE = 50;
+
 const PRESSURE_WINDOW_TOKENS = 131072;
+
 const PRESSURE_WARNING_PCT = 85;
+
 const PRESSURE_CRITICAL_PCT = 93;
+
 const LIMIT_TEXT = 2000;
+
 const LIMIT_TOOL_ARGS = 500;
+
 const LIMIT_TOOL_RESULT = 800;
+
 const LIMIT_THINKING = 300;
+
 const MAX_EVENTS_PER_RECORD = 120;
 
 function clientEventToTimeline(row) {
@@ -86,6 +102,8 @@ function pressureLevel(totalTokens) {
   return pct >= PRESSURE_CRITICAL_PCT ? 'critical' : pct >= PRESSURE_WARNING_PCT ? 'warning' : 'ok';
 }
 
+const HIDDEN_BLOCKS = /<\/(system-reminder|task-notification|local-command-stdout|local-command-stderr|bash-input|bash-stdout|bash-stderr)>[\s\S]*?/g;
+
 function stripInjectedBlocks(text) {
   let t = String(text || '');
   for (const tag of ['system-reminder', 'task-notification', 'local-command-stdout', 'local-command-stderr']) {
@@ -142,16 +160,21 @@ function contentToText(content) {
   try { return JSON.stringify(content); } catch { return ''; }
 }
 
-function parseMessagesToEvents(messages) {
+function parseMessagesToEvents(messages, {
+  startIndex = 0, endIndex = Infinity, pendingToolNames = Object.create(null), summaryOnly = false, indexOnly = false,
+} = {}) {
   const events = [];
-  const pendingToolNames = Object.create(null); // tool_call_id → name
   const list = Array.isArray(messages) ? messages : [];
 
-  for (const m of list) {
+  const end = Math.min(endIndex, list.length);
+  for (let index = startIndex; index < end; index++) {
+    const m = list[index];
     if (!m || typeof m !== 'object') continue;
     const role = String(m.role || '');
+    if (indexOnly && role !== 'assistant') continue;
 
     if (role === 'system' || role === 'developer') {
+      if (summaryOnly) continue;
       const text = cleanDisplayText(contentToText(m.content));
       if (text) events.push({ type: 'text', role: 'system', text: truncStr(text, LIMIT_TEXT), truncated: text.length > LIMIT_TEXT });
       continue;
@@ -172,7 +195,7 @@ function parseMessagesToEvents(messages) {
         }
         const blocks = m.content.filter(b => b && b.type !== 'tool_result');
         const cleaned = cleanDisplayText(contentToText(blocks));
-        const attachments = blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
+        const attachments = summaryOnly ? [] : blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
           const url = b.image_url?.url || (typeof b.image_url === 'string' ? b.image_url : '') || b.url;
           const source = b.source;
           // 只返回可安全内联的光栅图片；远程图片保留占位，避免自动请求第三方。
@@ -201,11 +224,11 @@ function parseMessagesToEvents(messages) {
     }
 
     if (role === 'assistant') {
-      if (m.reasoning_content) {
+      if (!summaryOnly && !indexOnly && m.reasoning_content) {
         const raw = String(m.reasoning_content).trim();
         if (raw) events.push({ type: 'thinking', preview: truncStr(raw, LIMIT_THINKING), truncated: raw.length > LIMIT_THINKING });
       }
-      const cleanedA = cleanDisplayText(contentToText(m.content));
+      const cleanedA = indexOnly ? '' : cleanDisplayText(contentToText(m.content));
       if (cleanedA) {
         events.push({ type: 'text', role: 'assistant', text: truncStr(cleanedA, LIMIT_TEXT), truncated: cleanedA.length > LIMIT_TEXT });
       }
@@ -213,11 +236,12 @@ function parseMessagesToEvents(messages) {
         for (const block of m.content) {
           if (block && block.type === 'tool_use') {
             if (block.id) pendingToolNames[block.id] = block.name || 'unknown';
+            if (indexOnly) continue;
             events.push({
               type: 'tool_call',
               name: block.name || 'unknown',
               argsPreview: truncStr(safeStringify(block.input), LIMIT_TOOL_ARGS),
-              argsObj: (block.input && typeof block.input === 'object') ? block.input : null,
+              ...(!summaryOnly && { argsObj: block.input && typeof block.input === 'object' ? block.input : null }),
             });
           }
         }
@@ -227,16 +251,19 @@ function parseMessagesToEvents(messages) {
           if (!tc || typeof tc !== 'object') continue;
           const name = tc.function?.name || tc.name || 'unknown';
           if (tc.id) pendingToolNames[tc.id] = name;
+          if (indexOnly) continue;
           const args = tc.function?.arguments ?? tc.arguments ?? tc.input;
-          let argsObj = null;
-          if (args && typeof args === 'object') argsObj = args;
-          else if (typeof args === 'string') { try { argsObj = JSON.parse(args); } catch (_) {} }
-          events.push({
+          const event = {
             type: 'tool_call',
             name,
             argsPreview: truncStr(typeof args === 'string' ? args : safeStringify(args), LIMIT_TOOL_ARGS),
-            argsObj,
-          });
+          };
+          if (!summaryOnly) {
+            event.argsObj = null;
+            if (args && typeof args === 'object') event.argsObj = args;
+            else if (typeof args === 'string') { try { event.argsObj = JSON.parse(args); } catch (_) {} }
+          }
+          events.push(event);
         }
       }
       continue;
@@ -274,13 +301,14 @@ function extractCwd(messages) {
   return null;
 }
 
-const SESSION_KEY_SQL = "COALESCE(\n  NULLIF(u.plugin_meta->'session_identity'->>'logicalSessionKey', ''),\n  NULLIF(u.plugin_meta->'attribution'->>'sessionId', ''),\n  'unknown-v2:' || md5(COALESCE(u.id::text, 'unknown'))\n)";
-
 function escapeLike(value) {
   return String(value).replace(/[\\%_]/g, ch => `\\${ch}`);
 }
 
 function buildExcerpt(text, lowerKeyword) {
+  const SEARCH_EXCERPT_MAX = 300;
+  const SEARCH_MARK_START = '<<<MARK>>>';
+  const SEARCH_MARK_END = '<<<END>>>';
   const raw = String(text || '');
   if (!raw) return null;
   const lower = raw.toLowerCase();
@@ -292,41 +320,125 @@ function buildExcerpt(text, lowerKeyword) {
   if (start > 0) excerpt = `…${excerpt}`;
   if (end < raw.length) excerpt = `${excerpt}…`;
   // 大小写不敏感替换命中词为标记（正则元字符已按字面转义）
-  const kwPattern = lowerKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\module.exports = {');
+  const kwPattern = lowerKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   excerpt = excerpt.replace(new RegExp(kwPattern, 'gi'), m => `${SEARCH_MARK_START}${m}${SEARCH_MARK_END}`);
   // 双重保险：超长截断时避免把 MARK 标记切一半
   if (excerpt.length > SEARCH_EXCERPT_MAX) excerpt = excerpt.slice(0, SEARCH_EXCERPT_MAX);
   return excerpt;
 }
 
-function buildSessionDigest(records) {
-  const parts = [];
-  const toolResults = [];
-  for (const rec of records) {
-    for (const e of rec.events || []) {
+function buildDetailRecords(rawRows) {
+  let previousEvents = [];
+  let previousSerialized = [];
+  const merged = [];
+  for (const row of rawRows) {
+    const events = parseMessagesToEvents(row.messages);
+    // 列级 reasoning_content（响应侧思考）有而消息流里没有 thinking 时补充
+    const reasoningHead = truncStr(String(row.reasoning_content || '').trim(), LIMIT_THINKING);
+    if (reasoningHead && !events.some(e => e.type === 'thinking')) {
+      events.unshift({ type: 'thinking', preview: reasoningHead, truncated: String(row.reasoning_content).length > LIMIT_THINKING });
+    }
+    // 响应正文（模型最终回复）作为 assistant 文本事件追加
+    const responseText = truncStr(String(row.response || '').trim(), LIMIT_TEXT);
+    if (responseText) {
+      events.push({ type: 'text', role: 'assistant', text: responseText, truncated: String(row.response).length > LIMIT_TEXT });
+    }
+    // 跨请求增量去重：客户端每请求重放全量上下文，相邻记录的 events 有长公共前缀。
+    // 只保留相对前一条记录新增的尾部事件；完全相同则 events 置空（前端跳过渲染）。
+    const serialized = [];
+    let common = 0;
+    const maxCommon = Math.min(events.length, previousEvents.length);
+    while (common < maxCommon) {
+      const current = JSON.stringify(events[common]);
+      serialized.push(current);
+      const previous = common < previousSerialized.length
+        ? previousSerialized[common] : JSON.stringify(previousEvents[common]);
+      if (current !== previous) break;
+      common++;
+    }
+    previousEvents = events;
+    previousSerialized = serialized;
+    const start = common >= Math.ceil(events.length / 2) ? common : 0;
+    const eventsTruncated = events.length - start > MAX_EVENTS_PER_RECORD;
+    const newEvents = events.slice(Math.max(start, events.length - MAX_EVENTS_PER_RECORD));
+
+    const record = {
+      id: row.id,
+      ts: row.created_at,
+      model: row.model_id || null,
+      requested_model: row.requested_model ?? null,
+      resolved_model: row.resolved_model ?? null,
+      response_model: row.response_model ?? null,
+      modelIdentities: [{ id: row.id, requested_model: row.requested_model ?? null, resolved_model: row.resolved_model ?? null, response_model: row.response_model ?? null }],
+      tokens: Number(row.tokens_used || 0),
+      cachedTokens: Number(row.cached_tokens || 0),
+      latencyMs: row.latency_ms == null ? null : Number(row.latency_ms),
+      harness: row.request_source,
+      eventsCount: events.length,
+      // 相同请求判定：只取 user 角色文本做指纹（模型回复每次措辞不同，不能参与）
+      userFingerprint: crypto.createHash('sha256').update(
+        JSON.stringify(events.filter(e => e.type === 'text' && e.role === 'user').map(e => e.text))
+      ).digest('hex'),
+      events: newEvents,
+      eventsTruncated,
+      // 上下文指示（压缩前的长度/字节数），压力曲线直读；未压缩记录为 null
+      origCtxMsgs: row.orig_ctx_msgs == null ? null : Number(row.orig_ctx_msgs),
+      origCtxBytes: row.orig_ctx_bytes == null ? null : Number(row.orig_ctx_bytes),
+    };
+    const last = merged.at(-1);
+    if (last?.userFingerprint === record.userFingerprint) {
+      last.modelIdentities.push(...record.modelIdentities);
+      last.tokens += record.tokens;
+      last.cachedTokens += record.cachedTokens;
+      last.repeatCount = (last.repeatCount || 1) + 1;
+      continue;
+    }
+    merged.push(record);
+  }
+  return merged;
+}
+
+function createSessionDigest() {
+  const half = 15000;
+  let first = '';
+  let last = '';
+  let length = 0;
+  const recentTools = [];
+  function append(text) {
+    const part = length ? `\n${text}` : text;
+    if (first.length < half) first += part.slice(0, half - first.length);
+    last = (last + part).slice(-half);
+    length += part.length;
+  }
+  function add(events) {
+    for (const e of events || []) {
       if (e.type === 'text' && (e.role === 'user' || e.role === 'assistant')) {
-        parts.push(`${e.role === 'user' ? '[用户]' : '[助手]'} ${cleanDisplayText(String(e.text || '')).slice(0, 1500)}`);
+        append(`${e.role === 'user' ? '[用户]' : '[助手]'} ${cleanDisplayText(String(e.text || '')).slice(0, 1500)}`);
       } else if (e.type === 'tool_call') {
-        parts.push(`[工具调用] ${String(e.name || 'unknown').slice(0, 100)}: ${cleanDisplayText(String(e.argsPreview || '')).slice(0, 200)}`);
+        append(`[工具调用] ${String(e.name || 'unknown').slice(0, 100)}: ${cleanDisplayText(String(e.argsPreview || '')).slice(0, 200)}`);
       } else if (e.type === 'tool_result') {
-        toolResults.push(e);
+        recentTools.push(e);
+        if (recentTools.length > 5) recentTools.shift();
       }
     }
   }
-  const recentTools = toolResults.slice(-5);
-  const errorTools = recentTools.filter(e => e.is_error);
-  const normalTools = recentTools.filter(e => !e.is_error);
-  const selectedTools = errorTools.concat(normalTools).slice(0, 5);
-  for (const e of selectedTools) {
-    const result = cleanDisplayText(String(e.resultPreview || '')).slice(0, LIMIT_TOOL_RESULT);
-    if (result) parts.push(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
+  function finish() {
+    const selectedTools = recentTools.filter(event => event.is_error).concat(recentTools.filter(event => !event.is_error));
+    for (const e of selectedTools) {
+      const result = cleanDisplayText(String(e.resultPreview || '')).slice(0, LIMIT_TOOL_RESULT);
+      if (result) append(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
+    }
+    if (length <= half) return first;
+    if (length <= 2 * half) return first + last.slice(2 * half - length);
+    return `${first}\n[……中间内容省略……]\n${last}`;
   }
-  let text = parts.join('\n');
-  if (text.length > 30000) {
-    const half = 15000;
-    text = text.slice(0, half) + '\n[……中间内容省略……]\n' + text.slice(-half);
-  }
-  return text;
+  return { add, finish };
 }
 
-module.exports = { clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE };
+function buildSessionDigest(records) {
+  const digest = createSessionDigest();
+  for (const record of records) digest.add(record.events);
+  return digest.finish();
+}
+
+module.exports = { DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, createSessionDigest, buildSessionDigest, SESSION_KEY_SQL };

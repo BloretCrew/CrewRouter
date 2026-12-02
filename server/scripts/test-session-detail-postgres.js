@@ -159,14 +159,10 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     SELECT id, 42, NOW(), '{"session_identity":{"logicalSessionKey":"long"}}', messages, storage_mode, delta_seq, delta_base
     FROM jsonb_to_recordset($1::jsonb) AS batch(id int, messages jsonb, storage_mode text, delta_seq int, delta_base int)
   `, [JSON.stringify(plan)]);
-  const sharedModule = { exports: {} };
-  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8'), {
-    module: sharedModule, require: name => name === '../../utils/usage-session-sql' ? require('../utils/usage-session-sql') : {},
-  });
   const summaryModule = { exports: {} };
   const summaryDependencies = {
     'node:util': require('node:util'),
-    './shared': sharedModule.exports,
+    '../sessions-view-data': pagination,
     '../../utils/usage-session-sql': require('../utils/usage-session-sql'),
     '../../utils/usage-compress-codec': require('../utils/usage-compress-codec'),
   };

@@ -3,7 +3,7 @@
 const { isDeepStrictEqual } = require('node:util');
 const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
 const { createSessionDecoder } = require('../../utils/usage-compress-codec');
-const { parseMessagesToEvents, createSessionDigest, LIMIT_TEXT } = require('./shared');
+const { parseMessagesToEvents, createSessionDigest, LIMIT_TEXT } = require('../sessions-view-data');
 
 const BATCH_SIZE = 32;
 

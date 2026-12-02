@@ -186,7 +186,7 @@ function buildSessionsView() {
   if (!fs.existsSync(path.join(dir, '_split.json'))) return null;
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, '_split.json'), 'utf8'));
   const entry = fs.readFileSync(entryPath, 'utf8');
-  const files = [['shared', path.join(dir, 'shared.js'), false], ...[...entry.matchAll(/router\.use\(require\('\.\/sessions-view\/([^')]+)'\)\)/g)].map(([, name]) => [name, path.join(dir, `${name}.js`), false])];
+  const files = [['shared', path.join(dir, 'shared.js')], ['data', path.join(routesDir, 'sessions-view-data.js')], ...[...entry.matchAll(/router\.use\(require\('\.\/sessions-view\/([^')]+)'\)\)/g)].map(([, name]) => [name, path.join(dir, `${name}.js`)])];
   const chunks = [];
   for (const [name, file] of files) {
     const text = fs.readFileSync(file, 'utf8');
