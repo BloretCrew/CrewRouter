@@ -7,6 +7,7 @@ const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureProviderUsageHistory, archiveProviderUsage } = require('../utils/provider-usage-history');
 const { queryProviderQuotaOverview, queryProviderQuotaHistory, queryUsageContribution } = require('../utils/provider-quota-stats');
 const { queryMultiDimensionStats } = require('../utils/multi-dimension-stats');
+const { readAdminMultiStats } = require('../utils/admin-multi-stats-query');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
 test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明细清理回退', async context => {
@@ -84,6 +85,9 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     const associatedProject = await queryMultiDimensionStats(db, { ...projectQuery, data_source: 'association' }, 'user', 1);
     assert.deepEqual(liveProject.rows.map(row => [row.values, row.labels, row.requests]), [[['project'], ['project'], 1]]);
     assert.deepEqual(associatedProject.rows, liveProject.rows);
+    const readProjectReport = workspace_path => readAdminMultiStats(db, { data_source: 'association', workspace_path }, range);
+    assert.equal((await readProjectReport('project')).summary.requests, '1');
+    assert.equal((await readProjectReport('__unknown__')).rows[0].workspace_path, '__unknown__');
     const teamUsage = await queryMultiDimensionStats(db, { ...range, dimensions: 'source', team_id: '2' }, 'admin');
     assert.deepEqual(teamUsage.rows.map(row => [row.values, row.tokens]), [[['cli'], 100]], 'Team 筛选保留用户连接');
     await db.query(`SAVEPOINT model_lookup;
@@ -172,6 +176,7 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     const archived = await queryProviderQuotaOverview(db, range, 'user', 1);
     assert.equal(archived.accounts[0].requests, 1, '归档后未清理不重复');
     assert.deepEqual(await workspaceUsage({ workspace_path: 'project' }), forProject, '项目筛选兼容归档用量');
+    assert.equal((await readProjectReport('project')).summary.requests, '1');
     const archivedProject = await queryMultiDimensionStats(db, { ...projectQuery, data_source: 'association' }, 'user', 1);
     assert.deepEqual(archivedProject.rows, liveProject.rows, '归档后按项目分组不重复计数');
     await db.query('DELETE FROM usage_records WHERE id=1; DELETE FROM provider_quota_observations');

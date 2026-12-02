@@ -31,10 +31,13 @@ async function readAdminMultiStats(db, query, { start, end }) {
   const modelParam = addFilter(query.model_id, association ? null : 'u.model_id = ?');
   const providerParam = addFilter(query.provider_id, association ? null : 'u.provider_id = ?');
   const requestSourceParam = addFilter(query.request_source, association ? null : `${requestSource} = ?`);
-  addFilter(query.workspace_path, `COALESCE(${project}, '__unknown__') = ?`);
+  const workspaceParam = addFilter(query.workspace_path, association ? null : `COALESCE(${project}, '__unknown__') = ?`);
 
+  const source = association ? makeProviderUsageSourceSql({
+    bounded: true, userParam, providerParam, modelParam, requestSourceParam, workspaceParam,
+  }) : 'usage_records';
   const from = `
-    FROM ${association ? makeProviderUsageSourceSql({ bounded: true, userParam, providerParam, modelParam, requestSourceParam }) : 'usage_records'} u
+    FROM ${source} u
     LEFT JOIN users usr ON usr.id = u.user_id
     LEFT JOIN teams t ON t.id = usr.team_id
     LEFT JOIN providers p ON p.id = u.provider_id

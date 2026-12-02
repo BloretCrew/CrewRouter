@@ -41,7 +41,8 @@ test('批量用量按工作区读取和归档保持计数，并允许数据库�
     INSERT INTO usage_records
       SELECT id, '2026-01-01', 1, 'provider', 'model', 1, 'codex', 2, 0.25 FROM generate_series(1, 10000) id;
     INSERT INTO usage_message_analysis
-      SELECT id, CASE WHEN id % 4 = 0 THEN '  /project  ' ELSE ' ' END FROM generate_series(2, 10000, 2) id;
+      SELECT id, CASE WHEN id % 4 = 0 THEN '  /project  ' WHEN id = 2 THEN '__unknown__' WHEN id <> 6 THEN ' ' END
+      FROM generate_series(2, 10000, 2) id;
     ANALYZE usage_records;
     ANALYZE usage_message_analysis`);
   await ensureProviderUsageHistory(client);
@@ -54,21 +55,34 @@ test('批量用量按工作区读取和归档保持计数，并允许数据库�
     const { rows } = await client.query(`EXPLAIN (COSTS OFF, FORMAT JSON) ${sql}`, params);
     return rows[0]['QUERY PLAN'][0].Plan;
   }
-  function hasWorkspaceHashJoin(plan) {
-    return (plan['Node Type'] === 'Hash Join' && plan['Hash Cond']?.includes('analysis.usage_id'))
-      || (plan.Plans ?? []).some(hasWorkspaceHashJoin);
+  function planHas(plan, matches) {
+    return matches(plan) || (plan.Plans ?? []).some(child => planHas(child, matches));
   }
+  const workspaceHashJoin = plan => plan['Node Type'] === 'Hash Join' && plan['Hash Cond']?.includes('analysis.usage_id');
 
-  assert.ok(hasWorkspaceHashJoin(await explain(readWorkspaces, dates)), '宽范围查询不应逐行探测工作区');
+  assert.ok(planHas(await explain(readWorkspaces, dates), workspaceHashJoin), '宽范围查询不应逐行探测工作区');
   const expected = [{ workspace_path: '/project', requests: 2500, tokens: 5000 },
     { workspace_path: '__unknown__', requests: 7500, tokens: 15000 }];
   assert.deepEqual((await client.query(readWorkspaces, dates)).rows, expected);
+  const filteredSource = makeProviderUsageSourceSql({ bounded: true, includeWorkspace: false, workspaceParam: 3 });
+  const filteredTotals = `SELECT SUM(request_count)::int AS requests, SUM(tokens_used)::int AS tokens FROM ${filteredSource} usage`;
+  const assertFilteredTotals = async () => {
+    for (const { workspace_path, ...totals } of expected) {
+      assert.deepEqual((await client.query(filteredTotals, [...dates, workspace_path])).rows, [totals]);
+    }
+    assert.deepEqual((await client.query(filteredTotals, [...dates, 'missing'])).rows, [{ requests: null, tokens: null }]);
+  };
+  const filteredPlan = await explain(filteredTotals, [...dates, '/project']);
+  assert.ok(planHas(filteredPlan, plan => plan['Relation Name'] === 'usage_message_analysis' && plan.Filter?.includes('/project')),
+    '具体工作区应在扫描分析表时筛选，而不是在连接后筛选');
+  await assertFilteredTotals();
   const archiveClient = { async query(sql, params) {
-    assert.ok(hasWorkspaceHashJoin(await explain(sql, params)), '日期归档应能批量连接工作区');
+    assert.ok(planHas(await explain(sql, params), workspaceHashJoin), '日期归档应能批量连接工作区');
     return client.query(sql, params);
   } };
   assert.deepEqual(await archiveProviderUsage(archiveClient, { start: dates[0], end: dates[1] }), { rows: 2 });
   assert.deepEqual((await client.query(readWorkspaces, dates)).rows, expected);
+  await assertFilteredTotals();
 });
 
 test('供应商用量归档与清理索引', async context => {

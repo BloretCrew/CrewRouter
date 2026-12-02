@@ -1,5 +1,7 @@
 'use strict';
 
+const UNKNOWN_WORKSPACE = '__unknown__';
+const WORKSPACE_PATH = "NULLIF(TRIM(analysis.workspace_path), '')";
 const USAGE_FIELDS = {
   agg_date: 'u.created_at::date',
   user_id: 'COALESCE(u.user_id, 0)',
@@ -7,7 +9,7 @@ const USAGE_FIELDS = {
   model_id: "COALESCE(u.model_id, '')",
   api_key_id: 'COALESCE(u.api_key_id, 0)',
   request_source: "COALESCE(NULLIF(u.request_source, ''), 'unknown')",
-  workspace_path: "COALESCE(NULLIF(TRIM(analysis.workspace_path), ''), '__unknown__')",
+  workspace_path: `COALESCE(${WORKSPACE_PATH}, '${UNKNOWN_WORKSPACE}')`,
   tokens_used: 'COALESCE(u.tokens_used, 0)',
   cost: 'COALESCE(u.cost, 0)',
 };
@@ -65,7 +67,9 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
-function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam, modelParam, apiKeyParam, requestSourceParam, includeWorkspace = true } = {}) {
+function makeProviderUsageSourceSql({
+  bounded = false, userParam, providerParam, modelParam, apiKeyParam, requestSourceParam, workspaceParam, includeWorkspace = true,
+} = {}) {
   const archived = bounded ? ['agg_date >= $1::date', 'agg_date <= $2::date'] : [];
   const live = bounded ? ["u.created_at >= $1::date", "u.created_at < ($2::date + INTERVAL '1 day')"] : [];
   for (const [column, position, type, missing] of [
@@ -82,13 +86,20 @@ function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam,
     archived.push(`(request_source = ${source} OR (${source} = 'unknown' AND request_source = ''))`);
     live.push(`(u.request_source = ${source} OR (${source} = 'unknown' AND (u.request_source IS NULL OR u.request_source = '')))`);
   }
+  if (workspaceParam !== undefined) {
+    const workspace = usageParameter(workspaceParam, 'text');
+    archived.push(`workspace_path = ${workspace}`);
+    live.push(`((analysis.workspace_path IS NOT NULL AND ${WORKSPACE_PATH} = ${workspace})
+      OR (${workspace} = '${UNKNOWN_WORKSPACE}' AND ${WORKSPACE_PATH} IS NULL))`);
+  }
   live.push(UNARCHIVED_USAGE);
   const dimensions = includeWorkspace ? DIMENSION_FIELDS : DIMENSION_FIELDS.filter(field => field !== 'workspace_path');
+  const joinWorkspace = includeWorkspace || workspaceParam !== undefined;
   return `(SELECT ${dimensions.join(', ')}, request_count, ${METRIC_FIELDS.join(', ')} FROM provider_usage_daily_agg
     ${archived.length ? `WHERE ${archived.join(' AND ')}` : ''}
     UNION ALL
     SELECT ${normalizedUsageColumns(dimensions)}, 1::bigint AS request_count, ${normalizedUsageColumns(METRIC_FIELDS)}
-    FROM usage_records u ${includeWorkspace ? WORKSPACE_JOIN : ''}
+    FROM usage_records u ${joinWorkspace ? WORKSPACE_JOIN : ''}
     WHERE ${live.join(' AND ')})`;
 }
 

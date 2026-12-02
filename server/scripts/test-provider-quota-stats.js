@@ -270,7 +270,8 @@ test('请求关联的筛选从长期源读取，不通过当前模型推断历�
   assert.match(sql, /model_id = \$3::text.*api_key_id = \$4::int/);
   assert.match(sql, /u.model_id = \$3::text/);
   assert.match(sql, /u.api_key_id = \$4::int/);
-  assert.match(sql, /u.workspace_path/);
+  assert.match(sql, /workspace_path = \$6::text/);
+  assert.match(sql, /NULLIF\(TRIM\(analysis\.workspace_path\), ''\) = \$6::text/);
   assert.match(sql, /LEFT JOIN usage_message_analysis analysis ON analysis\.usage_id = u\.id/);
   assert.deepEqual(params, ['2026-01-01', '2026-01-31', 'm1', '5', '2', 'project']);
 });

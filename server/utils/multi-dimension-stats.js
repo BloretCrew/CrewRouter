@@ -138,8 +138,8 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   const estimateMode = query.quota_mode === 'member_estimate' || query.quota_estimate_internal === 'true';
   const aggregationLimit = estimateMode && dimensions.includes('user') ? 10000 : 30;
   const params = association ? [filters.start, filters.end] : start ? [start, end] : [days];
-  const sourceOptions = { bounded: true, includeWorkspace };
-  const sourceFilters = { user_id: 'userParam', provider_id: 'providerParam', model_id: 'modelParam', api_key_id: 'apiKeyParam', request_source: 'requestSourceParam' };
+  const sourceOptions = { bounded: true, includeWorkspace: dimensions.includes('project') };
+  const sourceFilters = { user_id: 'userParam', provider_id: 'providerParam', model_id: 'modelParam', api_key_id: 'apiKeyParam', request_source: 'requestSourceParam', workspace_path: 'workspaceParam' };
   if (scope === 'user') {
     params.push(userId);
     if (association) sourceOptions.userParam = params.length;

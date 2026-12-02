@@ -222,7 +222,7 @@ async function queryUsageContribution(pool, options, scope, userId) {
   const params = [options.start, options.end];
   const conditions = [];
   const bind = value => { params.push(value); return `$${params.length}`; };
-  const sourceOptions = { bounded: true, includeWorkspace: Boolean(options.workspace_path) };
+  const sourceOptions = { bounded: true, includeWorkspace: false };
   if (scope === 'user') {
     sourceOptions.userParam = params.push(userId);
     conditions.push(providerQuotaVisibility('u.provider_id', sourceOptions.userParam));
@@ -232,7 +232,7 @@ async function queryUsageContribution(pool, options, scope, userId) {
     if (options[key]) sourceOptions[param] = params.push(options[key]);
   }
   if (options.team_id) conditions.push(`EXISTS (SELECT 1 FROM users usr WHERE usr.id = u.user_id AND usr.team_id = ${bind(options.team_id)})`);
-  if (sourceOptions.includeWorkspace) conditions.push(`u.workspace_path = ${bind(options.workspace_path)}`);
+  if (options.workspace_path) sourceOptions.workspaceParam = params.push(options.workspace_path);
   const result = await pool.query(`SELECT u.provider_id, u.agg_date::text AS date,
     SUM(u.request_count)::bigint AS requests, COALESCE(SUM(u.tokens_used), 0)::bigint AS tokens, COALESCE(SUM(u.cost), 0)::numeric AS cost
     FROM ${makeProviderUsageSourceSql(sourceOptions)} u ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
