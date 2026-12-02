@@ -1128,7 +1128,15 @@ body.blora-page::before { content: none; }
 }
 
 /* 旧版弹窗（.modal-content 由 blora-dialog.js 适配器托管，组件面板透明）：
-   内容层本身改成玻璃面板 */
+   内容层本身改成玻璃面板；同时关闭 ::part(panel) 的模糊与透镜，避免内外双层嵌套 */
+blora-dialog.lg-scope[data-legacy-prepared="true"]::part(panel),
+blora-dialog.lg-scope:has(> .modal-content)::part(panel) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
 blora-dialog.lg-scope > .modal-content {
   isolation: isolate;
   border: 0;
@@ -1139,7 +1147,9 @@ blora-dialog.lg-scope > .modal-content {
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
   color: var(--lg-fg);
+  transition: opacity .2s var(--ease-out), scale .5s var(--spring-soft);
 }
+@starting-style { blora-dialog.lg-scope[open] > .modal-content { opacity: 0; scale: .9; } }
 blora-dialog.lg-scope > .modal-content .modal-header h3 {
   color: var(--lg-fg);
   font-family: var(--lg-font-display);
@@ -1654,7 +1664,9 @@ blora-command[open] {
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
   color: var(--lg-fg);
+  transition: opacity .2s var(--ease-out), scale .5s var(--spring-soft);
 }
+@starting-style { .trace-report-dialog { opacity: 0; scale: .9; } }
 .trace-report-dialog-head h3 { color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
 .trace-report-dialog > p { color: var(--lg-fg-secondary); }
 .trace-report-table-wrap table { border-collapse: separate; border-spacing: 0; }
@@ -1696,6 +1708,11 @@ blora-command[open] {
   -webkit-backdrop-filter: var(--g-fallback-menu);
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
+  transition: opacity .2s var(--ease-out), scale .5s var(--spring-soft);
+}
+@starting-style {
+  #scriptAiModelPickerOverlay > [role="dialog"],
+  .script-ai-model-picker { opacity: 0; scale: .9; }
 }
 .script-ai-model-picker-head,
 .script-ai-model-picker-search,
@@ -1757,14 +1774,24 @@ blora-command[open] {
   height: 30px;
   border-radius: 50%;
   color: #fff;
-  background: oklch(.64 .15 152);
+  background: linear-gradient(180deg, oklch(.72 .16 152), oklch(.6 .15 152));
+  box-shadow: inset 0 1px 1px oklch(1 0 0 / .45), 0 3px 8px -2px oklch(.6 .15 152 / .6);
   display: grid;
   place-items: center;
   flex: none;
 }
-.app-toast[data-kind="error"] .toast-symbol { background: oklch(.62 .2 25); }
-.app-toast[data-kind="info"] .toast-symbol { background: var(--accent); }
-.app-toast[data-kind="warning"] .toast-symbol { background: oklch(.74 .15 72); }
+.app-toast[data-kind="error"] .toast-symbol {
+  background: linear-gradient(180deg, oklch(.7 .19 25), oklch(.58 .2 25));
+  box-shadow: inset 0 1px 1px oklch(1 0 0 / .45), 0 3px 8px -2px oklch(.58 .2 25 / .6);
+}
+.app-toast[data-kind="info"] .toast-symbol {
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  box-shadow: inset 0 1px 1px oklch(1 0 0 / .45), 0 3px 8px -2px color-mix(in oklch, var(--accent) 60%, transparent);
+}
+.app-toast[data-kind="warning"] .toast-symbol {
+  background: linear-gradient(180deg, oklch(.82 .15 80), oklch(.7 .15 70));
+  box-shadow: inset 0 1px 1px oklch(1 0 0 / .45), 0 3px 8px -2px oklch(.7 .15 70 / .6);
+}
 .toast-symbol .ico { width: 16px; height: 16px; stroke-width: 2.2; }
 .toast-body { min-width: 0; }
 .toast-body strong { display: block; font: 650 13.5px var(--font-display); color: var(--text); letter-spacing: -.2px; }

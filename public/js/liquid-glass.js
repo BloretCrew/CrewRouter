@@ -138,6 +138,7 @@
       '.pg-mobile-bar',
       '.data-nav',
       '.showcase-nav',
+      '.topnav',
     ].join(', ')],
     ['menu', [
       '.blora-dropdown__menu',

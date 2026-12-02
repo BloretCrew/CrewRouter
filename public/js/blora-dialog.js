@@ -217,9 +217,13 @@ window.confirm = (msg) => Dialog.confirm(t('确认'), String(msg));
   document.addEventListener('DOMContentLoaded', () => scan(document), { once: true });
   if (window.MutationObserver) {
     new MutationObserver((records) => {
-      records.forEach((record) => record.addedNodes.forEach((node) => {
-        if (node.nodeType === Node.ELEMENT_NODE) scan(node);
-      }));
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+            if (node.tagName === 'BLORA-DIALOG' || node.childElementCount > 0) scan(node);
+          }
+        }
+      }
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
 })();

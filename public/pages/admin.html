@@ -26,6 +26,13 @@
     import { createBloraIcon, isBloraIconName } from '/vendor/blora-2.0.8/index.js?v=restore-0930-20261003';
     import '/vendor/blora-2.0.8/icons-full.js?v=restore-0930-20261003';
     const hydrateAdminIcons = (root) => {
+      if (!root || !root.querySelectorAll) return;
+      if (root.matches && root.matches('[data-icon]')) {
+        const name = root.getAttribute('data-icon');
+        if (name && isBloraIconName(name) && !root.querySelector(':scope > svg')) {
+          root.append(createBloraIcon(name));
+        }
+      }
       root.querySelectorAll('[data-icon]').forEach((element) => {
         const name = element.getAttribute('data-icon');
         if (name && isBloraIconName(name) && !element.querySelector(':scope > svg')) {
@@ -34,12 +41,24 @@
       });
     };
     hydrateAdminIcons(document);
-    new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach((node) => {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        if (node.matches('[data-icon]')) hydrateAdminIcons(node.parentElement || node);
-        else hydrateAdminIcons(node);
+    const pendingIconRoots = new Set();
+    let iconRaf = 0;
+    const flushAdminIcons = () => {
+      iconRaf = 0;
+      const batch = [...pendingIconRoots];
+      pendingIconRoots.clear();
+      batch.forEach((node) => { if (node.isConnected) hydrateAdminIcons(node); });
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+            pendingIconRoots.add(node);
+          }
+        }
       }
-    }))).observe(document.documentElement, { childList: true, subtree: true });
+      if (pendingIconRoots.size && !iconRaf) iconRaf = requestAnimationFrame(flushAdminIcons);
+    }).observe(document.documentElement, { childList: true, subtree: true });
   </script>
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <script src="/js/blora-dialog.js?v=lg-4"></script>
