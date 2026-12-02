@@ -40,6 +40,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let joinedAttributionReads = 0;
   let liveRowsWithSavedMatch = 0;
   const preservedReads = new Map();
+  const staleCycleReads = [];
+  let previousCycleLockReads = 0;
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
@@ -49,6 +51,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
+    if (text.startsWith('SELECT id,version,confirmed_at FROM quota_cycles') && text.endsWith('FOR UPDATE')) previousCycleLockReads++;
+    if (text === 'SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])') staleCycleReads.push(params[0]);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
     if (/(?:UPDATE quota_cycles SET ended_at|INSERT INTO quota_change_intervals|INSERT INTO quota_cycles)/.test(text)) cycleBoundaryWrites++;
     if (text.includes('UPDATE quota_cycles SET final_snapshot=')) {
@@ -306,7 +310,11 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const beforeProbes = tableProbes;
     const beforeBackfillWrites = intervalWrites.length;
     const beforeAttributionReads = joinedAttributionReads;
+    const beforeCycleLockReads = previousCycleLockReads;
+    const beforeStaleCycleReads = staleCycleReads.length;
     await cycle.reconcileCycles(db, { now:t(2330) });
+    assert.equal(previousCycleLockReads - beforeCycleLockReads, 1);
+    assert.equal(staleCycleReads.length, beforeStaleCycleReads, '保留周期标识的回补不应读取旧周期完整快照');
     assert.equal(joinedAttributionReads - beforeAttributionReads, 3, '回补的每个区间应一次读取实时与历史请求');
     assert.equal(tableProbes - beforeProbes, 1, '整轮回补与对账只需探测一次请求相关表');
     assert.equal(sampleReads.get(spanningAttempt), 1);
@@ -344,10 +352,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     await backfillObserve(2300, 0);
     await backfillObserve(2325, 0);
     reportWrites.length = 0;
+    staleCycleReads.length = 0;
     await cycle.reconcileCycles(db, { now: t(2370) });
     const invalidationWrites = reportWrites.filter(batch => batch.some(item => item.reason === 'reconciliation_invalidated'));
     assert.equal(invalidationWrites.length, 1);
     const previousIds = previousCycles.map(row => row.id);
+    assert.equal(staleCycleReads.length, 1);
+    assert.deepEqual(new Set(staleCycleReads[0]), new Set(previousIds));
     assert.deepEqual(new Set(invalidationWrites[0].map(item => item.id)), new Set(previousIds));
     const { rows: invalidations } = await db.query(`SELECT cycles.state, reports.reason, reports.report
       FROM quota_cycles cycles JOIN quota_cycle_reports reports ON reports.cycle_id=cycles.id AND reports.version=cycles.version

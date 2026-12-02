@@ -85,8 +85,9 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
   ) SELECT sample.id,sample.observation_id,sample.provider_id,latest_samples.observed_at,sample.snapshot
     FROM latest_samples JOIN quota_cycle_samples sample USING (id)
     ORDER BY latest_samples.observed_at`, [accountId, kind, unit, windowKey]);
-  const old = await db.query('SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE', [accountId, kind, unit, windowKey]);
-  const prior = new Map(old.rows.map(row => [row.id, row]));
+  const { rows: previousCycles } = await db.query(`SELECT id,version,confirmed_at FROM quota_cycles
+    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, [accountId, kind, unit, windowKey]);
+  const prior = new Map(previousCycles.map(row => [row.id, row]));
   const preserved = await db.query(`WITH preserved_keys AS (
     SELECT DISTINCT ON(r.attempt_id) r.attempt_id,r.interval_id
     FROM quota_interval_requests r JOIN quota_cycles c ON c.id=r.cycle_id
@@ -159,8 +160,10 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
     if (baseline.observed_at !== previous.observed_at) await interval(previous, 'unchanged');
     await saveCycle();
   }
-  for (const batch of reportBatches(old.rows.filter(stale => !activeIds.has(stale.id)))) {
-    const reports = await readPublicationBatch(db, batch);
+  const staleIds = previousCycles.filter(({ id }) => !activeIds.has(id)).map(({ id }) => id);
+  for (const batch of reportBatches(staleIds)) {
+    const { rows: staleCycles } = await db.query('SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])', [batch]);
+    const reports = await readPublicationBatch(db, staleCycles);
     const publications = reports.map(({ cycle: stale, facts, inputs }) => {
       stale.state = 'invalidated';
       stale.version++;
