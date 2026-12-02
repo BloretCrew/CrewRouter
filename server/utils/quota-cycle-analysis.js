@@ -138,16 +138,25 @@ function safeSnapshot(row) {
 }
 async function linkRequests(db, interval, cycle, version, reader, { preserved = [], clearPending = false } = {}) {
   const { has_attempts: hasAttempts } = await reader.tables();
-  const saved = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3 AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2) ORDER BY attempt_id,version DESC`, [cycle.id,interval.started_at,interval.ended_at]);
-  const attempts = new Map([...preserved, ...saved.rows].map(row => [row.attempt_id, row.snapshot]));
-  if (hasAttempts) {
-    const rows = await db.query(`SELECT * FROM request_attempts WHERE account_id=$1 AND started_at < $3::timestamptz
-      AND (ended_at IS NULL OR ended_at > $2::timestamptz)`, [cycle.account_id, interval.started_at, interval.ended_at]);
-    const samples = await reader.samples(rows.rows.map(row => row.id));
-    for (const row of rows.rows) {
+  const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,snapshot AS saved_snapshot
+    FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
+      AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2)
+    ORDER BY attempt_id,version DESC`;
+  const params = [cycle.id, interval.started_at, interval.ended_at];
+  const { rows } = hasAttempts ? await db.query(`WITH saved AS (${saved}), live AS (
+    SELECT * FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
+      AND (ended_at IS NULL OR ended_at > $2::timestamptz)
+  ) SELECT saved.*,live.* FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id`, [...params, cycle.account_id]) :
+    await db.query(saved, params);
+  const attempts = new Map(preserved.map(row => [row.attempt_id, row.snapshot]));
+  const samples = await reader.samples(rows.filter(row => row.id).map(row => row.id));
+  for (const row of rows) {
+    if (row.id) {
       const snapshot = safeSnapshot(row);
       snapshot.quota_samples = samples.get(row.id) ?? [];
-      attempts.set(row.id,snapshot);
+      attempts.set(row.id, snapshot);
+    } else {
+      attempts.set(row.saved_attempt_id, row.saved_snapshot);
     }
   }
   const links = [];

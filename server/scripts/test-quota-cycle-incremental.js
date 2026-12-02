@@ -32,10 +32,12 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const factReads = new Map();
   const sampleReads = new Map();
   let tableProbes = 0;
+  let joinedAttributionReads = 0;
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
+    if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
     if (/(?:UPDATE quota_cycles SET ended_at|INSERT INTO quota_change_intervals|INSERT INTO quota_cycles)/.test(text)) cycleBoundaryWrites++;
     if (text.includes('UPDATE quota_cycles SET final_snapshot=')) {
@@ -237,7 +239,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       FROM quota_interval_requests WHERE attempt_id=$1`, [spanningAttempt])).rows.map(row => row.status);
     const beforeProbes = tableProbes;
     const beforeBackfillWrites = intervalWrites.length;
+    const beforeAttributionReads = joinedAttributionReads;
     await cycle.reconcileCycles(db, { now:t(2330) });
+    assert.equal(joinedAttributionReads - beforeAttributionReads, 3, '回补的每个区间应一次读取实时与历史请求');
     assert.equal(tableProbes - beforeProbes, 1, '整轮回补与对账只需探测一次请求相关表');
     assert.equal(sampleReads.get(spanningAttempt), 1);
     assert.deepEqual(await linkedSampleStatuses(), ['success', 'success', 'success']);
