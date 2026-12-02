@@ -95,6 +95,10 @@ async function isAggTableReady() {
   return aggTableProbe;
 }
 
+async function prepareDailyAggTable() {
+  if (!(await isAggTableReady())) await ensureUsageDailyAggTable();
+}
+
 // ---------- 日期工具 ----------
 
 function addDays(dateStr, n) {
@@ -294,6 +298,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
     return { aggregated: 0, months: 0, dryRun };
   }
   const chunks = monthChunks(minDate, maxDate);
+  if (!dryRun && chunks.length) await prepareDailyAggTable();
   let totalRows = 0;
   let consecutiveFailures = 0;
   let aborted = false;
@@ -339,8 +344,8 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
 // ---------- 每日调度（03:05 聚合前一天；停机错过则启动补跑） ----------
 
 /**
- * 补跑缺失的天：从 MAX(agg_date)+1 到昨天，逐日小事务 + 批间 sleep + 健康检查。
- * 表为空时不补历史（历史由回填脚本负责），只等 03:05 日常执行。
+ * 补跑缺失的天：从归档末日之后到昨天；空表则从最早可用的明细开始。
+ * 每个有明细的自然日单独提交，批间等待并检查服务健康。
  */
 async function runDailyAggCatchup() {
   const cfg = await getRetentionConfig({ fresh: true });
@@ -348,15 +353,12 @@ async function runDailyAggCatchup() {
     logRetention('[每日聚合] 跳过：retention.agg_enabled=false');
     return { skipped: true };
   }
-  const maxRow = await pool.query(`SELECT to_char(MAX(agg_date), 'YYYY-MM-DD') AS max_d FROM ${AGG_TABLE}`);
-  const from = maxRow.rows[0] && maxRow.rows[0].max_d ? addDays(String(maxRow.rows[0].max_d), 1) : null;
+  await prepareDailyAggTable();
+  const { rows: [bounds] } = await pool.query(`SELECT to_char(MAX(agg_date), 'YYYY-MM-DD') AS max_d FROM ${AGG_TABLE}`);
+  const from = bounds?.max_d ? addDays(bounds.max_d, 1) : null;
   const today = shanghaiDateString();
   const yesterday = addDays(today, -1);
-  if (!from) {
-    logRetention('[每日聚合] usage_daily_agg 为空：历史由回填脚本负责，本次跳过');
-    return { noop: true };
-  }
-  if (from > yesterday) {
+  if (from && from > yesterday) {
     logRetention(`[每日聚合] 无需补跑（max=${from}，昨天=${yesterday}）`);
     return { noop: true };
   }
@@ -364,12 +366,14 @@ async function runDailyAggCatchup() {
   let aborted = false;
   let processed = false;
   let cursor = from;
-  while (cursor <= yesterday) {
+  while (!cursor || cursor <= yesterday) {
+    const params = [today];
+    const lowerBound = cursor ? `AND created_at >= $${params.push(cursor)}::date` : '';
     const { rows: [next] } = await pool.query(
       `SELECT to_char(created_at, 'YYYY-MM-DD') AS next_date FROM usage_records
-       WHERE created_at >= $1::date AND created_at < $2::date
+       WHERE created_at < $1::date ${lowerBound}
        ORDER BY created_at LIMIT 1`,
-      [cursor, today]
+      params
     );
     if (!next) break;
     if (processed) await sleep(800);

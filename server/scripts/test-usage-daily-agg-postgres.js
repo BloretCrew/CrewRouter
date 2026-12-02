@@ -299,7 +299,7 @@ test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', as
   ]);
 });
 
-test('每日补跑跳过空档和今天，健康检查失败时不执行写入', async context => {
+test('每日补跑自动初始化空归档，跳过空档和今天，健康检查失败时不写入聚合', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-catchup-gaps');
   const client = cluster.track(new Pool({ ...cluster.connection, max: 1, connectionTimeoutMillis: 2000 }));
   await cluster.assertIsolation(client);
@@ -315,23 +315,24 @@ test('每日补跑跳过空档和今天，健康检查失败时不执行写入',
   await ensureProviderUsageHistory(client);
   const statuses = [503, 503, 503, 200, 200];
   const probes = [];
-  const { ensureUsageDailyAggTable, runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {
+  const { runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {
     if (sql.includes('AS next_date')) probes.push([...params]);
     return client.query(sql, params);
   }, connect: client.connect.bind(client) }, () => statuses.shift());
-  await ensureUsageDailyAggTable();
-  await client.query("INSERT INTO usage_daily_agg (agg_date) VALUES ('2023-01-01')");
   const dates = async () => (await client.query("SELECT to_char(agg_date, 'YYYY-MM-DD') AS date FROM usage_daily_agg ORDER BY agg_date")).rows.map(row => row.date);
 
+  assert.equal((await client.query("SELECT to_regclass('usage_daily_agg') AS table_name")).rows[0].table_name, null);
   assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 0, aborted: true });
-  assert.deepEqual(await dates(), ['2023-01-01']);
+  assert.deepEqual(await dates(), []);
   assert.equal((await client.query('SELECT COUNT(*)::int AS total FROM provider_usage_archived')).rows[0].total, 0);
-  assert.deepEqual(probes.splice(0), [['2023-01-02', '2026-01-01']]);
+  assert.deepEqual(probes.splice(0), [['2026-01-01']]);
 
   assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 2, aborted: false });
-  assert.deepEqual(await dates(), ['2023-01-01', '2023-06-01', '2025-12-30']);
+  assert.deepEqual(await dates(), ['2023-06-01', '2025-12-30']);
   assert.deepEqual(probes.splice(0), [
-    ['2023-01-02', '2026-01-01'], ['2023-06-02', '2026-01-01'], ['2025-12-31', '2026-01-01'],
+    ['2026-01-01'], ['2026-01-01', '2023-06-02'], ['2026-01-01', '2025-12-31'],
   ]);
+  assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 0, aborted: false });
+  assert.deepEqual(probes, [['2026-01-01', '2025-12-31']]);
   assert.deepEqual(statuses, []);
 });
