@@ -551,19 +551,20 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
     ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id
   ), page AS (
     SELECT * FROM matches ORDER BY started_at DESC,attempt_id LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-  ) SELECT tally.total,page.attempt_id,detail.snapshot,detail.relation FROM (SELECT COUNT(*)::int AS total FROM matches) tally
+  ) SELECT tally.total,page.attempt_id,detail.snapshot,detail.relation,links.intervals FROM (SELECT COUNT(*)::int AS total FROM matches) tally
     LEFT JOIN page ON TRUE LEFT JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    LEFT JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object('interval_id',interval_id,'relation',relation,'version',version) ORDER BY interval_id) AS intervals
+      FROM quota_interval_requests WHERE cycle_id=$1 AND attempt_id=page.attempt_id
+    ) links ON TRUE
     ORDER BY page.started_at DESC,page.attempt_id`, [...params, options.limit, (options.page - 1) * options.limit]);
   const total = selected.rows[0].total;
-  const paged = selected.rows.flatMap(({ attempt_id, snapshot, relation }) => attempt_id ? [{ attempt_id, snapshot, relation }] : []);
+  const paged = selected.rows.flatMap(({ attempt_id, snapshot, relation, intervals }) =>
+    attempt_id ? [{ attempt_id, snapshot, relation, intervals: intervals ?? [] }] : []);
   if (paged.length) {
     const attemptIds = paged.map(row => row.attempt_id);
-    const links = await db.query(`SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests
-      WHERE cycle_id=$1 AND attempt_id=ANY($2::uuid[]) ORDER BY attempt_id,interval_id`, [cycle.id, attemptIds]);
-    const byAttempt = groupRowsBy(links.rows, 'attempt_id');
     const samples = await requestSamplesByAttempt(db, attemptIds);
     for (const row of paged) {
-      row.intervals = byAttempt.get(row.attempt_id) ?? [];
       row.samples = samples.get(row.attempt_id) ?? row.snapshot.quota_samples ?? [];
     }
   }

@@ -21,6 +21,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   const intervalWrites = [];
   const requestPageReads = [];
+  let standaloneLinkReads = 0;
   const factReads = new Map();
   const db = { query: async (sql, params) => {
     queryCount++;
@@ -29,6 +30,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (/SELECT.*(?:FROM quota_cycles|FROM request_attempts|FROM quota_cycle_samples)/s.test(text)) historyReads++;
     if (text.includes('INSERT INTO quota_interval_requests')) intervalWrites.push(params[0]);
     if (text.includes('SELECT DISTINCT ON(attempt_id)') && text.includes('CASE relation')) requestPageReads.push(text);
+    if (text.startsWith('SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests')) standaloneLinkReads++;
     if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
@@ -87,6 +89,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const { queries: singleRequestQueries } = await readRequests(1);
     const { result: requests, queries: twoRequestQueries } = await readRequests(2);
     assert.equal(twoRequestQueries, singleRequestQueries, '请求详情查询数不应随页内记录增加');
+    assert.equal(standaloneLinkReads, 0, '分页查询应同时读取区间关联');
     assert.equal(requests.total,2);
     assert.deepEqual(requests.rows.map(row => row.attempt_id), [boundary, own]);
     for (const row of requests.rows) {
@@ -94,6 +97,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       assert.equal(row.samples[0].normalized_snapshot.items.length,1);
       assert.ok(row.samples.every(sample => !Object.hasOwn(sample, 'attempt_id')));
       assert.ok(row.intervals.length && row.intervals.every(link => !Object.hasOwn(link, 'attempt_id')));
+      const { rows: expectedLinks } = await db.query(`SELECT interval_id,relation,version FROM quota_interval_requests
+        WHERE cycle_id=$1 AND attempt_id=$2 ORDER BY interval_id`, [id, row.attempt_id]);
+      assert.deepEqual(row.intervals, expectedLinks);
     }
     const readIntervals = limit => measureQueries(() => cycle.queryQuotaIntervals(db,id,{...range,limit},'user',1));
     const { queries: oneIntervalQueries } = await readIntervals(1);
