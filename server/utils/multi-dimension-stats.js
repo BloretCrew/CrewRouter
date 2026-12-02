@@ -10,7 +10,7 @@ const DIMENSIONS = Object.freeze({
   team: { label: 'Team', value: 'usr.team_id', name: "COALESCE(t.name, '未分配 Team')" },
   project: projectDimension('uma.workspace_path'),
   source: { label: '客户端', value: "COALESCE(NULLIF(u.request_source, ''), 'unknown')", name: "COALESCE(NULLIF(u.request_source, ''), 'unknown')" },
-  model: { label: '模型', value: 'u.model_id', name: "COALESCE(NULLIF(m.name, ''), u.model_id, '未知模型')" },
+  model: { label: '模型', value: 'u.model_id', name: "COALESCE(NULLIF(COALESCE(exact_model.name, upstream_model.name), ''), u.model_id, '未知模型')" },
   provider: { label: '供应商', value: 'u.provider_id', name: "COALESCE(NULLIF(p.name, ''), '未知供应商')" },
   key: { label: '密钥', value: 'u.api_key_id', name: "COALESCE(NULLIF(ak.name, ''), '未识别密钥')" }
 });
@@ -163,13 +163,13 @@ async function queryMultiDimensionStats(pool, query, scope, userId) {
   if (dimensions.includes('team')) joins.push('LEFT JOIN teams t ON t.id = usr.team_id');
   if (dimensions.includes('provider')) joins.push('LEFT JOIN providers p ON p.id = u.provider_id');
   if (dimensions.includes('key')) joins.push('LEFT JOIN api_keys ak ON ak.id = u.api_key_id AND ak.user_id = u.user_id');
-  if (dimensions.includes('model')) joins.push(`LEFT JOIN LATERAL (
-      SELECT m0.name FROM models m0
-      WHERE m0.id = u.model_id
-        OR (u.provider_id IS NOT NULL AND m0.upstream_model_id = u.model_id AND m0.provider = u.provider_id)
-      ORDER BY CASE WHEN m0.id = u.model_id THEN 0 ELSE 1 END
+  if (dimensions.includes('model')) joins.push(`LEFT JOIN models exact_model ON exact_model.id = u.model_id
+    LEFT JOIN LATERAL (
+      SELECT candidate.name FROM models candidate
+      WHERE exact_model.id IS NULL AND candidate.provider = u.provider_id AND candidate.upstream_model_id = u.model_id
+      ORDER BY candidate.id
       LIMIT 1
-    ) m ON TRUE`);
+    ) upstream_model ON TRUE`);
   if (!association && includeWorkspace) joins.push('LEFT JOIN usage_message_analysis uma ON uma.usage_id = u.id');
   const usageSql = `
     SELECT ${columns.join(', ')}, ${requestCount}::int AS requests,

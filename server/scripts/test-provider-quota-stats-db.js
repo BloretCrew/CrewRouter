@@ -86,6 +86,31 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.deepEqual(associatedProject.rows, liveProject.rows);
     const teamUsage = await queryMultiDimensionStats(db, { ...range, dimensions: 'source', team_id: '2' }, 'admin');
     assert.deepEqual(teamUsage.rows.map(row => [row.values, row.tokens]), [[['cli'], 100]], 'Team 筛选保留用户连接');
+    await db.query(`SAVEPOINT model_lookup;
+      CREATE INDEX idx_models_provider_upstream_id ON models(provider, upstream_model_id, id);
+      INSERT INTO models VALUES ('a-fallback','回退模型','p1','up1'), ('z-fallback','另一回退模型','p1','up1'),
+        ('exact-shadow','不应覆盖主键','p1','m1'), ('a-cross-provider','不应跨供应商','p2','up1'),
+        ('empty-exact','','p1','empty'), ('empty-shadow','不应覆盖空名称','p1','empty-exact');
+      INSERT INTO usage_records VALUES (3,1,'p1','up1',1,'cli',30,0,'2026-01-02 09:00:00'),
+        (4,1,'p1','empty-exact',1,'cli',20,0,'2026-01-02 09:00:00'),
+        (5,1,'p1','missing',1,'cli',15,0,'2026-01-02 09:00:00');
+      SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off;`);
+    let lookupPlan;
+    const checkedModelDb = { async query(sql, params) {
+      lookupPlan = (await db.query(`EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
+      return db.query(sql, params);
+    } };
+    const modelQuery = { ...range, dimensions: 'model', metric: 'tokens' };
+    const modelRows = (await queryMultiDimensionStats(checkedModelDb, modelQuery, 'user', 1)).rows;
+    const findCandidate = plan => plan.Alias === 'candidate' ? plan : (plan.Plans || []).map(findCandidate).find(Boolean);
+    const fallbackScan = findCandidate(lookupPlan);
+    assert.equal(fallbackScan?.['Index Name'], 'idx_models_provider_upstream_id');
+    assert.equal(fallbackScan['Actual Loops'], 2, '只为没有主键命中的请求查上游模型');
+    assert.deepEqual(modelRows.map(row => [row.values[0], row.labels[0], row.tokens]), [
+      ['up1', '回退模型', 30], ['empty-exact', 'empty-exact', 20], ['missing', 'missing', 15], ['m1', '模型', 10]
+    ]);
+    assert.deepEqual((await queryMultiDimensionStats(db, { ...modelQuery, data_source: 'association' }, 'user', 1)).rows, modelRows);
+    await db.query('ROLLBACK TO SAVEPOINT model_lookup');
     await db.query(`SAVEPOINT latest_attempt;
       INSERT INTO provider_quota_batches VALUES
         ('later-check','p1','2026-01-02T02:00:00Z','manual','failed'),
