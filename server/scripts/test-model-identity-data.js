@@ -744,6 +744,7 @@ async function testUsageOverviews(client) {
   db.connect = async () => snapshotClient;
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
+    ...require('../utils/user-usage-breakdown'),
     ...require('../utils/postgres-read-snapshot'),
     ...require('../utils/usage-detail-ranges'),
     require(name) {
@@ -760,7 +761,9 @@ async function testUsageOverviews(client) {
           const dailyBySource = daily.map(row => ({ ...row, request_source: 'codex' }));
           const sources = daily.length ? [{ request_source: 'codex', ...archiveLatency,
             requests: daily.reduce((sum, row) => sum + row.requests, 0) }] : [];
-          return { daily, sources, dailyBySource };
+          const byModel = daily.length ? [{ model_id: 'local', model_name: 'Resolved model', requests: sources[0].requests,
+            tokens: daily.reduce((sum, row) => sum + row.tokens, 0), ...archiveLatency }] : [];
+          return { daily, sources, dailyBySource, byModel };
         },
       };
       if (name === '../../utils/usage-logs-filter') return filters;
@@ -864,6 +867,7 @@ async function testUsageOverviews(client) {
   assert.equal(archived.summary.total_requests, 2);
   assert.equal(archived.sourceSummary.total_requests, 2);
   assert.equal(archived.summary.avg_latency, 30);
+  assert.equal(archived.byModel[0].requests, 2);
   assert.equal(archived.summary.total_tokens, 30);
   assert.equal(archiveCalls[0].teamId, '9');
   const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -890,6 +894,10 @@ async function testUsageOverviews(client) {
   assert.equal(partial.sourceSummary.total_requests, 5);
   assert.equal(partial.bySource.find(row => row.request_source === 'codex').avg_latency, 36);
   assert.equal(partial.summary.avg_latency, 36);
+  assert.equal(partial.byModel[0].requests, 5);
+  assert.equal(partial.byModel[0].tokens, 159);
+  assert.equal(partial.byModel[0].avg_latency, 36);
+  assert.equal(Object.hasOwn(partial.byModel[0], 'latency_samples'), false);
   assert.deepEqual(Array.from(partial.dailyBySource, row => row.date), ['2026-11-01', '2026-11-02', '2026-11-03']);
   assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'COMMIT']);
   assert.equal(snapshotDetailReads, 1);

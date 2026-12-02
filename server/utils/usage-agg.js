@@ -468,7 +468,9 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
   if (requestSource) filters.push(`request_source = $${params.push(requestSource)}`);
   if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
   const { rows } = await db.query(`
-    SELECT GROUPING(agg_date, request_source) AS dimensions, to_char(agg_date, 'YYYY-MM-DD') AS date, request_source,
+    WITH grouped AS (
+    SELECT GROUPING(agg_date, request_source, model_id) AS dimensions,
+      to_char(agg_date, 'YYYY-MM-DD') AS date, request_source, NULLIF(model_id, '') AS model_id,
       SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
       SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
       SUM(cached_tokens) AS cached_tokens,
@@ -476,13 +478,17 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
       SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples
     FROM ${AGG_TABLE}
     WHERE ${filters.join(' AND ')}
-    GROUP BY GROUPING SETS ((agg_date), (request_source), (agg_date, request_source))
-    ORDER BY agg_date, requests DESC, request_source`, params);
-  const report = { daily: [], sources: [], dailyBySource: [] };
-  for (const { dimensions, date, request_source, latency_total, latency_samples, ...metrics } of rows) {
-    if (dimensions === 1) report.daily.push({ date, ...metrics });
-    if (dimensions === 2) report.sources.push({ request_source, ...metrics, latency_total, latency_samples });
-    if (dimensions === 0) report.dailyBySource.push({ date, request_source, requests: metrics.requests, tokens: metrics.tokens, cost: metrics.cost });
+    GROUP BY GROUPING SETS ((agg_date), (request_source), (agg_date, request_source), (model_id))
+    )
+    SELECT grouped.*, models.name AS model_name
+    FROM grouped LEFT JOIN models ON grouped.dimensions = 6 AND models.id = grouped.model_id
+    ORDER BY date, requests DESC, request_source`, params);
+  const report = { daily: [], sources: [], dailyBySource: [], byModel: [] };
+  for (const { dimensions, date, request_source, model_id, model_name, latency_total, latency_samples, ...metrics } of rows) {
+    if (dimensions === 3) report.daily.push({ date, ...metrics });
+    if (dimensions === 5) report.sources.push({ request_source, ...metrics, latency_total, latency_samples });
+    if (dimensions === 1) report.dailyBySource.push({ date, request_source, requests: metrics.requests, tokens: metrics.tokens, cost: metrics.cost });
+    if (dimensions === 6) report.byModel.push({ model_id, model_name, ...metrics, latency_total, latency_samples });
   }
   return report;
 }

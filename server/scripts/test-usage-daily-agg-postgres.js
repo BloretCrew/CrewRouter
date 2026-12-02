@@ -128,6 +128,8 @@ test('用户归档统计在数据库内按日汇总，不读取展示元数据',
   const agg = loadUsageAgg(client);
   await agg.ensureUsageDailyAggTable();
   await client.query(`CREATE TEMP TABLE team_models (team_id int, model_id text);
+    CREATE TEMP TABLE models (id text PRIMARY KEY, name text);
+    INSERT INTO models VALUES ('included', 'Included model');
     INSERT INTO team_models VALUES (9, 'included'), (9, 'included'), (10, 'other');
     INSERT INTO usage_daily_agg (agg_date, user_id, model_id, api_key_id, request_source,
       request_count, tokens_used, prompt_tokens, completion_tokens, cached_tokens, cost, latency_sum, latency_count)
@@ -141,7 +143,7 @@ test('用户归档统计在数据库内按日汇总，不读取展示元数据',
       ('2025-08-03', 41, 'included', 1, 'codex', 32, 99, 99, 0, 0, 0, 0, 0)`);
 
   const options = { start: '2025-08-01', end: '2025-08-02', userId: 41 };
-  const { daily, sources, dailyBySource } = await agg.fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 });
+  const { daily, sources, dailyBySource, byModel } = await agg.fetchArchivedUserOverview({ ...options, requestSource: 'codex', teamId: 9 });
   assert.deepEqual(Array.from(daily, row => row.date), ['2025-08-01', '2025-08-02']);
   assert.deepEqual({ ...daily[0], avg_latency: Number(daily[0].avg_latency) }, {
     date: '2025-08-01', requests: '3', tokens: '30', prompt_tokens: '22', completion_tokens: '8',
@@ -152,11 +154,15 @@ test('用户归档统计在数据库内按日汇总，不读取展示元数据',
   assert.equal(sources[0].requests, '4');
   assert.equal(sources[0].latency_samples, '3');
   assert.equal(sources[0].latency_total, '60');
+  assert.equal(byModel.length, 1);
+  assert.equal(byModel[0].model_name, 'Included model');
+  assert.equal(byModel[0].requests, '4');
   assert.deepEqual(Array.from(dailyBySource, row => [row.date, row.request_source, row.requests]), [
     ['2025-08-01', 'codex', '3'], ['2025-08-02', 'codex', '1'],
   ]);
   assert.equal((await agg.fetchArchivedUserOverview(options)).daily[0].requests, '15');
   assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).daily[0].requests, '4');
+  assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other' })).byModel[0].model_name, null);
   assert.equal((await agg.fetchArchivedUserOverview({ ...options, modelId: 'other', teamId: 9 })).daily.length, 0);
 });
 

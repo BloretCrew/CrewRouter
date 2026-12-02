@@ -11,6 +11,7 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
+const { mergeUserModelUsage } = require('../../utils/user-usage-breakdown');
 const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
@@ -113,7 +114,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       start_date = range.start;
       end_date = range.end;
     }
-    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [] }) => {
+    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [] }) => {
       const archivedDaily = archive.daily;
       const ranges = remainingUsageRanges(start_date, end_date, archivedDaily);
       if (!ranges.length) return { archive, overview: {
@@ -169,7 +170,7 @@ router.get('/stats', requireAuth, async (req, res) => {
 
     res.json({
       daily,
-      byModel: overview.byModel,
+      byModel: mergeUserModelUsage(overview.byModel, archive.byModel),
       hourly: overview.hourly,
       byApiKey: overview.byApiKey,
       bySource,

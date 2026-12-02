@@ -40,7 +40,7 @@ function splitUserUsageBreakdown(rows) {
   const byPlugin = [];
   for (const {
     dimensions, model_id, request_source, api_key_id, name, key_prefix,
-    requests, tokens, prompt_tokens, completion_tokens, cached_tokens, cost, avg_latency
+    requests, tokens, prompt_tokens, completion_tokens, cached_tokens, cost, avg_latency, latency_total, latency_samples
   } of rows) {
     const totals = { requests, tokens, cost };
     switch (dimensions) {
@@ -48,7 +48,7 @@ function splitUserUsageBreakdown(rows) {
         byPlugin.push({ plugin_dim: name, ...totals });
         break;
       case 'model':
-        byModel.push({ model_id, model_name: name, ...totals, prompt_tokens, completion_tokens, cached_tokens, avg_latency });
+        byModel.push({ model_id, model_name: name, ...totals, prompt_tokens, completion_tokens, cached_tokens, avg_latency, latency_total, latency_samples });
         break;
       case 'source_model':
         bySourceModel.push({ request_source, model_id, model_name: name, ...totals });
@@ -61,4 +61,21 @@ function splitUserUsageBreakdown(rows) {
   return { byModel, bySourceModel, byApiKey, byPlugin };
 }
 
-module.exports = { userUsageBreakdownSql, splitUserUsageBreakdown };
+function mergeUserModelUsage(detail, archived) {
+  if (!archived.length) return detail.map(({ latency_total, latency_samples, ...row }) => row);
+  const models = new Map();
+  for (const row of [...detail, ...archived]) {
+    const id = row.model_id || null;
+    const model = models.get(id) ?? { model_id: id, model_name: row.model_name };
+    for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens', 'latency_total', 'latency_samples']) {
+      if (row[field] != null) model[field] = (Number(model[field]) || 0) + Number(row[field]);
+      else model[field] ??= null;
+    }
+    models.set(id, model);
+  }
+  return [...models.values()].sort((left, right) => right.requests - left.requests ||
+    (left.model_id == null ? Number(right.model_id != null) : right.model_id == null ? -1 : left.model_id.localeCompare(right.model_id)))
+    .map(({ latency_total, latency_samples, ...row }) => ({ ...row, avg_latency: latency_samples ? latency_total / latency_samples : null }));
+}
+
+module.exports = { userUsageBreakdownSql, splitUserUsageBreakdown, mergeUserModelUsage };
