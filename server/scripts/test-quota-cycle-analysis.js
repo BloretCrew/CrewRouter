@@ -223,6 +223,17 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     await observe(30, 0, { resets_at: t(7200) });
     const reset = await cycle.queryQuotaCycles(db, range);
     assert.equal(reset.total, 2);
+    assert.equal(reset.rows[0].started_at.toISOString(), t(30));
+    const listReads = [];
+    const listDb = { query(sql, params) { listReads.push(sql); return db.query(sql, params); } };
+    const listQuery = { ...range, limit: '1', provider_id: 'p', account_id: account, kind: 'window', window_key: '5h' };
+    const secondPage = await cycle.queryQuotaCycles(listDb, { ...listQuery, page: '2' }, 'user', 1);
+    assert.deepEqual(secondPage, { rows: [reset.rows[1]], total: 2, page: 2, limit: 1 });
+    assert.equal(listReads.length, 1);
+    const pastEnd = await cycle.queryQuotaCycles(db, { ...listQuery, page: '3' }, 'user', 1);
+    assert.deepEqual(pastEnd, { rows: [], total: 2, page: 3, limit: 1 });
+    const noMatches = await cycle.queryQuotaCycles(db, { ...listQuery, provider_id: 'missing' }, 'user', 1);
+    assert.deepEqual(noMatches, { rows: [], total: 0, page: 1, limit: 1 });
     await observe(40, 99, { resets_at: t(7200) });
     await observe(50, 0, { resets_at: t(10800) });
     const closed = (await cycle.queryQuotaCycles(db, range)).rows.find(row => row.started_at.toISOString() === t(30));

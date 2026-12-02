@@ -26,10 +26,14 @@ async function queryQuotaCycles(db, query = {}, scope = 'admin', userId) {
   const options = parseQuery(query), params = [options.start, options.end];
   const conditions = [scopeSql(options, scope, userId, params), "c.started_at < (($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')", "COALESCE(c.ended_at,'infinity'::timestamptz)>=($1::date AT TIME ZONE 'Asia/Shanghai')"];
   for (const key of ['kind', 'unit', 'window_key', 'status']) if (options[key] != null) { params.push(options[key]); conditions.push(`c.${key === 'status' ? 'state' : key}=$${params.length}`); }
-  const where = conditions.join(' AND ');
-  const total = await db.query(`SELECT COUNT(*)::int AS total FROM quota_cycles c WHERE ${where}`, params);
-  const rows = await db.query(`SELECT c.* FROM quota_cycles c WHERE ${where} ORDER BY c.started_at DESC,c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
-  return { rows: rows.rows, total: total.rows[0].total, page: options.page, limit: options.limit };
+  const { rows } = await db.query(`WITH matches AS (
+    SELECT c.id,c.started_at FROM quota_cycles c WHERE ${conditions.join(' AND ')}
+  ), page AS (
+    SELECT id,started_at FROM matches ORDER BY started_at DESC,id LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+  ) SELECT tally.total,c.* FROM (SELECT COUNT(*)::int AS total FROM matches) tally
+    LEFT JOIN page ON TRUE LEFT JOIN quota_cycles c ON c.id=page.id
+    ORDER BY page.started_at DESC,page.id`, [...params, options.limit, (options.page - 1) * options.limit]);
+  return { rows: rows.flatMap(({ total, ...cycle }) => cycle.id ? [cycle] : []), total: rows[0].total, page: options.page, limit: options.limit };
 }
 async function authorizedCycle(db, id, query, scope, userId) {
   await access(db, query, scope, userId);
