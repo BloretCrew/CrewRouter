@@ -1,5 +1,7 @@
 'use strict';
 
+const { readItemBaselines } = require('./provider-quota-history-baselines');
+
 const crypto = require('node:crypto');
 const config = require('../config-loader');
 const { decryptSecret } = require('./secret-crypto');
@@ -293,21 +295,10 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
       const cached = row.quota?.source === 'passive';
       const normalized = row.ok ? normalizeQuotaItems(row.quota, provider) : [];
       const items = [];
-      for (const item of normalized) {
+      const cachedBaselines = cached ? await readItemBaselines(client, accountId, normalized, observedAt) : [];
+      for (const [index, item] of normalized.entries()) {
         if (cached) {
-          const existing = await client.query(`SELECT total,used,remaining,used_percent,resets_at
-            FROM provider_quota_observation_items WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
-              AND observed_at=$5::timestamptz ORDER BY id DESC LIMIT 1`,
-          [accountId,item.kind,item.unit,item.window_key,observedAt]);
-          let previous = existing.rows[0];
-          if (!previous) {
-            const daily = await client.query(`SELECT last_total AS total,last_used AS used,last_remaining AS remaining,
-              last_used_percent AS used_percent,quality->>'last_resets_at' AS resets_at
-              FROM provider_quota_daily_agg WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
-                AND last_observed_at=$5::timestamptz LIMIT 1`,
-            [accountId,item.kind,item.unit,item.window_key,observedAt]);
-            previous = daily.rows[0];
-          }
+          const previous = cachedBaselines[index];
           if (previous && ['total','used','remaining','used_percent'].every(field => numberOrNull(previous[field]) === item[field])
             && timestamp(previous.resets_at) === item.resets_at) continue;
           if (previous) item.quality = { ...item.quality, correction: true };
@@ -334,18 +325,9 @@ async function recordQuotaHistory(pool, provider, result, options = {}) {
         ctx.checkedAt, observedAt, rowStatus, rowStatus === 'failed' ? '额度查询失败' : null,
         JSON.stringify({ cached, duplicate_sample: !!duplicateSample, legacy: ctx.source === 'legacy', completed_at: ctx.completedAt || ctx.checkedAt })]);
       const observation = { accountId, providerId: provider.id, providerName: safeText(provider.name, provider), observedAt, status: rowStatus };
-      for (const item of items) {
-        const prior = await client.query(`SELECT observed_at,total,used,remaining,used_percent,resets_at FROM provider_quota_observation_items
-          WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 ORDER BY observed_at DESC,id DESC LIMIT 1`,
-        [accountId, item.kind, item.unit, item.window_key]);
-        let previous = prior.rows[0];
-        if (!previous) {
-          const daily = await client.query(`SELECT last_observed_at AS observed_at,last_total AS total,last_used AS used,last_remaining AS remaining,last_used_percent AS used_percent,
-            quality->>'last_resets_at' AS resets_at FROM provider_quota_daily_agg
-            WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND sample_count>0 ORDER BY last_observed_at DESC LIMIT 1`,
-          [accountId, item.kind, item.unit, item.window_key]);
-          previous = daily.rows[0];
-        }
+      const baselines = await readItemBaselines(client, accountId, items);
+      for (const [index, item] of items.entries()) {
+        const previous = baselines[index];
         const change = { ...classifyChange(previous, item, observedAt), previousAt: previous?.observed_at };
         item.quality = { ...item.quality, event: change.event, last_resets_at: item.resets_at };
         await client.query(`INSERT INTO provider_quota_observation_items

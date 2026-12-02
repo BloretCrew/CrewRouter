@@ -169,6 +169,22 @@ async function databaseTests() {
     await record({ ok:true,quota:balance(25,75) },'2026-10-02T02:00:00Z');
     assert.equal(await count('provider_quota_observation_items'),1);
     assert.equal(await history.importLegacyQuotaHistory(pool),0);
+    const baselineReads = [];
+    const measuredPool = { connect: async () => {
+      const client = await pool.connect();
+      return { release: () => client.release(), query(sql, params) {
+        if (sql.includes('WITH ORDINALITY AS item')) baselineReads.push(params);
+        return client.query(sql, params);
+      } };
+    } };
+    const mixed = { unit: 'percent', source: 'passive', observedAt: '2026-10-04T02:00:00.000Z',
+      periods: [{ key: 'weekly', percent: 20 }, { key: 'new-window', percent: 5 }] };
+    await history.recordQuotaHistory(measuredPool, cpa, { ok: true, quota: mixed }, { checkedAt: '2026-10-05T00:00:00Z' });
+    assert.deepEqual(baselineReads.map(params => params.slice(3)), [[['weekly', 'new-window'], mixed.observedAt], [['new-window']]]);
+    const mixedItems = await pool.query(`SELECT item.window_key,item.quality->>'event' AS event
+      FROM provider_quota_observation_items item JOIN provider_quota_observations observation ON observation.id=item.observation_id
+      WHERE observation.checked_at='2026-10-05T00:00:00Z'::timestamptz ORDER BY item.window_key`);
+    assert.deepEqual(mixedItems.rows, [{ window_key: 'new-window', event: 'initial' }]);
     await pool.query('DELETE FROM providers');
     assert.ok(await count('provider_quota_accounts') > 0);
     const rows = await pool.query('SELECT error,quality FROM provider_quota_observations');
