@@ -283,6 +283,17 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   const purged = await fetchArchivedUserOverview({ ...options, legacy: null }, client);
   assert.deepEqual(purged.coveredDays, []);
   assert.equal(purged.daily[0].requests, '2');
+
+  await client.query(`INSERT INTO usage_purged_daily_agg (agg_date, user_id, model_id, api_key_id, request_source,
+    request_count, tokens_used, prompt_tokens, completion_tokens, cached_tokens, cost, latency_sum, latency_count, weighted_tokens)
+    VALUES ('2025-08-01', 41, 'included', 1, 'opencode', 1, 7, 5, 2, 0, 0.25, 30, 1, 7)`);
+  const withLateUsage = await fetchArchivedUserOverview(options, client);
+  assert.equal(withLateUsage.daily[0].requests, '16');
+  assert.equal(withLateUsage.daily[0].latency_total, '90');
+  assert.deepEqual(withLateUsage.coveredDays, mixed.coveredDays);
+  const lateSource = await fetchArchivedUserOverview({ ...options, requestSource: 'opencode' }, client);
+  assert.equal(lateSource.daily[0].requests, '1');
+  assert.deepEqual(lateSource.coveredDays, []);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {

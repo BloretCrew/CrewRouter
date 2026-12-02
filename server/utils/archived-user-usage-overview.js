@@ -23,7 +23,11 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
       ${legacy ? 'SELECT legacy.*, TRUE AS snapshot FROM legacy UNION ALL' : ''}
       SELECT ${columns}, FALSE AS snapshot FROM usage_purged_daily_agg purged
       WHERE ${filters.join(' AND ')}
-      ${legacy ? 'AND NOT EXISTS (SELECT 1 FROM legacy WHERE day = purged.agg_date)' : ''}
+      ${legacy ? `AND NOT EXISTS (
+        SELECT 1 FROM legacy
+        WHERE (legacy.day, legacy.model_id, legacy.api_key_id, legacy.request_source) =
+              (purged.agg_date, purged.model_id, purged.api_key_id, purged.request_source)
+      )` : ''}
     ), grouped AS (
       SELECT ${dimensions},
         to_char(day, 'YYYY-MM-DD') AS date, request_source, NULLIF(model_id, '') AS model_id, api_key_id,
