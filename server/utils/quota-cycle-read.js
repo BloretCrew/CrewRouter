@@ -1,6 +1,6 @@
 'use strict';
 
-const { buildReport } = require('./quota-cycle-report');
+const { buildReport, FACT_FILTERS, filterFacts } = require('./quota-cycle-report');
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -10,14 +10,37 @@ async function transaction(db, fn, isolation = '') {
   finally { client.release(); }
 }
 
-async function requestFacts(db, cycleId, userId, { limit } = {}) {
+async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters } = {}) {
   const params = userId == null ? [cycleId] : [cycleId, String(userId)];
+  const afterSql = afterAttemptId ? `AND attempt_id > $${params.push(afterAttemptId)}` : '';
+  const candidates = [];
+  for (const [key, field] of Object.entries(FACT_FILTERS)) {
+    if (!candidateFilters?.[key]) continue;
+    candidates.push(`(COALESCE(CASE jsonb_typeof(snapshot->'${field}')
+      WHEN 'string' THEN snapshot->>'${field}' WHEN 'boolean' THEN snapshot->>'${field}'
+      WHEN 'null' THEN 'null' END, 'undefined') COLLATE "C" = $${params.push(candidateFilters[key])} OR
+      jsonb_typeof(snapshot->'${field}') IN ('number','array','object'))`);
+  }
   const limitSql = limit == null ? '' : `LIMIT $${params.push(limit)}`;
-  const result = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests
-    WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"}
-    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC
-    ${limitSql}`, params);
+  const deduplicated = `SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests
+    WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"} ${afterSql}
+    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id`;
+  const selection = candidates.length ? `SELECT * FROM (${deduplicated}) facts
+    WHERE ${candidates.join(' AND ')} ORDER BY attempt_id` : deduplicated;
+  const result = await db.query(`${selection} ${limitSql}`, params);
   return result.rows;
+}
+
+async function readCsvFacts(db, cycleId, userId, filters, limit) {
+  const matches = [];
+  let afterAttemptId;
+  while (matches.length < limit) {
+    const candidates = await requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters: filters });
+    matches.push(...filterFacts(candidates, filters));
+    if (candidates.length < limit) break;
+    afterAttemptId = candidates.at(-1).attempt_id;
+  }
+  return matches.slice(0, limit);
 }
 const INTERVAL_TOTALS = `SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
     COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`;
@@ -74,4 +97,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, requestFacts, readIntervalTotals, readReportPublication, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, requestFacts, readCsvFacts, readIntervalTotals, readReportPublication, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };

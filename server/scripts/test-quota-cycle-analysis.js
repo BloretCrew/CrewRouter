@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const cycle = require('../utils/quota-cycle-analysis');
 const cycleQueries = require('../utils/quota-cycle-queries');
 const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
+const { readCsvFacts } = require('../utils/quota-cycle-read');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -45,6 +46,25 @@ test('无筛选 CSV 达到安全上限后拒绝，而不是导出截断文件', 
     return { rows: Array(10001).fill({ snapshot: {} }) };
   } };
   await assert.rejects(cycle.exportQuotaCycle(db, id, { format: 'csv' }), /CSV导出超过安全上限/);
+});
+
+test('CSV 候选页存在不匹配的旧值时继续读取，直到匹配上限', async () => {
+  const id = 'abcdef00-1234-0000-0000-000000000000';
+  const candidate = (attempt_id, model) => ({ attempt_id, snapshot: { model } });
+  const matches = [candidate('second', ['legacy']), candidate('third', 'legacy')];
+  const pages = [[candidate('first', 123), matches[0]], [matches[1], candidate('fourth', 'legacy')]];
+  const db = { async query(sql, params) {
+    if (pages.length === 2) {
+      assert.match(sql, /ORDER BY attempt_id LIMIT \$3/);
+      assert.deepEqual(params, [id, 'legacy', 2]);
+    } else {
+      assert.match(sql, /attempt_id > \$2/);
+      assert.match(sql, /ORDER BY attempt_id LIMIT \$4/);
+      assert.deepEqual(params, [id, 'second', 'legacy', 2]);
+    }
+    return { rows: pages.shift() };
+  } };
+  assert.deepEqual(await readCsvFacts(db, id, null, { model_id: 'legacy' }, 2), matches);
 });
 
 test('周期数值、变更分类、百分位与未知用量', () => {
@@ -225,7 +245,9 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const filteredCsv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv', model_id: 'm' }, 'user', 1);
     assert.ok(filteredCsv.includes(a));
     assert.ok(!filteredCsv.includes(c));
-    assert.doesNotMatch(reads[1].sql, /LIMIT/);
+    assert.match(reads[1].sql, /\) facts\s+WHERE/);
+    assert.match(reads[1].sql, /LIMIT \$4/);
+    assert.deepEqual(reads[1].params, [id, '1', 'm', 10001]);
     const exported = await cycle.exportQuotaCycle(db, id, range, 'user', 1);
     const orderedIds = exported.requests.rows.map(row => row.attempt_id);
     assert.deepEqual(orderedIds, [...orderedIds].sort());

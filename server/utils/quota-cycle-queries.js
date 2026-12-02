@@ -2,7 +2,7 @@
 
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
-const { transaction, requestFacts, readIntervalTotals, requestSamplesByAttempt } = require('./quota-cycle-read');
+const { transaction, requestFacts, readCsvFacts, readIntervalTotals, requestSamplesByAttempt } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -151,11 +151,11 @@ async function exportQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   const { cycle, allFacts, contributionUser, quota, cursor } = await transaction(
     db, client => readQuotaCycleExport(client, lookup, query, scope, userId), READ_SNAPSHOT,
   );
-  const facts = filterFacts(allFacts, lookup.options);
   if (query.format === 'csv') {
-    if (facts.length > EXPORT_PAGE_LIMIT) throw stats.invalid(CSV_LIMIT_MESSAGE);
-    return formatQuotaCycleCsv(facts);
+    if (allFacts.length > EXPORT_PAGE_LIMIT) throw stats.invalid(CSV_LIMIT_MESSAGE);
+    return formatQuotaCycleCsv(allFacts);
   }
+  const facts = filterFacts(allFacts, lookup.options);
   const payload = buildReport(cycle, quota, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
   const rows = facts.slice(cursor, cursor + EXPORT_PAGE_LIMIT).map(row => ({ ...row, samples: row.snapshot.quota_samples || [] }));
   const total = facts.length;
@@ -178,9 +178,8 @@ async function readQuotaCycleExport(db, lookup, query, scope, userId) {
   if (cursor && query.format === 'csv') throw stats.invalid(CSV_LIMIT_MESSAGE);
   const contributionUser = scope === 'user' ? userId : null;
   const csv = query.format === 'csv';
-  const hasFactFilters = Object.keys(FACT_FILTERS).some(key => options[key]);
-  const limit = csv && !hasFactFilters ? EXPORT_PAGE_LIMIT + 1 : undefined;
-  const allFacts = await requestFacts(db, cycle.id, contributionUser, { limit });
+  const allFacts = csv ? await readCsvFacts(db, cycle.id, contributionUser, options, EXPORT_PAGE_LIMIT + 1)
+    : await requestFacts(db, cycle.id, contributionUser);
   const quota = csv ? null : await readIntervalTotals(db, cycle.id);
   return { cycle, allFacts, contributionUser, quota, cursor };
 }
