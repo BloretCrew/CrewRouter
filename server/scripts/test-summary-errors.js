@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { formatSummaryError } = require('../utils/summary-error');
-const sessionShared = require('../routes/sessions-view/shared');
+const sharedPath = require.resolve('../routes/sessions-view/shared');
+const requireShared = require('node:module').createRequire(sharedPath);
 
 const upstreamError = { error: { message: 'Provider returned error', code: 429, metadata: {
   raw: 'stealth/union-alpha is temporarily rate-limited upstream. Please retry shortly.',
@@ -62,39 +63,42 @@ const pool = { async connect() {
   throw Error(`Unexpected query: ${sql}`);
 } };
 let upstream;
+const requests = [];
+const sharedContext = {
+  require(name) {
+    if (name === '../../models/database') return { pool };
+    if (name === '../../middleware/auth') return { requireAuth() {} };
+    if (name === '../../logger') return { error() {} };
+    if (name === '../../config-loader') return { app: { port: 20003 } };
+    if (name === '../../utils/usage-compress') return requireShared('../../utils/usage-compress-codec');
+    if (name === '../../utils/internal-oauth') return { getInternalAccessToken: async () => 'fixture-token' };
+    return requireShared(name);
+  },
+  module: { exports: {} }, TextDecoder, AbortSignal,
+  fetch: async (_url, options) => {
+    const body = JSON.parse(options.body);
+    prompt = body.messages[0].content;
+    requests.push(body);
+    return upstream;
+  },
+};
+vm.runInNewContext(fs.readFileSync(sharedPath, 'utf8'), sharedContext, { filename: sharedPath });
+const sessionShared = sharedContext.module.exports;
 const context = {
   require(name) {
     if (name === 'express') return { Router: () => router };
     if (name === './summary-records') return require('../routes/sessions-view/summary-records');
     if (name === './shared') return {
-      ...sessionShared, pool, requireAuth() {}, Logger: { error() {} },
-      config: { app: { port: 20003 } }, formatSummaryError,
+      ...sessionShared,
       resolveSummaryTarget: async (_userId, keys) => {
         assert.ok(released);
         assert.deepEqual(keys, [{ api_key_id: 5 }]);
         return { apiKeyId: 5, modelId: 'model' };
       },
-      callInternalLLM: async value => { prompt = value; throw new Error(expected); },
-      streamInternalLLM: async function* () {
-        const payload = await upstream.text();
-        const frames = payload.split(/\n\n/).filter(frame => frame.startsWith('data: '));
-        for (const frame of frames) {
-          const value = frame.slice(6);
-          if (value === '[DONE]') return;
-          let parsed;
-          try { parsed = JSON.parse(value); } catch { continue; }
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (delta) yield delta;
-          else if (parsed.error || parsed.choices?.[0]?.finish_reason === 'error') throw new Error(expected);
-          else if (parsed.error === undefined && !delta && !parsed.choices) throw new Error(expected);
-        }
-        throw new Error(expected);
-      },
     };
     return require(name);
   },
-  module: { exports: {} }, TextDecoder, AbortSignal,
-  fetch: async () => upstream,
+  module: { exports: {} },
 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../routes/sessions-view/summary.js'), 'utf8'), context);
 async function invoke(stream) {
@@ -157,12 +161,16 @@ async function main() {
   const plain = await invoke(false);
   assert.equal(plain.status, 502);
   assert.equal(plain.json.error, expected);
+  assert.equal(requests.at(-1).max_tokens, 8000);
+  assert.equal(requests.at(-1).stream, undefined);
   assert.match(prompt, /\[工具结果\] lookup: retained result/);
   assert.match(prompt, /\[工具结果\] unknown: replacement result/);
   assert.equal(prompt.split('请总结本次修改').length, 2);
   upstream = new Response(JSON.stringify(upstreamError), { status: 429 });
   const streamed = await invoke(true);
   assert.equal(JSON.parse(streamed.text.slice(6)).error, expected);
+  assert.equal(requests.at(-1).max_tokens, 8000);
+  assert.equal(requests.at(-1).stream, true);
   upstream = new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '部分正文' } }] })}\n\ndata: ${JSON.stringify(upstreamError)}\n\n`);
   const partial = await invoke(true);
   assert.match(partial.text, /部分正文/);
@@ -172,6 +180,11 @@ async function main() {
   upstream = new Response('data: {"choices":[{"delta":{"content":"总结正文"}}]}\n\ndata: [DONE]\n\n');
   assert.match((await invoke(true)).text, /"type":"done".*"createdAt":"2026-09-17"/);
   assert.equal(writes, 1);
+  upstream = new Response(JSON.stringify({ choices: [{ message: { content: '总结正文' } }] }));
+  const completed = await invoke(false);
+  assert.equal(completed.status, 200);
+  assert.equal(completed.json.summary, '总结正文');
+  assert.equal(writes, 2);
   console.log('PASS summary error formatting, HTTP/SSE propagation, no error persistence and successful retry');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
