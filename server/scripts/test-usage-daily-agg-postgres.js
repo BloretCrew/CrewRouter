@@ -9,14 +9,16 @@ const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory } = require('../utils/provider-usage-history');
 
-function loadUsageAgg(pool) {
+function loadUsageAgg(pool, healthCheck = () => 200) {
   const filename = require.resolve('../utils/usage-agg');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
   const stubs = {
-    '../models/database': { pool }, '../config-loader': {}, '../logger': { info() {} }, './retention-config': {},
+    '../models/database': { pool }, '../config-loader': {}, '../logger': { info() {} },
+    './retention-config': { async getRetentionConfig() { return { aggEnabled: true }; } },
+    './timezone': { shanghaiDateString: () => '2026-01-01' },
     './retention-log': { logRetention() {} },
-    http: { get(_opts, respond) { respond({ statusCode: 200, resume() {} }); return { on() {} }; } },
+    http: { get(_opts, respond) { respond({ statusCode: healthCheck(), resume() {} }); return { on() {} }; } },
   };
   runInNewContext(readFileSync(filename, 'utf8'), {
     module, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name),
@@ -115,4 +117,42 @@ test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', as
   assert.deepEqual(all.slice(1).map(({ params }) => [...params]), [
     ['2024-02-27', '2024-02-29'], ['2024-03-01', '2024-03-02'],
   ]);
+});
+
+test('每日补跑跳过空档和今天，健康检查失败时不执行写入', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'usage-catchup-gaps');
+  const client = cluster.track(new Client(cluster.connection));
+  await client.connect();
+  await cluster.assertIsolation(client);
+  await client.query(`SET DateStyle TO 'German, DMY';
+    CREATE TABLE usage_records (
+      id bigint PRIMARY KEY, created_at timestamp, user_id integer, provider_id text, model_id text,
+      api_key_id integer, request_source text, tokens_used bigint, cached_tokens bigint, weighted_tokens bigint,
+      cost numeric, latency_ms integer, prompt_tokens bigint, completion_tokens bigint
+    );
+    CREATE INDEX ON usage_records (created_at);
+    CREATE TABLE usage_message_analysis (usage_id bigint UNIQUE, workspace_path text);
+    INSERT INTO usage_records (id, created_at) VALUES (1, '2023-06-01'), (2, '2025-12-30'), (3, '2026-01-01');`);
+  await ensureProviderUsageHistory(client);
+  const statuses = [503, 503, 503, 200, 200];
+  const probes = [];
+  const { ensureUsageDailyAggTable, runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {
+    if (sql.includes('AS next_date')) probes.push([...params]);
+    return client.query(sql, params);
+  } }, () => statuses.shift());
+  await ensureUsageDailyAggTable();
+  await client.query("INSERT INTO usage_daily_agg (agg_date) VALUES ('2023-01-01')");
+  const dates = async () => (await client.query("SELECT to_char(agg_date, 'YYYY-MM-DD') AS date FROM usage_daily_agg ORDER BY agg_date")).rows.map(row => row.date);
+
+  assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 0, aborted: true });
+  assert.deepEqual(await dates(), ['2023-01-01']);
+  assert.equal((await client.query('SELECT COUNT(*)::int AS total FROM provider_usage_archived')).rows[0].total, 0);
+  assert.deepEqual(probes.splice(0), [['2023-01-02', '2026-01-01']]);
+
+  assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 2, aborted: false });
+  assert.deepEqual(await dates(), ['2023-01-01', '2023-06-01', '2025-12-30']);
+  assert.deepEqual(probes.splice(0), [
+    ['2023-01-02', '2026-01-01'], ['2023-06-02', '2026-01-01'], ['2025-12-31', '2026-01-01'],
+  ]);
+  assert.deepEqual(statuses, []);
 });

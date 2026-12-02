@@ -21,7 +21,7 @@ const { pool } = require('../models/database');
 const config = require('../config-loader');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
-const { shanghaiDateString, shanghaiDateRange } = require('./timezone');
+const { shanghaiDateString } = require('./timezone');
 const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
 
 const AGG_TABLE = 'usage_daily_agg';
@@ -345,9 +345,10 @@ async function runDailyAggCatchup() {
     logRetention('[每日聚合] 跳过：retention.agg_enabled=false');
     return { skipped: true };
   }
-  const maxRow = await pool.query(`SELECT MAX(agg_date)::text AS max_d FROM ${AGG_TABLE}`);
+  const maxRow = await pool.query(`SELECT to_char(MAX(agg_date), 'YYYY-MM-DD') AS max_d FROM ${AGG_TABLE}`);
   const from = maxRow.rows[0] && maxRow.rows[0].max_d ? addDays(String(maxRow.rows[0].max_d), 1) : null;
-  const yesterday = addDays(shanghaiDateString(), -1);
+  const today = shanghaiDateString();
+  const yesterday = addDays(today, -1);
   if (!from) {
     logRetention('[每日聚合] usage_daily_agg 为空：历史由回填脚本负责，本次跳过');
     return { noop: true };
@@ -357,25 +358,32 @@ async function runDailyAggCatchup() {
     return { noop: true };
   }
   let total = 0;
-  let fails = 0;
   let aborted = false;
-  let d = from;
-  while (d <= yesterday) {
+  let processed = false;
+  let cursor = from;
+  while (cursor <= yesterday) {
+    const { rows: [next] } = await pool.query(
+      `SELECT to_char(created_at, 'YYYY-MM-DD') AS next_date FROM usage_records
+       WHERE created_at >= $1::date AND created_at < $2::date
+       ORDER BY created_at LIMIT 1`,
+      [cursor, today]
+    );
+    if (!next) break;
+    if (processed) await sleep(800);
+    const { next_date: date } = next;
     if (!(await isHealthy())) {
-      fails++;
-      if (fails >= 2) {
+      await sleep(800);
+      if (!(await isHealthy())) {
         aborted = true;
-        logRetention(`[每日聚合] 中止：连续两次健康检查失败（${d} 前）`);
+        logRetention(`[每日聚合] 中止：连续两次健康检查失败（${date} 前）`);
         break;
       }
-    } else {
-      fails = 0;
     }
-    const r = await aggregateDateRange(d, d);
+    const r = await aggregateDateRange(date, date);
     total += r.rows;
-    logRetention(`[每日聚合] ${d}: upsert ${r.rows} 行`);
-    await sleep(800);
-    d = addDays(d, 1);
+    processed = true;
+    logRetention(`[每日聚合] ${date}: upsert ${r.rows} 行`);
+    cursor = addDays(date, 1);
   }
   if (total > 0) invalidateAggCoverageCache();
   logRetention(`[每日聚合] ${aborted ? '中止' : '完成'}：补跑 ${total} 行`);
