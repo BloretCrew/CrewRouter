@@ -22,6 +22,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let seriesInserts = 0;
   let standaloneLatestIntervalReads = 0;
   let cycleBoundaryWrites = 0;
+  let combinedProgressWrites = 0;
+  let standaloneProgressWrites = 0;
   const intervalWrites = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
@@ -33,6 +35,10 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const text = String(sql);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
     if (/(?:UPDATE quota_cycles SET ended_at|INSERT INTO quota_change_intervals|INSERT INTO quota_cycles)/.test(text)) cycleBoundaryWrites++;
+    if (text.includes('UPDATE quota_cycles SET final_snapshot=')) {
+      if (text.includes('INSERT INTO quota_change_intervals')) combinedProgressWrites++;
+      else standaloneProgressWrites++;
+    }
     if (text.startsWith('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC') ||
         text.startsWith('SELECT COALESCE(MAX(sequence),0)::int AS n FROM quota_change_intervals')) standaloneLatestIntervalReads++;
     if (/SELECT DISTINCT ON\(observed_at\)/.test(text)) samplesRead++;
@@ -74,6 +80,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     for (let i = 0; i < 1000; i++) await observe(i, i / 10);
     const elapsed = performance.now() - started;
     assert.equal(seriesInserts, 1, '1000次同序列观测只应尝试创建一次序列');
+    assert.equal(combinedProgressWrites, 999, '已有周期的观测应同时保存区间和周期进度');
+    assert.equal(standaloneProgressWrites, 0);
     assert.equal(samplesRead, 0, '正常新样本不得读取整series');
     assert.ok(elapsed < Number(process.env.QUOTA_PERF_BUDGET_MS || 30000), `1000样本预算超限：${elapsed}ms`);
     assert.ok(queryCount < 16000, `1000样本SQL必须线性有界：${queryCount}`);

@@ -216,9 +216,9 @@ async function trimCycleReportVersions(db, cycleId) {
   }
 }
 
-async function saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite = false } = {}) {
+async function saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite = false, progress } = {}) {
   const id = uuid(`${cycle.id}:${sequence}`);
-  await db.query(`INSERT INTO quota_change_intervals AS current
+  const writeInterval = `INSERT INTO quota_change_intervals AS current
     (id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version,observed_consumption,percent_change)
     VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,
       CASE WHEN $6='consumption' AND $10='balance' THEN COALESCE(($8::jsonb->>'used')::numeric-($7::jsonb->>'used')::numeric,($7::jsonb->>'remaining')::numeric-($8::jsonb->>'remaining')::numeric) END,
@@ -228,8 +228,19 @@ async function saveChangeInterval(db, cycle, sequence, baseline, item, event, ki
       started_at=CASE WHEN $11 THEN EXCLUDED.started_at ELSE current.started_at END,
       before_snapshot=CASE WHEN $11 THEN EXCLUDED.before_snapshot ELSE current.before_snapshot END,
       version=CASE WHEN $11 THEN EXCLUDED.version ELSE current.version END,
-      needs_link=NOT $11 OR current.needs_link`,
-  [id, cycle.id, sequence, baseline.observed_at, item.observed_at, event, JSON.stringify(baseline), JSON.stringify(item), cycle.version, kind, rewrite]);
+      needs_link=NOT $11 OR current.needs_link`;
+  const params = [id, cycle.id, sequence, baseline.observed_at, item.observed_at, event,
+    JSON.stringify(baseline), JSON.stringify(item), cycle.version, kind, rewrite];
+  if (progress) {
+    await db.query(`WITH saved_interval AS (${writeInterval})
+      UPDATE quota_cycles SET final_snapshot=$8::jsonb,end_percent=$12,resets_at=COALESCE($13,resets_at),quality=$14::jsonb,
+        exhausted_at=CASE WHEN confirmed_at IS NULL THEN COALESCE(exhausted_at,$15) ELSE exhausted_at END,
+        reconciliation_due_at=CASE WHEN confirmed_at IS NULL THEN COALESCE(reconciliation_due_at,$16) ELSE reconciliation_due_at END,
+        state=CASE WHEN confirmed_at IS NULL AND $15::timestamptz IS NOT NULL THEN 'exhausted_pending_reconciliation' ELSE state END WHERE id=$2`,
+    [...params, progress.usedPercent, item.resets_at, JSON.stringify(progress.quality), progress.exhaustedAt, progress.due]);
+  } else {
+    await db.query(writeInterval, params);
+  }
   return { id, started_at: baseline.observed_at, ended_at: item.observed_at, event };
 }
 
@@ -349,16 +360,13 @@ async function incremental(db, series, sample, options, partialObservation) {
   const extend = cycle.last_event === 'unchanged';
   const sequence = extend ? cycle.last_sequence : (cycle.last_sequence ?? 0) + 1;
   const baseline = extend ? cycle.last_baseline : previous;
-  await saveChangeInterval(db, cycle, sequence, baseline, item, classify(baseline, item), series[1]);
   const quality = { ...cycle.quality,samples:(cycle.quality.samples||0)+1,...partialQuality };
   if (item.resets_at && new Date(item.observed_at)>=new Date(item.resets_at)) { quality.stale_window_boundary=true; quality.gap=true; }
   if (item.quality?.cached) { quality.cached_samples=(quality.cached_samples||0)+1; quality.gap=true; }
   if (new Date(item.observed_at)-new Date(previous.observed_at)>(options.gapSeconds??86400)*1000) quality.gap=true;
-  await db.query(`UPDATE quota_cycles SET final_snapshot=$2::jsonb,end_percent=$3,resets_at=COALESCE($4,resets_at),quality=$5::jsonb,
-    exhausted_at=CASE WHEN confirmed_at IS NULL THEN COALESCE(exhausted_at,$6) ELSE exhausted_at END,
-    reconciliation_due_at=CASE WHEN confirmed_at IS NULL THEN COALESCE(reconciliation_due_at,$7) ELSE reconciliation_due_at END,
-    state=CASE WHEN confirmed_at IS NULL AND $6::timestamptz IS NOT NULL THEN 'exhausted_pending_reconciliation' ELSE state END WHERE id=$1`,
-  [cycle.id,JSON.stringify(item),usedPercent,item.resets_at,JSON.stringify(quality),exhaustedAt,due]);
+  await saveChangeInterval(db, cycle, sequence, baseline, item, classify(baseline, item), series[1], {
+    progress: { usedPercent, quality, exhaustedAt, due },
+  });
   return cycle.id;
 }
 async function lockObservationSeries(db, series) {
