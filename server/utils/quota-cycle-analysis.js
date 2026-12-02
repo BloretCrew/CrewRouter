@@ -438,21 +438,26 @@ async function reconcileCycles(db, options = {}) {
     for (const row of work.rows) {
       const series=[row.account_id,row.kind,row.unit,row.window_key];
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(series)]);
-      const locked=await client.query('SELECT * FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE',series);
+      const locked = await client.query(`SELECT series.*,CASE WHEN series.request_dirty THEN EXISTS(
+        SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1
+      ) ELSE FALSE END AS has_dirty_attempts
+        FROM quota_cycle_series series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, series);
       Object.assign(row,locked.rows[0]);
       if (!row.dirty && (!row.due_at || new Date(row.due_at)>now)) continue;
       const reader = { tables: requestTables, samples: createRequestSampleReader(client, requestTables) };
       const rebuiltIds = row.rebuild_required ? await rebuild(client, ...series, reader, options) : [];
       const cycles=await client.query(`SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
         AND (c.id=ANY($6::uuid[]) OR ended_at IS NULL OR state='exhausted_pending_reconciliation' OR EXISTS(SELECT 1 FROM quota_change_intervals i WHERE i.cycle_id=c.id AND i.needs_link)
-        OR ($5 AND (NOT EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1) OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-          WHERE d.account_id=$1 AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at)))))`,[...series,row.request_dirty,rebuiltIds]);
+        OR ($5 AND (NOT $7 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
+          WHERE d.account_id=$1 AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at)))))`,
+      [...series,row.request_dirty,rebuiltIds,row.has_dirty_attempts]);
       const rebuiltCycles = new Set(rebuiltIds);
       for (const cycle of cycles.rows) {
         if (!rebuiltCycles.has(cycle.id)) {
           const intervals=await client.query(`SELECT * FROM quota_change_intervals i WHERE cycle_id=$1 AND (needs_link OR ($2 AND (
-            NOT EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$3) OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-              WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))))) ORDER BY sequence`,[cycle.id,row.request_dirty,row.account_id]);
+            NOT $4 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
+              WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))))) ORDER BY sequence`,
+          [cycle.id,row.request_dirty,row.account_id,row.has_dirty_attempts]);
           for (const interval of intervals.rows) {
             await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
           }

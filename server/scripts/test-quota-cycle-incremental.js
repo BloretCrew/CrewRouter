@@ -25,6 +25,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let combinedProgressWrites = 0;
   let standaloneProgressWrites = 0;
   const intervalWrites = [];
+  const dirtyAttemptChecks = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
   let standalonePendingClears = 0;
@@ -39,6 +40,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
+    if (text.includes('AS has_dirty_attempts')) dirtyAttemptChecks.push(params[0]);
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
@@ -201,11 +203,13 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       SELECT gen_random_uuid(),gen_random_uuid(),1,'p',$1,$2,$3,'failed','unsupported' FROM generate_series(1,205)`,[account,t(1),t(2)]);
     await cycle.markSeriesDirty(db,account);
     intervalWrites.length = 0;
+    dirtyAttemptChecks.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
     const crowded = (await db.query(`SELECT interval_id,COUNT(*)::int AS attempts FROM quota_interval_requests
       WHERE cycle_id=$1 GROUP BY interval_id ORDER BY attempts DESC LIMIT 1`, [id])).rows[0];
     assert.equal(crowded.attempts, 206);
-    assert.equal(intervalWrites.filter(intervalId => intervalId === crowded.interval_id).length, 1);
+    assert.deepEqual(dirtyAttemptChecks, [account]);
+    assert.deepEqual(intervalWrites, [crowded.interval_id], '已知脏请求只重算受影响的区间');
     await db.query(`INSERT INTO quota_interval_requests(interval_id,attempt_id,cycle_id,relation,snapshot,version)
       SELECT interval_id,$2,cycle_id,relation,snapshot || jsonb_build_object('started_at',$3::text),version
       FROM quota_interval_requests WHERE interval_id=$1 LIMIT 1`, [crowded.interval_id, crypto.randomUUID(), t(1000)]);
