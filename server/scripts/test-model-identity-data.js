@@ -730,23 +730,34 @@ async function testUsageOverviews(client) {
     pending = result.catch(() => {});
     return result;
   } };
+  let dualPlan = null;
+  let failArchive = false;
+  const archiveCalls = [];
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
     readUserUsageBreakdown,
     readUsagePluginBreakdown,
     require(name) {
-      if (name === '../../utils/usage-agg') return { computeDualPlan: async () => null };
+      if (name === '../../utils/usage-agg') return {
+        computeDualPlan: async () => dualPlan,
+        async fetchAggRows(options) {
+          archiveCalls.push(options);
+          if (failArchive) throw new Error('归档读取失败');
+          return [{ date: '2026-11-01', requests: 2, tokens: 30, cost: 0.75 }];
+        },
+        foldAggDaily: rows => rows,
+      };
       if (name === '../../utils/usage-logs-filter') return filters;
       if (name === '../../utils/source-stats') return require('../utils/source-stats');
       throw new Error(`Unexpected overview dependency: ${name}`);
     }
   });
-  async function overview(query = {}) {
+  async function overview(query = {}, expectedQueries = 3) {
     calls.length = 0;
     const res = response();
     await handler({ authUser: { id: 41 }, query: { start: '2026-11-01', end: '2026-11-02', ...query } }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, expectedQueries);
     return res.data;
   }
 
@@ -833,6 +844,18 @@ async function testUsageOverviews(client) {
   assert.equal(ranked.byModel.at(-1).model_id, null);
   assert.equal(empty.summary.total_requests, '0');
   assert.equal(empty.summary.total_cost, null);
+
+  dualPlan = { agg: { start: '2026-11-01', end: '2026-11-02' }, detail: null };
+  const archived = await overview({ team_id: '9' }, 0);
+  assert.equal(archived.daily.length, 1);
+  assert.equal(archived.summary.total_requests, 2);
+  assert.equal(archived.summary.total_tokens, 30);
+  assert.equal(archiveCalls[0].teamId, '9');
+  assert.equal((await overview({ provider_id: 'primary' })).summary.total_requests, '4');
+  assert.equal(archiveCalls.length, 1);
+  failArchive = true;
+  assert.equal((await overview()).summary.total_requests, '4');
+  assert.equal(archiveCalls.length, 2);
   assert.equal(empty.summary.first_request, null);
 
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {

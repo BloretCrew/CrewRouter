@@ -27,6 +27,7 @@ const { archiveProviderUsage } = require('./provider-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 
 const AGG_TABLE = 'usage_daily_agg';
+const AGG_COVERAGE_TTL_MS = 30000;
 const HEALTH_PORT = (config.app && config.app.port) || 20003;
 const AGG_METRICS = [
   'request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost',
@@ -142,14 +143,14 @@ function invalidateAggCoverageCache() {
 
 async function readAggCoverage() {
   const now = Date.now();
-  if (aggCoverageCache.value && now - aggCoverageCache.loadedAt < CONFIG_TTL_MS) {
+  if (aggCoverageCache.value && now - aggCoverageCache.loadedAt < AGG_COVERAGE_TTL_MS) {
     return aggCoverageCache.value;
   }
   let value = { min: null, max: null };
   try {
-    const r = await pool.query(`SELECT MIN(agg_date)::text AS min_d, MAX(agg_date)::text AS max_d FROM ${AGG_TABLE}`);
-    const norm = (v) => (v ? String(v).slice(0, 10) : null);
-    value = { min: norm(r.rows[0] && r.rows[0].min_d), max: norm(r.rows[0] && r.rows[0].max_d) };
+    const { rows: [bounds] } = await pool.query(`SELECT to_char(MIN(agg_date), 'YYYY-MM-DD') AS min_d,
+      to_char(MAX(agg_date), 'YYYY-MM-DD') AS max_d FROM ${AGG_TABLE}`);
+    value = { min: bounds?.min_d ?? null, max: bounds?.max_d ?? null };
   } catch (err) {
     Logger.warn(`[每日聚合] 读取聚合表覆盖范围失败: ${err.message}`);
   }

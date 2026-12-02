@@ -15,7 +15,7 @@ function loadUsageAgg(pool, healthCheck = () => 200) {
   const module = { exports: {} };
   const stubs = {
     '../models/database': { pool }, '../config-loader': {}, '../logger': { info() {} },
-    './retention-config': { async getRetentionConfig() { return { aggEnabled: true }; } },
+    './retention-config': { async getRetentionConfig() { return { aggEnabled: true, purgeDays: 90 }; } },
     './timezone': { shanghaiDateString: () => '2026-01-01' },
     './retention-log': { logRetention() {} },
     http: { get(_opts, respond) { respond({ statusCode: healthCheck(), resume() {} }); return { on() {} }; } },
@@ -81,6 +81,37 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   assert.deepEqual(backfilled.slice(0, 2), updated);
   assert.equal(backfilled[2].agg_date, '2026-01-02');
   assert.equal((await client.query("SELECT request_count::int FROM provider_usage_daily_agg WHERE agg_date = DATE '2026-01-02'")).rows[0].request_count, 1);
+});
+
+test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'usage-coverage-cache');
+  const client = cluster.track(new Client(cluster.connection));
+  await client.connect();
+  await cluster.assertIsolation(client);
+  let coverageReads = 0;
+  const agg = loadUsageAgg({ async query(sql, params) {
+    if (sql.includes('AS min_d')) coverageReads++;
+    return client.query(sql, params);
+  } });
+  await agg.ensureUsageDailyAggTable();
+  await client.query(`SET DateStyle TO 'German, DMY';
+    INSERT INTO usage_daily_agg (agg_date) VALUES ('2025-01-01'), ('2025-08-31')`);
+  for (const attempt of [1, 2]) {
+    const plan = await agg.computeDualPlan('2025-08-01', '2025-08-31');
+    assert.equal(plan.detail, null, `第 ${attempt} 次规划`);
+    assert.deepEqual({ ...plan.agg }, { start: '2025-08-01', end: '2025-08-31' });
+  }
+  assert.equal(coverageReads, 1);
+  agg.invalidateAggCoverageCache();
+  await agg.computeDualPlan('2025-08-01', '2025-08-31');
+  assert.equal(coverageReads, 2);
+  const daily = agg.foldAggDaily([
+    { date: '2025-08-01', request_count: '2', latency_count: 2, latency_sum: 50 },
+    { date: '2025-08-01', request_count: '1', latency_count: 1, latency_sum: 10 },
+  ], { latency: true });
+  assert.equal(daily.length, 1);
+  assert.equal(daily[0].requests, 3);
+  assert.equal(daily[0].avg_latency, 20);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {

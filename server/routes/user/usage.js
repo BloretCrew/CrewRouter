@@ -114,23 +114,24 @@ router.get('/stats', requireAuth, async (req, res) => {
       end_date = range.end;
     }
     // 数据保留双轨：窗口 > 90 天时，明细查询上移到保留窗口起点，旧段走聚合表
-    let aggStart = null, aggEnd = null, dualPlan = null;
+    let detail = { start: start_date, end: end_date };
+    let archivedDaily = [];
     try {
-      const agg = require('../../utils/usage-agg');
-      const plan = await agg.computeDualPlan(start_date, end_date);
-      dualPlan = plan;
-      if (plan && plan.agg) {
-        aggStart = plan.agg.start;
-        aggEnd = plan.agg.end;
-        // 明细段起点上移（避免查已被聚合覆盖的旧数据）
-        start_date = plan.detail.start;
+      if (!filterProvider) {
+        const agg = require('../../utils/usage-agg');
+        const plan = await agg.computeDualPlan(start_date, end_date);
+        if (plan?.agg) {
+          const rows = await agg.fetchAggRows({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
+          archivedDaily = agg.foldAggDaily(rows, { latency: true }).sort((left, right) => left.date.localeCompare(right.date));
+          detail = plan.detail;
+        }
       }
     } catch (e) {
       Logger.warn('[stats] 双轨计划计算失败，回退全明细:', e.message);
     }
 
     const dateFilter = `AND u.created_at >= $2::date AND u.created_at < ($3::date + INTERVAL '1 day')`;
-    const params = [userId, start_date, end_date];
+    const params = [userId, detail?.start, detail?.end];
 
     // 额外筛选条件
     let extraFilter = '';
@@ -148,11 +149,14 @@ router.get('/stats', requireAuth, async (req, res) => {
     }
 
     const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
-    const [overview, breakdown, byPlugin] = await Promise.all([
+    const [overview, breakdown, byPlugin] = detail ? await Promise.all([
       readUsageOverview(pool, where, params, { user: true }),
       readUserUsageBreakdown(pool, where, params),
       readUsagePluginBreakdown(pool, where, params)
-    ]);
+    ]) : [
+      { daily: [], hourly: [], sources: [], dailyBySource: [], summary: { avg_latency: null, first_request: null, last_request: null } },
+      { byModel: [], byApiKey: [], bySourceModel: [] }, [],
+    ];
 
     const { buildSourceStats } = require('../../utils/source-stats');
     const { bySource, sourceSummary } = buildSourceStats(overview.sources);
@@ -163,26 +167,11 @@ router.get('/stats', requireAuth, async (req, res) => {
     summary.active_sources = sourceSummary.active_sources;
 
     // 数据保留双轨：合并聚合段（>90 天旧数据）到日序列/汇总
-    let daily = overview.daily;
-    if (dualPlan && dualPlan.agg && aggStart && aggEnd) {
-      try {
-        const agg = require('../../utils/usage-agg');
-        const aggRows = await agg.fetchAggRows({ start: aggStart, end: aggEnd, userId, modelId: filterModel || null, requestSource: filterSource || null });
-        daily = agg.mergeDaily(daily, aggRows);
-        if (summary) {
-          const folds = agg.foldAggRows(aggRows) || [];
-          const foldSum = folds.reduce((a, x) => {
-            a.request_count += Number(x.request_count || 0);
-            a.tokens_used += Number(x.tokens_used || 0);
-            a.cost += Number(x.cost || 0);
-            return a;
-          }, { request_count: 0, tokens_used: 0, cost: 0 });
-          summary.total_requests = (Number(summary.total_requests) || 0) + foldSum.request_count;
-          summary.total_tokens = (Number(summary.total_tokens) || 0) + foldSum.tokens_used;
-          summary.total_cost = (Number(summary.total_cost) || 0) + foldSum.cost;
-        }
-      } catch (e) {
-        Logger.warn('[stats] 聚合段合并失败（不影响明细段）:', e.message);
+    const daily = archivedDaily.length ? archivedDaily.concat(overview.daily) : overview.daily;
+    if (!detail || archivedDaily.length) {
+      for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
+        const key = `total_${field}`;
+        summary[key] = archivedDaily.reduce((sum, row) => sum + (Number(row[field]) || 0), Number(summary[key]) || 0);
       }
     }
 
