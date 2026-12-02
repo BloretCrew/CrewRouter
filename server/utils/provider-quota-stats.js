@@ -119,34 +119,27 @@ function groupItems(accounts) {
   return [...groups.values()];
 }
 
-function summarizeQuotaTrend(trendRows) {
+function summarizeOrderedQuotaTrend(trendRows) {
   const uniqueByAccountDate = new Map();
   for (const row of trendRows) {
     const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.date]);
     uniqueByAccountDate.set(key, row);
   }
-  const sequences = new Map();
+  const previousEndBySeries = new Map();
   const consumptionByGroup = new Map();
   let samples = 0;
+  let gaps = 0;
   for (const row of uniqueByAccountDate.values()) {
     const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]);
-    if (!sequences.has(key)) sequences.set(key, []);
-    sequences.get(key).push(row);
+    const previousEnd = previousEndBySeries.get(key);
+    const quality = row.quality || {};
+    if ((quality.last_event || quality.event) === 'gap' ||
+        (previousEnd !== undefined && Date.parse(row.first_observed_at || row.observed_at) - previousEnd > 86400000)) gaps++;
+    previousEndBySeries.set(key, Date.parse(row.observed_at));
     samples += Number(row.sample_count || 0);
     if (row.observed_consumption != null) {
       const groupKey = quotaGroupKey(row);
       consumptionByGroup.set(groupKey, (consumptionByGroup.get(groupKey) ?? 0) + Number(row.observed_consumption));
-    }
-  }
-  let gaps = 0;
-  for (const rows of sequences.values()) {
-    rows.sort((left, right) => Date.parse(left.date) - Date.parse(right.date));
-    let previous;
-    for (const row of rows) {
-      const quality = row.quality || {};
-      if ((quality.last_event || quality.event) === 'gap' ||
-          (previous && Date.parse(row.first_observed_at || row.observed_at) - Date.parse(previous.observed_at) > 86400000)) gaps++;
-      previous = row;
     }
   }
   return { samples, gaps, consumptionByGroup };
@@ -293,7 +286,7 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     trendSeen.add(key);
     trendRows.push(row);
   }
-  const { gaps, samples, consumptionByGroup } = summarizeQuotaTrend(trendRows);
+  const { gaps, samples, consumptionByGroup } = summarizeOrderedQuotaTrend(trendRows);
   const coverage = {
     start: options.start, end: options.end, timezone: 'Asia/Shanghai',
     first_observed_at: firstObserved,

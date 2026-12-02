@@ -114,16 +114,30 @@ test('趋势分组保留供应商展示行，覆盖统计按账户日期去重',
   const daily = [
     first, { ...first, sample_count: '99' },
     { ...first, provider_id: 'p2', sample_count: '3', observed_consumption: '0' },
-    { ...first, date: '2026-01-22', observed_at: '2026-01-22T00:00:00Z', sample_count: '4', observed_consumption: null, quality: { last_event: 'gap' } },
-    { ...first, date: '2026-01-24', observed_at: '2026-01-24T00:00:00Z', sample_count: '5', observed_consumption: '0' },
     { ...monthly, date: '2026-01-20', sample_count: '6', observed_consumption: '50' },
-    { ...withoutConsumption, date: '2026-01-20', observed_consumption: null }
+    { ...withoutConsumption, date: '2026-01-20', observed_consumption: null },
+    { ...first, date: '2026-01-22', observed_at: '2026-01-22T00:00:00Z', sample_count: '4', observed_consumption: null, quality: { last_event: 'gap' } },
+    { ...first, date: '2026-01-24', observed_at: '2026-01-24T00:00:00Z', sample_count: '5', observed_consumption: '0' }
   ];
   const result = await queryProviderQuotaOverview(mockPool([[sample, monthly, withoutConsumption], daily, []]), range);
   assert.equal(result.trend.length, 6);
   assert.equal(result.coverage.samples, 18);
   assert.equal(result.coverage.gaps, 2);
   assert.deepEqual(result.groups.map(group => [group.unit, group.observed_consumption]), [['USD', 0], ['percent', null], ['EUR', null]]);
+});
+
+test('交错的日趋势独立计算各序列间隔，并使用当天去重后的观测时间', async () => {
+  const day = (account_id, date, observed_at, extra) => ({ ...sample, account_id, date, observed_at, ...extra });
+  const daily = [
+    day('a1', '2026-01-20', '2026-01-20T00:00:00Z'),
+    day('a1', '2026-01-20', '2026-01-20T10:00:00Z', { provider_id: 'p2' }),
+    day('a2', '2026-01-20', '2026-01-20T08:00:00Z'),
+    day('a1', '2026-01-21', '2026-01-21T18:00:00Z', { first_observed_at: '2026-01-21T10:00:00Z' }),
+    day('a2', '2026-01-21', '2026-01-21T09:00:00Z'),
+  ];
+  const result = await queryProviderQuotaOverview(mockPool([[sample], daily, []]), range);
+  assert.equal(result.coverage.gaps, 1);
+  assert.equal(result.trend.length, 5);
 });
 
 test('供应商用量在多个账户间复用，但趋势只返回可见供应商的原始日期行', async () => {
