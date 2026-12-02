@@ -26,6 +26,12 @@ const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, i
 
 const AGG_TABLE = 'usage_daily_agg';
 const HEALTH_PORT = (config.app && config.app.port) || 20003;
+const AGG_METRICS = [
+  'request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost',
+  'latency_sum', 'latency_count', 'prompt_tokens', 'completion_tokens',
+];
+const AGG_GROUP_KEYS = `created_at::date, COALESCE(user_id, 0), COALESCE(model_id, ''),
+        COALESCE(api_key_id, 0), COALESCE(NULLIF(request_source, ''), 'unknown')`;
 
 let aggTableReady = false;
 let aggTableChecked = false;
@@ -231,21 +237,14 @@ function sleep(ms) {
 
 /**
  * 聚合 [startDate, endDate]（含，整日历日）并 upsert 入表。
- * 替换语义保证幂等。返回 { rows, startDate, endDate }（rows 为受影响行数）。
+ * 替换语义保证幂等。返回 { rows, startDate, endDate }（rows 仅计实际新增或变更的行）。
  */
 async function aggregateDateRange(startDate, endDate) {
   await require('./provider-usage-history').archiveProviderUsage(pool, { start: startDate, end: endDate });
   const result = await pool.query(
-    `INSERT INTO ${AGG_TABLE}
-       (agg_date, user_id, model_id, api_key_id, request_source,
-        request_count, tokens_used, cached_tokens, weighted_tokens, cost,
-        latency_sum, latency_count, prompt_tokens, completion_tokens)
-     SELECT
-        to_char(created_at, 'YYYY-MM-DD')::date,
-        COALESCE(user_id, 0),
-        COALESCE(model_id, ''),
-        COALESCE(api_key_id, 0),
-        COALESCE(NULLIF(request_source, ''), 'unknown'),
+    `INSERT INTO ${AGG_TABLE} AS existing
+       (agg_date, user_id, model_id, api_key_id, request_source, ${AGG_METRICS.join(', ')})
+     SELECT ${AGG_GROUP_KEYS},
         COUNT(*)::bigint,
         COALESCE(SUM(tokens_used), 0)::bigint,
         COALESCE(SUM(cached_tokens), 0)::bigint,
@@ -259,15 +258,9 @@ async function aggregateDateRange(startDate, endDate) {
      WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
      GROUP BY 1, 2, 3, 4, 5
      ON CONFLICT (agg_date, user_id, model_id, api_key_id, request_source) DO UPDATE SET
-       request_count = EXCLUDED.request_count,
-       tokens_used = EXCLUDED.tokens_used,
-       cached_tokens = EXCLUDED.cached_tokens,
-       weighted_tokens = EXCLUDED.weighted_tokens,
-       cost = EXCLUDED.cost,
-       latency_sum = EXCLUDED.latency_sum,
-       latency_count = EXCLUDED.latency_count,
-       prompt_tokens = EXCLUDED.prompt_tokens,
-       completion_tokens = EXCLUDED.completion_tokens`,
+       ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}
+     WHERE (${AGG_METRICS.map(metric => `existing.${metric}`).join(', ')})
+       IS DISTINCT FROM (${AGG_METRICS.map(metric => `EXCLUDED.${metric}`).join(', ')})`,
     [startDate, endDate]
   );
   return { rows: result.rowCount || 0, startDate, endDate };
@@ -321,9 +314,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
            SELECT COUNT(*) AS cnt
            FROM usage_records
            WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
-           GROUP BY to_char(created_at, 'YYYY-MM-DD'), COALESCE(user_id, 0),
-                    COALESCE(model_id, ''), COALESCE(api_key_id, 0),
-                    COALESCE(NULLIF(request_source, ''), 'unknown')
+           GROUP BY ${AGG_GROUP_KEYS}
          ) s`,
         [start, end]
       );
