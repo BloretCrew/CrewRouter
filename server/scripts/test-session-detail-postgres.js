@@ -151,7 +151,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
 
   const longSession = Array.from({ length: 68 }, (_, index) => ({
     id: 100 + index,
-    messages: ['shared prefix', { content: `message-${index}` }],
+    messages: [{ role: 'user', content: 'shared prefix' }, { role: 'user', content: `message-${index}` }],
   }));
   const plan = buildCompressionPlan(longSession);
   await db.query(`
@@ -165,6 +165,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   });
   const summaryModule = { exports: {} };
   const summaryDependencies = {
+    'node:util': require('node:util'),
     './shared': sharedModule.exports,
     '../../utils/usage-session-sql': require('../utils/usage-session-sql'),
     '../../utils/usage-compress-codec': require('../utils/usage-compress-codec'),
@@ -188,6 +189,8 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.equal(summary.recordCount, 68);
   assert.equal(summary.keyRecords[0].api_key_id, 166);
   assert.match(summary.digest, /summary-100[\s\S]*summary-166/);
+  assert.equal(summary.digest.match(/\[用户\] shared prefix/g)?.length, 1);
+  assert.equal(summary.digest.match(/\[用户\] message-\d+/g)?.length, longSession.length);
   let cursor = {};
   for (let end = longSession.length; end > 0; end -= 2) {
     const page = await request({ pageSize: 2, ...cursor }, 'long');
