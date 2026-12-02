@@ -24,7 +24,7 @@ const REPORT_SNAPSHOT = `${projectSnapshot('detail.snapshot', REPORT_SNAPSHOT_FI
     FROM jsonb_array_elements(detail.snapshot->'quota_samples') samples(sample)
     WHERE sample->>'phase' IN ('baseline','terminal')
   ) END AS coverage_samples`;
-const FACT_SNAPSHOTS = { full: 'detail.snapshot', csv: `${CSV_SNAPSHOT} AS snapshot`, report: REPORT_SNAPSHOT };
+const FACT_SNAPSHOTS = { full: 'detail.snapshot', csv: `${CSV_SNAPSHOT} AS snapshot` };
 
 async function transaction(db, fn, isolation = '') {
   if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
@@ -90,13 +90,30 @@ async function readIntervalTotals(db, cycleId) {
   return quota;
 }
 
-async function readIntervalTotalsAndVersions(db, cycleId) {
-  const { rows } = await db.query(`SELECT totals.*, history.version, history.reason, history.created_at
-    FROM (${INTERVAL_TOTALS} WHERE cycle_id=$1) totals
-    LEFT JOIN quota_cycle_reports history ON history.cycle_id=$1 ORDER BY history.version DESC`, [cycleId]);
+async function readCurrentReportInputs(db, cycleId, userId, includeVersions) {
+  const params = [cycleId];
+  const conditions = ['cycle_id=$1'];
+  if (userId != null) conditions.push(`snapshot->>'user_id'=$${params.push(String(userId))}`);
+  const picked = selectPreferredAttempts({ conditions });
+  const versionsSql = includeVersions ? 'history.version,history.reason,history.created_at'
+    : 'NULL::integer AS version,NULL::text AS reason,NULL::timestamptz AS created_at';
+  const historyJoin = includeVersions ? 'LEFT JOIN quota_cycle_reports history ON history.cycle_id=$1' : '';
+  const { rows } = await db.query(`WITH picked AS (${picked})
+    SELECT NULL::uuid AS attempt_id,NULL::jsonb AS snapshot,NULL::jsonb AS coverage_samples,NULL::text AS relation,
+      totals.*,${versionsSql}
+    FROM (${INTERVAL_TOTALS} WHERE cycle_id=$1) totals ${historyJoin}
+    UNION ALL
+    SELECT picked.attempt_id,${REPORT_SNAPSHOT},detail.relation,NULL,NULL,NULL,NULL,NULL,NULL
+    FROM picked JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+    ORDER BY attempt_id NULLS FIRST,version DESC`, params);
   const { observed_consumption, percent_change, intervals } = rows[0];
-  return { quota: { observed_consumption, percent_change, intervals },
-    versions: rows.flatMap(({ version, reason, created_at }) => version == null ? [] : [{ version, reason, created_at }]) };
+  const versions = includeVersions ? [] : undefined;
+  const facts = [];
+  for (const { attempt_id, snapshot, relation, coverage_samples, version, reason, created_at } of rows) {
+    if (attempt_id != null) facts.push({ attempt_id, snapshot, relation, coverage_samples });
+    else if (version != null) versions.push({ version, reason, created_at });
+  }
+  return { quota: { observed_consumption, percent_change, intervals }, facts, versions };
 }
 
 async function readReportPublicationInputs(db, cycleIds) {
@@ -166,4 +183,4 @@ function createRequestSampleReader(db, requestTables) {
 }
 
 module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
-  readIntervalTotalsAndVersions, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
+  readCurrentReportInputs, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

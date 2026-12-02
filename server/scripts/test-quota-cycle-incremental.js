@@ -98,7 +98,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       const counts = batched ? publicationFactReads : liveReportFactReads;
       for (const cycleId of batched ? params[0] : [params[0]]) counts.set(cycleId, (counts.get(cycleId) ?? 0) + 1);
       for (const { attempt_id, snapshot, coverage_samples: samples, previous_report } of result.rows) {
-        if (batched && attempt_id == null) continue;
+        if (attempt_id == null) continue;
         if (batched) assert.equal(previous_report, null, '上一版报告不得在每条请求上重复传输');
         assert.equal(Object.hasOwn(snapshot, 'capture_status'), false);
         assert.equal(Object.hasOwn(snapshot, 'quota_samples'), false);
@@ -195,10 +195,14 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     liveReportFactReads.delete(id);
     factReads.delete(id);
     const currentReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, range));
-    assert.equal(currentReportRead.queries, 3, '当前管理员报告应共用一次汇总与版本列表查询');
+    assert.equal(currentReportRead.queries, 2, '授权后，报告汇总、版本列表及请求事实应共用一次查询');
     assert.equal(liveReportFactReads.get(id), 1);
     assert.equal(factReads.has(id), false, '实时报告不应读取完整请求快照');
     assert.deepEqual(currentReportRead.result, report);
+    const personalReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, range, 'user', 1));
+    assert.equal(personalReportRead.queries, 2);
+    assert.equal(personalReportRead.result.versions, undefined);
+    assert.equal(personalReportRead.result.summary.total_tokens, 15);
     const historicalReportRead = await measureQueries(() => cycle.queryQuotaCycle(db, id, { ...range, version: report.cycle.version }));
     assert.equal(historicalReportRead.queries, 1, '历史报告应一次完成授权与版本读取');
     assert.equal(historicalReportRead.result.summary.points, report.summary.points);

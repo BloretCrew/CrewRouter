@@ -3,7 +3,7 @@
 const stats = require('./provider-quota-stats');
 const { DIMENSIONS, FACT_FILTERS, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
 const { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
-  readIntervalTotalsAndVersions, loadRequestSamples } = require('./quota-cycle-read');
+  readCurrentReportInputs, loadRequestSamples } = require('./quota-cycle-read');
 
 const CYCLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const READ_SNAPSHOT = 'ISOLATION LEVEL REPEATABLE READ READ ONLY';
@@ -80,9 +80,8 @@ async function readQuotaCycleReport(db, lookup, scope, userId) {
   const { cycle } = await readAuthorizedCycle(db, lookup);
   if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
   const contributionUser = scope === 'user' ? userId : null;
-  const facts = await requestFacts(db, cycle.id, contributionUser, { projection: 'report' });
-  const metadata = scope === 'admin' ? await readIntervalTotalsAndVersions(db, cycle.id) : { quota: await readIntervalTotals(db, cycle.id) };
-  return { cycle, facts, contributionUser, ...metadata };
+  const inputs = await readCurrentReportInputs(db, cycle.id, contributionUser, scope === 'admin');
+  return { cycle, contributionUser, ...inputs };
 }
 async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
   const { options, params, permission } = cycleLookup(id, query, scope, userId);
