@@ -1,9 +1,9 @@
 'use strict';
 
 const { mergeGeminiUsageCounts } = require('../protocol/gemini-usage');
-const { MAX_USAGE_TOKEN_COUNT, observedTokenCount } = require('./usage-token-count');
+const { MAX_USAGE_TOKEN_COUNT } = require('./usage-token-count');
 const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
-const ANTHROPIC_USAGE_KEYS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
 
 function usageMetadata(usage) {
   if (!usage || typeof usage !== 'object') return { usage_quality: 'unknown' };
@@ -39,14 +39,9 @@ function geminiQuotaUsage(counts) {
   };
 }
 
-function mergeAnthropicUsage(counts, usage) {
-  for (const key of ANTHROPIC_USAGE_KEYS) {
-    const count = observedTokenCount(usage[key]);
-    if (count != null) counts[key] = count;
-  }
-  const { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens } = counts;
-  const input = input_tokens == null && cache_read_input_tokens == null && cache_creation_input_tokens == null
-    ? undefined : (input_tokens ?? 0) + (cache_read_input_tokens ?? 0) + (cache_creation_input_tokens ?? 0);
+function anthropicQuotaUsage(counts) {
+  const { output_tokens, cache_read_input_tokens, cache_creation_input_tokens } = counts;
+  const input = anthropicInputTokens(counts);
   if (input > MAX_USAGE_TOKEN_COUNT || (input ?? 0) + (output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT) return null;
   return { input_tokens: input, output_tokens, cache_read_input_tokens, cache_creation_input_tokens };
 }
@@ -58,9 +53,13 @@ function createQuotaUsageObserver(format, destination) {
   return value => {
     const directUsage = value?.usage;
     const responseUsage = value?.response?.usage;
-    let usage = directUsage || responseUsage || value?.message?.usage;
+    const messageUsage = value?.message?.usage;
+    let usage = directUsage || responseUsage || messageUsage;
     if (usage && anthropicCounts) {
-      usage = mergeAnthropicUsage(anthropicCounts, usage);
+      mergeAnthropicUsageCounts(anthropicCounts, messageUsage);
+      mergeAnthropicUsageCounts(anthropicCounts, responseUsage);
+      mergeAnthropicUsageCounts(anthropicCounts, directUsage);
+      usage = anthropicQuotaUsage(anthropicCounts);
     } else if (usage) {
       openAIQuotaCounts ??= {};
       if (directUsage && responseUsage) mergeOpenAIUsageCounts(openAIQuotaCounts, directUsage);

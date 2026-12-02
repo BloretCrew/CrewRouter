@@ -514,8 +514,8 @@ test('Anthropic quota usage counts cache reads and writes once across snapshots 
   const init = options('key', { quotaProvider: { ...provider, format: 'anthropic' } });
   const start = { input_tokens: 2, cache_read_input_tokens: 10, cache_creation_input_tokens: 3, output_tokens: 1 };
   const frames = [
-    { type: 'message_start', message: { usage: start } },
-    { type: 'message_delta', usage: { output_tokens: 4 } },
+    { type: 'message_start', message: { usage: { ...start, input_tokens: '2', cache_read_input_tokens: '10' } }, usage: { output_tokens: 2 } },
+    { type: 'message_delta', usage: { output_tokens: '4' } },
     { type: 'message_delta', usage: { cache_creation_input_tokens: 5 } },
     { type: 'message_delta', usage: { input_tokens: -1 } },
   ].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('');

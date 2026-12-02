@@ -1,8 +1,8 @@
 const { usageImageTokens } = require('./usage-image-tokens');
 const { observedTokenCount } = require('./usage-token-count');
 const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
+const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
 
-const ANTHROPIC_USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
 const OPENAI_USAGE_DETAILS = ['prompt_tokens_details', 'completion_tokens_details', 'input_tokens_details', 'output_tokens_details'];
 const OPENAI_DETAIL_FIELDS = ['cached_tokens', 'cache_creation_tokens', 'cache_write_tokens', 'reasoning_tokens', 'image_tokens', 'audio_tokens', 'accepted_prediction_tokens', 'rejected_prediction_tokens'];
 const OPENAI_CACHE_DETAILS = [['prompt_tokens_details', 'cache_creation_tokens'], ['input_tokens_details', 'cache_write_tokens']];
@@ -29,11 +29,9 @@ function mergeOpenAIUsageSnapshot(target, update, { strict = true } = {}) {
   }
 }
 
-function mergeAnthropicUsageSnapshot(target, update) {
+function mergeAnthropicUsageSnapshot(target, update, { strict = true } = {}) {
   if (!update) return;
-  for (const field of ANTHROPIC_USAGE_FIELDS) {
-    if (update[field] != null) target[field] = update[field];
-  }
+  mergeAnthropicUsageCounts(target, update, strict ? normalizeTokenCount : undefined);
   const imageTokens = usageImageTokens(update, 'anthropic');
   if (imageTokens != null) target.image_tokens = imageTokens;
 }
@@ -92,14 +90,12 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
   if (providerFormat === 'anthropic') {
     // Anthropic: input_tokens 只是未缓存的部分
     // 总输入 = cache_read_input_tokens + cache_creation_input_tokens + input_tokens
-    const cacheRead = normalizeTokenCount(usage.cache_read_input_tokens, 'cache_read_input_tokens');
-    const cacheCreation = normalizeTokenCount(usage.cache_creation_input_tokens, 'cache_creation_input_tokens');
-    const uncachedInput = normalizeTokenCount(usage.input_tokens, 'input_tokens');
-
-    promptTokens = normalizeTokenCount(cacheRead + cacheCreation + uncachedInput, 'promptTokens');
-    completionTokens = normalizeTokenCount(usage.output_tokens, 'output_tokens');
-    cachedTokens = cacheRead;
-    cacheCreationTokens = cacheCreation;
+    const counts = {};
+    mergeAnthropicUsageCounts(counts, usage, normalizeTokenCount);
+    promptTokens = normalizeTokenCount(anthropicInputTokens(counts), 'promptTokens');
+    completionTokens = counts.output_tokens ?? 0;
+    cachedTokens = counts.cache_read_input_tokens ?? 0;
+    cacheCreationTokens = counts.cache_creation_input_tokens ?? 0;
   } else if (providerFormat === 'gemini') {
     // Gemini: usageMetadata uses camelCase; some adapters expose snake_case.
     promptTokens = normalizeTokenCount(

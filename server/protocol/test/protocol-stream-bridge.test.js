@@ -37,11 +37,12 @@ test('bridge recognizes Gemini prompt blocks and preserves usage after the finis
 
 test('Anthropic bridge keeps input and cache usage when message_delta only updates output', async () => {
   const [start, delta, stop] = await readBridgeFrames('anthropic',
-    { type: 'message_start', message: { usage: { input_tokens: 3, cache_read_input_tokens: 4, cache_creation_input_tokens: 1, output_tokens: 1 } } },
-    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } },
+    { type: 'message_start', message: { usage: { input_tokens: '3', cache_read_input_tokens: '4', cache_creation_input_tokens: '1', output_tokens: '1' } } },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: '5', cache_read_input_tokens: -1 } },
     { type: 'message_stop' },
   );
   assert.equal(start.usage.outputTokens, 1);
+  assert.equal(start.usage.inputTokens, 8);
   assert.deepEqual({ ...delta.usage, passthrough: undefined }, {
     inputTokens: 8, outputTokens: 5, cachedInputTokens: 4, cacheCreationInputTokens: 1, imageTokens: null, passthrough: undefined,
   });

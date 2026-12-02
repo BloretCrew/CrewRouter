@@ -4,6 +4,7 @@ const { mergeGeminiUsageSnapshot } = require('../protocol/gemini-usage');
 const { omitKnown } = require('../protocol/helpers');
 const { mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
 const { OPENAI_USAGE_COUNT_KEYS } = require('../utils/openai-usage-counts');
+const { ANTHROPIC_USAGE_COUNT_KEYS } = require('../utils/anthropic-usage-counts');
 
 function isUsage(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
@@ -11,6 +12,10 @@ function isUsage(value) {
 
 function mergeCompatibleUsage(snapshot, usage) {
   mergeOpenAIUsageSnapshot(snapshot, usage, { strict: false });
+}
+
+function mergeCompatibleAnthropicUsage(snapshot, usage) {
+  mergeAnthropicUsageSnapshot(snapshot, usage, { strict: false });
 }
 
 function mergeUsageUpdate(merge, snapshot, ...updates) {
@@ -32,8 +37,8 @@ function createBridgeStreamUsage(format) {
         return frame.usageMetadata === undefined ? frame
           : { ...frame, usageMetadata: mergeGeminiUsageSnapshot(snapshot, frame.usageMetadata) };
       case 'anthropic':
-        return mergeUsageUpdate(mergeAnthropicUsageSnapshot, snapshot, frame.message?.usage, frame.usage)
-          ? { ...frame, usage: { ...frame.message?.usage, ...frame.usage, ...snapshot } } : frame;
+        return mergeUsageUpdate(mergeCompatibleAnthropicUsage, snapshot, frame.message?.usage, frame.usage)
+          ? { ...frame, usage: { ...omitKnown(frame.message?.usage, ANTHROPIC_USAGE_COUNT_KEYS), ...omitKnown(frame.usage, ANTHROPIC_USAGE_COUNT_KEYS), ...snapshot } } : frame;
       case 'openai':
         if (!isUsage(frame.usage)) return frame;
         mergeCompatibleUsage(snapshot, frame.usage);

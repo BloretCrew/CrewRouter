@@ -6,6 +6,7 @@ const {
   parseDataUri, mediaPlaceholder, isMediaBlock, withMediaPlaceholders
 } = require('./helpers');
 const { usageImageTokens } = require('../utils/usage-image-tokens');
+const { ANTHROPIC_USAGE_COUNT_KEYS, mergeAnthropicUsageCounts, anthropicInputTokens } = require('../utils/anthropic-usage-counts');
 
 const REQUEST_KEYS = new Set(['model', 'messages', 'system', 'max_tokens', 'temperature', 'top_p', 'top_k', 'stop_sequences', 'stream', 'tools', 'tool_choice', 'thinking']);
 const RESPONSE_KEYS = new Set(['id', 'type', 'role', 'content', 'model', 'stop_reason', 'stop_sequence', 'usage']);
@@ -168,16 +169,15 @@ function encodeRequest(ir) {
 
 function decodeUsage(usage) {
   if (!usage) return undefined;
-  const cacheRead = usage.cache_read_input_tokens || 0;
-  const cacheCreation = usage.cache_creation_input_tokens || 0;
-  const input = usage.input_tokens || 0;
+  const counts = {};
+  mergeAnthropicUsageCounts(counts, usage);
   return {
-    inputTokens: input + cacheRead + cacheCreation,
-    outputTokens: usage.output_tokens || 0,
-    cachedInputTokens: cacheRead,
-    cacheCreationInputTokens: cacheCreation,
+    inputTokens: anthropicInputTokens(counts) ?? 0,
+    outputTokens: counts.output_tokens ?? 0,
+    cachedInputTokens: counts.cache_read_input_tokens ?? 0,
+    cacheCreationInputTokens: counts.cache_creation_input_tokens ?? 0,
     imageTokens: usageImageTokens(usage, 'anthropic'),
-    passthrough: { anthropic: omitKnown(usage, new Set(['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'])) }
+    passthrough: { anthropic: omitKnown(usage, ANTHROPIC_USAGE_COUNT_KEYS) }
   };
 }
 

@@ -41,9 +41,19 @@ test('Anthropic cumulative snapshots preserve absent fields and apply explicit z
   mergeAnthropicUsageSnapshot(usage, { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 10, image_tokens: 5 });
   mergeAnthropicUsageSnapshot(usage, { cache_creation_input_tokens: 4, output_tokens: null, imageTokens: 2 });
   mergeAnthropicUsageSnapshot(usage, { cache_read_input_tokens: 0 });
+  assert.throws(() => mergeAnthropicUsageSnapshot(usage, { cache_creation_input_tokens: -1 }), /Invalid token count/);
+  mergeAnthropicUsageSnapshot(usage, { cache_creation_input_tokens: -1 }, { strict: false });
   assert.deepEqual(normalizeUsageTokens(usage, 'anthropic'), {
     promptTokens: 11, completionTokens: 3, totalTokens: 14, cachedTokens: 0, cacheCreationTokens: 4, imageTokens: 2,
   });
+});
+
+test('Anthropic snapshots apply cumulative numeric strings without concatenation', () => {
+  const usage = {};
+  mergeAnthropicUsageSnapshot(usage, { input_tokens: '2', cache_read_input_tokens: '10', cache_creation_input_tokens: '3' });
+  mergeAnthropicUsageSnapshot(usage, { output_tokens: '4', cache_read_input_tokens: '0' });
+  assert.deepEqual(usage, { input_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 3, output_tokens: 4 });
+  assert.equal(normalizeUsageTokens(usage, 'anthropic').totalTokens, 9);
 });
 
 test('normalization preserves valid zeroes and parses integer strings before arithmetic', () => {
