@@ -1,0 +1,76 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
+const { Client } = require('pg');
+const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+const { SESSION_KEY_SQL } = require('../utils/usage-session-sql');
+const viewData = require('../routes/sessions-view-data');
+
+test('会话列表仅为当前页查找最新记录和摘要', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'session-listing');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE usage_records (
+      id int PRIMARY KEY, user_id int, created_at timestamp, plugin_meta jsonb, messages jsonb,
+      response text, model_id text, request_source text, tokens_used int, cached_tokens int
+    );
+    CREATE TABLE client_events (user_id int, logical_session_id text, ts timestamptz, harness text);
+    CREATE TABLE session_summaries (user_id int, session_key text, summary text, created_at timestamp,
+      PRIMARY KEY (user_id, session_key));
+    INSERT INTO usage_records
+    SELECT id, user_id, date_trunc('day', NOW()) - make_interval(days => age),
+      jsonb_build_object('attribution', jsonb_build_object('sessionId', session_key)),
+      '[{"role":"tool","name":"lookup"}]', 'preview-' || id, 'model', source, id, 0
+    FROM (VALUES (1, 42, 1, 'shared', 'one'), (2, 42, 1, 'shared', 'one'),
+      (3, 42, 1, 'shared', 'two'), (4, 99, 1, 'shared', 'one'), (5, 42, 2, 'older', 'one'))
+      input(id, user_id, age, session_key, source);
+    INSERT INTO client_events VALUES (42, 'client-only', NOW(), 'hook');
+    INSERT INTO session_summaries VALUES (42, 'shared', 'mine', NOW()),
+      (99, 'shared', 'private', NOW()), (42, 'client-only', 'hook summary', NOW());`);
+
+  const calls = [];
+  const shared = {
+    ...viewData,
+    SESSION_KEY_SQL,
+    pool: { async query(sql, params) {
+      calls.push(structuredClone(params));
+      return db.query(sql, params);
+    } },
+    ensureClientEventsTable: async () => {},
+    Logger: { error(_message, error) { throw error; } },
+  };
+  let handler;
+  const dependencies = { express: { Router: () => ({ get(_path, _auth, callback) { handler = callback; } }) }, './shared': shared };
+  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/listing'), 'utf8'), {
+    module: { exports: {} }, require: name => dependencies[name],
+  });
+
+  async function request(query) {
+    calls.length = 0;
+    let result;
+    await handler({ authUser: { id: 42 }, query }, { json(body) { result = body; } });
+    return result;
+  }
+
+  const first = await request({ pageSize: 1 });
+  assert.equal(first.total, 3);
+  assert.equal(first.items[0].sessionKey, 'client-only');
+  assert.equal(first.items[0].summary, 'hook summary');
+  assert.equal(calls.length, 1);
+
+  const second = await request({ page: 2, pageSize: 1 });
+  assert.equal(second.total, 3);
+  assert.equal(second.items[0].requestCount, 3);
+  assert.equal(second.items[0].summary, 'mine');
+  assert.equal(second.items[0].lastMessagePreview, 'preview-3');
+  assert.deepEqual(calls, [[42, 7], [[3]]]);
+
+  const filtered = await request({ page: 2, pageSize: 1, source: 'one' });
+  assert.equal(filtered.items[0].requestCount, 2);
+  assert.equal(filtered.items[0].lastMessagePreview, 'preview-2');
+  assert.deepEqual(calls, [[42, 7, 'one'], [[2]]]);
+});

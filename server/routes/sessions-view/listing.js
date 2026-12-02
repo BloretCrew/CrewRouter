@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD } = require('./shared');
+const { pool, requireAuth, Logger, ensureClientEventsTable, daysParam, pageParams, truncStr, pressureLevel, cleanDisplayText, parseMessagesToEvents, extractCwd, SESSION_KEY_SQL, DEFAULT_PAGE_SIZE } = require('./shared');
 
 router.get('/sessions', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -21,7 +21,6 @@ router.get('/sessions', requireAuth, async (req, res) => {
     const aggregated = await pool.query(`
       WITH usage_agg AS (
         SELECT ${SESSION_KEY_SQL} AS session_key,
-          (array_agg(u.id ORDER BY u.created_at DESC))[1] AS last_record_id,
           MIN(u.created_at) AS first_seen, MAX(u.created_at) AS last_seen,
           COUNT(*)::int AS request_count, COALESCE(SUM(u.tokens_used), 0)::bigint AS total_tokens,
           COALESCE(SUM(u.cached_tokens), 0)::bigint AS total_cached_tokens,
@@ -31,7 +30,7 @@ router.get('/sessions', requireAuth, async (req, res) => {
           AND u.created_at >= NOW() - ($2::int * INTERVAL '1 day') ${sourceFilter}
         GROUP BY 1
       ), client_agg AS (
-        SELECT logical_session_id AS session_key, NULL::int AS last_record_id,
+        SELECT logical_session_id AS session_key,
           MIN(ts) AS first_seen, MAX(ts) AS last_seen, 0::int AS request_count,
           0::bigint AS total_tokens, 0::bigint AS total_cached_tokens,
           mode() WITHIN GROUP (ORDER BY harness) AS harness, NULL::text[] AS models
@@ -41,30 +40,34 @@ router.get('/sessions', requireAuth, async (req, res) => {
       ), agg AS (
         SELECT * FROM usage_agg UNION ALL
         SELECT c.* FROM client_agg c WHERE NOT EXISTS (SELECT 1 FROM usage_agg u WHERE u.session_key = c.session_key)
+      ), page_rows AS MATERIALIZED (
+        SELECT agg.*, COUNT(*) OVER ()::int AS grand_total
+        FROM agg
+        ORDER BY agg.last_seen DESC, agg.session_key ASC
+        OFFSET ${offset} LIMIT ${pageSize}
       )
-      SELECT agg.session_key, agg.last_record_id, agg.first_seen, agg.last_seen, agg.request_count,
-        agg.total_tokens, agg.total_cached_tokens, agg.harness, agg.models,
-        ss.created_at AS summary_created_at, COUNT(*) OVER ()::int AS grand_total
-      FROM agg LEFT JOIN session_summaries ss ON ss.user_id = $1 AND ss.session_key = agg.session_key
-      ORDER BY agg.last_seen DESC, agg.session_key ASC
-      OFFSET ${offset} LIMIT ${pageSize}
+      SELECT page_rows.*, latest.id AS last_record_id, ss.summary, ss.created_at AS summary_created_at
+      FROM page_rows
+      LEFT JOIN LATERAL (
+        SELECT MAX(u.id) AS id FROM usage_records u
+        WHERE page_rows.request_count > 0 AND u.user_id = $1 AND u.created_at = page_rows.last_seen
+          AND md5(${SESSION_KEY_SQL}) = md5(page_rows.session_key) AND ${SESSION_KEY_SQL} = page_rows.session_key
+          ${sourceFilter}
+      ) latest ON true
+      LEFT JOIN session_summaries ss ON ss.user_id = $1 AND ss.session_key = page_rows.session_key
+      ORDER BY page_rows.last_seen DESC, page_rows.session_key ASC
     `, params);
 
     const rows = aggregated.rows;
     const total = rows.length ? Number(rows[0].grand_total || 0) : 0;
-    const summaryRows = rows.length ? await pool.query(
-      `SELECT session_key, summary, created_at FROM session_summaries WHERE user_id = $1 AND session_key = ANY($2::text[])`,
-      [userId, rows.map(row => row.session_key)]
-    ) : { rows: [] };
-    const summaries = new Map(summaryRows.rows.map(row => [row.session_key, row]));
 
     // 本页会话的最后一条记录 → 工具调用统计 / 最近工具名 / cwd 痕迹。
     // 转发请求带全量历史消息，最后一条记录即覆盖整个会话的累计工具调用。
     const details = new Map();
-    if (rows.length) {
-      const ids = rows.map(r => r.last_record_id);
+    const ids = rows.map(row => row.last_record_id).filter(id => id != null);
+    if (ids.length) {
       const detailRows = await pool.query(`
-        SELECT id, storage_mode,
+        SELECT id,
           (
             SELECT COUNT(*)::int FROM jsonb_array_elements(
               CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END
@@ -91,16 +94,7 @@ router.get('/sessions', requireAuth, async (req, res) => {
         WHERE u.id = ANY($1::int[])
       `, [ids]);
 
-      // 压缩会话：最后一条记录是 delta 尾部，SQL 统计只覆盖增量。
-      // 按会话整段拉取并展开到该条，强制走 Node 解析路径拿到全量统计。
       const parsedById = new Map();
-      const deltaRows = detailRows.rows.filter(r => String(r.storage_mode || '') === 'delta');
-      if (deltaRows.length) {
-        const sessIds = [...new Set(deltaRows
-          .map(r => r.session_id)
-          .filter(Boolean))];
-        void sessIds;
-      }
       const needNodeParse = detailRows.rows.filter(r => !r.last_tool_name || r.tool_call_count === null || r.system_head);
       if (needNodeParse.length) {
         const missing = needNodeParse.map(r => r.id).filter(id => !parsedById.has(id));
@@ -152,10 +146,10 @@ router.get('/sessions', requireAuth, async (req, res) => {
         toolCallCount: Number(meta.toolCallCount || 0),
         lastToolName: meta.lastToolName || null,
         cwd: meta.cwd || null,
-        summary: summaries.get(row.session_key)?.summary || null,
+        summary: row.summary || null,
         lastMessagePreview: meta.lastMessagePreview || null,
         pressureLevel: pressureLevel(Number(row.total_tokens || 0)),
-        summaryCreatedAt: row.summary_created_at || summaries.get(row.session_key)?.created_at || null,
+        summaryCreatedAt: row.summary_created_at || null,
       };
     });
 
