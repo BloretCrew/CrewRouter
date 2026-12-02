@@ -26,6 +26,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let standaloneProgressWrites = 0;
   const intervalWrites = [];
   const dirtyAttemptChecks = [];
+  const intervalBatchReads = [];
   const requestPageReads = [];
   let standaloneLinkReads = 0;
   let standalonePendingClears = 0;
@@ -41,6 +42,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     queryCount++;
     const text = String(sql);
     if (text.includes('AS has_dirty_attempts')) dirtyAttemptChecks.push(params[0]);
+    if (text.includes('FROM quota_change_intervals i WHERE cycle_id=ANY($1::uuid[])')) intervalBatchReads.push(params[0]);
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
@@ -247,7 +249,10 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(transition.sequence, 1001);
     assert.equal(transition.before_snapshot.used_percent, 100);
     assert.equal(transition.after_snapshot.used_percent, 0);
+    intervalBatchReads.length = 0;
     await cycle.reconcileCycles(db,{now:t(1200)});
+    assert.equal(intervalBatchReads.length, 1, '同一序列的待处理区间应一次读取');
+    assert.deepEqual(new Set(intervalBatchReads[0]), new Set([id, openedId]));
     const closed = (await cycle.queryQuotaCycle(db,id,range)).cycle;
     assert.equal(Number(closed.end_percent),100);
     assert.equal(closed.final_snapshot.used_percent,100);

@@ -452,15 +452,22 @@ async function reconcileCycles(db, options = {}) {
           WHERE d.account_id=$1 AND d.started_at<=COALESCE(c.ended_at,'infinity'::timestamptz) AND (d.ended_at IS NULL OR d.ended_at>c.started_at)))))`,
       [...series,state.request_dirty,rebuiltIds,state.has_dirty_attempts]);
       const rebuiltCycles = new Set(rebuiltIds);
-      for (const cycle of cycles.rows) {
-        if (!rebuiltCycles.has(cycle.id)) {
-          const intervals=await client.query(`SELECT * FROM quota_change_intervals i WHERE cycle_id=$1 AND (needs_link OR ($2 AND (
+      const pendingCycleIds = cycles.rows.filter(cycle => !rebuiltCycles.has(cycle.id)).map(cycle => cycle.id);
+      const intervalsByCycle = new Map();
+      if (pendingCycleIds.length) {
+        const { rows: intervals } = await client.query(`SELECT id,cycle_id,started_at,ended_at,event
+          FROM quota_change_intervals i WHERE cycle_id=ANY($1::uuid[]) AND (needs_link OR ($2 AND (
             NOT $4 OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
-              WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))))) ORDER BY sequence`,
-          [cycle.id,state.request_dirty,accountId,state.has_dirty_attempts]);
-          for (const interval of intervals.rows) {
-            await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
-          }
+              WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at)))))
+          ORDER BY cycle_id,sequence`, [pendingCycleIds, state.request_dirty, accountId, state.has_dirty_attempts]);
+        for (const interval of intervals) {
+          if (!intervalsByCycle.has(interval.cycle_id)) intervalsByCycle.set(interval.cycle_id, []);
+          intervalsByCycle.get(interval.cycle_id).push(interval);
+        }
+      }
+      for (const cycle of cycles.rows) {
+        for (const interval of intervalsByCycle.get(cycle.id) ?? []) {
+          await linkRequests(client, interval, cycle, cycle.version, reader, { clearPending: true });
         }
         const facts = await requestFacts(client, cycle.id);
         const coverage = captureCoverage(facts);
