@@ -22,6 +22,7 @@
       if (title) title.textContent = document.querySelector(`[data-settings-category="${category}"] strong`)?.textContent || '';
       document.querySelectorAll('.settings-section').forEach(item => { item.hidden = !sections.includes(item); });
       sections[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (category === 'interface') window.CrewRouterLiquid?.scan?.();
       if (category === 'desktop') this.loadDesktopSettingsEmbed();
     },
 

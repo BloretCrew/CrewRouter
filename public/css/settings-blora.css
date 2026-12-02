@@ -270,3 +270,169 @@
   .lg-page.blora-settings-page .settings-category-card { transition: none; }
   .lg-page.blora-settings-page .settings-category-card:hover { transform: none; }
 }
+
+/* ---------- 界面类别：实时预览区与性能控件 ---------- */
+.lg-page.blora-settings-page .lg-appearance-preview {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-block-size: 176px;
+  padding: 22px 18px;
+  margin-block-end: 18px;
+  border-radius: var(--lg-radius-group);
+  border: 1px solid var(--lg-divider);
+  background: var(--wp-bg) var(--lg-wall-image, var(--product-wallpaper, none)) center / cover no-repeat;
+}
+.lg-page.blora-settings-page .lg-appearance-preview-pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 24%, color-mix(in oklch, var(--accent) 46%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 82% 76%, color-mix(in oklch, var(--accent-hi) 42%, transparent) 0%, transparent 52%),
+    linear-gradient(125deg, oklch(.88 .04 var(--hue) / .55) 0%, oklch(.76 .07 calc(var(--hue) + 28) / .45) 50%, oklch(.92 .03 calc(var(--hue) - 24) / .55) 100%);
+}
+:root.dark .lg-page.blora-settings-page .lg-appearance-preview-pattern,
+:root[data-theme="dark"] .lg-page.blora-settings-page .lg-appearance-preview-pattern,
+:root[data-blora-color-scheme="dark"] .lg-page.blora-settings-page .lg-appearance-preview-pattern {
+  background:
+    radial-gradient(circle at 18% 24%, color-mix(in oklch, var(--accent) 44%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 82% 76%, color-mix(in oklch, var(--accent-hi) 38%, transparent) 0%, transparent 52%),
+    linear-gradient(125deg, oklch(.28 .04 var(--hue) / .65) 0%, oklch(.22 .06 calc(var(--hue) + 28) / .55) 50%, oklch(.32 .03 calc(var(--hue) - 24) / .65) 100%);
+}
+.lg-page.blora-settings-page .lg-preview-glass {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  width: min(460px, 100%);
+  padding: 16px 18px;
+  border-radius: 24px;
+  background: var(--g-tint);
+  -webkit-backdrop-filter: var(--g-fallback);
+  backdrop-filter: var(--lens, var(--g-fallback));
+  box-shadow: var(--g-depth), var(--shadow-float);
+  display: grid;
+  gap: 12px;
+}
+.lg-page.blora-settings-page .lg-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lg-page.blora-settings-page .lg-preview-head strong {
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+  font-size: 14px;
+  font-weight: 650;
+}
+.lg-page.blora-settings-page .lg-preview-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.lg-page.blora-settings-page .lg-preview-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  width: max-content;
+  max-width: 100%;
+  border-radius: 999px;
+  background: oklch(.3 .04 var(--hue) / .08);
+  box-shadow: inset 0 1px 2px oklch(.3 .04 var(--hue) / .08);
+}
+:root.dark .lg-page.blora-settings-page .lg-preview-seg,
+:root[data-theme="dark"] .lg-page.blora-settings-page .lg-preview-seg,
+:root[data-blora-color-scheme="dark"] .lg-page.blora-settings-page .lg-preview-seg {
+  background: oklch(0 0 0 / .24);
+}
+.lg-page.blora-settings-page .lg-preview-seg > button {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: 500 12.5px var(--font-sans);
+  cursor: pointer;
+}
+.lg-page.blora-settings-page .lg-preview-seg > button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+.lg-page.blora-settings-page .lg-preview-hint {
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+}
+
+.lg-page.blora-settings-page .lg-perf-rows {
+  display: grid;
+  gap: 0;
+  padding: 4px 18px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-group);
+  background: var(--lg-group-bg);
+}
+.lg-page.blora-settings-page .lg-perf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--lg-divider);
+}
+.lg-page.blora-settings-page .lg-perf-row:last-child { border-bottom: 0; }
+.lg-page.blora-settings-page .lg-perf-row--slider {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.lg-page.blora-settings-page .lg-perf-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lg-page.blora-settings-page .lg-perf-label strong,
+.lg-page.blora-settings-page .lg-perf-row strong {
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.lg-page.blora-settings-page .lg-perf-row small {
+  display: block;
+  margin-top: 3px;
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.lg-page.blora-settings-page .lg-perf-value {
+  color: var(--lg-accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lg-page.blora-settings-page .lg-perf-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.lg-page.blora-settings-page .lg-perf-ticks {
+  display: flex;
+  justify-content: space-between;
+  color: var(--lg-fg-tertiary);
+  font-size: 11.5px;
+}
+.lg-page.blora-settings-page .lg-perf-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}

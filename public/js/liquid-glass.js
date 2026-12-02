@@ -60,7 +60,18 @@
     const wallpaper = ['theme', 'product', 'custom'].includes(saved.wallpaper) ? saved.wallpaper : 'theme';
     const product = Object.prototype.hasOwnProperty.call(PRODUCT_WALLS, saved.product) ? saved.product : 'mineral';
     const custom = safeWallUrl(saved.custom);
-    return { wallpaper: wallpaper === 'custom' && !custom ? 'theme' : wallpaper, product, custom };
+    const rawIntensity = Number(saved.glassIntensity);
+    const glassIntensity = Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, Math.round(rawIntensity))) : 100;
+    const reduceMotion = Boolean(saved.reduceMotion);
+    const reduceEffects = Boolean(saved.reduceEffects);
+    return {
+      wallpaper: wallpaper === 'custom' && !custom ? 'theme' : wallpaper,
+      product,
+      custom,
+      glassIntensity,
+      reduceMotion,
+      reduceEffects,
+    };
   }
   function saveAppearance() {
     try { localStorage.setItem(APPEAR_KEY, JSON.stringify({ v: 1, ...appearance })); } catch { /* quota */ }
@@ -76,6 +87,15 @@
     const pair = PRODUCT_WALLS[appearance.product] || PRODUCT_WALLS.mineral;
     return `/assets/wallpapers/${pair[isDark() ? 1 : 0]}.svg`;
   }
+  function applyEffectsState() {
+    const off = appearance.reduceEffects || appearance.glassIntensity <= 0;
+    ROOT.dataset.reduceMotion = appearance.reduceMotion ? 'true' : 'false';
+    ROOT.dataset.reduceEffects = appearance.reduceEffects ? 'true' : 'false';
+    ROOT.dataset.glassIntensity = String(appearance.glassIntensity);
+    ROOT.dataset.translucency = off ? 'off' : 'on';
+    ROOT.style.setProperty('--lg-glass-scale', (appearance.glassIntensity / 100).toFixed(2));
+  }
+  applyEffectsState();
   function applyWallpaper() {
     const host = $('#lg-wallpaper');
     const mode = appearance.wallpaper === 'custom' && appearance.custom
@@ -93,14 +113,31 @@
       ROOT.style.removeProperty('--product-wallpaper');
     }
     if (host) host.dataset.mode = mode;
+    applyEffectsState();
     syncPickers();
+    syncPerformanceControls();
   }
   function setAppearance(patch) {
+    const prevIntensity = appearance.glassIntensity;
+    const prevEffects = appearance.reduceEffects;
     if (patch.wallpaper) appearance.wallpaper = patch.wallpaper;
     if (patch.product && PRODUCT_WALLS[patch.product]) appearance.product = patch.product;
     if (Object.prototype.hasOwnProperty.call(patch, 'custom')) appearance.custom = safeWallUrl(patch.custom);
+    if (Object.prototype.hasOwnProperty.call(patch, 'glassIntensity')) {
+      const n = Number(patch.glassIntensity);
+      if (Number.isFinite(n)) appearance.glassIntensity = Math.max(0, Math.min(100, Math.round(n)));
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'reduceMotion')) appearance.reduceMotion = Boolean(patch.reduceMotion);
+    if (Object.prototype.hasOwnProperty.call(patch, 'reduceEffects')) appearance.reduceEffects = Boolean(patch.reduceEffects);
     saveAppearance();
     applyWallpaper();
+    if (appearance.reduceEffects !== prevEffects || appearance.glassIntensity !== prevIntensity) {
+      if (lensesDisabled()) clearLenses();
+      else {
+        invalidateLenses();
+        scheduleScan();
+      }
+    }
   }
 
   /* ---------- Lens engine — aligned with BloraDesign3-ARCHIVE/demos/01-liquid/liquid.js ----------
@@ -139,6 +176,7 @@
       '.data-nav',
       '.showcase-nav',
       '.topnav',
+      '.lg-preview-glass',
     ].join(', ')],
     ['menu', [
       '.blora-dropdown__menu',
@@ -307,11 +345,30 @@
     });
   }
 
+  function lensesDisabled() {
+    return !LENS || reduceTransparency() || appearance.reduceEffects || appearance.glassIntensity <= 0;
+  }
+
+  function clearLenses() {
+    scanQueue.length = 0;
+    lenses.forEach((lens, el) => {
+      lens.filter.remove();
+      el.style.removeProperty('--lens');
+      if (lens.box && lens.box !== el) lens.box.style.removeProperty('--lens');
+      const root = el.getRootNode && el.getRootNode();
+      if (root && root !== document && root.host) root.host.style.removeProperty('--lens');
+    });
+    lenses.clear();
+    if (resizeObserver) resizeObserver.disconnect();
+  }
+
   function updateLens(el) {
     const lens = lenses.get(el);
     if (!lens) return;
-    if (!el.isConnected) {
+    if (!el.isConnected || lensesDisabled()) {
       lens.filter.remove();
+      el.style.removeProperty('--lens');
+      if (lens.box && lens.box !== el) lens.box.style.removeProperty('--lens');
       lenses.delete(el);
       return;
     }
@@ -321,18 +378,25 @@
     const h = Math.round(box.offsetHeight || box.getBoundingClientRect().height);
     if (!w || !h) return;
     const dark = isDark();
-    if (lens.key && lens.w && Math.abs(lens.w - w) < 2 && Math.abs(lens.h - h) < 2 && lens.dark === dark) return;
+    const intensity = appearance.glassIntensity;
+    if (lens.key && lens.w && Math.abs(lens.w - w) < 2 && Math.abs(lens.h - h) < 2 && lens.dark === dark && lens.intensity === intensity) return;
     const r = Math.min(parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, w / 2, h / 2);
     const p = PROFILES[lens.profile];
-    const key = [w, h, r, dark, lens.profile].join('|');
+    const key = [w, h, r, dark, lens.profile, intensity].join('|');
     if (lens.key === key) return;
     lens.key = key;
-    lens.w = w; lens.h = h; lens.dark = dark;
-    const prof = { ...p, blur: p.blur * .5 };
+    lens.w = w; lens.h = h; lens.dark = dark; lens.intensity = intensity;
+    const scale = intensity / 100;
+    const prof = {
+      ...p,
+      depth: p.depth * scale,
+      blur: p.blur * .5 * scale,
+      bezel: p.bezel * (0.4 + 0.6 * scale),
+    };
     lens.filter.setAttribute('width', w);
     lens.filter.setAttribute('height', h);
     lens.filter.innerHTML = filterMarkup(
-      displacementMap(w, h, Math.round(r), Math.min(p.bezel * 1.2, w / 2, h / 2), p.res),
+      displacementMap(w, h, Math.round(r), Math.min(prof.bezel * 1.2, w / 2, h / 2), p.res),
       w, h, prof
     );
     const url = `url(#${lens.filter.id})`;
@@ -355,7 +419,7 @@
   }
 
   function register(el, profile) {
-    if (!LENS || reduceTransparency() || !el || lenses.has(el)) return;
+    if (lensesDisabled() || !el || lenses.has(el)) return;
     if (!isVisibleGlass(el)) return;
     ensureDefs();
     if (!resizeObserver) {
@@ -438,7 +502,7 @@
   }
 
   function scanLenses() {
-    if (!LENS || reduceTransparency()) return;
+    if (lensesDisabled()) return;
     adoptGlassHosts();
     for (let i = 0; i < TARGET_GROUPS.length; i++) {
       const [profile, sel] = TARGET_GROUPS[i];
@@ -745,8 +809,78 @@
       if (box) updateIndicator(box);
     });
   }
+  function syncPerformanceControls() {
+    const slider = $('#lgGlassIntensity');
+    const sliderVal = $('#lgGlassIntensityValue');
+    const motion = $('#lgReduceMotion');
+    const effects = $('#lgReduceEffects');
+    const badge = $('#lgPreviewStatus');
+    const previewSeg = $('#lgPreviewSeg');
+    if (slider) slider.value = String(appearance.glassIntensity);
+    if (sliderVal) {
+      sliderVal.textContent = appearance.reduceEffects
+        ? '已由削弱界面效果接管'
+        : appearance.glassIntensity <= 0 ? '已关闭 (0%)' : `${appearance.glassIntensity}%`;
+    }
+    if (slider) slider.disabled = appearance.reduceEffects;
+    if (motion) motion.checked = appearance.reduceMotion;
+    if (effects) effects.checked = appearance.reduceEffects;
+    if (badge) {
+      badge.textContent = appearance.reduceEffects
+        ? '高性能模式 · 已削弱效果'
+        : appearance.glassIntensity <= 0
+          ? '实色面板 · 玻璃已关闭'
+          : `晶液玻璃 ${appearance.glassIntensity}%${appearance.reduceMotion ? ' · 静态' : ''}`;
+    }
+    if (previewSeg) updateIndicator(previewSeg);
+  }
+  function bindPerformanceControls() {
+    const slider = $('#lgGlassIntensity');
+    if (slider && !slider.dataset.lgBound) {
+      slider.dataset.lgBound = '1';
+      const onSlider = () => setAppearance({ glassIntensity: Number(slider.value) });
+      slider.addEventListener('input', onSlider);
+      slider.addEventListener('change', onSlider);
+    }
+    const motion = $('#lgReduceMotion');
+    if (motion && !motion.dataset.lgBound) {
+      motion.dataset.lgBound = '1';
+      const onMotion = () => setAppearance({ reduceMotion: Boolean(motion.checked) });
+      motion.addEventListener('blora-change', onMotion);
+      motion.addEventListener('change', onMotion);
+    }
+    const effects = $('#lgReduceEffects');
+    if (effects && !effects.dataset.lgBound) {
+      effects.dataset.lgBound = '1';
+      const onEffects = () => setAppearance({ reduceEffects: Boolean(effects.checked) });
+      effects.addEventListener('blora-change', onEffects);
+      effects.addEventListener('change', onEffects);
+    }
+    const resetBtn = $('#lgResetAppearance');
+    if (resetBtn && !resetBtn.dataset.lgBound) {
+      resetBtn.dataset.lgBound = '1';
+      resetBtn.addEventListener('click', () => {
+        setAppearance({ glassIntensity: 100, reduceMotion: false, reduceEffects: false });
+      });
+    }
+    const previewSeg = $('#lgPreviewSeg');
+    if (previewSeg && !previewSeg.dataset.lgBound) {
+      previewSeg.dataset.lgBound = '1';
+      previewSeg.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-preview-tab]');
+        if (!btn) return;
+        previewSeg.querySelectorAll('button[data-preview-tab]').forEach(b => {
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
+        updateIndicator(previewSeg);
+      });
+      mountBox(previewSeg, false);
+    }
+    syncPerformanceControls();
+  }
   function mountPickers() {
     $$('#lgWallpaperPicker, .lg-wallpaper-picker-host').forEach(bindPicker);
+    bindPerformanceControls();
   }
 
   /* ---------- Boot ---------- */
@@ -814,6 +948,11 @@
       if (e.key !== APPEAR_KEY) return;
       Object.assign(appearance, loadAppearance());
       applyWallpaper();
+      if (lensesDisabled()) clearLenses();
+      else {
+        invalidateLenses();
+        scheduleScan();
+      }
     });
   }
 

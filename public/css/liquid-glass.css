@@ -54,9 +54,9 @@
   --g-tint-menu: oklch(.99 .005 var(--hue) / .52);
   --g-tint-clear: oklch(1 0 0 / .06);
   --g-depth: inset 0 1px 1px oklch(1 0 0 / .55), inset 0 0 0 .5px oklch(1 0 0 / .3);
-  --g-fallback: blur(16px);
-  --g-fallback-clear: blur(5px);
-  --g-fallback-menu: blur(18px);
+  --g-fallback: blur(calc(16px * var(--lg-glass-scale, 1)));
+  --g-fallback-clear: blur(calc(5px * var(--lg-glass-scale, 1)));
+  --g-fallback-menu: blur(calc(18px * var(--lg-glass-scale, 1)));
   --selection-glass: linear-gradient(180deg, oklch(1 0 0 / .71), oklch(.99 .004 var(--hue) / .53));
   --selection-glass-shadow: inset 0 1px 1.5px -.5px oklch(1 0 0), 0 1px 2px oklch(.3 .06 var(--hue) / .08), 0 4px 12px -5px oklch(.3 .06 var(--hue) / .2);
 
@@ -189,9 +189,9 @@
   --g-tint-menu: oklch(.22 .015 var(--hue) / .58);
   --g-tint-clear: oklch(.25 .01 var(--hue) / .16);
   --g-depth: inset 0 1px 1px oklch(1 0 0 / .12), 0 0 0 .5px oklch(0 0 0 / .3);
-  --g-fallback: blur(18px);
-  --g-fallback-clear: blur(5px);
-  --g-fallback-menu: blur(20px);
+  --g-fallback: blur(calc(18px * var(--lg-glass-scale, 1)));
+  --g-fallback-clear: blur(calc(5px * var(--lg-glass-scale, 1)));
+  --g-fallback-menu: blur(calc(20px * var(--lg-glass-scale, 1)));
 
   --sheet: oklch(.185 .012 var(--hue) / .96);
   --sheet-2: oklch(.25 .014 var(--hue) / .7);
@@ -1476,7 +1476,58 @@ blora-dialog.lg-scope[id^="blora-dialog-"] > div:not([slot]) > strong:first-chil
 :is(.lg-page, .lg-scope) .admin-pagination { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 :is(.lg-page, .lg-scope) .admin-pagination-summary { color: var(--lg-fg-secondary); font-size: 12.5px; }
 
-/* ---------- 7. 无障碍与降级 ---------- */
+/* ---------- 7. 无障碍与降级（含用户性能开关） ---------- */
+:root[data-translucency="off"],
+:root[data-reduce-effects="true"] {
+  --g-tint: oklch(.975 .006 var(--hue));
+  --g-tint-unfocused: oklch(.96 .008 var(--hue));
+  --g-tint-bar: oklch(.985 .004 var(--hue));
+  --g-tint-menu: oklch(.992 .003 var(--hue));
+  --g-tint-clear: oklch(.975 .005 var(--hue));
+  --g-fallback: none;
+  --g-fallback-menu: none;
+  --g-fallback-clear: none;
+}
+:root[data-translucency="off"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]),
+:root[data-reduce-effects="true"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) {
+  --g-tint: oklch(.22 .012 var(--hue));
+  --g-tint-unfocused: oklch(.24 .012 var(--hue));
+  --g-tint-bar: oklch(.24 .012 var(--hue));
+  --g-tint-menu: oklch(.25 .012 var(--hue));
+  --g-tint-clear: oklch(.24 .012 var(--hue));
+}
+:root[data-translucency="off"] :is(.lg-glass, .lg-glass-pill, .lg-preview-glass, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .blora-dropdown__menu, .blora-select__popup, .blora-tooltip__bubble, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .app-toast, blora-dialog.lg-scope > .modal-content, blora-dialog.lg-scope::part(panel), blora-drawer.lg-scope::part(panel), blora-drawer.mobile-sidebar-drawer::part(panel), .trace-report-dialog, #scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker, .store-header, .store-modal, .usage-card, .admin-library-manager-panel, .cr-pn-card.is-active, .cr-pn-bubble, .auth-card, .login-card, .pi-card, .oc-card, .setup-card, .purchase-card, .plain-card, .showcase-nav, .data-nav),
+:root[data-reduce-effects="true"] :is(.lg-glass, .lg-glass-pill, .lg-preview-glass, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .blora-dropdown__menu, .blora-select__popup, .blora-tooltip__bubble, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .app-toast, blora-dialog.lg-scope > .modal-content, blora-dialog.lg-scope::part(panel), blora-drawer.lg-scope::part(panel), blora-drawer.mobile-sidebar-drawer::part(panel), .trace-report-dialog, #scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker, .store-header, .store-modal, .usage-card, .admin-library-manager-panel, .cr-pn-card.is-active, .cr-pn-bubble, .auth-card, .login-card, .pi-card, .oc-card, .setup-card, .purchase-card, .plain-card, .showcase-nav, .data-nav) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-reduce-effects="true"] {
+  --g-depth: inset 0 0 0 1px var(--line-strong);
+  --shadow-win: 0 2px 8px oklch(0 0 0 / .08);
+  --shadow-win-focus: 0 4px 14px oklch(0 0 0 / .12);
+  --shadow-float: 0 4px 12px oklch(0 0 0 / .10);
+  --lg-shadow-card: 0 0 0 1px var(--line-strong);
+  --lg-shadow-card-hover: 0 0 0 1px var(--line-strong);
+}
+:root[data-reduce-effects="true"] :is(.cr-pn-hero-gradient, .cr-pn-hero-blob) {
+  filter: none !important;
+  animation: none !important;
+}
+:root[data-reduce-motion="true"] .lg-wallpaper,
+:root[data-reduce-motion="true"] [data-ind-ready] > :is(.indicator, .blora-segmented__indicator, .blora-tabs__indicator),
+:root[data-reduce-motion="true"] :is(.blora-button, .blora-tag, .blora-segmented__item, .blora-tabs__tab, .toast-close, .app-toast, .blora-dropdown__menu, .blora-popover__panel, .blora-datepicker__panel, blora-dialog.lg-scope::part(panel), blora-dialog.lg-scope > .modal-content, .trace-report-dialog, #scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker, .settings-category-card) {
+  transition: none !important;
+  animation: none !important;
+}
+:root[data-reduce-motion="true"] .lg-page.page.active,
+:root[data-reduce-motion="true"] :is(.aml-skeleton, .blora-skeleton, [aria-busy="true"] .skeleton),
+:root[data-reduce-motion="true"] :is(.status-chip[data-status="pending"] i, .blora-badge[data-pulse], .blora-progress__bar::after, .progress i::after, .cr-pn-hero-gradient, .cr-pn-hero-blob) {
+  animation: none !important;
+}
+:root[data-reduce-motion="true"] :is(.blora-button, .blora-tag, .blora-tabs__tab, .settings-category-card):active:not(:disabled) {
+  transform: none !important;
+  scale: none !important;
+}
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --g-tint: var(--sheet); --g-tint-bar: var(--sheet); --g-tint-menu: var(--sheet);

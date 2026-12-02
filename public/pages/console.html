@@ -1450,7 +1450,10 @@
           <p class="settings-overview-hint"><span data-i18n="选择一个类别以管理相关设置">选择一个类别以管理相关设置</span></p>
           <div class="settings-category-grid">
             <button type="button" class="settings-category-card" data-settings-category="profile">
-              <img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/person.crop.circle?color=black" alt="" data-sf-name="person.crop.circle"><span><strong><span data-i18n="个人资料">个人资料</span></strong><small><span data-i18n="头像与界面主题">头像与界面主题</span></small></span><span class="settings-category-arrow">›</span>
+              <img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/person.crop.circle?color=black" alt="" data-sf-name="person.crop.circle"><span><strong><span data-i18n="个人资料">个人资料</span></strong><small><span data-i18n="头像与个人信息">头像与个人信息</span></small></span><span class="settings-category-arrow">›</span>
+            </button>
+            <button type="button" class="settings-category-card" data-settings-category="interface">
+              <img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/paintbrush?color=black" alt="" data-sf-name="paintbrush"><span><strong><span data-i18n="界面">界面</span></strong><small><span data-i18n="玻璃效果、动态性能、背景与主题">玻璃效果、动态性能、背景与主题</span></small></span><span class="settings-category-arrow">›</span>
             </button>
             <button type="button" class="settings-category-card" data-settings-category="notifications">
               <img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/bell?color=black" alt="" data-sf-name="bell"><span><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="站内通知与 Bark 推送">站内通知与 Bark 推送</span></small></span><span class="settings-category-arrow">›</span>
@@ -1501,7 +1504,71 @@
           </form>
         </div>
 
-        <div class="content-section settings-section settings-category-profile" style="margin-top:24px;">
+        <div class="content-section settings-section settings-category-interface">
+          <div class="section-header">
+            <div>
+              <h2><span data-i18n="界面效果与性能">界面效果与性能</span></h2>
+              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="调整晶液玻璃折射强度与动态效果；在低性能设备上可减弱效果以获得更流畅的体验。">调整晶液玻璃折射强度与动态效果；在低性能设备上可减弱效果以获得更流畅的体验。</span></p>
+            </div>
+          </div>
+
+          <div id="lgAppearancePreview" class="lg-appearance-preview" aria-label="界面效果实时预览">
+            <div class="lg-appearance-preview-pattern" aria-hidden="true"></div>
+            <div class="lg-preview-glass">
+              <div class="lg-preview-head">
+                <strong><span data-i18n="晶液玻璃预览">晶液玻璃预览</span></strong>
+                <span id="lgPreviewStatus" class="lg-preview-badge">晶液玻璃 100%</span>
+              </div>
+              <div id="lgPreviewSeg" class="lg-preview-seg" role="group" aria-label="水滴动效预览" data-indicator>
+                <span class="indicator" aria-hidden="true"></span>
+                <button type="button" data-preview-tab="overview" aria-pressed="true"><span data-i18n="概览">概览</span></button>
+                <button type="button" data-preview-tab="glass"><span data-i18n="透镜">透镜</span></button>
+                <button type="button" data-preview-tab="motion"><span data-i18n="水滴">水滴</span></button>
+              </div>
+              <p class="lg-preview-hint"><span data-i18n="点击或拖动上方胶囊切换，观察玻璃透明度、边缘折射与水滴滑动效果。">点击或拖动上方胶囊切换，观察玻璃透明度、边缘折射与水滴滑动效果。</span></p>
+            </div>
+          </div>
+
+          <div class="lg-perf-rows">
+            <div class="lg-perf-row lg-perf-row--slider">
+              <div class="lg-perf-label">
+                <div>
+                  <strong><label for="lgGlassIntensity"><span data-i18n="调整玻璃效果">调整玻璃效果</span></label></strong>
+                  <small><span data-i18n="控制边缘 SVG 透镜折射深度与背景模糊强度；设为 0% 可完全关闭实时模糊以提升帧率。">控制边缘 SVG 透镜折射深度与背景模糊强度；设为 0% 可完全关闭实时模糊以提升帧率。</span></small>
+                </div>
+                <span id="lgGlassIntensityValue" class="lg-perf-value">100%</span>
+              </div>
+              <input id="lgGlassIntensity" class="lg-perf-slider" type="range" min="0" max="100" step="10" value="100" aria-label="调整玻璃效果">
+              <div class="lg-perf-ticks" aria-hidden="true">
+                <span><span data-i18n="关闭">关闭</span></span>
+                <span>50%</span>
+                <span><span data-i18n="完整">完整</span></span>
+              </div>
+            </div>
+
+            <div class="lg-perf-row">
+              <div>
+                <strong><span data-i18n="削弱动态效果">削弱动态效果</span></strong>
+                <small><span data-i18n="关闭页面切换入场、水滴弹性拉伸与加载微光动画，减少主线程与合成开销。">关闭页面切换入场、水滴弹性拉伸与加载微光动画，减少主线程与合成开销。</span></small>
+              </div>
+              <blora-switch id="lgReduceMotion" aria-label="削弱动态效果" data-i18n-aria-label="削弱动态效果"></blora-switch>
+            </div>
+
+            <div class="lg-perf-row">
+              <div>
+                <strong><span data-i18n="削弱界面效果">削弱界面效果</span></strong>
+                <small><span data-i18n="关闭所有半透明磨砂、SVG 透镜折射与大面积投影，改用高对比实体面板以获得最高性能。">关闭所有半透明磨砂、SVG 透镜折射与大面积投影，改用高对比实体面板以获得最高性能。</span></small>
+              </div>
+              <blora-switch id="lgReduceEffects" aria-label="削弱界面效果" data-i18n-aria-label="削弱界面效果"></blora-switch>
+            </div>
+          </div>
+
+          <div class="lg-perf-actions">
+            <button type="button" id="lgResetAppearance" class="blora-button" data-variant="ghost" data-size="sm"><span data-i18n="恢复默认效果">恢复默认效果</span></button>
+          </div>
+        </div>
+
+        <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
           <div class="section-header">
             <div>
               <h2><span data-i18n="界面背景">界面背景</span></h2>
@@ -1512,7 +1579,7 @@
         </div>
 
         <!-- 界面主题（插件主题，plugin-runtime.js 渲染选择器） -->
-        <div class="content-section settings-section settings-category-profile" style="margin-top:24px;">
+        <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
           <div class="section-header">
             <div>
               <h2><span data-i18n="界面主题">界面主题</span></h2>
