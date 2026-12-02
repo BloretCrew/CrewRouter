@@ -234,6 +234,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const requests = await cycle.queryQuotaRequests(db, id, { ...range, limit: '1', page: '2' }, 'user', 1);
     assert.equal(requests.total, 2);
     assert.equal(requests.rows.length, 1);
+    assert.deepEqual(requests.rows[0].samples, requests.rows[0].snapshot.quota_samples ?? []);
     const reads = [];
     const measured = { query(sql, params) { reads.push({ sql, params }); return db.query(sql, params); } };
     const csv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv' }, 'user', 1);

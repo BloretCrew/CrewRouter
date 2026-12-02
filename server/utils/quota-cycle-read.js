@@ -66,13 +66,6 @@ function groupRowsBy(rows, field) {
   }
   return groups;
 }
-async function requestSamplesByAttempt(db, attemptIds) {
-  if (!attemptIds.length) return new Map();
-  const exists = await db.query("SELECT to_regclass('request_quota_samples') AS name");
-  if (!exists.rows[0]?.name) return new Map();
-  return loadRequestSamples(db, attemptIds);
-}
-
 async function loadRequestSamples(db, attemptIds) {
   const { rows } = await db.query(`SELECT attempt_id,id,phase,observation_id,sample_age_ms,reused,quality,normalized_snapshot
     FROM request_quota_samples WHERE attempt_id=ANY($1::uuid[]) ORDER BY attempt_id,phase,id`, [attemptIds]);
@@ -97,4 +90,4 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { transaction, requestFacts, readCsvFacts, readIntervalTotals, readReportPublication, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };
+module.exports = { transaction, requestFacts, readCsvFacts, readIntervalTotals, readReportPublication, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };
