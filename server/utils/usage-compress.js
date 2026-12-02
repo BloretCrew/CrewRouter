@@ -32,6 +32,7 @@ const SIZE_RECOVER_RATIO = 0.9;
 const MAX_CHAIN_RECORDS = 2000;
 // 手动 runCompressOnce 单次运行的总会话数上限（可被 opts 覆盖）
 const DEFAULT_MAX_TOTAL_SESSIONS = 200;
+const MESSAGE_READ_BATCH_SIZE = 16;
 
 // ---------- DDL（幂等） ----------
 
@@ -93,13 +94,22 @@ async function loadSessionRecords(db, sessionId, lockRows) {
   return r.rows;
 }
 
-async function loadSessionRecordMessages(db, sessionId, id) {
-  const r = await db.query(`
-    SELECT id, messages
-    FROM usage_records
-    WHERE id = $2 AND plugin_meta->'attribution'->>'sessionId' = $1
-  `, [sessionId, id]);
-  return r.rows[0] || null;
+async function* readSessionMessages(db, sessionId, metadata) {
+  for (let offset = 0; offset < metadata.length; offset += MESSAGE_READ_BATCH_SIZE) {
+    const ids = metadata.slice(offset, offset + MESSAGE_READ_BATCH_SIZE).map(row => row.id);
+    const { rows } = await db.query(`
+      SELECT usage.id, usage.messages
+      FROM unnest($2::bigint[]) WITH ORDINALITY AS requested(id, position)
+      JOIN usage_records usage ON usage.id = requested.id
+      WHERE usage.plugin_meta->'attribution'->>'sessionId' = $1
+      ORDER BY requested.position
+    `, [sessionId, ids]);
+    for (const [index, id] of ids.entries()) {
+      const row = rows[index];
+      if (!row || String(row.id) !== String(id)) throw new Error(`会话记录读取不一致: ${id}`);
+      yield row;
+    }
+  }
 }
 
 // ---------- 公共前缀（数组元素级，JSON 序列化 hash 比对） ----------
@@ -243,10 +253,8 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
       logRetention(`[压缩] 会话 ${sessionId} ${recordCount ? '已压缩' : '无记录'}，跳过`);
       return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
     }
-    for (const meta of metadata) {
+    for await (const rec of readSessionMessages(db, sessionId, metadata)) {
       if (client && client._connected === false) throw new Error('数据库连接已关闭，取消当前会话压缩');
-      const rec = await loadSessionRecordMessages(db, sessionId, meta.id);
-      if (!rec || String(rec.id) !== String(meta.id)) throw new Error(`会话记录读取不一致: ${meta.id}`);
       const msgs = Array.isArray(rec.messages) ? rec.messages : [];
       const curHashes = elementHashes(msgs);
       const originalSize = jsonBytes(msgs);

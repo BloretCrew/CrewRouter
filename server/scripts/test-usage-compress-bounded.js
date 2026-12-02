@@ -10,14 +10,15 @@ const records = [
   { id: 2, created_at: '2026-01-01 00:00:01', messages: [{ role: 'user', content: 'x'.repeat(1000) }, { role: 'assistant', content: 'ok' }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
   { id: 3, created_at: '2026-01-01 00:00:02', messages: [{ role: 'user', content: 'x'.repeat(1000) }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'next' }], storage_mode: 'full', delta_seq: null, plugin_meta: {} },
 ];
+for (let id = 4; id <= 18; id++) records.push({ ...records[2], id });
 let metadataReads = 0;
 let migrations = 0;
 const lockedMessageReads = [];
 function readRows(sql, args) {
-  if (sql.includes('SELECT id, messages')) {
-    const [sessionId, id] = args;
+  if (sql.includes('SELECT usage.id, usage.messages')) {
+    const [sessionId, ids] = args;
     assert.equal(sessionId, 'session-1');
-    return { rows: records.filter(row => row.id === id) };
+    return { rows: ids.map(id => records.find(row => row.id === id)) };
   }
   if (sql.includes('SELECT id, plugin_meta')) {
     metadataReads++;
@@ -31,7 +32,7 @@ const client = {
       assert.match(sql, /FOR UPDATE/);
       return readRows(sql, args);
     }
-    if (sql.includes('SELECT id, messages')) {
+    if (sql.includes('SELECT usage.id, usage.messages')) {
       lockedMessageReads.push(args[1]);
       return readRows(sql, args);
     }
@@ -63,21 +64,21 @@ Module._load = function(request, parent, isMain) {
   try {
     const { compressSession, expandSessionMessages } = require(sourcePath);
     const dryRun = await compressSession('session-1', { dryRun: true });
-    assert.equal(dryRun.recordCount, 3);
-    assert.equal(dryRun.compressedCount, 2);
+    assert.equal(dryRun.recordCount, 18);
+    assert.equal(dryRun.compressedCount, 17);
     assert.ok(dryRun.savedBytes > 0);
     assert.equal(updates.length, 0, 'dry-run must not write');
     assert.equal(metadataReads, 1);
 
     const result = await compressSession('session-1');
-    assert.equal(result.recordCount, 3);
-    assert.equal(result.compressedCount, 2);
-    assert.equal(updates.length, 3);
+    assert.equal(result.recordCount, 18);
+    assert.equal(result.compressedCount, 17);
+    assert.equal(updates.length, 18);
     assert.equal(migrations, 5);
-    assert.deepEqual(lockedMessageReads, [1, 2, 3]);
+    assert.deepEqual(lockedMessageReads, [records.slice(0, 16).map(row => row.id), [17, 18]]);
     const restored = expandSessionMessages(records.map((row, i) => ({ ...row, messages: JSON.parse(updates[i][1]), storage_mode: updates[i][2], delta_seq: updates[i][3], delta_base: updates[i][4] })));
     assert.deepEqual(restored, records.map((row) => row.messages));
-    console.log('usage-compress-bounded: 9 checks passed');
+    console.log('usage-compress-bounded: bounded reads and round-trip passed');
   } finally {
     Module._load = originalLoad;
   }
