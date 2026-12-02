@@ -307,17 +307,21 @@ async function finishJob(db, job, status, error, observation) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const done = await client.query(`UPDATE quota_capture_jobs SET status=$3,error=$4,completed_at=NOW(),lease_until=NULL,lease_token=NULL
-      WHERE id=$1 AND lease_token=$2 RETURNING id`, [job.id, job.lease_token, status, error]);
-    if (done.rows.length) {
-      await client.query(`INSERT INTO request_quota_samples(id,attempt_id,phase,job_id,observation_id,sample_age_ms,reused,quality,normalized_snapshot)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb) ON CONFLICT(attempt_id,phase,job_id) DO NOTHING`,
-      [crypto.randomUUID(), job.attempt_id, job.phase, job.id, observation?.id || null,
-        observation ? Math.max(0, Date.now() - new Date(observation.observed_at)) : null,
-        !!observation?.quality?.cached, JSON.stringify({ ...observation?.quality, status, error, post_start_baseline: job.phase === 'baseline' && !job.strict_baseline }), JSON.stringify(snapshot)]);
+    const { rowCount } = await client.query(`WITH completed AS (
+      UPDATE quota_capture_jobs SET status=$3,error=$4,completed_at=NOW(),lease_until=NULL,lease_token=NULL
+      WHERE id=$1 AND lease_token=$2 RETURNING id,attempt_id,phase
+    ), saved_sample AS (
+      INSERT INTO request_quota_samples(id,attempt_id,phase,job_id,observation_id,sample_age_ms,reused,quality,normalized_snapshot)
+      SELECT $5,attempt_id,phase,id,$6,$7,$8,$9::jsonb,$10::jsonb FROM completed
+      ON CONFLICT(attempt_id,phase,job_id) DO NOTHING
+    ) SELECT id FROM completed`,
+    [job.id, job.lease_token, status, error, crypto.randomUUID(), observation?.id || null,
+      observation ? Math.max(0, Date.now() - new Date(observation.observed_at)) : null,
+      !!observation?.quality?.cached, JSON.stringify({ ...observation?.quality, status, error, post_start_baseline: job.phase === 'baseline' && !job.strict_baseline }), JSON.stringify(snapshot)]);
+    if (rowCount) {
       if (job.phase === 'terminal') await client.query('UPDATE request_attempts SET capture_status=$2 WHERE id=$1', [job.attempt_id, status]);
+      await markDirty(client, job.account_id);
     }
-    if (done.rows.length) await markDirty(client, job.account_id);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }

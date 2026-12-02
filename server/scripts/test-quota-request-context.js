@@ -889,6 +889,63 @@ test('PostgreSQL capture reads a reusable baseline and its ordered items in one 
   assert.equal((await db.query('SELECT 1 FROM quota_capture_jobs WHERE attempt_id=$1', [attempt])).rowCount, 0);
 });
 
+test('PostgreSQL capture only saves a completed sample for the current job lease', async context => {
+  const { Pool } = require('pg');
+  const { randomUUID } = require('node:crypto');
+  const cluster = createIsolatedPostgresFixture(context, 'capture-finish');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  const capture = require('../utils/request-quota-capture');
+  await db.query('CREATE TABLE providers(id TEXT PRIMARY KEY); CREATE TABLE settings(key TEXT PRIMARY KEY,value JSONB)');
+  await db.query(`INSERT INTO settings VALUES('quota.request_capture_config','{"enabled":false}')`);
+  await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
+  await capture.ensureRequestQuotaSchema(db);
+  const jobs = [];
+  for (const phase of ['baseline', 'terminal', 'terminal']) {
+    const attemptId = randomUUID();
+    const jobId = randomUUID();
+    await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status)
+      VALUES($1,$2,'fixture',NOW(),'success','pending')`, [attemptId, randomUUID()]);
+    await db.query(`INSERT INTO quota_capture_jobs(id,attempt_id,phase,status) VALUES($1,$2,$3,'pending')`, [jobId, attemptId, phase]);
+    jobs.push(jobId);
+  }
+  const [baselineId, terminalId, staleId] = jobs;
+  const replacementLease = randomUUID();
+  const statements = [];
+  const instrumentedPool = {
+    query: db.query.bind(db),
+    async connect() {
+      const client = await db.connect();
+      return {
+        async query(sql, params) {
+          if (sql.includes('UPDATE quota_capture_jobs SET status=$3') && params[0] === staleId) {
+            await db.query('UPDATE quota_capture_jobs SET lease_token=$2 WHERE id=$1', [staleId, replacementLease]);
+          }
+          statements.push(sql);
+          return client.query(sql, params);
+        },
+        release() { client.release(); },
+      };
+    },
+  };
+  assert.deepEqual(await capture.runWorker({ pool: instrumentedPool }), { claimed: 3 });
+  const writes = statements.filter(sql => sql.includes('UPDATE quota_capture_jobs SET status=$3') || sql.includes('INSERT INTO request_quota_samples'));
+  assert.equal(writes.length, 3);
+  assert.ok(writes.every(sql => sql.includes('UPDATE quota_capture_jobs') && sql.includes('INSERT INTO request_quota_samples')));
+  function expected(jobId, phase, captureStatus) {
+    return { job_id: jobId, status: 'unsupported', lease_token: null, capture_status: captureStatus, sample_phase: phase,
+      quality: { status: 'unsupported', error: 'capture_disabled', post_start_baseline: phase === 'baseline' }, normalized_snapshot: {} };
+  }
+  const { rows } = await db.query(`SELECT j.id AS job_id,j.status,j.lease_token,a.capture_status,s.phase AS sample_phase,s.quality,s.normalized_snapshot
+    FROM quota_capture_jobs j JOIN request_attempts a ON a.id=j.attempt_id LEFT JOIN request_quota_samples s ON s.job_id=j.id`);
+  assert.deepEqual(new Map(rows.map(row => [row.job_id, row])), new Map([
+    [baselineId, expected(baselineId, 'baseline', 'pending')],
+    [terminalId, expected(terminalId, 'terminal', 'unsupported')],
+    [staleId, { job_id: staleId, status: 'running', lease_token: replacementLease, capture_status: 'pending', sample_phase: null,
+      quality: null, normalized_snapshot: null }],
+  ]));
+});
+
 test('logical request schema is idempotent in isolated PostgreSQL', async context => {
   const { Pool } = require('pg');
   const cluster = createIsolatedPostgresFixture(context, 'quota-logical');
