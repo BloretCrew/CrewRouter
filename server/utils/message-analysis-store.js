@@ -159,19 +159,21 @@ async function stopMessageAnalysisWorker() {
 
 async function getMessageAnalysisStatus(userId = null) {
   const params = userId == null ? [] : [userId];
-  const userWhere = userId == null ? '' : ' WHERE user_id = $1';
-  const totalWhere = userId == null ? ' WHERE messages IS NOT NULL' : ' WHERE user_id = $1 AND messages IS NOT NULL';
-  const pendingFilter = userId == null
-    ? 'ur.messages IS NOT NULL AND uma.usage_id IS NULL'
-    : 'ur.user_id = $1 AND ur.messages IS NOT NULL AND uma.usage_id IS NULL';
+  const usageScope = userId == null ? '' : 'AND ur.user_id = $1';
+  const analysisScope = userId == null ? '' : 'WHERE user_id = $1';
   const result = await pool.query(`
-    SELECT
-      (SELECT COUNT(*)::int FROM usage_records${totalWhere}) AS total_requests,
-      (SELECT COUNT(*)::int FROM usage_message_analysis${userWhere}) AS analyzed_requests,
-      (SELECT COUNT(*)::int FROM usage_records ur
-       LEFT JOIN usage_message_analysis uma ON uma.usage_id = ur.id
-       WHERE ${pendingFilter}) AS pending_requests,
-      (SELECT MAX(analyzed_at) FROM usage_message_analysis${userWhere}) AS last_scanned_at
+    SELECT usage.total_requests, usage.pending_requests, analysis.analyzed_requests, analysis.last_scanned_at
+    FROM (
+      SELECT COUNT(*)::int AS total_requests,
+             (COUNT(*) FILTER (WHERE uma.usage_id IS NULL))::int AS pending_requests
+      FROM usage_records ur
+      LEFT JOIN usage_message_analysis uma ON uma.usage_id = ur.id
+      WHERE ur.messages IS NOT NULL ${usageScope}
+    ) usage
+    CROSS JOIN (
+      SELECT COUNT(*)::int AS analyzed_requests, MAX(analyzed_at) AS last_scanned_at
+      FROM usage_message_analysis ${analysisScope}
+    ) analysis
   `, params);
   const row = result.rows[0] || {};
   return {

@@ -57,3 +57,39 @@ test('消息分析批量写入，跳过已删除或已分析的请求，并保�
   assert.equal((await store.scanPendingMessageAnalysis()).scanned, 0);
   assert.equal(writes, 1);
 });
+
+test('消息分析状态合并计数并保留原始用量和分析记录各自的用户范围', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'message-analysis-status');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE users (id integer PRIMARY KEY);
+    CREATE TABLE usage_records (id integer PRIMARY KEY, user_id integer, messages jsonb);
+    INSERT INTO users VALUES (1), (2);
+    INSERT INTO usage_records VALUES (1, 1, '[]'), (2, 1, '[]'), (3, 1, NULL), (4, 2, '[]'), (5, NULL, '[]')`);
+
+  let statusPlan;
+  const store = loadStore({ async query(sql, params) {
+    if (sql.includes('AS total_requests')) {
+      const { rows } = await db.query(`EXPLAIN (COSTS OFF, FORMAT JSON) ${sql}`, params);
+      statusPlan = rows[0]['QUERY PLAN'][0].Plan;
+    }
+    return db.query(sql, params);
+  } });
+  await store.ensureMessageAnalysisTable();
+  await db.query(`INSERT INTO usage_message_analysis (usage_id, user_id, created_at, analyzed_at) VALUES
+    (1, 2, '2024-01-01', '2024-02-03'), (3, 1, '2024-01-01', '2024-02-02'), (4, 2, '2024-01-01', '2024-02-01')`);
+
+  function countScans(plan, relation) {
+    return Number(plan['Relation Name'] === relation)
+      + (plan.Plans ?? []).reduce((total, child) => total + countScans(child, relation), 0);
+  }
+  for (const [userId, total_requests, pending_requests, analyzed_requests, lastDay] of [
+    [null, 4, 2, 3, 3], [1, 2, 1, 1, 2], [2, 1, 0, 2, 3], [99, 0, 0, 0, null],
+  ]) {
+    const status = await store.getMessageAnalysisStatus(userId);
+    assert.deepEqual({ ...status }, { total_requests, pending_requests, analyzed_requests,
+      last_scanned_at: lastDay === null ? null : new Date(2024, 1, lastDay) });
+    assert.equal(countScans(statusPlan, 'usage_records'), 1);
+    assert.equal(countScans(statusPlan, 'usage_message_analysis'), 2);
+  }
+});
