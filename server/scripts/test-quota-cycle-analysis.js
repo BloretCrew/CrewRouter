@@ -210,11 +210,21 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     await observeBalance(100, '100.00');
     await observeBalance(120, '79.75');
     assert.deepEqual(await readConsumption(), [{ observed_consumption: '20.25', percent_change: null }]);
+    const staleInterval = crypto.randomUUID();
+    await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version)
+      SELECT $1,id,99,$2,$3,'unchanged','{}','{}',version FROM quota_cycles WHERE account_id=$4 AND unit='EUR'`,
+    [staleInterval, t(120), t(121), account]);
+    await db.query(`INSERT INTO quota_interval_requests(interval_id,attempt_id,cycle_id,relation,snapshot,version)
+      SELECT id,$2,cycle_id,'pending',jsonb_build_object('started_at',$3::text),version FROM quota_change_intervals WHERE id=$1`,
+    [staleInterval, crypto.randomUUID(), t(120)]);
     await observeBalance(110, '90.50');
     assert.deepEqual(await readConsumption(), [
       { observed_consumption: '9.50', percent_change: null },
       { observed_consumption: '10.75', percent_change: null },
     ]);
+    assert.equal((await db.query('SELECT 1 FROM quota_interval_requests WHERE interval_id=$1', [staleInterval])).rowCount, 0);
+    const { rows: [rebuilt] } = await db.query("SELECT quality FROM quota_cycles WHERE account_id=$1 AND unit='EUR'", [account]);
+    assert.equal(rebuilt.quality.pending_requests, 0, '已裁掉的区间不得污染回补周期的待处理计数');
     await db.query('UPDATE teams SET hide_provider_quota=TRUE');
     assert.equal((await cycle.queryQuotaCycles(db, range, 'user', 1)).total, 0);
     await assert.rejects(cycle.exportQuotaCycle(db, id, range, 'user', 1), error => error.status === 404);

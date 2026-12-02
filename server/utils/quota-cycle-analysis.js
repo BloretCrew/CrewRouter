@@ -260,7 +260,11 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
     if (!cycle) return;
     cycle.final_snapshot = previous;
     cycle.end_percent = percent(previous);
-    const pending = await db.query("SELECT COUNT(DISTINCT attempt_id)::int AS count FROM quota_interval_requests WHERE cycle_id=$1 AND relation='pending'", [cycle.id]);
+    const pending = await db.query(`WITH removed AS (
+      DELETE FROM quota_change_intervals WHERE cycle_id=$1 AND sequence>$2
+    ) SELECT COUNT(DISTINCT requests.attempt_id)::int AS count FROM quota_change_intervals intervals
+      JOIN quota_interval_requests requests ON requests.interval_id=intervals.id
+      WHERE intervals.cycle_id=$1 AND intervals.sequence<=$2 AND requests.relation='pending'`, [cycle.id, sequence]);
     cycle.quality.pending_requests = pending.rows[0].count;
     if (cycle.exhausted_at && ['active', 'partial', 'exhausted_pending_reconciliation', 'complete'].includes(cycle.state)) {
       cycle.reconciliation_due_at = new Date(new Date(cycle.exhausted_at).getTime() + wait * 1000).toISOString();
@@ -271,7 +275,6 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
     await db.query(`UPDATE quota_cycles SET ended_at=$2,end_percent=$3,state=$4,exhausted_at=$5,confirmed_at=$6,
       reconciliation_due_at=$7,final_snapshot=$8::jsonb,quality=$9::jsonb WHERE id=$1`,
     [cycle.id, cycle.ended_at, cycle.end_percent, cycle.state, cycle.exhausted_at, cycle.confirmed_at, cycle.reconciliation_due_at, JSON.stringify(previous), JSON.stringify(cycle.quality)]);
-    await db.query(`DELETE FROM quota_change_intervals WHERE cycle_id=$1 AND sequence>$2`, [cycle.id, sequence]);
     // Reports are published after request facts and coverage reconcile.
   }
   async function interval(item, event) {
