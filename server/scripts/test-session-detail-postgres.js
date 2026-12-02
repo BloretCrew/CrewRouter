@@ -6,8 +6,8 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
-const { buildCompressionPlan, expandSessionMessages } = require('../utils/usage-compress-codec');
-const sessionSql = require('../utils/usage-session-sql');
+const { buildCompressionPlan } = require('../utils/usage-compress-codec');
+const detailQueries = require('../routes/sessions-view/detail-queries');
 const { ensureUsageSessionIndex } = require('../utils/usage-log-indexes');
 const pagination = require('../routes/sessions-view-data');
 
@@ -63,12 +63,11 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   let compressedPlan;
   const shared = {
     ...pagination,
-    expandSessionMessages,
     pool: { async query(sql, params) {
       queryLog.push(sql);
       const result = await db.query(sql, params);
       if (result.rows[0]?.has_delta) {
-        queries.push(result.rows.map(row => ({ ...row })));
+        queries.push(result.rows);
         if (!compressedPlan) compressedPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
       }
       return result;
@@ -82,7 +81,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   let handler;
   const module = { exports: {} };
   const router = { get(_path, _auth, callback) { handler = callback; } };
-  const dependencies = { express: { Router: () => router }, './shared': shared, '../../utils/usage-session-sql': sessionSql };
+  const dependencies = { express: { Router: () => router }, './shared': shared, './detail-queries': detailQueries };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/details'), 'utf8'), {
     module, require: name => dependencies[name],
   });

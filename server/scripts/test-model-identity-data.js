@@ -146,7 +146,7 @@ function testSessionMerging() {
   assert.strictEqual(records[0].repeatCount, 2);
   assert.strictEqual(records[0].modelIdentities[1].response_model, 'other');
   assert.strictEqual(context.buildDetailRecords([{ id: 9 }])[0].response_model, null);
-  assert(source.includes('model_id, requested_model, resolved_model, response_model'));
+  assert(read('routes/sessions-view/detail-queries.js').includes('model_id, requested_model, resolved_model, response_model'));
 }
 
 async function testIndependentWrites() {

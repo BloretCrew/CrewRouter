@@ -1,8 +1,11 @@
 'use strict';
 const express = require('express');
-const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
+const { readUsagePage, readClientEventPage } = require('./detail-queries');
 const router = express.Router();
-const { pool, requireAuth, Logger, expandSessionMessages, ensureClientEventsTable, clientEventToTimeline, pageParams, buildDetailNextCursor, buildDetailRecords, DETAIL_PAGE_SIZE } = require('./shared');
+const {
+  pool, requireAuth, Logger, ensureClientEventsTable, clientEventToTimeline, pageParams,
+  buildDetailNextCursor, buildDetailRecords, DETAIL_PAGE_SIZE,
+} = require('./shared');
 
 router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -11,112 +14,23 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const { page, pageSize, offset } = pageParams(req.query, DETAIL_PAGE_SIZE);
   const cursorCreatedAt = String(req.query.beforeCreatedAt || '').trim();
   const cursorId = Number.parseInt(req.query.beforeId, 10);
-  const hasCursor = cursorCreatedAt && Number.isInteger(cursorId) && cursorId > 0;
+  const cursor = cursorCreatedAt && Number.isInteger(cursorId) && cursorId > 0
+    ? { createdAt: cursorCreatedAt, id: cursorId } : null;
 
   try {
-    const sessionWhere = `
-      user_id = $1
-      AND ${sessionKeyFilter()}
-    `;
-    const baseWhere = `${sessionWhere} AND created_at >= NOW() - INTERVAL '90 days'`;
-
-    const DETAIL_COLUMNS = `
-      id, created_at, model_id, requested_model, resolved_model, response_model, tokens_used, cached_tokens, latency_ms,
-             COALESCE(request_source, 'unknown') AS request_source,
-             messages, storage_mode, delta_seq, delta_base, orig_ctx_msgs, orig_ctx_bytes
-    `;
-
-    const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
-    const orderKey = alias => `(${sessionOrderColumns(alias)})`;
-    const { rows } = await pool.query(`
-        WITH session_mode AS MATERIALIZED (
-          SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
-        ), cursor_row AS (
-          SELECT id, created_at FROM usage_records WHERE id = $3::int AND ${sessionWhere}
-        ), candidates AS MATERIALIZED (
-          SELECT compressed.* FROM session_mode mode
-          CROSS JOIN LATERAL (
-            SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
-            FROM usage_records usage LEFT JOIN cursor_row cursor ON true
-            WHERE mode.has_delta AND ${scopedUsage}
-              AND ($3::int IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
-            ORDER BY ${sessionOrderColumns('usage', true)} LIMIT $4::int + 1
-          ) compressed
-          UNION ALL
-          SELECT plain.* FROM session_mode mode
-          CROSS JOIN LATERAL (
-            SELECT id, created_at, storage_mode, delta_seq FROM usage_records
-            WHERE NOT mode.has_delta AND ${baseWhere}
-              AND ($3::int IS NULL OR (created_at, id) < ((CASE WHEN NOT mode.has_delta THEN $5::text END)::timestamptz, $3::int))
-            ORDER BY created_at DESC, id DESC OFFSET $6::bigint LIMIT $4::int + 1
-          ) plain
-        ), page_rows AS MATERIALIZED (
-          SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
-        ), first_row AS (
-          SELECT * FROM page_rows ORDER BY created_at, id LIMIT 1
-        ), anchor AS (
-          SELECT usage.id, usage.created_at FROM usage_records usage CROSS JOIN first_row first
-          WHERE ${scopedUsage}
-            AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
-            AND (usage.storage_mode IS DISTINCT FROM 'delta' OR usage.delta_seq IS NULL)
-            AND ${orderKey('usage')} < ${orderKey('first')}
-          ORDER BY ${sessionOrderColumns('usage', true)} LIMIT 1
-        ), chain_rows AS (
-          SELECT id, true AS is_page_row FROM page_rows
-          UNION ALL
-          SELECT usage.id, false FROM usage_records usage
-          CROSS JOIN first_row first LEFT JOIN anchor ON true
-          WHERE ${scopedUsage}
-            AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
-            AND ${orderKey('usage')} < ${orderKey('first')}
-            AND (anchor.id IS NULL OR ${orderKey('usage')} >= ${orderKey('anchor')})
-        ), metadata AS (
-          SELECT has_delta,
-                 CASE WHEN has_delta THEN (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere})
-                      ELSE (SELECT COUNT(*)::int FROM usage_records WHERE ${baseWhere}) END AS total,
-                 (SELECT COUNT(*) > $4::int FROM candidates) AS has_more
-          FROM session_mode
-        )
-        SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_delta, metadata.has_more, chain_rows.is_page_row,
-               CASE WHEN chain_rows.is_page_row THEN response END AS response,
-               CASE WHEN chain_rows.is_page_row THEN reasoning_content END AS reasoning_content
-        FROM metadata LEFT JOIN chain_rows ON true
-        LEFT JOIN usage_records USING (id)
-        ORDER BY created_at, id
-      `, [userId, sessionKey, hasCursor ? cursorId : null, pageSize, hasCursor ? cursorCreatedAt : null, hasCursor ? 0 : offset]);
-    const { total, has_delta: hasDelta, has_more: hasMore } = rows[0];
-    if (!total && !hasDelta) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
-    const pageStart = rows.findIndex(row => row.is_page_row);
-    const rawDetailRows = pageStart < 0 ? [] : rows.slice(pageStart);
-    if (hasDelta && pageStart >= 0) {
-      const expanded = expandSessionMessages(rows, pageStart);
-      rawDetailRows.forEach((row, index) => { row.messages = expanded[index]; });
-    }
+    const usagePage = await readUsagePage(pool, { userId, sessionKey, cursor, pageSize, offset });
+    if (!usagePage.total) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
+    const { rows: rawDetailRows } = usagePage;
 
     const records = buildDetailRecords(rawDetailRows);
     // 客户端 hook 事件与 usage 记录使用同一 logical_session_id 汇合，不能只在独立看板展示。
     await ensureClientEventsTable();
-    const rawFirst = rawDetailRows[0]?.created_at || null;
-    const rawLast = rawDetailRows[rawDetailRows.length - 1]?.created_at || null;
-    const clientBounds = rawFirst && rawLast
-      ? 'AND ts >= $3::timestamptz AND ts <= $4::timestamptz'
-      : '';
-    const clientParams = rawFirst && rawLast
-      ? [userId, sessionKey, rawFirst, rawLast]
-      : [userId, sessionKey];
-    const clientWhere = `user_id = $1 AND logical_session_id = $2 AND ts >= NOW() - INTERVAL '90 days'`;
-    const { rows: clientRows } = await pool.query(
-      `SELECT page_events.*, metadata.total
-       FROM (SELECT COUNT(*)::int AS total FROM client_events WHERE ${clientWhere}) metadata
-       LEFT JOIN (
-         SELECT id, harness, event, session_id, tool_name, cwd, ts, payload
-         FROM client_events WHERE ${clientWhere} ${clientBounds}
-       ) page_events ON true
-       ORDER BY ts ASC, id ASC`,
-      clientParams
-    );
-    for (const row of clientRows) {
-      if (row.id == null) continue;
+    const clientPage = await readClientEventPage(pool, {
+      userId, sessionKey,
+      firstTimestamp: rawDetailRows[0]?.created_at,
+      lastTimestamp: rawDetailRows.at(-1)?.created_at,
+    });
+    for (const row of clientPage.rows) {
       records.push({
         id: `client-${row.id}`,
         ts: row.ts,
@@ -132,10 +46,9 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
       });
     }
     records.sort((a, b) => new Date(a.ts) - new Date(b.ts) || String(a.id).localeCompare(String(b.id)));
-    const lastRecord = rawDetailRows[0];
-    const nextCursor = buildDetailNextCursor(hasMore, lastRecord);
+    const nextCursor = buildDetailNextCursor(usagePage.hasMore, rawDetailRows[0]);
 
-    res.json({ sessionKey, page, pageSize, total: total + clientRows[0].total, records, nextCursor });
+    res.json({ sessionKey, page, pageSize, total: usagePage.total + clientPage.total, records, nextCursor });
   } catch (error) {
     Logger.error('[会话详情] 查询错误:', error);
     res.status(500).json({ error: '服务器错误' });
