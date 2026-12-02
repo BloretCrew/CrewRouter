@@ -164,10 +164,14 @@ function summarizeOverviewAccounts(rows, options, contributionByProvider) {
   return { accounts, allowedProviders, selectedMappings, summary, lastObserved };
 }
 
-function summarizeOrderedQuotaTrend(trendRows) {
+function collectOverviewTrend(historyRows) {
+  const trend = [];
+  const seenProvidersByDay = new Set();
   const rowsBySeries = new Map();
   const previousEndBySeries = new Map();
   const consumptionByGroup = new Map();
+  const coverageRow = historyRows.at(-1);
+  const firstObserved = coverageRow?.date === null ? coverageRow.first_observed_at : null;
   let samples = 0;
   let gaps = 0;
   let currentDate;
@@ -186,15 +190,21 @@ function summarizeOrderedQuotaTrend(trendRows) {
     }
     rowsBySeries.clear();
   }
-  for (const row of trendRows) {
+  for (const row of historyRows) {
+    if (row.date === null) break;
     if (row.date !== currentDate) {
       summarizeDay();
+      seenProvidersByDay.clear();
       currentDate = row.date;
     }
+    const providerSeries = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.provider_id]);
+    if (seenProvidersByDay.has(providerSeries)) continue;
+    seenProvidersByDay.add(providerSeries);
+    trend.push(publicItem(row));
     rowsBySeries.set(JSON.stringify([row.account_id, row.kind, row.unit, row.window_key]), row);
   }
   summarizeDay();
-  return { samples, gaps, consumptionByGroup };
+  return { trend, firstObserved, samples, gaps, consumptionByGroup };
 }
 
 async function queryUsageContribution(pool, options, scope, userId) {
@@ -385,26 +395,6 @@ async function queryOverviewTrend(pool, options, scope, userId, { selectedMappin
     FROM historical_coverage h
     ORDER BY date NULLS LAST, account_id`, params);
   return rows;
-}
-
-function collectOverviewTrend(historyRows) {
-  const trendSeen = new Set();
-  const trendRows = [];
-  const coverageRow = historyRows.at(-1);
-  const firstObserved = coverageRow?.date === null ? coverageRow.first_observed_at : null;
-  let trendDate;
-  for (const row of historyRows) {
-    if (row === coverageRow && row.date === null) break;
-    if (trendDate !== row.date) {
-      trendSeen.clear();
-      trendDate = row.date;
-    }
-    const key = JSON.stringify([row.account_id, row.kind, row.unit, row.window_key, row.provider_id]);
-    if (trendSeen.has(key)) continue;
-    trendSeen.add(key);
-    trendRows.push(row);
-  }
-  return { trend: trendRows.map(publicItem), firstObserved, ...summarizeOrderedQuotaTrend(trendRows) };
 }
 
 async function queryProviderQuotaHistory(pool, query, scope = 'admin', userId) {

@@ -156,7 +156,14 @@ test('交错的日趋势独立计算各序列间隔，并使用当天去重后�
   const result = await queryProviderQuotaOverview(mockPool([[], [sample], daily]), range);
   assert.equal(result.coverage.gaps, 1);
   assert.equal(result.coverage.samples, 5);
-  assert.equal(result.trend.length, 6);
+  assert.deepEqual(result.trend.map(row => [row.date, row.account_id, row.provider_id, row.sample_count]), [
+    ['2026-01-20', 'a1', 'p1', undefined],
+    ['2026-01-20', 'a1', 'p2', undefined],
+    ['2026-01-20', 'a2', 'p1', undefined],
+    ['2026-01-21', 'a1', 'p1', 12],
+    ['2026-01-21', 'a2', 'p1', 2],
+    ['2026-01-21', 'a1', 'p2', 3],
+  ]);
 });
 
 test('供应商用量在多个账户间复用，但趋势只返回可见供应商的原始日期行', async () => {
