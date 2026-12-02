@@ -19,6 +19,8 @@ const WORKSPACE_JOIN = `LEFT JOIN LATERAL (
   SELECT workspace_path FROM usage_message_analysis WHERE usage_id = u.id LIMIT 1
 ) analysis ON TRUE`;
 
+const UNARCHIVED_USAGE = 'NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id = u.id)';
+
 function normalizedUsageColumns(fields) {
   return fields.map(field => `${USAGE_FIELDS[field]} AS ${field}`).join(', ');
 }
@@ -42,7 +44,8 @@ async function ensureProviderUsageHistory(client) {
 async function archiveProviderUsage(client, { ids, start, end } = {}) {
   if (!ids && (!start || !end)) throw new Error('归档需要请求 ID 或日期范围');
   if (ids && !ids.length) return { rows: 0 };
-  const where = ids ? 'u.id = ANY($1::bigint[])' : "u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')";
+  const where = ids ? 'u.id = ANY($1::bigint[])'
+    : `u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day') AND ${UNARCHIVED_USAGE}`;
   const params = ids ? [ids] : [start, end];
   const result = await client.query(`WITH newly_archived AS (
     INSERT INTO provider_usage_archived(usage_id)
@@ -81,7 +84,7 @@ function makeProviderUsageSourceSql({ bounded = false, userParam, providerParam,
     archived.push(`(request_source = ${source} OR (${source} = 'unknown' AND request_source = ''))`);
     live.push(`(u.request_source = ${source} OR (${source} = 'unknown' AND (u.request_source IS NULL OR u.request_source = '')))`);
   }
-  live.push('NOT EXISTS (SELECT 1 FROM provider_usage_archived pa WHERE pa.usage_id=u.id)');
+  live.push(UNARCHIVED_USAGE);
   const dimensions = includeWorkspace ? DIMENSION_FIELDS : DIMENSION_FIELDS.filter(field => field !== 'workspace_path');
   return `(SELECT ${dimensions.join(', ')}, request_count, ${METRIC_FIELDS.join(', ')} FROM provider_usage_daily_agg
     ${archived.length ? `WHERE ${archived.join(' AND ')}` : ''}

@@ -28,8 +28,19 @@ async function main() {
     await client.query("INSERT INTO usage_message_analysis VALUES(1,'/project'),(2,'/project')");
     const totals = async () => (await client.query(`SELECT SUM(request_count)::int AS requests,SUM(tokens_used)::int AS tokens,SUM(cost)::text AS cost FROM ${makeProviderUsageSourceSql()} s`)).rows[0];
     assert.deepEqual(await totals(), {requests:3,tokens:60,cost:'1.50'});
+    await client.query(`CREATE TEMP TABLE archive_insert_attempts (usage_id bigint);
+      CREATE FUNCTION count_archive_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        INSERT INTO archive_insert_attempts VALUES (NEW.usage_id);
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER count_archive_insert BEFORE INSERT ON provider_usage_archived
+      FOR EACH ROW EXECUTE FUNCTION count_archive_insert();`);
     await archiveProviderUsage(client, {start:'2026-01-01',end:'2026-01-01'});
-    await archiveProviderUsage(client, {start:'2026-01-01',end:'2026-01-01'});
+    assert.deepEqual(await archiveProviderUsage(client, {start:'2026-01-01',end:'2026-01-01'}), { rows: 0 });
+    const insertAttempts = async () => (await client.query('SELECT usage_id::int FROM archive_insert_attempts ORDER BY usage_id')).rows.map(row => row.usage_id);
+    assert.deepEqual(await insertAttempts(), [1, 2], '日期重跑不再尝试插入已归档的请求');
     assert.deepEqual(await totals(), {requests:3,tokens:60,cost:'1.50'});
     assert.equal((await client.query('SELECT COUNT(*)::int AS n FROM provider_usage_archived')).rows[0].n,2);
     await client.query('BEGIN');
@@ -73,6 +84,18 @@ async function main() {
       request_source: 'unknown', workspace_path: '/trimmed', request_count: 1, tokens_used: 0, cost: 0 }]);
     await archiveProviderUsage(client, { ids: [10] });
     assert.deepEqual(await readNormalized(), liveNormalized);
+    await client.query(`DROP TRIGGER count_archive_insert ON provider_usage_archived;
+      INSERT INTO usage_records VALUES (11,'2026-01-04 12:00',1,'p','m',1,'codex',5,0);`);
+    const secondClient = new Client({ connectionString: url, options: `-c search_path=${schema} -c timezone=Asia/Shanghai` });
+    try {
+      await secondClient.connect();
+      const date = { start: '2026-01-04', end: '2026-01-04' };
+      const concurrent = await Promise.all([archiveProviderUsage(client, date), archiveProviderUsage(secondClient, date)]);
+      assert.equal(concurrent.reduce((count, result) => count + result.rows, 0), 1);
+      assert.equal((await client.query("SELECT request_count::int FROM provider_usage_daily_agg WHERE agg_date = '2026-01-04'")).rows[0].request_count, 1);
+    } finally {
+      await secondClient.end();
+    }
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
