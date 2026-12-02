@@ -1124,29 +1124,35 @@ async function testUsagePageIndexes(client, connection) {
   const blocker = new Client(connection);
   const writer = new Client(connection);
   const peer = new Client(connection);
-  let migrations;
+  const migrations = [];
   try {
     await blocker.connect();
     await writer.connect();
     await peer.connect();
     await blocker.query('BEGIN');
     await blocker.query('LOCK TABLE usage_records IN ROW EXCLUSIVE MODE');
-    const pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
-    migrations = Promise.all([ensureUsageLogIndexes(client), ensureUsageLogIndexes(peer)]);
-    migrations.catch(() => {});
+    const { rows: [{ pid: blockingPid }] } = await blocker.query('SELECT pg_backend_pid() AS pid');
+    const { rows: [{ pid: migrationPid }] } = await client.query('SELECT pg_backend_pid() AS pid');
+    const migrate = connection => {
+      const migration = ensureUsageLogIndexes(connection);
+      migrations.push(migration);
+      migration.catch(() => {});
+    };
+    migrate(client);
     let waiting = false;
     for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
-      const { rows } = await writer.query(`SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1`, [pid]);
-      waiting = rows[0]?.wait_event_type === 'Lock';
+      const { rows: [{ blocked }] } = await writer.query(`SELECT $1 = ANY(pg_blocking_pids($2)) AS blocked`, [blockingPid, migrationPid]);
+      waiting = blocked;
       if (!waiting) await new Promise(resolve => setTimeout(resolve, 20));
     }
-    assert.ok(waiting, 'index creation waits for the existing writer');
+    assert.ok(waiting, 'index rebuild waits for the existing writer');
+    migrate(peer);
     await writer.query('SET lock_timeout = 500');
     await writer.query(`INSERT INTO usage_records (id, user_id, created_at) VALUES (20010, 41, '2026-10-22 12:00')`);
   } finally {
     try { await Promise.all([writer.end(), blocker.end()]); }
     finally {
-      try { await migrations; }
+      try { await Promise.all(migrations); }
       finally { await peer.end(); }
     }
   }
