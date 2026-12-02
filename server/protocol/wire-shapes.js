@@ -6,6 +6,7 @@
 // Claude Code message usage、OpenCode tool id+name。
 
 const CHAT_FINISH_REASONS = new Set(['stop', 'length', 'tool_calls', 'content_filter', 'function_call']);
+const { openAICacheRead, openAICacheWrite } = require('../utils/openai-usage-counts');
 
 function num(value) {
   const n = Number(value);
@@ -71,8 +72,8 @@ function anthropicUsage(usage) {
     };
   }
   const prompt = num(usage.prompt_tokens ?? usage.input_tokens);
-  const cached = num(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
-  const created = num(usage.prompt_tokens_details?.cache_creation_tokens ?? usage.cache_creation_input_tokens);
+  const cached = num(openAICacheRead(usage));
+  const created = num(openAICacheWrite(usage));
   return {
     input_tokens: Math.max(0, prompt - cached - created),
     output_tokens: num(usage.completion_tokens ?? usage.output_tokens),
@@ -82,39 +83,27 @@ function anthropicUsage(usage) {
 }
 
 function chatUsage(usage) {
-  if (!usage) {
-    return {
-      prompt_tokens: 0,
-      completion_tokens: 0,
-      total_tokens: 0,
-      prompt_tokens_details: { cached_tokens: 0 },
-      completion_tokens_details: { reasoning_tokens: 0 }
-    };
-  }
+  if (!usage) return chatUsageFromIr({});
   if (isAnthropicUsage(usage)) {
     const cached = num(usage.cache_read_input_tokens);
     const created = num(usage.cache_creation_input_tokens);
-    const prompt = num(usage.input_tokens) + cached + created;
-    const completion = num(usage.output_tokens);
-    return {
-      prompt_tokens: prompt,
-      completion_tokens: completion,
-      total_tokens: reportedTotal(usage.total_tokens) ?? (prompt + completion),
-      prompt_tokens_details: { cached_tokens: cached },
-      completion_tokens_details: { reasoning_tokens: num(usage.output_tokens_details?.reasoning_tokens) }
-    };
+    return chatUsageFromIr({
+      inputTokens: num(usage.input_tokens) + cached + created,
+      outputTokens: usage.output_tokens,
+      totalTokens: usage.total_tokens,
+      cachedInputTokens: cached,
+      cacheCreationInputTokens: created,
+      reasoningTokens: usage.output_tokens_details?.reasoning_tokens
+    });
   }
-  const prompt = num(usage.prompt_tokens ?? usage.input_tokens);
-  const completion = num(usage.completion_tokens ?? usage.output_tokens);
-  const cached = num(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
-  const reasoning = num(usage.completion_tokens_details?.reasoning_tokens ?? usage.output_tokens_details?.reasoning_tokens);
-  return {
-    prompt_tokens: prompt,
-    completion_tokens: completion,
-    total_tokens: reportedTotal(usage.total_tokens) ?? (prompt + completion),
-    prompt_tokens_details: { cached_tokens: cached },
-    completion_tokens_details: { reasoning_tokens: reasoning }
-  };
+  return chatUsageFromIr({
+    inputTokens: usage.prompt_tokens ?? usage.input_tokens,
+    outputTokens: usage.completion_tokens ?? usage.output_tokens,
+    totalTokens: usage.total_tokens,
+    cachedInputTokens: openAICacheRead(usage),
+    cacheCreationInputTokens: openAICacheWrite(usage),
+    reasoningTokens: usage.completion_tokens_details?.reasoning_tokens ?? usage.output_tokens_details?.reasoning_tokens
+  });
 }
 
 function intToken(value) {
@@ -131,11 +120,12 @@ function irTotal(usage, input, output, normalize) {
 function chatUsageFromIr(usage) {
   const input = num(usage.inputTokens);
   const output = num(usage.outputTokens);
+  const created = num(usage.cacheCreationInputTokens);
   return {
     prompt_tokens: input,
     completion_tokens: output,
     total_tokens: irTotal(usage, input, output, num),
-    prompt_tokens_details: { cached_tokens: num(usage.cachedInputTokens) },
+    prompt_tokens_details: { cached_tokens: num(usage.cachedInputTokens), ...(created ? { cache_creation_tokens: created } : {}) },
     completion_tokens_details: { reasoning_tokens: num(usage.reasoningTokens) }
   };
 }
@@ -166,28 +156,15 @@ function responsesUsageFromIr(usage) {
   };
 }
 
-function rawResponsesDetails(usage) {
-  return {
-    reasoning: intToken(usage?.output_tokens_details?.reasoning_tokens ?? usage?.completion_tokens_details?.reasoning_tokens),
-    cacheWrite: intToken(
-      usage?.cache_creation_input_tokens
-      ?? usage?.prompt_tokens_details?.cache_creation_tokens
-      ?? usage?.input_tokens_details?.cache_write_tokens
-      ?? usage?.cache_write_tokens
-    )
-  };
-}
-
 function responsesUsage(usage, normalized) {
-  const raw = rawResponsesDetails(usage);
   const chat = chatUsage(usage);
   return responsesUsageFromIr({
     inputTokens: normalized?.promptTokens ?? chat?.prompt_tokens,
     outputTokens: normalized?.completionTokens ?? chat?.completion_tokens,
     totalTokens: reportedTotal(usage?.total_tokens) ?? normalized?.totalTokens,
     cachedInputTokens: normalized?.cachedTokens ?? chat.prompt_tokens_details.cached_tokens,
-    cacheCreationInputTokens: normalized?.cacheCreationTokens ?? raw.cacheWrite,
-    reasoningTokens: normalized?.reasoningTokens ?? raw.reasoning
+    cacheCreationInputTokens: normalized?.cacheCreationTokens ?? openAICacheWrite(usage),
+    reasoningTokens: normalized?.reasoningTokens ?? usage?.output_tokens_details?.reasoning_tokens ?? usage?.completion_tokens_details?.reasoning_tokens
   });
 }
 

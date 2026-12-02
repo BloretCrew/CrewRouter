@@ -2,7 +2,7 @@
 
 const { mergeGeminiUsageCounts, geminiOutputTokens, geminiTotalTokens } = require('../protocol/gemini-usage');
 const { MAX_USAGE_TOKEN_COUNT } = require('./usage-token-count');
-const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
+const { mergeOpenAIUsageCounts, openAICacheRead, openAICacheWrite } = require('./openai-usage-counts');
 const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
 
 function usageMetadata(usage) {
@@ -13,8 +13,8 @@ function usageMetadata(usage) {
   return {
     input_tokens: input ?? null,
     output_tokens: output ?? null,
-    cache_read_tokens: usage.cached_tokens ?? usage.cache_read_input_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? null,
-    cache_creation_tokens: usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens ?? null,
+    cache_read_tokens: openAICacheRead(usage) ?? null,
+    cache_creation_tokens: openAICacheWrite(usage) ?? null,
     total_tokens: usage.total_tokens ?? (Number(input || 0) + Number(output || 0)),
     usage_quality: 'actual',
   };

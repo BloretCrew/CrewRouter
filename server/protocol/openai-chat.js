@@ -7,6 +7,7 @@ const {
   isMediaBlock, placeholderBlock
 } = require('./helpers');
 const { usageImageTokens } = require('../utils/usage-image-tokens');
+const { OPENAI_USAGE_COUNT_KEYS, openAICacheRead, openAICacheWrite } = require('../utils/openai-usage-counts');
 
 const TOOL_RESULT_MEDIA_NOTICE = '[tool result media]';
 
@@ -256,19 +257,21 @@ function decodeUsage(usage) {
     inputTokens: usage.prompt_tokens ?? usage.input_tokens ?? 0,
     outputTokens: usage.completion_tokens ?? usage.output_tokens ?? 0,
     totalTokens: usage.total_tokens,
-    cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0,
-    cacheCreationInputTokens: usage.prompt_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens
-      ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
+    cachedInputTokens: openAICacheRead(usage) ?? 0,
+    cacheCreationInputTokens: openAICacheWrite(usage) ?? 0,
     reasoningTokens: usage.completion_tokens_details?.reasoning_tokens ?? usage.output_tokens_details?.reasoning_tokens ?? 0,
     imageTokens: usageImageTokens(usage, 'openai'),
-    passthrough: { openai: omitKnown(usage, new Set(['prompt_tokens', 'completion_tokens', 'total_tokens', 'prompt_tokens_details', 'completion_tokens_details', 'cached_tokens'])) }
+    passthrough: { openai: omitKnown(usage, OPENAI_USAGE_COUNT_KEYS) }
   };
 }
 
 function encodeUsage(usage) {
   if (!usage) return undefined;
   const result = { prompt_tokens: usage.inputTokens || 0, completion_tokens: usage.outputTokens || 0, total_tokens: usage.totalTokens ?? ((usage.inputTokens || 0) + (usage.outputTokens || 0)) };
-  if (usage.cachedInputTokens) result.prompt_tokens_details = { cached_tokens: usage.cachedInputTokens };
+  if (usage.cachedInputTokens || usage.cacheCreationInputTokens) result.prompt_tokens_details = {
+    ...(usage.cachedInputTokens ? { cached_tokens: usage.cachedInputTokens } : {}),
+    ...(usage.cacheCreationInputTokens ? { cache_creation_tokens: usage.cacheCreationInputTokens } : {})
+  };
   if (usage.reasoningTokens) result.completion_tokens_details = { reasoning_tokens: usage.reasoningTokens };
   return withPassthrough(result, usage.passthrough?.openai);
 }

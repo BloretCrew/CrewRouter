@@ -23,6 +23,16 @@ function mergeCount(target, update, primary, alternate) {
   return previous !== count;
 }
 
+function openAICacheRead(usage, parse = value => value) {
+  return parse(usage?.cached_tokens) ?? parse(usage?.cache_read_input_tokens)
+    ?? parse(usage?.prompt_tokens_details?.cached_tokens) ?? parse(usage?.input_tokens_details?.cached_tokens);
+}
+
+function openAICacheWrite(usage, parse = value => value) {
+  return parse(usage?.cache_creation_input_tokens) ?? parse(usage?.prompt_tokens_details?.cache_creation_tokens)
+    ?? parse(usage?.input_tokens_details?.cache_write_tokens) ?? parse(usage?.cache_write_tokens);
+}
+
 function mergeOpenAIUsageCounts(target, update) {
   const inputChanged = mergeCount(target, update, 'prompt_tokens', 'input_tokens');
   const outputChanged = mergeCount(target, update, 'completion_tokens', 'output_tokens');
@@ -30,12 +40,10 @@ function mergeOpenAIUsageCounts(target, update) {
   if (total != null) target.total_tokens = total;
   else if (inputChanged || outputChanged) delete target.total_tokens;
 
-  const read = observedTokenCount(update.cached_tokens) ?? observedTokenCount(update.cache_read_input_tokens)
-    ?? observedTokenCount(update.prompt_tokens_details?.cached_tokens) ?? observedTokenCount(update.input_tokens_details?.cached_tokens);
-  const write = observedTokenCount(update.cache_creation_input_tokens) ?? observedTokenCount(update.prompt_tokens_details?.cache_creation_tokens)
-    ?? observedTokenCount(update.input_tokens_details?.cache_write_tokens) ?? observedTokenCount(update.cache_write_tokens);
+  const read = openAICacheRead(update, observedTokenCount);
+  const write = openAICacheWrite(update, observedTokenCount);
   if (read != null) target.cached_tokens = read;
   if (write != null) target.cache_creation_input_tokens = write;
 }
 
-module.exports = { OPENAI_USAGE_COUNT_KEYS, mergeOpenAIUsageCounts };
+module.exports = { OPENAI_USAGE_COUNT_KEYS, mergeOpenAIUsageCounts, openAICacheRead, openAICacheWrite };

@@ -317,7 +317,7 @@ test('bridge writers map canonical usage to each client dialect without changing
     const total = totalTokens ?? 13;
     assert.deepEqual((await terminalUsage('openai', totalTokens)).usage, {
       prompt_tokens: 8, completion_tokens: 5, total_tokens: total,
-      prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 2 },
+      prompt_tokens_details: { cached_tokens: 4, cache_creation_tokens: 1 }, completion_tokens_details: { reasoning_tokens: 2 },
     });
     assert.deepEqual((await terminalUsage('responses', totalTokens)).response.usage, {
       input_tokens: 8, output_tokens: 5, total_tokens: total,

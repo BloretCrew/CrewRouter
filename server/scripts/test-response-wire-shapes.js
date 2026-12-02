@@ -119,6 +119,9 @@ assert.deepEqual(anthropicUsage, {
   cache_read_input_tokens: 3,
   cache_creation_input_tokens: 0
 });
+assert.deepEqual(wireShapes.anthropicUsage({
+  input_tokens: 10, output_tokens: 4, input_tokens_details: { cached_tokens: 3, cache_write_tokens: 2 },
+}), { input_tokens: 5, output_tokens: 4, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 });
 const responsesUsage = wireShapes.responsesUsage({
   input_tokens: 10,
   output_tokens: 4,

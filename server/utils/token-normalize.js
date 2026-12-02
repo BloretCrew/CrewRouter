@@ -1,6 +1,6 @@
 const { usageImageTokens } = require('./usage-image-tokens');
 const { observedTokenCount } = require('./usage-token-count');
-const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
+const { mergeOpenAIUsageCounts, openAICacheRead, openAICacheWrite } = require('./openai-usage-counts');
 const { mergeAnthropicUsageCounts, anthropicInputTokens } = require('./anthropic-usage-counts');
 const { geminiOutputTokens } = require('../protocol/gemini-usage');
 
@@ -57,10 +57,8 @@ function normalizeTokenCount(value, field) {
 function validateOpenAIBillingCounts(usage) {
   normalizeTokenCount(usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens');
   normalizeTokenCount(usage.completion_tokens ?? usage.output_tokens, 'completion_tokens');
-  normalizeTokenCount(usage.cached_tokens ?? usage.cache_read_input_tokens ?? usage.prompt_tokens_details?.cached_tokens
-    ?? usage.input_tokens_details?.cached_tokens, 'cached_tokens');
-  normalizeTokenCount(usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
-    ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens, 'cache_creation_input_tokens');
+  normalizeTokenCount(openAICacheRead(usage), 'cached_tokens');
+  normalizeTokenCount(openAICacheWrite(usage), 'cache_creation_input_tokens');
 }
 
 /**
@@ -121,9 +119,8 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     // OpenAI: usage.prompt_tokens_details.cached_tokens
     promptTokens = normalizeTokenCount(usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens');
     completionTokens = normalizeTokenCount(usage.completion_tokens ?? usage.output_tokens, 'completion_tokens');
-    cachedTokens = normalizeTokenCount(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens, 'cached_tokens');
-    cacheCreationTokens = normalizeTokenCount(usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
-      ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens, 'cache_creation_input_tokens');
+    cachedTokens = normalizeTokenCount(openAICacheRead(usage), 'cached_tokens');
+    cacheCreationTokens = normalizeTokenCount(openAICacheWrite(usage), 'cache_creation_input_tokens');
   }
 
   const totalTokens = normalizeTokenCount(promptTokens + completionTokens, 'totalTokens');

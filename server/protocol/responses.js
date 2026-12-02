@@ -7,6 +7,7 @@ const {
 } = require('./helpers');
 const { responsesUsageFromIr } = require('./wire-shapes');
 const { usageImageTokens } = require('../utils/usage-image-tokens');
+const { OPENAI_USAGE_COUNT_KEYS, openAICacheRead, openAICacheWrite } = require('../utils/openai-usage-counts');
 const REQUEST_KEYS = new Set(['model', 'input', 'instructions', 'max_output_tokens', 'temperature', 'top_p', 'stream', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning', 'metadata', 'store', 'text']);
 const RESPONSE_KEYS = new Set(['id', 'object', 'created_at', 'status', 'model', 'output', 'usage', 'error', 'incomplete_details', 'metadata']);
 const EVENT_KEYS = new Set(['type', 'sequence_number', 'response', 'item_id', 'output_index', 'content_index', 'summary_index', 'delta', 'item', 'part', 'arguments', 'arguments_delta', 'refusal', 'text']);
@@ -124,28 +125,21 @@ function encodeRequest(ir) {
   else if (p.responseMimeType === 'application/json') body.text = { format: { type: 'json_object' } };
   return withPassthrough(body, ir.passthrough?.responses);
 }
-const USAGE_KEYS = new Set([
-  'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'cache_creation_input_tokens',
-  'cache_write_tokens', 'input_tokens_details', 'output_tokens_details'
-]);
-
 function decodeUsage(usage) {
   if (!usage) return undefined;
   const input = usage.prompt_tokens ?? usage.input_tokens ?? 0;
   const output = usage.completion_tokens ?? usage.output_tokens ?? 0;
   const reasoning = usage.output_tokens_details?.reasoning_tokens ?? usage.completion_tokens_details?.reasoning_tokens ?? 0;
-  const inputDetails = usage.input_tokens_details;
   return {
     inputTokens: input,
     outputTokens: output,
     candidatesTokens: Math.max(0, output - reasoning),
     totalTokens: usage.total_tokens ?? (input + output),
-    cachedInputTokens: inputDetails?.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0,
-    cacheCreationInputTokens: inputDetails?.cache_write_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
-      ?? usage.cache_creation_input_tokens ?? usage.cache_write_tokens ?? 0,
+    cachedInputTokens: openAICacheRead(usage) ?? 0,
+    cacheCreationInputTokens: openAICacheWrite(usage) ?? 0,
     reasoningTokens: reasoning,
     imageTokens: usageImageTokens(usage, 'responses'),
-    passthrough: { responses: omitKnown(usage, USAGE_KEYS) }
+    passthrough: { responses: omitKnown(usage, OPENAI_USAGE_COUNT_KEYS) }
   };
 }
 

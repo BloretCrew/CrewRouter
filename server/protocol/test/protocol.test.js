@@ -133,10 +133,22 @@ test('Responses usage decodes legacy aliases and restores standard token details
     output_tokens_details: { reasoning_tokens: 2 }, vendor_usage: 'keep',
   });
   const { usage } = decodeResponse({ usage: {
-    cached_tokens: 4, cache_write_tokens: 1, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+    cached_tokens: 0, cache_creation_input_tokens: 0, input_tokens_details: { cached_tokens: 4, cache_write_tokens: 1 },
   } });
   assert.equal(usage.cachedInputTokens, 0);
   assert.equal(usage.cacheCreationInputTokens, 0);
+});
+
+test('Chat and Responses codecs preserve cache writes when converting either way', () => {
+  const { openai, responses } = protocol.codecs;
+  const response = responses.decodeResponse({ usage: {
+    input_tokens: 10, output_tokens: 4, input_tokens_details: { cached_tokens: 3, cache_write_tokens: 2 },
+  } });
+  const chat = openai.encodeResponse(response);
+  assert.deepEqual(chat.usage.prompt_tokens_details, { cached_tokens: 3, cache_creation_tokens: 2 });
+  assert.deepEqual(responses.encodeResponse(openai.decodeResponse(chat)).usage.input_tokens_details, {
+    cached_tokens: 3, cache_write_tokens: 2,
+  });
 });
 
 test('Responses stream round trips preserve completion frames alongside tool recovery data', () => {
