@@ -7,6 +7,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+const { ensureUsageCompressionIndex } = require('../utils/usage-log-indexes');
 
 function loadCompression(pool) {
   const filename = require.resolve('../utils/usage-compress');
@@ -116,4 +117,35 @@ test('后续批次写入数量不一致时回滚整个会话', async context => 
   await assert.rejects(compressSession('rollback'), /会话压缩写入数量不一致/);
   const { rows: after } = await pool.query(snapshotSql);
   assert.deepEqual(after, before);
+});
+
+test('压缩预检使用部分索引过滤长会话 ID，并保持记录顺序', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-index');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE usage_records (id int PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records SELECT id, '2026-01-01',
+      CASE WHEN id % 2 = 0 THEN jsonb_build_object('attribution', jsonb_build_object('sessionId', 'other-' || id)) END,
+      '[]' FROM generate_series(1, 10000) id`);
+  const sessionId = 'long-'.repeat(1000);
+  await db.query(`INSERT INTO usage_records VALUES
+    (10001, '2026-01-03', jsonb_build_object('attribution', jsonb_build_object('sessionId', $1::text)), '["second"]'),
+    (10002, '2026-01-02', jsonb_build_object('attribution', jsonb_build_object('sessionId', $1::text)), '["first"]')`, [sessionId]);
+  await ensureUsageCompressionIndex(db);
+  await ensureUsageCompressionIndex(db);
+  await db.query('ANALYZE usage_records');
+  const compression = loadCompression({ async query(sql, params) {
+    const result = await db.query(sql, params);
+    if (sql.includes('AS archived')) {
+      const { rows } = await db.query(`EXPLAIN (COSTS OFF) ${sql} FOR UPDATE`, params);
+      const plan = rows.map(row => row['QUERY PLAN']).join('\n');
+      assert.match(plan, /Index Scan (?:using|on) idx_usage_records_compression_session/);
+      assert.doesNotMatch(plan, /Seq Scan on usage_records/);
+      assert.match(plan, /Filter:.*sessionId/);
+      assert.deepEqual(result.rows.map(row => row.id), [10002, 10001]);
+    }
+    return result;
+  } });
+  assert.equal((await compression.compressSession(sessionId, { dryRun: true })).recordCount, 2);
 });

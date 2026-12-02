@@ -23,7 +23,7 @@ const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 const { isHealthy, getRetentionConfig } = require('./usage-agg');
-const { SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
+const { ATTRIBUTION_SESSION_ID, SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 const { withTransaction } = require('./postgres-transaction');
 
@@ -77,7 +77,7 @@ async function loadSessionRecords(db, sessionId, lockRows) {
   const r = await db.query(`
     SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived
     FROM usage_records
-    WHERE plugin_meta->'attribution'->>'sessionId' = $1
+    WHERE md5(${ATTRIBUTION_SESSION_ID}) = md5($1::text) AND ${ATTRIBUTION_SESSION_ID} = $1
     ORDER BY created_at ASC, id ASC
     ${lockRows ? 'FOR UPDATE' : ''}
   `, [sessionId]);

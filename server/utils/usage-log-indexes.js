@@ -1,6 +1,6 @@
 'use strict';
 
-const { PURGE_ELIGIBILITY } = require('./usage-retention-sql');
+const { ATTRIBUTION_SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 const { sessionKeySql, sessionOrderColumns } = require('./usage-session-sql');
 const { withSchemaLock, ensureOnlineIndexes } = require('./postgres-online-indexes');
 
@@ -24,8 +24,13 @@ async function ensureUsageSessionIndex(client) {
   await ensureIndexes(client, [['idx_usage_records_session_order', `(${columns})`]]);
 }
 
+async function ensureUsageCompressionIndex(client) {
+  await ensureIndexes(client, [['idx_usage_records_compression_session',
+    `(md5(${ATTRIBUTION_SESSION_ID}), created_at, id) WHERE ${ATTRIBUTION_SESSION_ID} IS NOT NULL`]]);
+}
+
 async function ensureIndexes(client, indexes, legacyIndexes) {
   await withSchemaLock(client, LOCK, () => ensureOnlineIndexes(client, 'usage_records', indexes, legacyIndexes));
 }
 
-module.exports = { ensureUsageLogIndexes, ensureUsagePurgeIndex, ensureUsageSessionIndex };
+module.exports = { ensureUsageLogIndexes, ensureUsagePurgeIndex, ensureUsageSessionIndex, ensureUsageCompressionIndex };
