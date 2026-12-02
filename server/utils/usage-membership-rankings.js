@@ -1,14 +1,10 @@
 'use strict';
 
-async function readUsageMembershipRankings(db, where, params) {
-  const { rows } = await db.query(`
-    WITH member_usage AS MATERIALIZED (
-      SELECT u.user_id, COUNT(*) AS requests, SUM(u.tokens_used) AS tokens,
-        SUM(u.cached_tokens) AS cached_tokens, SUM(u.cost) AS cost,
-        SUM(u.latency_ms) AS latency_total, COUNT(u.latency_ms) AS latency_samples
-      FROM usage_records u
-      ${where}
-      GROUP BY u.user_id
+const MEMBER_GROUP = 0b110;
+
+function usageOverviewWithMembershipSql(groupedSql) {
+  return `WITH grouped_usage AS MATERIALIZED (${groupedSql}), member_usage AS (
+      SELECT * FROM grouped_usage WHERE dimensions = ${MEMBER_GROUP}
     ), top_users AS (
       SELECT * FROM member_usage
       ORDER BY requests DESC, user_id ASC
@@ -26,23 +22,30 @@ async function readUsageMembershipRankings(db, where, params) {
       ORDER BY requests DESC, team_id ASC
       LIMIT 100
     )
-    SELECT 'user' AS dimension, top_users.user_id AS id, COALESCE(users.username, '未知成员') AS name,
-      requests, tokens, cached_tokens, cost, latency_total::numeric / NULLIF(latency_samples, 0) AS avg_latency
+    SELECT dimensions, date, request_source, requests, tokens, prompt_tokens, completion_tokens,
+      cached_tokens, cost, avg_latency, NULL::int AS member_id, NULL::text AS member_name
+    FROM grouped_usage WHERE dimensions <> ${MEMBER_GROUP}
+    UNION ALL
+    SELECT -1, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost,
+      latency_total::numeric / NULLIF(latency_samples, 0) AS avg_latency,
+      top_users.user_id, COALESCE(users.username, '未知成员')
     FROM top_users
     LEFT JOIN users ON users.id = top_users.user_id
     UNION ALL
-    SELECT 'team', team_id, team_name, requests, tokens, cached_tokens, cost, avg_latency
+    SELECT -2, NULL, NULL, requests, tokens, NULL, NULL, cached_tokens, cost, avg_latency, team_id, team_name
     FROM top_teams
-    ORDER BY dimension, requests DESC, id ASC
-  `, params);
+    ORDER BY dimensions, date ASC, requests DESC, request_source ASC, member_id ASC`;
+}
 
+function splitUsageMembershipRankings(rows) {
   const byUser = [];
   const byTeam = [];
-  for (const { dimension, id, name, ...metrics } of rows) {
-    if (dimension === 'user') byUser.push({ user_id: id, user_name: name, ...metrics });
-    else byTeam.push({ team_id: id, team_name: name, ...metrics });
+  for (const { dimensions, member_id, member_name, requests, tokens, cached_tokens, cost, avg_latency } of rows) {
+    const metrics = { requests, tokens, cached_tokens, cost, avg_latency };
+    if (dimensions === -1) byUser.push({ user_id: member_id, user_name: member_name, ...metrics });
+    if (dimensions === -2) byTeam.push({ team_id: member_id, team_name: member_name, ...metrics });
   }
   return { byUser, byTeam };
 }
 
-module.exports = { readUsageMembershipRankings };
+module.exports = { usageOverviewWithMembershipSql, splitUsageMembershipRankings };

@@ -12,7 +12,6 @@ const { readUsageOverview } = require('../utils/usage-overview');
 const { readUserUsageFilterOptions } = require('../utils/user-usage-filter-options');
 const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
-const { readUsageMembershipRankings } = require('../utils/usage-membership-rankings');
 const { buildAdminMultiStatsResponse } = require('../utils/admin-multi-stats-response');
 const { readAdminMultiStats } = require('../utils/admin-multi-stats-query');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
@@ -853,7 +852,6 @@ async function testUsageOverviews(client) {
   const adminHandler = loadHandler('routes/admin/stats.js', '/stats', db, {
     readUsageOverview,
     readUsageCatalogRankings,
-    readUsageMembershipRankings,
     ...require('../utils/cache-hit-anomaly'),
     require(name) {
       assert.equal(name, '../../utils/source-stats');
@@ -865,7 +863,7 @@ async function testUsageOverviews(client) {
     const res = response();
     await adminHandler({ query }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 3);
     return JSON.parse(JSON.stringify(res.data));
   }
   const range = { start: '2026-11-01', end: '2026-11-02' };
@@ -977,9 +975,7 @@ async function testUsageOverviews(client) {
     { team_id: 9, team_name: 'Primary Team', requests: '104', tokens: '131', cached_tokens: '101', cost: '1.76', avg_latency: '12.0000000000000000' },
     { team_id: null, team_name: '未分配 Team', requests: '3', tokens: null, cached_tokens: null, cost: null, avg_latency: null }
   ]);
-  const membershipQuery = calls.find(call => call.sql.includes('WITH member_usage'));
-  const explained = await client.query(`EXPLAIN (ANALYZE, FORMAT JSON, COSTS OFF) ${membershipQuery.sql}`, membershipQuery.params);
-  assert.equal(usageScans(explained.rows[0]['QUERY PLAN'][0].Plan), 1);
+  await assertSingleOverviewScan();
   const unknownMember = await adminOverview({ start: '2026-11-04', end: '2026-11-04', user_id: '9999' });
   assert.equal(unknownMember.byUser[0].user_name, '未知成员');
 }
