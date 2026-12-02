@@ -1,17 +1,49 @@
 'use strict';
 
 const { setTimeout: delay } = require('node:timers/promises');
+const { performance } = require('node:perf_hooks');
 
-async function withSchemaLock(client, lock, operation) {
-  for (;;) {
+const SCHEMA_LOCK_WAIT_MS = 30_000;
+const SCHEMA_LOCK_RETRY_MS = 50;
+
+async function acquireSchemaLock(client, lock, waitTimeoutMs) {
+  const deadline = performance.now() + waitTimeoutMs;
+  do {
     const { rows } = await client.query('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [lock]);
-    if (rows[0].locked) break;
-    await delay(50);
-  }
+    if (rows[0].locked) return;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) break;
+    await delay(Math.min(SCHEMA_LOCK_RETRY_MS, remaining));
+  } while (performance.now() < deadline);
+  const error = new Error(`Timed out after ${waitTimeoutMs} ms waiting for PostgreSQL schema lock: ${lock}`);
+  error.code = 'ERR_SCHEMA_LOCK_TIMEOUT';
+  throw error;
+}
+
+async function releaseSchemaLock(client, lock) {
+  const { rows } = await client.query('SELECT pg_advisory_unlock(hashtext($1)) AS unlocked', [lock]);
+  if (!rows[0].unlocked) throw new Error(`PostgreSQL schema lock was not held: ${lock}`);
+}
+
+async function withSchemaLock(client, lock, operation, { waitTimeoutMs = SCHEMA_LOCK_WAIT_MS } = {}) {
+  await acquireSchemaLock(client, lock, waitTimeoutMs);
+  let operationFailed = false;
+  let operationError;
   try {
     return await operation();
+  } catch (error) {
+    operationFailed = true;
+    operationError = error;
+    throw error;
   } finally {
-    await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lock]);
+    try {
+      await releaseSchemaLock(client, lock);
+    } catch (unlockError) {
+      if (!operationFailed) throw unlockError;
+      throw new AggregateError([operationError, unlockError],
+        `${operationError?.message ?? operationError}; failed to release PostgreSQL schema lock ${lock}: ${unlockError.message}`,
+        { cause: operationError });
+    }
   }
 }
 

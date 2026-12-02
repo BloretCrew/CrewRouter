@@ -5,7 +5,39 @@ const { test } = require('node:test');
 const { Pool } = require('pg');
 const { ensureClientEventsSchema } = require('../utils/client-events-schema');
 const { insertClientEvent } = require('../utils/client-events-write');
+const { withSchemaLock } = require('../utils/postgres-online-indexes');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+
+test('索引锁等待超时不会执行迁移或释放持有者的锁，迁移失败后可以重试', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'schema-lock');
+  const pool = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(pool);
+  const lock = 'online_index_test';
+  const holder = await pool.connect();
+  try {
+    const waiter = await pool.connect();
+    try {
+      await holder.query('SELECT pg_advisory_lock(hashtext($1))', [lock]);
+      await assert.rejects(withSchemaLock(waiter, lock, () => assert.fail('迁移不应执行'), { waitTimeoutMs: 75 }),
+        { code: 'ERR_SCHEMA_LOCK_TIMEOUT', message: /online_index_test/ });
+      const stillHeld = await waiter.query('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [lock]);
+      assert.equal(stillHeld.rows[0].locked, false);
+      const released = await holder.query('SELECT pg_advisory_unlock(hashtext($1)) AS unlocked', [lock]);
+      assert.equal(released.rows[0].unlocked, true);
+
+      const failure = new Error('migration failed');
+      await assert.rejects(withSchemaLock(waiter, lock, async () => { throw failure; }), error => error === failure);
+      const acquired = await holder.query('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [lock]);
+      assert.equal(acquired.rows[0].locked, true);
+      await holder.query('SELECT pg_advisory_unlock(hashtext($1))', [lock]);
+      assert.equal(await withSchemaLock(waiter, lock, async () => 'ready'), 'ready');
+    } finally {
+      waiter.release(true);
+    }
+  } finally {
+    holder.release(true);
+  }
+});
 
 test('客户端事件读写共享初始化，补齐旧表并允许失败重试', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'client-events-schema');
@@ -18,9 +50,25 @@ test('客户端事件读写共享初始化，补齐旧表并允许失败重试',
   );
   INSERT INTO client_events (user_id, harness, event) VALUES (42, 'test', 'session_start');
   ALTER TABLE client_events RENAME COLUMN ts TO legacy_ts`);
+  const failingClient = await pool.connect();
+  const failingPid = (await failingClient.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+  const unlockError = new Error('unlock failed');
+  const query = failingClient.query.bind(failingClient);
+  context.mock.method(failingClient, 'query', (sql, ...args) => {
+    if (sql.includes('pg_advisory_unlock')) return Promise.reject(unlockError);
+    return query(sql, ...args);
+  });
+  failingClient.release();
   const failed = ensureClientEventsSchema(pool);
   assert.equal(ensureClientEventsSchema(pool), failed);
-  await assert.rejects(failed, /column "ts" does not exist/);
+  await assert.rejects(failed, error => {
+    assert.ok(error instanceof AggregateError);
+    assert.match(error.message, /column "ts" does not exist.*unlock failed/);
+    assert.equal(error.cause.code, '42703');
+    assert.deepEqual(error.errors, [error.cause, unlockError]);
+    return true;
+  });
+  assert.notEqual((await pool.query('SELECT pg_backend_pid() AS pid')).rows[0].pid, failingPid);
   const columns = await pool.query(`SELECT column_name FROM information_schema.columns
     WHERE table_name = 'client_events' AND column_name = 'api_key_id'`);
   assert.equal(columns.rowCount, 1);
