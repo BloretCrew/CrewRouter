@@ -28,12 +28,18 @@ let writes = 0;
 let missing = false;
 let reads = 0;
 let prompt;
+let released = true;
 const router = { get() {}, post(url, ...handlers) { routes.set(url, handlers.at(-1)); } };
-const pool = { async query(sql) {
-  if (sql.includes('SELECT id, api_key_id, messages')) {
+const pool = { async connect() {
+  released = false;
+  return { release() { released = true; }, async query(sql) {
+    if (sql.startsWith('DECLARE')) {
+      assert.match(sql, /u\.user_id = \$1 AND md5/);
+      assert.match(sql, /storage_mode, delta_seq, delta_base/);
+      return;
+    }
+    if (!sql.startsWith('FETCH')) return;
     reads++;
-    assert.match(sql, /u\.user_id = \$1 AND md5/);
-    assert.match(sql, /storage_mode, delta_seq, delta_base/);
     const messages = [
       { role: 'user', content: '请总结本次修改' },
       { role: 'assistant', tool_calls: [{ id: 'keep', function: { name: 'lookup', arguments: '{}' } }] },
@@ -46,7 +52,8 @@ const pool = { async query(sql) {
         { role: 'tool', tool_call_id: 'removed', content: 'replacement result' },
       ] },
     ] };
-  }
+  } };
+}, async query(sql) {
   if (sql.includes('INSERT INTO session_summaries')) {
     assert.match(sql, /RETURNING created_at/);
     writes++;
@@ -58,12 +65,15 @@ let upstream;
 const context = {
   require(name) {
     if (name === 'express') return { Router: () => router };
-    if (name === '../../utils/usage-session-sql') return require('../utils/usage-session-sql');
-    if (name === '../../utils/usage-compress-codec') return require('../utils/usage-compress-codec');
+    if (name === './summary-records') return require('../routes/sessions-view/summary-records');
     if (name === './shared') return {
       ...sessionShared, pool, requireAuth() {}, Logger: { error() {} },
       config: { app: { port: 20003 } }, formatSummaryError,
-      resolveSummaryTarget: async () => ({ apiKeyId: 5, modelId: 'model' }),
+      resolveSummaryTarget: async (_userId, keys) => {
+        assert.ok(released);
+        assert.deepEqual(keys, [{ api_key_id: 5 }]);
+        return { apiKeyId: 5, modelId: 'model' };
+      },
       callInternalLLM: async value => { prompt = value; throw new Error(expected); },
       streamInternalLLM: async function* () {
         const payload = await upstream.text();

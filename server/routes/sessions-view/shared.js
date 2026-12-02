@@ -553,7 +553,7 @@ async function* streamInternalLLM(promptText, userId, apiKeyId = null, modelId =
   for (const value of consumeLine('')) { if (value === 'done') return; yield value; }
 }
 
-function buildSessionDigest(records) {
+function createSessionDigest() {
   const half = 15000;
   let first = '';
   let last = '';
@@ -565,8 +565,8 @@ function buildSessionDigest(records) {
     last = (last + part).slice(-half);
     length += part.length;
   }
-  for (const rec of records) {
-    for (const e of rec.events || []) {
+  function add(events) {
+    for (const e of events || []) {
       if (e.type === 'text' && (e.role === 'user' || e.role === 'assistant')) {
         append(`${e.role === 'user' ? '[用户]' : '[助手]'} ${cleanDisplayText(String(e.text || '')).slice(0, 1500)}`);
       } else if (e.type === 'tool_call') {
@@ -577,16 +577,23 @@ function buildSessionDigest(records) {
       }
     }
   }
-  const errorTools = recentTools.filter(e => e.is_error);
-  const normalTools = recentTools.filter(e => !e.is_error);
-  const selectedTools = errorTools.concat(normalTools).slice(0, 5);
-  for (const e of selectedTools) {
-    const result = cleanDisplayText(String(e.resultPreview || '')).slice(0, LIMIT_TOOL_RESULT);
-    if (result) append(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
+  function finish() {
+    const selectedTools = recentTools.filter(event => event.is_error).concat(recentTools.filter(event => !event.is_error));
+    for (const e of selectedTools) {
+      const result = cleanDisplayText(String(e.resultPreview || '')).slice(0, LIMIT_TOOL_RESULT);
+      if (result) append(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
+    }
+    if (length <= half) return first;
+    if (length <= 2 * half) return first + last.slice(2 * half - length);
+    return `${first}\n[……中间内容省略……]\n${last}`;
   }
-  if (length <= half) return first;
-  if (length <= 2 * half) return first + last.slice(2 * half - length);
-  return `${first}\n[……中间内容省略……]\n${last}`;
+  return { add, finish };
 }
 
-module.exports = { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD };
+function buildSessionDigest(records) {
+  const digest = createSessionDigest();
+  for (const record of records) digest.add(record.events);
+  return digest.finish();
+}
+
+module.exports = { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, createSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD };

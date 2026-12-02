@@ -51,10 +51,10 @@ function buildCompressionPlan(records) {
   return records.map(record => encode(record).row);
 }
 
-function* decodeSessionMessages(records, startIndex = 0) {
+function createSessionDecoder() {
   let context;
   let mutable = false;
-  for (const [index, record] of (records || []).entries()) {
+  return function decode(record, snapshot = true) {
     const messages = Array.isArray(record?.messages) ? record.messages : [];
     const isDelta = context && record?.storage_mode === 'delta' && record.delta_seq != null;
     const previousLength = context?.length ?? 0;
@@ -73,10 +73,19 @@ function* decodeSessionMessages(records, startIndex = 0) {
       context = messages;
       mutable = false;
     }
-    if (index >= startIndex) {
+    if (snapshot) {
       mutable = false;
-      yield { record, messages: context, prefixLength, previousLength };
     }
+    return { record, messages: context, prefixLength, previousLength };
+  };
+}
+
+function* decodeSessionMessages(records, startIndex = 0) {
+  const decode = createSessionDecoder();
+  for (const [index, record] of (records || []).entries()) {
+    const snapshot = index >= startIndex;
+    const decoded = decode(record, snapshot);
+    if (snapshot) yield decoded;
   }
 }
 
@@ -84,4 +93,4 @@ function expandSessionMessages(records, startIndex = 0) {
   return Array.from(decodeSessionMessages(records, startIndex), ({ messages }) => messages);
 }
 
-module.exports = { createSessionEncoder, buildCompressionPlan, decodeSessionMessages, expandSessionMessages };
+module.exports = { createSessionEncoder, buildCompressionPlan, createSessionDecoder, decodeSessionMessages, expandSessionMessages };

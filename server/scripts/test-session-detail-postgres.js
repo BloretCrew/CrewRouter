@@ -159,6 +159,35 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     SELECT id, 42, NOW(), '{"session_identity":{"logicalSessionKey":"long"}}', messages, storage_mode, delta_seq, delta_base
     FROM jsonb_to_recordset($1::jsonb) AS batch(id int, messages jsonb, storage_mode text, delta_seq int, delta_base int)
   `, [JSON.stringify(plan)]);
+  const sharedModule = { exports: {} };
+  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/shared'), 'utf8'), {
+    module: sharedModule, require: name => name === '../../utils/usage-session-sql' ? require('../utils/usage-session-sql') : {},
+  });
+  const summaryModule = { exports: {} };
+  const summaryDependencies = {
+    './shared': sharedModule.exports,
+    '../../utils/usage-session-sql': require('../utils/usage-session-sql'),
+    '../../utils/usage-compress-codec': require('../utils/usage-compress-codec'),
+  };
+  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/summary-records'), 'utf8'), {
+    module: summaryModule, require: name => summaryDependencies[name],
+  });
+  await db.query(`ALTER TABLE usage_records ADD COLUMN api_key_id int;
+    UPDATE usage_records SET response = 'summary-' || id, api_key_id = id WHERE id BETWEEN 100 AND 166`);
+  const fetchSizes = [];
+  let released = false;
+  const summary = await summaryModule.exports.readSummaryRecords({ async connect() {
+    return { release(error) { assert.equal(error, undefined); released = true; }, async query(sql, params) {
+      const result = await db.query(sql, params);
+      if (sql.startsWith('FETCH')) fetchSizes.push(result.rows.length);
+      return result;
+    } };
+  } }, 42, 'long');
+  assert.ok(released);
+  assert.deepEqual(fetchSizes, [32, 32, 4]);
+  assert.equal(summary.recordCount, 68);
+  assert.equal(summary.keyRecords[0].api_key_id, 166);
+  assert.match(summary.digest, /summary-100[\s\S]*summary-166/);
   let cursor = {};
   for (let end = longSession.length; end > 0; end -= 2) {
     const page = await request({ pageSize: 2, ...cursor }, 'long');

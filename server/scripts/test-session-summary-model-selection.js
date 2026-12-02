@@ -100,7 +100,7 @@ assert.strictEqual(
 );
 
 const sessionsViewSource = require('./test-support/router-source').read('routes/sessions-view.js');
-assert.match(sessionsViewSource, /resolveSummaryTarget\(uid, recRes\.rows\)/);
+assert.match(sessionsViewSource, /resolveSummaryTarget\(uid, keyRecords\)/);
 assert.match(sessionsViewSource, /model: modelId/);
 assert.match(sessionsViewSource, /\[uid, sessionKey, summary, summaryModelId\]/);
 // 内部调用必须屏蔽签名注入（仅头模式），避免空正文时签名被当成总结落库

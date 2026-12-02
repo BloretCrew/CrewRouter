@@ -1,43 +1,21 @@
 'use strict';
 const express = require('express');
-const { sessionKeyFilter } = require('../../utils/usage-session-sql');
-const { decodeSessionMessages } = require('../../utils/usage-compress-codec');
+const { readSummaryRecords } = require('./summary-records');
 const router = express.Router();
-const { pool, requireAuth, Logger, truncStr, parseMessagesToEvents, resolveSummaryTarget, callInternalLLM, streamInternalLLM, buildSessionDigest, LIMIT_TEXT } = require('./shared');
+const { pool, requireAuth, Logger, resolveSummaryTarget, callInternalLLM, streamInternalLLM } = require('./shared');
 
 router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
   try {
     const uid = req.authUser.id;
     const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
     if (!sessionKey) return res.status(400).json({ error: '缺少 sessionKey' });
-    const recRes = await pool.query(
-      `SELECT id, api_key_id, messages, storage_mode, delta_seq, delta_base,
-              LEFT(BTRIM(response, E' \\t\\r\\n'), $3::int) AS response FROM usage_records u
-        WHERE u.user_id = $1 AND ${sessionKeyFilter('u')}
-        ORDER BY created_at ASC, id ASC LIMIT 1000`,
-      [uid, sessionKey, LIMIT_TEXT]);
-    if (!recRes.rows.length) return res.status(404).json({ error: '会话不存在' });
-    const summaryTarget = await resolveSummaryTarget(uid, recRes.rows);
+    const { recordCount, digest, keyRecords } = await readSummaryRecords(pool, uid, sessionKey);
+    if (!recordCount) return res.status(404).json({ error: '会话不存在' });
+    const summaryTarget = await resolveSummaryTarget(uid, keyRecords);
     const summaryApiKeyId = summaryTarget.apiKeyId;
     if (!summaryApiKeyId) return res.status(400).json({ error: '会话没有可用的 API Key' });
     const summaryModelId = summaryTarget.modelId;
     if (!summaryModelId) return res.status(400).json({ error: '当前会话 API Key 没有可用模型绑定' });
-    function* digestRecords() {
-      let pendingToolNames = Object.create(null);
-      for (const { record, messages, prefixLength, previousLength } of decodeSessionMessages(recRes.rows)) {
-        if (!prefixLength || prefixLength < previousLength) {
-          pendingToolNames = Object.create(null);
-          if (prefixLength) {
-            parseMessagesToEvents(messages.slice(0, prefixLength), { pendingToolNames, includeAttachments: false });
-          }
-        }
-        const events = parseMessagesToEvents(messages, { startIndex: prefixLength, pendingToolNames, includeAttachments: false });
-        const response = truncStr(String(record.response || '').trim(), LIMIT_TEXT);
-        if (response) events.push({ type: 'text', role: 'assistant', text: response });
-        yield { events };
-      }
-    }
-    const digest = buildSessionDigest(digestRecords());
     if (!digest) return res.status(400).json({ error: '会话没有可总结的内容' });
     const prompt = [
       '你是一名会话记录整理员。请为没有参与原对话的人生成一份准确、可执行的中文总结，让读者快速理解用户真实需求、关键堵点和最终交付物。',
