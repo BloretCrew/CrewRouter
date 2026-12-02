@@ -1,10 +1,16 @@
 'use strict';
 
 const { mergeGeminiUsageSnapshot } = require('../protocol/gemini-usage');
+const { omitKnown } = require('../protocol/helpers');
 const { mergeAnthropicUsageSnapshot, mergeOpenAIUsageSnapshot } = require('../utils/token-normalize');
+const { OPENAI_USAGE_COUNT_KEYS } = require('../utils/openai-usage-counts');
 
 function isUsage(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mergeCompatibleUsage(snapshot, usage) {
+  mergeOpenAIUsageSnapshot(snapshot, usage, { strict: false });
 }
 
 function mergeUsageUpdate(merge, snapshot, ...updates) {
@@ -30,11 +36,11 @@ function createBridgeStreamUsage(format) {
           ? { ...frame, usage: { ...frame.message?.usage, ...frame.usage, ...snapshot } } : frame;
       case 'openai':
         if (!isUsage(frame.usage)) return frame;
-        mergeOpenAIUsageSnapshot(snapshot, frame.usage);
-        return { ...frame, usage: { ...frame.usage, ...snapshot } };
+        mergeCompatibleUsage(snapshot, frame.usage);
+        return { ...frame, usage: { ...omitKnown(frame.usage, OPENAI_USAGE_COUNT_KEYS), ...snapshot } };
       case 'responses':
-        if (!mergeUsageUpdate(mergeOpenAIUsageSnapshot, snapshot, frame.usage, frame.response?.usage)) return frame;
-        return { ...frame, response: { ...frame.response, usage: { ...frame.response?.usage, ...structuredClone(snapshot) } } };
+        if (!mergeUsageUpdate(mergeCompatibleUsage, snapshot, frame.usage, frame.response?.usage)) return frame;
+        return { ...frame, response: { ...frame.response, usage: { ...omitKnown(frame.response?.usage, OPENAI_USAGE_COUNT_KEYS), ...structuredClone(snapshot) } } };
       default:
         return frame;
     }

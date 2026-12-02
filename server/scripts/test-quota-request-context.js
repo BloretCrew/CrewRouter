@@ -485,9 +485,9 @@ test('quota and identity share a response while preserving their distinct frame 
 test('Responses quota snapshots retain explicit totals and merge cache-only frames', async () => {
   const h = harness();
   const frames = [
-    { usage: { input_tokens: 12, input_tokens_details: { cached_tokens: 8 } }, response: { usage: { output_tokens: 3, total_tokens: 19 } } },
-    { usage: { cached_tokens: 0, input_tokens_details: { cache_write_tokens: 4 }, output_tokens: '3' } },
-    { type: 'response.completed', response: { usage: { output_tokens: -1 } } },
+    { usage: { input_tokens: 12, cached_tokens: 8 }, response: { usage: { output_tokens: 3, total_tokens: 19 } } },
+    { usage: { input_tokens_details: { cached_tokens: 0, cache_write_tokens: 4 }, completion_tokens: '3' } },
+    { type: 'response.completed', response: { usage: { output_tokens: -1, total_tokens: -1, cached_tokens: -1 } } },
   ];
   for (const [tail, expected] of [[[], [12, 3, 0, 4, 19]], [[{ usage: { completion_tokens: 5 } }], [12, 5, 0, 4, 17]]]) {
     const wire = [...frames, ...tail].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('');

@@ -1,31 +1,31 @@
 const { usageImageTokens } = require('./usage-image-tokens');
 const { observedTokenCount } = require('./usage-token-count');
+const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
 
 const ANTHROPIC_USAGE_FIELDS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
-const OPENAI_USAGE_FIELDS = ['prompt_tokens', 'completion_tokens', 'input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'cache_creation_input_tokens', 'cache_write_tokens'];
 const OPENAI_USAGE_DETAILS = ['prompt_tokens_details', 'completion_tokens_details', 'input_tokens_details', 'output_tokens_details'];
 const OPENAI_DETAIL_FIELDS = ['cached_tokens', 'cache_creation_tokens', 'cache_write_tokens', 'reasoning_tokens', 'image_tokens', 'audio_tokens', 'accepted_prediction_tokens', 'rejected_prediction_tokens'];
+const OPENAI_CACHE_DETAILS = [['prompt_tokens_details', 'cache_creation_tokens'], ['input_tokens_details', 'cache_write_tokens']];
 
-function mergeOpenAIUsageSnapshot(target, update) {
+function mergeOpenAIUsageSnapshot(target, update, { strict = true } = {}) {
   if (!update) return;
-  const previousPrompt = target.prompt_tokens ?? target.input_tokens;
-  const previousCompletion = target.completion_tokens ?? target.output_tokens;
-  if (update.prompt_tokens == null && update.input_tokens != null) delete target.prompt_tokens;
-  if (update.completion_tokens == null && update.output_tokens != null) delete target.completion_tokens;
-  for (const field of OPENAI_USAGE_FIELDS) {
-    if (update[field] != null) target[field] = update[field];
-  }
-  if (update.total_tokens == null && ((target.prompt_tokens ?? target.input_tokens) !== previousPrompt
-    || (target.completion_tokens ?? target.output_tokens) !== previousCompletion)) delete target.total_tokens;
+  if (strict) validateOpenAIBillingCounts(update);
+  mergeOpenAIUsageCounts(target, update);
   const imageTokens = usageImageTokens(update, 'openai');
   if (imageTokens != null) target.image_tokens = imageTokens;
   for (const detail of OPENAI_USAGE_DETAILS) {
     if (!update[detail] || typeof update[detail] !== 'object') continue;
     const counts = target[detail] ||= {};
     for (const field of OPENAI_DETAIL_FIELDS) {
-      const count = field === 'image_tokens' ? observedTokenCount(update[detail][field]) : update[detail][field];
+      const count = observedTokenCount(update[detail][field]);
       if (count != null) counts[field] = count;
     }
+  }
+  for (const [detail, writeKey] of OPENAI_CACHE_DETAILS) {
+    const counts = target[detail];
+    if (!counts) continue;
+    if (counts.cached_tokens != null) counts.cached_tokens = target.cached_tokens;
+    if (counts[writeKey] != null) counts[writeKey] = target.cache_creation_input_tokens;
   }
 }
 
@@ -53,6 +53,15 @@ function normalizeTokenCount(value, field) {
     throw new RangeError(`Invalid token count: ${field}`);
   }
   return count;
+}
+
+function validateOpenAIBillingCounts(usage) {
+  normalizeTokenCount(usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens');
+  normalizeTokenCount(usage.completion_tokens ?? usage.output_tokens, 'completion_tokens');
+  normalizeTokenCount(usage.cached_tokens ?? usage.cache_read_input_tokens ?? usage.prompt_tokens_details?.cached_tokens
+    ?? usage.input_tokens_details?.cached_tokens, 'cached_tokens');
+  normalizeTokenCount(usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
+    ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens, 'cache_creation_input_tokens');
 }
 
 /**
@@ -110,6 +119,8 @@ function normalizeUsageTokens(usage, providerFormat = 'openai') {
     promptTokens = normalizeTokenCount(usage.prompt_tokens ?? usage.input_tokens, 'prompt_tokens');
     completionTokens = normalizeTokenCount(usage.completion_tokens ?? usage.output_tokens, 'completion_tokens');
     cachedTokens = normalizeTokenCount(usage.cached_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens, 'cached_tokens');
+    cacheCreationTokens = normalizeTokenCount(usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens
+      ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens, 'cache_creation_input_tokens');
   }
 
   const totalTokens = normalizeTokenCount(promptTokens + completionTokens, 'totalTokens');

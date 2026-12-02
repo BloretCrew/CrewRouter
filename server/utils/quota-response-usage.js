@@ -2,6 +2,7 @@
 
 const { mergeGeminiUsageCounts } = require('../protocol/gemini-usage');
 const { MAX_USAGE_TOKEN_COUNT, observedTokenCount } = require('./usage-token-count');
+const { mergeOpenAIUsageCounts } = require('./openai-usage-counts');
 const ANTHROPIC_USAGE_KEYS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
 
 function usageMetadata(usage) {
@@ -19,19 +20,10 @@ function usageMetadata(usage) {
   };
 }
 
-function mergeOpenAIQuotaUsage(counts, usage) {
-  const input = observedTokenCount(usage.prompt_tokens ?? usage.input_tokens);
-  const output = observedTokenCount(usage.completion_tokens ?? usage.output_tokens);
-  const total = observedTokenCount(usage.total_tokens);
-  const cacheRead = observedTokenCount(usage.cached_tokens ?? usage.cache_read_input_tokens ?? usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
-  const cacheWrite = observedTokenCount(usage.cache_creation_input_tokens ?? usage.prompt_tokens_details?.cache_creation_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? usage.cache_write_tokens);
-  const changed = (input != null && input !== counts.input_tokens) || (output != null && output !== counts.output_tokens);
-  if (input != null) counts.input_tokens = input;
-  if (output != null) counts.output_tokens = output;
-  if (total != null || changed) counts.total_tokens = total;
-  if (cacheRead != null) counts.cached_tokens = cacheRead;
-  if (cacheWrite != null) counts.cache_creation_input_tokens = cacheWrite;
-  return counts.total_tokens == null && (counts.input_tokens ?? 0) + (counts.output_tokens ?? 0) > MAX_USAGE_TOKEN_COUNT ? null : counts;
+function openAIQuotaUsage(counts) {
+  const input = counts.prompt_tokens ?? counts.input_tokens ?? 0;
+  const output = counts.completion_tokens ?? counts.output_tokens ?? 0;
+  return counts.total_tokens == null && input + output > MAX_USAGE_TOKEN_COUNT ? null : counts;
 }
 
 function geminiQuotaUsage(counts) {
@@ -71,8 +63,9 @@ function createQuotaUsageObserver(format, destination) {
       usage = mergeAnthropicUsage(anthropicCounts, usage);
     } else if (usage) {
       openAIQuotaCounts ??= {};
-      if (directUsage && responseUsage) mergeOpenAIQuotaUsage(openAIQuotaCounts, directUsage);
-      usage = mergeOpenAIQuotaUsage(openAIQuotaCounts, responseUsage || usage);
+      if (directUsage && responseUsage) mergeOpenAIUsageCounts(openAIQuotaCounts, directUsage);
+      mergeOpenAIUsageCounts(openAIQuotaCounts, responseUsage || usage);
+      usage = openAIQuotaUsage(openAIQuotaCounts);
     } else if (!usage && value?.usageMetadata && typeof value.usageMetadata === 'object') {
       geminiCounts ??= {};
       if (mergeGeminiUsageCounts(geminiCounts, value.usageMetadata)) usage = geminiQuotaUsage(geminiCounts);

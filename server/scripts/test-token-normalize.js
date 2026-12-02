@@ -20,6 +20,22 @@ test('OpenAI partial snapshots retain count details and invalidate stale totals'
   assert.equal(normalizeUsageTokens({ input_tokens_details: { cached_tokens: 3 } }).cachedTokens, 3);
 });
 
+test('OpenAI snapshots keep numeric totals and cache corrections consistent across aliases', () => {
+  const usage = {};
+  mergeOpenAIUsageSnapshot(usage, { prompt_tokens: 12, completion_tokens: 3, total_tokens: 19, cached_tokens: 8, cache_write_tokens: 6 });
+  mergeOpenAIUsageSnapshot(usage, { input_tokens: '12', output_tokens: '3', input_tokens_details: { cached_tokens: 0, cache_write_tokens: 4 } });
+  assert.throws(() => mergeOpenAIUsageSnapshot(usage, { output_tokens: -1 }), /Invalid token count/);
+  mergeOpenAIUsageSnapshot(usage, { output_tokens: -1, prompt_tokens_details: { cached_tokens: false }, cache_write_tokens: -1 }, { strict: false });
+  assert.equal(usage.total_tokens, 19);
+  assert.deepEqual(normalizeUsageTokens(usage), {
+    promptTokens: 12, completionTokens: 3, totalTokens: 15, cachedTokens: 0, cacheCreationTokens: 4, imageTokens: null,
+  });
+  mergeOpenAIUsageSnapshot(usage, { cached_tokens: 1, cache_creation_input_tokens: 0 });
+  assert.deepEqual(usage.input_tokens_details, { cached_tokens: 1, cache_write_tokens: 0 });
+  mergeOpenAIUsageSnapshot(usage, { output_tokens: 5, total_tokens: -1 });
+  assert.equal(usage.total_tokens, undefined);
+});
+
 test('Anthropic cumulative snapshots preserve absent fields and apply explicit zeroes and image aliases', () => {
   const usage = {};
   mergeAnthropicUsageSnapshot(usage, { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 10, image_tokens: 5 });

@@ -50,11 +50,11 @@ test('Anthropic bridge keeps input and cache usage when message_delta only updat
 
 test('OpenAI bridge keeps cumulative usage through a cache-only tail before DONE', async () => {
   const [initial, tail] = await readBridgeFrames('openai',
-    { choices: [{ finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 5, total_tokens: 15, prompt_tokens_details: { image_tokens: 2 } } },
-    { choices: [], usage: { prompt_tokens_details: { cached_tokens: 4 } } },
+    { choices: [{ finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 5, total_tokens: 15, prompt_tokens_details: { cached_tokens: 3, image_tokens: 2 } } },
+    { choices: [], usage: { completion_tokens: -1, total_tokens: -1, input_tokens_details: { cached_tokens: 4 } } },
     '[DONE]',
   );
-  assert.equal(initial.usage.cachedInputTokens, 0);
+  assert.equal(initial.usage.cachedInputTokens, 3);
   assert.deepEqual({ ...tail.usage, passthrough: undefined }, {
     inputTokens: 8, outputTokens: 5, totalTokens: 15, cachedInputTokens: 4,
     cacheCreationInputTokens: 0, reasoningTokens: 0, imageTokens: 2, passthrough: undefined,
