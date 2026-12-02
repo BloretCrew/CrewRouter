@@ -915,7 +915,7 @@ async function initDatabase() {
 
     await ensureQuotaHistorySchema(client);
     await require('../utils/request-quota-capture').ensureRequestQuotaSchema(client);
-    await require('../utils/quota-cycle-analysis').ensureQuotaCycleSchema(client);
+    await require('../utils/quota-cycle-schema').ensureQuotaCycleSchema(client);
     await require('../utils/provider-usage-history').ensureProviderUsageHistory(client);
     await require('../utils/model-trace-migration').ensureModelTraceTables(client);
     await client.query('COMMIT');

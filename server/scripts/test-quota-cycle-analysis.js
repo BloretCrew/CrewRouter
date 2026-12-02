@@ -11,9 +11,11 @@ const { preparePublication, reportBatches } = require('../utils/quota-cycle-publ
 const { readCsvFacts } = require('../utils/quota-cycle-read');
 const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
+const { ensureQuotaCycleSchema } = require('../utils/quota-cycle-schema');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
-test('原周期入口继续导出独立查询模块的公开接口', () => {
+test('原周期入口继续导出独立查询与建表模块的公开接口', () => {
+  assert.equal(cycle.ensureQuotaCycleSchema, ensureQuotaCycleSchema);
   for (const name of ['queryQuotaCycles', 'queryQuotaCycle', 'queryQuotaIntervals', 'queryQuotaRequests', 'exportQuotaCycle', 'registerQuotaCycleRoutes']) {
     assert.equal(typeof cycleQueries[name], 'function');
     assert.equal(cycle[name], cycleQueries[name]);
@@ -254,7 +256,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       INSERT INTO models VALUES('m','p'); INSERT INTO teams VALUES(1,FALSE);
       INSERT INTO user_teams VALUES(1,1); INSERT INTO team_models VALUES(1,'m');`);
     await ensureQuotaHistorySchema(db);
-    await cycle.ensureQuotaCycleSchema(db);
+    await ensureQuotaCycleSchema(db);
     await cycle.ensureQuotaCycleSchema(db);
     await db.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope) VALUES($1,'a','p','账户','upstream_key'),($2,'b','p','账户2','upstream_key');
     `, [account, account2]);
