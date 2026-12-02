@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { Client } = require('pg');
 const crypto = require('node:crypto');
 const cycle = require('../utils/quota-cycle-analysis');
-const { buildReport } = require('../utils/quota-cycle-report');
+const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -32,7 +32,8 @@ test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范�
     { attempt_id: 'primary', relation: 'certain', snapshot: { model: 'primary', user_id: 7, status: 'success', points: '0.123456', total_tokens: 5, quota_samples: samples } },
     { attempt_id: 'secondary', relation: 'candidate', snapshot: { model: 'secondary', user_id: 7, status: 'failed', points: '0.654321', total_tokens: 9 } },
   ];
-  const result = buildReport({ id: 'cycle' }, { intervals: 3 }, facts, { userId: 7, options: { model_id: 'primary' } });
+  const selected = filterFacts(facts, { model_id: 'primary' });
+  const result = buildReport({ id: 'cycle' }, { intervals: 3 }, selected, { userId: 7, coverage: captureCoverage(facts) });
   assert.equal(result.summary.attempts, 1);
   assert.equal(result.summary.points, '0.123456');
   assert.deepEqual(result.dimensions.model.map(row => [row.key, row.token_share]), [['primary', 1]]);
@@ -111,8 +112,17 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const requests = await cycle.queryQuotaRequests(db, id, { ...range, limit: '1', page: '2' }, 'user', 1);
     assert.equal(requests.total, 2);
     assert.equal(requests.rows.length, 1);
-    const csv = await cycle.exportQuotaCycle(db, id, { ...range, format: 'csv' }, 'user', 1);
+    const reads = [];
+    const measured = { query(sql, params) { reads.push(sql); return db.query(sql, params); } };
+    const csv = await cycle.exportQuotaCycle(measured, id, { ...range, format: 'csv' }, 'user', 1);
     assert.ok(!csv.includes(b));
+    assert.ok(reads.every(sql => !sql.includes('SUM(observed_consumption)')), 'CSV 不应查询报告汇总');
+    const exported = await cycle.exportQuotaCycle(db, id, range, 'user', 1);
+    const orderedIds = exported.requests.rows.map(row => row.attempt_id);
+    assert.deepEqual(orderedIds, [...orderedIds].sort());
+    assert.deepEqual(csv.split('\n').slice(1).map(line => line.split(',')[0]), orderedIds.map(attemptId => `"${attemptId}"`));
+    const resumed = await cycle.exportQuotaCycle(db, id, { ...range, cursor: '1', expected_version: exported.export.version }, 'user', 1);
+    assert.deepEqual(resumed.requests.rows.map(row => row.attempt_id), orderedIds.slice(1));
     await cycle.reconcileCycles(db, { now: t(100), reconciliationSeconds: 60 });
     assert.equal((await cycle.queryQuotaCycle(db, id, range)).cycle.state, 'partial', '无前后采集不能complete');
     const stableVersion = (await cycle.queryQuotaCycle(db, id, range)).cycle.version;

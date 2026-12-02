@@ -40,7 +40,7 @@ function summarize(rows) {
 
 function filterFacts(rows, options = {}) {
   const filters = Object.entries(FACT_FILTERS).filter(([key]) => options[key]);
-  return rows.filter(row => filters.every(([key, field]) => String(row.snapshot[field]) === String(options[key])));
+  return filters.length ? rows.filter(row => filters.every(([key, field]) => String(row.snapshot[field]) === String(options[key]))) : rows;
 }
 
 function captureCoverage(facts) {
@@ -63,8 +63,7 @@ function captureCoverage(facts) {
   return result;
 }
 
-function buildReport(cycle, quota, facts, { userId, options = {}, coverage = captureCoverage(facts) } = {}) {
-  const rows = filterFacts(facts, options);
+function buildReport(cycle, quota, rows, { userId, coverage = captureCoverage(rows) } = {}) {
   const summary = summarize(rows), dimensions = {};
   for (const dimension of DIMENSIONS) {
     const groups = new Map();

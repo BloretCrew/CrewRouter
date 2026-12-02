@@ -187,10 +187,10 @@ async function requestFacts(db, cycleId, userId) {
   userId == null ? [cycleId] : [cycleId, String(userId)]);
   return result.rows;
 }
-async function report(db, cycle, facts, { userId, options = {}, coverage } = {}) {
+async function report(db, cycle, facts, { userId, coverage } = {}) {
   const totals = await db.query(`SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
     COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`, [cycle.id]);
-  return buildReport(cycle, totals.rows[0], facts, { userId, options, coverage });
+  return buildReport(cycle, totals.rows[0], facts, { userId, coverage });
 }
 async function publish(db, cycle, reason, facts, coverage) {
   const payload = await report(db, cycle, facts, { coverage });
@@ -513,7 +513,7 @@ async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
   }
   const contributionUser = scope === 'user' ? userId : null;
   const facts = await requestFacts(db, cycle.id, contributionUser);
-  const result = await report(db, cycle, facts, { userId: contributionUser, options });
+  const result = await report(db, cycle, filterFacts(facts, options), { userId: contributionUser, coverage: captureCoverage(facts) });
   if (options.dimension) result.dimensions = { [options.dimension]: result.dimensions[options.dimension] };
   if (scope === 'admin') {
     const versions = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]);
@@ -573,24 +573,28 @@ async function exportCurrentQuotaCycle(db, id, query, scope, userId) {
   if (options.version && options.version !== cycle.version) throw stats.invalid('不支持历史版本导出，请查看历史报告');
   const expectedVersion = query.expected_version ?? query.version;
   if (expectedVersion != null && (!/^[1-9]\d*$/.test(String(expectedVersion)) || Number(expectedVersion) !== cycle.version)) throw stats.invalid('报告版本已变化，请刷新后重试导出');
-  const contributionUser = scope === 'user' ? userId : null;
-  const allFacts = await requestFacts(db, cycle.id, contributionUser);
-  const payload = await report(db, cycle, allFacts, { userId: contributionUser, options });
   const cap = 10000;
   const cursor = query.cursor == null ? 0 : Number(query.cursor);
   if (!Number.isInteger(cursor) || cursor < 0) throw stats.invalid('无效的导出游标');
   if (cursor && expectedVersion == null) throw stats.invalid('继续导出需要expected_version绑定报告版本');
-  const facts=filterFacts(allFacts,options)
-    .sort((a,b)=>a.attempt_id.localeCompare(b.attempt_id));
-  const rows=facts.slice(cursor,cursor+cap);
-  for (const row of rows) row.samples=row.snapshot.quota_samples||[];
+  const contributionUser = scope === 'user' ? userId : null;
+  const allFacts = await requestFacts(db, cycle.id, contributionUser);
+  const facts = filterFacts(allFacts, options);
+  if (query.format === 'csv') {
+    if (facts.length > cap || cursor) throw stats.invalid('CSV导出超过安全上限，请使用JSON游标分段导出');
+    return formatQuotaCycleCsv(facts);
+  }
+  const payload = await report(db, cycle, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
+  const rows = facts.slice(cursor, cursor + cap).map(row => ({ ...row, samples: row.snapshot.quota_samples || [] }));
   const requests={rows,total:facts.length,offset:cursor,limit:cap};
   const metadata={complete:cursor+rows.length>=facts.length,next_cursor:cursor+rows.length<facts.length?String(cursor+rows.length):null,safe_cap:cap,total:facts.length,version:cycle.version,expected_version:cycle.version};
-  if (query.format !== 'csv') return { ...payload,requests,export_paged:!metadata.complete,export:metadata };
-  if (!metadata.complete || cursor) throw stats.invalid('CSV导出超过安全上限，请使用JSON游标分段导出');
+  return { ...payload,requests,export_paged:!metadata.complete,export:metadata };
+}
+
+function formatQuotaCycleCsv(rows) {
   const fields = ['attempt_id', 'relation', 'user_id', 'team_id', 'model', 'project_id', 'source', 'api_key_id', 'session_id', 'status', ...numericFields];
   const cell = value => { let text = String(value ?? ''); if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`; return `"${text.replace(/"/g, '""')}"`; };
-  return [fields.join(','), ...requests.rows.map(row => fields.map(field => cell(row[field] ?? row.snapshot[field])).join(','))].join('\n');
+  return [fields.join(','), ...rows.map(row => fields.map(field => cell(row[field] ?? row.snapshot[field])).join(','))].join('\n');
 }
 
 function registerQuotaCycleRoutes(router, db, middleware, scope) {
