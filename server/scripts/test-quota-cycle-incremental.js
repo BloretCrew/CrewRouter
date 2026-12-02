@@ -20,6 +20,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   let seriesInserts = 0;
+  let standaloneSeriesLocks = 0;
   let combinedSampleWrites = 0;
   let standaloneSeriesWrites = 0;
   let combinedLatestCycleReads = 0;
@@ -58,6 +59,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('SELECT id,version,confirmed_at FROM quota_cycles') && text.endsWith('FOR UPDATE')) previousCycleLockReads++;
     if (text === 'SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])') staleCycleReads.push(params[0]);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
+    if (text.startsWith('SELECT 1 FROM quota_cycle_series') && text.endsWith('FOR UPDATE')) standaloneSeriesLocks++;
     if (text.includes('INSERT INTO quota_cycle_samples') && text.includes('UPDATE quota_cycle_series')) combinedSampleWrites++;
     if (text.startsWith('UPDATE quota_cycle_series') && text.includes('GREATEST(')) standaloneSeriesWrites++;
     if (text.includes('SELECT id,final_snapshot,version,quality FROM quota_cycles')) {
@@ -132,9 +134,10 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     for (let i = 0; i < 1000; i++) await observe(i, i / 10);
     const elapsed = performance.now() - started;
     assert.equal(seriesInserts, 1, '1000次同序列观测只应尝试创建一次序列');
-    assert.equal(combinedSampleWrites, 1000);
+    assert.equal(combinedSampleWrites, 1001, '只有首次观测需要在初始化序列后重试');
+    assert.equal(standaloneSeriesLocks, 0);
     assert.equal(standaloneSeriesWrites, 0);
-    assert.equal(combinedLatestCycleReads, 1000);
+    assert.equal(combinedLatestCycleReads, 1001);
     assert.equal(standaloneLatestCycleReads, 0);
     assert.equal(combinedProgressWrites, 999, '已有周期的观测应同时保存区间和周期进度');
     assert.equal(standaloneProgressWrites, 0);
@@ -406,6 +409,18 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.deepEqual(await cycle.reconcileCycles(raced, { now: t(2200) }), { reconciled: 0 });
     assert.equal(standalonePendingClears, 0, '区间关联写入应一并清除待处理标记');
     assert.equal((await db.query('SELECT COUNT(*)::int AS pending FROM quota_change_intervals WHERE needs_link')).rows[0].pending, 0);
+    const concurrentAccount = crypto.randomUUID();
+    const observation = { id: crypto.randomUUID(), account_id: concurrentAccount, provider_id: 'p', observed_at: t(2400) };
+    const items = [{ kind: 'window', unit: 'percent', window_key: 'concurrent', used_percent: 0 }];
+    const concurrent = await Promise.all([
+      cycle.processObservation(pool, observation, items),
+      cycle.processObservation(pool, observation, items),
+    ]);
+    assert.deepEqual(concurrent.map(result => result.cycles.length).sort(), [0, 1]);
+    const { rows: concurrentSeries } = await pool.query(`SELECT dirty,rebuild_required,
+      (SELECT COUNT(*)::int FROM quota_cycle_samples WHERE account_id=$1) AS samples
+      FROM quota_cycle_series WHERE account_id=$1`, [concurrentAccount]);
+    assert.deepEqual(concurrentSeries, [{ dirty: true, rebuild_required: false, samples: 1 }]);
     console.log(`quota incremental perf: 1000 samples ${elapsed.toFixed(0)}ms, ${queryCount} SQL total, ${samplesRead} full-series reads`);
   } finally {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);

@@ -217,20 +217,14 @@ async function incremental(db, series, sample, cycle, options, partialObservatio
   });
   return cycle.id;
 }
-async function lockObservationSeries(db, series) {
-  const select = `SELECT 1 FROM quota_cycle_series
-    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`;
-  if ((await db.query(select, series)).rowCount) return;
-  const created = await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key)
-    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, series);
-  if (!created.rowCount) await db.query(select, series);
-}
-
 async function saveObservationSample(db, series, seriesKey, observation, item) {
   const { id, providerId, observedAt } = observation;
-  const { rows: [sample] } = await db.query(`WITH inserted AS (
+  const sql = `WITH locked_series AS (
+    SELECT 1 FROM quota_cycle_series
+    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE
+  ), inserted AS (
     INSERT INTO quota_cycle_samples(account_id,kind,unit,window_key,id,observation_id,provider_id,observed_at,snapshot)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT DO NOTHING
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb FROM locked_series ON CONFLICT DO NOTHING
     RETURNING id,observation_id,provider_id,observed_at,snapshot
   ), accepted AS (
     UPDATE quota_cycle_series AS series SET dirty=TRUE,
@@ -238,19 +232,29 @@ async function saveObservationSample(db, series, seriesKey, observation, item) {
       last_observed_at=GREATEST(series.last_observed_at,inserted.observed_at)
       FROM inserted WHERE series.account_id=$1 AND series.kind=$2 AND series.unit=$3 AND series.window_key=$4
       RETURNING inserted.*,series.rebuild_required,series.account_id,series.kind,series.unit,series.window_key
-  ) SELECT accepted.id,accepted.observation_id,accepted.provider_id,accepted.observed_at,accepted.snapshot,
-    row_to_json(latest) AS cycle,last_interval.sequence AS last_sequence,last_interval.event AS last_event,
-    last_interval.before_snapshot AS last_baseline
-  FROM accepted LEFT JOIN LATERAL (
-    SELECT id,final_snapshot,version,quality FROM quota_cycles
-    WHERE NOT accepted.rebuild_required AND account_id=accepted.account_id AND kind=accepted.kind
-      AND unit=accepted.unit AND window_key=accepted.window_key AND state!='invalidated'
-    ORDER BY started_at DESC LIMIT 1 FOR UPDATE
-  ) latest ON TRUE LEFT JOIN LATERAL (
-    SELECT sequence,event,before_snapshot FROM quota_change_intervals WHERE cycle_id=latest.id ORDER BY sequence DESC LIMIT 1
-  ) last_interval ON TRUE WHERE NOT accepted.rebuild_required`,
-  [...series, uuid(`${id}:${seriesKey}`), String(id), providerId, observedAt, JSON.stringify(sampleSnapshot(item)), Boolean(item.quality?.correction)]);
-  return sample;
+  ), progress AS (
+    SELECT accepted.id,accepted.observation_id,accepted.provider_id,accepted.observed_at,accepted.snapshot,
+      row_to_json(latest) AS cycle,last_interval.sequence AS last_sequence,last_interval.event AS last_event,
+      last_interval.before_snapshot AS last_baseline
+    FROM accepted LEFT JOIN LATERAL (
+      SELECT id,final_snapshot,version,quality FROM quota_cycles
+      WHERE NOT accepted.rebuild_required AND account_id=accepted.account_id AND kind=accepted.kind
+        AND unit=accepted.unit AND window_key=accepted.window_key AND state!='invalidated'
+      ORDER BY started_at DESC LIMIT 1 FOR UPDATE
+    ) latest ON TRUE LEFT JOIN LATERAL (
+      SELECT sequence,event,before_snapshot FROM quota_change_intervals WHERE cycle_id=latest.id ORDER BY sequence DESC LIMIT 1
+    ) last_interval ON TRUE WHERE NOT accepted.rebuild_required
+  ) SELECT EXISTS(SELECT 1 FROM locked_series) AS series_exists,progress.*
+    FROM (SELECT 1) anchor LEFT JOIN progress ON TRUE`;
+  const params = [...series, uuid(`${id}:${seriesKey}`), String(id), providerId, observedAt,
+    JSON.stringify(sampleSnapshot(item)), Boolean(item.quality?.correction)];
+  const { rows: [sample] } = await db.query(sql, params);
+  if (sample.series_exists) return sample.id ? sample : null;
+  await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key)
+    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, series);
+  const { rows: [retry] } = await db.query(sql, params);
+  if (!retry.series_exists) throw new Error('配额样本序列初始化后不存在');
+  return retry.id ? retry : null;
 }
 
 async function processObservation(db, observation, items = observation.items || [], options = {}) {
@@ -270,7 +274,6 @@ async function processObservation(db, observation, items = observation.items || 
       const series=[accountId,item.kind,item.unit,item.window_key||''];
       const seriesKey = JSON.stringify(series);
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[seriesKey]);
-      await lockObservationSeries(client, series);
       const sample = await saveObservationSample(client, series, seriesKey, { id: observationId, providerId, observedAt }, item);
       if (sample) {
         const { cycle, last_sequence, last_event, last_baseline } = sample;
