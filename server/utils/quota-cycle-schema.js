@@ -3,6 +3,8 @@
 async function ensureQuotaCycleSchema(db) {
   await db.query(`
     CREATE TABLE IF NOT EXISTS quota_cycle_dirty_attempts(attempt_id UUID PRIMARY KEY,account_id UUID NOT NULL,started_at TIMESTAMPTZ NOT NULL,ended_at TIMESTAMPTZ);
+    CREATE INDEX IF NOT EXISTS idx_quota_dirty_attempts_account_start ON quota_cycle_dirty_attempts(account_id,started_at);
+    DROP INDEX IF EXISTS idx_quota_dirty_attempts_account;
     CREATE TABLE IF NOT EXISTS quota_cycle_series (
       account_id UUID NOT NULL, kind TEXT NOT NULL, unit TEXT NOT NULL, window_key TEXT NOT NULL,
       dirty BOOLEAN NOT NULL DEFAULT FALSE, rebuild_required BOOLEAN NOT NULL DEFAULT FALSE, due_at TIMESTAMPTZ,
@@ -59,8 +61,7 @@ async function ensureQuotaCycleSchema(db) {
   `);
   const attempts = await db.query("SELECT to_regclass('request_attempts') AS name");
   if (attempts.rows[0]?.name) {
-    await db.query(`CREATE INDEX IF NOT EXISTS idx_quota_dirty_attempts_account ON quota_cycle_dirty_attempts(account_id);
-      CREATE OR REPLACE FUNCTION quota_cycle_attempt_changed() RETURNS trigger LANGUAGE plpgsql AS $$
+    await db.query(`CREATE OR REPLACE FUNCTION quota_cycle_attempt_changed() RETURNS trigger LANGUAGE plpgsql AS $$
       DECLARE a RECORD;
       BEGIN
         IF TG_TABLE_NAME='request_attempts' THEN a:=NEW;

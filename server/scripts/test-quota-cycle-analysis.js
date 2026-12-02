@@ -366,9 +366,11 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     await ensureQuotaCycleSchema(db);
     await db.query('CREATE INDEX idx_quota_series_work ON quota_cycle_series(due_at) WHERE dirty OR due_at IS NOT NULL');
     await db.query('CREATE INDEX idx_quota_cycle_samples_series ON quota_cycle_samples(account_id,kind,unit,window_key,observed_at)');
+    await db.query('CREATE INDEX idx_quota_dirty_attempts_account ON quota_cycle_dirty_attempts(account_id)');
     await cycle.ensureQuotaCycleSchema(db);
     assert.equal((await db.query("SELECT to_regclass('idx_quota_series_work') AS name")).rows[0].name, null);
     assert.equal((await db.query("SELECT to_regclass('idx_quota_cycle_samples_series') AS name")).rows[0].name, null);
+    assert.equal((await db.query("SELECT to_regclass('idx_quota_dirty_attempts_account') AS name")).rows[0].name, null);
     await db.query('SET enable_seqscan=off');
     try {
       const plan = await listReconciliationSeries({ query: (sql, params) => db.query(`EXPLAIN ${sql}`, params) }, new Date(t(0)));
@@ -399,6 +401,15 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       assert.ok(aggregate, '区间聚合应直接使用待归因区间索引');
       assert.match(JSON.stringify(aggregate), /idx_quota_intervals_pending_link/);
       assert.doesNotMatch(JSON.stringify(reconciliationPlan), /quota_cycle_dirty_attempts/);
+      let dirtyAttemptPlan;
+      await readReconciliationWork({ async query(sql, params) {
+        dirtyAttemptPlan = (await db.query(`EXPLAIN ${sql}`, params)).rows.map(row => row['QUERY PLAN']).join('\n');
+        return { rows: [] };
+      } }, [account, 'window', 'percent', '5h'], { request_dirty: true, has_dirty_attempts: true }, []);
+      const timeIndexConditions = /(?:using|on) idx_quota_dirty_attempts_account_start[^\n]*\n\s*Index Cond: (.*)/g;
+      const conditions = [...dirtyAttemptPlan.matchAll(timeIndexConditions)].map(match => match[1]).join('\n');
+      assert.match(conditions, /account_id.*started_at <= COALESCE\(c\.ended_at/);
+      assert.match(conditions, /account_id.*started_at < i\.ended_at/);
     } finally {
       await db.query('RESET enable_seqscan');
     }
