@@ -60,9 +60,11 @@ test('write guards reject new invalid data without rewriting or blocking untouch
     const usageId = inserted.rows[0].id;
     await client.query("UPDATE usage_records SET messages='[]' WHERE id=$1", [usageId]);
     const analysisSource = fs.readFileSync(path.resolve(__dirname, '../utils/message-analysis-store.js'), 'utf8');
+    const analyzableUsage = analysisSource.match(/const ANALYZABLE_USAGE = `([^`]+)`/);
     const pendingQuery = analysisSource.match(/`(SELECT ur\.id[\s\S]*?LIMIT \$1)`/);
-    assert(pendingQuery);
-    assert.deepEqual((await client.query(pendingQuery[1], [50])).rows.map(row => row.id), [usageId]);
+    assert(analyzableUsage && pendingQuery);
+    const pendingSql = pendingQuery[1].replace('${ANALYZABLE_USAGE}', analyzableUsage[1]);
+    assert.deepEqual((await client.query(pendingSql, [50])).rows.map(row => row.id), [usageId]);
     const implicit = await client.query(`INSERT INTO usage_records DEFAULT VALUES RETURNING
       abs(extract(epoch FROM (created_at - (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')))) < 5 AS current_time`);
     assert.equal(implicit.rows[0].current_time, true);

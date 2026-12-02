@@ -259,34 +259,7 @@ async function ensureUsageCompressColumns() {
 // ========== 自动迁移：消息结构分析持久化表 ==========
 async function ensureUsageMessageAnalysisTable() {
   try {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS usage_message_analysis (
-        id SERIAL PRIMARY KEY,
-        usage_id INTEGER NOT NULL REFERENCES usage_records(id) ON DELETE CASCADE UNIQUE,
-        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-        created_at TIMESTAMP NOT NULL,
-        analyzed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        request_source VARCHAR(32) NOT NULL DEFAULT 'unknown',
-        workspace_path TEXT,
-        message_count INTEGER NOT NULL DEFAULT 0,
-        total_characters INTEGER NOT NULL DEFAULT 0,
-        total_lines INTEGER NOT NULL DEFAULT 0,
-        metadata_message_count INTEGER NOT NULL DEFAULT 0,
-        has_workspace_path BOOLEAN NOT NULL DEFAULT FALSE,
-        has_git_status BOOLEAN NOT NULL DEFAULT FALSE,
-        has_project_layout BOOLEAN NOT NULL DEFAULT FALSE,
-        has_environment_context BOOLEAN NOT NULL DEFAULT FALSE,
-        block_counts JSONB NOT NULL DEFAULT '{}'::jsonb,
-        observed_fields JSONB NOT NULL DEFAULT '{}'::jsonb,
-        "values" JSONB NOT NULL DEFAULT '{}'::jsonb,
-        tokens_used BIGINT NOT NULL DEFAULT 0,
-        cost DECIMAL(20, 8) NOT NULL DEFAULT 0
-      )
-    `);
-    await pool.query(`CREATE INDEX IF NOT EXISTS idx_uma_created ON usage_message_analysis(created_at)`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS idx_uma_user_created ON usage_message_analysis(user_id, created_at)`);
-    await pool.query(`CREATE INDEX IF NOT EXISTS idx_uma_source_created ON usage_message_analysis(request_source, created_at)`);
-    await require('../../utils/message-analysis-store').ensureWorkspacePathIndex(pool);
+    await require('../../utils/message-analysis-store').ensureMessageAnalysisTable();
     Logger.info('[迁移] 表 usage_message_analysis 已就绪');
   } catch (err) {
     Logger.error(`[迁移] usage_message_analysis 表迁移跳过: ${err.message}`);

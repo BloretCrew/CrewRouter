@@ -9,16 +9,22 @@ let workerRunPromise = null;
 let scanRunning = false;
 let messageAnalysisSchemaReady = false;
 
-async function ensureWorkspacePathIndex(db = pool) {
-  const index = await db.query(`
+const ANALYZABLE_USAGE = `ur.messages IS NOT NULL
+  AND ur.created_at >= TIMESTAMP '2000-01-01'
+  AND ur.created_at <= (statement_timestamp() AT TIME ZONE 'Asia/Shanghai') + INTERVAL '5 minutes'
+  AND COALESCE(ur.tokens_used, 0) >= 0
+  AND (ur.cost IS NULL OR (ur.cost >= 0 AND ur.cost::text NOT IN ('NaN', 'Infinity', '-Infinity')))`;
+
+async function ensureWorkspacePathIndex() {
+  const index = await pool.query(`
     SELECT indexdef FROM pg_indexes
     WHERE schemaname = current_schema() AND indexname = 'idx_uma_workspace'
   `);
   const definition = index.rows[0]?.indexdef || '';
   if (definition && !/md5\s*\(\s*workspace_path\s*\)/i.test(definition)) {
-    await db.query('DROP INDEX IF EXISTS idx_uma_workspace');
+    await pool.query('DROP INDEX IF EXISTS idx_uma_workspace');
   }
-  await db.query(`CREATE INDEX IF NOT EXISTS idx_uma_workspace ON usage_message_analysis (md5(workspace_path)) WHERE workspace_path IS NOT NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_uma_workspace ON usage_message_analysis (md5(workspace_path)) WHERE workspace_path IS NOT NULL`);
 }
 
 async function ensureMessageAnalysisTable() {
@@ -50,8 +56,53 @@ async function ensureMessageAnalysisTable() {
   await pool.query('CREATE INDEX IF NOT EXISTS idx_uma_created ON usage_message_analysis(created_at)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_uma_user_created ON usage_message_analysis(user_id, created_at)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_uma_source_created ON usage_message_analysis(request_source, created_at)');
-  await ensureWorkspacePathIndex(pool);
+  await ensureWorkspacePathIndex();
   messageAnalysisSchemaReady = true;
+}
+
+function analyzePendingRow(row) {
+  const analysis = analyzeMessages(row.messages);
+  const { values } = analysis;
+  return {
+    usage_id: row.id,
+    workspace_path: values.workspace_path,
+    message_count: analysis.message_count,
+    total_characters: analysis.total_characters,
+    total_lines: analysis.total_lines,
+    metadata_message_count: analysis.metadata_message_indexes.length,
+    has_workspace_path: Boolean(values.workspace_path),
+    has_git_status: Boolean(values.git_status),
+    has_project_layout: Boolean(values.project_layout),
+    has_environment_context: Boolean(values.environment_context),
+    block_counts: analysis.block_counts,
+    observed_fields: analysis.observed_fields,
+    details: values,
+  };
+}
+
+async function persistAnalysisBatch(analyses) {
+  if (!analyses.length) return 0;
+  const { rowCount } = await pool.query(`WITH available AS MATERIALIZED (
+      SELECT ur.id, ur.user_id, ur.created_at, ur.request_source, ur.tokens_used, ur.cost, analysis.*
+      FROM jsonb_to_recordset($1::jsonb) AS analysis (
+        usage_id integer, workspace_path text, message_count integer, total_characters integer,
+        total_lines integer, metadata_message_count integer, has_workspace_path boolean,
+        has_git_status boolean, has_project_layout boolean, has_environment_context boolean,
+        block_counts jsonb, observed_fields jsonb, details jsonb
+      ) JOIN usage_records ur ON ur.id = analysis.usage_id
+      WHERE ${ANALYZABLE_USAGE}
+      ORDER BY ur.id FOR KEY SHARE OF ur
+    ) INSERT INTO usage_message_analysis (
+      usage_id, user_id, created_at, request_source, workspace_path,
+      message_count, total_characters, total_lines, metadata_message_count,
+      has_workspace_path, has_git_status, has_project_layout, has_environment_context,
+      block_counts, observed_fields, "values", tokens_used, cost
+    ) SELECT usage_id, user_id, created_at, LOWER(COALESCE(NULLIF(request_source, ''), 'unknown')), workspace_path,
+      message_count, total_characters, total_lines, metadata_message_count,
+      has_workspace_path, has_git_status, has_project_layout, has_environment_context,
+      block_counts, observed_fields, details, COALESCE(tokens_used, 0), COALESCE(cost, 0)
+    FROM available ORDER BY usage_id ON CONFLICT (usage_id) DO NOTHING`, [JSON.stringify(analyses)]);
+  return rowCount;
 }
 
 async function scanPendingMessageAnalysis(options = {}) {
@@ -64,44 +115,16 @@ async function scanPendingMessageAnalysis(options = {}) {
     // 旧实现 BEGIN + FOR UPDATE 跨分析会导致 idle in transaction，堵住启动期 ALTER TABLE。
     // 并发重复分析由 ON CONFLICT (usage_id) DO NOTHING 消化。
     const pending = await pool.query(
-      `SELECT ur.id, ur.user_id, ur.created_at, ur.request_source, ur.messages,
-              ur.tokens_used, ur.cost
+      `SELECT ur.id, ur.messages
        FROM usage_records ur
        LEFT JOIN usage_message_analysis uma ON uma.usage_id = ur.id
-       WHERE ur.messages IS NOT NULL AND uma.usage_id IS NULL
-         AND ur.created_at >= TIMESTAMP '2000-01-01'
-         AND ur.created_at <= (statement_timestamp() AT TIME ZONE 'Asia/Shanghai') + INTERVAL '5 minutes'
-         AND COALESCE(ur.tokens_used, 0) >= 0
-         AND (ur.cost IS NULL OR (ur.cost >= 0 AND ur.cost::text NOT IN ('NaN', 'Infinity', '-Infinity')))
+       WHERE uma.usage_id IS NULL AND ${ANALYZABLE_USAGE}
        ORDER BY ur.id ASC
        LIMIT $1`,
       [batchSize]
     );
 
-    let persisted = 0;
-    for (const row of pending.rows) {
-      const analysis = analyzeMessages(row.messages);
-      const inserted = await pool.query(
-        `INSERT INTO usage_message_analysis (
-           usage_id, user_id, created_at, request_source, workspace_path,
-           message_count, total_characters, total_lines, metadata_message_count,
-           has_workspace_path, has_git_status, has_project_layout,
-           has_environment_context, block_counts, observed_fields, "values",
-           tokens_used, cost
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-         ON CONFLICT (usage_id) DO NOTHING`,
-        [
-          row.id, row.user_id, row.created_at, String(row.request_source || 'unknown').toLowerCase(),
-          analysis.values.workspace_path, analysis.message_count, analysis.total_characters,
-          analysis.total_lines, analysis.metadata_message_indexes.length,
-          !!analysis.values.workspace_path, !!analysis.values.git_status,
-          !!analysis.values.project_layout, !!analysis.values.environment_context,
-          JSON.stringify(analysis.block_counts), JSON.stringify(analysis.observed_fields),
-          JSON.stringify(analysis.values), Number(row.tokens_used) || 0, Number(row.cost) || 0
-        ]
-      );
-      if (inserted.rowCount) persisted += 1;
-    }
+    const persisted = await persistAnalysisBatch(pending.rows.map(analyzePendingRow));
     if (persisted) Logger.info(`[消息分析] 已持久化 ${persisted} 条请求的结构化标记`);
     return { scanned: persisted, skipped: false };
   } catch (error) {
@@ -159,4 +182,4 @@ async function getMessageAnalysisStatus(userId = null) {
   };
 }
 
-module.exports = { scanPendingMessageAnalysis, startMessageAnalysisWorker, stopMessageAnalysisWorker, getMessageAnalysisStatus, ensureWorkspacePathIndex };
+module.exports = { scanPendingMessageAnalysis, startMessageAnalysisWorker, stopMessageAnalysisWorker, getMessageAnalysisStatus, ensureMessageAnalysisTable };
