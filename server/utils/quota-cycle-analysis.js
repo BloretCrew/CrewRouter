@@ -8,6 +8,7 @@ const { reportBatches, readPublicationBatch, preparePublication, publishReports 
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
 const { saveObservationSample, readLatestSeriesSamples } = require('./quota-cycle-samples');
+const { readBackfillHistory } = require('./quota-cycle-backfill-read');
 const { lockObservationSeries, listReconciliationSeries, lockReconciliationSeries,
   readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
@@ -50,20 +51,11 @@ async function saveChangeInterval(db, cycle, sequence, baseline, item, event, ki
   return { id, started_at: baseline.observed_at, ended_at: item.observed_at, event };
 }
 
-async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, options) {
-  const samples = await readLatestSeriesSamples(db, [accountId, kind, unit, windowKey]);
-  const { rows: previousCycles } = await db.query(`SELECT id,version,confirmed_at FROM quota_cycles
-    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, [accountId, kind, unit, windowKey]);
-  const prior = new Map(previousCycles.map(row => [row.id, row]));
-  const preserved = await db.query(`WITH preserved_keys AS (
-    SELECT DISTINCT ON(r.attempt_id) r.attempt_id,r.interval_id
-    FROM quota_interval_requests r JOIN quota_cycles c ON c.id=r.cycle_id
-    WHERE c.account_id=$1 AND c.kind=$2 AND c.unit=$3 AND c.window_key=$4
-    ORDER BY r.attempt_id,c.started_at DESC,r.version DESC,r.interval_id
-  ) SELECT preserved_keys.attempt_id,detail.snapshot FROM preserved_keys
-    JOIN quota_interval_requests detail USING (interval_id,attempt_id)
-    ORDER BY preserved_keys.attempt_id`, [accountId, kind, unit, windowKey]);
-  const preservedForInterval = createPreservedAttemptReader(preserved.rows);
+async function rebuild(db, series, linkRequests, options) {
+  const [accountId, kind, unit, windowKey] = series;
+  const samples = await readLatestSeriesSamples(db, series);
+  const { prior, preserved } = await readBackfillHistory(db, series);
+  const preservedForInterval = createPreservedAttemptReader(preserved);
   let cycle, previous, previousPercent, baseline, sequence = 0;
   const activeIds = new Set();
   const pendingAttemptIds = new Set();
@@ -129,7 +121,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, optio
     if (baseline.observed_at !== previous.observed_at) await interval(previous, 'unchanged');
     await saveCycle();
   }
-  const staleIds = previousCycles.filter(({ id }) => !activeIds.has(id)).map(({ id }) => id);
+  const staleIds = [...prior.keys()].filter(id => !activeIds.has(id));
   for (const batch of reportBatches(staleIds)) {
     const { rows: staleCycles } = await db.query('SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])', [batch]);
     const reports = await readPublicationBatch(db, staleCycles);
@@ -226,7 +218,7 @@ async function reconcileCycles(db, options = {}) {
       const state = await lockReconciliationSeries(client, series, now);
       if (!state) continue;
       const linkRequests = createSeriesAttribution();
-      const rebuiltIds = state.rebuild_required ? await rebuild(client, ...series, linkRequests, options) : [];
+      const rebuiltIds = state.rebuild_required ? await rebuild(client, series, linkRequests, options) : [];
       const cycleWork = await readReconciliationWork(client, series, state, rebuiltIds);
       for (const batch of reportBatches(cycleWork)) {
         for (const { cycle, intervals } of batch) {

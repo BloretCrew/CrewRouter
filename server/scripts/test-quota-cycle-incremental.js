@@ -49,7 +49,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let liveRowsWithSavedMatch = 0;
   const preservedReads = new Map();
   const staleCycleReads = [];
-  let previousCycleLockReads = 0;
+  let backfillHistoryReads = 0;
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
@@ -59,7 +59,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.includes('SUM(observed_consumption)') || text.includes('SELECT version,report FROM quota_cycle_reports')) reportReads.push(text);
     if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.includes('saved FULL JOIN live')) joinedAttributionReads++;
-    if (text.startsWith('SELECT id,version,confirmed_at FROM quota_cycles') && text.endsWith('FOR UPDATE')) previousCycleLockReads++;
+    assert.doesNotMatch(text, /^(SELECT id,version,confirmed_at FROM quota_cycles|WITH preserved_keys AS)/);
     if (text === 'SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])') staleCycleReads.push(params[0]);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
     if (text.startsWith('SELECT 1 FROM quota_cycle_series') && text.endsWith('FOR UPDATE')) standaloneSeriesLocks++;
@@ -121,9 +121,14 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('WITH candidate_cycles AS (')) {
       reconciliationWorkReads.push(result.rows.map(row => [row.id, row.pending_intervals?.map(interval => interval.id) ?? []]));
     }
-    if (text.startsWith('WITH preserved_keys AS (')) {
+    if (text.startsWith('WITH locked_cycles AS (')) {
+      backfillHistoryReads++;
+      assert.match(text, /window_key=\$4 FOR UPDATE/);
       assert.match(text, /DISTINCT ON\(r\.attempt_id\) r\.attempt_id,r\.interval_id\s+FROM/);
-      preservedReads.set(params[0], result.rows);
+      assert.match(text, /JOIN locked_cycles c ON c.id=r.cycle_id/);
+      const locked = result.rows.filter(row => row.id !== null);
+      assert.ok(locked.every(row => row.snapshot === null && Number.isInteger(row.version)));
+      preservedReads.set(params[0], result.rows.filter(row => row.attempt_id !== null));
     }
     if (text.includes('saved FULL JOIN live')) {
       assert.match(text, /DISTINCT ON\(attempt_id\) attempt_id AS saved_attempt_id,interval_id\s+FROM/);
@@ -389,10 +394,10 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     const beforeProbes = tableProbes;
     const beforeBackfillWrites = intervalWrites.length;
     const beforeAttributionReads = joinedAttributionReads;
-    const beforeCycleLockReads = previousCycleLockReads;
+    const beforeHistoryReads = backfillHistoryReads;
     const beforeStaleCycleReads = staleCycleReads.length;
     await cycle.reconcileCycles(db, { now:t(2330) });
-    assert.equal(previousCycleLockReads - beforeCycleLockReads, 1);
+    assert.equal(backfillHistoryReads - beforeHistoryReads, 1, '旧周期锁定与保留请求读取应合并为一次查询');
     assert.equal(staleCycleReads.length, beforeStaleCycleReads, '保留周期标识的回补不应读取旧周期完整快照');
     assert.equal(joinedAttributionReads - beforeAttributionReads, 3, '回补的每个区间应一次读取实时与历史请求');
     assert.equal(tableProbes - beforeProbes, 1, '整轮回补与对账只需探测一次请求相关表');
