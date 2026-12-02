@@ -32,6 +32,7 @@ const GB = 1024 * 1024 * 1024;
 const SIZE_RECOVER_RATIO = 0.9;
 // 手动 runCompressOnce 单次运行的总会话数上限（可被 opts 覆盖）
 const DEFAULT_MAX_TOTAL_SESSIONS = 200;
+const CANDIDATE_WINDOW_SIZE = 200;
 const MESSAGE_BATCH_SIZE = 16;
 
 // ---------- DDL（幂等） ----------
@@ -241,10 +242,22 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
   let aborted = false;
   const maxHealthCheckRetries = Math.max(0, Number(healthCheckRetries) || 0);
   let after;
+  let candidates = [];
+  let candidateOffset = 0;
+  let exhausted = false;
 
   while (true) {
-    const batchSize = maxTotalSessions > 0 ? Math.min(maxSessions, maxTotalSessions - totalSessions) : maxSessions;
-    const sessions = await readCompressibleSessions(limitDays, batchSize, after);
+    const remaining = maxTotalSessions > 0 ? maxTotalSessions - totalSessions : Infinity;
+    const batchSize = Math.min(maxSessions, remaining);
+    if (candidateOffset === candidates.length && !exhausted) {
+      const windowSize = Math.min(Math.max(CANDIDATE_WINDOW_SIZE, batchSize), remaining);
+      candidates = await readCompressibleSessions(limitDays, windowSize, after);
+      candidateOffset = 0;
+      exhausted = candidates.length < windowSize;
+      after = candidates.at(-1) ?? after;
+    }
+    const sessions = candidates.slice(candidateOffset, candidateOffset + batchSize);
+    candidateOffset += sessions.length;
     if (checkHealth) {
       let healthy = await isHealthy();
       for (let attempt = 0; !healthy && attempt < maxHealthCheckRetries; attempt++) {
@@ -286,8 +299,7 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
       logRetention(`[压缩] 达到单次运行会话数上限（${maxTotalSessions}），停止`);
       break;
     }
-    if (sessions.length < batchSize) break;
-    after = sessions.at(-1);
+    if (exhausted && candidateOffset === candidates.length) break;
     await sleep(2000);
   }
 

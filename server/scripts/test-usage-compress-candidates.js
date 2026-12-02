@@ -35,6 +35,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
     UPDATE usage_records SET created_at = created_at + interval '1 microsecond'
     WHERE plugin_meta->'attribution'->>'sessionId' = 'tied'`);
   let plan;
+  let skipOld = false;
   const pages = [];
   const pool = { async query(sql, params) {
     if (sql.includes('HAVING COUNT(*) >= 2')) {
@@ -44,7 +45,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
       pages.push(result.rows.map(row => row.session_id));
       return result;
     }
-    if (sql.includes('AS archived') && params[0].startsWith('undated-')) return { rows: [] };
+    if (sql.includes('AS archived') && (params[0].startsWith('undated-') || (skipOld && params[0] === 'old'))) return { rows: [] };
     return db.query(sql, params);
   } };
   const { findCompressibleSessions, compressBatch } = loadCompression(pool);
@@ -58,11 +59,18 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   pages.length = 0;
   const capped = await compressBatch(0, { dryRun: true, maxSessions: 2, maxTotalSessions: 3, checkHealth: false });
   assert.equal(capped.sessions, 3);
-  assert.deepEqual(pages, [['old', 'tied'], ['pending']]);
+  assert.equal(capped.batches, 2);
+  assert.deepEqual(pages, [['old', 'tied', 'pending']]);
   pages.length = 0;
   const uncapped = await compressBatch(0, { dryRun: true, maxSessions: 1, checkHealth: false });
   assert.equal(uncapped.sessions, 3);
-  assert.deepEqual(pages, [['old'], ['tied'], ['pending'], ['undated-a'], ['undated-b'], []]);
+  assert.equal(uncapped.batches, 5);
+  assert.deepEqual(pages, [['old', 'tied', 'pending', 'undated-a', 'undated-b']]);
+  pages.length = 0;
+  skipOld = true;
+  const refilled = await compressBatch(0, { dryRun: true, maxSessions: 2, maxTotalSessions: 2, checkHealth: false });
+  assert.equal(refilled.sessions, 2);
+  assert.deepEqual(pages, [['old', 'tied'], ['pending']]);
 });
 
 test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {
