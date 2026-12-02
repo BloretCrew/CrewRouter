@@ -20,19 +20,15 @@ async function readPublicationBatch(db, cycles) {
   return cycles.map(cycle => ({ cycle, facts: factsByCycle.get(cycle.id) ?? [], inputs: inputsByCycle.get(cycle.id) }));
 }
 
-function comparableReport(value) {
-  const copy = JSON.parse(JSON.stringify(value));
-  delete copy.cycle.version;
-  for (const interval of copy.audit?.intervals || []) {
-    delete interval.version;
-    delete interval.needs_link;
-  }
-  return copy;
+function comparableReport({ cycle: { version, ...cycle }, ...report }) {
+  return { ...report, cycle };
 }
 
 function preparePublication(cycle, reason, facts, coverage, { quota, previousVersion, previousReport }) {
   const payload = buildReport(cycle, quota, facts, { coverage });
-  const unchanged = previousReport && isDeepStrictEqual(comparableReport(previousReport), comparableReport(payload));
+  const unchanged = previousReport && isDeepStrictEqual(
+    comparableReport(previousReport), comparableReport(JSON.parse(JSON.stringify(payload))),
+  );
   const { id, state, confirmed_at, quality } = cycle;
   return { id, state, confirmed_at, quality, version: unchanged ? previousReport.cycle.version : cycle.version, reason,
     report: unchanged ? null : payload,

@@ -40,6 +40,20 @@ test('报告发布复用未变版本，按较新版本裁剪历史，且不修�
   assert.deepEqual([...reportBatches(Array(17).fill(current))].map(batch => batch.length), [8, 8, 1]);
 });
 
+test('报告发布将当前日期与数据库 JSON 时间比较，且不序列化历史报告', () => {
+  const quota = { intervals: 0 };
+  const current = { id: 'cycle', version: 12, started_at: new Date('2026-01-01T00:00:00Z'), quality: { samples: 2 } };
+  const previousReport = JSON.parse(JSON.stringify(buildReport({ ...current, version: 11 }, quota, [])));
+  Object.defineProperty(previousReport, 'toJSON', { value() { assert.fail('历史报告已经是 JSON 数据'); } });
+  Object.freeze(previousReport.cycle);
+  Object.freeze(previousReport);
+  const inputs = { quota, previousVersion: 11, previousReport };
+  assert.equal(preparePublication(current, 'reconciliation', [], undefined, inputs).version, 11);
+  const changed = preparePublication({ ...current, quality: { samples: 3 } }, 'reconciliation', [], undefined, inputs);
+  assert.equal(changed.version, 12);
+  assert.equal(changed.report.cycle.quality.samples, 3);
+});
+
 test('顺序回补只读取与当前区间重叠的历史请求', () => {
   const snapshot = (attempt_id, started_at, ended_at) => ({ attempt_id, snapshot: { started_at, ended_at } });
   const read = createPreservedAttemptReader([
