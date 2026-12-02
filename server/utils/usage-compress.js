@@ -68,11 +68,6 @@ function formatBytes(n) {
   return `${n} B`;
 }
 
-function isArchived(pluginMeta) {
-  const archived = pluginMeta?.attribution?.archived;
-  return archived === true || archived === 'true';
-}
-
 async function tableSizeBytes() {
   const r = await pool.query(`SELECT pg_total_relation_size('usage_records') AS bytes`);
   return Number((r.rows[0] && r.rows[0].bytes) || 0);
@@ -80,7 +75,7 @@ async function tableSizeBytes() {
 
 async function loadSessionRecords(db, sessionId, lockRows) {
   const r = await db.query(`
-    SELECT id, plugin_meta
+    SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived
     FROM usage_records
     WHERE plugin_meta->'attribution'->>'sessionId' = $1
     ORDER BY created_at ASC, id ASC
@@ -203,7 +198,7 @@ async function compressSession(sessionId, { dryRun = false } = {}) {
 async function encodeSession(db, sessionId, persist) {
   const metadata = await loadSessionRecords(db, sessionId, persist);
   const recordCount = metadata.length;
-  const skipped = !recordCount ? 'no-records' : metadata.some(row => isArchived(row.plugin_meta)) ? 'already-archived' : null;
+  const skipped = !recordCount ? 'no-records' : metadata.some(row => row.archived) ? 'already-archived' : null;
   if (skipped) return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
 
   let compressedCount = 0;

@@ -21,15 +21,16 @@ function readRows(sql, args) {
     assert.equal(sessionId, 'session-1');
     return { rows: ids.map(id => records.find(row => row.id === id)) };
   }
-  if (sql.includes('SELECT id, plugin_meta')) {
+  if (sql.includes('AS archived')) {
+    assert.match(sql, /SELECT id, \(plugin_meta->'attribution'->>'archived' = 'true'\) IS TRUE AS archived/);
     metadataReads++;
-    return { rows: records.map(({ id, plugin_meta }) => ({ id, plugin_meta })) };
+    return { rows: records.map(({ id }) => ({ id, archived: false })) };
   }
   throw new Error(`Unexpected read: ${sql}`);
 }
 const client = {
   async query(sql, args) {
-    if (sql.includes('SELECT id, plugin_meta')) {
+    if (sql.includes('AS archived')) {
       assert.match(sql, /FOR UPDATE/);
       return readRows(sql, args);
     }

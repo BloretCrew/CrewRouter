@@ -43,7 +43,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
       pages.push(result.rows.map(row => row.session_id));
       return result;
     }
-    if (sql.includes('SELECT id, plugin_meta') && params[0].startsWith('undated-')) return { rows: [] };
+    if (sql.includes('AS archived') && params[0].startsWith('undated-')) return { rows: [] };
     return db.query(sql, params);
   } };
   const { findCompressibleSessions, compressBatch } = loadCompression(pool);
@@ -73,15 +73,20 @@ test('单连接可完成压缩，并发任务只会压缩同一会话一次', as
   await pool.query(`CREATE TABLE usage_records (id integer PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
     INSERT INTO usage_records VALUES
       (1, '2026-01-01', '{"attribution":{"sessionId":"shared"}}', '[{"role":"user"}]'),
-      (2, '2026-01-01', '{"attribution":{"sessionId":"shared"}}', '[{"role":"user"},{"role":"assistant"}]')`);
+      (2, '2026-01-01', '{"attribution":{"sessionId":"shared","archived":false}}', '[{"role":"user"},{"role":"assistant"}]'),
+      (3, '2026-01-01', '{"attribution":{"sessionId":"legacy","archived":"true"}}', '[{"role":"user"}]'),
+      (4, '2026-01-01', '{"attribution":{"sessionId":"legacy"}}', '[{"role":"assistant"}]')`);
   const primary = loadCompression(pool);
   const secondary = loadCompression(competitor);
   await primary.ensureUsageCompressColumns();
   await secondary.ensureUsageCompressColumns();
+  for (const dryRun of [true, false]) {
+    assert.equal((await primary.compressSession('legacy', { dryRun })).skipped, 'already-archived');
+  }
   const outcomes = await Promise.all([primary.compressSession('shared'), secondary.compressSession('shared')]);
   assert.equal(outcomes.filter(result => result.skipped === 'already-archived').length, 1);
   assert.equal(outcomes.reduce((count, result) => count + result.compressedCount, 0), 1);
-  const { rows } = await pool.query('SELECT messages, storage_mode, delta_seq, delta_base FROM usage_records ORDER BY id');
+  const { rows } = await pool.query('SELECT messages, storage_mode, delta_seq, delta_base FROM usage_records WHERE id <= 2 ORDER BY id');
   assert.deepEqual(rows.map(row => row.messages), [[{ role: 'user' }], [{ role: 'assistant' }]]);
 });
 
