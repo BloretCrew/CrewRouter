@@ -44,7 +44,9 @@ async function migrate(pool) {
       ADD COLUMN IF NOT EXISTS session_confidence TEXT`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_client_events_ts ON client_events (ts DESC);
       CREATE INDEX IF NOT EXISTS idx_client_events_session ON client_events (session_id);
-      CREATE INDEX IF NOT EXISTS idx_client_events_logical_session ON client_events (user_id, logical_session_id, ts)`);
+      CREATE INDEX IF NOT EXISTS idx_client_events_logical_session ON client_events (user_id, logical_session_id, ts);
+      CREATE INDEX IF NOT EXISTS idx_client_events_event_id ON client_events (user_id, harness, md5(payload->>'event_id'))
+        WHERE (payload->>'event_id') IS NOT NULL`);
     await client.query('COMMIT');
   } catch (error) {
     try { await client.query('ROLLBACK'); }

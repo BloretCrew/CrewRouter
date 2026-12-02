@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { Pool } = require('pg');
 const { ensureClientEventsSchema } = require('../utils/client-events-schema');
+const { insertClientEvent } = require('../utils/client-events-write');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
 test('客户端事件读写共享初始化，补齐旧表并允许失败重试', async context => {
@@ -32,5 +33,15 @@ test('客户端事件读写共享初始化，补齐旧表并允许失败重试',
   const { rows } = await pool.query(`UPDATE client_events SET api_key_id = 7, logical_session_id = 'shared'
     WHERE user_id = 42 RETURNING api_key_id, logical_session_id, event`);
   assert.deepEqual(rows, [{ api_key_id: 7, logical_session_id: 'shared', event: 'session_start' }]);
-  assert.equal((await pool.query("SELECT COUNT(*)::int AS total FROM pg_indexes WHERE tablename = 'client_events'")).rows[0].total, 4);
+  assert.equal((await pool.query("SELECT COUNT(*)::int AS total FROM pg_indexes WHERE tablename = 'client_events'")).rows[0].total, 5);
+
+  const values = (userId, harness) => [7, userId, harness, 'session_start', null, null, null, null,
+    JSON.stringify({ event_id: 'repeat' }), 'shared', null, null, null];
+  const results = await Promise.all([pool, peer].map(database => insertClientEvent(database, values(42, 'test'), 'repeat')));
+  assert.deepEqual(results.sort(), [false, true]);
+  assert.equal(await insertClientEvent(pool, values(99, 'test'), 'repeat'), true);
+  assert.equal(await insertClientEvent(pool, values(42, 'other'), 'repeat'), true);
+  assert.equal(await insertClientEvent(pool, values(null, 'test'), 'repeat'), true);
+  assert.equal(await insertClientEvent(peer, values(null, 'test'), 'repeat'), false);
+  assert.equal(await insertClientEvent(pool, values(42, 'test'), null), true);
 });

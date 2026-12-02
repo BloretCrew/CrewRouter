@@ -16,6 +16,7 @@
 const express = require('express');
 const { pool } = require('../models/database');
 const { ensureClientEventsSchema } = require('../utils/client-events-schema');
+const { insertClientEvent } = require('../utils/client-events-write');
 const Logger = require('../logger');
 const { HARNESS_SOURCES, normalizeRequestSource } = require('../utils/request-source');
 const { extractEventIdentity } = require('../utils/session-identity');
@@ -136,38 +137,14 @@ router.post('/', oauthBearer, async (req, res) => {
     const eventId = strOrNull(body.event_id, 128);
     const userId = req.apiUser?.userId || null;
     const isRemoteTest = body.remote_test === true;
-    let inserted = true;
     if (eventId) payload.event_id = eventId;
     if (isRemoteTest) payload.remote_test = true;
-    if (eventId) {
-      // No production DDL is required: transaction-scoped advisory locking
-      // serializes the legacy JSONB idempotency key before SELECT/INSERT.
-      const conn = await pool.connect();
-      try {
-        await conn.query('BEGIN');
-        await conn.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`client-events:${userId || ''}:${harness}:${eventId}`]);
-        const existing = await conn.query(
-          "SELECT id FROM client_events WHERE user_id = $1 AND harness = $2 AND payload->>'event_id' = $3 LIMIT 1",
-          [userId, harness, eventId]
-        );
-        if (existing.rows.length) inserted = false;
-        else await conn.query(
-          `INSERT INTO client_events (api_key_id, user_id, harness, event, session_id, tool_name, cwd, ts, payload, logical_session_id, parent_session_id, session_id_source, session_confidence)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now()), $9, $10, $11, $12, $13)`,
-          [req.apiUser?.keyId || null, userId, harness, event, identity.sessionId, strOrNull(body.tool_name, 128), strOrNull(body.cwd, 512), typeof body.ts === 'number' ? new Date(body.ts < 1e12 ? body.ts * 1000 : body.ts) : null, JSON.stringify(payload), identity.logicalSessionKey, identity.parentSessionKey, identity.sessionIdSource, identity.confidence]
-        );
-        await conn.query('COMMIT');
-      } catch (err) {
-        try { await conn.query('ROLLBACK'); } catch {}
-        throw err;
-      } finally { conn.release(); }
-    } else {
-      await pool.query(
-        `INSERT INTO client_events (api_key_id, user_id, harness, event, session_id, tool_name, cwd, ts, payload, logical_session_id, parent_session_id, session_id_source, session_confidence)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now()), $9, $10, $11, $12, $13)`,
-        [req.apiUser?.keyId || null, userId, harness, event, identity.sessionId, strOrNull(body.tool_name, 128), strOrNull(body.cwd, 512), typeof body.ts === 'number' ? new Date(body.ts < 1e12 ? body.ts * 1000 : body.ts) : null, JSON.stringify(payload), identity.logicalSessionKey, identity.parentSessionKey, identity.sessionIdSource, identity.confidence]
-      );
-    }
+    const timestamp = typeof body.ts === 'number' ? new Date(body.ts < 1e12 ? body.ts * 1000 : body.ts) : null;
+    const inserted = await insertClientEvent(pool, [
+      req.apiUser?.keyId || null, userId, harness, event, identity.sessionId,
+      strOrNull(body.tool_name, 128), strOrNull(body.cwd, 512), timestamp, JSON.stringify(payload),
+      identity.logicalSessionKey, identity.parentSessionKey, identity.sessionIdSource, identity.confidence,
+    ], eventId);
     if (!inserted) return res.json({ ok: true, duplicate: true });
   } catch (err) {
     Logger.error('[客户端事件] 落库失败:', err.message);
