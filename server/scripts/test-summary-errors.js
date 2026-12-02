@@ -27,12 +27,25 @@ const routes = new Map();
 let writes = 0;
 let missing = false;
 let reads = 0;
+let prompt;
 const router = { get() {}, post(url, ...handlers) { routes.set(url, handlers.at(-1)); } };
 const pool = { async query(sql) {
   if (sql.includes('SELECT id, api_key_id, messages')) {
     reads++;
     assert.match(sql, /u\.user_id = \$1 AND md5/);
-    return { rows: missing ? [] : [{ api_key_id: 5, messages: [{ role: 'user', content: '请总结本次修改' }] }] };
+    assert.match(sql, /storage_mode, delta_seq, delta_base/);
+    const messages = [
+      { role: 'user', content: '请总结本次修改' },
+      { role: 'assistant', tool_calls: [{ id: 'keep', function: { name: 'lookup', arguments: '{}' } }] },
+      { role: 'assistant', tool_calls: [{ id: 'removed', function: { name: 'obsolete', arguments: '{}' } }] },
+    ];
+    return { rows: missing ? [] : [
+      { api_key_id: 5, storage_mode: 'full', messages },
+      { api_key_id: 5, storage_mode: 'delta', delta_seq: 2, delta_base: 2, messages: [
+        { role: 'tool', tool_call_id: 'keep', content: 'retained result' },
+        { role: 'tool', tool_call_id: 'removed', content: 'replacement result' },
+      ] },
+    ] };
   }
   if (sql.includes('INSERT INTO session_summaries')) {
     assert.match(sql, /RETURNING created_at/);
@@ -46,11 +59,12 @@ const context = {
   require(name) {
     if (name === 'express') return { Router: () => router };
     if (name === '../../utils/usage-session-sql') return require('../utils/usage-session-sql');
+    if (name === '../../utils/usage-compress-codec') return require('../utils/usage-compress-codec');
     if (name === './shared') return {
       ...sessionShared, pool, requireAuth() {}, Logger: { error() {} },
       config: { app: { port: 20003 } }, formatSummaryError,
       resolveSummaryTarget: async () => ({ apiKeyId: 5, modelId: 'model' }),
-      callInternalLLM: async () => { throw new Error(expected); },
+      callInternalLLM: async value => { prompt = value; throw new Error(expected); },
       streamInternalLLM: async function* () {
         const payload = await upstream.text();
         const frames = payload.split(/\n\n/).filter(frame => frame.startsWith('data: '));
@@ -99,6 +113,9 @@ async function main() {
   const plain = await invoke(false);
   assert.equal(plain.status, 502);
   assert.equal(plain.json.error, expected);
+  assert.match(prompt, /\[工具结果\] lookup: retained result/);
+  assert.match(prompt, /\[工具结果\] unknown: replacement result/);
+  assert.equal(prompt.split('请总结本次修改').length, 2);
   upstream = new Response(JSON.stringify(upstreamError), { status: 429 });
   const streamed = await invoke(true);
   assert.equal(JSON.parse(streamed.text.slice(6)).error, expected);

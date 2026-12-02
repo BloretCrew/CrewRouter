@@ -186,12 +186,12 @@ function contentToText(content) {
   try { return JSON.stringify(content); } catch { return ''; }
 }
 
-function parseMessagesToEvents(messages) {
+function parseMessagesToEvents(messages, { startIndex = 0, pendingToolNames = Object.create(null), includeAttachments = true } = {}) {
   const events = [];
-  const pendingToolNames = Object.create(null); // tool_call_id → name
   const list = Array.isArray(messages) ? messages : [];
 
-  for (const m of list) {
+  for (let index = startIndex; index < list.length; index++) {
+    const m = list[index];
     if (!m || typeof m !== 'object') continue;
     const role = String(m.role || '');
 
@@ -216,14 +216,14 @@ function parseMessagesToEvents(messages) {
         }
         const blocks = m.content.filter(b => b && b.type !== 'tool_result');
         const cleaned = cleanDisplayText(contentToText(blocks));
-        const attachments = blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
+        const attachments = includeAttachments ? blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
           const url = b.image_url?.url || (typeof b.image_url === 'string' ? b.image_url : '') || b.url;
           const source = b.source;
           // 只返回可安全内联的光栅图片；远程图片保留占位，避免自动请求第三方。
           const inline = source?.type === 'base64' ? `data:${source.media_type};base64,${source.data}` : url;
           const safe = typeof inline === 'string' && inline.length <= 2 * 1024 * 1024 && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(inline);
           return { type: 'image', url: safe ? inline : null };
-        });
+        }) : [];
         if (cleaned || attachments.length) events.push({ type: 'text', role: 'user', text: truncStr(cleaned, LIMIT_TEXT), truncated: cleaned.length > LIMIT_TEXT, attachments });
       } else {
         const cleaned = cleanDisplayText(contentToText(m.content));
