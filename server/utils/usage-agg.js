@@ -461,13 +461,13 @@ async function stopUsageAggSchedulers() {
 
 // ---------- 双轨查询辅助（/stats、/leaderboard 共用） ----------
 
-async function fetchArchivedUserDaily({ start, end, userId, modelId, requestSource, teamId }) {
+async function fetchArchivedUserDaily({ start, end, userId, modelId, requestSource, teamId }, db = pool) {
   const params = [start, end, userId];
   const filters = ['agg_date BETWEEN $1::date AND $2::date', 'user_id = $3'];
   if (modelId) filters.push(`model_id = $${params.push(modelId)}`);
   if (requestSource) filters.push(`request_source = $${params.push(requestSource)}`);
   if (teamId) filters.push(`model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(teamId)})`);
-  const { rows } = await pool.query(`
+  const { rows } = await db.query(`
     SELECT to_char(agg_date, 'YYYY-MM-DD') AS date,
       SUM(request_count) AS requests, SUM(tokens_used) AS tokens, SUM(cost) AS cost,
       SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,

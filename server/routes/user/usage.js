@@ -12,6 +12,7 @@ const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
+const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
 // 获取用户总使用统计
@@ -112,48 +113,37 @@ router.get('/stats', requireAuth, async (req, res) => {
       start_date = range.start;
       end_date = range.end;
     }
-    // 数据保留双轨：窗口 > 90 天时，明细查询上移到保留窗口起点，旧段走聚合表
-    let detailRanges = [{ start: start_date, end: end_date }];
-    let archivedDaily = [];
-    try {
-      if (!filterProvider) {
+    const readOverview = async (db, archivedDaily = []) => {
+      const ranges = remainingUsageRanges(start_date, end_date, archivedDaily);
+      if (!ranges.length) return { archivedDaily, overview: {
+        daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
+        summary: { avg_latency: null, first_request: null, last_request: null },
+      } };
+      const params = [userId];
+      const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, archivedDays: archivedDaily, ranges });
+      const filters = ['u.user_id = $1', dateFilter];
+      if (filterModel) filters.push(`u.model_id = $${params.push(filterModel)}`);
+      if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);
+      if (filterTeam) filters.push(`u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`);
+      if (filterSource) filters.push(`COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`);
+      const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, { user: true });
+      return { archivedDaily, overview };
+    };
+
+    let result;
+    if (!filterProvider) {
+      try {
         const agg = require('../../utils/usage-agg');
         const plan = await agg.computeDualPlan(start_date, end_date);
-        if (plan?.agg) {
-          const rows = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam });
-          detailRanges = remainingUsageRanges(start_date, end_date, rows);
-          archivedDaily = rows;
-        }
+        if (plan?.agg) result = await withReadSnapshot(pool, async client => {
+          const archived = await agg.fetchArchivedUserDaily({ ...plan.agg, userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
+          return readOverview(client, archived);
+        });
+      } catch (error) {
+        Logger.warn('[stats] 双轨读取失败，回退全明细:', error.message);
       }
-    } catch (e) {
-      Logger.warn('[stats] 双轨计划计算失败，回退全明细:', e.message);
     }
-
-    const params = [userId];
-    const dateFilter = detailRanges.length ? usageDetailDateFilter(params, {
-      start: start_date, end: end_date, archivedDays: archivedDaily, ranges: detailRanges,
-    }) : '';
-
-    // 额外筛选条件
-    let extraFilter = '';
-    if (filterModel) {
-      extraFilter += ` AND u.model_id = $${params.push(filterModel)}`;
-    }
-    if (filterProvider) {
-      extraFilter += ` AND u.provider_id = $${params.push(filterProvider)}`;
-    }
-    if (filterTeam) {
-      extraFilter += ` AND u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`;
-    }
-    if (filterSource) {
-      extraFilter += ` AND COALESCE(u.request_source, 'unknown') = $${params.push(filterSource)}`;
-    }
-
-    const where = `WHERE u.user_id = $1 AND ${dateFilter}${extraFilter}`;
-    const overview = detailRanges.length ? await readUsageOverview(pool, where, params, { user: true }) : {
-      daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
-      summary: { avg_latency: null, first_request: null, last_request: null },
-    };
+    const { archivedDaily, overview } = result ?? await readOverview(pool);
 
     const { buildSourceStats } = require('../../utils/source-stats');
     const { bySource, sourceSummary } = buildSourceStats(overview.sources);
@@ -167,7 +157,7 @@ router.get('/stats', requireAuth, async (req, res) => {
     const daily = archivedDaily.length
       ? archivedDaily.concat(overview.daily).sort((left, right) => left.date.localeCompare(right.date))
       : overview.daily;
-    if (!detailRanges.length || archivedDaily.length) {
+    if (archivedDaily.length) {
       for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
         const key = `total_${field}`;
         summary[key] = archivedDaily.reduce((sum, row) => sum + (Number(row[field]) || 0), Number(summary[key]) || 0);

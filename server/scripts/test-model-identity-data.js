@@ -730,13 +730,29 @@ async function testUsageOverviews(client) {
   let failArchive = false;
   let archiveRows;
   const archiveCalls = [];
+  const snapshotCommands = [];
+  let snapshotDetailReads = 0;
+  const snapshotClient = { async query(sql, params) {
+    if (/^(BEGIN|COMMIT|ROLLBACK)\b/.test(sql)) {
+      snapshotCommands.push(sql);
+      return client.query(sql, params);
+    }
+    snapshotDetailReads++;
+    return db.query(sql, params);
+  }, release() {} };
+  db.connect = async () => snapshotClient;
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
+    ...require('../utils/postgres-read-snapshot'),
     ...require('../utils/usage-detail-ranges'),
     require(name) {
       if (name === '../../utils/usage-agg') return {
         computeDualPlan: async () => dualPlan,
-        async fetchArchivedUserDaily(options) {
+        async fetchArchivedUserDaily(options, connection) {
+          assert.equal(connection, snapshotClient);
+          const { rows: [settings] } = await client.query(`SELECT current_setting('transaction_isolation') AS isolation,
+            current_setting('transaction_read_only') AS read_only`);
+          assert.deepEqual(settings, { isolation: 'repeatable read', read_only: 'on' });
           archiveCalls.push(options);
           if (failArchive) throw new Error('归档读取失败');
           return archiveRows ?? [{ date: options.start, requests: 2, tokens: 30, cost: 0.75 }];
@@ -843,11 +859,14 @@ async function testUsageOverviews(client) {
   assert.equal(archived.summary.total_requests, 2);
   assert.equal(archived.summary.total_tokens, 30);
   assert.equal(archiveCalls[0].teamId, '9');
+  const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
+  assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'COMMIT']);
   assert.equal((await overview({ provider_id: 'primary' })).summary.total_requests, '4');
   assert.equal(archiveCalls.length, 1);
   failArchive = true;
   assert.equal((await overview()).summary.total_requests, '4');
   assert.equal(archiveCalls.length, 2);
+  assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'ROLLBACK']);
   assert.equal(empty.summary.first_request, null);
 
   failArchive = false;
@@ -861,6 +880,8 @@ async function testUsageOverviews(client) {
   ]);
   assert.equal(partial.summary.total_requests, 5);
   assert.equal(partial.summary.total_tokens, 159);
+  assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'COMMIT']);
+  assert.equal(snapshotDetailReads, 1);
   await assertSingleOverviewScan();
 
   dualPlan = { agg: { start: '2026-11-01', end: '2026-11-03' }, detailRanges: [] };
