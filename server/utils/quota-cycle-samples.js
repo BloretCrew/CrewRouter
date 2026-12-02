@@ -60,4 +60,15 @@ async function saveObservationSample(db, series, { sampleId, observationId, prov
   };
 }
 
-module.exports = { saveObservationSample };
+async function readLatestSeriesSamples(db, series) {
+  const { rows } = await db.query(`WITH latest_samples AS (
+    SELECT DISTINCT ON(observed_at) id,observed_at FROM quota_cycle_samples
+    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
+    ORDER BY observed_at,received_at DESC,id DESC
+  ) SELECT sample.id,sample.observation_id,sample.provider_id,latest_samples.observed_at,sample.snapshot
+    FROM latest_samples JOIN quota_cycle_samples sample USING (id)
+    ORDER BY latest_samples.observed_at`, series);
+  return rows;
+}
+
+module.exports = { saveObservationSample, readLatestSeriesSamples };

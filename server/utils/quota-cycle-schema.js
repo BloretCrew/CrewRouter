@@ -18,7 +18,9 @@ async function ensureQuotaCycleSchema(db) {
       received_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(), snapshot JSONB NOT NULL,
       UNIQUE(observation_id,account_id,kind,unit,window_key)
     );
-    CREATE INDEX IF NOT EXISTS idx_quota_cycle_samples_series ON quota_cycle_samples(account_id,kind,unit,window_key,observed_at);
+    CREATE INDEX IF NOT EXISTS idx_quota_cycle_samples_latest
+      ON quota_cycle_samples(account_id,kind,unit,window_key,observed_at,received_at DESC,id DESC);
+    DROP INDEX IF EXISTS idx_quota_cycle_samples_series;
     CREATE TABLE IF NOT EXISTS quota_cycles (
       id UUID PRIMARY KEY, account_id UUID NOT NULL, provider_id TEXT NOT NULL, kind TEXT NOT NULL, unit TEXT NOT NULL,
       window_key TEXT NOT NULL, started_at TIMESTAMPTZ NOT NULL, ended_at TIMESTAMPTZ, resets_at TIMESTAMPTZ,

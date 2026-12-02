@@ -7,7 +7,7 @@ const { transaction } = require('./quota-cycle-read');
 const { reportBatches, readPublicationBatch, preparePublication, publishReports } = require('./quota-cycle-publication');
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
-const { saveObservationSample } = require('./quota-cycle-samples');
+const { saveObservationSample, readLatestSeriesSamples } = require('./quota-cycle-samples');
 const { lockObservationSeries, listReconciliationSeries, lockReconciliationSeries,
   readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
@@ -69,13 +69,7 @@ async function saveChangeInterval(db, cycle, sequence, baseline, item, event, ki
 }
 
 async function rebuild(db, accountId, kind, unit, windowKey, linkRequests, options) {
-  const { rows: samples } = await db.query(`WITH latest_samples AS (
-    SELECT DISTINCT ON(observed_at) id,observed_at FROM quota_cycle_samples
-    WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
-    ORDER BY observed_at,received_at DESC,id DESC
-  ) SELECT sample.id,sample.observation_id,sample.provider_id,latest_samples.observed_at,sample.snapshot
-    FROM latest_samples JOIN quota_cycle_samples sample USING (id)
-    ORDER BY latest_samples.observed_at`, [accountId, kind, unit, windowKey]);
+  const samples = await readLatestSeriesSamples(db, [accountId, kind, unit, windowKey]);
   const { rows: previousCycles } = await db.query(`SELECT id,version,confirmed_at FROM quota_cycles
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`, [accountId, kind, unit, windowKey]);
   const prior = new Map(previousCycles.map(row => [row.id, row]));

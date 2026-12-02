@@ -13,6 +13,7 @@ const { prepareAttempt, attemptRelation, createPreservedAttemptReader } = requir
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { ensureQuotaCycleSchema } = require('../utils/quota-cycle-schema');
 const { listReconciliationSeries } = require('../utils/quota-cycle-work');
+const { readLatestSeriesSamples } = require('../utils/quota-cycle-samples');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
 test('原周期入口继续导出独立查询与建表模块的公开接口', () => {
@@ -304,8 +305,10 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     await ensureQuotaHistorySchema(db);
     await ensureQuotaCycleSchema(db);
     await db.query('CREATE INDEX idx_quota_series_work ON quota_cycle_series(due_at) WHERE dirty OR due_at IS NOT NULL');
+    await db.query('CREATE INDEX idx_quota_cycle_samples_series ON quota_cycle_samples(account_id,kind,unit,window_key,observed_at)');
     await cycle.ensureQuotaCycleSchema(db);
     assert.equal((await db.query("SELECT to_regclass('idx_quota_series_work') AS name")).rows[0].name, null);
+    assert.equal((await db.query("SELECT to_regclass('idx_quota_cycle_samples_series') AS name")).rows[0].name, null);
     await db.query('SET enable_seqscan=off');
     try {
       const plan = await listReconciliationSeries({ query: (sql, params) => db.query(`EXPLAIN ${sql}`, params) }, new Date(t(0)));
@@ -313,6 +316,11 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       assert.match(indexPlans, /idx_quota_series_dirty/);
       assert.match(indexPlans, /idx_quota_series_clean_due/);
       assert.match(indexPlans, /Index Cond: \(due_at <=/);
+      const samplePlan = await readLatestSeriesSamples({ query: (sql, params) => db.query(`EXPLAIN ${sql}`, params) },
+        [account, 'window', 'percent', '5h']);
+      const sampleNodes = samplePlan.map(row => row['QUERY PLAN']).join('\n');
+      assert.match(sampleNodes, /Index Only Scan using idx_quota_cycle_samples_latest/);
+      assert.doesNotMatch(sampleNodes, /Sort Key: .*received_at/);
     } finally {
       await db.query('RESET enable_seqscan');
     }
