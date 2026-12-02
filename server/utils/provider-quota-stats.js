@@ -230,35 +230,61 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const dailyItemFilter = itemScope(options, 'fd', [...params]);
   const rawItemFilter = itemScope(options, 'oi', params);
   const itemJoin = rawItemFilter ? 'JOIN' : 'LEFT JOIN';
+  const endExclusive = "(($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')";
   if (options.status && options.status !== 'stale') { params.push(options.status); }
-  const statusFilter = options.status && options.status !== 'stale' ? ` AND COALESCE(attempt.status, CASE WHEN a.last_attempt_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') THEN a.last_attempt_status END) = $${params.length}` : '';
-  const latest = await pool.query(`SELECT a.provider_id, COALESCE(p.name, o.provider_name, fallback.provider_name) AS provider_name,
-    a.id AS account_id, a.label, i.kind, i.unit, i.window_key, i.total, i.used, i.remaining, i.used_percent, i.resets_at, i.quality,
-    COALESCE(i.observed_at, o.observed_at, fallback.last_observed_at) AS observed_at, CASE WHEN o.id IS NOT NULL THEN o.status WHEN fallback.last_observed_at IS NOT NULL THEN 'success' ELSE 'unknown' END AS status, COALESCE(attempt.checked_at, CASE WHEN a.last_attempt_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') THEN a.last_attempt_at END) AS last_attempt_at,
-    COALESCE(attempt.status, CASE WHEN a.last_attempt_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') THEN a.last_attempt_status END) AS last_attempt_status
-    FROM ${ACCOUNT_RELATION} a LEFT JOIN providers p ON p.id = a.provider_id
-    LEFT JOIN LATERAL (SELECT o0.checked_at,o0.status FROM provider_quota_observations o0 WHERE o0.account_id = a.id AND o0.provider_id = a.provider_id
-      AND o0.checked_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') ORDER BY o0.checked_at DESC, o0.id DESC LIMIT 1) attempt ON TRUE
-    LEFT JOIN LATERAL (SELECT o1.* FROM provider_quota_observations o1 WHERE o1.account_id = a.id
-      AND o1.status IN ('success', 'partial') AND EXISTS (SELECT 1 FROM provider_quota_observation_items vi WHERE vi.observation_id = o1.id) AND o1.observed_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')
-      ORDER BY o1.observed_at DESC, o1.id DESC LIMIT 1) o ON TRUE
-    LEFT JOIN LATERAL (SELECT d0.provider_name, d0.last_observed_at FROM provider_quota_daily_agg d0
-      WHERE d0.account_id = a.id  AND d0.date <= $2::date AND d0.kind != 'status'
-      ORDER BY d0.last_observed_at DESC NULLS LAST LIMIT 1) fallback ON TRUE
+  const statusFilter = options.status && options.status !== 'stale' ? `WHERE last_attempt_status = $${params.length}` : '';
+  const latest = await pool.query(`WITH eligible_mappings AS MATERIALIZED (
+    SELECT * FROM (
+      SELECT a.id AS account_id, a.provider_id, a.label,
+        COALESCE(attempt.checked_at, CASE WHEN a.last_attempt_at < ${endExclusive} THEN a.last_attempt_at END) AS last_attempt_at,
+        COALESCE(attempt.status, CASE WHEN a.last_attempt_at < ${endExclusive} THEN a.last_attempt_status END) AS last_attempt_status
+      FROM ${ACCOUNT_RELATION} a
+      LEFT JOIN LATERAL (
+        SELECT o0.checked_at, o0.status FROM provider_quota_observations o0
+        WHERE o0.account_id = a.id AND o0.provider_id = a.provider_id AND o0.checked_at < ${endExclusive}
+        ORDER BY o0.checked_at DESC, o0.id DESC LIMIT 1
+      ) attempt ON TRUE
+      WHERE a.active = TRUE AND a.legacy = FALSE AND $1::date <= $2::date AND ${permission}
+    ) mappings ${statusFilter}
+  ), account_observations AS MATERIALIZED (
+    SELECT accounts.account_id, COALESCE(o.provider_name, fallback.provider_name) AS provider_name,
+      i.kind, i.unit, i.window_key, i.total, i.used, i.remaining, i.used_percent, i.resets_at, i.quality,
+      COALESCE(i.observed_at, o.observed_at, fallback.last_observed_at) AS observed_at,
+      CASE WHEN o.id IS NOT NULL THEN o.status WHEN fallback.last_observed_at IS NOT NULL THEN 'success' ELSE 'unknown' END AS status
+    FROM (SELECT DISTINCT account_id FROM eligible_mappings) accounts
+    LEFT JOIN LATERAL (
+      SELECT o1.id, o1.provider_name, o1.observed_at, o1.status FROM provider_quota_observations o1
+      WHERE o1.account_id = accounts.account_id AND o1.status IN ('success', 'partial')
+        AND EXISTS (SELECT 1 FROM provider_quota_observation_items vi WHERE vi.observation_id = o1.id)
+        AND o1.observed_at < ${endExclusive}
+      ORDER BY o1.observed_at DESC, o1.id DESC LIMIT 1
+    ) o ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT d0.provider_name, d0.last_observed_at FROM provider_quota_daily_agg d0
+      WHERE d0.account_id = accounts.account_id AND d0.date <= $2::date AND d0.kind != 'status'
+      ORDER BY d0.last_observed_at DESC NULLS LAST LIMIT 1
+    ) fallback ON TRUE
     ${itemJoin} LATERAL (
       SELECT DISTINCT ON (candidate.kind, candidate.unit, candidate.window_key) candidate.* FROM (
         SELECT oi.kind, oi.unit, oi.window_key, oi.total, oi.used, oi.remaining, oi.used_percent, oi.resets_at, oi.observed_at, oi.quality, vo.checked_at AS sample_checked_at, oi.id AS sample_order
         FROM provider_quota_observation_items oi JOIN provider_quota_observations vo ON vo.id = oi.observation_id
-        WHERE oi.account_id = a.id  AND vo.status IN ('success','partial')
-          AND oi.observed_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')${rawItemFilter}
+        WHERE oi.account_id = accounts.account_id AND vo.status IN ('success','partial')
+          AND oi.observed_at < ${endExclusive}${rawItemFilter}
         UNION ALL
         SELECT fd.kind, fd.unit, fd.window_key, fd.last_total, fd.last_used, fd.last_remaining, fd.last_used_percent,
           (fd.quality->>'last_resets_at')::timestamptz, fd.last_observed_at, fd.quality, NULL::timestamptz AS sample_checked_at, 0::bigint AS sample_order
-        FROM provider_quota_daily_agg fd WHERE fd.account_id = a.id
+        FROM provider_quota_daily_agg fd WHERE fd.account_id = accounts.account_id
           AND fd.date <= $2::date AND fd.kind != 'status' AND fd.last_observed_at IS NOT NULL${dailyItemFilter}
       ) candidate ORDER BY candidate.kind, candidate.unit, candidate.window_key, candidate.observed_at DESC NULLS LAST, candidate.sample_checked_at DESC NULLS LAST, candidate.sample_order DESC
     ) i ON TRUE
-    WHERE a.active = TRUE AND a.legacy = FALSE AND $1::date <= $2::date AND ${permission}${statusFilter} ORDER BY a.provider_id, a.id, i.kind, i.window_key`, params);
+  )
+    SELECT mapping.provider_id, COALESCE(p.name, observation.provider_name) AS provider_name,
+      mapping.account_id, mapping.label, observation.kind, observation.unit, observation.window_key,
+      observation.total, observation.used, observation.remaining, observation.used_percent, observation.resets_at, observation.quality,
+      observation.observed_at, observation.status, mapping.last_attempt_at, mapping.last_attempt_status
+    FROM eligible_mappings mapping JOIN account_observations observation USING (account_id)
+    LEFT JOIN providers p ON p.id = mapping.provider_id
+    ORDER BY mapping.provider_id, mapping.account_id, observation.kind, observation.window_key`, params);
   const trendParams = [options.start, options.end];
   const trendScope = accountScope(options, scope, userId, trendParams);
   const trendFilter = itemScope(options, 'd', trendParams);

@@ -165,6 +165,19 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     assert.ok(sharedFailed.trend.every(row => row.provider_id === 'p1'), '共享账户也按(account_id,provider_id)限制，不能仅按account_id');
     assert.equal(sharedFailed.coverage.samples, 4);
     assert.equal(sharedFailed.coverage.started_at.toISOString(), '2026-01-02T00:00:00.000Z', 'status过滤历史起点排除未选中的legacy账户');
+    let windowPlan;
+    const sharedWindow = await queryProviderQuotaOverview({ async query(sql, params) {
+      if (sql.includes('candidate.sample_order')) {
+        const { rows } = await db.query(`EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF) ${sql}`, params);
+        windowPlan = rows[0]['QUERY PLAN'][0].Plan;
+      }
+      return db.query(sql, params);
+    } }, { ...range, account_id: '00000000-0000-0000-0000-000000000001', window_key: 'monthly' }, 'user', 1);
+    const findWindowScan = plan => plan.Alias === 'fd' ? plan : (plan.Plans || []).map(findWindowScan).find(Boolean);
+    assert.equal(findWindowScan(windowPlan)?.['Actual Loops'], 1, '两个供应商共享的账户只扫描一次窗口候选');
+    assert.deepEqual(sharedWindow.accounts.map(row => [row.provider_id, row.last_attempt_status, row.used_percent]), [
+      ['p1', 'failed', 20], ['p2', 'success', 20]
+    ]);
     const windows = await queryProviderQuotaOverview(db, { ...range, provider_id: 'p1' }, 'user', 1);
     assert.equal(windows.groups.find(row => row.unit === 'USD').remaining, 80, 'legacy不纳入当前总量');
     assert.equal(windows.accounts.find(row => row.kind === 'balance').status, 'failed', '明细清理后保持持久失败状态');

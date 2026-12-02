@@ -50,10 +50,8 @@ async function main() {
     const range = {start:'2026-10-11',end:'2026-10-12'};
     const plans = [];
     const explainPool = {async query(sql,params) {
-      if (/^SELECT/.test(sql.trim())) {
-        const plan = await pool.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`,params);
-        plans.push(plan.rows[0]['QUERY PLAN'][0]);
-      }
+      const plan = await pool.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`,params);
+      plans.push(plan.rows[0]['QUERY PLAN'][0]);
       return pool.query(sql,params);
     }};
     let data = await stats.queryProviderQuotaOverview(explainPool,range,'user',1);
