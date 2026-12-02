@@ -763,6 +763,44 @@ test('real identity project/cwd snapshot and no-upstream persistence read final 
   assert.equal(identity.sessionId, 'session');
 });
 
+test('PostgreSQL billing corrections neither enqueue nor wait for terminal sampling again', async context => {
+  const { Pool } = require('pg');
+  const { randomUUID } = require('node:crypto');
+  const cluster = createIsolatedPostgresFixture(context, 'terminal-once');
+  const db = cluster.track(new Pool(cluster.connection));
+  await cluster.assertIsolation(db);
+  const capture = require('../utils/request-quota-capture');
+  await db.query('CREATE TABLE providers(id TEXT PRIMARY KEY)');
+  await require('../utils/provider-quota-history').ensureQuotaHistorySchema(db);
+  await capture.ensureRequestQuotaSchema(db);
+  const id = randomUUID();
+  await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,started_at,status,capture_status,capture_mode)
+    VALUES($1,$2,'fixture',NOW(),'running','pending','async')`, [id, randomUUID()]);
+  await capture.endAttempt(id, { status: 'success', total_tokens: 10 }, { pool: db });
+  await db.query(`UPDATE quota_capture_jobs SET status='running',lease_until=NOW()+INTERVAL '1 minute' WHERE attempt_id=$1`, [id]);
+  const statements = [];
+  const instrumentedPool = {
+    query(...args) { statements.push(args[0]); return db.query(...args); },
+    async connect() {
+      const client = await db.connect();
+      return {
+        query(...args) { statements.push(args[0]); return client.query(...args); },
+        release() { client.release(); },
+      };
+    },
+  };
+  await capture.endAttempt(id, { status: 'failed', usage_record_id: 77, total_tokens: 20, points: '0.000020' }, {
+    pool: instrumentedPool, mode: 'strict', strictTimeoutMs: 100,
+  });
+  assert.ok(statements.every(sql => !sql.includes('quota_capture_jobs')));
+  assert.deepEqual((await db.query('SELECT status,total_tokens,points,usage_record_id FROM request_attempts WHERE id=$1', [id])).rows, [
+    { status: 'success', total_tokens: '20', points: '0.000020', usage_record_id: '77' },
+  ]);
+  assert.deepEqual((await db.query('SELECT phase,status FROM quota_capture_jobs WHERE attempt_id=$1', [id])).rows, [
+    { phase: 'terminal', status: 'running' },
+  ]);
+});
+
 test('logical request schema is idempotent in isolated PostgreSQL', async context => {
   const { Pool } = require('pg');
   const cluster = createIsolatedPostgresFixture(context, 'quota-logical');

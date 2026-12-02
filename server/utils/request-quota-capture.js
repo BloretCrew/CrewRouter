@@ -254,15 +254,13 @@ async function endAttempt(id, metadata = {}, options = {}) {
   const db = options.pool || getQuotaCapturePool();
   const config = await getCaptureConfig(db);
   const client = await db.connect();
-  let accountId;
-  let attemptMode;
+  let runTerminalSampling = false;
   try {
     await client.query('BEGIN');
-    const existing = await client.query('SELECT * FROM request_attempts WHERE id=$1 FOR UPDATE', [id]);
+    const existing = await client.query('SELECT id,account_id,status,capture_mode,capture_status FROM request_attempts WHERE id=$1 FOR UPDATE', [id]);
     if (!existing.rows.length) throw new Error('request_attempt_missing');
     const attempt = existing.rows[0];
-    accountId = attempt.account_id;
-    attemptMode = attempt.capture_mode;
+    const firstTerminalWrite = attempt.status === 'running';
     const assignments = USAGE_FIELDS.map((field, i) => `${field}=COALESCE($${i + 7}::numeric,${field})`).join(',');
     await client.query(`UPDATE request_attempts SET ended_at=COALESCE(ended_at,$2::timestamptz),
       status=CASE WHEN status='running' THEN $3 ELSE status END, error_class=COALESCE(error_class,$4),
@@ -270,14 +268,18 @@ async function endAttempt(id, metadata = {}, options = {}) {
     [id, metadata.ended_at || new Date().toISOString(), TERMINAL.has(metadata.status) ? metadata.status : 'failed',
       ERROR_CLASSES.has(metadata.error_class) ? metadata.error_class : null, metadata.usage_record_id || null,
       ['actual', 'estimated', 'unknown'].includes(metadata.usage_quality) ? metadata.usage_quality : null, ...usageValues(metadata)]);
-    await enqueue(client, attempt, 'terminal', !config.enabled ? 'capture_disabled' : attempt.capture_status === 'unsupported' ? 'capture_unavailable' : null);
-    await markDirty(client, accountId);
+    if (firstTerminalWrite) {
+      const reason = !config.enabled ? 'capture_disabled' : attempt.capture_status === 'unsupported' ? 'capture_unavailable' : null;
+      await enqueue(client, attempt, 'terminal', reason);
+      runTerminalSampling = !reason && (options.mode || attempt.capture_mode || config.mode) === 'strict';
+    }
+    await markDirty(client, attempt.account_id);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
   } finally { client.release(); }
-  if ((options.mode || attemptMode || config.mode) === 'strict' && config.enabled) await runStrictJob(db, id, 'terminal', { ...options, config });
+  if (runTerminalSampling) await runStrictJob(db, id, 'terminal', { ...options, config });
 }
 
 async function finishJob(db, job, status, error, observation) {
