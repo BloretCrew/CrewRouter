@@ -1,4 +1,5 @@
 'use strict';
+const INTERNAL_LLM_MAX_TOKENS = 8000;
 const crypto = require('crypto');
 
 const { pool } = require('../../models/database');
@@ -553,33 +554,39 @@ async function* streamInternalLLM(promptText, userId, apiKeyId = null, modelId =
 }
 
 function buildSessionDigest(records) {
-  const parts = [];
-  const toolResults = [];
+  const half = 15000;
+  let first = '';
+  let last = '';
+  let length = 0;
+  const recentTools = [];
+  function append(text) {
+    const part = length ? `\n${text}` : text;
+    if (first.length < half) first += part.slice(0, half - first.length);
+    last = (last + part).slice(-half);
+    length += part.length;
+  }
   for (const rec of records) {
     for (const e of rec.events || []) {
       if (e.type === 'text' && (e.role === 'user' || e.role === 'assistant')) {
-        parts.push(`${e.role === 'user' ? '[用户]' : '[助手]'} ${cleanDisplayText(String(e.text || '')).slice(0, 1500)}`);
+        append(`${e.role === 'user' ? '[用户]' : '[助手]'} ${cleanDisplayText(String(e.text || '')).slice(0, 1500)}`);
       } else if (e.type === 'tool_call') {
-        parts.push(`[工具调用] ${String(e.name || 'unknown').slice(0, 100)}: ${cleanDisplayText(String(e.argsPreview || '')).slice(0, 200)}`);
+        append(`[工具调用] ${String(e.name || 'unknown').slice(0, 100)}: ${cleanDisplayText(String(e.argsPreview || '')).slice(0, 200)}`);
       } else if (e.type === 'tool_result') {
-        toolResults.push(e);
+        recentTools.push(e);
+        if (recentTools.length > 5) recentTools.shift();
       }
     }
   }
-  const recentTools = toolResults.slice(-5);
   const errorTools = recentTools.filter(e => e.is_error);
   const normalTools = recentTools.filter(e => !e.is_error);
   const selectedTools = errorTools.concat(normalTools).slice(0, 5);
   for (const e of selectedTools) {
     const result = cleanDisplayText(String(e.resultPreview || '')).slice(0, LIMIT_TOOL_RESULT);
-    if (result) parts.push(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
+    if (result) append(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
   }
-  let text = parts.join('\n');
-  if (text.length > 30000) {
-    const half = 15000;
-    text = text.slice(0, half) + '\n[……中间内容省略……]\n' + text.slice(-half);
-  }
-  return text;
+  if (length <= half) return first;
+  if (length <= 2 * half) return first + last.slice(2 * half - length);
+  return `${first}\n[……中间内容省略……]\n${last}`;
 }
 
 module.exports = { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD };

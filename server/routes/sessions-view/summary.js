@@ -1,38 +1,35 @@
 'use strict';
 const express = require('express');
+const { sessionKeyFilter } = require('../../utils/usage-session-sql');
 const router = express.Router();
-const { crypto, pool, requireAuth, Logger, config, expandSessionMessages, getInternalAccessToken, resolveSummaryApiKeyId, formatSummaryError, ensureClientEventsTable, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, resolveSummaryTarget, resolveSummaryModelId, callInternalLLM, readWebStream, streamInternalLLM, buildSessionDigest, SESSION_KEY_SQL, DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD } = require('./shared');
+const { pool, requireAuth, Logger, truncStr, parseMessagesToEvents, resolveSummaryTarget, callInternalLLM, streamInternalLLM, buildSessionDigest, LIMIT_TEXT } = require('./shared');
 
 router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
   try {
     const uid = req.authUser.id;
     const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
     if (!sessionKey) return res.status(400).json({ error: '缺少 sessionKey' });
-    // 属主校验：该会话必须有当前用户的记录
-    const summaryWhere = `${SESSION_KEY_SQL} = $2`;
-    const own = await pool.query(
-      `SELECT COUNT(*)::int AS n FROM usage_records u WHERE u.user_id = $1 AND ${summaryWhere}`,
-      [uid, sessionKey]);
-    if (!own.rows[0].n) return res.status(404).json({ error: '会话不存在' });
-    // 按会话键表达式读取，兼容显式 sessionId 与 bucket-* 会话
     const recRes = await pool.query(
-      `SELECT id, api_key_id, messages, response, reasoning_content, created_at FROM usage_records u
-        WHERE u.user_id = $1 AND ${summaryWhere}
+      `SELECT id, api_key_id, messages, LEFT(BTRIM(response, E' \\t\\r\\n'), $3::int) AS response FROM usage_records u
+        WHERE u.user_id = $1 AND ${sessionKeyFilter('u')}
         ORDER BY created_at ASC, id ASC LIMIT 1000`,
-      [uid, sessionKey]);
+      [uid, sessionKey, LIMIT_TEXT]);
+    if (!recRes.rows.length) return res.status(404).json({ error: '会话不存在' });
     const summaryTarget = await resolveSummaryTarget(uid, recRes.rows);
     const summaryApiKeyId = summaryTarget.apiKeyId;
     if (!summaryApiKeyId) return res.status(400).json({ error: '会话没有可用的 API Key' });
     const summaryModelId = summaryTarget.modelId;
     if (!summaryModelId) return res.status(400).json({ error: '当前会话 API Key 没有可用模型绑定' });
-    const allEvents = [];
-    for (const row of recRes.rows) {
-      for (const e of parseMessagesToEvents(row.messages)) allEvents.push(e);
-      const rt = truncStr(String(row.response || '').trim(), LIMIT_TEXT);
-      if (rt) allEvents.push({ type: 'text', role: 'assistant', text: rt });
+    function* digestRecords() {
+      for (const row of recRes.rows) {
+        const events = parseMessagesToEvents(row.messages);
+        const response = truncStr(String(row.response || '').trim(), LIMIT_TEXT);
+        if (response) events.push({ type: 'text', role: 'assistant', text: response });
+        yield { events };
+      }
     }
-    if (!allEvents.length) return res.status(400).json({ error: '会话没有可总结的内容' });
-    const digest = buildSessionDigest([{ events: allEvents }]);
+    const digest = buildSessionDigest(digestRecords());
+    if (!digest) return res.status(400).json({ error: '会话没有可总结的内容' });
     const prompt = [
       '你是一名会话记录整理员。请为没有参与原对话的人生成一份准确、可执行的中文总结，让读者快速理解用户真实需求、关键堵点和最终交付物。',
       '使用 Markdown 标题和紧凑列表，必须包含：## 分类标签（只给出一个，例如修 Bug、功能开发、调研）、## 目标、## 做了什么、## 关键决定、## 当前状态、## 下一步建议。',
@@ -45,7 +42,8 @@ router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
       `INSERT INTO session_summaries (user_id, session_key, summary, model)
        VALUES ($1,$2,$3,$4)
        ON CONFLICT (user_id, session_key)
-       DO UPDATE SET summary = EXCLUDED.summary, model = EXCLUDED.model, created_at = CURRENT_TIMESTAMP`,
+       DO UPDATE SET summary = EXCLUDED.summary, model = EXCLUDED.model, created_at = CURRENT_TIMESTAMP
+       RETURNING created_at`,
       [uid, sessionKey, summary, summaryModelId]
     );
     const wantStream = req.query.stream === '1' || (req.headers.accept || '').includes('text/event-stream');
@@ -59,11 +57,7 @@ router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
         return res.status(502).json({ error: err.message || '总结生成失败' });
       }
       if (!summary) return res.status(502).json({ error: '模型未返回内容' });
-      await persistSummary(summary);
-      const saved = await pool.query(
-        'SELECT created_at FROM session_summaries WHERE user_id = $1 AND session_key = $2',
-        [uid, sessionKey]
-      );
+      const saved = await persistSummary(summary);
       return res.json({ sessionKey, summary, createdAt: saved.rows[0]?.created_at || null });
     }
 
@@ -92,11 +86,7 @@ router.post('/sessions/:sessionKey/summary', requireAuth, async (req, res) => {
         writeEvent({ type: 'error', error: '模型未返回有效内容' });
         return res.end();
       }
-      await persistSummary(full);
-      const saved = await pool.query(
-        'SELECT created_at FROM session_summaries WHERE user_id = $1 AND session_key = $2',
-        [uid, sessionKey]
-      );
+      const saved = await persistSummary(full);
       writeEvent({ type: 'done', summary: full, createdAt: saved.rows[0]?.created_at || new Date().toISOString() });
       res.end();
     } catch (err) {

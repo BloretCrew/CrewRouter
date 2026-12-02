@@ -25,19 +25,27 @@ assert(formatSummaryError({ error: { message: 'x'.repeat(10000) } }, 500).length
 
 const routes = new Map();
 let writes = 0;
+let missing = false;
+let reads = 0;
 const router = { get() {}, post(url, ...handlers) { routes.set(url, handlers.at(-1)); } };
 const pool = { async query(sql) {
-  if (sql.includes('COUNT(*)::int AS n')) return { rows: [{ n: 1 }] };
-  if (sql.includes('SELECT id, api_key_id, messages')) return { rows: [{ api_key_id: 5, messages: [{ role: 'user', content: '请总结本次修改' }] }] };
-  if (sql.includes('queued_model_id')) return { rows: [{ id: 5, queued_model_id: 'model' }] };
-  if (sql.includes('INSERT INTO session_summaries')) { writes++; return { rows: [] }; }
-  if (sql.includes('SELECT created_at')) return { rows: [{ created_at: '2026-09-17' }] };
+  if (sql.includes('SELECT id, api_key_id, messages')) {
+    reads++;
+    assert.match(sql, /u\.user_id = \$1 AND md5/);
+    return { rows: missing ? [] : [{ api_key_id: 5, messages: [{ role: 'user', content: '请总结本次修改' }] }] };
+  }
+  if (sql.includes('INSERT INTO session_summaries')) {
+    assert.match(sql, /RETURNING created_at/);
+    writes++;
+    return { rows: [{ created_at: '2026-09-17' }] };
+  }
   throw Error(`Unexpected query: ${sql}`);
 } };
 let upstream;
 const context = {
   require(name) {
     if (name === 'express') return { Router: () => router };
+    if (name === '../../utils/usage-session-sql') return require('../utils/usage-session-sql');
     if (name === './shared') return {
       ...sessionShared, pool, requireAuth() {}, Logger: { error() {} },
       config: { app: { port: 20003 } }, formatSummaryError,
@@ -75,6 +83,18 @@ async function invoke(stream) {
   return { text, json, status };
 }
 async function main() {
+  missing = true;
+  assert.equal((await invoke(false)).status, 404);
+  assert.equal(reads, 1);
+  missing = false;
+  for (const count of [1, 13, 20, 30]) {
+    const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(1494, '文') }));
+    const text = events.map(event => `[用户] ${event.text}`).join('\n');
+    const expectedDigest = text.length > 30000 ? `${text.slice(0, 15000)}\n[……中间内容省略……]\n${text.slice(-15000)}` : text;
+    assert.equal(sessionShared.buildSessionDigest((function* () {
+      for (const event of events) yield { events: [event] };
+    })()), expectedDigest);
+  }
   upstream = new Response(JSON.stringify(upstreamError), { status: 429 });
   const plain = await invoke(false);
   assert.equal(plain.status, 502);
@@ -89,7 +109,7 @@ async function main() {
   assert(!partial.text.includes('"type":"done"'));
   assert.equal(writes, 0, '失败时不得缓存总结');
   upstream = new Response('data: {"choices":[{"delta":{"content":"总结正文"}}]}\n\ndata: [DONE]\n\n');
-  assert.match((await invoke(true)).text, /"type":"done"/);
+  assert.match((await invoke(true)).text, /"type":"done".*"createdAt":"2026-09-17"/);
   assert.equal(writes, 1);
   console.log('PASS summary error formatting, HTTP/SSE propagation, no error persistence and successful retry');
 }
