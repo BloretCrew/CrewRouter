@@ -3,13 +3,10 @@
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
-const { addMoney } = require('./money');
+const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
 const { DEFAULTS } = require('./request-quota-config');
 const Logger = require('../logger');
 
-const DIMENSIONS = ['user', 'team', 'model', 'project', 'client', 'key', 'session'];
-const dimensionColumns = { user: 'user_id', team: 'team_id', model: 'model', project: 'project_id', client: 'source', key: 'api_key_id', session: 'session_id' };
-const numericFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'total_tokens', 'weighted_tokens', 'points'];
 const snapshotFields = ['id', 'logical_request_id', 'user_id', 'team_id', 'api_key_id', 'project_id', 'session_id', 'source', 'platform', 'model', 'requested_model', 'streaming', 'provider_id', 'account_id', 'started_at', 'ended_at', 'status', 'error_class', 'usage_record_id', ...numericFields, 'usage_quality', 'capture_status', 'termination_quality'];
 const uuid = value => {
   const hex = crypto.createHash('sha256').update(value).digest('hex').slice(0, 32);
@@ -183,37 +180,6 @@ async function linkRequests(db, interval, cycle, version, preserved = []) {
   ) UPDATE quota_change_intervals SET quality=$5::jsonb WHERE id=$1`,
   [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality)]);
 }
-function summarize(rows) {
-  const result = { attempts: rows.length, logical_requests: new Set(rows.map(row => row.snapshot.logical_request_id || row.attempt_id)).size,
-    certain: 0, candidate: 0, pending: 0, success: 0, failed: 0, cancelled: 0, retries: 0, streaming: 0, unknown_usage: 0, estimated_usage: 0, inferred_terminal: 0,
-    first_request_at: null, last_request_at: null, latency_ms: { p50: null, p95: null, p99: null }, throughput_per_second: null };
-  for (const field of numericFields) result[field] = null;
-  const latency = [];
-  for (const row of rows) {
-    const s = row.snapshot;
-    if (s.termination_quality?.end_time_inferred) result.inferred_terminal++;
-    result[row.relation]++;
-    if (s.status === 'success') result.success++; else if (s.status === 'cancelled') result.cancelled++; else result.failed++;
-    if (s.streaming) result.streaming++;
-    if (s.usage_quality === 'estimated') result.estimated_usage++;
-    if (s.usage_quality === 'unknown' || s.total_tokens == null) result.unknown_usage++;
-    for (const field of numericFields) if (s[field] != null) result[field] = field === 'points' ? addMoney(result[field], s[field]) : (result[field] || 0) + Number(s[field]);
-    if (s.started_at && (!result.first_request_at || new Date(s.started_at) < new Date(result.first_request_at))) result.first_request_at = s.started_at;
-    const last = s.ended_at || s.started_at;
-    if (last && (!result.last_request_at || new Date(last) > new Date(result.last_request_at))) result.last_request_at = last;
-    if (s.ended_at && !s.termination_quality?.end_time_inferred) latency.push(new Date(s.ended_at) - new Date(s.started_at));
-  }
-  result.retries = result.attempts - result.logical_requests;
-  latency.sort((a, b) => a - b);
-  for (const [key, p] of [['p50', .5], ['p95', .95], ['p99', .99]]) {
-    if (!latency.length) continue;
-    const index = (latency.length - 1) * p, lower = Math.floor(index), upper = Math.ceil(index);
-    result.latency_ms[key] = latency[lower] + (latency[upper] - latency[lower]) * (index - lower);
-  }
-  const seconds = (new Date(result.last_request_at) - new Date(result.first_request_at)) / 1000;
-  if (seconds > 0) result.throughput_per_second = result.attempts / seconds;
-  return result;
-}
 async function requestFacts(db, cycleId, userId) {
   const result = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests
     WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"}
@@ -221,31 +187,10 @@ async function requestFacts(db, cycleId, userId) {
   userId == null ? [cycleId] : [cycleId, String(userId)]);
   return result.rows;
 }
-function filterFacts(rows, options = {}) {
-  return rows.filter(row => Object.entries({ user_id: 'user_id', team_id: 'team_id', model_id: 'model', request_source: 'source', workspace_path: 'project_id', api_key_id: 'api_key_id' }).every(([key, field]) => !options[key] || String(row.snapshot[field]) === String(options[key])));
-}
-async function report(db, cycle, facts, { userId, options = {}, coverage = captureCoverage(facts) } = {}) {
-  const rows = filterFacts(facts, options);
-  const summary = summarize(rows), dimensions = {};
-  for (const dimension of DIMENSIONS) {
-    const groups = new Map();
-    for (const row of rows) {
-      const key = row.snapshot[dimensionColumns[dimension]] ?? null;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(row);
-    }
-    dimensions[dimension] = [...groups].map(([key, members]) => {
-      const value = summarize(members);
-      return { key, ...value, request_share: summary.attempts ? value.attempts / summary.attempts : null,
-        token_share: summary.total_tokens > 0 ? (value.total_tokens || 0) / summary.total_tokens : null,
-        points_share: summary.points > 0 ? (value.points || 0) / summary.points : null };
-    }).sort((a, b) => b.attempts - a.attempts);
-  }
+async function report(db, cycle, facts, { userId, options = {}, coverage } = {}) {
   const totals = await db.query(`SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
     COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`, [cycle.id]);
-  return { cycle, summary, dimensions, quota: totals.rows[0], contribution_scope: userId == null ? 'all_authorized_requests' : 'self',
-    coverage: { exact_request_cost: false, platform_requests_complete: false, samples_preserved: true, requests_preserved: true, ...coverage },
-    caveats: ['额度为区间观测，不是单请求账单；可能包含平台外使用。', '请求、Token和积分贡献比例不代表上游额度分摊。'] };
+  return buildReport(cycle, totals.rows[0], facts, { userId, options, coverage });
 }
 async function publish(db, cycle, reason, facts, coverage) {
   const payload = await report(db, cycle, facts, { coverage });
@@ -374,25 +319,6 @@ async function markSeriesDirty(db, accountId) {
   const installed = await db.query("SELECT to_regclass('quota_cycle_series') AS name");
   if (!installed.rows[0]?.name) return;
   await db.query('UPDATE quota_cycle_series SET dirty=TRUE,request_dirty=TRUE WHERE account_id=$1', [accountId]);
-}
-function captureCoverage(facts) {
-  const result = { failed_samples: 0, unsupported_samples: 0, missing_samples: 0, post_start_baselines: 0, cached_samples: 0 };
-  for (const row of facts) {
-    const samples = row.snapshot.quota_samples || [];
-    for (const phase of ['baseline', 'terminal']) {
-      const phased = samples.filter(sample => sample.phase === phase);
-      if (!phased.length || !phased.some(sample => sample.normalized_snapshot?.items?.length)) result.missing_samples++;
-      for (const sample of phased) {
-        const quality = sample.quality || {};
-        if (['failed', 'rate_limited', 'pending', 'running'].includes(quality.status)) result.failed_samples++;
-        if (quality.status === 'unsupported') result.unsupported_samples++;
-        if (quality.post_start_baseline && phase === 'baseline') result.post_start_baselines++;
-        if (sample.reused || quality.cached) result.cached_samples++;
-      }
-    }
-  }
-  result.gap = Object.values(result).some(value => value > 0);
-  return result;
 }
 function groupRowsBy(rows, field) {
   const groups = new Map();
@@ -616,7 +542,7 @@ async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
   const params=[cycle.id];
   const conditions=['cycle_id=$1'];
   if (scope==='user') { params.push(String(userId)); conditions.push(`snapshot->>'user_id'=$${params.length}`); }
-  for (const [key,field] of Object.entries({user_id:'user_id',team_id:'team_id',model_id:'model',request_source:'source',workspace_path:'project_id',api_key_id:'api_key_id'})) {
+  for (const [key,field] of Object.entries(FACT_FILTERS)) {
     if (options[key]) { params.push(options[key]); conditions.push(`snapshot->>'${field}'=$${params.length}`); }
   }
   const source=`(SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests WHERE ${conditions.join(' AND ')}

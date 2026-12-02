@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const { Client } = require('pg');
 const crypto = require('node:crypto');
 const cycle = require('../utils/quota-cycle-analysis');
+const { buildReport } = require('../utils/quota-cycle-report');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -20,6 +21,25 @@ test('周期数值、变更分类、百分位与未知用量', () => {
   assert.equal(summary.total_tokens, 0);
   assert.equal(summary.points, null);
   assert.equal(summary.latency_ms.p95, 1000);
+});
+
+test('纯报告计算按模型汇总请求，采样覆盖率仍使用授权范围', () => {
+  const samples = [
+    { phase: 'baseline', reused: true, normalized_snapshot: { items: [{}] } },
+    { phase: 'terminal', quality: { status: 'failed' } },
+  ];
+  const facts = [
+    { attempt_id: 'primary', relation: 'certain', snapshot: { model: 'primary', user_id: 7, status: 'success', points: '0.123456', total_tokens: 5, quota_samples: samples } },
+    { attempt_id: 'secondary', relation: 'candidate', snapshot: { model: 'secondary', user_id: 7, status: 'failed', points: '0.654321', total_tokens: 9 } },
+  ];
+  const result = buildReport({ id: 'cycle' }, { intervals: 3 }, facts, { userId: 7, options: { model_id: 'primary' } });
+  assert.equal(result.summary.attempts, 1);
+  assert.equal(result.summary.points, '0.123456');
+  assert.deepEqual(result.dimensions.model.map(row => [row.key, row.token_share]), [['primary', 1]]);
+  assert.equal(result.coverage.missing_samples, 3);
+  assert.equal(result.coverage.cached_samples, 1);
+  assert.equal(result.coverage.failed_samples, 1);
+  assert.equal(result.contribution_scope, 'self');
 });
 
 test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重叠、保留、权限和导出', async context => {
