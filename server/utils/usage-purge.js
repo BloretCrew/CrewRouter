@@ -83,21 +83,22 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
     }
 
     await require('./provider-usage-history').archiveProviderUsage(client, { ids });
-    const analysis = await client.query(
-      `DELETE FROM usage_message_analysis
-       WHERE usage_id = ANY($1::int[])`,
-      [ids]
-    );
-    const deleted = await client.query(
-      `DELETE FROM usage_records
-       WHERE id = ANY($1::int[])`,
+    const { rows: [counts] } = await client.query(
+      `WITH removed_analysis AS (
+         DELETE FROM usage_message_analysis WHERE usage_id = ANY($1::int[]) RETURNING 1
+       ), analysis_count AS (
+         SELECT COUNT(*)::int AS total FROM removed_analysis
+       ), removed_usage AS (
+         DELETE FROM usage_records
+         WHERE id = ANY($1::int[]) AND (SELECT total FROM analysis_count) >= 0
+         RETURNING 1
+       )
+       SELECT (SELECT COUNT(*)::int FROM removed_usage) AS deleted,
+              (SELECT total FROM analysis_count) AS "analysisDeleted"`,
       [ids]
     );
     await client.query('COMMIT');
-    return {
-      deleted: deleted.rowCount || 0,
-      analysisDeleted: analysis.rowCount || 0,
-    };
+    return counts;
   } catch (err) {
     try {
       await client.query('ROLLBACK');

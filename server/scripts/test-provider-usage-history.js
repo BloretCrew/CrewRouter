@@ -1,7 +1,25 @@
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createRequire } = require('node:module');
+const vm = require('node:vm');
 const { Client } = require('pg');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
+
+function loadDeleteBatch(client) {
+  const filename = require.resolve('../utils/usage-purge');
+  const localRequire = createRequire(filename);
+  const module = { exports: {} };
+  const dependencies = {
+    '../models/database': { pool: { async connect() { return { query: client.query.bind(client), release() {} }; } } },
+    './retention-log': {},
+    './usage-agg': {},
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    module, require: name => dependencies[name] ?? localRequire(name),
+  }, { filename });
+  return module.exports.deleteBatch;
+}
 
 async function main() {
   const url = process.env.QUOTA_TEST_DATABASE_URL;
@@ -97,6 +115,30 @@ async function main() {
     } finally {
       await secondClient.end();
     }
+    await client.query(`ALTER TABLE usage_records ADD COLUMN plugin_meta jsonb;
+      DELETE FROM usage_message_analysis WHERE usage_id NOT IN (SELECT id FROM usage_records);
+      ALTER TABLE usage_message_analysis ADD FOREIGN KEY (usage_id) REFERENCES usage_records(id) ON DELETE CASCADE;
+      INSERT INTO usage_records VALUES
+        (12,'2025-01-01 01:00',1,'p','m',1,'codex',9,1,NULL),
+        (13,'2025-01-01 02:00',1,'p','m',1,'codex',7,2,NULL),
+        (14,'2025-01-01 03:00',1,'p','m',1,'codex',8,1,'{"attribution":{"sessionId":"pending"}}');
+      INSERT INTO usage_message_analysis VALUES (12,'/purge');
+      CREATE FUNCTION reject_usage_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'test purge failure';
+      END;
+      $$;
+      CREATE TRIGGER reject_usage_delete BEFORE DELETE ON usage_records
+      FOR EACH ROW WHEN (OLD.id = 12) EXECUTE FUNCTION reject_usage_delete();`);
+    const deleteBatch = loadDeleteBatch(client);
+    await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), /test purge failure/);
+    assert.equal((await client.query('SELECT usage_id::int FROM usage_message_analysis WHERE usage_id = 12')).rows[0].usage_id, 12);
+    assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id IN (12,13)')).rowCount, 0);
+    await client.query('DROP TRIGGER reject_usage_delete ON usage_records');
+    assert.deepEqual(await deleteBatch('2025-01-02T00:00:00Z', 10), { deleted: 2, analysisDeleted: 1 });
+    const purged = (await client.query("SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-01' ORDER BY tokens_used")).rows;
+    assert.deepEqual(purged, [{ workspace_path: '__unknown__', tokens_used: 7 }, { workspace_path: '/purge', tokens_used: 9 }]);
+    assert.equal((await client.query('SELECT id FROM usage_records WHERE id = 14')).rowCount, 1);
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
