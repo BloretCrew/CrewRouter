@@ -112,13 +112,37 @@ test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式
   agg.invalidateAggCoverageCache();
   await agg.computeDualPlan('2025-08-01', '2025-08-31');
   assert.equal(coverageReads, 2);
-  const daily = agg.foldAggDaily([
-    { date: '2025-08-01', request_count: '2', latency_count: 2, latency_sum: 50 },
-    { date: '2025-08-01', request_count: '1', latency_count: 1, latency_sum: 10 },
-  ], { latency: true });
-  assert.equal(daily.length, 1);
-  assert.equal(daily[0].requests, 3);
-  assert.equal(daily[0].avg_latency, 20);
+});
+
+test('并发规划共享归档边界读取，失效后不会返回或回填旧边界', async () => {
+  let completeOldRead;
+  let notifyOldReadStarted;
+  const oldReadStarted = new Promise(resolve => { notifyOldReadStarted = resolve; });
+  let coverageReads = 0;
+  const agg = loadUsageAgg({ async query(sql) {
+    if (sql.includes('to_regclass')) return { rows: [{ t: 'usage_daily_agg' }] };
+    assert.match(sql, /AS min_d/);
+    coverageReads++;
+    if (coverageReads === 1) {
+      return new Promise(resolve => {
+        completeOldRead = resolve;
+        notifyOldReadStarted();
+      });
+    }
+    return { rows: [{ min_d: '2025-07-01', max_d: '2025-08-31' }] };
+  } });
+  const plan = () => agg.computeDualPlan('2025-07-01', '2025-08-31');
+  const oldPlans = [plan(), plan()];
+  await oldReadStarted;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(coverageReads, 1);
+  agg.invalidateAggCoverageCache();
+  const current = await plan();
+  completeOldRead({ rows: [{ min_d: '2025-08-01', max_d: '2025-08-31' }] });
+  assert.deepEqual({ ...current.agg }, { start: '2025-07-01', end: '2025-08-31' });
+  for (const pending of oldPlans) assert.deepEqual((await pending).agg, current.agg);
+  assert.deepEqual((await plan()).agg, current.agg);
+  assert.equal(coverageReads, 2);
 });
 
 test('用户归档统计在数据库内汇总，并限制密钥排行的可见范围', async context => {

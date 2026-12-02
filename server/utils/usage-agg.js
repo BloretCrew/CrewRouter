@@ -2,7 +2,7 @@
  * 统计聚合表（任务书 Phase 1）：usage_daily_agg
  *
  * 作用：把 usage_records 按（天、用户、模型、密钥、客户端）聚合并永久保留，
- * 作为 /stats、/leaderboard 与后续限流长窗口计数的「窗口外真相源」，保证明细
+ * 作为用户用量总览的「窗口外真相源」，保证明细
  * 被清除（Phase 3）后统计/排行/长窗口计数仍连续。
  *
  * 设计约定：
@@ -12,8 +12,7 @@
  *   不会把两次运行的数字累加翻倍。
  * - 聚合数据永不删除（任务书追加约束）。
  * - 任务书列清单之外额外加了 prompt_tokens / completion_tokens 两列：
- *   统计页「输入/输出」卡片、/leaderboard 缓存命中率、daily 压缩边界标记
- *   都需要窗口外这部分数据，否则双轨合并后这些指标会断档。
+ *   统计页「输入/输出」卡片需要窗口外这部分数据，否则双轨合并后会断档。
  */
 
 const http = require('http');
@@ -129,33 +128,43 @@ function computeSplit(startDate, endDate, detailWindowDays) {
   return { detail: { start: cutoff, end: endDate }, agg: { start: startDate, end: aggEnd } };
 }
 
-// ---------- 双轨分流计划（/stats、/leaderboard 共用） ----------
+// ---------- 双轨分流计划 ----------
 
 /** 聚合表覆盖范围缓存（30s TTL，回填/每日聚合运行时更新） */
-let aggCoverageCache = { value: null, loadedAt: 0 };
+let aggCoverageCache = {};
 
 const maxStr = (a, b) => (a > b ? a : b);
 const minStr = (a, b) => (a < b ? a : b);
 
 /** 回填/每日聚合写入后调用，让统计端立即看到新覆盖范围 */
 function invalidateAggCoverageCache() {
-  aggCoverageCache = { value: null, loadedAt: 0 };
+  aggCoverageCache = {};
 }
 
-async function readAggCoverage() {
-  const now = Date.now();
-  if (aggCoverageCache.value && now - aggCoverageCache.loadedAt < AGG_COVERAGE_TTL_MS) {
-    return aggCoverageCache.value;
-  }
-  let value = { min: null, max: null };
+async function loadAggCoverage() {
   try {
     const { rows: [bounds] } = await pool.query(`SELECT to_char(MIN(agg_date), 'YYYY-MM-DD') AS min_d,
       to_char(MAX(agg_date), 'YYYY-MM-DD') AS max_d FROM ${AGG_TABLE}`);
-    value = { min: bounds?.min_d ?? null, max: bounds?.max_d ?? null };
+    return { min: bounds?.min_d ?? null, max: bounds?.max_d ?? null };
   } catch (err) {
     Logger.warn(`[每日聚合] 读取聚合表覆盖范围失败: ${err.message}`);
+    return { min: null, max: null };
   }
-  aggCoverageCache = { value, loadedAt: now };
+}
+
+async function readAggCoverage() {
+  const cache = aggCoverageCache;
+  if (cache.value && Date.now() - cache.loadedAt < AGG_COVERAGE_TTL_MS) return cache.value;
+  cache.pending ??= loadAggCoverage().then(value => {
+    cache.value = value;
+    cache.loadedAt = Date.now();
+    cache.pending = null;
+    return value;
+  });
+  const value = await cache.pending;
+  if (cache !== aggCoverageCache) {
+    return readAggCoverage();
+  }
   return value;
 }
 
@@ -460,345 +469,6 @@ async function stopUsageAggSchedulers() {
   await Promise.all([dailyAggRunPromise, retentionRunPromise].filter(Boolean));
 }
 
-// ---------- 双轨查询辅助（/stats、/leaderboard 共用） ----------
-
-/**
- * 拉取窗口外聚合明细行（含名称联表）。
- * @param {object} opts { start, end, userId, userIds, modelId, requestSource, teamId, providerId }
- * @returns {Promise<Array>} 每行一个（天,用户,模型,密钥,客户端）聚合组
- */
-async function fetchAggRows({ start, end, userId = null, userIds = null, userTeamId = null, modelId = null, requestSource = null, teamId = null, providerId = null } = {}) {
-  const params = [start, end];
-  let sql = `
-    SELECT
-      to_char(a.agg_date, 'YYYY-MM-DD') AS date,
-      a.user_id, a.model_id, a.api_key_id, a.request_source,
-      a.request_count, a.tokens_used, a.cached_tokens, a.weighted_tokens, a.cost,
-      a.latency_sum, a.latency_count, a.prompt_tokens, a.completion_tokens,
-      COALESCE(NULLIF(m.name, ''), '未知模型') AS model_name,
-      m.provider AS model_provider,
-      COALESCE(p.name, '') AS provider_name,
-      COALESCE(usr.username, '未知成员') AS user_name,
-      usr.team_id,
-      COALESCE(t.name, '未分配 Team') AS team_name,
-      COALESCE(ak.name, '') AS key_name,
-      ak.key_prefix
-    FROM ${AGG_TABLE} a
-    LEFT JOIN models m ON m.id = a.model_id
-    LEFT JOIN providers p ON p.id = m.provider
-    LEFT JOIN users usr ON usr.id = a.user_id
-    LEFT JOIN teams t ON t.id = usr.team_id
-    LEFT JOIN api_keys ak ON ak.id = a.api_key_id
-    WHERE a.agg_date >= $1 AND a.agg_date <= $2`;
-  if (userId) {
-    params.push(userId);
-    sql += ` AND a.user_id = $${params.length}`;
-  }
-  if (userIds && userIds.length) {
-    params.push(userIds.map(Number));
-    sql += ` AND a.user_id = ANY($${params.length}::int[])`;
-  }
-  if (userTeamId) {
-    // users.team_id（成员当前主 Team）维度的过滤：与 admin /stats/multi 的团队筛选同域
-    params.push(userTeamId);
-    sql += ` AND usr.team_id = $${params.length}::int`;
-  }
-  if (modelId) {
-    params.push(modelId);
-    sql += ` AND a.model_id = $${params.length}`;
-  }
-  if (requestSource) {
-    params.push(requestSource);
-    sql += ` AND a.request_source = $${params.length}`;
-  }
-  if (teamId) {
-    params.push(teamId);
-    sql += ` AND a.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.length})`;
-  }
-  if (providerId) {
-    // 聚合表无历史 provider 维度，用「模型当前所属供应商」近似（models.provider 与 usage_records.provider_id 同域）
-    params.push(providerId);
-    sql += ` AND m.provider = $${params.length}`;
-  }
-  const r = await pool.query(sql, params);
-  return r.rows;
-}
-
-/** 通用折叠：按 key 对数值列求和（含 latency），合并 keys 字段 */
-function foldAggRows(rows, keyField, nameField = null) {
-  const map = new Map();
-  const FIELDS = [
-    'request_count', 'tokens_used', 'cached_tokens', 'weighted_tokens', 'cost',
-    'latency_sum', 'latency_count', 'prompt_tokens', 'completion_tokens',
-  ];
-  for (const r of rows) {
-    const k = String(r[keyField] == null ? '' : r[keyField]);
-    let cur = map.get(k);
-    if (!cur) {
-      cur = { key: k };
-      for (const f of FIELDS) cur[f] = 0;
-      if (nameField) cur[nameField] = r[nameField] || null;
-      map.set(k, cur);
-    }
-    for (const f of FIELDS) cur[f] += Number(r[f]) || 0;
-  }
-  return [...map.values()];
-}
-
-/**
- * 把两条「按同一 key 分组」的结果合并：数值列相加，latency 用 sum/count 重算。
- * @param {Array} detailRows 明细查询行（latency_sum/latency_count/avg_latency 可选）
- * @param {Array} aggRows 聚合折叠行（foldAggRows 输出）
- * @param {Function} keyFn 取合并 key
- * @param {string|null} nameField 需要保留的展示名字段（合并后按 detail 优先）
- */
-function mergeGrouped(detailRows, aggRows, keyFn, nameField = null) {
-  const map = new Map();
-  const FIELDS = [
-    'requests', 'tokens', 'cached_tokens', 'cost', 'prompt_tokens', 'completion_tokens',
-    'latency_sum', 'latency_count',
-  ];
-  const init = (k, src) => {
-    const base = { key: k, requests: 0, tokens: 0, cached_tokens: 0, cost: 0, prompt_tokens: 0, completion_tokens: 0, latency_sum: 0, latency_count: 0, avg_latency: null };
-    if (nameField) base[nameField] = src[nameField] || null;
-    return base;
-  };
-  const addRow = (k, src, isDetail) => {
-    let cur = map.get(k);
-    if (!cur) {
-      cur = init(k, src);
-      map.set(k, cur);
-    }
-    for (const f of FIELDS) cur[f] += Number(src[f]) || 0;
-    if (isDetail && nameField && src[nameField]) cur[nameField] = src[nameField];
-  };
-  for (const r of aggRows) addRow(keyFn(r), r, false);
-  for (const r of detailRows) addRow(keyFn(r), r, true);
-  for (const v of map.values()) {
-    v.avg_latency = v.latency_count > 0 ? v.latency_sum / v.latency_count : null;
-    delete v.latency_sum;
-    delete v.latency_count;
-  }
-  return [...map.values()];
-}
-
-/** 按日期合并 daily：优先明细行（日期粒度不重叠，仅为兜底） */
-function mergeDaily(detailRows, aggRows) {
-  const map = new Map();
-  for (const r of aggRows) map.set(r.date, { ...r });
-  for (const r of detailRows) map.set(r.date, { ...r });
-  return [...map.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
-}
-
-// ---------- 双轨折叠/合并（/stats 各段行形状，与明细查询别名一致） ----------
-
-/**
- * 按 keyField 把聚合明细行折叠成 /stats 分组段行形状。
- * @param {Array<object>} rows fetchAggRows 输出
- * @param {string} keyField 分组键字段（保留原名）
- * @param {string|null} nameField 名称字段（首个非空）
- * @param {Array<[string,string]>} sums agg 字段 → 输出字段
- * @param {object} [opts] { latency: 是否输出 avg_latency }
- */
-function foldAgg(rows, keyField, nameField, sums, { latency = false } = {}) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const k = String(r[keyField] == null ? '' : r[keyField]);
-    let c = map.get(k);
-    if (!c) {
-      c = { [keyField]: r[keyField] ?? null };
-      if (nameField) c[nameField] = r[nameField] || null;
-      for (const [, to] of sums) c[to] = 0;
-      if (latency) { c.latency_sum = 0; c.latency_count = 0; }
-      map.set(k, c);
-    }
-    if (nameField && !c[nameField] && r[nameField]) c[nameField] = r[nameField];
-    for (const [from, to] of sums) c[to] += Number(r[from]) || 0;
-    if (latency) { c.latency_sum += Number(r.latency_sum) || 0; c.latency_count += Number(r.latency_count) || 0; }
-  }
-  const out = [...map.values()];
-  if (latency) {
-    for (const v of out) {
-      v.avg_latency = v.latency_count > 0 ? v.latency_sum / v.latency_count : null;
-      delete v.latency_sum;
-      delete v.latency_count;
-    }
-  }
-  return out;
-}
-
-/** 日粒度（/stats daily 形状） */
-function foldAggDaily(rows, { latency = false } = {}) {
-  return foldAgg(rows, 'date', null, [
-    ['request_count', 'requests'], ['tokens_used', 'tokens'],
-    ['prompt_tokens', 'prompt_tokens'], ['completion_tokens', 'completion_tokens'],
-    ['cached_tokens', 'cached_tokens'], ['cost', 'cost'],
-  ], { latency });
-}
-
-/** 客户端 × 日期（dailyBySource 形状） */
-function foldAggDailyBySource(rows) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const k = `${r.date}\u0000${String(r.request_source || 'unknown')}`;
-    let c = map.get(k);
-    if (!c) {
-      c = { date: r.date, request_source: String(r.request_source || 'unknown'), requests: 0, tokens: 0, cost: 0 };
-      map.set(k, c);
-    }
-    c.requests += Number(r.request_count) || 0;
-    c.tokens += Number(r.tokens_used) || 0;
-    c.cost += Number(r.cost) || 0;
-  }
-  return [...map.values()];
-}
-
-/** 客户端 × 模型（bySourceModel 形状） */
-function foldAggBySourceModel(rows) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const k = `${String(r.request_source || 'unknown')}\u0000${String(r.model_id == null ? '' : r.model_id)}`;
-    let c = map.get(k);
-    if (!c) {
-      c = {
-        request_source: String(r.request_source || 'unknown'),
-        model_id: r.model_id ?? null,
-        model_name: r.model_name || null,
-        requests: 0, tokens: 0, cost: 0,
-      };
-      map.set(k, c);
-    }
-    c.requests += Number(r.request_count) || 0;
-    c.tokens += Number(r.tokens_used) || 0;
-    c.cost += Number(r.cost) || 0;
-  }
-  return [...map.values()];
-}
-
-/** 供应商（byProvider 形状）：聚合表无历史 provider 维度，以模型当前供应商近似 */
-function foldAggByProvider(rows) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const k = String(r.model_provider == null ? '' : r.model_provider);
-    let c = map.get(k);
-    if (!c) {
-      c = { provider: r.provider_name || r.model_provider || '未知', requests: 0, tokens: 0, cached_tokens: 0, cost: 0 };
-      map.set(k, c);
-    }
-    c.requests += Number(r.request_count) || 0;
-    c.tokens += Number(r.tokens_used) || 0;
-    c.cached_tokens += Number(r.cached_tokens) || 0;
-    c.cost += Number(r.cost) || 0;
-  }
-  return [...map.values()];
-}
-
-/** 模型（byModel 形状） */
-function foldAggByModel(rows) {
-  return foldAgg(rows, 'model_id', 'model_name', [
-    ['request_count', 'requests'], ['tokens_used', 'tokens'],
-    ['prompt_tokens', 'prompt_tokens'], ['completion_tokens', 'completion_tokens'],
-    ['cached_tokens', 'cached_tokens'], ['cost', 'cost'],
-  ], { latency: true });
-}
-
-/** 客户端（bySource 形状） */
-function foldAggBySource(rows) {
-  return foldAgg(rows, 'request_source', null, [
-    ['request_count', 'requests'], ['tokens_used', 'tokens'],
-    ['prompt_tokens', 'prompt_tokens'], ['completion_tokens', 'completion_tokens'],
-    ['cached_tokens', 'cached_tokens'], ['cost', 'cost'],
-  ], { latency: true });
-}
-
-/** 成员（byUser 形状） */
-function foldAggByUser(rows) {
-  return foldAgg(rows, 'user_id', 'user_name', [
-    ['request_count', 'requests'], ['tokens_used', 'tokens'],
-    ['cached_tokens', 'cached_tokens'], ['cost', 'cost'],
-  ], { latency: true });
-}
-
-/** Team（byTeam 形状）：聚合侧以成员当前主 Team（users.team_id）近似 */
-function foldAggByTeam(rows) {
-  return foldAgg(rows, 'team_id', 'team_name', [
-    ['request_count', 'requests'], ['tokens_used', 'tokens'],
-    ['cached_tokens', 'cached_tokens'], ['cost', 'cost'],
-  ], { latency: true });
-}
-
-
-
-/** API Key（byApiKey 形状） */
-function foldAggByApiKey(rows) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const k = String(r.api_key_id == null ? '' : r.api_key_id);
-    let c = map.get(k);
-    if (!c) {
-      c = { key_id: r.api_key_id ?? null, key_name: r.key_name || null, key_prefix: r.key_prefix || null, requests: 0, tokens: 0, cached_tokens: 0, cost: 0 };
-      map.set(k, c);
-    }
-    c.requests += Number(r.request_count) || 0;
-    c.tokens += Number(r.tokens_used) || 0;
-    c.cached_tokens += Number(r.cached_tokens) || 0;
-    c.cost += Number(r.cost) || 0;
-  }
-  return [...map.values()];
-}
-
-/**
- * 双轨合并：按 keyField 把两组分组行求和合并，数值字段相加。
- * 结果行以 detail 行形状为准；agg 独有键用 agg 行补出。
- * @param {Array<object>} detailRows
- * @param {Array<object>} aggRows
- * @param {string} keyField 合并键字段（两边都有）
- * @param {Array<string>} sumFields 需要相加的数值字段
- * @param {string} [nameField] 名称字段：detail 优先、agg 兜底
- */
-function sumMergeByKey(detailRows, aggRows, keyField, sumFields, nameField = null) {
-  const map = new Map();
-  const keyOf = (r) => String(r[keyField] == null ? '' : r[keyField]);
-  for (const r of aggRows || []) {
-    const k = keyOf(r);
-    let cur = map.get(k);
-    if (!cur) {
-      cur = { ...r };
-      for (const f of sumFields) if (cur[f] == null) cur[f] = 0;
-      map.set(k, cur);
-    }
-    for (const f of sumFields) cur[f] = Number(cur[f] || 0) + Number(r[f] || 0);
-  }
-  for (const r of detailRows || []) {
-    const k = keyOf(r);
-    let cur = map.get(k);
-    if (!cur) {
-      cur = { ...r };
-      for (const f of sumFields) if (cur[f] == null) cur[f] = 0;
-      map.set(k, cur);
-    } else {
-      for (const f of sumFields) cur[f] = Number(cur[f] || 0) + Number(r[f] || 0);
-      if (nameField && r[nameField] != null && r[nameField] !== '') cur[nameField] = r[nameField];
-      if (r.avg_latency != null) cur.avg_latency = r.avg_latency;
-    }
-  }
-  return [...map.values()];
-}
-
-/**
- * 双轨合并每日行（dailyBySource/dailyBySource 按 composite key）：
- * @param {Array<object>} detailRows
- * @param {Array<object>} aggRows
- * @param {string} keyField detail/agg 行上已有的组合键字段
- */
-function mergeByKey(detailRows, aggRows, keyField) {
-  const map = new Map();
-  const keyOf = (r) => String(r[keyField] == null ? '' : r[keyField]);
-  for (const r of aggRows || []) map.set(keyOf(r), { ...r });
-  for (const r of detailRows || []) map.set(keyOf(r), { ...r });
-  return [...map.values()];
-}
-
 module.exports = {
   AGG_TABLE,
   DEFAULT_DETAIL_WINDOW_DAYS,
@@ -819,20 +489,4 @@ module.exports = {
   startDailyAggScheduler,
   startRetentionScheduler,
   stopUsageAggSchedulers,
-  fetchAggRows,
-  foldAggRows,
-  foldAgg,
-  foldAggDaily,
-  foldAggDailyBySource,
-  foldAggBySourceModel,
-  foldAggByProvider,
-  foldAggByModel,
-  foldAggBySource,
-  foldAggByUser,
-  foldAggByTeam,
-  foldAggByApiKey,
-  mergeGrouped,
-  mergeDaily,
-  mergeByKey,
-  sumMergeByKey,
 };
