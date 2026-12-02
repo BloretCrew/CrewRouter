@@ -86,6 +86,16 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     await db.query('ROLLBACK TO SAVEPOINT latest_attempt');
     await db.query(`INSERT INTO provider_quota_observation_items(observation_id,account_id,provider_id,observed_at,kind,unit,window_key,used_percent)
       VALUES('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','p1','2026-01-02T00:00:00Z','window','percent','monthly',20)`);
+    const monthly = await queryProviderQuotaOverview({ async query(sql, params) {
+      if (sql.includes('candidate.sample_order')) {
+        assert.match(sql, /oi\.kind = \$4 AND oi\.unit = \$5 AND oi\.window_key = \$6/);
+        assert.match(sql, /fd\.kind = \$4 AND fd\.unit = \$5 AND fd\.window_key = \$6/);
+      }
+      return db.query(sql, params);
+    } }, { ...range, kind: 'window', unit: 'percent', window_key: 'monthly', status: 'success' }, 'user', 1);
+    assert.deepEqual(monthly.accounts.map(row => [row.window_key, row.used_percent]), [['monthly', 20]]);
+    const missing = await queryProviderQuotaOverview(db, { ...range, window_key: 'missing' }, 'user', 1);
+    assert.deepEqual(missing.accounts, []);
     const history = await queryProviderQuotaHistory(db, { ...range, limit: 1 }, 'user', 1);
     assert.equal(history.total, 2);
     assert.deepEqual(history.rows.map(row => row.kind), ['balance']);
@@ -115,6 +125,8 @@ test('隔离 PostgreSQL：权限撤回、多 Team、分页、归档互斥和明�
     await db.query('DELETE FROM usage_records WHERE id=1; DELETE FROM provider_quota_observations');
     const retained = await queryProviderQuotaOverview(db, range, 'user', 1);
     assert.equal(retained.accounts[0].remaining, 80, '额度明细清理后从长期聚合回退');
+    const retainedBalance = await queryProviderQuotaOverview(db, { ...range, kind: 'balance', unit: 'USD' }, 'user', 1);
+    assert.deepEqual(retainedBalance.accounts.map(row => [row.kind, row.remaining]), [['balance', 80]]);
     assert.equal(retained.accounts[0].requests, 1, '用量明细清理后从长期聚合读取');
     await db.query(`SAVEPOINT status_filter;
       UPDATE provider_quota_account_providers SET last_attempt_status='failed' WHERE provider_id='p1';

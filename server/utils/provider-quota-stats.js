@@ -62,7 +62,7 @@ function itemScope(options, alias, params) {
   const conditions = [];
   for (const key of ['kind', 'unit', 'window_key']) {
     if (options[key] !== undefined) {
-      params.push(options[key]); conditions.push(`COALESCE(${alias}.${key}, '') = $${params.length}`);
+      params.push(options[key]); conditions.push(`${alias}.${key} = $${params.length}`);
     }
   }
   return conditions.length ? ` AND ${conditions.join(' AND ')}` : '';
@@ -184,7 +184,9 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
   const options = parseQuotaQuery(query);
   const params = [options.start, options.end];
   const permission = accountScope(options, scope, userId, params);
-  const itemFilter = itemScope(options, 'i', params);
+  const dailyItemFilter = itemScope(options, 'fd', [...params]);
+  const rawItemFilter = itemScope(options, 'oi', params);
+  const itemJoin = rawItemFilter ? 'JOIN' : 'LEFT JOIN';
   if (options.status && options.status !== 'stale') { params.push(options.status); }
   const statusFilter = options.status && options.status !== 'stale' ? ` AND COALESCE(attempt.status, CASE WHEN a.last_attempt_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai') THEN a.last_attempt_status END) = $${params.length}` : '';
   const latest = await pool.query(`SELECT a.provider_id, COALESCE(p.name, o.provider_name, fallback.provider_name) AS provider_name,
@@ -200,20 +202,20 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     LEFT JOIN LATERAL (SELECT d0.provider_name, d0.last_observed_at FROM provider_quota_daily_agg d0
       WHERE d0.account_id = a.id  AND d0.date <= $2::date AND d0.kind != 'status'
       ORDER BY d0.last_observed_at DESC NULLS LAST LIMIT 1) fallback ON TRUE
-    LEFT JOIN LATERAL (
+    ${itemJoin} LATERAL (
       SELECT DISTINCT ON (candidate.kind, candidate.unit, candidate.window_key) candidate.* FROM (
         SELECT oi.kind, oi.unit, oi.window_key, oi.total, oi.used, oi.remaining, oi.used_percent, oi.resets_at, oi.observed_at, oi.quality, vo.checked_at AS sample_checked_at, oi.id AS sample_order
         FROM provider_quota_observation_items oi JOIN provider_quota_observations vo ON vo.id = oi.observation_id
         WHERE oi.account_id = a.id  AND vo.status IN ('success','partial')
-          AND oi.observed_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')
+          AND oi.observed_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')${rawItemFilter}
         UNION ALL
         SELECT fd.kind, fd.unit, fd.window_key, fd.last_total, fd.last_used, fd.last_remaining, fd.last_used_percent,
           (fd.quality->>'last_resets_at')::timestamptz, fd.last_observed_at, fd.quality, NULL::timestamptz AS sample_checked_at, 0::bigint AS sample_order
         FROM provider_quota_daily_agg fd WHERE fd.account_id = a.id
-          AND fd.date <= $2::date AND fd.kind != 'status' AND fd.last_observed_at IS NOT NULL
+          AND fd.date <= $2::date AND fd.kind != 'status' AND fd.last_observed_at IS NOT NULL${dailyItemFilter}
       ) candidate ORDER BY candidate.kind, candidate.unit, candidate.window_key, candidate.observed_at DESC NULLS LAST, candidate.sample_checked_at DESC NULLS LAST, candidate.sample_order DESC
     ) i ON TRUE
-    WHERE a.active = TRUE AND a.legacy = FALSE AND $1::date <= $2::date AND ${permission}${itemFilter}${statusFilter} ORDER BY a.provider_id, a.id, i.kind, i.window_key`, params);
+    WHERE a.active = TRUE AND a.legacy = FALSE AND $1::date <= $2::date AND ${permission}${statusFilter} ORDER BY a.provider_id, a.id, i.kind, i.window_key`, params);
   const trendParams = [options.start, options.end];
   const trendScope = accountScope(options, scope, userId, trendParams);
   const trendFilter = itemScope(options, 'd', trendParams);
