@@ -31,9 +31,11 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let dirtyAttemptCleanups = 0;
   const factReads = new Map();
   const sampleReads = new Map();
+  let tableProbes = 0;
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
+    if (/to_regclass\('request_(?:attempts|quota_samples)'\)/.test(text)) tableProbes++;
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
     if (/(?:UPDATE quota_cycles SET ended_at|INSERT INTO quota_change_intervals|INSERT INTO quota_cycles)/.test(text)) cycleBoundaryWrites++;
     if (text.includes('UPDATE quota_cycles SET final_snapshot=')) {
@@ -233,11 +235,14 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     for (const [second, usedPercent] of [[2300, 0], [2310, 10], [2320, 20], [2315, 15]]) await backfillObserve(second, usedPercent);
     const linkedSampleStatuses = async () => (await db.query(`SELECT snapshot->'quota_samples'->0->'quality'->>'status' AS status
       FROM quota_interval_requests WHERE attempt_id=$1`, [spanningAttempt])).rows.map(row => row.status);
+    const beforeProbes = tableProbes;
     await cycle.reconcileCycles(db, { now:t(2330) });
+    assert.equal(tableProbes - beforeProbes, 1, '整轮回补与对账只需探测一次请求相关表');
     assert.equal(sampleReads.get(spanningAttempt), 1);
     assert.deepEqual(await linkedSampleStatuses(), ['success', 'success', 'success']);
     await db.query(`UPDATE request_quota_samples SET quality='{"status":"failed"}' WHERE attempt_id=$1`, [spanningAttempt]);
     await cycle.reconcileCycles(db, { now:t(2340) });
+    assert.equal(tableProbes - beforeProbes, 2);
     assert.equal(sampleReads.get(spanningAttempt), 2);
     assert.deepEqual(await linkedSampleStatuses(), ['failed', 'failed', 'failed']);
     const cleanupAccounts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];

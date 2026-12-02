@@ -35,21 +35,31 @@ async function requestSamplesByAttempt(db, attemptIds) {
   if (!attemptIds.length) return new Map();
   const exists = await db.query("SELECT to_regclass('request_quota_samples') AS name");
   if (!exists.rows[0]?.name) return new Map();
+  return loadRequestSamples(db, attemptIds);
+}
+
+async function loadRequestSamples(db, attemptIds) {
   const { rows } = await db.query(`SELECT attempt_id,id,phase,observation_id,sample_age_ms,reused,quality,normalized_snapshot
     FROM request_quota_samples WHERE attempt_id=ANY($1::uuid[]) ORDER BY attempt_id,phase,id`, [attemptIds]);
   return groupRowsBy(rows, 'attempt_id');
 }
 
-function createRequestSampleReader(db) {
+function createRequestTableProbe(db) {
+  let result;
+  return () => result ??= db.query(`SELECT to_regclass('request_attempts') IS NOT NULL AS has_attempts,
+    to_regclass('request_quota_samples') IS NOT NULL AS has_samples`).then(({ rows }) => rows[0]);
+}
+
+function createRequestSampleReader(db, requestTables) {
   const cache = new Map();
   return async attemptIds => {
     const missing = attemptIds.filter(id => !cache.has(id));
-    if (missing.length) {
-      const fresh = await requestSamplesByAttempt(db, missing);
+    if (missing.length && (await requestTables()).has_samples) {
+      const fresh = await loadRequestSamples(db, missing);
       for (const id of missing) cache.set(id, fresh.get(id) ?? []);
     }
     return cache;
   };
 }
 
-module.exports = { transaction, requestFacts, report, groupRowsBy, requestSamplesByAttempt, createRequestSampleReader };
+module.exports = { transaction, requestFacts, report, groupRowsBy, requestSamplesByAttempt, createRequestTableProbe, createRequestSampleReader };
