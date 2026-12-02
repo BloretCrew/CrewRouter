@@ -7,7 +7,6 @@ const { numericFields, summarize, captureCoverage } = require('./quota-cycle-rep
 const { transaction, requestFacts, report, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
-const Logger = require('../logger');
 
 const snapshotFields = ['id', 'logical_request_id', 'user_id', 'team_id', 'api_key_id', 'project_id', 'session_id', 'source', 'platform', 'model', 'requested_model', 'streaming', 'provider_id', 'account_id', 'started_at', 'ended_at', 'status', 'error_class', 'usage_record_id', ...numericFields, 'usage_quality', 'capture_status', 'termination_quality'];
 const uuid = value => {
@@ -186,9 +185,11 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
     WHERE id=$1 AND (quality IS DISTINCT FROM $5::jsonb OR (needs_link AND $6::boolean))`,
   [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality), clearPending]);
 }
+const MAX_REPORT_VERSIONS = 10;
+
 async function publish(db, cycle, reason, facts, coverage) {
   const payload = await report(db, cycle, facts, { coverage });
-  const previous = await db.query('SELECT report FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC LIMIT 1', [cycle.id]);
+  const previous = await db.query('SELECT version,report FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC LIMIT 1', [cycle.id]);
   if (previous.rows.length) {
     const old = previous.rows[0].report;
     const comparable = value => { const copy = JSON.parse(JSON.stringify(value)); delete copy.cycle.version;
@@ -206,24 +207,14 @@ async function publish(db, cycle, reason, facts, coverage) {
       return;
     }
   }
-  await db.query('UPDATE quota_cycles SET state=$2,confirmed_at=$3,quality=$4::jsonb,version=$5 WHERE id=$1',
-    [cycle.id, cycle.state, cycle.confirmed_at, JSON.stringify(cycle.quality), cycle.version]);
-  await db.query(`INSERT INTO quota_cycle_reports(cycle_id,version,reason,report) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING`, [cycle.id, cycle.version, reason, JSON.stringify(payload)]);
-  await trimCycleReportVersions(db, cycle.id);
-}
-
-// 每个周期只保留最近 MAX_REPORT_VERSIONS 个报告版本，防止 reconciliation 反复触发时
-// 全量 audit 快照无限堆积（曾因无上限把表空间写满）。
-const MAX_REPORT_VERSIONS = 10;
-async function trimCycleReportVersions(db, cycleId) {
-  try {
-    await db.query(`DELETE FROM quota_cycle_reports
-      WHERE cycle_id=$1 AND version <= (
-        SELECT COALESCE(MAX(version),0) - $2 FROM quota_cycle_reports WHERE cycle_id=$1
-      )`, [cycleId, MAX_REPORT_VERSIONS]);
-  } catch (err) {
-    Logger.warn(`[额度周期报告] 清理旧版本失败 ${cycleId}: ${err.message}`);
-  }
+  const cutoff = Math.max(cycle.version, previous.rows[0]?.version ?? 0) - MAX_REPORT_VERSIONS;
+  await db.query(`WITH updated AS (
+    UPDATE quota_cycles SET state=$2,confirmed_at=$3,quality=$4::jsonb,version=$5 WHERE id=$1 RETURNING id,version
+  ), saved AS (
+    INSERT INTO quota_cycle_reports(cycle_id,version,reason,report)
+    SELECT id,version,$6,$7::jsonb FROM updated WHERE version>$8 ON CONFLICT DO NOTHING
+  ) DELETE FROM quota_cycle_reports WHERE cycle_id=$1 AND version<=$8`,
+  [cycle.id, cycle.state, cycle.confirmed_at, JSON.stringify(cycle.quality), cycle.version, reason, JSON.stringify(payload), cutoff]);
 }
 
 async function saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite = false, progress } = {}) {
