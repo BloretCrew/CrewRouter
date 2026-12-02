@@ -67,8 +67,8 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     pool: { async query(sql, params) {
       queryLog.push(sql);
       const result = await db.query(sql, params);
-      if (sql.includes('chain_rows')) {
-        queries.push(result.rows);
+      if (result.rows[0]?.has_delta) {
+        queries.push(result.rows.map(row => ({ ...row })));
         if (!compressedPlan) compressedPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
       }
       return result;
@@ -94,6 +94,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   }
 
   const latest = await request({ pageSize: 2 });
+  assert.equal(queryLog.length, 2);
   function nodeTypes(plan) {
     return [plan['Node Type'], ...(plan.Plans || []).flatMap(nodeTypes)];
   }
@@ -128,11 +129,15 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
 
   const queryStart = queryLog.length;
   const plain = await request({ pageSize: 2 }, 'other');
-  assert.equal(queryLog.length - queryStart, 3);
+  assert.equal(queryLog.length - queryStart, 2);
   assert.equal(plain.total, 3);
   assert.deepEqual(plain.records.map(row => row.id), [8, 'client-1']);
   assert.deepEqual(plain.records[0].messages, ['other session']);
   assert.equal(plain.nextCursor, null);
+  const plainCursor = await request({ pageSize: 2, beforeCreatedAt: plain.records[0].ts.toISOString(), beforeId: 8 }, 'other');
+  assert.equal(plainCursor.total, 3);
+  assert.deepEqual(plainCursor.records.map(row => row.id), ['client-2', 'client-1']);
+  assert.equal(plainCursor.nextCursor, null);
   const emptyEventsPage = await request({ pageSize: 2 }, 'empty-events-page');
   assert.equal(emptyEventsPage.total, 2);
   assert.deepEqual(emptyEventsPage.records.map(row => row.id), [9]);

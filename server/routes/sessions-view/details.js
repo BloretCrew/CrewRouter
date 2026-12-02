@@ -2,7 +2,7 @@
 const express = require('express');
 const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
 const router = express.Router();
-const { pool, requireAuth, Logger, expandSessionMessages, ensureClientEventsTable, clientEventToTimeline, pageParams, hasMoreCursorPage, buildDetailNextCursor, buildDetailRecords, DETAIL_PAGE_SIZE } = require('./shared');
+const { pool, requireAuth, Logger, expandSessionMessages, ensureClientEventsTable, clientEventToTimeline, pageParams, buildDetailNextCursor, buildDetailRecords, DETAIL_PAGE_SIZE } = require('./shared');
 
 router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -20,34 +20,36 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
     `;
     const baseWhere = `${sessionWhere} AND created_at >= NOW() - INTERVAL '90 days'`;
 
-    const deltaCheck = await pool.query(
-      `SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta`,
-      [userId, sessionKey]
-    );
-    const hasDelta = deltaCheck.rows[0] && deltaCheck.rows[0].has_delta === true;
-
     const DETAIL_COLUMNS = `
       id, created_at, model_id, requested_model, resolved_model, response_model, tokens_used, cached_tokens, latency_ms,
              COALESCE(request_source, 'unknown') AS request_source,
              messages, storage_mode, delta_seq, delta_base, orig_ctx_msgs, orig_ctx_bytes
     `;
 
-    let total;
-    let rawDetailRows;
-    let hasMore;
-    if (hasDelta) {
-      const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
-      const orderKey = alias => `(${sessionOrderColumns(alias)})`;
-      const { rows } = await pool.query(`
-        WITH cursor_row AS (
+    const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
+    const orderKey = alias => `(${sessionOrderColumns(alias)})`;
+    const { rows } = await pool.query(`
+        WITH session_mode AS MATERIALIZED (
+          SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
+        ), cursor_row AS (
           SELECT id, created_at FROM usage_records WHERE id = $3::int AND ${sessionWhere}
         ), candidates AS MATERIALIZED (
-          SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
-          FROM usage_records usage
-          LEFT JOIN cursor_row cursor ON true
-          WHERE ${scopedUsage}
-            AND ($3::int IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
-          ORDER BY ${sessionOrderColumns('usage', true)} LIMIT $4::int + 1
+          SELECT compressed.* FROM session_mode mode
+          CROSS JOIN LATERAL (
+            SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
+            FROM usage_records usage LEFT JOIN cursor_row cursor ON true
+            WHERE mode.has_delta AND ${scopedUsage}
+              AND ($3::int IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
+            ORDER BY ${sessionOrderColumns('usage', true)} LIMIT $4::int + 1
+          ) compressed
+          UNION ALL
+          SELECT plain.* FROM session_mode mode
+          CROSS JOIN LATERAL (
+            SELECT id, created_at, storage_mode, delta_seq FROM usage_records
+            WHERE NOT mode.has_delta AND ${baseWhere}
+              AND ($3::int IS NULL OR (created_at, id) < ((CASE WHEN NOT mode.has_delta THEN $5::text END)::timestamptz, $3::int))
+            ORDER BY created_at DESC, id DESC OFFSET $6::bigint LIMIT $4::int + 1
+          ) plain
         ), page_rows AS MATERIALIZED (
           SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
         ), first_row AS (
@@ -69,44 +71,26 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
             AND ${orderKey('usage')} < ${orderKey('first')}
             AND (anchor.id IS NULL OR ${orderKey('usage')} >= ${orderKey('anchor')})
         ), metadata AS (
-          SELECT (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere}) AS total,
+          SELECT has_delta,
+                 CASE WHEN has_delta THEN (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere})
+                      ELSE (SELECT COUNT(*)::int FROM usage_records WHERE ${baseWhere}) END AS total,
                  (SELECT COUNT(*) > $4::int FROM candidates) AS has_more
+          FROM session_mode
         )
-        SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_more, chain_rows.is_page_row,
+        SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_delta, metadata.has_more, chain_rows.is_page_row,
                CASE WHEN chain_rows.is_page_row THEN response END AS response,
                CASE WHEN chain_rows.is_page_row THEN reasoning_content END AS reasoning_content
         FROM metadata LEFT JOIN chain_rows ON true
         LEFT JOIN usage_records USING (id)
         ORDER BY created_at, id
-      `, [userId, sessionKey, hasCursor ? cursorId : null, pageSize]);
-      total = rows[0].total;
-      hasMore = rows[0].has_more;
-      const pageStart = rows.findIndex(row => row.is_page_row);
-      const expanded = pageStart < 0 ? [] : expandSessionMessages(rows, pageStart);
-      rawDetailRows = pageStart < 0 ? [] : rows.slice(pageStart).map((row, index) => ({
-        ...row,
-        messages: expanded[index],
-      }));
-    } else {
-      const cursorWhere = hasCursor ? 'AND (created_at, id) < ($3::timestamptz, $4::int)' : '';
-      const queryParams = hasCursor ? [userId, sessionKey, cursorCreatedAt, cursorId] : [userId, sessionKey];
-      const { rows } = await pool.query(`
-        SELECT page_rows.*, metadata.total
-        FROM (SELECT COUNT(*)::int AS total FROM usage_records WHERE ${baseWhere}) metadata
-        LEFT JOIN (
-          SELECT ${DETAIL_COLUMNS}, response, reasoning_content FROM usage_records
-          WHERE ${baseWhere}
-            ${cursorWhere}
-          ORDER BY created_at DESC, id DESC
-          ${hasCursor ? '' : `OFFSET ${offset}`} LIMIT ${pageSize + 1}
-        ) page_rows ON true
-        ORDER BY created_at ASC, id ASC
-      `, queryParams);
-      total = rows[0].total;
-      if (!total) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
-      const pageRows = rows[0].id == null ? [] : rows;
-      hasMore = hasMoreCursorPage(pageRows.length, pageSize);
-      rawDetailRows = pageRows.slice(-pageSize);
+      `, [userId, sessionKey, hasCursor ? cursorId : null, pageSize, hasCursor ? cursorCreatedAt : null, hasCursor ? 0 : offset]);
+    const { total, has_delta: hasDelta, has_more: hasMore } = rows[0];
+    if (!total && !hasDelta) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
+    const pageStart = rows.findIndex(row => row.is_page_row);
+    const rawDetailRows = pageStart < 0 ? [] : rows.slice(pageStart);
+    if (hasDelta && pageStart >= 0) {
+      const expanded = expandSessionMessages(rows, pageStart);
+      rawDetailRows.forEach((row, index) => { row.messages = expanded[index]; });
     }
 
     const records = buildDetailRecords(rawDetailRows);
