@@ -1,10 +1,11 @@
 /* 晶液 Liquid — behaviour layer for CrewRouter.
- * Optics copied from BloraDesign3-ARCHIVE/themes/skins/liquid/liquid.js:
+ * Optics aligned with BloraDesign3-ARCHIVE/demos/01-liquid/liquid.js:
  *  · Wallpaper: the product's 青灰 composition as inline SVG, coloured by --wp-*.
- *  · Lens refraction: per-element SVG displacement maps used as backdrop-filter.
+ *  · Lens refraction: per-element SVG displacement maps used as backdrop-filter,
+ *    applied only on the four perimeter bezel strips and merged with a light blur.
  *    Only Chromium renders url() filters inside backdrop-filter; other engines keep
  *    the CSS blur fallback declared in liquid-glass.css.
- *  · Liquid indicators: the selection droplet stretches along its direction of travel.
+ *  · Liquid indicators: the selection droplet slides and stretches along its direction of travel.
  * Geometry sync copied from BloraDesign3-ARCHIVE/themes/core/scaffold.js#updateIndicator.
  */
 (() => {
@@ -102,69 +103,94 @@
     applyWallpaper();
   }
 
-  /* ---------- Lens engine — copied from liquid.js ----------
+  /* ---------- Lens engine — aligned with BloraDesign3-ARCHIVE/demos/01-liquid/liquid.js ----------
    * bezel = width of the refracting rim; depth = how far (px) the rim samples inward at the
-   * very edge, so that much of whatever sits under the edge is pushed out of view — kept
-   * small enough that a window behind the dock still shows. disp = per-channel depth factors
-   * (R, G, B) for the slight chromatic fringe. Blur stays a light touch: clear, not frosted.
+   * very edge. Only the four perimeter bezel strips run feDisplacementMap and are merged back
+   * onto the blurred backdrop, avoiding full-area displacement and 3-channel screen blends.
    */
   const PROFILES = {
-    window: { bezel: 28, depth: 28, blur: 3, sat: 1.8, bright: 1.02, disp: [1, 1.07, 1.14], res: .5 },
-    capsule: { bezel: 16, depth: 16, blur: 1.4, sat: 1.9, bright: 1.03, disp: [1, 1.07, 1.14], res: 1 },
-    dock: { bezel: 16, depth: 14, blur: 1.4, sat: 2, bright: 1.04, disp: [1, 1.07, 1.14], res: 1 },
-    menu: { bezel: 16, depth: 16, blur: 3, sat: 2, bright: 1.03, disp: [1, 1.07, 1.14], res: 1 },
-    panel: { bezel: 26, depth: 24, blur: 3, sat: 1.9, bright: 1.02, disp: [1, 1.07, 1.14], res: .5 },
-    toast: { bezel: 16, depth: 16, blur: 3, sat: 2, bright: 1.03, disp: [1, 1.07, 1.14], res: 1 },
-    // the droplet's rim while it is dragged: a narrow bezel, no blur, no colour split — only
-    // what passes under its edge bends
-    rim: { bezel: 7, depth: 3, blur: 0, sat: 1.3, bright: 1.03, disp: null, res: 1 },
+    window: { bezel: 30, depth: 26, blur: 11, res: .5 },
+    capsule: { bezel: 18, depth: 16, blur: 2, res: 1 },
+    dock: { bezel: 28, depth: 24, blur: 1, res: 1 },
+    menu: { bezel: 18, depth: 16, blur: 9, res: 1 },
+    panel: { bezel: 34, depth: 30, blur: 10, res: .5 },
+    toast: { bezel: 18, depth: 16, blur: 7, res: 1 },
   };
-  const TARGETS = [
-    ['.blora-page .app-container > .sidebar', 'capsule'],
-    ['.blora-page .mobile-topbar', 'capsule'],
-    ['.blora-dropdown__menu', 'menu'],
-    ['.blora-select__popup', 'menu'],
-    ['.library-key-bubble-menu, #libraryKeyBubbleMenu', 'menu'],
-    ['.provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .api-key-route-queue-tip', 'menu'],
-    ['.blora-timepicker__panel', 'menu'],
-    ['.blora-tooltip__bubble', 'toast'],
-    ['.app-toast', 'toast'],
-    ['blora-dialog.lg-scope[open], blora-dialog[open]', 'panel'],
-    ['.trace-report-dialog', 'panel'],
-    ['#scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker', 'panel'],
-    ['blora-navbar.public-navbar > .blora-navbar, .public-navbar .blora-navbar', 'capsule'],
-    ['#pgContextMenu, .pg-context-menu', 'menu'],
-    // 弹窗通知卡按对话框面板透镜（更宽边缘折射）；气泡列表仍用 toast
-    ['.cr-pn-card.is-active', 'panel'],
-    ['.cr-pn-bubble', 'toast'],
-    ['.auth-card, .login-card, .pi-card, .oc-card, .setup-card, .purchase-card, .plain-card', 'panel'],
-    ['.up-toolbar-slot', 'capsule'],
-    ['#modelLibraryPage .model-library-binding-bar', 'panel'],
-    ['#modelLibraryPage .ml-model-filter-bar', 'capsule'],
-    ['#modelLibraryPage .model-library-sticky-bar', 'capsule'],
-    ['#modelLibraryPage .ml-library-reorder-toolbar', 'capsule'],
-    ['#apiKeysPage #apiKeysStickyBar', 'capsule'],
-    ['.store-header', 'capsule'],
-    ['.store-modal', 'panel'],
-    ['.usage-card', 'panel'],
-    ['.admin-library-manager-panel', 'panel'],
-    ['#adminModelLibraryPage .model-library-binding-bar', 'panel'],
-    ['#adminModelLibraryPage .ml-model-filter-bar', 'capsule'],
-    ['#adminModelLibraryPage .model-library-sticky-bar', 'capsule'],
-    ['#adminModelLibraryPage .ml-library-reorder-toolbar', 'capsule'],
-    ['#adminModelLibraryPage .aml-team-panel', 'menu'],
-    ['.lg-page.blora-agent-page .ba-history', 'panel'],
-    ['.pg-history-panel, .pg-settings-panel', 'capsule'],
-    ['.pg-composer-input, .pg-input-row', 'capsule'],
-    ['.pg-mobile-bar', 'capsule'],
-    ['blora-drawer.mobile-sidebar-drawer[open], blora-drawer.lg-scope[open]', 'panel'],
-    ['.blora-datepicker__panel[data-open]', 'menu'],
-    ['.blora-popover[data-open] .blora-popover__panel, .blora-popover__panel', 'menu'],
-    ['blora-command[open]', 'panel'],
-    ['blora-dialog.pg-history-modal[open], #pgHistoryModal[open]', 'panel'],
-    ['.data-nav, .showcase-nav', 'capsule'],
+  const TARGET_GROUPS = [
+    ['capsule', [
+      '.blora-page .app-container > .sidebar',
+      '.blora-page .mobile-topbar',
+      'blora-navbar.public-navbar > .blora-navbar',
+      '.public-navbar .blora-navbar',
+      '.up-toolbar-slot',
+      '#modelLibraryPage .ml-model-filter-bar',
+      '#modelLibraryPage .model-library-sticky-bar',
+      '#modelLibraryPage .ml-library-reorder-toolbar',
+      '#apiKeysPage #apiKeysStickyBar',
+      '.store-header',
+      '#adminModelLibraryPage .ml-model-filter-bar',
+      '#adminModelLibraryPage .model-library-sticky-bar',
+      '#adminModelLibraryPage .ml-library-reorder-toolbar',
+      '.pg-history-panel',
+      '.pg-settings-panel',
+      '.pg-composer-input',
+      '.pg-input-row',
+      '.pg-mobile-bar',
+      '.data-nav',
+      '.showcase-nav',
+    ].join(', ')],
+    ['menu', [
+      '.blora-dropdown__menu',
+      '.blora-select__popup',
+      '.library-key-bubble-menu',
+      '#libraryKeyBubbleMenu',
+      '.provider-tag-assign-dropdown',
+      '.api-key-tag-assign-dropdown',
+      '.api-key-tags-overflow-popover',
+      '.api-key-route-queue-tip',
+      '.blora-timepicker__panel',
+      '#pgContextMenu',
+      '.pg-context-menu',
+      '#adminModelLibraryPage .aml-team-panel',
+      '.blora-datepicker__panel[data-open]',
+      '.blora-popover[data-open] .blora-popover__panel',
+      '.blora-popover__panel',
+    ].join(', ')],
+    ['panel', [
+      'blora-dialog.lg-scope[open]',
+      'blora-dialog[open]',
+      '.trace-report-dialog',
+      '#scriptAiModelPickerOverlay > [role="dialog"]',
+      '.script-ai-model-picker',
+      '.cr-pn-card.is-active',
+      '.auth-card',
+      '.login-card',
+      '.pi-card',
+      '.oc-card',
+      '.setup-card',
+      '.purchase-card',
+      '.plain-card',
+      '#modelLibraryPage .model-library-binding-bar',
+      '.store-modal',
+      '.usage-card',
+      '.admin-library-manager-panel',
+      '#adminModelLibraryPage .model-library-binding-bar',
+      '.lg-page.blora-agent-page .ba-history',
+      'blora-drawer.mobile-sidebar-drawer[open]',
+      'blora-drawer.lg-scope[open]',
+      'blora-command[open]',
+      'blora-dialog.pg-history-modal[open]',
+      '#pgHistoryModal[open]',
+    ].join(', ')],
+    ['toast', [
+      '.blora-tooltip__bubble',
+      '.app-toast',
+      '.cr-pn-bubble',
+    ].join(', ')],
   ];
   const maps = new Map();
+  const MAX_MAPS = 64;
+  const EXP3_MINUS_1 = Math.exp(3) - 1;
   let serial = 0;
   const lenses = new Map();
   let defs = null;
@@ -187,19 +213,31 @@
     c.width = W; c.height = H;
     const ctx = c.getContext('2d'), img = ctx.createImageData(W, H), d = img.data;
     const hw = w / 2, hh = h / 2, rr = Math.min(r, hw, hh);
+    const coreX = Math.max(0, hw - bezel), coreY = Math.max(0, hh - bezel);
+    const cornerX = hw - rr, cornerY = hh - rr;
     for (let y = 0; y < H; y++) {
       const py = (y + .5) / usedRes - hh, ay = Math.abs(py), sy = py < 0 ? -1 : 1;
+      const inCoreY = ay <= coreY;
       for (let x = 0; x < W; x++) {
-        const px = (x + .5) / usedRes - hw, ax = Math.abs(px), sx = px < 0 ? -1 : 1;
-        const qx = ax - (hw - rr), qy = ay - (hh - rr);
+        const px = (x + .5) / usedRes - hw, ax = Math.abs(px);
+        const i = (y * W + x) * 4;
+        if (inCoreY && ax <= coreX) {
+          d[i] = 128; d[i + 1] = 128; d[i + 2] = 128; d[i + 3] = 255;
+          continue;
+        }
+        const sx = px < 0 ? -1 : 1;
+        const qx = ax - cornerX, qy = ay - cornerY;
         let dist, nx, ny;
         if (qx > 0 && qy > 0) { const L = Math.hypot(qx, qy) || 1; dist = rr - L; nx = qx / L; ny = qy / L; }
         else if (qx > qy) { dist = rr - qx; nx = 1; ny = 0; }
         else { dist = rr - qy; nx = 0; ny = 1; }
         let t = 1 - dist / bezel;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const m = Math.pow(t, 1.6);
-        const i = (y * W + x) * 4;
+        if (t <= 0) {
+          d[i] = 128; d[i + 1] = 128; d[i + 2] = 128; d[i + 3] = 255;
+          continue;
+        }
+        if (t > 1) t = 1;
+        const m = (Math.exp(3 * t) - 1) / EXP3_MINUS_1;
         d[i] = 128 - sx * nx * m * 127;
         d[i + 1] = 128 - sy * ny * m * 127;
         d[i + 2] = 128; d[i + 3] = 255;
@@ -207,24 +245,26 @@
     }
     ctx.putImageData(img, 0, 0);
     const url = c.toDataURL();
+    if (maps.size >= MAX_MAPS) maps.delete(maps.keys().next().value);
     maps.set(key, url);
     return url;
   }
 
-  // Without disp the lens bends all channels alike: the per-channel split is recombined with
-  // screen blends, which assumes an opaque backdrop — inside a window (a translucent backdrop)
-  // it would muddy the result.
   function filterMarkup(url, w, h, p) {
-    const disp = (k, out) => `<feDisplacementMap in="blur" in2="map" scale="${(2 * p.depth * k).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
-    const only = (inp, row, out) => `<feColorMatrix in="${inp}" type="matrix" values="${row}" result="${out}"/>`;
-    const body = !p.disp ? disp(1, 'disp') : disp(p.disp[0], 'dr') + disp(p.disp[1], 'dg') + disp(p.disp[2], 'db')
-      + only('dr', '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', 'r') + only('dg', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', 'g') + only('db', '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', 'b')
-      + '<feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="disp"/>';
+    const disp = (scale, out, region = '') => `<feDisplacementMap in="blur" in2="map"${region} scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
+    const band = Math.max(1, p.bezel);
+    const inset = Math.min(band, w / 2, h / 2);
+    const regions = [
+      [0, 0, w, inset],
+      [0, h - inset, w, inset],
+      [0, inset, inset, Math.max(0, h - 2 * inset)],
+      [w - inset, inset, inset, Math.max(0, h - 2 * inset)],
+    ].filter(([, , rw, rh]) => rw > 0 && rh > 0);
+    const edges = regions.map(([x, y, rw, rh], i) => disp((2 * p.depth).toFixed(2), `edge${i}`, ` x="${x}" y="${y}" width="${rw}" height="${rh}"`)).join('');
     return `<feGaussianBlur in="SourceGraphic" stdDeviation="${p.blur}" edgeMode="duplicate" result="blur"/>
       <feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>
-      ${body}
-      <feColorMatrix in="disp" type="saturate" values="${p.sat}" result="sat"/>
-      <feComponentTransfer in="sat"><feFuncR type="linear" slope="${p.bright}"/><feFuncG type="linear" slope="${p.bright}"/><feFuncB type="linear" slope="${p.bright}"/></feComponentTransfer>`;
+      ${edges}<feMerge><feMergeNode in="blur"/>${regions.map((_, i) => `<feMergeNode in="edge${i}"/>`).join('')}</feMerge>
+      <feGaussianBlur stdDeviation="${(p.blur * .4).toFixed(2)}"/>`;
   }
 
   function ensureDefs() {
@@ -283,15 +323,15 @@
     if (lens.key && lens.w && Math.abs(lens.w - w) < 2 && Math.abs(lens.h - h) < 2 && lens.dark === dark) return;
     const r = Math.min(parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, w / 2, h / 2);
     const p = PROFILES[lens.profile];
-    const key = [w, h, r, dark].join('|');
+    const key = [w, h, r, dark, lens.profile].join('|');
     if (lens.key === key) return;
     lens.key = key;
     lens.w = w; lens.h = h; lens.dark = dark;
-    const prof = dark ? { ...p, bright: p.bright * .8 } : p;
+    const prof = { ...p, blur: p.blur * .5 };
     lens.filter.setAttribute('width', w);
     lens.filter.setAttribute('height', h);
     lens.filter.innerHTML = filterMarkup(
-      displacementMap(w, h, Math.round(r), Math.min(p.bezel, w / 2, h / 2), p.res),
+      displacementMap(w, h, Math.round(r), Math.min(p.bezel * 1.2, w / 2, h / 2), p.res),
       w, h, prof
     );
     const url = `url(#${lens.filter.id})`;
@@ -399,12 +439,19 @@
   function scanLenses() {
     if (!LENS || reduceTransparency()) return;
     adoptGlassHosts();
-    TARGETS.forEach(([sel, profile]) => $$(sel).forEach(el => {
+    for (let i = 0; i < TARGET_GROUPS.length; i++) {
+      const [profile, sel] = TARGET_GROUPS[i];
+      const nodes = document.querySelectorAll(sel);
+      for (let j = 0; j < nodes.length; j++) {
+        const el = nodes[j];
+        if (!lenses.has(el) && isVisibleGlass(el)) scanQueue.push([el, profile]);
+      }
+    }
+    const popups = shadowPopups();
+    for (let i = 0; i < popups.length; i++) {
+      const [el, profile] = popups[i];
       if (!lenses.has(el) && isVisibleGlass(el)) scanQueue.push([el, profile]);
-    }));
-    shadowPopups().forEach(([el, profile]) => {
-      if (!lenses.has(el) && isVisibleGlass(el)) scanQueue.push([el, profile]);
-    });
+    }
     if (!scanning && scanQueue.length) requestAnimationFrame(pumpScan);
   }
 
@@ -413,9 +460,10 @@
   }
 
   /* ---------- Selection indicators: copied from scaffold.js + liquid.js ---------- */
-  const IND_ITEM = ':scope > :not(.indicator):not(.ind-rim):not(.view-tab-add):not(.blora-sidebar-nav__group-label):not(.blora-tabs__indicator)';
+  const IND_ITEM = ':scope > :not(.indicator):not(.view-tab-add):not(.blora-sidebar-nav__group-label):not(.blora-tabs__indicator)';
   const IND_SEL = ':scope > [aria-current="page"], :scope > [data-active], :scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .selected';
   const last = new WeakMap();
+  const indGeo = new WeakMap();
   const readyBoxes = new Set();
   let indicatorResize = null;
   let indicatorAttrObserver = null;
@@ -423,27 +471,29 @@
   function updateIndicator(box) {
     if (!box || !box.isConnected) return;
     const sel = box.querySelector(IND_SEL);
+    const prev = indGeo.get(box);
     if (!sel || !sel.offsetWidth) {
-      box.style.setProperty('--ind-o', '0');
+      if (!prev || prev.o !== '0') {
+        indGeo.set(box, { x: '', y: '', w: '', h: '', o: '0' });
+        box.style.setProperty('--ind-o', '0');
+      }
       return;
     }
-    box.style.setProperty('--ind-x', sel.offsetLeft + 'px');
-    box.style.setProperty('--ind-y', sel.offsetTop + 'px');
-    box.style.setProperty('--ind-w', sel.offsetWidth + 'px');
-    box.style.setProperty('--ind-h', sel.offsetHeight + 'px');
-    box.style.setProperty('--ind-o', '1');
+    const x = sel.offsetLeft + 'px';
+    const y = sel.offsetTop + 'px';
+    const w = sel.offsetWidth + 'px';
+    const h = sel.offsetHeight + 'px';
+    if (!prev || prev.x !== x || prev.y !== y || prev.w !== w || prev.h !== h || prev.o !== '1') {
+      indGeo.set(box, { x, y, w, h, o: '1' });
+      box.style.setProperty('--ind-x', x);
+      box.style.setProperty('--ind-y', y);
+      box.style.setProperty('--ind-w', w);
+      box.style.setProperty('--ind-h', h);
+      box.style.setProperty('--ind-o', '1');
+    }
     if (!box.hasAttribute('data-ind-ready')) requestAnimationFrame(() => box.setAttribute('data-ind-ready', ''));
   }
   function updateIndicators() { readyBoxes.forEach(updateIndicator); }
-
-  function attachRim(box) {
-    if (box.querySelector(':scope > .ind-rim')) return;
-    const rim = document.createElement('span');
-    rim.className = 'ind-rim';
-    rim.setAttribute('aria-hidden', 'true');
-    box.append(rim);
-    register(rim, 'rim');
-  }
 
   function watchBox(box) {
     if (readyBoxes.has(box)) {
@@ -468,18 +518,19 @@
         if (!prev || !host.hasAttribute('data-ind-ready') || reduced() || host.classList.contains('ind-drag')) return;
         const dx = x - prev.x, dy = y - prev.y;
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        const moveCls = Math.abs(dx) >= Math.abs(dy) ? 'ind-moving-x' : 'ind-moving-y';
+        const hadMove = host.classList.contains('ind-moving-x') || host.classList.contains('ind-moving-y');
         host.classList.remove('ind-moving-x', 'ind-moving-y');
-        void host.offsetWidth;
-        host.classList.add(Math.abs(dx) >= Math.abs(dy) ? 'ind-moving-x' : 'ind-moving-y');
+        if (hadMove) {
+          requestAnimationFrame(() => host.classList.add(moveCls));
+        } else {
+          host.classList.add(moveCls);
+        }
         clearTimeout(host.liquidTimer);
         host.liquidTimer = setTimeout(() => host.classList.remove('ind-moving-x', 'ind-moving-y'), 210);
-        host.classList.add('ind-bloom');
-        clearTimeout(host.bloomTimer);
-        host.bloomTimer = setTimeout(() => host.classList.remove('ind-bloom'), 360);
       }));
     }
     indicatorAttrObserver.observe(box, { attributes: true, attributeFilter: ['style'] });
-    attachRim(box);
     updateIndicator(box);
   }
 
@@ -524,7 +575,9 @@
   const geometry = el => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
 
   function onPointerDown(e) {
-    scheduleScan();
+    if (e.target && e.target.closest && e.target.closest('blora-select, blora-dropdown, blora-popover, blora-datepicker, blora-timepicker, [aria-haspopup], [data-popover-trigger], .blora-tabs__tab, .blora-segmented__item')) {
+      scheduleScan();
+    }
     if (e.button !== 0) return;
     const box = e.target.closest('[data-indicator]');
     if (!box || e.target.closest('.view-tab-close, .view-tab-add')) return;
@@ -535,6 +588,9 @@
       vertical: box.classList.contains('sidebar-list') || box.closest('blora-tabs[data-orientation="vertical"]'),
       active: false, v: 0,
     };
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', endDrag);
+    document.addEventListener('pointercancel', endDrag);
   }
   function onPointerMove(e) {
     if (!drag || e.pointerId !== drag.id) return;
@@ -570,6 +626,9 @@
   }
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup', endDrag);
+    document.removeEventListener('pointercancel', endDrag);
     const { box, items, active, centres, c } = drag;
     drag = null;
     if (!active) return;
@@ -708,17 +767,14 @@
     scanDroplets();
     updateIndicators();
 
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', endDrag);
-    document.addEventListener('pointercancel', endDrag);
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('click', e => {
       if (swallowClick) { e.stopPropagation(); e.preventDefault(); }
     }, true);
 
     // Match 晶液: no document-wide / childList observers. Blora foundation already
     // watches html class + subtree; watching childList here fights SidebarNav
-    // (we inject .indicator / .ind-rim) and freezes the main thread.
+    // (we inject .indicator) and freezes the main thread.
     let lastDark = isDark();
     const onTheme = () => {
       const dark = isDark();

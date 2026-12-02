@@ -47,15 +47,18 @@
   --warning: oklch(.6 .13 65); --warning-soft: oklch(.72 .14 75 / .18);
   --danger: oklch(.56 .19 25); --danger-soft: oklch(.6 .19 25 / .12);
 
-  /* Glass recipe */
+  /* Glass recipe — aligned with BloraDesign3-ARCHIVE/demos/01-liquid/liquid.css */
   --g-tint: oklch(.99 .006 var(--hue) / .30);
+  --g-tint-unfocused: oklch(.985 .006 var(--hue) / .55);
   --g-tint-bar: oklch(.99 .006 var(--hue) / .3);
-  --g-tint-menu: oklch(.99 .005 var(--hue) / .58);
+  --g-tint-menu: oklch(.99 .005 var(--hue) / .52);
   --g-tint-clear: oklch(1 0 0 / .06);
-  --g-depth: inset 0 1px 1.5px oklch(1 0 0 / .55), inset 0 -1px 1px oklch(.3 .04 var(--hue) / .08), inset 0 0 18px oklch(1 0 0 / .14);
-  --g-fallback: blur(16px) saturate(1.9) brightness(1.04);
-  --g-fallback-clear: blur(5px) saturate(2) brightness(1.06);
-  --g-fallback-menu: blur(10px) saturate(2) brightness(1.04);
+  --g-depth: inset 0 1px 1px oklch(1 0 0 / .55), inset 0 0 0 .5px oklch(1 0 0 / .3);
+  --g-fallback: blur(16px);
+  --g-fallback-clear: blur(5px);
+  --g-fallback-menu: blur(18px);
+  --selection-glass: linear-gradient(180deg, oklch(1 0 0 / .71), oklch(.99 .004 var(--hue) / .53));
+  --selection-glass-shadow: inset 0 1px 1.5px -.5px oklch(1 0 0), 0 1px 2px oklch(.3 .06 var(--hue) / .08), 0 4px 12px -5px oklch(.3 .06 var(--hue) / .2);
 
   --sheet: oklch(.996 .002 var(--hue) / .97);
   --sheet-2: oklch(.965 .006 var(--hue) / .75);
@@ -178,14 +181,17 @@
   --warning: oklch(.84 .13 78); --warning-soft: oklch(.8 .13 78 / .16);
   --danger: oklch(.74 .16 25); --danger-soft: oklch(.7 .16 25 / .18);
 
+  --selection-glass: oklch(1 0 0 / .065);
+  --selection-glass-shadow: 0 1px 2px oklch(0 0 0 / .32), 0 4px 12px -4px oklch(0 0 0 / .45);
   --g-tint: oklch(.2 .015 var(--hue) / .42);
+  --g-tint-unfocused: oklch(.2 .015 var(--hue) / .62);
   --g-tint-bar: oklch(.22 .015 var(--hue) / .5);
-  --g-tint-menu: oklch(.23 .015 var(--hue) / .62);
+  --g-tint-menu: oklch(.22 .015 var(--hue) / .58);
   --g-tint-clear: oklch(.25 .01 var(--hue) / .16);
-  --g-depth: inset 0 1px 0 oklch(1 0 0 / .045), inset 0 0 22px oklch(1 0 0 / .03), 0 0 0 .5px oklch(0 0 0 / .55);
-  --g-fallback: blur(18px) saturate(1.7) brightness(.92);
-  --g-fallback-clear: blur(5px) saturate(1.8) brightness(.95);
-  --g-fallback-menu: blur(10px) saturate(1.8) brightness(.93);
+  --g-depth: inset 0 1px 1px oklch(1 0 0 / .12), 0 0 0 .5px oklch(0 0 0 / .3);
+  --g-fallback: blur(18px);
+  --g-fallback-clear: blur(5px);
+  --g-fallback-menu: blur(20px);
 
   --sheet: oklch(.185 .012 var(--hue) / .96);
   --sheet-2: oklch(.25 .014 var(--hue) / .7);
@@ -222,6 +228,8 @@
   pointer-events: none;
   background: var(--wp-bg);
   opacity: 0;
+  contain: strict;
+  will-change: opacity;
   transition: opacity .45s var(--ease-out);
 }
 .lg-wallpaper svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -302,10 +310,9 @@ body.blora-page::before { content: none; }
   box-shadow: var(--lg-shadow-card);
 }
 
-/* 水滴：抄自 liquid.css。选中项不再自带底色，由这一颗胶囊滑动、拉伸。 */
-@property --drop-clear { syntax: "<number>"; inherits: false; initial-value: 0; }
+/* 水滴：对齐 BloraDesign3-ARCHIVE/demos/01-liquid/liquid.css。选中项不再自带底色，由这一颗胶囊滑动、拉伸。 */
 [data-indicator] { position: relative; -webkit-user-select: none; user-select: none; }
-[data-indicator] > :not(.indicator, .ind-rim) { position: relative; z-index: 1; }
+[data-indicator] > :not(.indicator) { position: relative; z-index: 1; }
 [data-indicator] > .indicator,
 .blora-segmented[data-indicator] > .blora-segmented__indicator,
 .blora-tabs [data-indicator] > .blora-tabs__indicator {
@@ -314,67 +321,29 @@ body.blora-page::before { content: none; }
   translate: var(--ind-x, 0) var(--ind-y, 0);
   opacity: var(--ind-o, 0);
   border-radius: 999px; transform-origin: center;
-  background: linear-gradient(180deg, oklch(1 0 0 / calc(.95 - .1 * var(--drop-clear))), oklch(.99 .004 var(--hue) / calc(.84 - .16 * var(--drop-clear))));
-  box-shadow: inset 0 1px 1.5px -.5px oklch(1 0 0), 0 1px 2px oklch(.3 .06 var(--hue) / .08), 0 4px 12px -5px oklch(.3 .06 var(--hue) / .2);
-  -webkit-backdrop-filter: saturate(1.5) brightness(1); backdrop-filter: saturate(1.5) brightness(1);
+  background: var(--selection-glass);
+  box-shadow: var(--selection-glass-shadow);
   /* override Blora left/width/transform so the droplet owns geometry */
   inset: auto; transform: none;
 }
-:root.dark [data-indicator] > .indicator,
-:root[data-theme="dark"] [data-indicator] > .indicator,
-:root[data-blora-color-scheme="dark"] [data-indicator] > .indicator,
-:root.dark .blora-segmented[data-indicator] > .blora-segmented__indicator,
-:root[data-theme="dark"] .blora-segmented[data-indicator] > .blora-segmented__indicator,
-:root[data-blora-color-scheme="dark"] .blora-segmented[data-indicator] > .blora-segmented__indicator,
-:root.dark .blora-tabs [data-indicator] > .blora-tabs__indicator,
-:root[data-theme="dark"] .blora-tabs [data-indicator] > .blora-tabs__indicator,
-:root[data-blora-color-scheme="dark"] .blora-tabs [data-indicator] > .blora-tabs__indicator {
-  background: oklch(1 0 0 / .05);
-  box-shadow: inset 0 0 0 .5px oklch(1 0 0 / .07), 0 1px 2px oklch(0 0 0 / .4), 0 4px 12px -4px oklch(0 0 0 / .5);
-  -webkit-backdrop-filter: saturate(1.15); backdrop-filter: saturate(1.15);
-}
-:is(.ind-bloom, .ind-drag) > .indicator { box-shadow: inset 0 1px 1.5px -.5px oklch(1 0 0), 0 1.5px 3px oklch(.3 .06 var(--hue) / .09), 0 7px 16px -6px oklch(.3 .06 var(--hue) / .25); }
-.ind-drag > .indicator { --drop-clear: 1; -webkit-backdrop-filter: saturate(1.8) brightness(1.04); backdrop-filter: saturate(1.8) brightness(1.04); }
-:root.dark :is(.ind-bloom, .ind-drag) > .indicator,
-:root[data-theme="dark"] :is(.ind-bloom, .ind-drag) > .indicator,
-:root[data-blora-color-scheme="dark"] :is(.ind-bloom, .ind-drag) > .indicator {
-  background: oklch(1 0 0 / .05);
-  box-shadow: inset 0 0 0 .5px oklch(1 0 0 / .07), 0 1px 2px oklch(0 0 0 / .4), 0 4px 12px -4px oklch(0 0 0 / .5);
-  --drop-clear: 0; -webkit-backdrop-filter: saturate(1.15); backdrop-filter: saturate(1.15);
-}
-:root.dark :is(.ind-drag, .ind-bloom) > .ind-rim,
-:root[data-theme="dark"] :is(.ind-drag, .ind-bloom) > .ind-rim,
-:root[data-blora-color-scheme="dark"] :is(.ind-drag, .ind-bloom) > .ind-rim { opacity: 0; }
-[data-indicator].ind-drag > :not(.indicator, .ind-rim):is(:hover, :active, *) { background: none; scale: none; }
+[data-indicator].ind-drag > :not(.indicator):is(:hover, :active, *) { background: none; scale: none; }
 .ind-drag, .ind-drag * { cursor: grabbing; }
 .blora-segmented[data-indicator], .blora-tabs__nav[data-indicator] { touch-action: pan-y; }
 .sidebar-list[data-indicator] { touch-action: pan-x; }
-[data-indicator].ind-drag > :is(.indicator, .ind-rim) {
-  transition: width .14s var(--ease-out), height .14s var(--ease-out), scale .18s var(--ease-out), opacity .2s, box-shadow .2s var(--ease-out), --drop-clear .2s var(--ease-out), -webkit-backdrop-filter .2s var(--ease-out), backdrop-filter .2s var(--ease-out);
+[data-indicator].ind-drag > .indicator {
+  transition: width .14s var(--ease-out), height .14s var(--ease-out), scale .18s var(--ease-out), opacity .2s;
   scale: var(--ind-along, 1) var(--ind-across, 1);
 }
-.sidebar-list[data-indicator].ind-drag > :is(.indicator, .ind-rim) { scale: var(--ind-across, 1) var(--ind-along, 1); }
-.ind-rim {
-  position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; border-radius: 999px;
-  width: var(--ind-w, 0); height: var(--ind-h, 0); translate: var(--ind-x, 0) var(--ind-y, 0);
-  opacity: 0; box-shadow: inset 0 0 5px oklch(1 0 0 / .35);
-  -webkit-backdrop-filter: var(--lens, none); backdrop-filter: var(--lens, none);
-}
-:root.dark .ind-rim, :root[data-theme="dark"] .ind-rim, :root[data-blora-color-scheme="dark"] .ind-rim { box-shadow: inset 0 0 5px oklch(1 0 0 / .08); }
-[data-ind-ready] > .ind-rim { transition: translate .45s var(--glide), width .45s var(--glide), height .45s var(--glide), opacity .25s, scale .26s var(--ease-out); }
-:is(.ind-drag, .ind-bloom) > .ind-rim { opacity: 1; }
-.ind-bloom:not(.ind-drag) > .ind-rim { transition: translate .45s var(--glide), width .45s var(--glide), height .45s var(--glide), opacity .08s, scale .26s var(--ease-out); }
-.ind-moving-x > .ind-rim { scale: 1.1 .86; }
-.ind-moving-y > .ind-rim { scale: .95 1.14; }
+.sidebar-list[data-indicator].ind-drag > .indicator { scale: var(--ind-across, 1) var(--ind-along, 1); }
 [data-ind-ready] > .indicator,
 [data-ind-ready] > .blora-segmented__indicator,
 [data-ind-ready] > .blora-tabs__indicator {
-  transition: translate .45s var(--glide), width .45s var(--glide), height .45s var(--glide), opacity .2s, scale .26s var(--ease-out), box-shadow .4s var(--ease-out), --drop-clear .4s var(--ease-out), -webkit-backdrop-filter .4s var(--ease-out), backdrop-filter .4s var(--ease-out);
+  transition: translate .45s var(--glide), width .45s var(--glide), height .45s var(--glide), opacity .2s, scale .26s var(--ease-out);
 }
 .ind-moving-x > .indicator { scale: 1.1 .86; }
 .ind-moving-y > .indicator { scale: .95 1.14; }
 @media (prefers-reduced-motion: reduce) {
-  [data-ind-ready] > .indicator, [data-ind-ready] > .ind-rim { transition: none; }
+  [data-ind-ready] > .indicator { transition: none; }
 }
 
 .lg-glass, .lg-glass-pill { position: relative; }
