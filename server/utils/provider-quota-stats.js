@@ -119,6 +119,49 @@ function groupItems(accounts) {
   return [...groups.values()];
 }
 
+function summarizeOverviewAccounts(rows, options, contributionByProvider, contributionFiltered) {
+  const accounts = [];
+  const allowedProviders = new Set();
+  const ids = new Set();
+  const selectedAccounts = new Set();
+  const successful = new Set();
+  const failed = new Set();
+  const stale = new Set();
+  const low = new Set();
+  const staleBefore = Date.now() - 86400000;
+  const rangeStart = Date.parse(`${options.start}T00:00:00+08:00`);
+  let lastObserved = null;
+  let latestTime = -Infinity;
+  for (const row of rows) {
+    const providerId = String(row.provider_id);
+    const contribution = contributionByProvider.get(providerId);
+    if (contributionFiltered && !contribution) continue;
+    const observedAt = Date.parse(row.observed_at);
+    if (options.status === 'stale' && row.observed_at && !(observedAt < staleBefore) && row.last_attempt_status !== 'failed') continue;
+    const item = publicItem(row);
+    item.status = row.last_attempt_status || row.status || 'unknown';
+    item.stale = !row.observed_at || observedAt < staleBefore || observedAt < rangeStart || item.status === 'failed' || item.status === 'error';
+    if (options.status === 'stale') item.status = 'stale';
+    // Contribution is provider-wide context, not attributable account consumption.
+    accounts.push(Object.assign(item, contribution || { requests: 0, tokens: 0, cost: 0 }));
+    allowedProviders.add(providerId);
+    const accountId = String(item.account_id);
+    ids.add(accountId);
+    if (options.status) selectedAccounts.add(JSON.stringify([accountId, providerId]));
+    if (!item.stale && (item.status === 'success' || item.status === 'partial')) successful.add(item.account_id);
+    if (item.status === 'failed' || item.status === 'error') failed.add(item.account_id);
+    if (item.stale) stale.add(item.account_id);
+    if (item.used_percent >= 90 || item.remaining === 0) low.add(item.account_id);
+    if (row.observed_at && observedAt > latestTime) {
+      latestTime = observedAt;
+      lastObserved = row.observed_at;
+    }
+  }
+  const summary = { accounts: ids.size, providers: allowedProviders.size, success: successful.size,
+    failed: failed.size, stale: stale.size, low: low.size };
+  return { accounts, allowedProviders, selectedAccounts, summary, lastObserved };
+}
+
 function summarizeOrderedQuotaTrend(trendRows) {
   const rowsBySeries = new Map();
   const previousEndBySeries = new Map();
@@ -260,22 +303,9 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     contributionByProvider.set(providerId, total);
   }
   const hasContribution = row => contributionByProvider.has(String(row.provider_id));
-  const staleBefore = Date.now() - 86400000;
-  const rangeStart = Date.parse(`${options.start}T00:00:00+08:00`);
-  const accounts = latest.rows.filter(row => (!contributionFiltered || hasContribution(row)) && (options.status !== 'stale' || !row.observed_at || Date.parse(row.observed_at) < staleBefore || row.last_attempt_status === 'failed')).map(row => {
-    const item = publicItem(row);
-    item.status = row.last_attempt_status || row.status || 'unknown';
-    const observedAt = Date.parse(row.observed_at);
-    item.stale = !row.observed_at || observedAt < staleBefore || observedAt < rangeStart || ['failed', 'error'].includes(item.status);
-    if (options.status === 'stale') item.status = 'stale';
-    // Contribution is provider-wide context, not attributable account consumption.
-    const contribution = contributionByProvider.get(String(row.provider_id));
-    return Object.assign(item, contribution || { requests: 0, tokens: 0, cost: 0 });
-  });
-  const allowedProviders = new Set(accounts.map(a => String(a.provider_id)));
+  const { accounts, allowedProviders, selectedAccounts, summary, lastObserved } =
+    summarizeOverviewAccounts(latest.rows, options, contributionByProvider, contributionFiltered);
   const usageTrend = usage.filter(row => allowedProviders.has(String(row.provider_id)));
-  const ids = new Set(accounts.map(a => String(a.account_id)));
-  const selectedAccounts = new Set(accounts.map(row => JSON.stringify([String(row.account_id), String(row.provider_id)])));
   const matchesSelectedStatus = row => !options.status || selectedAccounts.has(JSON.stringify([String(row.account_id), String(row.provider_id)]));
   const trendSeen = new Set();
   const trendRows = [];
@@ -303,17 +333,14 @@ async function queryProviderQuotaOverview(pool, query, scope = 'admin', userId) 
     start: options.start, end: options.end, timezone: 'Asia/Shanghai',
     first_observed_at: firstObserved,
     started_at: firstObserved,
-    last_observed_at: accounts.map(row => row.observed_at).filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null,
+    last_observed_at: lastObserved,
     gaps, gap_threshold_hours: 24, gap_semantics: 'observed_sampling_intervals_not_exact_consumption',
     samples,
     usage_source: 'provider_usage_daily_agg_and_unarchived_records', usage_complete: false,
     caveats: ['请求贡献按供应商去重；账户行中的请求贡献不可相加。', '额度观测可能包含平台外使用，不等同于账单；仅余额且同类型、单位、窗口可汇总。', '请求关联覆盖已归档和保留明细；启用归档前已删除的历史不可恢复，筛选后的额度为上下文，不是分摊成本。']
   };
   return {
-    summary: { accounts: ids.size, providers: allowedProviders.size, success: new Set(accounts.filter(a => ['success', 'partial'].includes(a.status) && !a.stale).map(a => a.account_id)).size,
-      failed: new Set(accounts.filter(a => ['failed', 'error'].includes(a.status)).map(a => a.account_id)).size,
-      stale: new Set(accounts.filter(a => a.stale).map(a => a.account_id)).size,
-      low: new Set(accounts.filter(a => a.used_percent >= 90 || a.remaining === 0).map(a => a.account_id)).size },
+    summary,
     groups: groupItems(accounts).map(group => ({
       ...group,
       observed_consumption: group.aggregatable ? consumptionByGroup.get(quotaGroupKey(group)) ?? null : null

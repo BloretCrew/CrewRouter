@@ -107,6 +107,23 @@ test('无可见账户时概览不会泄漏请求或趋势', async () => {
   assert.equal(result.usage_trend.length, 0);
 });
 
+test('概览按账户去重各状态，最新观测只取贡献筛选后的账户行', async () => {
+  const now = Date.now();
+  const time = hours => new Date(now - hours * 3600000).toISOString();
+  const query = { start: time(72).slice(0, 10), end: time(0).slice(0, 10), model_id: 'm1' };
+  const latest = [
+    { ...sample, observed_at: time(6), last_attempt_status: 'failed', remaining: 0 },
+    { ...sample, observed_at: time(3), last_attempt_status: 'partial', used_percent: 95 },
+    { ...sample, account_id: 'a2', observed_at: time(36), last_attempt_status: 'success' },
+    { ...sample, account_id: 'a3', provider_id: 'p2', observed_at: time(0), last_attempt_status: 'success' },
+  ];
+  const usage = [{ provider_id: 'p1', date: query.end, requests: '1', tokens: '2', cost: '3' }];
+  const result = await queryProviderQuotaOverview(mockPool([latest, [], usage]), query);
+  assert.deepEqual(result.summary, { accounts: 2, providers: 1, success: 1, failed: 1, stale: 2, low: 1 });
+  assert.equal(result.coverage.last_observed_at, time(3));
+  assert.deepEqual(result.accounts.map(row => row.account_id), ['a1', 'a1', 'a2']);
+});
+
 test('趋势分组保留供应商展示行，覆盖统计按账户日期去重', async () => {
   const first = { ...sample, date: '2026-01-20', observed_at: '2026-01-20T00:00:00Z', sample_count: '2', observed_consumption: '100' };
   const monthly = { ...sample, account_id: 'monthly', kind: 'window', unit: 'percent', window_key: 'month' };
