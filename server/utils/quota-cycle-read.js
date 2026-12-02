@@ -42,15 +42,6 @@ function selectPreferredAttempts({ columns = '', joins = '', conditions, limit =
     ${limit}`;
 }
 
-async function requestReportFactsByCycle(db, cycleIds) {
-  const picked = selectPreferredAttempts({ conditions: ['cycle_id=ANY($1::uuid[])'], byCycle: true });
-  const { rows } = await db.query(`WITH picked AS (${picked})
-    SELECT picked.cycle_id,picked.attempt_id,${REPORT_SNAPSHOT},detail.relation FROM picked
-    JOIN quota_interval_requests detail USING (interval_id,attempt_id)
-    ORDER BY picked.cycle_id,picked.attempt_id`, [cycleIds]);
-  return groupRowsBy(rows, 'cycle_id');
-}
-
 async function requestFacts(db, cycleId, userId, { limit, afterAttemptId, candidateFilters, projection = 'full' } = {}) {
   const params = userId == null ? [cycleId] : [cycleId, String(userId)];
   const conditions = ['cycle_id=$1'];
@@ -109,14 +100,33 @@ async function readIntervalTotalsAndVersions(db, cycleId) {
 }
 
 async function readReportPublicationInputs(db, cycleIds) {
-  const { rows } = await db.query(`SELECT requested.cycle_id,totals.*,previous.version AS previous_version,previous.report AS previous_report
+  const picked = selectPreferredAttempts({ conditions: ['cycle_id=ANY($1::uuid[])'], byCycle: true });
+  const { rows } = await db.query(`WITH picked AS (${picked}), inputs AS (
+    SELECT requested.cycle_id,totals.*,previous.version AS previous_version,previous.report AS previous_report
     FROM unnest($1::uuid[]) requested(cycle_id)
     CROSS JOIN LATERAL (${INTERVAL_TOTALS} WHERE cycle_id=requested.cycle_id) totals
     LEFT JOIN LATERAL (
       SELECT version,report FROM quota_cycle_reports WHERE cycle_id=requested.cycle_id ORDER BY version DESC LIMIT 1
-    ) previous ON TRUE`, [cycleIds]);
-  return new Map(rows.map(({ cycle_id, previous_version, previous_report, ...quota }) =>
-    [cycle_id, { quota, previousVersion: previous_version, previousReport: previous_report }]));
+    ) previous ON TRUE
+  ) SELECT cycle_id,NULL::uuid AS attempt_id,NULL::jsonb AS snapshot,NULL::jsonb AS coverage_samples,NULL::text AS relation,
+    observed_consumption,percent_change,intervals,previous_version,previous_report FROM inputs
+  UNION ALL
+  SELECT picked.cycle_id,picked.attempt_id,${REPORT_SNAPSHOT},detail.relation,NULL,NULL,NULL,NULL,NULL
+    FROM picked JOIN quota_interval_requests detail USING (interval_id,attempt_id)
+  ORDER BY cycle_id,attempt_id NULLS FIRST`, [cycleIds]);
+  const batches = new Map();
+  for (const row of rows) {
+    const { cycle_id, attempt_id } = row;
+    if (attempt_id == null) {
+      const { observed_consumption, percent_change, intervals, previous_version, previous_report } = row;
+      batches.set(cycle_id, { facts: [], inputs: { quota: { observed_consumption, percent_change, intervals },
+        previousVersion: previous_version, previousReport: previous_report } });
+    } else {
+      const { snapshot, relation, coverage_samples } = row;
+      batches.get(cycle_id).facts.push({ attempt_id, snapshot, relation, coverage_samples });
+    }
+  }
+  return batches;
 }
 
 function groupRowsBy(rows, field) {
@@ -155,5 +165,5 @@ function createRequestSampleReader(db, requestTables) {
   };
 }
 
-module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, requestReportFactsByCycle, readCsvFacts, readIntervalTotals,
+module.exports = { CSV_FIELDS, INTERVAL_SUMMARY_SNAPSHOT, transaction, selectPreferredAttempts, requestFacts, readCsvFacts, readIntervalTotals,
   readIntervalTotalsAndVersions, readReportPublicationInputs, loadRequestSamples, createRequestTableProbe, createRequestSampleReader };

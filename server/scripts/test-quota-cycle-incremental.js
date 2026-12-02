@@ -97,7 +97,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
       const batched = Array.isArray(params[0]);
       const counts = batched ? publicationFactReads : liveReportFactReads;
       for (const cycleId of batched ? params[0] : [params[0]]) counts.set(cycleId, (counts.get(cycleId) ?? 0) + 1);
-      for (const { snapshot, coverage_samples: samples } of result.rows) {
+      for (const { attempt_id, snapshot, coverage_samples: samples, previous_report } of result.rows) {
+        if (batched && attempt_id == null) continue;
+        if (batched) assert.equal(previous_report, null, '上一版报告不得在每条请求上重复传输');
         assert.equal(Object.hasOwn(snapshot, 'capture_status'), false);
         assert.equal(Object.hasOwn(snapshot, 'quota_samples'), false);
         for (const sample of samples ?? []) {
@@ -327,6 +329,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(factBatchReads.length, 1, '同一批报告应合并读取各周期的请求快照');
     assert.deepEqual(new Set(factBatchReads[0]), new Set([id, openedId]));
     assert.equal(reportReads.length, 1, '同一批报告应共用区间汇总和上一版本查询');
+    assert.match(reportReads[0], /SELECT DISTINCT ON\(cycle_id,attempt_id\)/, '发布输入与请求事实应在同一条查询读取');
     assert.equal(reportWrites.length, 1, '同一批报告应共用一次发布写入');
     assert.deepEqual(new Set(reportWrites[0].map(item => item.id)), new Set([id, openedId]));
     const closedReport = await cycle.queryQuotaCycle(db,id,range);
