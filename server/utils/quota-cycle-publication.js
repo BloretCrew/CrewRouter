@@ -2,7 +2,7 @@
 
 const { isDeepStrictEqual } = require('node:util');
 const { buildReport } = require('./quota-cycle-report');
-const { requestFactsByCycle, readReportPublicationInputs } = require('./quota-cycle-read');
+const { requestReportFactsByCycle, readReportPublicationInputs } = require('./quota-cycle-read');
 
 const MAX_REPORT_VERSIONS = 10;
 const REPORT_BATCH_SIZE = 8;
@@ -15,7 +15,7 @@ function* reportBatches(cycles) {
 
 async function readPublicationBatch(db, cycles) {
   const cycleIds = cycles.map(cycle => cycle.id);
-  const factsByCycle = await requestFactsByCycle(db, cycleIds);
+  const factsByCycle = await requestReportFactsByCycle(db, cycleIds);
   const inputsByCycle = await readReportPublicationInputs(db, cycleIds);
   return cycles.map(cycle => ({ cycle, facts: factsByCycle.get(cycle.id) ?? [], inputs: inputsByCycle.get(cycle.id) }));
 }

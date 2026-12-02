@@ -172,4 +172,7 @@ function buildReport(cycle, quota, rows, { userId, dimension, coverage = capture
     caveats: ['额度为区间观测，不是单请求账单；可能包含平台外使用。', '请求、Token和积分贡献比例不代表上游额度分摊。'] };
 }
 
-module.exports = { DIMENSIONS, FACT_FILTERS, SUMMARY_SNAPSHOT_FIELDS, numericFields, summarize, filterFacts, captureCoverage, buildReport };
+const REPORT_SNAPSHOT_FIELDS = [...SUMMARY_SNAPSHOT_FIELDS, ...Object.values(dimensionColumns)];
+
+module.exports = { DIMENSIONS, FACT_FILTERS, SUMMARY_SNAPSHOT_FIELDS, REPORT_SNAPSHOT_FIELDS, numericFields, summarize, filterFacts,
+  captureCoverage, buildReport };
