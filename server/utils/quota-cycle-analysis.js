@@ -3,7 +3,9 @@
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
-const { DIMENSIONS, FACT_FILTERS, numericFields, summarize, filterFacts, captureCoverage, buildReport } = require('./quota-cycle-report');
+const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
+const { transaction, requestFacts, report, requestSamplesByAttempt } = require('./quota-cycle-read');
+const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
 const Logger = require('../logger');
 
@@ -117,13 +119,6 @@ async function ensureQuotaCycleSchema(db) {
   }
 }
 
-async function transaction(db, fn, isolation = '') {
-  if (typeof db.connect !== 'function' || typeof db.totalCount !== 'number') return fn(db);
-  const client = await db.connect();
-  try { await client.query(`BEGIN ${isolation}`); const result = await fn(client); await client.query('COMMIT'); return result; }
-  catch (error) { await client.query('ROLLBACK'); throw error; }
-  finally { client.release(); }
-}
 function safeSnapshot(row) {
   const result = {};
   const metadata = json(row.metadata);
@@ -179,18 +174,6 @@ async function linkRequests(db, interval, cycle, version, preserved = []) {
     WHERE (existing.relation,existing.snapshot,existing.version) IS DISTINCT FROM (EXCLUDED.relation,EXCLUDED.snapshot,EXCLUDED.version)
   ) UPDATE quota_change_intervals SET quality=$5::jsonb WHERE id=$1`,
   [interval.id, cycle.id, version, JSON.stringify(links), JSON.stringify(quality)]);
-}
-async function requestFacts(db, cycleId, userId) {
-  const result = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests
-    WHERE cycle_id=$1 ${userId == null ? '' : "AND snapshot->>'user_id'=$2"}
-    ORDER BY attempt_id, CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC`,
-  userId == null ? [cycleId] : [cycleId, String(userId)]);
-  return result.rows;
-}
-async function report(db, cycle, facts, { userId, coverage } = {}) {
-  const totals = await db.query(`SELECT SUM(observed_consumption)::text AS observed_consumption,SUM(percent_change)::text AS percent_change,
-    COUNT(*)::int AS intervals FROM quota_change_intervals WHERE cycle_id=$1`, [cycle.id]);
-  return buildReport(cycle, totals.rows[0], facts, { userId, coverage });
 }
 async function publish(db, cycle, reason, facts, coverage) {
   const payload = await report(db, cycle, facts, { coverage });
@@ -319,22 +302,6 @@ async function markSeriesDirty(db, accountId) {
   const installed = await db.query("SELECT to_regclass('quota_cycle_series') AS name");
   if (!installed.rows[0]?.name) return;
   await db.query('UPDATE quota_cycle_series SET dirty=TRUE,request_dirty=TRUE WHERE account_id=$1', [accountId]);
-}
-function groupRowsBy(rows, field) {
-  const groups = new Map();
-  for (const { [field]: key, ...row } of rows) {
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(row);
-  }
-  return groups;
-}
-async function requestSamplesByAttempt(db, attemptIds) {
-  if (!attemptIds.length) return new Map();
-  const exists = await db.query("SELECT to_regclass('request_quota_samples') AS name");
-  if (!exists.rows[0]?.name) return new Map();
-  const { rows } = await db.query(`SELECT attempt_id,id,phase,observation_id,sample_age_ms,reused,quality,normalized_snapshot
-    FROM request_quota_samples WHERE attempt_id=ANY($1::uuid[]) ORDER BY attempt_id,phase,id`, [attemptIds]);
-  return groupRowsBy(rows, 'attempt_id');
 }
 async function incremental(db, series, sample, options) {
   const latest = await db.query(`SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
@@ -468,152 +435,5 @@ async function reconcileCycles(db, options = {}) {
   });
 }
 
-async function access(db, query, scope, userId) {
-  if (scope === 'user' && (query.user_id || query.team_id)) throw stats.invalid('无效的用户关联筛选');
-  if (stats.resolveQuotaAccess) return stats.resolveQuotaAccess(db, query, scope, userId);
-  return { scope, userId };
-}
-function parseQuery(query = {}) {
-  const options = stats.parseQuotaQuery({ ...query, status: undefined });
-  if (query.status && !['active', 'exhausted_pending_reconciliation', 'complete', 'reset_before_exhaustion', 'partial', 'adjusted', 'invalidated'].includes(query.status)) throw stats.invalid('无效的周期状态');
-  if (query.version != null && (!/^\d+$/.test(String(query.version)) || Number(query.version) < 1)) throw stats.invalid('无效的报告版本');
-  if (query.dimension && !DIMENSIONS.includes(query.dimension)) throw stats.invalid('无效的报告维度');
-  return { ...options, status: query.status, version: query.version && Number(query.version), dimension: query.dimension };
-}
-function scopeSql(options, scope, userId, params) {
-  const permission = stats.accountScope(options, scope, userId, params);
-  return `EXISTS(SELECT 1 FROM provider_quota_accounts qa JOIN provider_quota_account_providers qp ON qp.account_id=qa.id
-    CROSS JOIN LATERAL (SELECT qa.id,qp.provider_id) a WHERE qa.id=c.account_id AND ${permission})`;
-}
-async function queryQuotaCycles(db, query = {}, scope = 'admin', userId) {
-  await access(db, query, scope, userId);
-  const options = parseQuery(query), params = [options.start, options.end];
-  const conditions = [scopeSql(options, scope, userId, params), "c.started_at < (($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Shanghai')", "COALESCE(c.ended_at,'infinity'::timestamptz)>=($1::date AT TIME ZONE 'Asia/Shanghai')"];
-  for (const key of ['kind', 'unit', 'window_key', 'status']) if (options[key] != null) { params.push(options[key]); conditions.push(`c.${key === 'status' ? 'state' : key}=$${params.length}`); }
-  const where = conditions.join(' AND ');
-  const total = await db.query(`SELECT COUNT(*)::int AS total FROM quota_cycles c WHERE ${where}`, params);
-  const rows = await db.query(`SELECT c.* FROM quota_cycles c WHERE ${where} ORDER BY c.started_at DESC,c.id LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
-  return { rows: rows.rows, total: total.rows[0].total, page: options.page, limit: options.limit };
-}
-async function authorizedCycle(db, id, query, scope, userId) {
-  await access(db, query, scope, userId);
-  const options = parseQuery(query), params = [String(id)];
-  const permission = scopeSql(options, scope, userId, params);
-  const result = await db.query(`SELECT c.* FROM quota_cycles c WHERE c.id::text=$1 AND ${permission}`, params);
-  if (!result.rows.length) { const error = new Error('额度周期不存在或无权限'); error.status = 404; throw error; }
-  return { cycle: result.rows[0], options };
-}
-async function queryQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
-  const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
-  if (scope === 'user' && options.version && options.version !== cycle.version) throw stats.invalid('个人贡献仅提供当前对账版本');
-  if (scope === 'admin' && options.version) {
-    const saved = await db.query('SELECT report FROM quota_cycle_reports WHERE cycle_id=$1 AND version=$2', [cycle.id, options.version]);
-    if (!saved.rows.length) throw stats.invalid('报告版本不存在');
-    return saved.rows[0].report;
-  }
-  const contributionUser = scope === 'user' ? userId : null;
-  const facts = await requestFacts(db, cycle.id, contributionUser);
-  const result = await report(db, cycle, filterFacts(facts, options), { userId: contributionUser, coverage: captureCoverage(facts) });
-  if (options.dimension) result.dimensions = { [options.dimension]: result.dimensions[options.dimension] };
-  if (scope === 'admin') {
-    const versions = await db.query('SELECT version,reason,created_at FROM quota_cycle_reports WHERE cycle_id=$1 ORDER BY version DESC', [cycle.id]);
-    result.versions = versions.rows;
-  }
-  return result;
-}
-async function queryQuotaIntervals(db, id, query = {}, scope = 'admin', userId) {
-  const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
-  const total = await db.query('SELECT COUNT(*)::int AS total FROM quota_change_intervals WHERE cycle_id=$1', [cycle.id]);
-  const rows = await db.query(`SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence LIMIT $2 OFFSET $3`, [cycle.id, options.limit, (options.page - 1) * options.limit]);
-  if (scope === 'user' && rows.rows.length) {
-    const intervalIds = rows.rows.map(row => row.id);
-    const facts = await db.query(`SELECT interval_id,attempt_id,snapshot,relation FROM quota_interval_requests
-      WHERE interval_id=ANY($1::uuid[]) AND snapshot->>'user_id'=$2`, [intervalIds, String(userId)]);
-    const byInterval = groupRowsBy(facts.rows, 'interval_id');
-    for (const row of rows.rows) {
-      row.quality = { attribution: 'observed_interval_not_request_cost' };
-      row.summary = summarize(filterFacts(byInterval.get(row.id) ?? [], options));
-    }
-  }
-  return { rows: rows.rows, total: total.rows[0].total, page: options.page, limit: options.limit };
-}
-async function queryQuotaRequests(db, id, query = {}, scope = 'admin', userId) {
-  const { cycle, options } = await authorizedCycle(db, id, query, scope, userId);
-  const params=[cycle.id];
-  const conditions=['cycle_id=$1'];
-  if (scope==='user') { params.push(String(userId)); conditions.push(`snapshot->>'user_id'=$${params.length}`); }
-  for (const [key,field] of Object.entries(FACT_FILTERS)) {
-    if (options[key]) { params.push(options[key]); conditions.push(`snapshot->>'${field}'=$${params.length}`); }
-  }
-  const selected = await db.query(`WITH matches AS (
-    SELECT DISTINCT ON(attempt_id) attempt_id,interval_id,snapshot->>'started_at' AS started_at
-    FROM quota_interval_requests WHERE ${conditions.join(' AND ')}
-    ORDER BY attempt_id,CASE relation WHEN 'certain' THEN 0 WHEN 'candidate' THEN 1 ELSE 2 END,version DESC,interval_id
-  ), page AS (
-    SELECT * FROM matches ORDER BY started_at DESC,attempt_id LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-  ) SELECT tally.total,page.attempt_id,detail.snapshot,detail.relation,links.intervals FROM (SELECT COUNT(*)::int AS total FROM matches) tally
-    LEFT JOIN page ON TRUE LEFT JOIN quota_interval_requests detail USING (interval_id,attempt_id)
-    LEFT JOIN LATERAL (
-      SELECT jsonb_agg(jsonb_build_object('interval_id',interval_id,'relation',relation,'version',version) ORDER BY interval_id) AS intervals
-      FROM quota_interval_requests WHERE cycle_id=$1 AND attempt_id=page.attempt_id
-    ) links ON TRUE
-    ORDER BY page.started_at DESC,page.attempt_id`, [...params, options.limit, (options.page - 1) * options.limit]);
-  const total = selected.rows[0].total;
-  const paged = selected.rows.flatMap(({ attempt_id, snapshot, relation, intervals }) =>
-    attempt_id ? [{ attempt_id, snapshot, relation, intervals: intervals ?? [] }] : []);
-  if (paged.length) {
-    const attemptIds = paged.map(row => row.attempt_id);
-    const samples = await requestSamplesByAttempt(db, attemptIds);
-    for (const row of paged) {
-      row.samples = samples.get(row.attempt_id) ?? row.snapshot.quota_samples ?? [];
-    }
-  }
-  return { rows: paged, total, page: options.page, limit: options.limit };
-}
-async function exportQuotaCycle(db, id, query = {}, scope = 'admin', userId) {
-  return transaction(db, client => exportCurrentQuotaCycle(client, id, query, scope, userId), 'ISOLATION LEVEL REPEATABLE READ READ ONLY');
-}
-async function exportCurrentQuotaCycle(db, id, query, scope, userId) {
-  if (query.format && !['json', 'csv'].includes(query.format)) throw stats.invalid('无效的导出格式');
-  const { cycle, options } = await authorizedCycle(db,id,query,scope,userId);
-  if (options.version && options.version !== cycle.version) throw stats.invalid('不支持历史版本导出，请查看历史报告');
-  const expectedVersion = query.expected_version ?? query.version;
-  if (expectedVersion != null && (!/^[1-9]\d*$/.test(String(expectedVersion)) || Number(expectedVersion) !== cycle.version)) throw stats.invalid('报告版本已变化，请刷新后重试导出');
-  const cap = 10000;
-  const cursor = query.cursor == null ? 0 : Number(query.cursor);
-  if (!Number.isInteger(cursor) || cursor < 0) throw stats.invalid('无效的导出游标');
-  if (cursor && expectedVersion == null) throw stats.invalid('继续导出需要expected_version绑定报告版本');
-  const contributionUser = scope === 'user' ? userId : null;
-  const allFacts = await requestFacts(db, cycle.id, contributionUser);
-  const facts = filterFacts(allFacts, options);
-  if (query.format === 'csv') {
-    if (facts.length > cap || cursor) throw stats.invalid('CSV导出超过安全上限，请使用JSON游标分段导出');
-    return formatQuotaCycleCsv(facts);
-  }
-  const payload = await report(db, cycle, facts, { userId: contributionUser, coverage: captureCoverage(allFacts) });
-  const rows = facts.slice(cursor, cursor + cap).map(row => ({ ...row, samples: row.snapshot.quota_samples || [] }));
-  const requests={rows,total:facts.length,offset:cursor,limit:cap};
-  const metadata={complete:cursor+rows.length>=facts.length,next_cursor:cursor+rows.length<facts.length?String(cursor+rows.length):null,safe_cap:cap,total:facts.length,version:cycle.version,expected_version:cycle.version};
-  return { ...payload,requests,export_paged:!metadata.complete,export:metadata };
-}
-
-function formatQuotaCycleCsv(rows) {
-  const fields = ['attempt_id', 'relation', 'user_id', 'team_id', 'model', 'project_id', 'source', 'api_key_id', 'session_id', 'status', ...numericFields];
-  const cell = value => { let text = String(value ?? ''); if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`; return `"${text.replace(/"/g, '""')}"`; };
-  return [fields.join(','), ...rows.map(row => fields.map(field => cell(row[field] ?? row.snapshot[field])).join(','))].join('\n');
-}
-
-function registerQuotaCycleRoutes(router, db, middleware, scope) {
-  for (const [suffix, handler] of [['', queryQuotaCycles], ['/:id', queryQuotaCycle], ['/:id/intervals', queryQuotaIntervals], ['/:id/requests', queryQuotaRequests], ['/:id/export', exportQuotaCycle]]) {
-    router.get(`/stats/provider-quota/cycles${suffix}`, ...middleware, async (req, res) => {
-      try {
-        const userId = scope === 'user' ? req.authUser.id : undefined;
-        const result = suffix ? await handler(db, req.params.id, req.query, scope, userId) : await handler(db, req.query, scope, userId);
-        if (typeof result === 'string') return res.type('text/csv').attachment('quota-cycle.csv').send(result);
-        res.json(result);
-      } catch (error) { res.status(error.status || 500).json({ error: error.status ? error.message : '服务器错误' }); }
-    });
-  }
-}
-
-module.exports = { ensureQuotaCycleSchema, processObservation, reconcileCycles, markSeriesDirty, markAccountDirty: markSeriesDirty, queryQuotaCycles, queryQuotaCycle, queryQuotaIntervals, queryQuotaRequests, exportQuotaCycle, registerQuotaCycleRoutes, percent, classify, summarize };
+module.exports = { ensureQuotaCycleSchema, processObservation, reconcileCycles, markSeriesDirty, markAccountDirty: markSeriesDirty,
+  percent, classify, summarize, ...quotaCycleQueries };

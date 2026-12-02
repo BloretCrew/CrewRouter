@@ -5,9 +5,17 @@ const { test } = require('node:test');
 const { Client } = require('pg');
 const crypto = require('node:crypto');
 const cycle = require('../utils/quota-cycle-analysis');
+const cycleQueries = require('../utils/quota-cycle-queries');
 const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+
+test('原周期入口继续导出独立查询模块的公开接口', () => {
+  for (const name of ['queryQuotaCycles', 'queryQuotaCycle', 'queryQuotaIntervals', 'queryQuotaRequests', 'exportQuotaCycle', 'registerQuotaCycleRoutes']) {
+    assert.equal(typeof cycleQueries[name], 'function');
+    assert.equal(cycle[name], cycleQueries[name]);
+  }
+});
 
 test('周期数值、变更分类、百分位与未知用量', () => {
   assert.equal(cycle.percent({ kind: 'window', used_percent: 0 }), 0);
