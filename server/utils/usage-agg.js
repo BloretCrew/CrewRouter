@@ -96,10 +96,9 @@ function monthChunks(startDate, endDate) {
   let cursor = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
   while (cursor <= end) {
-    const first = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), 1));
     const next = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
     const last = next > end ? end : new Date(next.getTime() - 86400000);
-    chunks.push({ start: first.toISOString().slice(0, 10), end: last.toISOString().slice(0, 10) });
+    chunks.push({ start: cursor.toISOString().slice(0, 10), end: last.toISOString().slice(0, 10) });
     cursor = next;
   }
   return chunks;
@@ -268,28 +267,29 @@ async function aggregateDateRange(startDate, endDate) {
 
 // ---------- 全量回填 ----------
 
+async function resolveBackfillBounds(startDate, endDate) {
+  const normalize = value => value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  const columns = [];
+  if (!startDate) columns.push("to_char(MIN(created_at), 'YYYY-MM-DD') AS min_date");
+  if (!endDate) columns.push("to_char(MAX(created_at), 'YYYY-MM-DD') AS max_date");
+  const bounds = columns.length
+    ? (await pool.query(`SELECT ${columns.join(', ')} FROM usage_records`)).rows[0] ?? {}
+    : {};
+  return { minDate: startDate ? normalize(startDate) : bounds.min_date, maxDate: endDate ? normalize(endDate) : bounds.max_date };
+}
+
 /**
  * 一次性把现存全部历史按天聚合入表。
  * 按月切片、单批单事务、批间 sleep + 健康检查（连续两次非 200 中止）。
  * @param {object} opts { dryRun, startDate, endDate, batchIntervalMs }
  */
 async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = null, batchIntervalMs = 1500 } = {}) {
-  const bounds = await pool.query('SELECT MIN(created_at)::date AS min_d, MAX(created_at)::date AS max_d FROM usage_records');
-  const minDateRaw = startDate || (bounds.rows[0] && bounds.rows[0].min_d);
-  const maxDateRaw = endDate || (bounds.rows[0] && bounds.rows[0].max_d);
-  // node-pg 把 ::date 解析成 Date 对象（含时区偏移），统一归一化为 YYYY-MM-DD
-  const norm = (v) => {
-    if (!v) return null;
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
-    return String(v).slice(0, 10);
-  };
-  const minDate = norm(minDateRaw);
-  const maxDate = norm(maxDateRaw);
+  const { minDate, maxDate } = await resolveBackfillBounds(startDate, endDate);
   if (!minDate || !maxDate) {
     logRetention('[回填] usage_records 无数据，跳过');
     return { aggregated: 0, months: 0, dryRun };
   }
-  const chunks = monthChunks(String(minDate), String(maxDate));
+  const chunks = monthChunks(minDate, maxDate);
   let totalRows = 0;
   let consecutiveFailures = 0;
   let aborted = false;
