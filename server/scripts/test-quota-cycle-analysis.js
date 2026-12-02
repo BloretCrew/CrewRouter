@@ -325,6 +325,9 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.equal(list.total, 1);
     const id = list.rows[0].id;
     assert.equal(list.rows[0].state, 'exhausted_pending_reconciliation');
+    const readSeriesDue = async () => (await db.query(`SELECT due_at FROM quota_cycle_series
+      WHERE account_id=$1 AND kind='window' AND unit='percent' AND window_key='5h'`, [account])).rows[0].due_at;
+    assert.equal((await readSeriesDue()).toISOString(), t(80));
     const report = await cycle.queryQuotaCycle(db, id, range);
     assert.equal(report.summary.attempts, 3);
     assert.equal(report.summary.certain, 1);
@@ -412,6 +415,7 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.equal(reads.length, 1, 'CSV 游标应在读取请求明细前拒绝');
     await cycle.reconcileCycles(db, { now: t(100), reconciliationSeconds: 60 });
     assert.equal((await cycle.queryQuotaCycle(db, id, range)).cycle.state, 'partial', '无前后采集不能complete');
+    assert.equal(await readSeriesDue(), null, '确认周期后应清除已消费的到期时间');
     const stableVersion = (await cycle.queryQuotaCycle(db, id, range)).cycle.version;
     const storedRows = async () => (await db.query(`SELECT 'cycle' AS kind,id::text AS key,ctid::text,version FROM quota_cycles WHERE id=$1
       UNION ALL SELECT 'interval',id::text,ctid::text,version FROM quota_change_intervals WHERE cycle_id=$1

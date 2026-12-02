@@ -37,6 +37,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let standaloneLinkReads = 0;
   let standalonePendingClears = 0;
   let dirtyAttemptCleanups = 0;
+  const finishedSeries = [];
   const factReads = new Map();
   const publicationFactReads = new Map();
   const liveReportFactReads = new Map();
@@ -86,6 +87,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests')) standaloneLinkReads++;
     if (text.startsWith('UPDATE quota_change_intervals SET needs_link=FALSE')) standalonePendingClears++;
     if (text.startsWith('DELETE FROM quota_cycle_dirty_attempts')) dirtyAttemptCleanups++;
+    if (text.startsWith('WITH finished AS (')) finishedSeries.push(JSON.parse(params[0]));
     if (text.includes('FROM request_quota_samples WHERE attempt_id=ANY')) {
       for (const id of params[0]) sampleReads.set(id, (sampleReads.get(id) ?? 0) + 1);
     }
@@ -446,7 +448,14 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key,dirty)
       SELECT account_id,'window','percent','cleanup',TRUE FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts.slice(0, 2)]);
     dirtyAttemptCleanups = 0;
-    await cycle.reconcileCycles(db,{now:t(2200)});
+    finishedSeries.length = 0;
+    assert.deepEqual(await cycle.reconcileCycles(db,{now:t(2200)}), { reconciled: 2 });
+    assert.equal(finishedSeries.length, 1);
+    assert.deepEqual(new Set(finishedSeries[0].map(row => row.account_id)), new Set(cleanupAccounts.slice(0, 2)));
+    const { rows: finalized } = await db.query(`SELECT dirty,request_dirty,rebuild_required,due_at,last_reconcile_at
+      FROM quota_cycle_series WHERE account_id=ANY($1::uuid[])`, [cleanupAccounts]);
+    assert.deepEqual(finalized, Array(2).fill({ dirty: false, request_dirty: false, rebuild_required: false,
+      due_at: null, last_reconcile_at: new Date(t(2200)) }));
     assert.equal(dirtyAttemptCleanups, 1, '多个账户的脏请求应一次清理');
     assert.deepEqual((await db.query('SELECT account_id FROM quota_cycle_dirty_attempts WHERE account_id=ANY($1::uuid[])', [cleanupAccounts])).rows,
       [{ account_id: cleanupAccounts[2] }]);

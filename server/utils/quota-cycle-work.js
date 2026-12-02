@@ -19,4 +19,17 @@ async function readReconciliationWork(db, series, { request_dirty: requestDirty,
   return rows.map(({ pending_intervals, ...cycle }) => ({ cycle, intervals: pending_intervals ?? [] }));
 }
 
-module.exports = { readReconciliationWork };
+async function finishReconciliationWork(db, finished, now) {
+  if (!finished.length) return;
+  await db.query(`WITH finished AS (
+    SELECT * FROM jsonb_to_recordset($1::jsonb) AS item(account_id uuid,kind text,unit text,window_key text)
+  ) UPDATE quota_cycle_series AS series
+    SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$2,
+      due_at=(SELECT MIN(c.reconciliation_due_at) FROM quota_cycles c
+        WHERE (c.account_id,c.kind,c.unit,c.window_key)=(series.account_id,series.kind,series.unit,series.window_key)
+          AND c.confirmed_at IS NULL AND c.state='exhausted_pending_reconciliation')
+    FROM finished WHERE (series.account_id,series.kind,series.unit,series.window_key)=
+      (finished.account_id,finished.kind,finished.unit,finished.window_key)`, [JSON.stringify(finished), now]);
+}
+
+module.exports = { readReconciliationWork, finishReconciliationWork };

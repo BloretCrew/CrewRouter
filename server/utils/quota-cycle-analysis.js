@@ -8,7 +8,7 @@ const { reportBatches, readPublicationBatch, preparePublication, publishReports 
 const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const { createRequestAttribution } = require('./quota-cycle-attribution');
 const { saveObservationSample } = require('./quota-cycle-samples');
-const { readReconciliationWork } = require('./quota-cycle-work');
+const { readReconciliationWork, finishReconciliationWork } = require('./quota-cycle-work');
 const { ensureQuotaCycleSchema } = require('./quota-cycle-schema');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
@@ -240,9 +240,9 @@ async function reconcileCycles(db, options = {}) {
     const { rows: work } = await client.query(`SELECT account_id,kind,unit,window_key FROM quota_cycle_series
       WHERE dirty OR due_at <= $1 ORDER BY account_id,kind,unit,window_key`, [now]);
     const createSeriesAttribution = createRequestAttribution(client);
-    let count=0;
-    for (const { account_id: accountId, kind, unit, window_key: windowKey } of work) {
-      const series = [accountId, kind, unit, windowKey];
+    const finished = [];
+    for (const item of work) {
+      const series = [item.account_id, item.kind, item.unit, item.window_key];
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(series)]);
       const { rows: [state] } = await client.query(`SELECT dirty,due_at,request_dirty,rebuild_required,CASE WHEN request_dirty THEN EXISTS(
         SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1
@@ -273,17 +273,15 @@ async function reconcileCycles(db, options = {}) {
         }
         await publishReports(client, publications);
       }
-      await client.query(`UPDATE quota_cycle_series SET dirty=FALSE,request_dirty=FALSE,rebuild_required=FALSE,last_reconcile_at=$5,
-        due_at=(SELECT MIN(reconciliation_due_at) FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND confirmed_at IS NULL AND state='exhausted_pending_reconciliation')
-        WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4`,[...series,now]);
-      count++;
+      finished.push(item);
     }
+    await finishReconciliationWork(client, finished, now);
     if (work.length) {
       const accountIds = [...new Set(work.map(row => row.account_id))];
       await client.query(`DELETE FROM quota_cycle_dirty_attempts d WHERE d.account_id=ANY($1::uuid[])
         AND NOT EXISTS(SELECT 1 FROM quota_cycle_series s WHERE s.account_id=d.account_id AND s.dirty)`, [accountIds]);
     }
-    return {reconciled:count};
+    return {reconciled:finished.length};
   });
 }
 
