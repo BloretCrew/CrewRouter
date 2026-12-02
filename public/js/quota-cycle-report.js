@@ -135,6 +135,22 @@
     state.root.querySelector('.cycle-attempt-samples').innerHTML = `<h5>${esc(tr('请求前后样本'))} · ${esc(attemptId)}</h5>${table(['采集阶段', '状态', '有效观测时间', '窗口', '已用', '剩余', '使用率', '样本年龄（毫秒）', '来源'], sampleRows)}`;
     state.root.querySelector('.cycle-attempt-samples').scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
+  const EXPORT_PAGE_SIZE = 200;
+  const EXPORT_MAX_PAGES = 200;
+  const changedExport = () => new Error(tr('导出期间数据发生变化，请重试'));
+
+  function appendExportPage(data, { page, total, collected, ids }) {
+    const expectedCount = Math.min(EXPORT_PAGE_SIZE, total - collected.length);
+    if (Number(data.page) !== page || Number(data.limit) !== EXPORT_PAGE_SIZE || Number(data.total) !== total ||
+        !Array.isArray(data.rows) || data.rows.length !== expectedCount) throw changedExport();
+    for (const row of data.rows) {
+      const id = row?.attempt_id || row?.snapshot?.id;
+      if (typeof id !== 'string' || !id || ids.has(id)) throw changedExport();
+      ids.add(id);
+      collected.push(row);
+    }
+  }
+
   async function exportAll(state) {
     state.controller?.abort();
     const controller = state.controller = new AbortController(), seq = ++state.seq, id = state.id;
@@ -142,28 +158,27 @@
     const valid = () => active === state && seq === state.seq && !controller.signal.aborted;
     target.innerHTML = button('cancel-export', '取消导出');
     try {
-      const q = query(state); q.set('limit', '200'); q.set('page', '1');
-      const payload = await request(state, '/' + encodeURIComponent(id), q, controller.signal);
+      const path = '/' + encodeURIComponent(id);
+      const q = query(state);
+      const payload = await request(state, path, q, controller.signal);
       if (!valid()) return;
       const version = Number(payload.report_version ?? payload.cycle?.version);
-      if (!Number.isSafeInteger(version) || version < 1) throw new Error(tr('导出期间数据发生变化，请重试'));
+      if (!Number.isSafeInteger(version) || version < 1) throw changedExport();
       q.set('expected_version', version);
-      const first = await request(state, '/' + encodeURIComponent(id) + '/requests', q, controller.signal);
-      if (!valid()) return;
-      const total = Number(first.total), limit = Number(first.limit) || 200;
-      if (!Number.isSafeInteger(total) || total < 0 || limit < 1 || limit > 200 || Math.ceil(total / limit) > 200) throw new Error(tr('导出超过安全范围，请缩小日期范围'));
-      const collected = rows(first.rows).slice();
-      for (let page = 2; collected.length < total; page++) {
-        if (!valid()) return;
+      q.set('limit', EXPORT_PAGE_SIZE);
+      const collected = [], ids = new Set();
+      let total;
+      for (let page = 1; total === undefined || collected.length < total; page++) {
         q.set('page', page);
-        const data = await request(state, '/' + encodeURIComponent(id) + '/requests', q, controller.signal);
+        const data = await request(state, path + '/requests', q, controller.signal);
         if (!valid()) return;
-        if (Number(data.total) !== total || Number(data.page) !== page || !rows(data.rows).length || page > 200) throw new Error(tr('导出期间数据发生变化，请重试'));
-        collected.push(...data.rows);
-        target.innerHTML = `<span>${esc(tr('正在导出 {count} / {total}', { count: collected.length, total }))}</span>${button('cancel-export', '取消导出')}`;
+        if (page === 1) {
+          total = Number(data.total);
+          if (data.total == null || !Number.isSafeInteger(total) || total < 0 || total > EXPORT_PAGE_SIZE * EXPORT_MAX_PAGES) throw new Error(tr('导出超过安全范围，请缩小日期范围'));
+        }
+        appendExportPage(data, { page, total, collected, ids });
+        if (collected.length < total) target.innerHTML = `<span>${esc(tr('正在导出 {count} / {total}', { count: collected.length, total }))}</span>${button('cancel-export', '取消导出')}`;
       }
-      const ids = new Set(collected.map(r => r.attempt_id || r.snapshot?.id));
-      if (collected.length !== total || ids.size !== total || ids.has(undefined)) throw new Error(tr('导出期间数据发生变化，请重试'));
       const complete = { ...payload, requests: { rows: collected, total, page: 1, limit: total }, export_paged: false, export_complete: true };
       const url = URL.createObjectURL(new Blob([JSON.stringify(complete, null, 2)], { type: 'application/json' }));
       const a = document.createElement('a'); a.href = url; a.download = `quota-cycle-${id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
