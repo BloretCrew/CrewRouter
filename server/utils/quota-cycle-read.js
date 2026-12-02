@@ -101,7 +101,9 @@ function createRequestTableProbe(db) {
   return () => result ??= db.query(`SELECT to_regclass('request_attempts') IS NOT NULL AS has_attempts,
     to_regclass('request_quota_samples') IS NOT NULL AS has_samples,
     ARRAY(SELECT attname::text FROM pg_attribute
-      WHERE attrelid=to_regclass('request_attempts') AND attnum>0 AND NOT attisdropped) AS attempt_columns`).then(({ rows }) => rows[0]);
+      WHERE attrelid=to_regclass('request_attempts') AND attnum>0 AND NOT attisdropped) AS attempt_columns,
+    EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('request_attempts')
+      AND attname='metadata' AND atttypid='jsonb'::regtype AND NOT attisdropped) AS jsonb_metadata`).then(({ rows }) => rows[0]);
 }
 
 function createRequestSampleReader(db, requestTables) {

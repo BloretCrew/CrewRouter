@@ -221,11 +221,25 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
   const account = crypto.randomUUID(), account2 = crypto.randomUUID();
   const t = second => new Date(Date.UTC(2026, 0, 2, 0, 0, second)).toISOString();
   const options = { now: t(31), reconciliationSeconds: 60 };
+  let projectedLegacyMetadata = false;
+  const reconciliationDb = { async query(sql, params) {
+    const result = await db.query(sql, params);
+    if (sql.includes('saved FULL JOIN live')) {
+      for (const { metadata } of result.rows) {
+        if (metadata?.model !== 'm') continue;
+        assert.equal(metadata.project_id, 'project');
+        assert.equal(metadata.source, 'cli');
+        assert.equal(Object.hasOwn(metadata, 'extra_payload'), false);
+        projectedLegacyMetadata = true;
+      }
+    }
+    return result;
+  } };
   async function observe(second, percent, extra = {}, items) {
     const observation = { id: crypto.randomUUID(), account_id: account, provider_id: 'p', observed_at: t(second), status: 'success' };
     const normalized = items || [{ kind: 'window', unit: 'percent', window_key: '5h', used_percent: percent, resets_at: t(3600), ...extra }];
     const result = await cycle.processObservation(db, observation, normalized, options);
-    await cycle.reconcileCycles(db,options);
+    await cycle.reconcileCycles(reconciliationDb, options);
     return { observation, normalized, result };
   }
   try {
@@ -250,12 +264,13 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     assert.equal(repeated.cycles.length, 0);
     const a = crypto.randomUUID(), b = crypto.randomUUID(), c = crypto.randomUUID();
     await db.query(`INSERT INTO request_attempts VALUES
-      ($1,$4,$5,$6,1,$1,'success',10,2,'{"model":"m","source":"cli","project_id":"project","api_key_id":1,"session_id":"s"}'),
+      ($1,$4,$5,$6,1,$1,'success',10,2,'{"model":"m","source":"cli","project_id":"project","api_key_id":1,"session_id":"s","extra_payload":"unused"}'),
       ($2,$4,$5,$7,2,$2,'failed',100,20,'{}'),
       ($3,$4,$8,$9,1,$3,'success',5,1,'{}')`, [a, b, c, account, t(1), t(8), t(24), t(18), t(28)]);
     await observe(5, 0);
     await observe(10, 40);
     await observe(20, 100);
+    assert.ok(projectedLegacyMetadata, '旧版元数据回退必须经过实际查询');
     const range = { start: '2026-01-01', end: '2026-01-03' };
     const list = await cycle.queryQuotaCycles(db, range);
     assert.equal(list.total, 1);

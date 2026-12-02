@@ -8,7 +8,11 @@ const snapshotFields = [
   'model', 'requested_model', 'streaming', 'provider_id', 'account_id', 'started_at', 'ended_at', 'status',
   'error_class', 'usage_record_id', ...numericFields, 'usage_quality', 'capture_status',
 ];
-const liveFields = [...snapshotFields, 'metadata', 'termination_quality'];
+const metadataFields = [...snapshotFields, 'termination_quality'];
+const metadataKeys = metadataFields.map(field => `'${field}'`).join(',');
+const metadataProjection = `CASE WHEN jsonb_typeof(metadata)='object' THEN (
+  SELECT jsonb_object_agg(entry.key,entry.value) FROM jsonb_each(metadata) entry WHERE entry.key IN (${metadataKeys})
+) ELSE metadata END AS metadata`;
 const json = value => typeof value === 'string' ? JSON.parse(value) : value || {};
 
 function safeSnapshot(row) {
@@ -29,7 +33,7 @@ function safeSnapshot(row) {
   return result;
 }
 async function linkRequests(db, interval, cycle, reader, { preserved = [] } = {}) {
-  const { has_attempts: hasAttempts, attempt_columns: attemptColumns } = await reader.tables();
+  const { has_attempts: hasAttempts, attempt_columns: attemptColumns, jsonb_metadata: jsonbMetadata } = await reader.tables();
   const saved = `SELECT DISTINCT ON(attempt_id) attempt_id AS saved_attempt_id,interval_id
     FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3
       AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2)
@@ -37,9 +41,10 @@ async function linkRequests(db, interval, cycle, reader, { preserved = [] } = {}
   const savedSnapshotJoin = `JOIN quota_interval_requests detail
     ON detail.attempt_id=saved.saved_attempt_id AND detail.interval_id=saved.interval_id`;
   const params = [cycle.id, interval.started_at, interval.ended_at];
-  const projection = liveFields.filter(field => attemptColumns.includes(field)).join(',');
+  const liveFields = metadataFields.filter(field => attemptColumns.includes(field));
+  if (attemptColumns.includes('metadata')) liveFields.push(jsonbMetadata ? metadataProjection : 'metadata');
   const { rows } = hasAttempts ? await db.query(`WITH saved AS (${saved}), live AS (
-    SELECT ${projection} FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
+    SELECT ${liveFields.join(',')} FROM request_attempts WHERE account_id=$4 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)
   ) SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot,live.*
     FROM saved FULL JOIN live ON saved.saved_attempt_id=live.id
