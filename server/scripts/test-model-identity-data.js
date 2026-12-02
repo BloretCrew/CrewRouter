@@ -9,7 +9,6 @@ const filters = require('../utils/usage-logs-filter');
 const { csvEscape } = require('../utils/csv');
 const { sendUsageLogsExport } = require('../utils/usage-logs-export');
 const { readUsageOverview } = require('../utils/usage-overview');
-const { readUsagePluginBreakdown } = require('../utils/usage-plugin-breakdown');
 const { readUserUsageFilterOptions } = require('../utils/user-usage-filter-options');
 const { REQUEST_SOURCES, sourceLabel } = require('../utils/request-source');
 const { readUsageCatalogRankings } = require('../utils/usage-catalog-rankings');
@@ -734,7 +733,6 @@ async function testUsageOverviews(client) {
   const archiveCalls = [];
   const handler = loadHandler('routes/user/usage.js', '/stats', db, {
     readUsageOverview,
-    readUsagePluginBreakdown,
     require(name) {
       if (name === '../../utils/usage-agg') return {
         computeDualPlan: async () => dualPlan,
@@ -749,7 +747,7 @@ async function testUsageOverviews(client) {
       throw new Error(`Unexpected overview dependency: ${name}`);
     }
   });
-  async function overview(query = {}, expectedQueries = 2) {
+  async function overview(query = {}, expectedQueries = 1) {
     calls.length = 0;
     const res = response();
     await handler({ authUser: { id: 41 }, query: { start: '2026-11-01', end: '2026-11-02', ...query } }, res);

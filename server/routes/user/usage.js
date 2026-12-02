@@ -11,7 +11,6 @@ const { requireAuth, requireProviderAccessContext } = require('../../middleware/
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
 const { readUsageOverview } = require('../../utils/usage-overview');
-const { readUsagePluginBreakdown } = require('../../utils/usage-plugin-breakdown');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
 
 // 获取用户总使用统计
@@ -147,13 +146,10 @@ router.get('/stats', requireAuth, async (req, res) => {
     }
 
     const where = `WHERE u.user_id = $1 ${dateFilter}${extraFilter}`;
-    const [overview, byPlugin] = detail ? await Promise.all([
-      readUsageOverview(pool, where, params, { user: true }),
-      readUsagePluginBreakdown(pool, where, params)
-    ]) : [
-      { daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [],
-        summary: { avg_latency: null, first_request: null, last_request: null } }, [],
-    ];
+    const overview = detail ? await readUsageOverview(pool, where, params, { user: true }) : {
+      daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
+      summary: { avg_latency: null, first_request: null, last_request: null },
+    };
 
     const { buildSourceStats } = require('../../utils/source-stats');
     const { bySource, sourceSummary } = buildSourceStats(overview.sources);
@@ -180,7 +176,7 @@ router.get('/stats', requireAuth, async (req, res) => {
       bySource,
       dailyBySource: overview.dailyBySource,
       bySourceModel: overview.bySourceModel,
-      byPlugin,
+      byPlugin: overview.byPlugin,
       sourceSummary,
       summary
     });

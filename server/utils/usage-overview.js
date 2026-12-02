@@ -3,6 +3,12 @@
 const { userUsageBreakdownSql, splitUserUsageBreakdown } = require('./user-usage-breakdown');
 
 async function readUsageOverview(db, where, params, { user = false } = {}) {
+  const detailSql = `SELECT to_char(u.created_at, 'YYYY-MM-DD') AS day,
+    COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
+    ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at, u.model_id, u.api_key_id, u.plugin_meta,' : ''}
+    u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms
+    FROM usage_records u
+    ${where}`;
   const groupedSql = `
     SELECT
       GROUPING(day, request_source${user ? ', hour, model_id, api_key_id' : ''}) AS dimensions,
@@ -17,16 +23,9 @@ async function readUsageOverview(db, where, params, { user = false } = {}) {
       SUM(cost) AS cost,
       AVG(latency_ms) AS avg_latency
       ${user ? ', MIN(created_at) AS first_request, MAX(created_at) AS last_request' : ''}
-    FROM (
-      SELECT to_char(u.created_at, 'YYYY-MM-DD') AS day,
-        COALESCE(NULLIF(u.request_source, ''), 'unknown') AS request_source,
-        ${user ? 'EXTRACT(HOUR FROM u.created_at)::int AS hour, u.created_at, u.model_id, u.api_key_id,' : ''}
-        u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms
-      FROM usage_records u
-      ${where}
-    ) detail
+    FROM ${user ? 'filtered_usage' : `(${detailSql}) detail`}
     GROUP BY GROUPING SETS ((day), (request_source), (day, request_source)${user ? ', (hour), (), (model_id), (model_id, request_source), (api_key_id)' : ''})`;
-  const sql = user ? userUsageBreakdownSql(groupedSql)
+  const sql = user ? userUsageBreakdownSql(detailSql, groupedSql)
     : `${groupedSql} ORDER BY dimensions, date ASC, requests DESC, request_source ASC`;
   const { rows } = await db.query(sql, params);
 
