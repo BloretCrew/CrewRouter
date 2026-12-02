@@ -236,6 +236,12 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function confirmAggBatchHealth() {
+  if (await isHealthy()) return true;
+  await sleep(800);
+  return isHealthy();
+}
+
 // ---------- 聚合 upsert ----------
 
 /**
@@ -298,22 +304,15 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
     return { aggregated: 0, months: 0, dryRun };
   }
   const chunks = monthChunks(minDate, maxDate);
-  if (!dryRun && chunks.length) await prepareDailyAggTable();
   let totalRows = 0;
-  let consecutiveFailures = 0;
   let aborted = false;
   logRetention(`[回填] 开始${dryRun ? '（dry-run）' : ''}：${minDate} ~ ${maxDate}，共 ${chunks.length} 个月切片`);
   for (let i = 0; i < chunks.length; i++) {
     const { start, end } = chunks[i];
-    if (!(await isHealthy())) {
-      consecutiveFailures++;
-      if (consecutiveFailures >= 2) {
-        aborted = true;
-        logRetention(`[回填] 中止：连续两次健康检查失败（${start} 切片前）`);
-        break;
-      }
-    } else {
-      consecutiveFailures = 0;
+    if (!(await confirmAggBatchHealth())) {
+      aborted = true;
+      logRetention(`[回填] 中止：连续两次健康检查失败（${start} 切片前）`);
+      break;
     }
     if (dryRun) {
       const probe = await pool.query(
@@ -331,6 +330,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
       totalRows += Number(p.rows || 0);
       logRetention(`[回填][dry-run] ${start} ~ ${end}: 明细 ${Number(p.rows || 0)} 行 → 聚合 ${p.groups} 组`);
     } else {
+      if (i === 0) await prepareDailyAggTable();
       const r = await aggregateDateRange(start, end);
       totalRows += r.rows;
       logRetention(`[回填] ${start} ~ ${end}: upsert ${r.rows} 行`);
@@ -378,13 +378,10 @@ async function runDailyAggCatchup() {
     if (!next) break;
     if (processed) await sleep(800);
     const { next_date: date } = next;
-    if (!(await isHealthy())) {
-      await sleep(800);
-      if (!(await isHealthy())) {
-        aborted = true;
-        logRetention(`[每日聚合] 中止：连续两次健康检查失败（${date} 前）`);
-        break;
-      }
+    if (!(await confirmAggBatchHealth())) {
+      aborted = true;
+      logRetention(`[每日聚合] 中止：连续两次健康检查失败（${date} 前）`);
+      break;
     }
     const r = await aggregateDateRange(date, date);
     total += r.rows;

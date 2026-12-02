@@ -299,6 +299,30 @@ test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', as
   ]);
 });
 
+test('回填在同一切片重试健康检查，两次失败不访问归档库', async () => {
+  const calls = [];
+  const statuses = [503, 200, 503, 503, 503, 503];
+  const { backfillDailyAgg } = loadUsageAgg({ async query(sql, params) {
+    assert.match(sql, /AS groups/);
+    calls.push([...params]);
+    return { rows: [{ groups: 1, rows: '2' }] };
+  } }, () => {
+    const status = statuses.shift();
+    calls.push(status);
+    return status;
+  });
+  const range = { startDate: '2025-01-31', endDate: '2025-02-01', batchIntervalMs: 0 };
+  assert.deepEqual({ ...await backfillDailyAgg({ ...range, dryRun: true }) }, {
+    aggregated: 2, months: 2, dryRun: true, aborted: true,
+  });
+  assert.deepEqual(calls.splice(0), [503, 200, ['2025-01-31', '2025-01-31'], 503, 503]);
+
+  assert.deepEqual({ ...await backfillDailyAgg(range) }, {
+    aggregated: 0, months: 2, dryRun: false, aborted: true,
+  });
+  assert.deepEqual(calls, [503, 503]);
+});
+
 test('每日补跑自动初始化空归档，跳过空档和今天，健康检查失败时不写入聚合', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-catchup-gaps');
   const client = cluster.track(new Pool({ ...cluster.connection, max: 1, connectionTimeoutMillis: 2000 }));
