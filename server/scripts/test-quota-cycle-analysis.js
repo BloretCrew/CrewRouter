@@ -8,6 +8,7 @@ const cycle = require('../utils/quota-cycle-analysis');
 const cycleQueries = require('../utils/quota-cycle-queries');
 const { buildReport, captureCoverage, filterFacts } = require('../utils/quota-cycle-report');
 const { readCsvFacts } = require('../utils/quota-cycle-read');
+const { createPreservedAttemptReader } = require('../utils/quota-cycle-preserved');
 const { ensureQuotaHistorySchema } = require('../utils/provider-quota-history');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 
@@ -16,6 +17,19 @@ test('原周期入口继续导出独立查询模块的公开接口', () => {
     assert.equal(typeof cycleQueries[name], 'function');
     assert.equal(cycle[name], cycleQueries[name]);
   }
+});
+
+test('顺序回补只读取与当前区间重叠的历史请求', () => {
+  const snapshot = (attempt_id, started_at, ended_at) => ({ attempt_id, snapshot: { started_at, ended_at } });
+  const read = createPreservedAttemptReader([
+    snapshot('future', 40, 45), snapshot('before', 1, 10), snapshot('pending', 12, null),
+    snapshot('spanning', 8, 22), snapshot('boundary', 20, 30), snapshot('legacy', undefined, 18),
+  ]);
+  const readIds = (started_at, ended_at) => Array.from(read({ started_at, ended_at }), row => row.attempt_id).sort();
+  assert.deepEqual(readIds(10, 20), ['legacy', 'pending', 'spanning']);
+  assert.deepEqual(readIds(20, 30), ['boundary', 'pending', 'spanning']);
+  assert.deepEqual(readIds(30, 40), ['pending']);
+  assert.deepEqual(readIds(40, 50), ['future', 'pending']);
 });
 
 test('周期详情使用 UUID 主键比较，无效 ID 不发起查询', async () => {

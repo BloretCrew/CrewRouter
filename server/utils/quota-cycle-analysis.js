@@ -5,6 +5,7 @@ const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
 const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
 const { transaction, requestFacts, readReportPublication, createRequestTableProbe, createRequestSampleReader } = require('./quota-cycle-read');
+const { createPreservedAttemptReader } = require('./quota-cycle-preserved');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
 
@@ -152,7 +153,8 @@ async function linkRequests(db, interval, cycle, version, reader, { preserved = 
     LEFT ${savedSnapshotJoin} AND live.id IS NULL`, [...params, cycle.account_id]) :
     await db.query(`WITH saved AS (${saved})
       SELECT saved.saved_attempt_id,detail.snapshot AS saved_snapshot FROM saved ${savedSnapshotJoin}`, params);
-  const attempts = new Map(preserved.map(row => [row.attempt_id, row.snapshot]));
+  const attempts = new Map();
+  for (const { attempt_id, snapshot } of preserved) attempts.set(attempt_id, snapshot);
   const samples = await reader.samples(rows.filter(row => row.id).map(row => row.id));
   for (const row of rows) {
     if (row.id) {
@@ -265,6 +267,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
   ) SELECT preserved_keys.attempt_id,detail.snapshot FROM preserved_keys
     JOIN quota_interval_requests detail USING (interval_id,attempt_id)
     ORDER BY preserved_keys.attempt_id`, [accountId, kind, unit, windowKey]);
+  const preservedForInterval = createPreservedAttemptReader(preserved.rows);
   let cycle, previous, baseline, sequence = 0;
   const activeIds = new Set();
   const now = options.now ? new Date(options.now) : new Date();
@@ -294,7 +297,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reader, options) {
   async function interval(item, event) {
     sequence++;
     const saved = await saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite: true });
-    await linkRequests(db, saved, cycle, cycle.version, reader, { preserved: preserved.rows, clearPending: true });
+    await linkRequests(db, saved, cycle, cycle.version, reader, { preserved: preservedForInterval(saved), clearPending: true });
     baseline = item;
   }
   for (const sample of samples) {
