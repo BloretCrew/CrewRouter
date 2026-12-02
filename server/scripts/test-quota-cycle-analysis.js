@@ -278,6 +278,8 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
     const first = await observe(0, 0);
     const repeated = await cycle.processObservation(db, first.observation, first.normalized, options);
     assert.equal(repeated.cycles.length, 0);
+    assert.deepEqual((await db.query('SELECT dirty,rebuild_required FROM quota_cycle_series WHERE account_id=$1', [account])).rows,
+      [{ dirty: false, rebuild_required: false }]);
     const a = crypto.randomUUID(), b = crypto.randomUUID(), c = crypto.randomUUID();
     await db.query(`INSERT INTO request_attempts VALUES
       ($1,$4,$5,$6,1,$1,'success',10,2,'{"model":"m","source":"cli","project_id":"project","api_key_id":1,"session_id":"s","extra_payload":"unused"}'),

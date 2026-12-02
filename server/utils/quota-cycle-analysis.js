@@ -225,13 +225,27 @@ async function incremental(db, series, sample, options, partialObservation) {
   return cycle.id;
 }
 async function lockObservationSeries(db, series) {
-  const select = `SELECT rebuild_required,last_observed_at FROM quota_cycle_series
+  const select = `SELECT 1 FROM quota_cycle_series
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE`;
-  const existing = await db.query(select, series);
-  if (existing.rows.length) return existing.rows[0];
+  if ((await db.query(select, series)).rowCount) return;
   const created = await db.query(`INSERT INTO quota_cycle_series(account_id,kind,unit,window_key)
-    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING rebuild_required,last_observed_at`, series);
-  return created.rows[0] ?? (await db.query(select, series)).rows[0];
+    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, series);
+  if (!created.rowCount) await db.query(select, series);
+}
+
+async function saveObservationSample(db, series, seriesKey, observation, item) {
+  const { id, providerId, observedAt } = observation;
+  const { rows: [sample] } = await db.query(`WITH inserted AS (
+    INSERT INTO quota_cycle_samples(account_id,kind,unit,window_key,id,observation_id,provider_id,observed_at,snapshot)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT DO NOTHING
+    RETURNING id,observation_id,provider_id,observed_at,snapshot
+  ) UPDATE quota_cycle_series AS series SET dirty=TRUE,
+    rebuild_required=series.rebuild_required OR $10 OR COALESCE(inserted.observed_at<=series.last_observed_at,FALSE),
+    last_observed_at=GREATEST(series.last_observed_at,inserted.observed_at)
+    FROM inserted WHERE series.account_id=$1 AND series.kind=$2 AND series.unit=$3 AND series.window_key=$4
+    RETURNING inserted.*,series.rebuild_required`,
+  [...series, uuid(`${id}:${seriesKey}`), String(id), providerId, observedAt, JSON.stringify(sampleSnapshot(item)), Boolean(item.quality?.correction)]);
+  return sample;
 }
 
 async function processObservation(db, observation, items = observation.items || [], options = {}) {
@@ -249,18 +263,13 @@ async function processObservation(db, observation, items = observation.items || 
     for (const item of [...items].sort((a,b)=>JSON.stringify([a.kind,a.unit,a.window_key]).localeCompare(JSON.stringify([b.kind,b.unit,b.window_key])))) {
       if (!['balance','window'].includes(item.kind)) continue;
       const series=[accountId,item.kind,item.unit,item.window_key||''];
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(series)]);
-      const state = await lockObservationSeries(client, series);
-      const saved=await client.query(`INSERT INTO quota_cycle_samples(id,observation_id,account_id,provider_id,kind,unit,window_key,observed_at,snapshot)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT DO NOTHING RETURNING *`,
-      [uuid(`${observationId}:${JSON.stringify(series)}`),String(observationId),accountId,providerId,item.kind,item.unit,item.window_key||'',observedAt,JSON.stringify(sampleSnapshot(item))]);
-      if (!saved.rowCount) continue;
-      const backfill=state.rebuild_required || item.quality?.correction || (state.last_observed_at && new Date(observedAt)<=new Date(state.last_observed_at));
-      if (!backfill) {
-        cycles.push(await incremental(client, series, saved.rows[0], options, observation.status === 'partial'));
+      const seriesKey = JSON.stringify(series);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[seriesKey]);
+      await lockObservationSeries(client, series);
+      const sample = await saveObservationSample(client, series, seriesKey, { id: observationId, providerId, observedAt }, item);
+      if (sample && !sample.rebuild_required) {
+        cycles.push(await incremental(client, series, sample, options, observation.status === 'partial'));
       }
-      await client.query(`UPDATE quota_cycle_series SET dirty=TRUE,rebuild_required=rebuild_required OR $5,
-        last_observed_at=GREATEST(last_observed_at,$6::timestamptz) WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4`,[...series,!!backfill,observedAt]);
     }
     return {cycles:[...new Set(cycles)],reports_pending:true};
   });

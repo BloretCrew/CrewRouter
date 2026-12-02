@@ -20,6 +20,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   const pool = cluster.track(new Pool({ ...cluster.connection, options: `-c search_path=${schema}` }));
   let samplesRead = 0, historyReads = 0, queryCount = 0;
   let seriesInserts = 0;
+  let combinedSampleWrites = 0;
+  let standaloneSeriesWrites = 0;
   let standaloneLatestIntervalReads = 0;
   let cycleBoundaryWrites = 0;
   let combinedProgressWrites = 0;
@@ -54,6 +56,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('SELECT id,version,confirmed_at FROM quota_cycles') && text.endsWith('FOR UPDATE')) previousCycleLockReads++;
     if (text === 'SELECT * FROM quota_cycles WHERE id=ANY($1::uuid[])') staleCycleReads.push(params[0]);
     if (text.startsWith('INSERT INTO quota_cycle_series')) seriesInserts++;
+    if (text.includes('INSERT INTO quota_cycle_samples') && text.includes('UPDATE quota_cycle_series')) combinedSampleWrites++;
+    if (text.startsWith('UPDATE quota_cycle_series') && text.includes('GREATEST(')) standaloneSeriesWrites++;
     if (/(?:UPDATE quota_cycles SET ended_at|INSERT INTO quota_change_intervals|INSERT INTO quota_cycles)/.test(text)) cycleBoundaryWrites++;
     if (text.includes('UPDATE quota_cycles SET final_snapshot=')) {
       if (text.includes('INSERT INTO quota_change_intervals')) combinedProgressWrites++;
@@ -122,6 +126,8 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     for (let i = 0; i < 1000; i++) await observe(i, i / 10);
     const elapsed = performance.now() - started;
     assert.equal(seriesInserts, 1, '1000次同序列观测只应尝试创建一次序列');
+    assert.equal(combinedSampleWrites, 1000);
+    assert.equal(standaloneSeriesWrites, 0);
     assert.equal(combinedProgressWrites, 999, '已有周期的观测应同时保存区间和周期进度');
     assert.equal(standaloneProgressWrites, 0);
     assert.equal(samplesRead, 0, '正常新样本不得读取整series');
