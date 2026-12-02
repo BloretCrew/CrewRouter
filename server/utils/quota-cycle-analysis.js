@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const stats = require('./provider-quota-stats');
 const { numericFields, summarize, captureCoverage } = require('./quota-cycle-report');
-const { transaction, requestFacts, report, requestSamplesByAttempt } = require('./quota-cycle-read');
+const { transaction, requestFacts, report, createRequestSampleReader } = require('./quota-cycle-read');
 const quotaCycleQueries = require('./quota-cycle-queries');
 const { DEFAULTS } = require('./request-quota-config');
 const Logger = require('../logger');
@@ -136,14 +136,14 @@ function safeSnapshot(row) {
   }
   return result;
 }
-async function linkRequests(db, interval, cycle, version, { preserved = [], clearPending = false } = {}) {
+async function linkRequests(db, interval, cycle, version, readSamples, { preserved = [], clearPending = false } = {}) {
   const exists = await db.query("SELECT to_regclass('request_attempts') AS name");
   const saved = await db.query(`SELECT DISTINCT ON(attempt_id) attempt_id,snapshot FROM quota_interval_requests WHERE cycle_id=$1 AND (snapshot->>'started_at')::timestamptz < $3 AND ((snapshot->>'ended_at') IS NULL OR (snapshot->>'ended_at')::timestamptz > $2) ORDER BY attempt_id,version DESC`, [cycle.id,interval.started_at,interval.ended_at]);
   const attempts = new Map([...preserved, ...saved.rows].map(row => [row.attempt_id, row.snapshot]));
   if (exists.rows[0]?.name) {
     const rows = await db.query(`SELECT * FROM request_attempts WHERE account_id=$1 AND started_at < $3::timestamptz
       AND (ended_at IS NULL OR ended_at > $2::timestamptz)`, [cycle.account_id, interval.started_at, interval.ended_at]);
-    const samples = await requestSamplesByAttempt(db, rows.rows.map(row => row.id));
+    const samples = await readSamples(rows.rows.map(row => row.id));
     for (const row of rows.rows) {
       const snapshot = safeSnapshot(row);
       snapshot.quota_samples = samples.get(row.id) ?? [];
@@ -244,7 +244,7 @@ async function saveChangeInterval(db, cycle, sequence, baseline, item, event, ki
   return { id, started_at: baseline.observed_at, ended_at: item.observed_at, event };
 }
 
-async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {}) {
+async function rebuild(db, accountId, kind, unit, windowKey, readSamples, options) {
   const all = await db.query(`SELECT DISTINCT ON(observed_at) * FROM quota_cycle_samples
     WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 ORDER BY observed_at,received_at DESC,id DESC`, [accountId, kind, unit, windowKey]);
   const old = await db.query('SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE', [accountId, kind, unit, windowKey]);
@@ -280,7 +280,7 @@ async function rebuild(db, accountId, kind, unit, windowKey, reason, options = {
   async function interval(item, event) {
     sequence++;
     const saved = await saveChangeInterval(db, cycle, sequence, baseline, item, event, kind, { rewrite: true });
-    await linkRequests(db, saved, cycle, cycle.version, { preserved: preserved.rows });
+    await linkRequests(db, saved, cycle, cycle.version, readSamples, { preserved: preserved.rows });
     baseline = item;
   }
   for (const sample of all.rows) {
@@ -424,7 +424,8 @@ async function reconcileCycles(db, options = {}) {
       const locked=await client.query('SELECT * FROM quota_cycle_series WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 FOR UPDATE',series);
       Object.assign(row,locked.rows[0]);
       if (!row.dirty && (!row.due_at || new Date(row.due_at)>now)) continue;
-      if (row.rebuild_required) await rebuild(client,...series,'backfill',options);
+      const readSamples = createRequestSampleReader(client);
+      if (row.rebuild_required) await rebuild(client, ...series, readSamples, options);
       const cycles=await client.query(`SELECT * FROM quota_cycles c WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4 AND state!='invalidated'
         AND (ended_at IS NULL OR state='exhausted_pending_reconciliation' OR EXISTS(SELECT 1 FROM quota_change_intervals i WHERE i.cycle_id=c.id AND i.needs_link)
         OR ($5 AND (NOT EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1) OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
@@ -434,7 +435,7 @@ async function reconcileCycles(db, options = {}) {
           NOT EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$3) OR EXISTS(SELECT 1 FROM quota_cycle_dirty_attempts d
             WHERE d.account_id=$3 AND d.started_at<i.ended_at AND (d.ended_at IS NULL OR d.ended_at>i.started_at))))) ORDER BY sequence`,[cycle.id,row.request_dirty,row.account_id]);
         for (const interval of intervals.rows) {
-          await linkRequests(client, interval, cycle, cycle.version, { clearPending: true });
+          await linkRequests(client, interval, cycle, cycle.version, readSamples, { clearPending: true });
         }
         const facts = await requestFacts(client, cycle.id);
         const coverage = captureCoverage(facts);

@@ -30,6 +30,7 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
   let standalonePendingClears = 0;
   let dirtyAttemptCleanups = 0;
   const factReads = new Map();
+  const sampleReads = new Map();
   const db = { query: async (sql, params) => {
     queryCount++;
     const text = String(sql);
@@ -48,6 +49,9 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     if (text.startsWith('SELECT attempt_id,interval_id,relation,version FROM quota_interval_requests')) standaloneLinkReads++;
     if (text.startsWith('UPDATE quota_change_intervals SET needs_link=FALSE')) standalonePendingClears++;
     if (text.startsWith('DELETE FROM quota_cycle_dirty_attempts')) dirtyAttemptCleanups++;
+    if (text.includes('FROM request_quota_samples WHERE attempt_id=ANY')) {
+      for (const id of params[0]) sampleReads.set(id, (sampleReads.get(id) ?? 0) + 1);
+    }
     if (text.startsWith('SELECT DISTINCT ON(attempt_id) attempt_id,snapshot,relation FROM quota_interval_requests')) {
       factReads.set(params[0], (factReads.get(params[0]) ?? 0) + 1);
     }
@@ -216,6 +220,26 @@ test('真实attempt schema：增量1000样本预算、无变化不scan、质量�
     assert.equal(retained.rows[0].attempt_id, boundary);
     assert.deepEqual(retained.rows[0].samples, retained.rows[0].snapshot.quota_samples);
     assert.equal(retained.rows[0].samples.length, 2);
+    const backfillAccount = crypto.randomUUID();
+    const spanningAttempt = crypto.randomUUID();
+    await db.query(`INSERT INTO provider_quota_accounts(id,identity,provider_id,label,scope) VALUES($1,'backfill','p','Backfill','upstream_key')`, [backfillAccount]);
+    await db.query(`INSERT INTO request_attempts(id,logical_request_id,provider_id,account_id,started_at,ended_at,status,capture_status)
+      VALUES($1,$1,'p',$2,$3,$4,'success','success')`, [spanningAttempt, backfillAccount, t(2301), t(2319)]);
+    await db.query(`INSERT INTO request_quota_samples(id,attempt_id,phase,quality) VALUES($1,$2,'baseline','{"status":"success"}')`,
+      [crypto.randomUUID(), spanningAttempt]);
+    const backfillObserve = (second, used_percent) => cycle.processObservation(db,
+      { id: crypto.randomUUID(), account_id: backfillAccount, provider_id: 'p', observed_at: t(second) },
+      [{ kind: 'window', unit: 'percent', window_key: 'backfill', used_percent }]);
+    for (const [second, usedPercent] of [[2300, 0], [2310, 10], [2320, 20], [2315, 15]]) await backfillObserve(second, usedPercent);
+    const linkedSampleStatuses = async () => (await db.query(`SELECT snapshot->'quota_samples'->0->'quality'->>'status' AS status
+      FROM quota_interval_requests WHERE attempt_id=$1`, [spanningAttempt])).rows.map(row => row.status);
+    await cycle.reconcileCycles(db, { now:t(2330) });
+    assert.equal(sampleReads.get(spanningAttempt), 1);
+    assert.deepEqual(await linkedSampleStatuses(), ['success', 'success', 'success']);
+    await db.query(`UPDATE request_quota_samples SET quality='{"status":"failed"}' WHERE attempt_id=$1`, [spanningAttempt]);
+    await cycle.reconcileCycles(db, { now:t(2340) });
+    assert.equal(sampleReads.get(spanningAttempt), 2);
+    assert.deepEqual(await linkedSampleStatuses(), ['failed', 'failed', 'failed']);
     const cleanupAccounts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     await db.query(`INSERT INTO quota_cycle_dirty_attempts(attempt_id,account_id,started_at)
       SELECT gen_random_uuid(),account_id,$2 FROM unnest($1::uuid[]) AS accounts(account_id)`, [cleanupAccounts, t(1)]);

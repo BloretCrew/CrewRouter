@@ -40,4 +40,16 @@ async function requestSamplesByAttempt(db, attemptIds) {
   return groupRowsBy(rows, 'attempt_id');
 }
 
-module.exports = { transaction, requestFacts, report, groupRowsBy, requestSamplesByAttempt };
+function createRequestSampleReader(db) {
+  const cache = new Map();
+  return async attemptIds => {
+    const missing = attemptIds.filter(id => !cache.has(id));
+    if (missing.length) {
+      const fresh = await requestSamplesByAttempt(db, missing);
+      for (const id of missing) cache.set(id, fresh.get(id) ?? []);
+    }
+    return cache;
+  };
+}
+
+module.exports = { transaction, requestFacts, report, groupRowsBy, requestSamplesByAttempt, createRequestSampleReader };
