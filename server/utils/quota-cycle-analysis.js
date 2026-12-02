@@ -304,12 +304,16 @@ async function markSeriesDirty(db, accountId) {
   if (!installed.rows[0]?.name) return;
   await db.query('UPDATE quota_cycle_series SET dirty=TRUE,request_dirty=TRUE WHERE account_id=$1', [accountId]);
 }
-async function incremental(db, series, sample, options) {
+async function incremental(db, series, sample, options, partialObservation) {
   const latest = await db.query(`SELECT * FROM quota_cycles WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4
     AND state!='invalidated' ORDER BY started_at DESC LIMIT 1 FOR UPDATE`, series);
   let cycle = latest.rows[0];
   const item = { ...sample.snapshot, sample_id: sample.id, observation_id: sample.observation_id, observed_at: iso(sample.observed_at) };
-  let previous = cycle?.final_snapshot;
+  const previous = cycle?.final_snapshot;
+  const usedPercent = percent(item);
+  const exhaustedAt = usedPercent !== null && usedPercent >= 100 ? item.observed_at : null;
+  const due = exhaustedAt && new Date(new Date(exhaustedAt).getTime() + (options.reconciliationSeconds ?? DEFAULTS.reconciliation_seconds) * 1000);
+  const partialQuality = partialObservation ? { gap: true, partial_observation: true } : {};
   const event = classify(previous, item);
   const boundary = ['reset','topup','adjustment'].includes(event);
   if (cycle && boundary) {
@@ -323,37 +327,36 @@ async function incremental(db, series, sample, options) {
   }
   if (!cycle) {
     const id = uuid(`${series.join(':')}:${sample.id}`);
-    await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,resets_at,start_percent,end_percent,state,inferred,initial_snapshot,final_snapshot,quality,version)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12::jsonb,$12::jsonb,$13::jsonb,0)`,
-    [id,series[0],sample.provider_id,series[1],series[2],series[3],item.observed_at,item.resets_at,percent(item),percent(item)===0?'active':'partial',!item.resets_at,JSON.stringify(item),JSON.stringify({samples:1,initial_gap:percent(item)!==0})]);
-    cycle = (await db.query('SELECT * FROM quota_cycles WHERE id=$1',[id])).rows[0];
-  } else {
-    const last = await db.query('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC LIMIT 1',[cycle.id]);
-    const existing = last.rows[0];
-    const extend = existing?.event==='unchanged';
-    const sequence = extend ? existing.sequence : (existing?.sequence || 0)+1;
-    const baseline = extend ? existing.before_snapshot : previous;
-    const intervalEvent = classify(baseline,item);
-    const id = uuid(`${cycle.id}:${sequence}`);
-    await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version,observed_consumption,percent_change)
-      VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,
-      CASE WHEN $6='consumption' AND $10='balance' THEN COALESCE(($8::jsonb->>'used')::numeric-($7::jsonb->>'used')::numeric,($7::jsonb->>'remaining')::numeric-($8::jsonb->>'remaining')::numeric) END,
-      CASE WHEN $6='consumption' AND $10='window' THEN ($8::jsonb->>'used_percent')::numeric-($7::jsonb->>'used_percent')::numeric END)
-      ON CONFLICT(id) DO UPDATE SET ended_at=EXCLUDED.ended_at,event=EXCLUDED.event,after_snapshot=EXCLUDED.after_snapshot,
-      observed_consumption=EXCLUDED.observed_consumption,percent_change=EXCLUDED.percent_change,needs_link=TRUE`,
-    [id,cycle.id,sequence,baseline.observed_at,item.observed_at,intervalEvent,JSON.stringify(baseline),JSON.stringify(item),cycle.version,series[1]]);
-    const quality = { ...cycle.quality,samples:(cycle.quality.samples||0)+1 };
-    if (item.resets_at && new Date(item.observed_at)>=new Date(item.resets_at)) { quality.stale_window_boundary=true; quality.gap=true; }
-    if (item.quality?.cached) { quality.cached_samples=(quality.cached_samples||0)+1; quality.gap=true; }
-    if (new Date(item.observed_at)-new Date(previous.observed_at)>(options.gapSeconds??86400)*1000) quality.gap=true;
-    await db.query('UPDATE quota_cycles SET final_snapshot=$2::jsonb,end_percent=$3,resets_at=COALESCE($4,resets_at),quality=$5::jsonb WHERE id=$1',
-      [cycle.id,JSON.stringify(item),percent(item),item.resets_at,JSON.stringify(quality)]);
+    const state = exhaustedAt ? 'exhausted_pending_reconciliation' : usedPercent === 0 ? 'active' : 'partial';
+    await db.query(`INSERT INTO quota_cycles(id,account_id,provider_id,kind,unit,window_key,started_at,resets_at,start_percent,end_percent,state,inferred,initial_snapshot,final_snapshot,quality,version,exhausted_at,reconciliation_due_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12::jsonb,$12::jsonb,$13::jsonb,0,$14,$15)`,
+    [id,series[0],sample.provider_id,series[1],series[2],series[3],item.observed_at,item.resets_at,usedPercent,state,!item.resets_at,
+      JSON.stringify(item),JSON.stringify({samples:1,initial_gap:usedPercent!==0,...partialQuality}),exhaustedAt,due]);
+    return id;
   }
-  if (percent(item)!==null && percent(item)>=100) {
-    const due = new Date(new Date(item.observed_at).getTime()+(options.reconciliationSeconds??DEFAULTS.reconciliation_seconds)*1000);
-    await db.query(`UPDATE quota_cycles SET exhausted_at=COALESCE(exhausted_at,$2),reconciliation_due_at=COALESCE(reconciliation_due_at,$3),
-      state='exhausted_pending_reconciliation' WHERE id=$1 AND confirmed_at IS NULL`,[cycle.id,item.observed_at,due]);
-  }
+  const last = await db.query('SELECT * FROM quota_change_intervals WHERE cycle_id=$1 ORDER BY sequence DESC LIMIT 1',[cycle.id]);
+  const existing = last.rows[0];
+  const extend = existing?.event==='unchanged';
+  const sequence = extend ? existing.sequence : (existing?.sequence || 0)+1;
+  const baseline = extend ? existing.before_snapshot : previous;
+  const intervalEvent = classify(baseline,item);
+  const id = uuid(`${cycle.id}:${sequence}`);
+  await db.query(`INSERT INTO quota_change_intervals(id,cycle_id,sequence,started_at,ended_at,event,before_snapshot,after_snapshot,version,observed_consumption,percent_change)
+    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,
+    CASE WHEN $6='consumption' AND $10='balance' THEN COALESCE(($8::jsonb->>'used')::numeric-($7::jsonb->>'used')::numeric,($7::jsonb->>'remaining')::numeric-($8::jsonb->>'remaining')::numeric) END,
+    CASE WHEN $6='consumption' AND $10='window' THEN ($8::jsonb->>'used_percent')::numeric-($7::jsonb->>'used_percent')::numeric END)
+    ON CONFLICT(id) DO UPDATE SET ended_at=EXCLUDED.ended_at,event=EXCLUDED.event,after_snapshot=EXCLUDED.after_snapshot,
+    observed_consumption=EXCLUDED.observed_consumption,percent_change=EXCLUDED.percent_change,needs_link=TRUE`,
+  [id,cycle.id,sequence,baseline.observed_at,item.observed_at,intervalEvent,JSON.stringify(baseline),JSON.stringify(item),cycle.version,series[1]]);
+  const quality = { ...cycle.quality,samples:(cycle.quality.samples||0)+1,...partialQuality };
+  if (item.resets_at && new Date(item.observed_at)>=new Date(item.resets_at)) { quality.stale_window_boundary=true; quality.gap=true; }
+  if (item.quality?.cached) { quality.cached_samples=(quality.cached_samples||0)+1; quality.gap=true; }
+  if (new Date(item.observed_at)-new Date(previous.observed_at)>(options.gapSeconds??86400)*1000) quality.gap=true;
+  await db.query(`UPDATE quota_cycles SET final_snapshot=$2::jsonb,end_percent=$3,resets_at=COALESCE($4,resets_at),quality=$5::jsonb,
+    exhausted_at=CASE WHEN confirmed_at IS NULL THEN COALESCE(exhausted_at,$6) ELSE exhausted_at END,
+    reconciliation_due_at=CASE WHEN confirmed_at IS NULL THEN COALESCE(reconciliation_due_at,$7) ELSE reconciliation_due_at END,
+    state=CASE WHEN confirmed_at IS NULL AND $6::timestamptz IS NOT NULL THEN 'exhausted_pending_reconciliation' ELSE state END WHERE id=$1`,
+  [cycle.id,JSON.stringify(item),usedPercent,item.resets_at,JSON.stringify(quality),exhaustedAt,due]);
   return cycle.id;
 }
 async function lockObservationSeries(db, series) {
@@ -389,8 +392,7 @@ async function processObservation(db, observation, items = observation.items || 
       if (!saved.rowCount) continue;
       const backfill=state.rebuild_required || item.quality?.correction || (state.last_observed_at && new Date(observedAt)<=new Date(state.last_observed_at));
       if (!backfill) {
-        const id=await incremental(client,series,saved.rows[0],options); cycles.push(id);
-        if (observation.status==='partial') await client.query(`UPDATE quota_cycles SET quality=quality||'{"gap":true,"partial_observation":true}'::jsonb WHERE id=$1`,[id]);
+        cycles.push(await incremental(client, series, saved.rows[0], options, observation.status === 'partial'));
       }
       await client.query(`UPDATE quota_cycle_series SET dirty=TRUE,rebuild_required=rebuild_required OR $5,
         last_observed_at=GREATEST(last_observed_at,$6::timestamptz) WHERE account_id=$1 AND kind=$2 AND unit=$3 AND window_key=$4`,[...series,!!backfill,observedAt]);

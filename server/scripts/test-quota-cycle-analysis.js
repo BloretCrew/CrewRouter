@@ -175,6 +175,28 @@ test('隔离PG：多窗口、完整/partial、重置充值、修正回补、重�
       [{ kind: 'window', unit: 'percent', window_key: 'weekly', used_percent: 100 }], options);
     await cycle.reconcileCycles(db, { now: t(120) });
     assert.equal((await cycle.queryQuotaCycle(db, partial.id, range)).cycle.state, 'partial');
+    const observationStatements = [];
+    const observationDb = { query(sql, params) { observationStatements.push(sql); return db.query(sql, params); } };
+    for (const [windowKey, percentages] of [['initial-exhaustion', [100]], ['incremental-exhaustion', [0, 100, 100]]]) {
+      let cycleId;
+      for (const [index, usedPercent] of percentages.entries()) {
+        observationStatements.length = 0;
+        const result = await cycle.processObservation(observationDb,
+          { id: crypto.randomUUID(), account_id: account2, provider_id: 'p', observed_at: t(130 + index), status: 'partial' },
+          [{ kind: 'window', unit: 'percent', window_key: windowKey, used_percent: usedPercent }], options);
+        [cycleId] = result.cycles;
+        assert.equal(observationStatements.filter(sql => /^(INSERT INTO|UPDATE) quota_cycles/.test(sql)).length, 1);
+        assert.ok(observationStatements.every(sql => !sql.startsWith('SELECT * FROM quota_cycles WHERE id=')));
+      }
+      const { rows: [stored] } = await db.query('SELECT state,quality,exhausted_at,reconciliation_due_at FROM quota_cycles WHERE id=$1', [cycleId]);
+      const exhaustedSecond = percentages.length === 1 ? 130 : 131;
+      assert.equal(stored.state, 'exhausted_pending_reconciliation');
+      assert.equal(stored.quality.partial_observation, true);
+      assert.equal(stored.quality.gap, true);
+      assert.equal(stored.quality.samples, percentages.length);
+      assert.equal(stored.exhausted_at.toISOString(), t(exhaustedSecond));
+      assert.equal(stored.reconciliation_due_at.toISOString(), t(exhaustedSecond + 60));
+    }
     await observe(60, null, {}, [{ kind: 'balance', unit: 'USD', window_key: '', total: 100, used: 0, remaining: 100 }]);
     await observe(70, null, {}, [{ kind: 'balance', unit: 'USD', window_key: '', total: 100, used: 10, remaining: 90 }]);
     await observe(80, null, {}, [{ kind: 'balance', unit: 'USD', window_key: '', total: 100, used: 5, remaining: 95 }]);
