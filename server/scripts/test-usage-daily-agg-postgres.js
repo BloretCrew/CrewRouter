@@ -52,11 +52,14 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   await ensureUsageDailyAggTable();
 
   const aggregate = () => aggregateDateRange('2026-01-01', '2026-01-01');
+  const snapshotIds = async () => (await client.query('SELECT usage_id FROM usage_daily_snapshot_records ORDER BY usage_id'))
+    .rows.map(row => row.usage_id);
   const read = async () => (await client.query(`SELECT agg_date::text, user_id, model_id, api_key_id, request_source,
     request_count::int, tokens_used::int, cached_tokens::int, weighted_tokens::int, cost::text,
     latency_sum::int, latency_count, prompt_tokens::int, completion_tokens::int, xmin::text
     FROM usage_daily_agg ORDER BY agg_date, user_id`)).rows;
   assert.equal((await aggregate()).rows, 2);
+  assert.deepEqual(await snapshotIds(), ['1', '2', '3']);
   const initial = await read();
   assert.deepEqual(initial[0], {
     agg_date: '2026-01-01', user_id: 0, model_id: '', api_key_id: 0, request_source: 'unknown',
@@ -76,12 +79,14 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   await client.query('UPDATE usage_records SET latency_ms = 102 WHERE id = 1');
   await client.query(`ALTER TABLE usage_daily_agg ADD CONSTRAINT reject_test_day CHECK (agg_date <> DATE '2026-01-02')`);
   await assert.rejects(backfillDailyAgg({ startDate: '2026-01-02', endDate: '2026-01-02' }), { code: '23514' });
+  assert.deepEqual(await snapshotIds(), ['1', '2', '3']);
   assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id = 4')).rowCount, 0);
   assert.equal((await client.query("SELECT agg_date FROM provider_usage_daily_agg WHERE agg_date = DATE '2026-01-02'")).rowCount, 0);
   assert.deepEqual(await read(), updated);
 
   await client.query('ALTER TABLE usage_daily_agg DROP CONSTRAINT reject_test_day');
   assert.equal((await backfillDailyAgg({ startDate: '2026-01-02', endDate: '2026-01-02' })).aggregated, 1);
+  assert.deepEqual(await snapshotIds(), ['1', '2', '3', '4']);
   const backfilled = await read();
   assert.deepEqual(backfilled.slice(0, 2), updated);
   assert.equal(backfilled[2].agg_date, '2026-01-02');
@@ -101,6 +106,7 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
     (6, '2026-01-01 10:00', 0, 40), (7, '2026-01-01 11:00', 1, 8)`);
   assert.equal((await aggregate()).rows, 1);
   const afterPurge = await read();
+  assert.deepEqual(await snapshotIds(), ['1', '2', '3', '4', '5', '7']);
   assert.deepEqual(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 0), updated[0]);
   assert.equal(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 1 && row.model_id === '').tokens_used, 8);
   assert.equal((await aggregate()).rows, 0);

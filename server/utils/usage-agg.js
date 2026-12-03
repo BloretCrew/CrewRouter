@@ -22,6 +22,7 @@ const { logRetention } = require('./retention-log');
 const { shanghaiDateString } = require('./timezone');
 const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
 const { archiveProviderUsage } = require('./provider-usage-history');
+const { lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS } = require('./usage-daily-metrics');
 const { createDailyTaskScheduler } = require('./daily-task-scheduler');
@@ -244,19 +245,28 @@ async function confirmAggBatchHealth() {
  */
 async function aggregateDateRange(startDate, endDate) {
   const result = await withTransaction(pool, async client => {
+    await lockUsageHistory(client);
     await archiveProviderUsage(client, { start: startDate, end: endDate });
     const result = await client.query(
-      `INSERT INTO ${AGG_TABLE} AS existing
-       (${DAILY_USAGE_KEYS}, ${AGG_METRICS.join(', ')})
+      `WITH snapshot_records AS MATERIALIZED (
+       SELECT id, created_at, user_id, model_id, api_key_id, request_source, tokens_used,
+         cached_tokens, weighted_tokens, cost, latency_ms, prompt_tokens, completion_tokens
+       FROM usage_records
+       WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
+         AND NOT EXISTS (
+           SELECT 1 FROM usage_purged_daily_agg purged
+           WHERE purged.agg_date BETWEEN $1::date AND $2::date
+             AND purged.agg_date = usage_records.created_at::date
+             AND purged.user_id = COALESCE(usage_records.user_id, 0)
+         )
+     ), recorded_membership AS (
+       INSERT INTO usage_daily_snapshot_records (usage_id)
+       SELECT id FROM snapshot_records ORDER BY id
+       ON CONFLICT (usage_id) DO NOTHING
+     )
+     INSERT INTO ${AGG_TABLE} AS existing (${DAILY_USAGE_KEYS}, ${AGG_METRICS.join(', ')})
      SELECT ${DAILY_USAGE_GROUP}, ${Object.values(DAILY_USAGE_METRICS).join(', ')}
-     FROM usage_records
-     WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
-       AND NOT EXISTS (
-         SELECT 1 FROM usage_purged_daily_agg purged
-         WHERE purged.agg_date BETWEEN $1::date AND $2::date
-           AND purged.agg_date = usage_records.created_at::date
-           AND purged.user_id = COALESCE(usage_records.user_id, 0)
-       )
+     FROM snapshot_records
      GROUP BY 1, 2, 3, 4, 5
      ON CONFLICT (${DAILY_USAGE_KEYS}) DO UPDATE SET
        ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}

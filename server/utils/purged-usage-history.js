@@ -4,7 +4,14 @@ const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS } = require('./
 
 const METRIC_COLUMNS = Object.keys(DAILY_USAGE_METRICS);
 
+async function lockUsageHistory(db) {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('usage-daily-history', 0))");
+}
+
 async function ensurePurgedUsageHistory(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS usage_daily_snapshot_records (
+    usage_id BIGINT PRIMARY KEY
+  )`);
   await db.query(`CREATE TABLE IF NOT EXISTS usage_purged_daily_agg (
     agg_date DATE NOT NULL, user_id INTEGER NOT NULL, model_id VARCHAR(100) NOT NULL,
     api_key_id INTEGER NOT NULL, request_source TEXT NOT NULL,
@@ -25,4 +32,4 @@ async function archivePurgedUsage(db, ids) {
       ${METRIC_COLUMNS.map(metric => `${metric} = existing.${metric} + EXCLUDED.${metric}`).join(', ')}`, [ids]);
 }
 
-module.exports = { ensurePurgedUsageHistory, archivePurgedUsage };
+module.exports = { ensurePurgedUsageHistory, archivePurgedUsage, lockUsageHistory };

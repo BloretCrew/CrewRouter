@@ -37,6 +37,7 @@ test('用量清理回滚失败时丢弃连接，并返回原始删除错误', as
   const calls = [];
   const client = { async query(sql) {
     if (sql === 'BEGIN') { calls.push('begin'); return; }
+    if (sql.includes('pg_advisory_xact_lock')) { calls.push('history-lock'); return; }
     if (sql.includes('FOR UPDATE OF u')) { calls.push('lock'); return { rows: [{ id: 1 }] }; }
     if (sql.includes('INSERT INTO provider_usage_archived')) { calls.push('archive'); return { rowCount: 1 }; }
     if (sql.includes('INSERT INTO usage_purged_daily_agg')) { calls.push('archive-metrics'); return { rowCount: 1 }; }
@@ -46,7 +47,7 @@ test('用量清理回滚失败时丢弃连接，并返回原始删除错误', as
   } };
   const { deleteBatch } = loadUsagePurge(client, null, undefined, error => calls.push(error));
   await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), error => error === deleteError);
-  assert.deepEqual(calls, ['begin', 'lock', 'archive', 'archive-metrics', 'delete', 'rollback', rollbackError]);
+  assert.deepEqual(calls, ['begin', 'history-lock', 'lock', 'archive', 'archive-metrics', 'delete', 'rollback', rollbackError]);
 });
 
 test('清理没有候选记录时不执行 VACUUM', async () => {
@@ -54,11 +55,11 @@ test('清理没有候选记录时不执行 VACUUM', async () => {
   const client = { async query(sql) {
     calls.push(sql);
     if (sql.includes('FOR UPDATE OF u')) return { rows: [] };
-    assert.ok(sql === 'BEGIN' || sql === 'COMMIT', `Unexpected query: ${sql}`);
+    assert.ok(sql === 'BEGIN' || sql === 'COMMIT' || sql.includes('pg_advisory_xact_lock'), `Unexpected query: ${sql}`);
   } };
   const { runPurgeOnce } = loadUsagePurge(client);
   assert.equal((await runPurgeOnce()).deleted, 0);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
 
 test('批量用量按工作区读取和归档保持计数，并允许数据库使用集合连接', async context => {

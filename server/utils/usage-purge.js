@@ -5,7 +5,7 @@ const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 const { archiveProviderUsage } = require('./provider-usage-history');
-const { archivePurgedUsage } = require('./purged-usage-history');
+const { archivePurgedUsage, lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 
 const DEFAULTS = {
@@ -75,6 +75,7 @@ function estimatePurgeDryRun(stats, batchSize, sizeTriggered, purgeSizeGb, maxTo
 
 async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
   return withTransaction(pool, async client => {
+    await lockUsageHistory(client);
     const candidates = await client.query(
       `SELECT id
        FROM usage_records u
