@@ -104,6 +104,8 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   });
   await client.query(`INSERT INTO usage_records (id, created_at, user_id, tokens_used) VALUES
     (6, '2026-01-01 10:00', 0, 40), (7, '2026-01-01 11:00', 1, 8)`);
+  assert.equal((await backfillDailyAgg({ dryRun: true, startDate: '2026-01-01', endDate: '2026-01-01' })).aggregated, 2);
+  assert.deepEqual(await snapshotIds(), ['2', '3', '4', '5']);
   assert.equal((await aggregate()).rows, 1);
   const afterPurge = await read();
   assert.deepEqual(await snapshotIds(), ['2', '3', '4', '5', '7']);
@@ -354,7 +356,7 @@ test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', as
     SET DateStyle TO 'German, DMY'`);
   const queries = [];
   const { backfillDailyAgg } = loadUsageAgg({ async query(sql, params) {
-    queries.push({ sql, params });
+    if (!sql.startsWith('SELECT to_regclass')) queries.push({ sql, params });
     return client.query(sql, params);
   } });
 
@@ -390,6 +392,7 @@ test('回填在同一切片重试健康检查，两次失败不访问归档库',
   const calls = [];
   const statuses = [503, 200, 503, 503, 503, 503];
   const { backfillDailyAgg } = loadUsageAgg({ async query(sql, params) {
+    if (sql.startsWith('SELECT to_regclass')) return { rows: [{ available: false }] };
     assert.match(sql, /AS groups/);
     calls.push([...params]);
     return { rows: [{ groups: 1, rows: '2' }] };

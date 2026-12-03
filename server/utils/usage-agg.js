@@ -308,6 +308,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
   const chunks = monthChunks(minDate, maxDate);
   let totalRows = 0;
   let aborted = false;
+  let previewEligibility = '';
   logRetention(`[回填] 开始${dryRun ? '（dry-run）' : ''}：${minDate} ~ ${maxDate}，共 ${chunks.length} 个月切片`);
   for (let i = 0; i < chunks.length; i++) {
     const { start, end } = chunks[i];
@@ -317,6 +318,10 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
       break;
     }
     if (dryRun) {
+      if (i === 0) {
+        const { rows: [archive] } = await pool.query("SELECT to_regclass('usage_purged_daily_agg') IS NOT NULL AS available");
+        if (archive.available) previewEligibility = `AND ${SNAPSHOT_ELIGIBILITY}`;
+      }
       const probe = await pool.query(
         `SELECT COUNT(*)::int AS groups,
                 COALESCE(SUM(cnt), 0)::bigint AS rows
@@ -324,6 +329,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
            SELECT COUNT(*) AS cnt
            FROM usage_records
            WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
+           ${previewEligibility}
            GROUP BY ${DAILY_USAGE_GROUP}
          ) s`,
         [start, end]
