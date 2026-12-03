@@ -4,11 +4,33 @@ const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const { Client } = require('pg');
+const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
-const { ensurePurgedUsageHistory } = require('../utils/purged-usage-history');
+const { ensurePurgedUsageHistory, removeHistoricalSnapshotOrphans } = require('../utils/purged-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
+
+test('历史快照归属回收与迁移标记原子提交，并发启动只执行一次', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'usage-snapshot-orphans');
+  const db = cluster.track(new Pool({ ...cluster.connection, max: 2 }));
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL);
+    CREATE TABLE usage_records (id bigint PRIMARY KEY);
+    INSERT INTO usage_records VALUES (1)`);
+  await ensurePurgedUsageHistory(db);
+  await db.query(`INSERT INTO usage_daily_snapshot_records VALUES (1), (2);
+    ALTER TABLE usage_records RENAME TO unavailable_usage_records`);
+  await assert.rejects(removeHistoricalSnapshotOrphans(db), { code: '42P01' });
+  assert.equal((await db.query('SELECT key FROM settings')).rowCount, 0);
+  assert.equal((await db.query('SELECT usage_id FROM usage_daily_snapshot_records')).rowCount, 2);
+  await db.query('ALTER TABLE unavailable_usage_records RENAME TO usage_records');
+
+  const removed = await Promise.all([removeHistoricalSnapshotOrphans(db), removeHistoricalSnapshotOrphans(db)]);
+  assert.deepEqual(removed.sort(), [0, 1]);
+  assert.deepEqual((await db.query('SELECT usage_id FROM usage_daily_snapshot_records')).rows, [{ usage_id: '1' }]);
+  assert.equal((await db.query('SELECT key FROM settings')).rowCount, 1);
+  assert.equal(await removeHistoricalSnapshotOrphans(db), 0);
+});
 
 function loadUsagePurge(client, onCandidates, query = client.query.bind(client), release = () => {}) {
   const filename = require.resolve('../utils/usage-purge');

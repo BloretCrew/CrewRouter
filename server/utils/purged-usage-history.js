@@ -1,10 +1,12 @@
 'use strict';
 
 const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS } = require('./usage-daily-metrics');
+const { withTransaction } = require('./postgres-transaction');
 
 const METRIC_COLUMNS = Object.keys(DAILY_USAGE_METRICS);
 const PURGED_TABLE = 'usage_purged_daily_agg';
 const OVERLAP_TABLE = 'usage_purged_snapshot_overlap';
+const ORPHAN_CLEANUP_KEY = 'migration_usage_snapshot_orphans_v1';
 
 async function lockUsageHistory(db) {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended('usage-daily-history', 0))");
@@ -24,6 +26,20 @@ async function ensurePurgedUsageHistory(db) {
     )`);
   }
   await db.query(`CREATE INDEX IF NOT EXISTS idx_usage_purged_user_date ON usage_purged_daily_agg (user_id, agg_date)`);
+}
+
+async function removeHistoricalSnapshotOrphans(db) {
+  return withTransaction(db, async client => {
+    const marker = await client.query(
+      'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+      [ORPHAN_CLEANUP_KEY, JSON.stringify({ completed: true })]
+    );
+    if (!marker.rowCount) return 0;
+    await lockUsageHistory(client);
+    const result = await client.query(`DELETE FROM usage_daily_snapshot_records membership
+      WHERE NOT EXISTS (SELECT 1 FROM usage_records usage WHERE usage.id = membership.usage_id)`);
+    return result.rowCount;
+  });
 }
 
 async function archivePurgedUsage(db, ids) {
@@ -48,4 +64,4 @@ async function archivePurgedUsage(db, ids) {
   ${accumulate(PURGED_TABLE, 'candidates')}`, [ids]);
 }
 
-module.exports = { ensurePurgedUsageHistory, archivePurgedUsage, lockUsageHistory };
+module.exports = { ensurePurgedUsageHistory, removeHistoricalSnapshotOrphans, archivePurgedUsage, lockUsageHistory };
