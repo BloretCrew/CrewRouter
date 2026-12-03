@@ -343,6 +343,16 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.equal(afterPurge.daily[0].requests, '17');
   assert.equal(Number(afterPurge.daily[0].tokens) - Number(beforePurge.daily[0].tokens), 13);
   assert.equal(Number(afterPurge.daily[0].latency_total) - Number(beforePurge.daily[0].latency_total), 70);
+  await client.query(`INSERT INTO usage_purged_snapshot_overlap
+    SELECT agg_date, unrelated_user, model_id, api_key_id, request_source, request_count, tokens_used,
+      cached_tokens, weighted_tokens, cost, latency_sum, latency_count, prompt_tokens, completion_tokens
+    FROM usage_purged_snapshot_overlap CROSS JOIN generate_series(1000, 5999) AS unrelated_user;
+    ANALYZE usage_purged_snapshot_overlap`);
+  const { rows: [indexedPlan] } = await client.query(`EXPLAIN (ANALYZE, COSTS OFF, FORMAT JSON) ${sql}`, params);
+  function usesOverlapIndex(node) {
+    return node['Index Name'] === 'idx_usage_purged_overlap_user_date' || (node.Plans ?? []).some(usesOverlapIndex);
+  }
+  assert.ok(usesOverlapIndex(indexedPlan['QUERY PLAN'][0].Plan));
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {

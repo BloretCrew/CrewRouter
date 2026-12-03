@@ -26,6 +26,7 @@ async function ensurePurgedUsageHistory(db) {
     )`);
   }
   await db.query(`CREATE INDEX IF NOT EXISTS idx_usage_purged_user_date ON usage_purged_daily_agg (user_id, agg_date)`);
+  await db.query('CREATE INDEX IF NOT EXISTS idx_usage_purged_overlap_user_date ON usage_purged_snapshot_overlap (user_id, agg_date)');
 }
 
 async function removeHistoricalSnapshotOrphans(db) {

@@ -26,7 +26,7 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
     ? metrics.map(metric => `purged.${metric} - COALESCE(overlap.${metric}, 0) AS ${metric}`).join(', ')
     : metrics.map(metric => `purged.${metric}`).join(', ');
   const purgedJoins = legacy ? `LEFT JOIN legacy ON ${matchingGroup}
-    LEFT JOIN usage_purged_snapshot_overlap overlap ON legacy.tracks_requests
+    LEFT JOIN (SELECT * FROM usage_purged_snapshot_overlap WHERE ${filters.join(' AND ')}) overlap ON legacy.tracks_requests
       AND (overlap.agg_date, overlap.user_id, overlap.model_id, overlap.api_key_id, overlap.request_source) =
           (purged.agg_date, purged.user_id, purged.model_id, purged.api_key_id, purged.request_source)` : '';
   const { rows } = await db.query(`
