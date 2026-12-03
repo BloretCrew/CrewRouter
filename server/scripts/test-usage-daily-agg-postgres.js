@@ -11,6 +11,7 @@ const { ensureProviderUsageHistory } = require('../utils/provider-usage-history'
 const { fetchArchivedUserOverview } = require('../utils/archived-user-usage-overview');
 const { ensurePurgedUsageHistory, archivePurgedUsage } = require('../utils/purged-usage-history');
 const { withTransaction } = require('../utils/postgres-transaction');
+const { remainingUsageRanges, usageDetailDateFilter } = require('../utils/usage-detail-ranges');
 
 function loadUsageAgg(pool, healthCheck = () => 200, clock = Date) {
   const filename = require.resolve('../utils/usage-agg');
@@ -294,6 +295,24 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   const lateSource = await fetchArchivedUserOverview({ ...options, requestSource: 'opencode' }, client);
   assert.equal(lateSource.daily[0].requests, '1');
   assert.deepEqual(lateSource.coveredDays, []);
+
+  await client.query(`CREATE TEMP TABLE usage_records (id bigint, created_at timestamp, user_id int,
+    model_id text, api_key_id int, request_source text);
+    INSERT INTO usage_records VALUES
+      (1, '2025-08-01 09:00', 41, 'included', 1, 'codex'),
+      (2, '2025-08-01 10:00', 41, 'included', 1, 'hermes'),
+      (3, '2025-08-01 11:00', 41, 'included', 4, 'codex'),
+      (4, '2025-08-01 12:00', 41, 'included', 1, ''),
+      (5, '2025-08-03 09:00', 41, 'included', 1, 'codex')`);
+  const detailParams = [41];
+  const ranges = remainingUsageRanges(options.start, options.end, withLateUsage.coveredDays);
+  assert.deepEqual(ranges, []);
+  const detailFilter = usageDetailDateFilter(detailParams, {
+    start: options.start, end: options.end, archivedDays: withLateUsage.coveredDays, ranges, legacy: withLateUsage.legacy,
+  });
+  const { rows: detail } = await client.query(`SELECT id FROM usage_records u WHERE u.user_id = $1 AND ${detailFilter}
+    ORDER BY id`, detailParams);
+  assert.deepEqual(detail.map(row => row.id), ['2', '3']);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {

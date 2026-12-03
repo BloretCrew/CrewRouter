@@ -48,7 +48,7 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
   const { daily, sources, dailyBySource } = splitUsageOverview(rows, { user: true });
   const coveredDays = rows.filter(row => row.dimensions === 'daily' && row.snapshot).map(({ date }) => ({ date }));
   const { byModel, byApiKey, bySourceModel } = splitUserUsageBreakdown(rows);
-  return { daily, coveredDays, sources, dailyBySource, byModel, byApiKey, bySourceModel };
+  return { daily, coveredDays, legacy, sources, dailyBySource, byModel, byApiKey, bySourceModel };
 }
 
 module.exports = { fetchArchivedUserOverview };

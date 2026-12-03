@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
+
 const MAX_INLINE_RANGES = 8;
 
 function offsetDay(date, days) {
@@ -21,9 +23,19 @@ function remainingUsageRanges(start, end, archivedDays) {
   return ranges;
 }
 
-function usageDetailDateFilter(params, { start, end, archivedDays, ranges }) {
+function usageDetailDateFilter(params, { start, end, archivedDays, ranges, legacy }) {
   const dateRangeSql = (from, to) =>
     `(u.created_at >= $${params.push(from)}::date AND u.created_at < ($${params.push(to)}::date + INTERVAL '1 day'))`;
+  if (legacy && archivedDays.length) {
+    const bounds = dateRangeSql(start, end);
+    const dates = archivedDays.map(({ date }) => date);
+    return `${bounds} AND (u.created_at::date <> ALL($${params.push(dates)}::date[]) OR NOT EXISTS (
+      SELECT 1 FROM usage_daily_agg snapshot
+      WHERE snapshot.agg_date = u.created_at::date AND snapshot.user_id = u.user_id
+        AND snapshot.model_id = COALESCE(u.model_id, '') AND snapshot.api_key_id = COALESCE(u.api_key_id, 0)
+        AND snapshot.request_source = ${normalizedUsageSourceSql('u.request_source')}
+    ))`;
+  }
   if (ranges.length > MAX_INLINE_RANGES) {
     const bounds = dateRangeSql(start, end);
     const dates = archivedDays.map(({ date }) => date);
