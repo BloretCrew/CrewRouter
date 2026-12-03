@@ -229,6 +229,9 @@ test('供应商用量归档与清理索引', async context => {
       UPDATE usage_records SET cached_tokens = 2, weighted_tokens = 11, latency_ms = 20, prompt_tokens = 6, completion_tokens = 3 WHERE id = 12;
       UPDATE usage_records SET cached_tokens = 1, weighted_tokens = 8, prompt_tokens = 4, completion_tokens = 3 WHERE id = 13`);
     await ensurePurgedUsageHistory(client);
+    await client.query('INSERT INTO usage_daily_snapshot_records VALUES (12), (14)');
+    const snapshotIds = async () => (await client.query('SELECT usage_id FROM usage_daily_snapshot_records ORDER BY usage_id'))
+      .rows.map(row => row.usage_id);
     const purgedMetrics = async () => (await client.query(`SELECT request_count::int, tokens_used::int, cached_tokens::int,
       weighted_tokens::int, cost::int, latency_sum::int, latency_count::int, prompt_tokens::int, completion_tokens::int
       FROM usage_purged_daily_agg WHERE agg_date = '2025-01-01'`)).rows;
@@ -237,8 +240,10 @@ test('供应商用量归档与清理索引', async context => {
     assert.equal((await client.query('SELECT usage_id::int FROM usage_message_analysis WHERE usage_id = 12')).rows[0].usage_id, 12);
     assert.deepEqual((await client.query('SELECT usage_id::int FROM provider_usage_archived WHERE usage_id IN (12,13)')).rows, [{ usage_id: 13 }]);
     assert.deepEqual(await purgedMetrics(), []);
+    assert.deepEqual(await snapshotIds(), ['12', '14']);
     await client.query('DROP TRIGGER reject_usage_delete ON usage_records');
     assert.deepEqual(await deleteBatch('2025-01-02T00:00:00Z', 10), { deleted: 2, analysisDeleted: 1 });
+    assert.deepEqual(await snapshotIds(), ['14']);
     const purged = (await client.query("SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-01' ORDER BY tokens_used")).rows;
     assert.deepEqual(purged, [{ workspace_path: '__unknown__', tokens_used: 7 }, { workspace_path: '/purge', tokens_used: 9 }]);
     assert.deepEqual(await purgedMetrics(), [{ request_count: 2, tokens_used: 16, cached_tokens: 3, weighted_tokens: 19,

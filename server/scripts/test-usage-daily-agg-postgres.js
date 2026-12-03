@@ -106,7 +106,7 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
     (6, '2026-01-01 10:00', 0, 40), (7, '2026-01-01 11:00', 1, 8)`);
   assert.equal((await aggregate()).rows, 1);
   const afterPurge = await read();
-  assert.deepEqual(await snapshotIds(), ['1', '2', '3', '4', '5', '7']);
+  assert.deepEqual(await snapshotIds(), ['2', '3', '4', '5', '7']);
   assert.deepEqual(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 0), updated[0]);
   assert.equal(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 1 && row.model_id === '').tokens_used, 8);
   assert.equal((await aggregate()).rows, 0);

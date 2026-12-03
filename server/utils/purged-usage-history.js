@@ -35,9 +35,12 @@ async function archivePurgedUsage(db, ids) {
     ORDER BY 1, 2, 3, 4, 5
     ON CONFLICT (${DAILY_USAGE_KEYS}) DO UPDATE SET
       ${METRIC_COLUMNS.map(metric => `${metric} = existing.${metric} + EXCLUDED.${metric}`).join(', ')}`;
-  await db.query(`WITH candidates AS MATERIALIZED (
+  await db.query(`WITH removed_membership AS (
+    DELETE FROM usage_daily_snapshot_records WHERE usage_id = ANY($1::bigint[])
+    RETURNING usage_id
+  ), candidates AS MATERIALIZED (
     SELECT usage.*, membership.usage_id IS NOT NULL AS in_snapshot
-    FROM usage_records usage LEFT JOIN usage_daily_snapshot_records membership ON membership.usage_id = usage.id
+    FROM usage_records usage LEFT JOIN removed_membership membership ON membership.usage_id = usage.id
     WHERE usage.id = ANY($1::bigint[])
   ), archived_overlap AS (
     ${accumulate(OVERLAP_TABLE, 'candidates WHERE in_snapshot')}
