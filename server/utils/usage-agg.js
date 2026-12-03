@@ -60,6 +60,7 @@ async function ensureUsageDailyAggTable() {
       latency_count INTEGER NOT NULL DEFAULT 0,
       prompt_tokens BIGINT NOT NULL DEFAULT 0,
       completion_tokens BIGINT NOT NULL DEFAULT 0,
+      tracks_requests BOOLEAN NOT NULL DEFAULT FALSE,
       UNIQUE (${DAILY_USAGE_KEYS})
     )
   `);
@@ -264,13 +265,13 @@ async function aggregateDateRange(startDate, endDate) {
        SELECT id FROM snapshot_records ORDER BY id
        ON CONFLICT (usage_id) DO NOTHING
      )
-     INSERT INTO ${AGG_TABLE} AS existing (${DAILY_USAGE_KEYS}, ${AGG_METRICS.join(', ')})
-     SELECT ${DAILY_USAGE_GROUP}, ${Object.values(DAILY_USAGE_METRICS).join(', ')}
+     INSERT INTO ${AGG_TABLE} AS existing (${DAILY_USAGE_KEYS}, ${AGG_METRICS.join(', ')}, tracks_requests)
+     SELECT ${DAILY_USAGE_GROUP}, ${Object.values(DAILY_USAGE_METRICS).join(', ')}, TRUE
      FROM snapshot_records
      GROUP BY 1, 2, 3, 4, 5
      ON CONFLICT (${DAILY_USAGE_KEYS}) DO UPDATE SET
-       ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}
-     WHERE (${AGG_METRICS.map(metric => `existing.${metric}`).join(', ')})
+       ${AGG_METRICS.map(metric => `${metric} = EXCLUDED.${metric}`).join(', ')}, tracks_requests = TRUE
+     WHERE NOT existing.tracks_requests OR (${AGG_METRICS.map(metric => `existing.${metric}`).join(', ')})
        IS DISTINCT FROM (${AGG_METRICS.map(metric => `EXCLUDED.${metric}`).join(', ')})`,
       [startDate, endDate]
     );

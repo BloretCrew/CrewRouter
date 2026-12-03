@@ -303,7 +303,8 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.deepEqual(lateSource.coveredDays, []);
 
   await client.query(`CREATE TEMP TABLE usage_records (id bigint, created_at timestamp, user_id int,
-    model_id text, api_key_id int, request_source text);
+    model_id text, api_key_id int, request_source text, tokens_used bigint, cached_tokens bigint,
+    weighted_tokens bigint, cost numeric, latency_ms integer, prompt_tokens bigint, completion_tokens bigint);
     INSERT INTO usage_records VALUES
       (1, '2025-08-01 09:00', 41, 'included', 1, 'codex'),
       (2, '2025-08-01 10:00', 41, 'included', 1, 'hermes'),
@@ -319,6 +320,27 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   const { rows: detail } = await client.query(`SELECT id FROM usage_records u WHERE u.user_id = $1 AND ${detailFilter}
     ORDER BY id`, detailParams);
   assert.deepEqual(detail.map(row => row.id), ['2', '3']);
+
+  await client.query(`UPDATE usage_daily_agg SET tracks_requests = TRUE
+    WHERE agg_date = '2025-08-01' AND user_id = 41 AND model_id = 'included' AND api_key_id = 1 AND request_source = 'codex';
+    INSERT INTO usage_daily_snapshot_records VALUES (1);
+    INSERT INTO usage_purged_snapshot_overlap SELECT * FROM usage_purged_daily_agg
+    WHERE agg_date = '2025-08-01' AND request_source = 'codex';
+    INSERT INTO usage_records (id, created_at, user_id, model_id, api_key_id, request_source, tokens_used, latency_ms)
+    VALUES (6, '2025-08-01 13:00', 41, 'included', 1, 'codex', 13, 70)`);
+  const readDetail = () => client.query(`SELECT id FROM usage_records u WHERE u.user_id = $1 AND ${detailFilter}
+    ORDER BY id`, detailParams);
+  assert.deepEqual((await readDetail()).rows.map(row => row.id), ['2', '3', '6']);
+  const beforePurge = await fetchArchivedUserOverview(options, client);
+  assert.equal(beforePurge.daily[0].requests, '16');
+
+  await archivePurgedUsage(client, [1, 6]);
+  await client.query('DELETE FROM usage_records WHERE id IN (1, 6)');
+  assert.deepEqual((await readDetail()).rows.map(row => row.id), ['2', '3']);
+  const afterPurge = await fetchArchivedUserOverview(options, client);
+  assert.equal(afterPurge.daily[0].requests, '17');
+  assert.equal(Number(afterPurge.daily[0].tokens) - Number(beforePurge.daily[0].tokens), 13);
+  assert.equal(Number(afterPurge.daily[0].latency_total) - Number(beforePurge.daily[0].latency_total), 70);
 });
 
 test('每日回填只探测缺失的自然日边界，并裁剪首尾月份', async context => {
