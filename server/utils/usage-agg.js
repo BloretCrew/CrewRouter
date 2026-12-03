@@ -31,6 +31,11 @@ const AGG_TABLE = 'usage_daily_agg';
 const AGG_COVERAGE_TTL_MS = 30000;
 const HEALTH_PORT = (config.app && config.app.port) || 20003;
 const AGG_METRICS = Object.keys(DAILY_USAGE_METRICS);
+const SNAPSHOT_ELIGIBILITY = `NOT EXISTS (
+  SELECT 1 FROM usage_purged_daily_agg purged
+  WHERE purged.user_id = COALESCE(usage_records.user_id, 0)
+    AND purged.agg_date = usage_records.created_at::date
+)`;
 
 let aggTableReady = false;
 let aggTableRetryAt = 0;
@@ -254,12 +259,7 @@ async function aggregateDateRange(startDate, endDate) {
          cached_tokens, weighted_tokens, cost, latency_ms, prompt_tokens, completion_tokens
        FROM usage_records
        WHERE created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')
-         AND NOT EXISTS (
-           SELECT 1 FROM usage_purged_daily_agg purged
-           WHERE purged.agg_date BETWEEN $1::date AND $2::date
-             AND purged.agg_date = usage_records.created_at::date
-             AND purged.user_id = COALESCE(usage_records.user_id, 0)
-         )
+         AND ${SNAPSHOT_ELIGIBILITY}
      ), recorded_membership AS (
        INSERT INTO usage_daily_snapshot_records (usage_id)
        SELECT id FROM snapshot_records ORDER BY id
@@ -347,7 +347,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
 
 /**
  * 补跑缺失的天：从归档末日之后到昨天；空表则从最早可用的明细开始。
- * 每个有明细的自然日单独提交，批间等待并检查服务健康。
+ * 每个仍有可聚合明细的自然日单独提交，批间等待并检查服务健康。
  */
 async function runDailyAggCatchup() {
   const cfg = await getRetentionConfig({ fresh: true });
@@ -373,7 +373,7 @@ async function runDailyAggCatchup() {
     const lowerBound = cursor ? `AND created_at >= $${params.push(cursor)}::date` : '';
     const { rows: [next] } = await pool.query(
       `SELECT to_char(created_at, 'YYYY-MM-DD') AS next_date FROM usage_records
-       WHERE created_at < $1::date ${lowerBound}
+       WHERE created_at < $1::date ${lowerBound} AND ${SNAPSHOT_ELIGIBILITY}
        ORDER BY created_at LIMIT 1`,
       params
     );

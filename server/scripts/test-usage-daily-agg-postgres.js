@@ -425,6 +425,12 @@ test('每日补跑自动初始化空归档，跳过空档和今天，健康检�
     INSERT INTO usage_records (id, created_at) VALUES (1, '2023-06-01'), (2, '2025-12-30'), (3, '2026-01-01');`);
   await ensureProviderUsageHistory(client);
   await ensurePurgedUsageHistory(client);
+  await client.query(`INSERT INTO usage_records (id, created_at, user_id) VALUES
+    (4, '2022-01-01', 5), (5, '2022-01-01', 5), (6, '2025-12-31', 5), (7, '2025-12-31', 5)`);
+  await withTransaction(client, async transaction => {
+    await archivePurgedUsage(transaction, [4, 6]);
+    await transaction.query('DELETE FROM usage_records WHERE id IN (4, 6)');
+  });
   const statuses = [503, 503, 503, 200, 200];
   const probes = [];
   const { runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {
