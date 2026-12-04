@@ -130,6 +130,20 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   assert.equal(largeMessage.results[0].previews[0].excerpt,
     `…${'前'.repeat(80)}<<<MARK>>>MiXeD%_<<<END>>>${'后'.repeat(80)}…`);
 
+  await db.query(`INSERT INTO usage_records (user_id, created_at, plugin_meta, messages) VALUES
+    (42, NOW(), '{"attribution":{"sessionId":"structured"}}',
+      '[{"role":"user","content":[{"type":"text","text":"阅读 nested-preview 后继续"}]}]'),
+    (42, NOW(), '{"attribution":{"sessionId":"metadata"}}',
+      jsonb_build_array(jsonb_build_object('role', 'assistant', 'content', 'ordinary text',
+        'tool_calls', jsonb_build_array(jsonb_build_object('function',
+          jsonb_build_object('arguments', repeat('x', 3000) || 'late-argument' || repeat('y', 3000)))))))`);
+  const structured = await search('nested-preview');
+  assert.equal(structured.results[0].previews[0].excerpt, '阅读 <<<MARK>>>nested-preview<<<END>>> 后继续');
+  const metadata = await search('late-argument');
+  assert.ok(previewRows[0].messages);
+  assert.equal(metadata.results[0].previews[0].excerpt,
+    `…${'x'.repeat(80)}<<<MARK>>>late-argument<<<END>>>${'y'.repeat(80)}…`);
+
   const empty = await search('no such match');
   assert.equal(empty.totalSessions, 0);
   assert.equal(empty.results.length, 0);

@@ -1,9 +1,20 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { pool, requireAuth, Logger, searchDaysParam, cleanDisplayText, contentToText, escapeLike, buildExcerpt, SESSION_KEY_SQL, LIMIT_TEXT } = require('./shared');
+const { pool, requireAuth, Logger, searchDaysParam, cleanDisplayText, contentToText, escapeLike, buildExcerpt, SESSION_KEY_SQL } = require('./shared');
 const { SEARCH_EXCERPT_RADIUS, SEARCH_INLINE_MESSAGE_BYTES } = require('./search-limits');
 const { sessionOrderColumns } = require('../../utils/usage-session-sql');
+
+function buildMessageExcerpt(messages, keyword) {
+  if (Array.isArray(messages)) {
+    for (const message of messages) {
+      if (!Array.isArray(message?.content)) continue;
+      const excerpt = buildExcerpt(cleanDisplayText(contentToText(message.content)), keyword);
+      if (excerpt) return excerpt;
+    }
+  }
+  return buildExcerpt(cleanDisplayText(contentToText(messages)), keyword);
+}
 
 router.get('/sessions/search', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -28,14 +39,13 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
       )
       SELECT top_sessions.*, preview.harness, preview.created_at,
              CASE WHEN response_hit.position > 0 THEN
-               substring(usage.response FROM GREATEST(1, response_hit.position - $8::int)
-                 FOR LEAST(response_hit.position - 1, $8::int) + char_length($7::text) + $8::int)
+               substring(usage.response FROM GREATEST(1, response_hit.position - $7::int)
+                 FOR LEAST(response_hit.position - 1, $7::int) + char_length($6::text) + $7::int)
              END AS response_window,
              CASE WHEN message_data.inline THEN usage.messages END AS messages,
-             CASE WHEN message_data.inline THEN LEFT(message_data.body, $6::int)
-                  WHEN message_hit.position > 0 THEN
-                    substring(message_data.body FROM GREATEST(1, message_hit.position - $8::int)
-                      FOR LEAST(message_hit.position - 1, $8::int) + char_length($7::text) + $8::int)
+             CASE WHEN message_hit.position > 0 THEN
+                    substring(message_data.body FROM GREATEST(1, message_hit.position - $7::int)
+                      FOR LEAST(message_hit.position - 1, $7::int) + char_length($6::text) + $7::int)
              END AS message_excerpt_source
       FROM top_sessions
       CROSS JOIN LATERAL (
@@ -48,19 +58,19 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
       ) preview
       JOIN usage_records usage ON usage.id = preview.id
       CROSS JOIN LATERAL (
-        SELECT COALESCE(strpos(lower(usage.response), lower($7::text)), 0) AS position OFFSET 0
+        SELECT COALESCE(strpos(lower(usage.response), lower($6::text)), 0) AS position OFFSET 0
       ) response_hit
       CROSS JOIN LATERAL (
         SELECT CASE WHEN response_hit.position = 0 THEN usage.messages::text END AS body OFFSET 0
       ) message_text
       CROSS JOIN LATERAL (
-        SELECT message_text.body, octet_length(message_text.body) <= $9::int AS inline OFFSET 0
+        SELECT message_text.body, octet_length(message_text.body) <= $8::int AS inline OFFSET 0
       ) message_data
       CROSS JOIN LATERAL (
-        SELECT CASE WHEN NOT message_data.inline THEN strpos(lower(message_data.body), lower($7::text)) END AS position OFFSET 0
+        SELECT strpos(lower(message_data.body), lower($6::text)) AS position OFFSET 0
       ) message_hit
       ORDER BY last_seen DESC, session_key, preview.created_at DESC, preview.id DESC
-    `, [userId, days, like, maxSessions, maxPreviewCandidates, LIMIT_TEXT, q, SEARCH_EXCERPT_RADIUS + 1, SEARCH_INLINE_MESSAGE_BYTES]);
+    `, [userId, days, like, maxSessions, maxPreviewCandidates, q, SEARCH_EXCERPT_RADIUS + 1, SEARCH_INLINE_MESSAGE_BYTES]);
 
     const sessions = new Map();
     for (const row of rows) {
@@ -72,7 +82,7 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
       }
       if (entry.previews.length < maxPreviews) {
         const excerpt = buildExcerpt(row.response_window, q)
-          || buildExcerpt(cleanDisplayText(contentToText(row.messages)), q)
+          || buildMessageExcerpt(row.messages, q)
           || buildExcerpt(row.message_excerpt_source, q);
         if (excerpt) entry.previews.push({ ts: row.created_at, excerpt });
       }
