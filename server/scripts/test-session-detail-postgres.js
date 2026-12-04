@@ -365,6 +365,11 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     && node['Scan Direction'] === 'Backward');
   assert.equal(windowScan?.['Actual Rows'], 3);
   assert.match(windowScan['Index Cond'], /ROW\(.*\) < ROW\(/);
+  const sessionMode = findPlanNode(plainCursorPlan, node => node['Subplan Name'] === 'CTE session_mode');
+  assert.match(sessionMode?.['Node Type'] ?? '', /Aggregate/);
+  assert.equal(sessionMode.Plans[0]['Actual Rows'], 5001);
+  assert.equal(plainCursorPlan.Plans.filter(node => node['Parent Relationship'] === 'InitPlan'
+    && node['Node Type'] === 'Aggregate' && node.Plans?.[0]['Actual Rows'] === 5001).length, 1);
   const nullPlainCursor = await request({ pageSize: 2, beforeId: 11998 }, 'plain-index');
   assert.deepEqual(nullPlainCursor.records, []);
 

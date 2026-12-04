@@ -27,7 +27,9 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
     AND (mode.has_delta OR cursor.created_at IS NOT NULL)` : '';
   const { rows } = await db.query(`
       WITH session_mode AS MATERIALIZED (
-        SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
+        SELECT COUNT(*)::int AS recent_total,
+               COALESCE(bool_or(storage_mode = 'delta'), false) AS has_delta
+        FROM usage_records WHERE ${baseWhere}
       ), cursor_row AS (
         SELECT id, created_at FROM usage_records WHERE id = $3::bigint AND ${sessionWhere}
       ), window_rows AS MATERIALIZED (
@@ -69,7 +71,7 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
       ), metadata AS (
         SELECT has_delta,
                CASE WHEN has_delta THEN (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere})
-                    ELSE (SELECT COUNT(*)::int FROM usage_records WHERE ${baseWhere}) END AS total
+                    ELSE recent_total END AS total
         FROM session_mode
       ), event_bounds AS (
         SELECT (SELECT COUNT(*) > $4::int FROM candidates) AS has_more,
