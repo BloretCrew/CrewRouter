@@ -149,23 +149,20 @@ function testSessionMerging() {
 async function testIndependentWrites() {
   const source = read('routes/playground.js');
   const calls = [];
-  let failFull = false;
   const context = {
-    pool: { async query(sql, params) {
-      if (sql.startsWith('INSERT')) {
-        if (failFull && sql.includes('plugin_meta')) throw new Error('full insert failed');
-        calls.push({ sql, params });
-      }
-      return { rows: [{ team_id: null, provider: 'provider' }] };
-    } },
+    pool: {},
     Logger: logger,
-    calculatePointsToDeduct: async () => 0.125,
+    adjustBillingCost: async (_weightedTokens, pointsCost) => pointsCost,
+    async recordUsageAndDeduct({ usageQuery, usageValues, pointsCost }) {
+      calls.push({ sql: usageQuery, params: usageValues });
+      return { pointsToDeduct: pointsCost };
+    },
+    ...require('../utils/media-redact'),
     clientMetaFromReq: () => ({ requestSource: 'unknown', userAgent: null }),
     ...require('../utils/request-metrics'),
     recordQuotaData() {},
     require: name => {
-      if (name === '../plugins/hooks') return { hasSubscribers: () => false, applyStatsRecord: async () => ({}) };
-      if (name === '../utils/balance') return { deductPoints: async () => {} };
+      if (name === '../plugins/hooks') return { applyStatsRecord: async () => ({}) };
       throw new Error(name);
     }
   };
@@ -176,17 +173,16 @@ async function testIndependentWrites() {
   stream.push('data: {"model":"up');
   stream.push('stream"}\r\n\r\ndata: [DONE]\n\n');
   stream.finish();
-  for (const fallback of [false, true]) {
-    failFull = fallback;
-    await context.recordUsage(41, 'local', 12, 12, 0.125, [], 'text', { promptTokens: 8, completionTokens: 4 }, null, {}, 'stop', {}, identity.snapshot());
-    const call = calls.at(-1);
-    for (const field of MODEL_IDENTITY_COLUMNS) assert(call.sql.includes(field));
-    assert.deepStrictEqual(Array.from(call.params.slice(-13, -10)), ['client', 'route', 'upstream']);
-    assert.strictEqual(call.params[0], 41);
-    assert.strictEqual(call.params[2], 12);
-  }
-  assert(source.indexOf('modelIdentity.observe(data)') < source.indexOf('const openaiResp ='));
-  assert(source.includes('identityStream.push(value)'));
+  await context.recordUsage(41, 'local', 12, 12, 0.125, [], 'text', { promptTokens: 8, completionTokens: 4 }, null, {}, 'stop', { body: {} }, identity.snapshot());
+  assert.strictEqual(calls.length, 1);
+  const [call] = calls;
+  for (const field of MODEL_IDENTITY_COLUMNS) assert(call.sql.includes(field));
+  assert.deepStrictEqual(Array.from(call.params.slice(14, 17)), ['client', 'route', 'upstream']);
+  assert.strictEqual(call.params[0], 41);
+  assert.strictEqual(call.params[2], 12);
+  const observeIndex = source.indexOf('modelIdentity.observe(data)');
+  assert(observeIndex >= 0 && observeIndex < source.indexOf('let reply = data;'));
+  assert(source.includes('createPlaygroundSseReader(provider.format, modelIdentity,'));
   const agent = read('routes/agent.js');
   const mockAgentFetch = async () => ({ ok: true, json: async () => ({ model: 'original', usage: {} }) });
   const ctx = {
@@ -235,7 +231,6 @@ async function testIndependentWrites() {
   };
   vm.createContext(billingContext);
   vm.runInContext(`async ${functionSource(billingSource, 'recordAgentUsage')}`, billingContext);
-  failFull = false;
   await billingContext.recordAgentUsage({ userId: 41, modelConfig: { id: 'local' }, requestType: 'agent_manage', promptTokens: 8, completionTokens: 4, identity: identity.snapshot() });
   assert.strictEqual(billingWrites.length, 1);
   assert.deepStrictEqual(Array.from(billingWrites[0].params.slice(-3)), ['client', 'route', 'upstream']);
