@@ -404,7 +404,7 @@ async function runPagedTui({
             }
           }
         };
-        if (section.toolbarBeforeCards) renderSectionToolbar();
+        if (section.toolbarBeforeCards && !section.actionsAfterRows) renderSectionToolbar();
         const cards = Array.isArray(section.cards) ? section.cards : [];
         if (cards.length) {
           const count = Number(section.cardColumns) || (w >= 116 ? 3 : w >= 68 ? 2 : 1);
@@ -428,7 +428,8 @@ async function runPagedTui({
             for (let start = 0; start < segCards.length; start += count) {
               const group = segCards.slice(start, start + count);
             const gap = 2;
-            const cell = Math.max(8, Math.floor((w - 2 - 2 * group.length - gap * (group.length - 1)) / group.length));
+            const colsCount = section.fixedCardColumns ? Math.max(count, group.length) : group.length;
+            const cell = Math.max(8, Math.floor((w - 2 - 2 * colsCount - gap * (colsCount - 1)) / colsCount));
             const innerCardW = Math.max(1, cell - 4);
             const details = [];
             const groupActions = group.map(card => (typeof card.run === 'function' ? { label: clean(card.label) || '卡片', run: ctx => card.run(ctx) } : null));
@@ -498,7 +499,7 @@ async function runPagedTui({
             }
           }
         }
-        if (!section.toolbarBeforeCards) renderSectionToolbar();
+        if (!section.toolbarBeforeCards && !section.actionsAfterRows) renderSectionToolbar();
         const columns = Array.isArray(section.columns) ? section.columns : [];
         if (!section.hideRows && columns.length && w >= (Number(section.tableMinWidth) || 92)) {
           const gap = 1;
@@ -561,6 +562,7 @@ async function runPagedTui({
           }
           if (row.detail && !row.hideDetail) for (const line of wrap(text(row.detail), Math.max(1, w - 6))) add(line, 'mute', null, 4);
         }
+        if (section.actionsAfterRows) renderSectionToolbar();
       }
       const visibleFooterActions = footerActions.filter(action => action && action.label && clean(action.label) !== '刷新');
       if (visibleFooterActions.length) {
@@ -721,7 +723,7 @@ async function runPagedTui({
       for (const group of groups) {
         const members = pageIndexesForIds(group.pages).map(index => ({ page: pages[index], index }));
         if (!members.length) continue;
-        if (group.label) {
+        if (group.label && group.label !== activeAreaConfig?.label) {
           if (entries.length && entries.at(-1)?.type !== 'divider') entries.push({ type: 'spacer', id: `spacer:${group.id}` });
           entries.push({ type: 'group', id: `group:${group.id}`, label: group.label });
         }
@@ -847,10 +849,9 @@ async function runPagedTui({
     const activeBusy = Boolean(st.loading || st.refreshing || (busy && !modal));
     syncSpinner(activeBusy);
     const spin = SPINNER_FRAMES[spinnerFrame];
-    const staleHint = st.lastUpdated && (Date.now() - st.lastUpdated > 60000) ? '数据可能已过期' : '';
     const pageStatus = st.data?.status ? text(st.data.status) : '';
     const info = st.loading ? `${spin} 正在加载…` : st.refreshing ? `${spin} 正在刷新…` : (busy && !modal) ? `${spin} ${status || '正在处理…'}` : (modal && status === '正在处理…') ? (authenticated ? '已连接' : '') : status;
-    const statusText = [info, pageStatus, staleHint].filter(Boolean).join('  ·  ');
+    const statusText = [info, pageStatus].filter(Boolean).join('  ·  ');
     const visibleStatus = cut(clean(statusText), innerW);
     put(height - 2, sidebarLine(height - 2), leftPad + ui(pad(visibleStatus, innerW), 'mute', 'bg') + leftPad);
     const hint = (key, label, action) => [
