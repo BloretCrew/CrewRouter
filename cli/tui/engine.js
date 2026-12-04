@@ -426,6 +426,7 @@ async function runPagedTui({
             }
             const segCards = segment.items;
             for (let start = 0; start < segCards.length; start += count) {
+              if (start > 0) add('', 'text', null, 0);
               const group = segCards.slice(start, start + count);
             const gap = 2;
             const colsCount = section.fixedCardColumns ? Math.max(count, group.length) : group.length;
@@ -434,10 +435,10 @@ async function runPagedTui({
             const details = [];
             const groupActions = group.map(card => (typeof card.run === 'function' ? { label: clean(card.label) || '卡片', run: ctx => card.run(ctx) } : null));
             group.forEach((card, index) => {
-              const borderFg = card.borderFg || 'line';
+              const borderFg = card.borderFg === 'danger' ? 'danger' : card.active ? 'rose' : 'line';
               let titleRows;
               if (Array.isArray(card.titleSpans) && card.titleSpans.length) {
-                titleRows = wrapSpans(card.titleSpans, innerCardW);
+                titleRows = [{ spans: clipSpans(card.titleSpans, innerCardW).spans }];
               } else {
                 const label = clean(text(card.label));
                 const value = clean(text(card.value));
@@ -450,8 +451,12 @@ async function runPagedTui({
               if (Array.isArray(card.lines) && card.lines.length) {
                 bodyRows = [];
                 for (const entry of card.lines) {
-                  if (entry && Array.isArray(entry.spans)) bodyRows.push(...wrapSpans(entry.spans, innerCardW));
-                  else for (const line of wrap(text(entry), innerCardW)) bodyRows.push({ spans: [{ text: line, fg: 'mute' }] });
+                  if (entry && Array.isArray(entry.spans)) {
+                    if (entry.wrap === true) bodyRows.push(...wrapSpans(entry.spans, innerCardW));
+                    else bodyRows.push({ spans: clipSpans(entry.spans, innerCardW).spans });
+                  } else {
+                    for (const line of wrap(text(entry), innerCardW)) bodyRows.push({ spans: [{ text: line, fg: 'mute' }] });
+                  }
                 }
               } else {
                 bodyRows = wrap(text(card.detail), innerCardW).map(line => ({ spans: [{ text: line, fg: 'mute' }] }));

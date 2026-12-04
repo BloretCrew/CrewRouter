@@ -222,7 +222,8 @@ module.exports = (runtime, adminOnly) => ({
             label: provider.provider_name || provider.provider_id,
             value: `${provider.visible_model_count || 0}/${provider.model_count || 0}`,
             detail: display(team.team_name, `${success}/${tested} 项测试通过`, formatLatency(provider.test_summary?.avg_latency_ms), provider.is_hidden ? '已隐藏' : ''),
-            borderFg: isExpanded ? 'rose' : provider.provider_enabled === false ? 'danger' : 'line',
+            active: isExpanded,
+            borderFg: provider.provider_enabled === false ? 'danger' : isExpanded ? 'rose' : 'line',
             titleSpans: [
               { text: isExpanded ? '▾ ' : '▸ ', fg: isExpanded ? 'rose' : 'dim', bold: true },
               { text: provider.provider_name || provider.provider_id, fg: isExpanded ? 'rose' : 'fg', bold: true },
@@ -230,10 +231,10 @@ module.exports = (runtime, adminOnly) => ({
             ],
             lines: [
               { spans: [
-                { text: `[${team.team_name || '团队'}]`, fg: 'dim' },
-                ...(team.is_personal ? [{ text: ' [个人]', fg: 'sage' }] : []),
-                ...(provider.provider_enabled === false ? [{ text: ' [已禁用]', fg: 'danger' }] : []),
-                ...(provider.is_hidden ? [{ text: ' [已隐藏]', fg: 'amber' }] : []),
+                { text: `${team.team_name || '团队'}`, fg: 'dim' },
+                ...(team.is_personal ? [{ text: ' · 个人', fg: 'sage' }] : []),
+                ...(provider.provider_enabled === false ? [{ text: ' · 已禁用', fg: 'danger' }] : []),
+                ...(provider.is_hidden ? [{ text: ' · 已隐藏', fg: 'amber' }] : []),
               ] },
               { spans: [
                 { text: tested ? `✓ ${success}/${tested} 通过` : '○ 未测试', fg: testFg, bold: tested > 0 },
@@ -405,6 +406,27 @@ module.exports = (runtime, adminOnly) => ({
           ...(providerEntries.length ? [{ label: '选择供应商展开模型', active: Boolean(selectedProvider), run: async ctx => { const choice = await ctx.choose('选择团队供应商', [...providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index })), ...(selectedProvider ? [{ label: '全部供应商（清除选择）', value: -1 }] : [])]); if (choice === null) return; if (choice === -1) { runtime.libraryProvider = null; } else { const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; } runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
           { label: runtime.librarySearch ? `🔍 ${runtime.librarySearch}` : '🔍 搜索模型、供应商、Team...', toolbar: true, active: Boolean(runtime.librarySearch), run: async ctx => { runtime.librarySearch = String(await ctx.ask('搜索模型、供应商、Team 或上游 ID', { defaultValue: runtime.librarySearch || '' }) || '').trim(); runtime.libraryPage = 1; await ctx.refresh(); } },
           { label: hasAdvancedFilters ? '⚙ 收起筛选' : '⚙ 更多筛选', active: Boolean(runtime.libraryMoreFilters), run: async ctx => { runtime.libraryMoreFilters = !runtime.libraryMoreFilters; await ctx.refresh(); } },
+          { label: '我的上游', run: ctx => ctx.navigate('my-upstream') },
+          { label: '+ 添加供应商', run: async ctx => {
+            let directory = [];
+            try { directory = await api('/api/user/providers/lookup-index'); } catch (_) {}
+            const selected = await ctx.choose('选择供应商类型', [{ label: '手动填写自定义供应商', value: '__custom__' }, ...array(directory).map(item => ({ label: `${item.name} · ${item.base_url}`, value: item.id }))]);
+            if (selected === null) return;
+            const preset = array(directory).find(item => item.id === selected);
+            const values = await ctx.form(preset ? `添加供应商 · ${preset.name}` : '添加自定义供应商', [
+              { name: 'name', label: '供应商名称', value: preset?.name || '' },
+              { name: 'base_url', label: 'Base URL', value: preset?.base_url || '' },
+              { name: 'format', label: 'API 格式', value: String(selected).includes('anthropic') ? 'anthropic' : 'openai', options: [{ value: 'openai', label: 'OpenAI 兼容格式' }, { value: 'anthropic', label: 'Anthropic Messages 格式' }, { value: 'responses', label: 'OpenAI Responses 格式' }, { value: 'gemini', label: 'Gemini 格式' }] },
+              { name: 'api_key', label: 'API Key（可选）', secret: true },
+              { name: 'models_url', label: '模型列表 URL（可选）' },
+              { name: 'notes', label: '备注（可选）' },
+            ], { submitLabel: '保存' });
+            if (!values || !String(values.name || '').trim() || !String(values.base_url || '').trim()) return;
+            await api('/api/user/providers', { method: 'POST', body: values });
+            runtime.libraryCache = null;
+            ctx.notify(`供应商「${values.name}」已添加。`);
+            await ctx.refresh();
+          } },
           ...(hasAdvancedFilters ? [
             { label: `系列：${runtime.librarySeries && runtime.librarySeries !== 'all' ? runtime.librarySeries : '全部'}`, active: Boolean(runtime.librarySeries && runtime.librarySeries !== 'all'), run: async ctx => { const value = await ctx.choose('模型系列', [{ label: '全部系列', value: 'all' }, ...array(library.available_series).map(series => ({ label: series, value: series }))]); if (value !== null) { runtime.librarySeries = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
             { label: `测试：${runtime.libraryTest && runtime.libraryTest !== 'all' ? ({ pass: '通过', fail: '失败', untested: '未测试' }[runtime.libraryTest] || runtime.libraryTest) : '全部'}`, active: Boolean(runtime.libraryTest && runtime.libraryTest !== 'all'), run: async ctx => { const value = await ctx.choose('测试状态', [{ label: '全部', value: 'all' }, { label: '测试通过', value: 'pass' }, { label: '测试失败', value: 'fail' }, { label: '未测试', value: 'untested' }]); if (value !== null) { runtime.libraryTest = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
