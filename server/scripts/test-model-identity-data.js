@@ -1099,7 +1099,7 @@ async function testUsageOverviews(client) {
   }
   const plan = rows[0]['QUERY PLAN'][0].Plan;
   const rawGroups = findRankingPlan(plan, node => node['Subplan Name'] === 'CTE catalog_usage');
-  assert.equal(rawGroups?.['Actual Rows'], 11);
+  assert.equal(rawGroups?.['Actual Rows'], 8);
   assert.equal(usageScans(plan), 1);
   const upstreamIndex = findRankingPlan(plan, node => node['Index Name'] === 'idx_models_provider_upstream_id');
   assert.equal(upstreamIndex?.['Actual Loops'], 2);

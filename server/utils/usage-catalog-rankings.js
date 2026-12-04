@@ -6,7 +6,7 @@ function usageCatalogRankingsSql() {
   return `
     WITH catalog_usage AS MATERIALIZED (
       SELECT dimensions, model_id, provider_id, request_source, requests, tokens, cached_tokens, cost
-      FROM grouped_usage WHERE dimensions IN ('model_provider', 'provider', 'source_model')
+      FROM grouped_usage WHERE dimensions IN ('model_provider', 'source_model')
     ), top_models AS (
       SELECT COALESCE(m.id, u.model_id) AS model_id, COALESCE(m.name, u.model_id) AS model_name,
         SUM(u.requests)::bigint AS requests, SUM(u.tokens) AS tokens,
@@ -16,13 +16,17 @@ function usageCatalogRankingsSql() {
       GROUP BY COALESCE(m.id, u.model_id), COALESCE(m.name, u.model_id)
       ORDER BY requests DESC, model_id ASC
       LIMIT 20
+    ), provider_totals AS (
+      SELECT provider_id, SUM(requests)::bigint AS requests,
+        SUM(tokens) AS tokens, SUM(cached_tokens) AS cached_tokens, SUM(cost) AS cost
+      FROM catalog_usage WHERE dimensions = 'model_provider'
+      GROUP BY provider_id
     ), top_providers AS (
       SELECT COALESCE(p.name, u.provider_id, '未知') AS provider,
         SUM(u.requests)::bigint AS requests, SUM(u.tokens) AS tokens,
         SUM(u.cached_tokens) AS cached_tokens, SUM(u.cost) AS cost
-      FROM catalog_usage u
+      FROM provider_totals u
       LEFT JOIN providers p ON u.provider_id = p.id
-      WHERE u.dimensions = 'provider'
       GROUP BY COALESCE(p.name, u.provider_id, '未知')
       ORDER BY requests DESC, provider ASC
       LIMIT 20

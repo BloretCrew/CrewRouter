@@ -8,7 +8,7 @@ const { splitUsageOverview } = require('./usage-overview-rows');
 const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
 
 const USER_GROUPS = { hourly: ['hour'], summary: [], ...USER_RANKING_GROUPS };
-const ADMIN_GROUPS = { member: ['user_id'], model_provider: ['model_id', 'provider_id'], provider: ['provider_id'], source_model: ['model_id', 'request_source'] };
+const ADMIN_GROUPS = { member: ['user_id'], model_provider: ['model_id', 'provider_id'], source_model: ['model_id', 'request_source'] };
 
 async function readUsageOverview(db, where, params, { user = false, admin = false, limitSourceModels = true } = {}) {
   const { dimensions, groupBy } = usageGroupingSql({ ...OVERVIEW_GROUPS, ...(user ? USER_GROUPS : admin ? ADMIN_GROUPS : {}) });
