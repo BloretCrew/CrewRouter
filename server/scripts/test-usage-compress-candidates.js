@@ -49,7 +49,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
       pages.push(result.rows.map(row => row.session_id));
       return result;
     }
-    if (sql.includes('AS archived') && (params[0].startsWith('undated-') || (skipOld && params[0] === 'old'))) return { rows: [] };
+    if (sql.includes('AS archived') && (params[0].startsWith('undated-') || params[0].startsWith('vanished-') || (skipOld && params[0] === 'old'))) return { rows: [] };
     return db.query(sql, params);
   });
   const { findCompressibleSessions, compressBatch } = loadCompression(pool);
@@ -74,7 +74,15 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   skipOld = true;
   const refilled = await compressBatch(0, { dryRun: true, maxSessions: 2, maxTotalSessions: 2, checkHealth: false });
   assert.equal(refilled.sessions, 2);
-  assert.deepEqual(pages, [['old', 'tied'], ['pending']]);
+  assert.deepEqual(pages, [['old', 'tied'], ['pending', 'undated-a', 'undated-b']]);
+  await db.query(`INSERT INTO usage_records (created_at, plugin_meta, messages)
+    SELECT timestamp '2000-01-01' + n * interval '1 day',
+      jsonb_build_object('attribution', jsonb_build_object('sessionId', 'vanished-' || n)), '[]'::jsonb
+    FROM generate_series(1, 40) n CROSS JOIN generate_series(1, 2);`);
+  pages.length = 0;
+  const sparse = await compressBatch(0, { dryRun: true, maxSessions: 2, maxTotalSessions: 2, checkHealth: false });
+  assert.equal(sparse.sessions, 2);
+  assert.deepEqual(pages.map(page => page.length), [2, 43]);
 });
 
 test('压缩时长与大小独立触发，双阈值关闭时仅允许手动执行', async context => {
@@ -190,7 +198,7 @@ test('压缩分页游标跨数据库日期格式保持顺序和微秒精度', as
   const pages = [];
   const pool = poolOnClient(async (sql, params) => {
     if (sql.includes('HAVING COUNT(*) >= 2')) {
-      await db.query("SELECT set_config('DateStyle', $1, false)", [pages.length === 1 ? 'SQL, DMY' : 'ISO, MDY']);
+      await db.query("SELECT set_config('DateStyle', $1, false)", [pages.length === 0 ? 'SQL, DMY' : 'ISO, MDY']);
       const result = await db.query(sql, params);
       pages.push(result.rows.map(row => row.session_id));
       return result;
@@ -199,8 +207,8 @@ test('压缩分页游标跨数据库日期格式保持顺序和微秒精度', as
     return db.query(sql, params);
   });
   const { compressBatch } = loadCompression(pool);
-  await compressBatch(0, { dryRun: true, maxTotalSessions: 1, checkHealth: false });
-  assert.deepEqual(pages, [['earliest'], ['b'], ['a'], ['last'], ['undated'], []]);
+  await compressBatch(0, { dryRun: true, maxTotalSessions: 2, checkHealth: false });
+  assert.deepEqual(pages, [['earliest', 'b'], ['a', 'last', 'undated']]);
 });
 
 test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {

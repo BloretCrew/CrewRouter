@@ -265,7 +265,9 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
     const remaining = maxTotalSessions > 0 ? maxTotalSessions - totalSessions : Infinity;
     const batchSize = Math.min(maxSessions, remaining);
     if (candidateOffset === candidates.length && !exhausted) {
-      const windowSize = Math.min(Math.max(CANDIDATE_WINDOW_SIZE, batchSize), remaining);
+      // 补取时保留一个完整候选窗口，避免连续跳过会话时反复扫描历史。
+      const windowSize = after ? Math.max(CANDIDATE_WINDOW_SIZE, batchSize)
+        : Math.min(Math.max(CANDIDATE_WINDOW_SIZE, batchSize), remaining);
       candidates = await readCompressibleSessions(cutoff, windowSize, after);
       candidateOffset = 0;
       exhausted = candidates.length < windowSize;
