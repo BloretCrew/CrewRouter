@@ -119,6 +119,15 @@ async function main() {
   assert.equal((await invoke(false)).status, 404);
   assert.equal(reads, 1);
   missing = false;
+  for (const [input, expectedText] of [
+    ['  普通文本\n\n\n下一段  ', '普通文本\n\n下一段'],
+    ['可见<SYSTEM-REMINDER scope="test">隐藏</system-reminder>后续', '可见后续'],
+    ['可见<task-notification>未闭合', '可见'],
+    ['<note>文本</note><empty /> &lt;片段&gt; &amp; &quot;引号&quot;', '文本 <片段> & "引号"'],
+  ]) {
+    assert.equal(sessionShared.cleanDisplayText(input), expectedText);
+    assert.equal(sessionShared.cleanDisplayText(input), expectedText);
+  }
   const args = '{"value":"example"}';
   const fixtureMessages = [
     { role: 'system', content: 'system context' },

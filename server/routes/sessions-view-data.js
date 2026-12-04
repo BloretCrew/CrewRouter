@@ -104,23 +104,28 @@ function pressureLevel(totalTokens) {
 
 const HIDDEN_BLOCKS = /<\/(system-reminder|task-notification|local-command-stdout|local-command-stderr|bash-input|bash-stdout|bash-stderr)>[\s\S]*?/g;
 
+const [INJECTED_BLOCK_PATTERNS, LOWERCASE_INJECTED_BLOCK_PATTERNS] = ['gi', 'g'].map(flags =>
+  ['system-reminder', 'task-notification', 'local-command-stdout', 'local-command-stderr'].map(tag => [
+    new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?</${tag}>`, flags),
+    new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*$`, flags),
+  ])
+);
+
 function stripInjectedBlocks(text) {
   let t = String(text || '');
-  for (const tag of ['system-reminder', 'task-notification', 'local-command-stdout', 'local-command-stderr']) {
-    const re = new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?</${tag}>`, 'gi');
-    const reOpen = new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*$`, 'gi');
-    t = t.replace(re, '').replace(reOpen, '');
+  for (const [closed, unclosed] of INJECTED_BLOCK_PATTERNS) {
+    t = t.replace(closed, '').replace(unclosed, '');
   }
   return t.trim();
 }
 
 function cleanDisplayText(text) {
-  let t = stripInjectedBlocks(text);
+  let t = String(text || '');
+  if (!/[<&]/.test(t)) return t.replace(/\n{3,}/g, '\n\n').trim();
+  t = stripInjectedBlocks(t);
   // 成对隐藏块：从开标签到闭标签整体删除（含未闭合到结尾的情况）
-  for (const tag of ['system-reminder', 'task-notification', 'local-command-stdout', 'local-command-stderr']) {
-    const re = new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?</${tag}>`, 'g');
-    const reOpen = new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*$`, 'g');
-    t = t.replace(re, '').replace(reOpen, '');
+  for (const [closed, unclosed] of LOWERCASE_INJECTED_BLOCK_PATTERNS) {
+    t = t.replace(closed, '').replace(unclosed, '');
   }
   // 其余 XML 标签：剥壳留文（自闭合直接删）
   t = t.replace(/<[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^>]*)?\/>/g, '');
