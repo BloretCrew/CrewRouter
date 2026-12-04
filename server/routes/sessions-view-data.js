@@ -305,26 +305,36 @@ function escapeLike(value) {
   return String(value).replace(/[\\%_]/g, ch => `\\${ch}`);
 }
 
-function buildExcerpt(text, lowerKeyword) {
+function buildExcerpt(text, keyword) {
   const SEARCH_EXCERPT_MAX = 300;
   const SEARCH_MARK_START = '<<<MARK>>>';
   const SEARCH_MARK_END = '<<<END>>>';
   const raw = String(text || '');
-  if (!raw) return null;
-  const lower = raw.toLowerCase();
-  const idx = lower.indexOf(lowerKeyword);
-  if (idx < 0) return null;
-  const start = Math.max(0, idx - SEARCH_EXCERPT_RADIUS);
-  const end = Math.min(raw.length, idx + lowerKeyword.length + SEARCH_EXCERPT_RADIUS);
-  let excerpt = raw.slice(start, end);
-  if (start > 0) excerpt = `…${excerpt}`;
-  if (end < raw.length) excerpt = `${excerpt}…`;
-  // 大小写不敏感替换命中词为标记（正则元字符已按字面转义）
-  const kwPattern = lowerKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  excerpt = excerpt.replace(new RegExp(kwPattern, 'gi'), m => `${SEARCH_MARK_START}${m}${SEARCH_MARK_END}`);
-  // 双重保险：超长截断时避免把 MARK 标记切一半
-  if (excerpt.length > SEARCH_EXCERPT_MAX) excerpt = excerpt.slice(0, SEARCH_EXCERPT_MAX);
-  return excerpt;
+  if (!raw || !keyword) return null;
+  const kwPattern = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(kwPattern, 'giu');
+  const hit = pattern.exec(raw);
+  if (!hit) return null;
+
+  const markerLength = SEARCH_MARK_START.length + SEARCH_MARK_END.length;
+  const radius = Math.min(SEARCH_EXCERPT_RADIUS, Math.max(0,
+    Math.floor((SEARCH_EXCERPT_MAX - markerLength - hit[0].length - 2) / 2)));
+  let start = Math.max(0, hit.index - radius);
+  let end = Math.min(raw.length, pattern.lastIndex + radius);
+  // UTF-16 下标落在代理对中间时，将边界移入片段。
+  if (start < hit.index && /[\uDC00-\uDFFF]/.test(raw[start])) start++;
+  if (end > pattern.lastIndex && /[\uD800-\uDBFF]/.test(raw[end - 1])) end--;
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < raw.length ? '…' : '';
+  const context = raw.slice(start, end);
+  // 先预留正文，再按剩余空间添加成对标记。
+  let remaining = SEARCH_EXCERPT_MAX - context.length - prefix.length - suffix.length;
+  const highlighted = context.replace(pattern, match => {
+    if (remaining < markerLength) return match;
+    remaining -= markerLength;
+    return SEARCH_MARK_START + match + SEARCH_MARK_END;
+  });
+  return prefix + highlighted + suffix;
 }
 
 function buildDetailRecords(rawRows) {

@@ -7,7 +7,8 @@ const { sessionOrderColumns } = require('../../utils/usage-session-sql');
 
 router.get('/sessions/search', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
-  const q = String(req.query.q || '').trim().slice(0, 100);
+  const queryText = String(req.query.q || '').trim();
+  const q = queryText.slice(0, /[\uD800-\uDBFF]/.test(queryText[99]) ? 99 : 100);
   const days = searchDaysParam(req.query.days);
   if (!q) return res.status(400).json({ error: '缺少关键词' });
 
@@ -62,7 +63,6 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
     `, [userId, days, like, maxSessions, maxPreviewCandidates, LIMIT_TEXT, q, SEARCH_EXCERPT_RADIUS + 1, SEARCH_INLINE_MESSAGE_BYTES]);
 
     const sessions = new Map();
-    const lowerQ = q.toLowerCase();
     for (const row of rows) {
       let entry = sessions.get(row.session_key);
       if (!entry) {
@@ -71,9 +71,9 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
         sessions.set(row.session_key, entry);
       }
       if (entry.previews.length < maxPreviews) {
-        const excerpt = buildExcerpt(row.response_window, lowerQ)
-          || buildExcerpt(cleanDisplayText(contentToText(row.messages)), lowerQ)
-          || buildExcerpt(row.message_excerpt_source, lowerQ);
+        const excerpt = buildExcerpt(row.response_window, q)
+          || buildExcerpt(cleanDisplayText(contentToText(row.messages)), q)
+          || buildExcerpt(row.message_excerpt_source, q);
         if (excerpt) entry.previews.push({ ts: row.created_at, excerpt });
       }
     }

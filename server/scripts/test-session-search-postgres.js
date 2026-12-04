@@ -8,6 +8,24 @@ const { Client } = require('pg');
 const { createRequire } = require('node:module');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureUsageSessionIndex } = require('../utils/usage-log-indexes');
+const { buildExcerpt } = require('../routes/sessions-view-data');
+
+test('搜索片段在长度上限内保留成对标记和完整 Unicode 字符', () => {
+  const repeated = buildExcerpt('a'.repeat(300), 'a');
+  assert.ok(repeated.length <= 300);
+  assert.ok(repeated.startsWith('<<<MARK>>>a<<<END>>>'));
+  assert.equal(repeated.match(/<<<MARK>>>/g).length, repeated.match(/<<<END>>>/g).length);
+  assert.equal(repeated.replaceAll('<<<MARK>>>', '').replaceAll('<<<END>>>', ''), 'a'.repeat(81) + '…');
+
+  const unicode = buildExcerpt('İ' + '😀'.repeat(50) + 'NeEdLe' + '😀'.repeat(50), 'needle');
+  assert.equal(unicode, `…${'😀'.repeat(40)}<<<MARK>>>NeEdLe<<<END>>>${'😀'.repeat(40)}…`);
+  assert.equal(buildExcerpt('İNeedle', 'needle'), 'İ<<<MARK>>>Needle<<<END>>>');
+  assert.equal(buildExcerpt('a[b]c', '[b]'), 'a<<<MARK>>>[b]<<<END>>>c');
+  const keyword = 'x'.repeat(100);
+  const maxKeyword = buildExcerpt('前'.repeat(90) + keyword + '后'.repeat(90), keyword);
+  assert.ok(maxKeyword.length <= 300);
+  assert.ok(maxKeyword.includes('<<<MARK>>>' + keyword + '<<<END>>>'));
+});
 
 test('会话搜索计算完整命中数，仅拉取有限的预览候选', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'session-search');
@@ -116,4 +134,6 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   assert.equal(empty.totalSessions, 0);
   assert.equal(empty.results.length, 0);
   assert.equal(fetched, 0);
+  const emojiBoundary = await search('a'.repeat(99) + '😀');
+  assert.equal(emojiBoundary.q, 'a'.repeat(99));
 });
