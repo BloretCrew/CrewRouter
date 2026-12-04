@@ -479,13 +479,25 @@ function buildDetailRecords(rawRows) {
 function createSessionDigest() {
   const half = 15000;
   let first = '';
-  let last = '';
+  let tail = [];
+  let tailStart = 0;
+  let tailLength = 0;
   let length = 0;
   const recentTools = [];
   function append(text) {
     const part = length ? `\n${text}` : text;
     if (first.length < half) first += part.slice(0, half - first.length);
-    last = (last + part).slice(-half);
+    tail.push(part);
+    tailLength += part.length;
+    // 保留覆盖摘要末尾的完整片段，在输出时一次拼接和裁切。
+    while (tailLength - tail[tailStart].length >= half) {
+      tailLength -= tail[tailStart].length;
+      tail[tailStart++] = '';
+    }
+    if (tailStart >= 256) {
+      tail = tail.slice(tailStart);
+      tailStart = 0;
+    }
     length += part.length;
   }
   function add(events) {
@@ -507,7 +519,8 @@ function createSessionDigest() {
       if (result) append(`[工具结果${e.is_error ? '·错误' : ''}] ${String(e.name || 'unknown').slice(0, 100)}: ${result}`);
     }
     if (length <= half) return first;
-    if (length <= 2 * half) return first + last.slice(2 * half - length);
+    const last = tail.slice(tailStart).join('').slice(-Math.min(half, length - half));
+    if (length <= 2 * half) return first + last;
     return `${first}\n[……中间内容省略……]\n${last}`;
   }
   return { add, finish };

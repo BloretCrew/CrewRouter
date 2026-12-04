@@ -186,8 +186,8 @@ async function main() {
     return createHash('sha256').update(JSON.stringify(texts)).digest('hex');
   });
   assert.deepEqual(fingerprintRecords.map(record => record.userFingerprint), legacyFingerprints);
-  for (const count of [1, 13, 20, 30]) {
-    const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(1494, '文') }));
+  for (const [count, width] of [[1, 1494], [10, 1494], [13, 1494], [20, 1494], [30, 1494], [3000, 20]]) {
+    const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(width, '文') }));
     const text = events.map(event => `[用户] ${event.text}`).join('\n');
     const expectedDigest = text.length > 30000 ? `${text.slice(0, 15000)}\n[……中间内容省略……]\n${text.slice(-15000)}` : text;
     assert.equal(sessionShared.buildSessionDigest((function* () {
