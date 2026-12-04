@@ -381,7 +381,7 @@ async function testUsagePagination(client) {
     assert.equal(Object.hasOwn(first.logs[0], 'total'), false);
     const second = await page({ limit: '1', page: '2' });
     assert.equal(Number(second.logs[0].id), admin ? 2 : 1);
-    assert.match(calls[0], /SELECT u\.id FROM usage_records u[\s\S]*LIMIT \$\d+ OFFSET \$\d+\s*\) page_ids JOIN usage_records u ON u\.id = page_ids\.id/);
+    assert.match(calls[0], /SELECT u\.id FROM usage_records u[\s\S]*LIMIT CASE WHEN \$\d+::bigint < totals\.total[\s\S]* OFFSET \$\d+\s*\) page_ids JOIN LATERAL \(\s*SELECT \* FROM usage_records WHERE id = page_ids\.id/);
     const filtered = await page({ model_q: 'alias', ...(admin ? { user_q: 'Alice', provider_q: 'Primary' } : {}) });
     assert.equal(filtered.total, 1);
     assert.equal(Number(filtered.logs[0].id), 1);
@@ -396,6 +396,12 @@ async function testUsagePagination(client) {
     const beyond = await page({ limit: '1', page: '9' });
     assert.equal(beyond.total, first.total);
     assert.equal(beyond.logs.length, 0);
+    const huge = await page({ page: '9'.repeat(400), limit: '200' });
+    assert.equal(huge.total, first.total);
+    assert.equal(huge.page, Number.MAX_SAFE_INTEGER);
+    assert.equal(huge.logs.length, 0);
+    const negativeLimit = await page({ limit: '-1' });
+    assert.equal(negativeLimit.logs.length, 1);
     const unmatched = await page({ model_id: 'no-match' });
     assert.equal(unmatched.total, 0);
     assert.equal(unmatched.logs.length, 0);
@@ -1224,6 +1230,12 @@ async function testUsagePageIndexes(client, connection) {
     assert.equal(limit.Plans[0]['Heap Fetches'], 0);
     const rowFetch = findPlan(combinedPlan, node => node['Index Name'] === 'usage_records_pkey');
     assert.equal(rowFetch?.['Actual Loops'], 10);
+
+    const beyond = await filters.readUsageLogsPage(explainable, filter, columns, 10, first.total);
+    assert.deepStrictEqual(beyond, { total: first.total, logs: [] });
+    const skippedLimit = findPlan(combinedPlan, node => node['Node Type'] === 'Limit'
+      && node.Plans?.[0]['Relation Name'] === 'usage_records');
+    assert.equal(skippedLimit?.Plans[0]['Actual Loops'], 0);
   }
 }
 

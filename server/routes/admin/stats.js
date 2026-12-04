@@ -10,7 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { markCompactionBoundaries } = require('../../utils/cache-hit-anomaly');
-const { buildUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
+const { buildUsageLogsFilter, readUsageLogsPage, usageLogsPageParams } = require('../../utils/usage-logs-filter');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
 const { buildAdminMultiStatsResponse } = require('../../utils/admin-multi-stats-response');
@@ -138,9 +138,7 @@ router.get('/message-stats', requireAuth, requireAdmin, async (req, res) => {
 
 router.get('/usage-logs', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(parseInt(req.query.limit) || 50, 200);
-    const offset = (page - 1) * limit;
+    const { page, limit, offset } = usageLogsPageParams(req.query);
     const filter = buildUsageLogsFilter(req.query);
     const { total, logs } = await readUsageLogsPage(pool, filter, `
         u.id,

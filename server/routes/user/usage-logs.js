@@ -9,7 +9,7 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
-const { buildUserUsageLogsFilter, readUsageLogsPage } = require('../../utils/usage-logs-filter');
+const { buildUserUsageLogsFilter, readUsageLogsPage, usageLogsPageParams } = require('../../utils/usage-logs-filter');
 const { sendUsageLogsExport } = require('../../utils/usage-logs-export');
 const { readUserUsageFilterOptions } = require('../../utils/user-usage-filter-options');
 const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-sql');
@@ -17,9 +17,7 @@ const { normalizedUsageSourceSql } = require('../../utils/usage-request-source-s
 router.get('/usage-logs', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(parseInt(req.query.limit) || 50, 200);
-    const offset = (page - 1) * limit;
+    const { page, limit, offset } = usageLogsPageParams(req.query);
     const filter = buildUserUsageLogsFilter(userId, req.query);
     const { total, logs } = await readUsageLogsPage(pool, filter, `
         u.id,

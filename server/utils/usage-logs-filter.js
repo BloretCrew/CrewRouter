@@ -72,13 +72,23 @@ function usageLogsSources({ admin = false, userQ, modelQ, providerQ }) {
 
 const USAGE_LOG_ORDER = 'ORDER BY u.created_at DESC, u.id DESC';
 
+function usageLogsPageParams(query) {
+  const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), Number.MAX_SAFE_INTEGER);
+  const limit = Math.min(Math.max(parseInt(query.limit, 10) || 50, 1), 200);
+  return { page, limit, offset: Math.min((page - 1) * limit, Number.MAX_SAFE_INTEGER) };
+}
+
 function usageLogsSliceFrom({ filterFromSql, displayJoins, where, idx }, offset) {
   const deferRowFetch = offset > 0;
+  // LIMIT 0 让 PostgreSQL 跳过已经超出总数的分页扫描。
+  const limit = deferRowFetch ? `CASE WHEN $${idx + 1}::bigint < totals.total THEN $${idx}::bigint ELSE 0 END` : `$${idx}`;
   return `FROM (
     SELECT ${deferRowFetch ? 'u.id' : 'u.*'} ${filterFromSql} ${where}
     ${USAGE_LOG_ORDER}
-    LIMIT $${idx}${offset == null ? '' : ` OFFSET $${idx + 1}`}
-  ) ${deferRowFetch ? 'page_ids JOIN usage_records u ON u.id = page_ids.id' : 'u'}
+    LIMIT ${limit}${offset == null ? '' : ` OFFSET $${idx + 1}`}
+  ) ${deferRowFetch ? `page_ids JOIN LATERAL (
+    SELECT * FROM usage_records WHERE id = page_ids.id OFFSET 0
+  ) u ON TRUE` : 'u'}
   ${displayJoins}`;
 }
 
@@ -95,7 +105,7 @@ async function readUsageLogsPage(db, filter, columns, limit, offset) {
   const { rows } = await db.query(`
     SELECT totals.total, page_rows.*
     FROM (SELECT COUNT(*) AS total ${filterFromSql} ${where}) totals
-    LEFT JOIN (
+    LEFT JOIN LATERAL (
       SELECT ${columns}
       ${usageLogsSliceFrom(filter, offset)}
     ) page_rows ON TRUE
@@ -223,6 +233,7 @@ module.exports = {
   MODEL_NAME_SELECT,
   readUsageLogsExport,
   readUsageLogsPage,
+  usageLogsPageParams,
   normalizeRequestType,
   normalizeRequestSource,
   buildUsageLogsFilter,
