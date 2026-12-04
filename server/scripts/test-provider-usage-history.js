@@ -53,7 +53,7 @@ test('历史用量归档归属回收与迁移标记原子提交，并发启动�
   assert.equal(await removeHistoricalProviderArchiveOrphans(db), 0);
 });
 
-function loadUsagePurge(client, onCandidates, query = client.query.bind(client), release = () => {}) {
+function loadUsagePurge(client, onCandidates, query = client.query.bind(client), release = () => {}, clock = Date) {
   const filename = require.resolve('../utils/usage-purge');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
@@ -70,7 +70,7 @@ function loadUsagePurge(client, onCandidates, query = client.query.bind(client),
     './retention-health': { async confirmRetentionHealth() { return true; } },
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-    module, setTimeout, require: name => dependencies[name] ?? localRequire(name),
+    module, Date: clock, setTimeout, require: name => dependencies[name] ?? localRequire(name),
   }, { filename });
   return module.exports;
 }
@@ -381,6 +381,22 @@ test('供应商用量归档与清理索引', async context => {
     } finally {
       await lockProbe.end();
     }
+
+    await client.query(`SET TIME ZONE 'UTC';
+      INSERT INTO usage_records (id, created_at, user_id, provider_id, model_id, request_source) VALUES
+        (31, '2022-01-01 07:59:59.999999', 1, 'p', 'm', 'codex'),
+        (32, '2022-01-01 08:00:00', 1, 'p', 'm', 'codex'),
+        (33, '2022-01-01 08:00:00.000001', 1, 'p', 'm', 'codex');`);
+    class FixedClock extends Date {
+      static now() { return Date.parse('2022-01-02T00:00:00Z'); }
+    }
+    const { runPurgeOnce } = loadUsagePurge(client, null, undefined, undefined, FixedClock);
+    const atBoundary = await runPurgeOnce({ dryRun: true });
+    assert.equal(atBoundary.cutoff, '2022-01-01T00:00:00.000Z');
+    assert.equal(atBoundary.deleted, 1);
+    assert.equal((await runPurgeOnce()).deleted, 1);
+    assert.deepEqual((await client.query('SELECT id FROM usage_records WHERE id BETWEEN 31 AND 33 ORDER BY id')).rows,
+      [{ id: '32' }, { id: '33' }]);
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

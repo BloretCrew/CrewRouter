@@ -4,6 +4,7 @@ const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig } = require('./retention-config');
 const { confirmRetentionHealth } = require('./retention-health');
+const { APP_TIMEZONE } = require('./timezone');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { archivePurgedUsage, lockUsageHistory } = require('./purged-usage-history');
@@ -32,7 +33,7 @@ function normalizePositiveInt(value, fallback) {
 const PURGE_ORDER = 'ORDER BY u.created_at ASC, u.id ASC';
 
 function purgeEligibility(sizeTriggered) {
-  return `(${sizeTriggered ? 'TRUE' : 'FALSE'} OR u.created_at < $1::timestamptz)
+  return `(${sizeTriggered ? 'TRUE' : 'FALSE'} OR u.created_at < ($1::timestamptz AT TIME ZONE '${APP_TIMEZONE}'))
     AND ${PURGE_ELIGIBILITY}`;
 }
 
