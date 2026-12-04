@@ -42,12 +42,10 @@ let aggTableProbe;
 
 // ---------- 表 ----------
 
-/**
- * 建表（IF NOT EXISTS）。新表加普通索引即可（无并发写者，仅每日 03:05 单写者）；
- * 任务书「索引一律 CONCURRENTLY」针对的是 usage_records 等热表，这里不涉及。
- */
+/** 使用事务级锁串行初始化，并在同一事务中提交表与索引。 */
 async function ensureUsageDailyAggTable() {
   await pool.query(`
+    SELECT pg_advisory_xact_lock(hashtextextended('usage-daily-agg-schema', 0));
     CREATE TABLE IF NOT EXISTS ${AGG_TABLE} (
       id BIGSERIAL PRIMARY KEY,
       agg_date DATE NOT NULL,
@@ -66,11 +64,11 @@ async function ensureUsageDailyAggTable() {
       completion_tokens BIGINT NOT NULL DEFAULT 0,
       tracks_requests BOOLEAN NOT NULL DEFAULT FALSE,
       UNIQUE (${DAILY_USAGE_KEYS})
-    )
+    );
+    CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date ON ${AGG_TABLE} (agg_date);
+    CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_user_date ON ${AGG_TABLE} (user_id, agg_date);
+    CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date_source ON ${AGG_TABLE} (agg_date, request_source);
   `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date ON ${AGG_TABLE} (agg_date)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_user_date ON ${AGG_TABLE} (user_id, agg_date)`);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_usage_daily_agg_date_source ON ${AGG_TABLE} (agg_date, request_source)`);
   aggTableReady = true;
   invalidateAggCoverageCache();
   Logger.info('[每日聚合] 表 usage_daily_agg 已就绪');

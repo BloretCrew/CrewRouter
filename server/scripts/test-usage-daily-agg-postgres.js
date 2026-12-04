@@ -191,6 +191,30 @@ test('历史统计重复规划复用覆盖缓存，并支持非 ISO 日期格式
   assert.equal(coverageReads, 2);
 });
 
+test('归档表初始化失败后不会留下半成品，并发初始化可以重试', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'usage-archive-schema');
+  const pool = cluster.track(new Pool({ ...cluster.connection, max: 2 }));
+  await cluster.assertIsolation(pool);
+  await pool.query(`CREATE FUNCTION reject_archive_index() RETURNS event_trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION '归档索引创建失败'; END;
+    $$;
+    CREATE EVENT TRIGGER reject_archive_index ON ddl_command_start
+    WHEN TAG IN ('CREATE INDEX') EXECUTE FUNCTION reject_archive_index();`);
+
+  const first = loadUsageAgg(pool);
+  await assert.rejects(first.ensureUsageDailyAggTable(), /归档索引创建失败/);
+  assert.equal((await pool.query("SELECT to_regclass('usage_daily_agg') AS name")).rows[0].name, null);
+  await pool.query('DROP EVENT TRIGGER reject_archive_index');
+
+  const second = loadUsageAgg(pool);
+  await Promise.all([first.ensureUsageDailyAggTable(), second.ensureUsageDailyAggTable()]);
+  const { rows } = await pool.query(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+    AND tablename = 'usage_daily_agg' AND indexname LIKE 'idx_usage_daily_agg_%' ORDER BY indexname`);
+  assert.deepEqual(rows.map(row => row.indexname), [
+    'idx_usage_daily_agg_date', 'idx_usage_daily_agg_date_source', 'idx_usage_daily_agg_user_date',
+  ]);
+});
+
 test('并发规划共享归档边界读取，失效后不会返回或回填旧边界', async () => {
   let completeOldRead;
   let notifyOldReadStarted;
