@@ -10,6 +10,12 @@ const {
   buildDetailNextCursor, buildDetailRecords, DETAIL_PAGE_SIZE,
 } = require('./shared');
 
+function* decodeDetailRows(rows, startIndex) {
+  for (const { record, messages } of decodeSessionMessages(rows, startIndex)) {
+    yield { ...record, messages };
+  }
+}
+
 router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
   const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
@@ -37,11 +43,8 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
       });
       return { usagePage, eventsOnly, clientPage };
     });
-    const rawDetailRows = usagePage.hasDelta
-      ? Array.from(decodeSessionMessages(usagePage.rows, usagePage.pageStart),
-        ({ record, messages }) => ({ ...record, messages }))
-      : usagePage.rows;
-    const records = buildDetailRecords(rawDetailRows);
+    const { rows: rawRows, pageStart = 0 } = usagePage;
+    const records = buildDetailRecords(usagePage.hasDelta ? decodeDetailRows(rawRows, pageStart) : rawRows);
     for (const row of clientPage.rows) {
       records.push({
         id: `client-${row.id}`,
@@ -57,10 +60,10 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
         eventsTruncated: false,
       });
     }
-    if (!eventsOnly) sortTimeline(records, rawDetailRows, clientPage.rows);
+    if (!eventsOnly) sortTimeline(records, rawRows.slice(pageStart), clientPage.rows);
     const nextCursor = eventsOnly ? buildDetailNextCursor(clientPage.hasMore, {
       created_at: records[0]?.ts, id: records[0]?.id,
-    }) : buildDetailNextCursor(usagePage.hasMore, rawDetailRows[0]);
+    }) : buildDetailNextCursor(usagePage.hasMore, rawRows[pageStart]);
 
     res.json({ sessionKey, page, pageSize, total: usagePage.total + clientPage.total, records, nextCursor });
   } catch (error) {

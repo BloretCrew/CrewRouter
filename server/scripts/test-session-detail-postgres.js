@@ -66,6 +66,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   let releases = 0;
   let currentRequestReleaseCount = 0;
   let decodeCalls = 0;
+  let buildingDetailRecords = false;
   const shared = {
     ...pagination,
     pool: { async connect() { return { release(error) { assert.equal(error, undefined); releases++; }, async query(sql, params) {
@@ -84,9 +85,16 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
       return result;
     } }; } },
     ensureClientEventsTable: async () => {},
-    buildDetailRecords: rows => Array.from(rows, row => ({
-      id: row.id, ts: row.created_at, messages: row.messages, response: row.response, reasoning: row.reasoning_content,
-    })),
+    buildDetailRecords(rows) {
+      buildingDetailRecords = true;
+      try {
+        return Array.from(rows, row => ({
+          id: row.id, ts: row.created_at, messages: row.messages, response: row.response, reasoning: row.reasoning_content,
+        }));
+      } finally {
+        buildingDetailRecords = false;
+      }
+    },
     Logger: { error(_message, error) { throw error; } },
   };
   let handler;
@@ -98,6 +106,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     '../../utils/postgres-read-snapshot': require('../utils/postgres-read-snapshot'),
     '../../utils/usage-compress-codec': { decodeSessionMessages(...args) {
       assert.equal(releases, currentRequestReleaseCount + 1);
+      assert.ok(buildingDetailRecords);
       decodeCalls++;
       return decodeSessionMessages(...args);
     } },
