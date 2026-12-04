@@ -8,6 +8,7 @@ const { runInNewContext } = require('node:vm');
 const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureUsageCompressionIndex } = require('../utils/usage-log-indexes');
+const { expandSessionMessages } = require('../utils/usage-compress-codec');
 
 function loadCompression(pool, getRetentionConfig) {
   const filename = require.resolve('../utils/usage-compress');
@@ -27,7 +28,7 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records (created_at, plugin_meta, messages)
     SELECT NOW() - make_interval(days => age), jsonb_build_object('attribution', jsonb_strip_nulls(
       jsonb_build_object('sessionId', session_id, 'archived', archived))), '[]'::jsonb
@@ -90,7 +91,7 @@ test('压缩时长与大小独立触发，双阈值关闭时仅允许手动执�
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TEMP TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await db.query(`CREATE TEMP TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records
     SELECT id, NOW() - make_interval(days => age),
       jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id)), '["message"]'
@@ -140,7 +141,7 @@ test('压缩候选按上海时间比较微秒边界，不受数据库会话时�
   await db.connect();
   await cluster.assertIsolation(db);
   await db.query(`BEGIN;
-    CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb);
+    CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb, user_id int);
     INSERT INTO usage_records (created_at, plugin_meta)
     SELECT (NOW() AT TIME ZONE 'Asia/Shanghai') - interval '14 days' + offset_us * interval '1 microsecond',
       jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id))
@@ -160,7 +161,7 @@ test('同一次压缩的后续候选页沿用起始年龄阈值', async context 
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb, user_id int);
     INSERT INTO usage_records (created_at, plugin_meta)
     SELECT (NOW() AT TIME ZONE 'Asia/Shanghai') - interval '14 days' + relative_age,
       jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id))
@@ -188,7 +189,7 @@ test('压缩分页游标跨数据库日期格式保持顺序和微秒精度', as
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb, user_id int);
     INSERT INTO usage_records (created_at, plugin_meta)
     SELECT started_at::timestamp, jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id))
     FROM (VALUES ('earliest', '0001-02-01 10:00:00 BC'),
@@ -217,7 +218,7 @@ test('单连接可完成压缩，并发任务只会压缩同一会话一次', as
   const pool = cluster.track(new Pool(options));
   const competitor = cluster.track(new Pool(options));
   await cluster.assertIsolation(pool);
-  await pool.query(`CREATE TABLE usage_records (id integer PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await pool.query(`CREATE TABLE usage_records (id integer PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records VALUES
       (1, '2026-01-01', '{"attribution":{"sessionId":"shared"}}', '[{"role":"user"}]'),
       (2, '2026-01-01', '{"attribution":{"sessionId":"shared","archived":false}}', '[{"role":"user"},{"role":"assistant"}]'),
@@ -237,12 +238,36 @@ test('单连接可完成压缩，并发任务只会压缩同一会话一次', as
   assert.deepEqual(rows.map(row => row.messages), [[{ role: 'user' }], [{ role: 'assistant' }]]);
 });
 
+test('复用归属会话 ID 的用户和逻辑会话各自拥有完整的压缩基底', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-session-scope');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (id int PRIMARY KEY, created_at timestamp, plugin_meta jsonb,
+    messages jsonb, user_id int);
+    INSERT INTO usage_records
+    SELECT id, '2026-01-01', jsonb_build_object('attribution', jsonb_build_object('sessionId', 'reused'),
+      'session_identity', jsonb_build_object('logicalSessionKey', session_key)),
+      jsonb_build_array('common', id), user_id
+    FROM (VALUES (1, 10, 'alpha'), (2, 10, 'alpha'), (3, 20, 'alpha'), (4, 20, 'alpha'),
+      (5, 20, 'beta'), (6, 20, 'beta'), (7, 10, 'alpha'), (8, 10, 'alpha')) input(id, user_id, session_key)`);
+  const { compressBatch } = loadCompression(poolOnClient(db.query.bind(db)));
+  assert.equal((await compressBatch(0, { checkHealth: false })).records, 4);
+  for (const [userId, sessionKey, ids] of [[10, 'alpha', [1, 2, 7, 8]], [20, 'alpha', [3, 4]], [20, 'beta', [5, 6]]]) {
+    const { rows } = await db.query(`SELECT id, messages, storage_mode, delta_seq, delta_base FROM usage_records
+      WHERE user_id = $1 AND plugin_meta->'session_identity'->>'logicalSessionKey' = $2 ORDER BY created_at, id`,
+    [userId, sessionKey]);
+    assert.deepEqual(rows.map(row => row.storage_mode), ids.map((_, index) => index % 2 ? 'delta' : 'full'));
+    assert.deepEqual(expandSessionMessages(rows), ids.map(id => ['common', id]));
+  }
+});
+
 test('压缩批次跳过只剩一条记录的候选，并继续补足有效会话', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-shrunk');
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TEMP TABLE usage_records (id serial PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records (created_at, plugin_meta, messages)
     SELECT started_at::timestamp, jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id)), '[]'::jsonb
     FROM (VALUES ('shrunk', '2025-01-01'), ('valid', '2025-01-02')) sessions(session_id, started_at)
@@ -272,7 +297,7 @@ test('后续批次写入数量不一致时回滚整个会话', async context => 
   const cluster = createIsolatedPostgresFixture(context, 'compress-rollback');
   const pool = cluster.track(new Pool({ ...cluster.connection, max: 1 }));
   await cluster.assertIsolation(pool);
-  await pool.query(`CREATE TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await pool.query(`CREATE TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records
     SELECT id, '2026-01-01'::timestamp, '{"attribution":{"sessionId":"rollback","archived":false}}',
       jsonb_build_array(jsonb_build_object('role', 'user'), jsonb_build_object('role', 'assistant', 'content', id))
@@ -315,7 +340,7 @@ test('压缩预演在并发归档提交后仍读取同一只读快照', async co
   const reader = cluster.track(new Client(options));
   await reader.connect();
   await cluster.assertIsolation(writer);
-  await writer.query(`CREATE TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await writer.query(`CREATE TABLE usage_records (id bigint PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records
     SELECT id, '2026-01-01'::timestamp, '{"attribution":{"sessionId":"shared"}}',
       jsonb_build_array('prefix'::text, id::text)
@@ -345,7 +370,7 @@ test('压缩预检使用部分索引过滤长会话 ID，并保持记录顺序',
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
   await cluster.assertIsolation(db);
-  await db.query(`CREATE TABLE usage_records (id int PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+  await db.query(`CREATE TABLE usage_records (id int PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb, user_id int);
     INSERT INTO usage_records SELECT id, '2026-01-01',
       CASE WHEN id % 2 = 0 THEN jsonb_build_object('attribution', jsonb_build_object('sessionId', 'other-' || id)) END,
       '[]' FROM generate_series(1, 10000) id`);

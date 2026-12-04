@@ -5,12 +5,16 @@ const MAX_CACHED_CONTEXT_BYTES = 256 * 1024;
 
 function createSessionEncoder({ serializeForWrite = false } = {}) {
   let previousMessages = [];
+  let previousUserId;
+  let previousSessionKey;
   let sequence = 0;
   let consecutiveDeltas = 0;
 
-  return function encode({ id, messages }) {
+  return function encode({ id, messages, userId, sessionKey }) {
     const context = Array.isArray(messages) ? messages : [];
-    const canUseDelta = consecutiveDeltas < MAX_CONSECUTIVE_DELTAS;
+    // 详情按用户和逻辑会话读取，只有同一范围内的前一条记录可作为基底。
+    const canUseDelta = userId === previousUserId && sessionKey === previousSessionKey &&
+      consecutiveDeltas < MAX_CONSECUTIVE_DELTAS;
     const fingerprints = [];
     const serializedMessages = serializeForWrite ? [] : null;
     let cacheRemaining = MAX_CACHED_CONTEXT_BYTES;
@@ -36,6 +40,8 @@ function createSessionEncoder({ serializeForWrite = false } = {}) {
     }
 
     previousMessages = fingerprints;
+    previousUserId = userId;
+    previousSessionKey = sessionKey;
     const isDelta = prefix >= Math.max(1, Math.ceil(context.length / 2));
     consecutiveDeltas = isDelta ? consecutiveDeltas + 1 : 0;
     const storedBytes = isDelta ? 2 + Math.max(0, originalBytes - prefixBytes - 1) : originalBytes;

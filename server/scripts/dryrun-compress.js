@@ -1,6 +1,7 @@
 const { compressSession } = require('../utils/usage-compress');
 const { buildCompressionPlan, expandSessionMessages } = require('../utils/usage-compress-codec');
 const { pool } = require('../models/database');
+const { sessionKeySql } = require('../utils/usage-session-sql');
 
 (async () => {
   // 抽 10 个多记录会话（>5 条）做 dry-run
@@ -17,7 +18,7 @@ const { pool } = require('../models/database');
   for (const row of candidates.rows) {
     const sk = row.sk;
     const recs = await pool.query(
-      `SELECT id, messages FROM usage_records
+      `SELECT id, messages, user_id AS "userId", ${sessionKeySql()} AS "sessionKey" FROM usage_records
        WHERE plugin_meta->'attribution'->>'sessionId' = $1 ORDER BY created_at, id`,
       [sk]
     );

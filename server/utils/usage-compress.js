@@ -29,6 +29,7 @@ const { ATTRIBUTION_SESSION_ID, SESSION_ID, SESSION_ARCHIVED } = require('./usag
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 const { withTransaction } = require('./postgres-transaction');
 const { withReadSnapshot } = require('./postgres-read-snapshot');
+const { sessionKeySql } = require('./usage-session-sql');
 
 const GB = 1024 * 1024 * 1024;
 // 大小阈值模式：压缩到表大小回落到阈值的 90% 以下才算达标
@@ -86,7 +87,7 @@ async function tableSizeBytes() {
 
 async function loadSessionRecords(db, sessionId, lockRows) {
   const r = await db.query(`
-    SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived
+    SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived, user_id, ${sessionKeySql()} AS session_key
     FROM usage_records
     WHERE md5(${ATTRIBUTION_SESSION_ID}) = md5($1::text) AND ${ATTRIBUTION_SESSION_ID} = $1
     ORDER BY created_at ASC, id ASC
@@ -107,7 +108,8 @@ async function* readSessionMessages(db, metadata) {
     for (const [index, id] of ids.entries()) {
       const row = rows[index];
       if (!row || String(row.id) !== String(id)) throw new Error(`会话记录读取不一致: ${id}`);
-      yield row;
+      const { user_id, session_key } = metadata[offset + index];
+      yield { ...row, userId: user_id, sessionKey: session_key };
     }
   }
 }
