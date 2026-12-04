@@ -237,6 +237,37 @@ test('单连接可完成压缩，并发任务只会压缩同一会话一次', as
   assert.deepEqual(rows.map(row => row.messages), [[{ role: 'user' }], [{ role: 'assistant' }]]);
 });
 
+test('压缩批次跳过只剩一条记录的候选，并继续补足有效会话', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-shrunk');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial PRIMARY KEY, created_at timestamp, plugin_meta jsonb, messages jsonb);
+    INSERT INTO usage_records (created_at, plugin_meta, messages)
+    SELECT started_at::timestamp, jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id)), '[]'::jsonb
+    FROM (VALUES ('shrunk', '2025-01-01'), ('valid', '2025-01-02')) sessions(session_id, started_at)
+    CROSS JOIN generate_series(1, 2);`);
+  let shrunkId;
+  const pool = poolOnClient(async (sql, params) => {
+    const result = await db.query(sql, params);
+    if (shrunkId === undefined && sql.includes('HAVING COUNT(*) >= 2')) {
+      const { rows: [row] } = await db.query(`SELECT min(id) AS id FROM usage_records
+        WHERE plugin_meta->'attribution'->>'sessionId' = 'shrunk'`);
+      shrunkId = row.id;
+      await db.query('DELETE FROM usage_records WHERE id = $1', [shrunkId]);
+    }
+    return result;
+  });
+  const { compressBatch, compressSession } = loadCompression(pool);
+  const result = await compressBatch(0, { maxTotalSessions: 1, checkHealth: false });
+  assert.equal(result.sessions, 1);
+  const { rows } = await db.query(`SELECT plugin_meta->'attribution'->>'sessionId' AS session_id,
+    count(*) FILTER (WHERE plugin_meta->'attribution'->>'archived' = 'true')::int AS archived
+    FROM usage_records GROUP BY 1 ORDER BY 1`);
+  assert.deepEqual(rows, [{ session_id: 'shrunk', archived: 0 }, { session_id: 'valid', archived: 2 }]);
+  assert.equal((await compressSession('shrunk', { dryRun: true })).recordCount, 1);
+});
+
 test('后续批次写入数量不一致时回滚整个会话', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-rollback');
   const pool = cluster.track(new Pool({ ...cluster.connection, max: 1 }));

@@ -38,6 +38,12 @@ const DEFAULT_MAX_TOTAL_SESSIONS = 200;
 const CANDIDATE_WINDOW_SIZE = 200;
 const MESSAGE_BATCH_SIZE = 16;
 const MAX_WRITE_BATCH_BYTES = 4 * 1024 * 1024;
+const MIN_BATCH_SESSION_RECORDS = 2;
+const SESSION_SKIP_REASONS = {
+  'no-records': '无记录',
+  'already-archived': '已压缩',
+  'too-few-records': '记录不足',
+};
 
 // ---------- DDL（幂等） ----------
 
@@ -157,7 +163,7 @@ async function readCompressibleSessions(cutoff, batchSize, after) {
     FROM usage_records u
     WHERE ${SESSION_ID} IS NOT NULL
     GROUP BY 1
-    HAVING COUNT(*) >= 2
+    HAVING COUNT(*) >= ${MIN_BATCH_SESSION_RECORDS}
       AND BOOL_OR(${SESSION_ARCHIVED}) IS NOT TRUE
       ${ageFilter}
       ${cursorFilter}
@@ -186,28 +192,31 @@ async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
  * @returns {Promise<{sessionId, recordCount, compressedCount, originalBytes,
  *   deltaBytes, savedBytes, skipped?: string}>}
  */
-async function compressSession(sessionId, { dryRun = false } = {}) {
+async function compressSession(sessionId, { dryRun = false, minRecords = 1 } = {}) {
   await ensureUsageCompressColumns();
   let result;
   try {
     const runInTransaction = dryRun ? withReadSnapshot : withTransaction;
-    result = await runInTransaction(pool, client => encodeSession(client, sessionId, !dryRun));
+    result = await runInTransaction(pool, client => encodeSession(client, sessionId, !dryRun, minRecords));
   } catch (err) {
     Logger.error(`[压缩] 会话 ${sessionId} 处理失败: ${err.message}`);
     throw err;
   }
   if (result.skipped) {
-    logRetention(`[压缩] 会话 ${sessionId} ${result.recordCount ? '已压缩' : '无记录'}，跳过`);
+    logRetention(`[压缩] 会话 ${sessionId} ${SESSION_SKIP_REASONS[result.skipped]}，跳过`);
   } else {
     logRetention(`[压缩]${dryRun ? '[dry-run]' : ''} 会话 ${sessionId}：${result.recordCount} 条记录，压缩 ${result.compressedCount} 行，节省 ${formatBytes(result.savedBytes)}`);
   }
   return result;
 }
 
-async function encodeSession(db, sessionId, persist) {
+async function encodeSession(db, sessionId, persist, minRecords) {
   const metadata = await loadSessionRecords(db, sessionId, persist);
   const recordCount = metadata.length;
-  const skipped = !recordCount ? 'no-records' : metadata.some(row => row.archived) ? 'already-archived' : null;
+  let skipped;
+  if (!recordCount) skipped = 'no-records';
+  else if (metadata.some(row => row.archived)) skipped = 'already-archived';
+  else if (recordCount < minRecords) skipped = 'too-few-records';
   if (skipped) return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
 
   let compressedCount = 0;
@@ -290,7 +299,7 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
     let batchRecords = 0;
     let batchSaved = 0;
     for (const s of sessions) {
-      const r = await compressSession(s.sessionId, { dryRun });
+      const r = await compressSession(s.sessionId, { dryRun, minRecords: MIN_BATCH_SESSION_RECORDS });
       if (r.skipped) continue;
       totalRecords += r.compressedCount || 0;
       batchRecords += r.compressedCount || 0;
