@@ -4,7 +4,7 @@ const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { createSessionDecoder } = require('../../utils/usage-compress-codec');
 const { readSessionListing } = require('./listing-queries');
 const router = express.Router();
-const { pool, requireAuth, Logger, ensureClientEventsTable, daysParam, pageParams, truncStr, pressureLevel, cleanDisplayText, parseMessagesToEvents, extractCwd, DEFAULT_PAGE_SIZE } = require('./shared');
+const { pool, requireAuth, Logger, ensureClientEventsTable, daysParam, pageParams, truncStr, pressureLevel, cleanDisplayText, readMessagePreview, extractCwd, DEFAULT_PAGE_SIZE } = require('./shared');
 
 router.get('/sessions', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -30,17 +30,13 @@ router.get('/sessions', requireAuth, async (req, res) => {
         rawMessages = decode({ ...row, messages: rawMessages }, false).messages;
       }
       if (rawMessages) {
-        const events = parseMessagesToEvents(rawMessages);
+        const preview = readMessagePreview(rawMessages, { countTools: !row.tool_call_count, findLastTool: !lastToolName });
         if (!row.tool_call_count) {
-          toolCallCount = events.filter(e => e.type === 'tool_call').length;
+          toolCallCount = preview.toolCallCount;
         }
-        if (!lastToolName) {
-          const calls = events.filter(e => e.type === 'tool_call');
-          lastToolName = calls.length ? calls[calls.length - 1].name : null;
-        }
+        lastToolName ||= preview.lastToolName;
         cwd = extractCwd(rawMessages);
-        const textEvents = events.filter(e => e.type === 'text' && (e.role === 'user' || e.role === 'assistant'));
-        if (textEvents.length) lastMessagePreview = cleanDisplayText(textEvents[textEvents.length - 1].text || '');
+        lastMessagePreview = preview.lastText ?? lastMessagePreview;
       }
       details.set(row.id, { toolCallCount, lastToolName, cwd, lastMessagePreview: truncStr(lastMessagePreview, 500) });
     }

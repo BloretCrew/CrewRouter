@@ -9,6 +9,26 @@ const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const viewData = require('../routes/sessions-view-data');
 
+test('会话预览保留文本和工具顺序，并跳过旧文本和大字段', () => {
+  const unread = () => assert.fail('预览无需读取此字段');
+  const messages = [
+    { role: 'system', get content() { return unread(); } },
+    { role: 'user', get content() { return unread(); } },
+    { role: 'assistant', content: [{ type: 'tool_use', name: 'embedded', get input() { return unread(); } }],
+      tool_calls: [{ function: { name: 'last', get arguments() { return unread(); } } }] },
+    { role: 'tool', get content() { return unread(); } },
+    { role: 'user', content: [{ type: 'image', get source() { return unread(); } }] },
+  ];
+  assert.deepEqual(viewData.readMessagePreview(messages, { countTools: true, findLastTool: true }), {
+    toolCallCount: 2, lastToolName: 'last', lastText: '',
+  });
+  assert.deepEqual(viewData.readMessagePreview([
+    ...messages, { role: 'assistant', content: '&lt;note&gt;latest&lt;/note&gt;' },
+  ], { countTools: false, findLastTool: false }), {
+    toolCallCount: 0, lastToolName: null, lastText: 'latest',
+  });
+});
+
 test('会话列表仅为当前页查找最新记录和摘要', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'session-listing');
   const db = cluster.track(new Client(cluster.connection));
@@ -104,6 +124,13 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   assert.equal(parsed.items[0].lastToolName, 'last');
   assert.equal(parsed.items[0].cwd, '/workspace/demo');
   assert.equal(parsed.items[0].lastMessagePreview, 'latest text');
+
+  await db.query(`UPDATE usage_records SET messages = messages ||
+    '[{"role":"user","content":[{"type":"image_url","image_url":"https://example.invalid/image"}]}]'::jsonb
+    WHERE id = 2`);
+  const imagePreview = await request({ page: 2, pageSize: 1, source: 'one' });
+  assert.equal(imagePreview.items[0].lastMessagePreview, null);
+  assert.equal(imagePreview.items[0].toolCallCount, 2);
 
   const beyond = await request({ page: 4, pageSize: 1 });
   assert.equal(beyond.total, 3);

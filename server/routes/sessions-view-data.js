@@ -160,6 +160,29 @@ function contentToText(content) {
   try { return JSON.stringify(content); } catch { return ''; }
 }
 
+function isImageBlock(block) {
+  return ['image_url', 'image', 'input_image'].includes(block?.type);
+}
+
+function userContentBlocks(content) {
+  return content.filter(block => block && block.type !== 'tool_result');
+}
+
+function* assistantToolCalls(message) {
+  if (Array.isArray(message.content)) {
+    for (const block of message.content) {
+      if (block?.type === 'tool_use') yield { call: block, name: block.name || 'unknown', embedded: true };
+    }
+  }
+  if (Array.isArray(message.tool_calls)) {
+    for (const call of message.tool_calls) {
+      if (call && typeof call === 'object') {
+        yield { call, name: call.function?.name || call.name || 'unknown', embedded: false };
+      }
+    }
+  }
+}
+
 function parseMessagesToEvents(messages, {
   startIndex = 0, endIndex = Infinity, pendingToolNames = Object.create(null), summaryOnly = false, indexOnly = false,
 } = {}) {
@@ -193,9 +216,9 @@ function parseMessagesToEvents(messages, {
             });
           }
         }
-        const blocks = m.content.filter(b => b && b.type !== 'tool_result');
+        const blocks = userContentBlocks(m.content);
         const cleaned = cleanDisplayText(contentToText(blocks));
-        const attachments = summaryOnly ? [] : blocks.filter(b => ['image_url', 'image', 'input_image'].includes(b?.type)).map(b => {
+        const attachments = summaryOnly ? [] : blocks.filter(isImageBlock).map(b => {
           const url = b.image_url?.url || (typeof b.image_url === 'string' ? b.image_url : '') || b.url;
           const source = b.source;
           // 只返回可安全内联的光栅图片；远程图片保留占位，避免自动请求第三方。
@@ -232,39 +255,21 @@ function parseMessagesToEvents(messages, {
       if (cleanedA) {
         events.push({ type: 'text', role: 'assistant', text: truncStr(cleanedA, LIMIT_TEXT), truncated: cleanedA.length > LIMIT_TEXT });
       }
-      if (Array.isArray(m.content)) {
-        for (const block of m.content) {
-          if (block && block.type === 'tool_use') {
-            if (block.id) pendingToolNames[block.id] = block.name || 'unknown';
-            if (indexOnly) continue;
-            events.push({
-              type: 'tool_call',
-              name: block.name || 'unknown',
-              argsPreview: truncStr(safeStringify(block.input), LIMIT_TOOL_ARGS),
-              ...(!summaryOnly && { argsObj: block.input && typeof block.input === 'object' ? block.input : null }),
-            });
-          }
+      for (const { call, name, embedded } of assistantToolCalls(m)) {
+        if (call.id) pendingToolNames[call.id] = name;
+        if (indexOnly) continue;
+        const args = embedded ? call.input : call.function?.arguments ?? call.arguments ?? call.input;
+        const event = {
+          type: 'tool_call',
+          name,
+          argsPreview: truncStr(!embedded && typeof args === 'string' ? args : safeStringify(args), LIMIT_TOOL_ARGS),
+        };
+        if (!summaryOnly) {
+          event.argsObj = null;
+          if (args && typeof args === 'object') event.argsObj = args;
+          else if (!embedded && typeof args === 'string') { try { event.argsObj = JSON.parse(args); } catch (_) {} }
         }
-      }
-      if (Array.isArray(m.tool_calls)) {
-        for (const tc of m.tool_calls) {
-          if (!tc || typeof tc !== 'object') continue;
-          const name = tc.function?.name || tc.name || 'unknown';
-          if (tc.id) pendingToolNames[tc.id] = name;
-          if (indexOnly) continue;
-          const args = tc.function?.arguments ?? tc.arguments ?? tc.input;
-          const event = {
-            type: 'tool_call',
-            name,
-            argsPreview: truncStr(typeof args === 'string' ? args : safeStringify(args), LIMIT_TOOL_ARGS),
-          };
-          if (!summaryOnly) {
-            event.argsObj = null;
-            if (args && typeof args === 'object') event.argsObj = args;
-            else if (typeof args === 'string') { try { event.argsObj = JSON.parse(args); } catch (_) {} }
-          }
-          events.push(event);
-        }
+        events.push(event);
       }
       continue;
     }
@@ -299,6 +304,35 @@ function extractCwd(messages) {
     break; // 只看第一条 system 消息
   }
   return null;
+}
+
+function readMessagePreview(messages, { countTools, findLastTool }) {
+  let toolCallCount = 0;
+  let lastToolName = null;
+  let lastText;
+  if (!Array.isArray(messages)) return { toolCallCount, lastToolName, lastText };
+
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (!message || typeof message !== 'object') continue;
+    const role = String(message.role || '');
+    if (role === 'assistant' && (countTools || (findLastTool && lastToolName === null))) {
+      let nameInMessage = null;
+      for (const { name } of assistantToolCalls(message)) {
+        if (countTools) toolCallCount++;
+        nameInMessage = name;
+      }
+      lastToolName ??= nameInMessage;
+    }
+    if (lastText === undefined && (role === 'user' || role === 'assistant')) {
+      const content = message.content;
+      const userBlocks = role === 'user' && Array.isArray(content) ? userContentBlocks(content) : null;
+      const cleaned = cleanDisplayText(contentToText(userBlocks ?? content));
+      if (cleaned || userBlocks?.some(isImageBlock)) lastText = cleanDisplayText(truncStr(cleaned, LIMIT_TEXT));
+    }
+    if (lastText !== undefined && !countTools && (!findLastTool || lastToolName !== null)) break;
+  }
+  return { toolCallCount, lastToolName, lastText };
 }
 
 function escapeLike(value) {
@@ -485,4 +519,4 @@ function buildSessionDigest(records) {
   return digest.finish();
 }
 
-module.exports = { DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, escapeLike, buildExcerpt, buildDetailRecords, createSessionDigest, buildSessionDigest, SESSION_KEY_SQL };
+module.exports = { DEFAULT_DAYS, MAX_DAYS, SEARCH_MAX_DAYS, DEFAULT_PAGE_SIZE, DETAIL_PAGE_SIZE, MAX_PAGE_SIZE, PRESSURE_WINDOW_TOKENS, PRESSURE_WARNING_PCT, PRESSURE_CRITICAL_PCT, LIMIT_TEXT, LIMIT_TOOL_ARGS, LIMIT_TOOL_RESULT, LIMIT_THINKING, MAX_EVENTS_PER_RECORD, clientEventToTimeline, daysParam, searchDaysParam, pageParams, hasMoreCursorPage, hasMoreCompressedSlice, buildDetailNextCursor, truncStr, pressureLevel, HIDDEN_BLOCKS, stripInjectedBlocks, cleanDisplayText, contentToText, parseMessagesToEvents, pendingToolCallsLookup, safeStringify, extractCwd, readMessagePreview, escapeLike, buildExcerpt, buildDetailRecords, createSessionDigest, buildSessionDigest, SESSION_KEY_SQL };
