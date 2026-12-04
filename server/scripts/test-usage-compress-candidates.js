@@ -126,6 +126,27 @@ test('压缩时长与大小独立触发，双阈值关闭时仅允许手动执�
   assert.deepEqual(selected, ['old', 'new']);
 });
 
+test('压缩候选按上海时间比较微秒边界，不受数据库会话时区影响', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-age-boundary');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`BEGIN;
+    CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb);
+    INSERT INTO usage_records (created_at, plugin_meta)
+    SELECT (NOW() AT TIME ZONE 'Asia/Shanghai') - interval '14 days' + offset_us * interval '1 microsecond',
+      jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id))
+    FROM (VALUES ('before', -1), ('at', 0), ('after', 1)) boundaries(session_id, offset_us)
+    CROSS JOIN generate_series(1, 2);`);
+  const { findCompressibleSessions } = loadCompression(db);
+  for (const timezone of ['UTC', 'Asia/Shanghai', 'America/New_York']) {
+    await db.query("SELECT set_config('TimeZone', $1, true)", [timezone]);
+    const sessions = await findCompressibleSessions(14);
+    assert.deepEqual(Array.from(sessions, session => [session.sessionId, session.recordCount]), [['before', 2]], timezone);
+  }
+  await db.query('ROLLBACK');
+});
+
 test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-transaction');
   const options = { ...cluster.connection, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000 };

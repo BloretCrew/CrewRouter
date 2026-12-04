@@ -24,6 +24,7 @@ const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig } = require('./retention-config');
 const { confirmRetentionHealth } = require('./retention-health');
+const { APP_TIMEZONE } = require('./timezone');
 const { ATTRIBUTION_SESSION_ID, SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 const { withTransaction } = require('./postgres-transaction');
@@ -137,7 +138,7 @@ async function readCompressibleSessions(limitDays, batchSize, after) {
   let ageFilter = '';
   if (limitDays > 0) {
     params.push(limitDays);
-    ageFilter = `AND MIN(u.created_at) < NOW() - ($${params.length}::int * INTERVAL '1 day')`;
+    ageFilter = `AND MIN(u.created_at) < (NOW() AT TIME ZONE '${APP_TIMEZONE}') - ($${params.length}::int * INTERVAL '1 day')`;
   }
   let cursorFilter = '';
   if (after) {
