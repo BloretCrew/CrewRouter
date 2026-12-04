@@ -12,13 +12,15 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
   if (!sessionKey) return res.status(400).json({ error: '缺少 sessionKey' });
   const { page, pageSize, offset } = pageParams(req.query, DETAIL_PAGE_SIZE);
-  const cursorId = String(req.query.beforeId || '').trim();
-  const cursor = /^[1-9][0-9]{0,18}$/.test(cursorId) && BigInt(cursorId) <= 9223372036854775807n
-    ? { id: cursorId } : null;
+  const cursorMatch = /^(client-)?([1-9][0-9]{0,18})$/.exec(String(req.query.beforeId || '').trim());
+  const cursorId = cursorMatch && BigInt(cursorMatch[2]) <= 9223372036854775807n ? cursorMatch[2] : null;
+  const clientCursor = cursorId && Boolean(cursorMatch[1]);
+  const cursor = cursorId && !clientCursor ? { id: cursorId } : null;
 
   try {
-    const usagePage = await readUsagePage(pool, { userId, sessionKey, cursor, pageSize, offset });
-    if (!usagePage.total) return res.json({ sessionKey, page, pageSize, total: 0, records: [] });
+    const usagePage = clientCursor ? { total: 0, rows: [] }
+      : await readUsagePage(pool, { userId, sessionKey, cursor, pageSize, offset });
+    const eventsOnly = !usagePage.total && !cursor;
     const { rows: rawDetailRows } = usagePage;
 
     const records = buildDetailRecords(rawDetailRows);
@@ -30,6 +32,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
       lowerTime: usagePage.lowerTime ?? null,
       upperTime: usagePage.upperTime ?? null,
       includeEvents: rawDetailRows.length > 0,
+      pagination: eventsOnly ? { cursorId, offset: clientCursor ? 0 : offset, pageSize } : null,
     });
     for (const row of clientPage.rows) {
       records.push({
@@ -46,8 +49,10 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
         eventsTruncated: false,
       });
     }
-    records.sort((a, b) => new Date(a.ts) - new Date(b.ts) || String(a.id).localeCompare(String(b.id)));
-    const nextCursor = buildDetailNextCursor(usagePage.hasMore, rawDetailRows[0]);
+    if (!eventsOnly) records.sort((a, b) => new Date(a.ts) - new Date(b.ts) || String(a.id).localeCompare(String(b.id)));
+    const nextCursor = eventsOnly ? buildDetailNextCursor(clientPage.hasMore, {
+      created_at: records[0]?.ts, id: records[0]?.id,
+    }) : buildDetailNextCursor(usagePage.hasMore, rawDetailRows[0]);
 
     res.json({ sessionKey, page, pageSize, total: usagePage.total + clientPage.total, records, nextCursor });
   } catch (error) {

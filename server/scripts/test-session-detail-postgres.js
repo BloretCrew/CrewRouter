@@ -145,8 +145,24 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.deepEqual(beyondEnd.records, []);
   assert.equal(beyondEnd.nextCursor, null);
   const noUsage = await request({ pageSize: 2 }, 'events-only');
-  assert.equal(noUsage.total, 0);
-  assert.equal(noUsage.records.length, 0);
+  assert.equal(noUsage.total, 1);
+  assert.deepEqual(noUsage.records.map(row => row.id), ['client-6']);
+  assert.equal(noUsage.nextCursor, null);
+  await db.query(`INSERT INTO client_events (id, user_id, logical_session_id, event, ts)
+    SELECT added.id, added.user_id, 'events-only', 'session_start', original.ts + micros * INTERVAL '1 microsecond'
+    FROM client_events original CROSS JOIN (VALUES (81, 42, 1), (82, 42, 2), (83, 42, 2), (84, 99, 2))
+      AS added(id, user_id, micros) WHERE original.id = 6`);
+  const eventsHead = await request({ pageSize: 1 }, 'events-only');
+  assert.equal(eventsHead.total, 4);
+  assert.deepEqual(eventsHead.records.map(row => row.id), ['client-83']);
+  assert.equal(eventsHead.nextCursor.beforeId, 'client-83');
+  const eventsMiddle = await request({ pageSize: 1, ...eventsHead.nextCursor }, 'events-only');
+  assert.deepEqual(eventsMiddle.records.map(row => row.id), ['client-82']);
+  const eventsTail = await request({ pageSize: 2, ...eventsMiddle.nextCursor }, 'events-only');
+  assert.deepEqual(eventsTail.records.map(row => row.id), ['client-6', 'client-81']);
+  assert.equal(eventsTail.nextCursor, null);
+  assert.deepEqual((await request({ pageSize: 2, page: 2 }, 'events-only')).records, eventsTail.records);
+  assert.deepEqual((await request({ pageSize: 2, beforeId: 'client-84' }, 'events-only')).records, []);
   assert.equal(queries.length, 4);
 
   const middleByPage = await request({ page: 2, pageSize: 2 });

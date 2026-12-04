@@ -94,21 +94,32 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
     : pageRows };
 }
 
-async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTime, includeEvents }) {
+async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTime, includeEvents, pagination }) {
   const clientWhere = `user_id = $1 AND logical_session_id = $2 AND ts >= NOW() - INTERVAL '90 days'`;
+  const params = [userId, sessionKey];
+  // 只有客户端事件的会话按事件 ID 翻页，混合会话仍由请求页决定时间范围。
+  const pageFilter = pagination
+    ? `AND ($3::bigint IS NULL OR (ts, id) < (
+         SELECT ts, id FROM client_events WHERE ${clientWhere} AND id = $3::bigint
+       )) ORDER BY ts DESC, id DESC OFFSET $4::bigint LIMIT $5::int + 1`
+    : `AND $5::boolean AND ($3::timestamptz IS NULL OR ts >= $3::timestamptz)
+       AND ($4::timestamptz IS NULL OR ts < $4::timestamptz)`;
+  if (pagination) params.push(pagination.cursorId, pagination.offset, pagination.pageSize);
+  else params.push(lowerTime, upperTime, includeEvents);
   const { rows: clientRows } = await db.query(
     `SELECT page_events.*, metadata.total
      FROM (SELECT COUNT(*)::int AS total FROM client_events WHERE ${clientWhere}) metadata
      LEFT JOIN (
        SELECT id, harness, event, session_id, tool_name, cwd, ts, payload
-       FROM client_events WHERE ${clientWhere} AND $5::boolean
-         AND ($3::timestamptz IS NULL OR ts >= $3::timestamptz)
-         AND ($4::timestamptz IS NULL OR ts < $4::timestamptz)
+       FROM client_events WHERE ${clientWhere} ${pageFilter}
      ) page_events ON true
      ORDER BY ts ASC, id ASC`,
-    [userId, sessionKey, lowerTime, upperTime, includeEvents]
+    params
   );
-  return { total: clientRows[0].total, rows: clientRows.filter(row => row.id != null) };
+  const rows = clientRows.filter(row => row.id != null);
+  const hasMore = Boolean(pagination && rows.length > pagination.pageSize);
+  if (hasMore) rows.shift();
+  return { total: clientRows[0].total, rows, hasMore };
 }
 
 module.exports = { readUsagePage, readClientEventPage };
