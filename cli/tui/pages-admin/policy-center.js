@@ -26,7 +26,7 @@ module.exports = (runtime, adminOnly) => ({
         const bypass = mine.bypass === true;
         const blocks = array(data['最近拦截']);
         const sections = [
-          { title: '策略状态', cards: [
+          { title: '策略状态', cardColumns: 4, fixedCardColumns: true, cards: [
             kpiCard({ label: '账号状态', value: suspension.suspended ? '已暂停' : '正常', detail: suspension.suspended ? (suspension.reason || '请联系管理员') : '可正常使用', borderFg: suspension.suspended ? 'danger' : 'sage', valueFg: suspension.suspended ? 'danger' : 'sage' }),
             kpiCard({ label: '生效策略', value: `${array(mine.policies).length} 条`, detail: `执行模式：${({ enforce: '强制执行', shadow: '仅观察' })[mine.settings?.enforcement_mode] || mine.settings?.enforcement_mode || '未知'}`, borderFg: 'rose', valueFg: 'rose' }),
             kpiCard({ label: '临时豁免', value: `${array(mine.exemptions).length} 条`, detail: bypass ? `账号豁免已开启${mine.bypass_until ? ` · 截止 ${formatTime(mine.bypass_until)}` : ''}` : '账号级豁免未开启', borderFg: bypass ? 'amber' : 'line', valueFg: bypass ? 'amber' : 'fg' }),
@@ -37,7 +37,12 @@ module.exports = (runtime, adminOnly) => ({
           { title: '最近拦截', description: '仅显示触发阻止动作的请求记录。选择记录可以提交针对该拦截的申诉。', tableMinWidth: 64, columns: [{ key: 'time', label: '时间', ratio: 0.18 }, { key: 'policy', label: '策略', ratio: 0.16 }, { key: 'client', label: '客户端', ratio: 0.13 }, { key: 'model', label: '模型', ratio: 0.15 }, { key: 'reason', label: '原因', ratio: 0.25 }, { key: 'action', label: '操作', ratio: 0.13 }], rows: blockRows.length ? blockRows : [{ label: '暂无拦截记录。' }] },
           { title: '我的申诉', tableMinWidth: 64, columns: [{ key: 'time', label: '时间', ratio: 0.18 }, { key: 'policy', label: '策略', ratio: 0.18 }, { key: 'reason', label: '原因', ratio: 0.3 }, { key: 'status', label: '状态', ratio: 0.14 }, { key: 'resolution', label: '处理结果', ratio: 0.2 }], rows: appealRows.length ? appealRows : [{ label: '暂无策略申诉。' }] },
           ...(isAdmin ? [
-            { title: '管理概览', rows: ['策略概览', '策略健康'].map(name => ({ label: `${name}：${data[name] ? JSON.stringify(data[name]) : '暂不可用'}` })) },
+            { title: '管理概览', rows: ['策略概览', '策略健康'].map(name => {
+              const obj = data[name];
+              if (!obj || typeof obj !== 'object') return { label: `${name}：暂不可用` };
+              const summary = Object.entries(obj).slice(0, 6).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? (Array.isArray(v) ? `${v.length} 项` : '已配置') : v}`).join(' · ');
+              return { label: `${name}：${summary || '正常'}` };
+            }) },
             { title: '策略管理', description: `第 ${adminList.page || policyPage} 页 · 共 ${adminList.total || 0} 条`, rows: policyItems.map(item => ({ label: display(item.name, item.scope_type, item.effect, item.action, item.enabled ? '启用' : '停用'), detail: display(item.description, `优先级 ${item.priority}`, `近24小时 ${item.hits_24h || 0} 次命中`) })) },
           ] : []),
         ];

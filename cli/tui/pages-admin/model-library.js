@@ -382,6 +382,45 @@ module.exports = (runtime, adminOnly) => ({
         ];
 
         const keySelectAction = { label: '选择 API Key', active: false, run: keySwitchAction.run };
+        const routeParamsAction = {
+          label: '路由参数',
+          disabled: !keyId,
+          run: async ctx => {
+            if (!keyId) { await ctx.show('路由参数', '请先选择 API Key。'); return; }
+            const data = await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/route-parameters`);
+            const models = array(data?.models);
+            if (!models.length) { await ctx.show('路由参数', '请先为当前 API Key 绑定模型。'); return; }
+            const modelChoice = models.length === 1
+              ? models[0]
+              : await ctx.choose('选择配置路由参数的模型', models.map((m, idx) => ({ label: m.provider_name ? `${m.name || m.id} · ${m.provider_name}` : (m.name || m.id), value: idx })))
+                .then(idx => (idx === null ? null : models[idx]));
+            if (!modelChoice) return;
+            const modeLabels = { inherit: '沿用现有行为', passthrough: '透传客户端值', fixed: '指定值' };
+            const fieldDefs = [['effort', '推理强度'], ['fast', '加速模式']];
+            const settings = {};
+            for (const [field, label] of fieldDefs) {
+              const values = array(modelChoice.options?.[field]);
+              const cur = modelChoice.settings?.[field] || { mode: 'inherit' };
+              const modeOptions = [
+                { label: `${cur.mode === 'inherit' ? '✓ ' : ''}${modeLabels.inherit}`, value: 'inherit' },
+                { label: `${cur.mode === 'passthrough' ? '✓ ' : ''}${modeLabels.passthrough}`, value: 'passthrough' },
+                ...(values.length ? values.map(v => ({ label: `${cur.mode === 'fixed' && cur.value === v ? '✓ ' : ''}指定值：${v === 'standard' ? '标准' : v === 'fast' ? '快速' : v}`, value: `fixed:${v}` })) : []),
+              ];
+              const picked = await ctx.choose(`${label} · ${modelChoice.name || modelChoice.id}`, modeOptions);
+              if (picked === null) return;
+              settings[field] = String(picked).startsWith('fixed:')
+                ? { mode: 'fixed', value: String(picked).slice(6) }
+                : { mode: picked };
+            }
+            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/route-parameters`, {
+              method: 'PUT',
+              body: { modelId: modelChoice.id, settings },
+            });
+            runtime.libraryCache = null;
+            ctx.notify(`已保存「${modelChoice.name || modelChoice.id}」的路由参数。`);
+            await ctx.refresh();
+          },
+        };
         const keySwitchChips = keys.length
           ? [
               ...keys.slice(0, 5).map(key => ({
@@ -391,6 +430,7 @@ module.exports = (runtime, adminOnly) => ({
               })),
               ...(keys.length > 5 ? [{ label: `展开余下 ${keys.length - 5} 个 Key`, run: keySwitchAction.run }] : []),
               keySelectAction,
+              routeParamsAction,
             ]
           : [{ label: '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }, keySelectAction];
         const quotaRefreshAction = { label: '↻ 刷新额度', run: async ctx => { runtime.libraryCache = null; const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
@@ -437,6 +477,7 @@ module.exports = (runtime, adminOnly) => ({
             ...(canSaveLibraryOrder ? [{ label: '保存测试排序', toolbar: true, run: async ctx => { const sort = await ctx.choose('选择全库模型排序', [
               { label: '测试通过优先 · 响应时间由快到慢', value: 'test_latency_asc' }, { label: '测试通过优先 · 响应时间由慢到快', value: 'test_latency_desc' }, { label: '测试通过优先 · 输出速度由高到低', value: 'test_tps_desc' },
             ], { description: '按测试结果更新全库模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '将重写所有团队、供应商和模型的自定义顺序。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); runtime.libraryCache = null; ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
+            ...(canSaveLibraryOrder ? [{ label: '重置排序', toolbar: true, run: async ctx => { if (!await ctx.confirm('重置全库排序', '清除全部团队、供应商和模型的自定义排序，恢复默认顺序？')) return; await api('/api/user/model-library/order', { method: 'DELETE' }); runtime.libraryCache = null; ctx.notify('已重置全库排序。'); await ctx.refresh(); } }] : []),
             { label: '重置筛选', run: async ctx => { runtime.librarySearch = ''; runtime.libraryTag = 'all'; runtime.librarySeries = 'all'; runtime.libraryTest = 'all'; runtime.librarySort = 'default'; runtime.libraryProvider = null; runtime.libraryPage = 1; await ctx.refresh(); } },
           ] : []),
         ];
