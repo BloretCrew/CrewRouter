@@ -22,23 +22,24 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
       WITH session_mode AS MATERIALIZED (
         SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
       ), cursor_row AS (
-        SELECT id, created_at FROM usage_records WHERE id = $3::int AND ${sessionWhere}
+        SELECT id, created_at FROM usage_records WHERE id = $3::bigint AND ${sessionWhere}
       ), candidates AS MATERIALIZED (
         SELECT compressed.* FROM session_mode mode
         CROSS JOIN LATERAL (
           SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
           FROM usage_records usage LEFT JOIN cursor_row cursor ON true
           WHERE mode.has_delta AND ${scopedUsage}
-            AND ($3::int IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
-          ORDER BY ${sessionOrderColumns('usage', true)} LIMIT $4::int + 1
+            AND ($3::bigint IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
+          ORDER BY ${sessionOrderColumns('usage', true)} OFFSET $5::bigint LIMIT $4::int + 1
         ) compressed
         UNION ALL
         SELECT plain.* FROM session_mode mode
         CROSS JOIN LATERAL (
-          SELECT id, created_at, storage_mode, delta_seq FROM usage_records
-          WHERE NOT mode.has_delta AND ${baseWhere}
-            AND ($3::int IS NULL OR (created_at, id) < ((CASE WHEN NOT mode.has_delta THEN $5::text END)::timestamptz, $3::int))
-          ORDER BY created_at DESC, id DESC OFFSET $6::bigint LIMIT $4::int + 1
+          SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
+          FROM usage_records usage LEFT JOIN cursor_row cursor ON true
+          WHERE NOT mode.has_delta AND ${scopedUsage} AND usage.created_at >= NOW() - INTERVAL '90 days'
+            AND ($3::bigint IS NULL OR (usage.created_at, usage.id) < (cursor.created_at, cursor.id))
+          ORDER BY usage.created_at DESC, usage.id DESC OFFSET $5::bigint LIMIT $4::int + 1
         ) plain
       ), page_rows AS MATERIALIZED (
         SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
@@ -75,7 +76,7 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
       FROM metadata LEFT JOIN chain_rows ON true
       LEFT JOIN usage_records USING (id)
       ORDER BY created_at, id
-    `, [userId, sessionKey, cursor?.id ?? null, pageSize, cursor?.createdAt ?? null, cursor ? 0 : offset]);
+    `, [userId, sessionKey, cursor?.id ?? null, pageSize, cursor ? 0 : offset]);
   const { total, has_delta: hasDelta, has_more: hasMore } = rows[0];
   const pageStart = rows.findIndex(row => row.is_page_row);
   if (pageStart < 0) return { total, hasMore, rows: [] };

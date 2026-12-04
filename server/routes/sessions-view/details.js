@@ -12,10 +12,9 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const sessionKey = String(req.params.sessionKey || '').slice(0, 200).trim();
   if (!sessionKey) return res.status(400).json({ error: '缺少 sessionKey' });
   const { page, pageSize, offset } = pageParams(req.query, DETAIL_PAGE_SIZE);
-  const cursorCreatedAt = String(req.query.beforeCreatedAt || '').trim();
-  const cursorId = Number.parseInt(req.query.beforeId, 10);
-  const cursor = cursorCreatedAt && Number.isInteger(cursorId) && cursorId > 0
-    ? { createdAt: cursorCreatedAt, id: cursorId } : null;
+  const cursorId = String(req.query.beforeId || '').trim();
+  const cursor = /^[1-9][0-9]{0,18}$/.test(cursorId) && BigInt(cursorId) <= 9223372036854775807n
+    ? { id: cursorId } : null;
 
   try {
     const usagePage = await readUsagePage(pool, { userId, sessionKey, cursor, pageSize, offset });

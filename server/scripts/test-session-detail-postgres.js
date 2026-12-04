@@ -149,6 +149,27 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.equal(noUsage.records.length, 0);
   assert.equal(queries.length, 4);
 
+  const middleByPage = await request({ page: 2, pageSize: 2 });
+  assert.deepEqual(middleByPage.records, middle.records);
+  const oldestByPage = await request({ page: 3, pageSize: 2 });
+  assert.deepEqual(oldestByPage.records, oldest.records);
+  assert.equal(oldestByPage.nextCursor, null);
+  queries.length = 4;
+
+  await db.query(`INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
+    SELECT id, 42, date_trunc('day', NOW()) + id * INTERVAL '1 microsecond',
+      '{"attribution":{"sessionId":"microseconds"}}', jsonb_build_array(id)
+    FROM generate_series(11, 13) id`);
+  const microsecondHead = await request({ pageSize: 1 }, 'microseconds');
+  assert.equal(microsecondHead.nextCursor.beforeId, 13);
+  const microsecondNext = await request({ pageSize: 1, ...JSON.parse(JSON.stringify(microsecondHead.nextCursor)) }, 'microseconds');
+  assert.deepEqual(microsecondNext.records.map(row => row.id), [12]);
+  const microsecondLast = await request({ pageSize: 1, beforeId: microsecondNext.nextCursor.beforeId }, 'microseconds');
+  assert.deepEqual(microsecondLast.records.map(row => row.id), [11]);
+  assert.equal(microsecondLast.nextCursor, null);
+  const foreignCursor = await request({ pageSize: 1, beforeId: 7 }, 'microseconds');
+  assert.equal(foreignCursor.records.length, 0);
+
   const longSession = Array.from({ length: 68 }, (_, index) => ({
     id: 100 + index,
     messages: [{ role: 'user', content: 'shared prefix' }, { role: 'user', content: `message-${index}` }],
@@ -219,7 +240,19 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     UPDATE usage_records SET created_at = created_at - INTERVAL '1 second' WHERE id BETWEEN 165 AND 167`);
 
   await db.query('UPDATE usage_records SET created_at = NULL WHERE id IN (166, 167)');
-  const nullCursor = await request({ pageSize: 2, beforeCreatedAt: 'unused-for-compressed-cursor', beforeId: 167 }, 'long');
+  const nullHead = await request({ pageSize: 1 }, 'long');
+  assert.deepEqual(nullHead.nextCursor, { beforeCreatedAt: null, beforeId: 167 });
+  const nullCursor = await request({ pageSize: 2, ...nullHead.nextCursor }, 'long');
   assert.deepEqual(queries.at(-1).filter(row => row.is_page_row).map(row => row.id), [165, 166]);
   assert.deepEqual(nullCursor.records.map(({ id, messages }) => ({ id, messages })).sort((left, right) => left.id - right.id), longSession.slice(-3, -1));
+
+  await db.query(`ALTER TABLE usage_records ALTER COLUMN id TYPE bigint;
+    INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
+    VALUES (9223372036854775806, 42, NOW(), '{"attribution":{"sessionId":"bigint-cursor"}}', '["older"]'),
+           (9223372036854775807, 42, NOW(), '{"attribution":{"sessionId":"bigint-cursor"}}', '["newer"]')`);
+  const bigintHead = await request({ pageSize: 1 }, 'bigint-cursor');
+  assert.equal(bigintHead.nextCursor.beforeId, '9223372036854775807');
+  const bigintNext = await request({ pageSize: 1, ...bigintHead.nextCursor }, 'bigint-cursor');
+  assert.deepEqual(bigintNext.records.map(row => row.id), ['9223372036854775806']);
+  assert.equal(bigintNext.nextCursor, null);
 });
