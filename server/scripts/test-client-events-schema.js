@@ -73,6 +73,7 @@ test('客户端事件读写共享初始化，补齐旧表并允许失败重试',
     WHERE table_name = 'client_events' AND column_name = 'api_key_id'`);
   assert.equal(columns.rowCount, 1);
   await pool.query('ALTER TABLE client_events RENAME COLUMN legacy_ts TO ts');
+  await pool.query('CREATE INDEX idx_client_events_logical_session ON client_events (user_id, logical_session_id, ts)');
   await pool.query("INSERT INTO client_events (user_id, harness, event) VALUES (42, 'test', 'session_start')");
   await assert.rejects(pool.query('CREATE UNIQUE INDEX CONCURRENTLY idx_client_events_event_id ON client_events (user_id)'), { code: '23505' });
 
@@ -84,6 +85,10 @@ test('客户端事件读写共享初始化，补齐旧表并允许失败重试',
     WHERE id = 1 RETURNING api_key_id, logical_session_id, event`);
   assert.deepEqual(rows, [{ api_key_id: 7, logical_session_id: 'shared', event: 'session_start' }]);
   assert.equal((await pool.query("SELECT COUNT(*)::int AS total FROM pg_indexes WHERE tablename = 'client_events'")).rows[0].total, 5);
+  const { rows: [indexes] } = await pool.query(`SELECT to_regclass('idx_client_events_logical_session') AS legacy,
+    pg_get_indexdef('idx_client_events_session_order'::regclass) AS current`);
+  assert.equal(indexes.legacy, null);
+  assert.ok(indexes.current.endsWith('(user_id, logical_session_id, ts, id)'));
   assert.equal((await pool.query("SELECT indisvalid FROM pg_index WHERE indexrelid = 'idx_client_events_event_id'::regclass")).rows[0].indisvalid, true);
 
   const values = (userId, harness) => [7, userId, harness, 'session_start', null, null, null, null,

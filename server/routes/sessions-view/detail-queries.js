@@ -98,28 +98,39 @@ async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTim
   const clientWhere = `user_id = $1 AND logical_session_id = $2 AND ts >= NOW() - INTERVAL '90 days'`;
   const params = [userId, sessionKey];
   // 只有客户端事件的会话按事件 ID 翻页，混合会话仍由请求页决定时间范围。
-  const pageFilter = pagination
-    ? `AND ($3::bigint IS NULL OR (ts, id) < (
-         SELECT ts, id FROM client_events WHERE ${clientWhere} AND id = $3::bigint
-       )) ORDER BY ts DESC, id DESC OFFSET $4::bigint LIMIT $5::int + 1`
-    : `AND $5::boolean AND ($3::timestamptz IS NULL OR ts >= $3::timestamptz)
-       AND ($4::timestamptz IS NULL OR ts < $4::timestamptz)`;
-  if (pagination) params.push(pagination.cursorId, pagination.offset, pagination.pageSize);
-  else params.push(lowerTime, upperTime, includeEvents);
+  let pageCtes = '';
+  let pageSource = `FROM client_events WHERE ${clientWhere} AND $5::boolean
+    AND ($3::timestamptz IS NULL OR ts >= $3::timestamptz)
+    AND ($4::timestamptz IS NULL OR ts < $4::timestamptz)`;
+  if (pagination) {
+    params.push(pagination.offset, pagination.pageSize);
+    const beforeCursor = pagination.cursorId ? `AND (ts, id) < (
+      SELECT ts, id FROM client_events WHERE ${clientWhere} AND id = $${params.push(pagination.cursorId)}::bigint
+    )` : '';
+    pageCtes = `WITH candidates AS MATERIALIZED (
+      SELECT id, ts FROM client_events WHERE ${clientWhere} ${beforeCursor}
+      ORDER BY ts DESC, id DESC OFFSET $3::bigint LIMIT $4::int + 1
+    ), page_ids AS (
+      SELECT id FROM candidates ORDER BY ts DESC, id DESC LIMIT $4::int
+    )`;
+    pageSource = 'FROM page_ids JOIN client_events USING (id)';
+  } else {
+    params.push(lowerTime, upperTime, includeEvents);
+  }
+  const hasMoreSql = pagination ? '(SELECT COUNT(*) > $4::int FROM candidates)' : 'false';
   const { rows: clientRows } = await db.query(
-    `SELECT page_events.*, metadata.total
+    `${pageCtes}
+     SELECT page_events.*, metadata.total, ${hasMoreSql} AS has_more
      FROM (SELECT COUNT(*)::int AS total FROM client_events WHERE ${clientWhere}) metadata
      LEFT JOIN (
        SELECT id, harness, event, session_id, tool_name, cwd, ts, payload
-       FROM client_events WHERE ${clientWhere} ${pageFilter}
+       ${pageSource}
      ) page_events ON true
      ORDER BY ts ASC, id ASC`,
     params
   );
-  const rows = clientRows.filter(row => row.id != null);
-  const hasMore = Boolean(pagination && rows.length > pagination.pageSize);
-  if (hasMore) rows.shift();
-  return { total: clientRows[0].total, rows, hasMore };
+  const { total, has_more: hasMore } = clientRows[0];
+  return { total, rows: clientRows.filter(row => row.id != null), hasMore };
 }
 
 module.exports = { readUsagePage, readClientEventPage };

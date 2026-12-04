@@ -7,7 +7,7 @@ const EXTRA_COLUMNS = ['api_key_id', 'logical_session_id', 'parent_session_id', 
 const INDEXES = [
   ['idx_client_events_ts', '(ts DESC)'],
   ['idx_client_events_session', '(session_id)'],
-  ['idx_client_events_logical_session', '(user_id, logical_session_id, ts)'],
+  ['idx_client_events_session_order', '(user_id, logical_session_id, ts, id)'],
   ['idx_client_events_event_id', "(user_id, harness, md5(payload->>'event_id')) WHERE (payload->>'event_id') IS NOT NULL"],
 ];
 
@@ -29,7 +29,7 @@ async function migrate(pool) {
   try {
     await withSchemaLock(client, SCHEMA_LOCK, async () => {
       await ensureColumns(client);
-      await ensureOnlineIndexes(client, 'client_events', INDEXES);
+      await ensureOnlineIndexes(client, 'client_events', INDEXES, ['idx_client_events_logical_session']);
     });
   } catch (error) {
     releaseError = error;

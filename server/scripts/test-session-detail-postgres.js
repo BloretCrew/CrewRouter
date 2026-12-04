@@ -61,11 +61,17 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   const queries = [];
   const queryLog = [];
   let compressedPlan;
+  let clientCursorPlan;
   const shared = {
     ...pagination,
     pool: { async query(sql, params) {
       queryLog.push(sql);
       const result = await db.query(sql, params);
+      if (!clientCursorPlan && sql.includes('FROM page_ids JOIN client_events') && params[4] === '83') {
+        clientCursorPlan = (await db.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
+        assert.equal(result.rows.length, 1);
+        assert.equal(result.rows[0].has_more, true);
+      }
       if (result.rows[0]?.has_delta) {
         queries.push(result.rows);
         if (!compressedPlan) compressedPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
@@ -158,6 +164,16 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.equal(eventsHead.nextCursor.beforeId, 'client-83');
   const eventsMiddle = await request({ pageSize: 1, ...eventsHead.nextCursor }, 'events-only');
   assert.deepEqual(eventsMiddle.records.map(row => row.id), ['client-82']);
+  function findPlanNode(plan, predicate) {
+    if (predicate(plan)) return plan;
+    for (const child of plan.Plans || []) {
+      const match = findPlanNode(child, predicate);
+      if (match) return match;
+    }
+    return null;
+  }
+  const clientCandidates = findPlanNode(clientCursorPlan, node => node['Subplan Name'] === 'CTE candidates');
+  assert.equal(clientCandidates['Actual Rows'], 2);
   const eventsTail = await request({ pageSize: 2, ...eventsMiddle.nextCursor }, 'events-only');
   assert.deepEqual(eventsTail.records.map(row => row.id), ['client-6', 'client-81']);
   assert.equal(eventsTail.nextCursor, null);
