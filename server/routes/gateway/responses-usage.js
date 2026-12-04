@@ -12,6 +12,11 @@ const { adjustBillingCost } = require('./billing-hook');
 const { modelIdentityValues } = require('./identity');
 const { buildUsagePluginMeta } = require('./providers');
 
+function stringifyUsageJson(value) {
+  // JSONB rejects NUL escapes. Preserve literal backslash-u0000 text by consuming escaped backslashes in pairs.
+  return JSON.stringify(value)?.replace(/\\(?:\\|u0000)/g, escape => escape === '\\u0000' ? '\uFFFD' : escape);
+}
+
 async function writeResponsesUsage(req, { modelConfig, model, provider, input, result, liveCallStart, requestParams, signal }) {
   const { promptTokens = 0, completionTokens = 0, cachedTokens = 0, content, metrics } = result;
   const totalTokens = promptTokens + completionTokens;
@@ -33,9 +38,10 @@ async function writeResponsesUsage(req, { modelConfig, model, provider, input, r
      cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_params, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, ${usageMetricPlaceholders(23)}) RETURNING id`,
   usageValues: [userId, localModelId, keyId, totalTokens, promptTokens, completionTokens, cachedTokens, weightedTokens, providerId, 'responses',
-    typeof input === 'string' ? input : JSON.stringify(redactMediaForStorage(input)), content || null, 0,
-    latencyMs, clientIp(req), requestParams ? JSON.stringify(requestParams) : null, requestSource, userAgent,
-    pluginMeta, ...modelIdentityValues(req), ...usageMetricValues(metrics)], userId, weightedTokens, pointsCost: adjustedPointsCost, signal });
+    stringifyUsageJson(redactMediaForStorage(input)), content?.replace(/\u0000/g, '\uFFFD') || null, 0,
+    latencyMs, clientIp(req), requestParams ? stringifyUsageJson(requestParams) : null, requestSource, userAgent,
+    pluginMeta == null ? null : stringifyUsageJson(pluginMeta), ...modelIdentityValues(req), ...usageMetricValues(metrics)],
+  userId, weightedTokens, pointsCost: adjustedPointsCost, signal });
   if (!usageResult.ok) throw new Error(usageResult.error || '用量记录与扣款失败');
   return { usageResult, userId, localModelId, totalTokens, weightedTokens };
 }

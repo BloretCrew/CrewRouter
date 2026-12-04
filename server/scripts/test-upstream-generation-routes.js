@@ -905,6 +905,22 @@ async function main() {
     assert.equal(state.quotaEntries.length, 1);
     await eventually(() => f.received[0]?.closed, 'Gateway must close the finished upstream stream');
   });
+  test('Responses preserves tool output upstream and stores JSONB-safe usage before completing', {
+    format: 'responses', mode: 'responses-billed',
+  }, async f => {
+    const input = [{ type: 'function_call_output', call_id: 'call_local', output: 'a\u0000b \\u0000 \\\u0000c' }];
+    const result = await post(f, '/responses', { ...responsesBody, input });
+    assert.equal(result.status, 200, result.text);
+    assert.match(result.text, /event: response\.completed/);
+    assert.deepEqual(f.received[0].body.input, [
+      { ...input[0], output: [{ type: 'input_text', text: input[0].output }] },
+    ]);
+    assert.deepEqual(JSON.parse(state.lastBilling.usageValues[10]), [
+      { ...input[0], output: 'a\uFFFDb \\u0000 \\\uFFFDc' },
+    ]);
+    assert.equal(state.billingAttempts, 1);
+    assert.equal(state.quotaEntries.length, 1);
+  });
   for (const stream of [false, true]) {
     test(`Responses stream=${stream} preserves the final 429 at the endpoint budget`, {
       format: 'responses', mode: 'responses-endpoint-budget',
