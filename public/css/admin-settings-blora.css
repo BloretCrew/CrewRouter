@@ -207,3 +207,64 @@
   .lg-page.blora-admin-settings-page .settings-category-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .lg-page.blora-admin-settings-page .settings-detail-title { font-size: 21px; }
 }
+
+.database-stats-heading,
+.database-stats-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.database-stats-heading { justify-content: space-between; margin-bottom: 16px; }
+.database-stats-heading h2, .database-stats-heading p { margin: 0; }
+.database-stats-heading p { color: var(--muted-foreground); font-size: .875rem; }
+.database-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.database-stats-panel {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--blora-radius-lg);
+  background: var(--blora-color-surface-default);
+}
+.database-stats-panel h3 { font-size: 1rem; margin: 0 0 12px; }
+.database-stats-panel > span, .database-stats-panel small, .database-stats-legend {
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+}
+.database-stats-grid strong { display: block; margin-block: 4px; font-size: 1.25rem; overflow-wrap: anywhere; }
+.database-stats-grid progress { width: 100%; height: 8px; accent-color: var(--primary); }
+.database-stats-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+  gap: 12px;
+  margin: 0 0 8px;
+}
+.database-stats-metrics dt { color: var(--muted-foreground); font-size: .8125rem; }
+.database-stats-metrics dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.database-stats-tables { overflow-x: auto; }
+.database-stats-tables th:not(:first-child), .database-stats-tables td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.database-stats-tables th:first-child { width: 34%; }
+.database-stats-tables td:first-child { min-width: 180px; overflow-wrap: anywhere; }
+.database-stats-legend { margin-bottom: 8px; }
+.database-stats-legend span::before {
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  margin-inline-end: .35em;
+  border-radius: 2px;
+  background: var(--database-segment);
+  content: '';
+}
+.database-stats-data { --database-segment: var(--primary); }
+.database-stats-index { --database-segment: var(--blora-color-text-subtle); }
+.database-stats-bar {
+  display: flex;
+  width: 100%;
+  height: 7px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.database-stats-bar > span { background: var(--database-segment); }
+#databaseStatsSection [hidden] { display: none; }

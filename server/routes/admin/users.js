@@ -33,27 +33,61 @@ function netRefundableMicros(grossAmount, feeRate) {
 router.get('/database-stats', requireAuth, requireAdmin, async (req, res) => {
   try {
     const [databaseResult, tablesResult, connectionsResult] = await Promise.all([
-      pool.query(`SELECT current_database() AS name, pg_database_size(current_database()) AS size_bytes`),
       pool.query(`
-        SELECT schemaname, relname AS name,
-               pg_total_relation_size(format('%I.%I', schemaname, relname)::regclass) AS size_bytes,
-               COALESCE(n_live_tup, 0) AS estimated_rows
+        SELECT current_database() AS name, pg_database_size(current_database()) AS size_bytes,
+               current_setting('server_version') AS version, pg_postmaster_start_time() AS started_at,
+               blks_hit, blks_read, xact_commit, xact_rollback, deadlocks, stats_reset
+        FROM pg_stat_database WHERE datname = current_database()
+      `),
+      pool.query(`
+        SELECT schemaname, relname AS name, pg_total_relation_size(relid) AS size_bytes,
+               pg_indexes_size(relid) AS index_bytes, n_live_tup AS estimated_rows,
+               n_dead_tup AS estimated_dead_rows, last_autovacuum, last_vacuum
         FROM pg_stat_user_tables
-        ORDER BY pg_total_relation_size(format('%I.%I', schemaname, relname)::regclass) DESC
+        ORDER BY size_bytes DESC NULLS LAST, schemaname, relname
         LIMIT 10
       `),
-      pool.query(`SELECT count(*)::int AS active, current_setting('max_connections')::int AS max
-                  FROM pg_stat_activity WHERE datname = current_database()`),
+      pool.query(`
+        WITH activity AS (
+          SELECT datname = current_database() AS local, backend_type = 'client backend' AS client,
+                 state, wait_event_type
+          FROM pg_stat_activity
+        )
+        SELECT count(*) FILTER (WHERE local)::int AS active,
+               count(*) FILTER (WHERE local AND client)::int AS database_total,
+               count(*) FILTER (WHERE client)::int AS instance_total,
+               count(*) FILTER (WHERE local AND client AND state = 'active')::int AS running,
+               count(*) FILTER (WHERE local AND client AND state = 'idle')::int AS idle,
+               count(*) FILTER (WHERE local AND client AND state IN ('idle in transaction', 'idle in transaction (aborted)'))::int AS idle_in_transaction,
+               count(*) FILTER (WHERE local AND client AND wait_event_type = 'Lock')::int AS waiting_on_lock,
+               count(*) FILTER (WHERE local AND client AND state IS NULL)::int AS unknown,
+               current_setting('max_connections')::int AS max
+        FROM activity
+      `),
     ]);
     const database = databaseResult.rows[0];
-    res.json({
+    const blocksHit = Number(database.blks_hit);
+    const blocksRead = Number(database.blks_read);
+    res.set('Cache-Control', 'no-store').json({
       name: database.name,
       size_bytes: Number(database.size_bytes),
-      tables: tablesResult.rows.map(row => ({
+      version: database.version,
+      started_at: database.started_at,
+      activity: {
+        cache_hit_ratio: blocksHit + blocksRead > 0 ? blocksHit / (blocksHit + blocksRead) : null,
+        commits: Number(database.xact_commit),
+        rollbacks: Number(database.xact_rollback),
+        deadlocks: Number(database.deadlocks),
+        stats_reset: database.stats_reset,
+      },
+      tables: tablesResult.rows.filter(row => row.size_bytes !== null).map(row => ({
         schema: row.schemaname,
         name: row.name,
         size_bytes: Number(row.size_bytes),
+        index_bytes: Number(row.index_bytes),
         estimated_rows: Number(row.estimated_rows),
+        estimated_dead_rows: Number(row.estimated_dead_rows),
+        last_vacuum_at: [row.last_autovacuum, row.last_vacuum].filter(Boolean).sort((a, b) => b - a)[0] ?? null,
       })),
       connections: connectionsResult.rows[0],
       updated_at: new Date().toISOString(),

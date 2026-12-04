@@ -194,52 +194,116 @@
     },
 
     async loadDatabaseStats() {
-      const tablesEl = document.getElementById('databaseStatsTables');
-      const refreshBtn = document.getElementById('databaseStatsRefreshBtn');
-      if (refreshBtn) refreshBtn.disabled = true;
-      if (tablesEl) tablesEl.textContent = t('加载中...');
+      const element = name => document.getElementById('databaseStats' + name);
+      const refresh = element('RefreshBtn');
+      if (!refresh || refresh.disabled) return;
+      const dashboard = element('Dashboard');
+      const status = element('Updated');
+      refresh.disabled = true;
+      status.textContent = t('加载中...');
       try {
-        const response = await fetch('/api/admin/database-stats', { credentials: 'same-origin' });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || t('数据库信息获取失败'));
-        const formatBytes = (bytes) => {
-          let value = Number(bytes) || 0;
-          const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-          let unit = 0;
-          while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-          return `${value.toFixed(unit ? 2 : 0)} ${units[unit]}`;
-        };
-        document.getElementById('databaseStatsName').textContent = data.name || '-';
-        document.getElementById('databaseStatsSize').textContent = formatBytes(data.size_bytes);
-        document.getElementById('databaseStatsConnections').textContent = `${data.connections?.active ?? '-'} / ${data.connections?.max ?? '-'}`;
-        const rows = Array.isArray(data.tables) ? data.tables : [];
-        if (tablesEl) {
-          if (!rows.length) tablesEl.textContent = t('暂无数据表信息');
-          else {
-            const table = document.createElement('table');
-            table.className = 'data-table';
-            table.innerHTML = `<thead><tr><th>${t('数据表')}</th><th>${t('估算行数')}</th><th>${t('占用空间')}</th></tr></thead>`;
-            const body = document.createElement('tbody');
-            rows.forEach(row => {
-              const tr = document.createElement('tr');
-              [ `${row.schema}.${row.name}`, Number(row.estimated_rows || 0).toLocaleString(), formatBytes(row.size_bytes) ].forEach(value => {
-                const td = document.createElement('td');
-                td.textContent = value;
-                tr.appendChild(td);
-              });
-              body.appendChild(tr);
-            });
-            table.appendChild(body);
-            tablesEl.replaceChildren(table);
-          }
-        }
-        const updated = document.getElementById('databaseStatsUpdated');
-        if (updated) updated.textContent = `${t('更新时间')}: ${new Date(data.updated_at || Date.now()).toLocaleString()}`;
-      } catch (error) {
-        if (tablesEl) tablesEl.textContent = error.message || t('数据库信息获取失败');
+        const response = await fetch('/api/admin/database-stats', { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) throw new Error('Database statistics request failed');
+        this.renderDatabaseStats(await response.json());
+        dashboard.hidden = false;
+      } catch (_) {
+        const failure = t('数据库信息获取失败');
+        status.textContent = status.dataset.lastUpdate ? failure + ' · ' + status.dataset.lastUpdate : failure;
       } finally {
-        if (refreshBtn) refreshBtn.disabled = false;
+        refresh.disabled = false;
       }
+    },
+
+    renderDatabaseStats(data) {
+      const element = name => document.getElementById('databaseStats' + name);
+      const locale = document.documentElement.lang || 'zh-CN';
+      const number = new Intl.NumberFormat(locale);
+      const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+      const time = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+      const formatNumber = value => value == null ? '—' : number.format(value);
+      const formatTime = value => value ? time.format(new Date(value)) : '—';
+      const formatBytes = bytes => {
+        if (bytes == null) return '—';
+        let value = Number(bytes);
+        const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+        return number.format(Number(value.toFixed(unit ? 2 : 0))) + ' ' + units[unit];
+      };
+      const set = (name, value) => { element(name).textContent = value; };
+      const renderMetrics = (name, entries) => {
+        element(name).replaceChildren(...entries.map(([label, value]) => {
+          const item = document.createElement('div');
+          const term = document.createElement('dt');
+          const count = document.createElement('dd');
+          term.textContent = t(label);
+          count.textContent = formatNumber(value);
+          item.append(term, count);
+          return item;
+        }));
+      };
+      const renderMeter = (name, value, max) => {
+        const meter = element(name);
+        meter.hidden = value == null || !(max > 0);
+        if (!meter.hidden) { meter.max = max; meter.value = value; }
+      };
+      const connections = data.connections || {};
+      const activity = data.activity || {};
+      set('Name', data.name || '—');
+      set('Version', data.version ? 'PostgreSQL ' + data.version : 'PostgreSQL');
+      set('Size', formatBytes(data.size_bytes));
+      set('Started', t('实例启动时间') + ' · ' + formatTime(data.started_at));
+      set('Connections', formatNumber(connections.instance_total) + ' / ' + formatNumber(connections.max));
+      renderMeter('ConnectionMeter', connections.instance_total, connections.max);
+      set('Cache', activity.cache_hit_ratio == null ? '—' : percent.format(activity.cache_hit_ratio));
+      renderMeter('CacheMeter', activity.cache_hit_ratio, 1);
+      renderMetrics('Sessions', [
+        ['客户端连接总数', connections.database_total], ['执行中', connections.running],
+        ['空闲', connections.idle], ['事务内空闲', connections.idle_in_transaction],
+        ['等待锁', connections.waiting_on_lock], ['状态未知', connections.unknown],
+      ]);
+      renderMetrics('Activity', [
+        ['事务提交', activity.commits], ['事务回滚', activity.rollbacks], ['死锁次数', activity.deadlocks],
+      ]);
+      set('Reset', t('统计重置时间') + ' · ' + (activity.stats_reset ? formatTime(activity.stats_reset) : t('无记录')));
+
+      const rows = Array.isArray(data.tables) ? data.tables : [];
+      const maxBytes = Math.max(0, ...rows.map(row => row.size_bytes));
+      element('Legend').hidden = !maxBytes || !rows.some(row => row.index_bytes != null);
+      const table = document.createElement('table');
+      table.className = 'data-table';
+      const heading = table.createTHead().insertRow();
+      for (const label of ['数据表', '总占用', '索引占用', '估算有效行', '估算死元组', '上次清理']) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = t(label);
+        heading.append(th);
+      }
+      const body = table.createTBody();
+      for (const row of rows) {
+        const tr = body.insertRow();
+        const values = [row.schema + '.' + row.name, formatBytes(row.size_bytes), formatBytes(row.index_bytes),
+          formatNumber(row.estimated_rows), formatNumber(row.estimated_dead_rows),
+          row.last_vacuum_at ? formatTime(row.last_vacuum_at) : t('无记录')];
+        for (const value of values) tr.insertCell().textContent = value;
+        if (maxBytes && row.index_bytes != null) {
+          const bar = document.createElement('div');
+          bar.className = 'database-stats-bar';
+          bar.setAttribute('aria-hidden', 'true');
+          const indexBytes = Math.min(row.size_bytes, row.index_bytes);
+          for (const [kind, bytes] of [['data', row.size_bytes - indexBytes], ['index', indexBytes]]) {
+            const segment = document.createElement('span');
+            segment.className = 'database-stats-' + kind;
+            segment.style.width = (100 * bytes / maxBytes) + '%';
+            bar.append(segment);
+          }
+          tr.cells[0].append(bar);
+        }
+      }
+      element('Tables').replaceChildren(rows.length ? table : t('暂无数据表信息'));
+      const status = element('Updated');
+      status.dataset.lastUpdate = t('更新时间') + ' · ' + formatTime(data.updated_at);
+      status.textContent = status.dataset.lastUpdate;
     },
 
     async _popupNoticeRequest(url, options = {}) {
