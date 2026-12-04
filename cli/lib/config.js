@@ -225,32 +225,55 @@ function removeProfile(name, cfg = loadConfig()) {
   return saveConfig(cfg);
 }
 
+function normalizeSessionEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  return {
+    authType: ['api-key', 'oauth'].includes(entry.authType) ? entry.authType : 'session',
+    ...(entry.authType === 'api-key' ? { apiKey: String(entry.apiKey || '') }
+      : entry.authType === 'oauth' ? { oauthAccessToken: String(entry.oauthAccessToken || '') } : {
+      cookieJar: Array.isArray(entry.cookieJar) ? entry.cookieJar.filter(cookie => cookie && typeof cookie.name === 'string') : [],
+      csrfToken: typeof entry.csrfToken === 'string' ? entry.csrfToken : '',
+    }),
+    baseUrl: typeof entry.baseUrl === 'string' ? entry.baseUrl : '',
+    username: entry.username ? String(entry.username) : '',
+    isAdmin: entry.isAdmin === true ? true : entry.isAdmin === false ? false : null,
+    savedAt: Number(entry.savedAt) || Date.now(),
+    lastVerifiedAt: Number(entry.lastVerifiedAt) || null,
+  };
+}
+
+function accountSessionKey(entry) {
+  const user = String(entry?.username || '').trim();
+  const type = String(entry?.authType || 'session');
+  return user ? `${user} (${type})` : type;
+}
+
 function normalizeSessions(raw) {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const profiles = {};
   if (source.profiles && typeof source.profiles === 'object' && !Array.isArray(source.profiles)) {
     for (const [name, entry] of Object.entries(source.profiles)) {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-      profiles[name] = {
-        authType: ['api-key', 'oauth'].includes(entry.authType) ? entry.authType : 'session',
-        ...(entry.authType === 'api-key' ? { apiKey: String(entry.apiKey || '') }
-          : entry.authType === 'oauth' ? { oauthAccessToken: String(entry.oauthAccessToken || '') } : {
-          cookieJar: Array.isArray(entry.cookieJar) ? entry.cookieJar.filter(cookie => cookie && typeof cookie.name === 'string') : [],
-          csrfToken: typeof entry.csrfToken === 'string' ? entry.csrfToken : '',
-        }),
-        baseUrl: typeof entry.baseUrl === 'string' ? entry.baseUrl : '',
-        username: entry.username ? String(entry.username) : '',
-        isAdmin: entry.isAdmin === true ? true : entry.isAdmin === false ? false : null,
-        savedAt: Number(entry.savedAt) || Date.now(),
-        lastVerifiedAt: Number(entry.lastVerifiedAt) || null,
-      };
+      const normalized = normalizeSessionEntry(entry);
+      if (normalized) profiles[name] = normalized;
     }
   }
-  return { version: CONFIG_VERSION, profiles };
+  const accounts = {};
+  if (source.accounts && typeof source.accounts === 'object' && !Array.isArray(source.accounts)) {
+    for (const [profileName, group] of Object.entries(source.accounts)) {
+      if (!group || typeof group !== 'object' || Array.isArray(group)) continue;
+      const bucket = {};
+      for (const [key, entry] of Object.entries(group)) {
+        const normalized = normalizeSessionEntry(entry);
+        if (normalized) bucket[key] = normalized;
+      }
+      if (Object.keys(bucket).length) accounts[profileName] = bucket;
+    }
+  }
+  return { version: CONFIG_VERSION, profiles, accounts };
 }
 
 function loadSessions() {
-  return normalizeSessions(readJson(sessionsPath(), { version: CONFIG_VERSION, profiles: {} }));
+  return normalizeSessions(readJson(sessionsPath(), { version: CONFIG_VERSION, profiles: {}, accounts: {} }));
 }
 
 function saveSessions(sessions) {
@@ -265,17 +288,55 @@ function getSession(name) {
 
 function saveSession(name, session) {
   const sessions = loadSessions();
-  sessions.profiles[name] = {
+  const entry = {
     ...session,
     savedAt: Date.now(),
     lastVerifiedAt: Date.now(),
   };
+  sessions.profiles[name] = entry;
+  if (!sessions.accounts[name]) sessions.accounts[name] = {};
+  sessions.accounts[name][accountSessionKey(entry)] = entry;
   return saveSessions(sessions).profiles[name];
+}
+
+function listAccountSessions(name) {
+  const sessions = loadSessions();
+  const bucket = { ...(sessions.accounts[name] || {}) };
+  const active = sessions.profiles[name];
+  if (active) {
+    const activeKey = accountSessionKey(active);
+    if (!bucket[activeKey]) bucket[activeKey] = active;
+  }
+  return Object.entries(bucket).map(([key, entry]) => ({ key, ...entry }));
+}
+
+function switchAccountSession(name, accountKey) {
+  const sessions = loadSessions();
+  const bucket = sessions.accounts[name] || {};
+  const entry = bucket[accountKey];
+  if (!entry) return null;
+  sessions.profiles[name] = { ...entry, lastVerifiedAt: Date.now() };
+  saveSessions(sessions);
+  return sessions.profiles[name];
+}
+
+function removeAccountSession(name, accountKey) {
+  const sessions = loadSessions();
+  const bucket = sessions.accounts[name];
+  if (bucket && bucket[accountKey]) delete bucket[accountKey];
+  if (sessions.profiles[name] && accountSessionKey(sessions.profiles[name]) === accountKey) {
+    delete sessions.profiles[name];
+  }
+  saveSessions(sessions);
 }
 
 function clearSession(name) {
   const sessions = loadSessions();
-  if (sessions.profiles[name]) delete sessions.profiles[name];
+  if (sessions.profiles[name]) {
+    const activeKey = accountSessionKey(sessions.profiles[name]);
+    if (sessions.accounts[name]?.[activeKey]) delete sessions.accounts[name][activeKey];
+    delete sessions.profiles[name];
+  }
   saveSessions(sessions);
 }
 
@@ -348,6 +409,9 @@ module.exports = {
   getSession,
   saveSession,
   clearSession,
+  listAccountSessions,
+  switchAccountSession,
+  removeAccountSession,
   loadServiceState,
   saveServiceState,
   clearServiceState,

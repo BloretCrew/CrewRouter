@@ -7,6 +7,9 @@ const {
   setActiveProfile,
   clearSession,
   getSession,
+  listAccountSessions,
+  switchAccountSession,
+  removeAccountSession,
   localProfile,
   normalizeBaseUrl,
 } = require('../lib/config');
@@ -143,38 +146,9 @@ async function ensureSetup(ctx, runtime) {
   }
 }
 
-async function authenticate(ctx, runtime) {
-  const health = await chooseTarget(ctx, runtime);
-  if (!health) return false;
-  if (!(await ensureSetup(ctx, runtime))) return false;
-
-  if (runtime.client.oauthAccessToken) {
-    try {
-      await runtime.client.get('/v1/models');
-      runtime.user = { username: runtime.client.username, isAdmin: null };
-      return true;
-    } catch (error) {
-      if (error.statusCode !== 401) throw error;
-      runtime.client.clearAuth();
-      if (!runtime.target?.adHoc) clearSession(runtime.profileName);
-    }
-  }
-
-  if (runtime.client.apiKey) {
-    const ok = await verifyApiKey(runtime.client);
-    if (ok) { runtime.user = { username: runtime.client.username, isAdmin: runtime.client.isAdmin }; return true; }
-    runtime.client.clearAuth();
-  } else if (runtime.client.cookieJar && runtime.client.cookieJar.length) {
-    const me = await verifySession(runtime.client);
-    if (me) {
-      runtime.user = me;
-      persistClientSession(runtime.context, { username: me.username, isAdmin: runtime.client.isAdmin });
-      return true;
-    }
-    runtime.client.clearAuth();
-    if (!runtime.target?.adHoc) clearSession(runtime.profileName);
-  }
-
+async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowCancel = false } = {}) {
+  const health = runtime.health && runtime.health.ok ? runtime.health : await probeHealth(runtime.client.baseUrl, { timeoutMs: 2000 });
+  runtime.health = health;
   const methods = health.instance && health.instance.auth && Array.isArray(health.instance.auth.methods)
     ? health.instance.auth.methods : ['password'];
   const canPassword = methods.includes('password');
@@ -183,8 +157,8 @@ async function authenticate(ctx, runtime) {
     if (canPassword) options.push({ label: '用户名 / 密码登录', value: 'password' });
     options.push({ label: 'OAuth 设备码登录（推荐用于 CLI）', value: 'oauth' });
     options.push({ label: 'API Key 登录', value: 'api-key' });
-    options.push({ label: '切换服务器', value: 'switch' });
-    options.push({ label: '退出', value: 'quit' });
+    if (allowSwitchServer) options.push({ label: '切换服务器', value: 'switch' });
+    options.push({ label: allowCancel ? '取消' : '退出', value: 'quit' });
     const method = await ctx.choose('登录', options, {
       description: `目标：${runtime.client.baseUrl}\n实例认证方式：${methods.join('、') || '未知'}${canPassword ? '' : '\n该实例未启用密码登录；请使用 API Key，或先在浏览器登录。'}`,
     });
@@ -252,6 +226,129 @@ async function authenticate(ctx, runtime) {
       }
     }
   }
+}
+
+async function applySavedAccountSession(runtime, entry) {
+  runtime.client.clearAuth();
+  if (entry.authType === 'api-key' && entry.apiKey) {
+    runtime.client.setApiKey(entry.apiKey);
+    const ok = await verifyApiKey(runtime.client);
+    if (!ok) return false;
+    runtime.user = { username: runtime.client.username || entry.username, isAdmin: runtime.client.isAdmin };
+    return true;
+  }
+  if (entry.authType === 'oauth' && entry.oauthAccessToken) {
+    runtime.client.setOAuthToken(entry.oauthAccessToken);
+    await runtime.client.get('/v1/models');
+    runtime.user = { username: runtime.client.username || entry.username, isAdmin: null };
+    return true;
+  }
+  runtime.client.setSession({ cookieJar: entry.cookieJar, csrfToken: entry.csrfToken, username: entry.username, isAdmin: entry.isAdmin });
+  const me = await verifySession(runtime.client);
+  if (!me) return false;
+  runtime.user = me;
+  persistClientSession(runtime.context, { username: me.username, isAdmin: runtime.client.isAdmin });
+  return true;
+}
+
+async function openAccountSwitcher(ctx, runtime) {
+  const accounts = listAccountSessions(runtime.profileName)
+    .filter(item => !item.baseUrl || item.baseUrl === runtime.client.baseUrl);
+  const currentUsername = (runtime.user && runtime.user.username) || runtime.client.username || '';
+  const authLabel = type => (type === 'api-key' ? 'API Key' : type === 'oauth' ? 'OAuth' : '会话');
+  const options = [
+    ...accounts.map(item => {
+      const isCurrent = currentUsername && item.username === currentUsername && item.authType === (runtime.client.apiKey ? 'api-key' : runtime.client.oauthAccessToken ? 'oauth' : 'session');
+      const role = item.isAdmin === true ? '管理员' : item.isAdmin === false ? '普通用户' : '未知角色';
+      return {
+        label: `${isCurrent ? '● ' : '○ '}${item.username || '未命名账号'} · ${authLabel(item.authType)} · ${role}${isCurrent ? '（当前）' : ''}`,
+        value: `switch:${item.key}`,
+      };
+    }),
+    { label: '+ 登录其他账号（保留当前登录态）', value: 'add' },
+    ...(currentUsername ? [{ label: '退出当前账号', value: 'logout' }] : []),
+  ];
+  const choice = await ctx.choose('切换账号', options, {
+    description: `服务器：${runtime.client.baseUrl}\n已保存 ${accounts.length} 个账号会话，可随时切换。`,
+  });
+  if (!choice) return;
+  if (choice === 'add') {
+    const prevSnapshot = runtime.client.sessionSnapshot();
+    const prevUser = runtime.user;
+    runtime.client.clearAuth();
+    const ok = await loginInteractive(ctx, runtime, { allowSwitchServer: false, allowCancel: true });
+    if (!ok) {
+      if (prevSnapshot.authType === 'api-key' && prevSnapshot.apiKey) runtime.client.setApiKey(prevSnapshot.apiKey);
+      else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken);
+      else if (prevSnapshot.cookieJar?.length) runtime.client.setSession(prevSnapshot);
+      runtime.user = prevUser;
+      return;
+    }
+    runtime.libraryCache = null;
+    ctx.resetPages?.();
+    ctx.notify(`已登录并切换为：${(runtime.user && runtime.user.username) || runtime.client.username}`);
+    await ctx.refresh({ preserveView: false });
+    return;
+  }
+  if (choice === 'logout') {
+    await runtime.logout(ctx);
+    return;
+  }
+  if (String(choice).startsWith('switch:')) {
+    const key = String(choice).slice(7);
+    const target = switchAccountSession(runtime.profileName, key);
+    if (!target) { ctx.notify('该账号会话不存在。'); return; }
+    try {
+      const valid = await applySavedAccountSession(runtime, target);
+      if (!valid) throw new Error('会话已失效');
+      runtime.libraryCache = null;
+      ctx.resetPages?.();
+      ctx.notify(`已切换账号：${(runtime.user && runtime.user.username) || target.username}`);
+      await ctx.refresh({ preserveView: false });
+    } catch (_) {
+      removeAccountSession(runtime.profileName, key);
+      await ctx.show('账号会话已过期', `「${target.username || key}」的登录凭证已过期，请重新登录。`);
+      await loginInteractive(ctx, runtime, { allowSwitchServer: false, allowCancel: true });
+      runtime.libraryCache = null;
+      ctx.resetPages?.();
+      await ctx.refresh({ preserveView: false });
+    }
+  }
+}
+
+async function authenticate(ctx, runtime) {
+  const health = await chooseTarget(ctx, runtime);
+  if (!health) return false;
+  if (!(await ensureSetup(ctx, runtime))) return false;
+
+  if (runtime.client.oauthAccessToken) {
+    try {
+      await runtime.client.get('/v1/models');
+      runtime.user = { username: runtime.client.username, isAdmin: null };
+      return true;
+    } catch (error) {
+      if (error.statusCode !== 401) throw error;
+      runtime.client.clearAuth();
+      if (!runtime.target?.adHoc) clearSession(runtime.profileName);
+    }
+  }
+
+  if (runtime.client.apiKey) {
+    const ok = await verifyApiKey(runtime.client);
+    if (ok) { runtime.user = { username: runtime.client.username, isAdmin: runtime.client.isAdmin }; return true; }
+    runtime.client.clearAuth();
+  } else if (runtime.client.cookieJar && runtime.client.cookieJar.length) {
+    const me = await verifySession(runtime.client);
+    if (me) {
+      runtime.user = me;
+      persistClientSession(runtime.context, { username: me.username, isAdmin: runtime.client.isAdmin });
+      return true;
+    }
+    runtime.client.clearAuth();
+    if (!runtime.target?.adHoc) clearSession(runtime.profileName);
+  }
+
+  return loginInteractive(ctx, runtime, { allowSwitchServer: true, allowCancel: false });
 }
 
 async function startLocal(ctx, runtime, demo = false) {
@@ -370,9 +467,10 @@ async function runCliTui(args = {}, { input = process.stdin, output = process.st
     },
     sidebarFooter: () => [
       (runtime.user && runtime.user.username) || runtime.client.username || runtime.profileName || 'local',
-      runtime.client.authWarning ? '权限受限' : (runtime.user || runtime.client.username ? '已连接' : '未登录'),
+      runtime.client.authWarning ? '权限受限' : (runtime.user || runtime.client.username ? `已连接${runtime.client.isAdmin === true ? ' · 管理员' : ''}` : '未登录'),
       runtime.profileName || 'local',
     ],
+    onAccountClick: ctx => openAccountSwitcher(ctx, runtime),
     navGroups,
     navAreas,
     navIcons: PAGE_ICONS,
@@ -383,4 +481,4 @@ async function runCliTui(args = {}, { input = process.stdin, output = process.st
   return run;
 }
 
-module.exports = { runCliTui, buildRuntime, authenticate, chooseTarget, buildPages };
+module.exports = { runCliTui, buildRuntime, authenticate, chooseTarget, buildPages, openAccountSwitcher };

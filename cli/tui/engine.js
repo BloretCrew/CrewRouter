@@ -94,6 +94,7 @@ async function runPagedTui({
   refreshMs = 10000,
   headerRight = null,
   sidebarFooter = null,
+  onAccountClick = null,
   navGroups = null,
   navAreas = null,
   navIcons = null,
@@ -684,7 +685,7 @@ async function runPagedTui({
     const contentStartX = side + (side ? 1 : 0) + padding + 1;
     const dimBackground = Boolean(modal);
     const ui = dimBackground ? theme.dimmed : paint;
-    hit = { cols, height, compact, side, innerX, innerW, contentStartX, rows: [], tabSpans: [], modal: null, footer: {} };
+    hit = { cols, height, compact, side, innerX, innerW, contentStartX, rows: [], tabSpans: [], modal: null, footer: {}, sidebarFooter: null };
 
     const lines = Array.from({ length: height }, () => ui(' '.repeat(cols), 'fg', 'bg'));
     function fillAnsi(styled, target) {
@@ -725,7 +726,11 @@ async function runPagedTui({
       }
       const info = sidebarFooterInfo();
       if (lineIndex === height - 3) return fill(ui(`  ${'─'.repeat(Math.max(1, side - 4))}`, 'line', bg));
-      if (lineIndex === height - 2) return fill(ui(`  ◉ ${cut(info.name, Math.max(1, side - 5))}`, 'fg', bg, true));
+      if (lineIndex === height - 2) {
+        const suffix = typeof onAccountClick === 'function' ? ' ⌄' : '';
+        const nameText = cut(info.name, Math.max(1, side - 5 - width(suffix)));
+        return fill(ui(`  ◉ ${nameText}`, 'fg', bg, true) + (suffix ? ui(suffix, 'rose', bg, true) : ''));
+      }
       if (lineIndex === height - 1) {
         const tone = /未登录|未连接/.test(info.status) ? 'mute' : /受限|失败/.test(info.status) ? 'amber' : 'sage';
         return fill(ui(`  ● ${cut(info.status, Math.max(1, side - 5))}`, tone, bg));
@@ -774,6 +779,9 @@ async function runPagedTui({
     }
     const leftPad = ui(' '.repeat(padding), 'fg', 'bg');
     if (side) {
+      if (typeof onAccountClick === 'function') {
+        hit.sidebarFooter = { start: 1, end: side, yMin: Math.max(1, height - 1), yMax: height };
+      }
       const nav = sidebarLines();
       nav.forEach((entry, offset) => {
         const lineIndex = 2 + offset;
@@ -1257,7 +1265,13 @@ async function runPagedTui({
     try { await api('/auth/logout', { method: 'GET', raw: true }); } catch (_) { /* best effort */ }
     await beginAuthentication('已退出当前登录，请重新登录。');
   }
-  const ctx = { api, ask, form, confirm, show, choose, notify, navigate, openPage: navigate, relogin, logout, refresh: (opts = {}) => load(active, { preserveView: opts?.preserveView !== false }) };
+  function resetPages() {
+    for (const st of pageStates.values()) {
+      Object.assign(st, { data: null, loading: false, refreshing: false, lastUpdated: null, error: null, scroll: 0, selected: 0, subSelected: 0, tabIndex: 0, tabViews: {}, cache: null });
+      st.version++;
+    }
+  }
+  const ctx = { api, ask, form, confirm, show, choose, notify, navigate, openPage: navigate, relogin, logout, resetPages, refresh: (opts = {}) => load(active, { preserveView: opts?.preserveView !== false }) };
 
   async function execute(action) {
     if (!action || typeof action.run !== 'function' || busy) return;
@@ -1381,6 +1395,7 @@ async function runPagedTui({
     if (key.name === 'q') { closed = true; return; }
     if (key.name === 'r') { void load(active, { preserveView: Boolean(st.data) }); return; }
     if (key.name === 's') { void navigate('service'); return; }
+    if (key.name === 'a' && typeof onAccountClick === 'function') { void execute({ label: '切换账号', run: onAccountClick }); return; }
     if (key.name === 'tab') {
       if (focus === 'menu') { if (!focusTabs()) focusContent(); }
       else if (focus === 'tabs') focusContent();
@@ -1545,6 +1560,10 @@ async function runPagedTui({
       return;
     }
     if (busy) return;
+    if (press && hit.sidebarFooter && x >= hit.sidebarFooter.start && x <= hit.sidebarFooter.end && y >= hit.sidebarFooter.yMin && y <= hit.sidebarFooter.yMax && typeof onAccountClick === 'function') {
+      void execute({ label: '切换账号', run: onAccountClick });
+      return;
+    }
     if (press && hit.compact && hit.menu && y === 1 && x >= hit.menu.start && x <= hit.menu.end) {
       compactMenu = !compactMenu;
       focus = 'menu';
