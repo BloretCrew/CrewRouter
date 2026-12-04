@@ -4,7 +4,7 @@ const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
-const { archiveProviderUsage } = require('./provider-usage-history');
+const { archiveProviderUsage, removeProviderArchiveMembership } = require('./provider-usage-history');
 const { archivePurgedUsage, lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 
@@ -105,6 +105,7 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
       [ids]
     );
     if (counts.deleted !== ids.length) throw new Error('用量清理删除数量与锁定数量不一致');
+    await removeProviderArchiveMembership(client, ids);
     return counts;
   });
 }

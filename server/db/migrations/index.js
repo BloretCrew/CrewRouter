@@ -162,6 +162,7 @@ const STARTUP_MIGRATIONS = [
     () => require('../../utils/provider-usage-history').ensureProviderUsageHistory(pool),
     () => require('../../utils/purged-usage-history').ensurePurgedUsageHistory(pool),
     () => require('../../utils/purged-usage-history').removeHistoricalSnapshotOrphans(pool),
+    () => require('../../utils/purged-usage-history').removeHistoricalProviderArchiveOrphans(pool),
     ensureModelCreatedBy,
     ensureProviderApiKeyLength,
     ensureProviderKeyScript,

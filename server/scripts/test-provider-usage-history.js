@@ -7,10 +7,10 @@ const { test } = require('node:test');
 const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
-const { ensurePurgedUsageHistory, removeHistoricalSnapshotOrphans } = require('../utils/purged-usage-history');
+const { ensurePurgedUsageHistory, removeHistoricalSnapshotOrphans, removeHistoricalProviderArchiveOrphans } = require('../utils/purged-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
 
-test('历史快照归属回收与迁移标记原子提交，并发启动只执行一次', async context => {
+test('历史用量归档归属回收与迁移标记原子提交，并发启动只执行一次', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-snapshot-orphans');
   const db = cluster.track(new Pool({ ...cluster.connection, max: 2 }));
   await cluster.assertIsolation(db);
@@ -18,6 +18,7 @@ test('历史快照归属回收与迁移标记原子提交，并发启动只执�
     CREATE TABLE usage_records (id bigint PRIMARY KEY);
     INSERT INTO usage_records VALUES (1)`);
   await ensurePurgedUsageHistory(db);
+  await ensureProviderUsageHistory(db);
   await db.query(`INSERT INTO usage_daily_snapshot_records VALUES (1), (2);
     ALTER TABLE usage_records RENAME TO unavailable_usage_records`);
   await assert.rejects(removeHistoricalSnapshotOrphans(db), { code: '42P01' });
@@ -30,6 +31,26 @@ test('历史快照归属回收与迁移标记原子提交，并发启动只执�
   assert.deepEqual((await db.query('SELECT usage_id FROM usage_daily_snapshot_records')).rows, [{ usage_id: '1' }]);
   assert.equal((await db.query('SELECT key FROM settings')).rowCount, 1);
   assert.equal(await removeHistoricalSnapshotOrphans(db), 0);
+
+  await db.query(`INSERT INTO provider_usage_archived (usage_id) VALUES (1), (2);
+    INSERT INTO provider_usage_daily_agg (agg_date, user_id, provider_id, model_id, api_key_id,
+      request_source, workspace_path, request_count, tokens_used)
+    VALUES ('2025-01-01', 1, 'p', 'm', 1, 'codex', '/project', 2, 30);`);
+  await db.query('ALTER TABLE usage_records RENAME TO unavailable_usage_records');
+  await assert.rejects(removeHistoricalProviderArchiveOrphans(db), { code: '42P01' });
+  assert.equal((await db.query('SELECT key FROM settings')).rowCount, 1);
+  assert.equal((await db.query('SELECT usage_id FROM provider_usage_archived')).rowCount, 2);
+  await db.query('ALTER TABLE unavailable_usage_records RENAME TO usage_records');
+
+  const removedProvider = await Promise.all([
+    removeHistoricalProviderArchiveOrphans(db), removeHistoricalProviderArchiveOrphans(db),
+  ]);
+  assert.deepEqual(removedProvider.sort(), [0, 1]);
+  assert.deepEqual((await db.query('SELECT usage_id FROM provider_usage_archived')).rows, [{ usage_id: '1' }]);
+  assert.deepEqual((await db.query('SELECT request_count, tokens_used FROM provider_usage_daily_agg')).rows,
+    [{ request_count: '2', tokens_used: '30' }]);
+  assert.equal((await db.query('SELECT key FROM settings')).rowCount, 2);
+  assert.equal(await removeHistoricalProviderArchiveOrphans(db), 0);
 });
 
 function loadUsagePurge(client, onCandidates, query = client.query.bind(client), release = () => {}) {
@@ -266,6 +287,7 @@ test('供应商用量归档与清理索引', async context => {
     await client.query('DROP TRIGGER reject_usage_delete ON usage_records');
     assert.deepEqual(await deleteBatch('2025-01-02T00:00:00Z', 10), { deleted: 2, analysisDeleted: 1 });
     assert.deepEqual(await snapshotIds(), ['14']);
+    assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id IN (12,13)')).rowCount, 0);
     const purged = (await client.query("SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-01' ORDER BY tokens_used")).rows;
     assert.deepEqual(purged, [{ workspace_path: '__unknown__', tokens_used: 7 }, { workspace_path: '/purge', tokens_used: 9 }]);
     assert.deepEqual(await purgedMetrics(), [{ request_count: 2, tokens_used: 16, cached_tokens: 3, weighted_tokens: 19,
@@ -295,6 +317,7 @@ test('供应商用量归档与清理索引', async context => {
     assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id >= 2147483648')).rowCount, 0);
     await client.query('DROP TRIGGER skip_usage_delete ON usage_records');
     assert.deepEqual(await deleteBatch(bigintCutoff, 10), { deleted: 2, analysisDeleted: 2 });
+    assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id >= 2147483648')).rowCount, 0);
     assert.equal((await client.query("SELECT tokens_used::int FROM provider_usage_daily_agg WHERE agg_date = '2025-01-02' AND workspace_path = '/bigint'")).rows[0].tokens_used, 10);
     await client.query(`INSERT INTO usage_records (id, created_at, user_id, provider_id, model_id, api_key_id, request_source, tokens_used, cost, plugin_meta)
       SELECT id, '2024-01-01'::timestamp + id * interval '1 minute', 1, 'p', 'm', 1, 'codex', 1, 0, NULL

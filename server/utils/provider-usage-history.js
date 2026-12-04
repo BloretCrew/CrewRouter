@@ -27,7 +27,7 @@ function normalizedUsageColumns(fields) {
   return fields.map(field => `${USAGE_FIELDS[field]} AS ${field}`).join(', ');
 }
 
-// 归档账本只保存请求 ID；每日聚合保存分析维度，清理明细后仍可关联额度。
+// 归档账本只标记仍有明细的请求，每日聚合保存清理后仍需查询的分析维度。
 async function ensureProviderUsageHistory(client) {
   await client.query(`CREATE TABLE IF NOT EXISTS provider_usage_archived (
     usage_id BIGINT PRIMARY KEY, archived_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -66,6 +66,11 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
       tokens_used=provider_usage_daily_agg.tokens_used+EXCLUDED.tokens_used,
       cost=provider_usage_daily_agg.cost+EXCLUDED.cost`, params);
   return { rows: result.rowCount || 0 };
+}
+
+// 调用方在删除明细的同一事务中持有历史锁。
+async function removeProviderArchiveMembership(client, ids) {
+  await client.query('DELETE FROM provider_usage_archived WHERE usage_id = ANY($1::bigint[])', [ids]);
 }
 
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
@@ -110,4 +115,4 @@ function usageParameter(position, type) {
   return `$${position}::${type}`;
 }
 
-module.exports = { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql };
+module.exports = { ensureProviderUsageHistory, archiveProviderUsage, removeProviderArchiveMembership, makeProviderUsageSourceSql };
