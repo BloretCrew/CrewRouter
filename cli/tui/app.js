@@ -266,17 +266,38 @@ async function openAccountSwitcher(ctx, runtime) {
       };
     }),
     { label: '+ 登录其他账号（保留当前登录态）', value: 'add' },
+    { label: '切换服务器 / Profile', value: 'switch-server' },
     ...(currentUsername ? [{ label: '退出当前账号', value: 'logout' }] : []),
   ];
   const choice = await ctx.choose('切换账号', options, {
     description: `服务器：${runtime.client.baseUrl}\n已保存 ${accounts.length} 个账号会话，可随时切换。`,
   });
   if (!choice) return;
+  if (choice === 'switch-server') {
+    const prevSnapshot = runtime.client.sessionSnapshot();
+    const prevUser = runtime.user;
+    const prevTarget = runtime.target;
+    const next = await chooseTarget(ctx, runtime, { force: true });
+    if (!next) return;
+    const ok = await authenticate(ctx, runtime);
+    if (!ok) {
+      if (prevTarget) setTarget(runtime, { name: prevTarget.name, profile: prevTarget.profile, baseUrl: prevTarget.baseUrl, save: false });
+      if (prevSnapshot.authType === 'api-key' && prevSnapshot.apiKey) runtime.client.setApiKey(prevSnapshot.apiKey);
+      else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken);
+      else if (prevSnapshot.cookieJar?.length) runtime.client.setSession(prevSnapshot);
+      runtime.user = prevUser;
+      return;
+    }
+    runtime.libraryCache = null;
+    ctx.resetPages?.();
+    await ctx.refresh({ preserveView: false });
+    return;
+  }
   if (choice === 'add') {
     const prevSnapshot = runtime.client.sessionSnapshot();
     const prevUser = runtime.user;
     runtime.client.clearAuth();
-    const ok = await loginInteractive(ctx, runtime, { allowSwitchServer: false, allowCancel: true });
+    const ok = await loginInteractive(ctx, runtime, { allowSwitchServer: true, allowCancel: true });
     if (!ok) {
       if (prevSnapshot.authType === 'api-key' && prevSnapshot.apiKey) runtime.client.setApiKey(prevSnapshot.apiKey);
       else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken);
