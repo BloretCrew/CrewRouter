@@ -7,7 +7,7 @@ const { createDailyTaskScheduler } = require('../utils/daily-task-scheduler');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('启动补跑跨过调度时间也不会重入，停止等待在途任务且不再续排', async context => {
-  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 0, 5, 3, 4) });
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date('2026-01-05T03:04:00+08:00') });
   let calls = 0;
   let complete;
   const scheduled = [];
@@ -30,7 +30,7 @@ test('启动补跑跨过调度时间也不会重入，停止等待在途任务�
   assert.deepEqual(scheduled, []);
   complete();
   await flush();
-  const next = new Date(2026, 0, 6, 3, 5);
+  const next = new Date('2026-01-06T03:05:00+08:00');
   assert.deepEqual(scheduled, [next]);
 
   context.mock.timers.tick(next.getTime() - Date.now());
@@ -48,7 +48,7 @@ test('启动补跑跨过调度时间也不会重入，停止等待在途任务�
 });
 
 test('定时任务失败后仍会续排，停止取消定时器且允许再次启动', async context => {
-  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 0, 5, 4, 4) });
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date('2026-01-05T04:04:00+08:00') });
   const failure = new Error('运行失败');
   const errors = [];
   const scheduled = [];
@@ -60,11 +60,11 @@ test('定时任务失败后仍会续排，停止取消定时器且允许再次�
   });
   scheduler.start();
   scheduler.start();
-  assert.deepEqual(scheduled, [new Date(2026, 0, 5, 4, 5)]);
+  assert.deepEqual(scheduled, [new Date('2026-01-05T04:05:00+08:00')]);
   context.mock.timers.tick(60000);
   await flush();
   assert.deepEqual(errors, [[failure, false]]);
-  assert.deepEqual(scheduled.at(-1), new Date(2026, 0, 6, 4, 5));
+  assert.deepEqual(scheduled.at(-1), new Date('2026-01-06T04:05:00+08:00'));
   await scheduler.stop();
   context.mock.timers.tick(86400000);
   await flush();

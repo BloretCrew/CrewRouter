@@ -19,7 +19,7 @@ const { pool } = require('../models/database');
 const config = require('../config-loader');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
-const { shanghaiDateString } = require('./timezone');
+const { shanghaiDateString, formatShanghaiDateTime } = require('./timezone');
 const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, invalidateRetentionConfigCache } = require('./retention-config');
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { lockUsageHistory } = require('./purged-usage-history');
@@ -402,7 +402,7 @@ const dailyAggScheduler = createDailyTaskScheduler({
   hour: 3, minute: 5,
   run: runDailyAggCatchup,
   onError: (error, initial) => reportSchedulerError(`[每日聚合] ${initial ? '启动补跑失败' : '执行异常'}: ${error.message}`),
-  onSchedule: next => Logger.info(`[每日聚合] 下次执行: ${next.toLocaleString()}`),
+  onSchedule: next => Logger.info(`[每日聚合] 下次执行: ${formatShanghaiDateTime(next)}`),
 });
 
 const retentionScheduler = createDailyTaskScheduler({
@@ -418,7 +418,7 @@ const retentionScheduler = createDailyTaskScheduler({
     logRetention(`[保留调度] 04:05 压缩与清除完成${result?.skipped ? `（${result.skipped}）` : ''}`);
   },
   onError: error => reportSchedulerError(`[保留调度] 执行异常: ${error.message}`),
-  onSchedule: next => Logger.info(`[保留调度] 下次执行: ${next.toLocaleString()}`),
+  onSchedule: next => Logger.info(`[保留调度] 下次执行: ${formatShanghaiDateTime(next)}`),
 });
 
 function startDailyAggScheduler() {

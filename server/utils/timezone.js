@@ -63,8 +63,8 @@ function formatShanghaiDateTime(date) {
 /**
  * 上海时区当日 00:00:00 对应的 Date（绝对时刻）
  */
-function shanghaiStartOfToday() {
-  const day = shanghaiDateString();
+function shanghaiStartOfToday(date) {
+  const day = shanghaiDateString(date);
   return new Date(`${day}T00:00:00+08:00`);
 }
 

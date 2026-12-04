@@ -1,5 +1,7 @@
 'use strict';
 
+const { shanghaiStartOfToday } = require('./timezone');
+
 function createDailyTaskScheduler({ hour, minute, run, onError, onSchedule }) {
   let started = false;
   let timer;
@@ -8,9 +10,9 @@ function createDailyTaskScheduler({ hour, minute, run, onError, onSchedule }) {
   function schedule() {
     if (!started) return;
     const now = new Date();
-    const next = new Date(now);
-    next.setHours(hour, minute, 0, 0);
-    if (next <= now) next.setDate(next.getDate() + 1);
+    const midnight = shanghaiStartOfToday(now);
+    const next = new Date(midnight.getTime() + (hour * 60 + minute) * 60_000);
+    if (next <= now) next.setTime(next.getTime() + 86_400_000);
     timer = setTimeout(() => {
       timer = undefined;
       execute(false);
