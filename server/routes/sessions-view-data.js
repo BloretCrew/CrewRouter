@@ -71,9 +71,9 @@ function searchDaysParam(value) {
 }
 
 function pageParams(query, defaultSize) {
-  const page = Math.max(parseInt(query.page, 10) || 1, 1);
+  const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), Number.MAX_SAFE_INTEGER);
   const pageSize = Math.min(Math.max(parseInt(query.pageSize, 10) || defaultSize, 1), MAX_PAGE_SIZE);
-  return { page, pageSize, offset: (page - 1) * pageSize };
+  return { page, pageSize, offset: Math.min((page - 1) * pageSize, Number.MAX_SAFE_INTEGER) };
 }
 
 function hasMoreCursorPage(fetchedRowCount, pageSize) {

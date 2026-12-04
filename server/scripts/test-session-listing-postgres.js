@@ -34,6 +34,7 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
 
   const calls = [];
   let previewRows;
+  let listingPlan;
   const shared = {
     ...viewData,
     SESSION_KEY_SQL,
@@ -41,6 +42,10 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
       calls.push(structuredClone(params));
       const result = await db.query(sql, params);
       if (sql.includes('AS raw_messages')) previewRows = result.rows;
+      else if (!listingPlan) {
+        const { rows } = await db.query('EXPLAIN (COSTS OFF) ' + sql, params);
+        listingPlan = rows.map(row => row['QUERY PLAN']).join('\n');
+      }
       return result;
     } },
     ensureClientEventsTable: async () => {},
@@ -64,19 +69,21 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   assert.equal(first.items[0].sessionKey, 'client-only');
   assert.equal(first.items[0].summary, 'hook summary');
   assert.equal(calls.length, 1);
+  assert.match(listingPlan, /CTE agg/);
+  assert.doesNotMatch(listingPlan, /WindowAgg/);
 
   const second = await request({ page: 2, pageSize: 1 });
   assert.equal(second.total, 3);
   assert.equal(second.items[0].requestCount, 3);
   assert.equal(second.items[0].summary, 'mine');
   assert.equal(second.items[0].lastMessagePreview, 'preview-3');
-  assert.deepEqual(calls, [[42, 7], [[3]]]);
+  assert.deepEqual(calls, [[42, 7, 1, 1], [[3]]]);
   assert.equal(previewRows[0].raw_messages, null);
 
   const filtered = await request({ page: 2, pageSize: 1, source: 'one' });
   assert.equal(filtered.items[0].requestCount, 2);
   assert.equal(filtered.items[0].lastMessagePreview, 'preview-2');
-  assert.deepEqual(calls, [[42, 7, 'one'], [[2]]]);
+  assert.deepEqual(calls, [[42, 7, 1, 1, 'one'], [[2]]]);
 
   await db.query(`UPDATE usage_records SET messages = '[
     {"role":"system","content":"<cwd>/workspace/demo</cwd>"},
@@ -85,9 +92,28 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
     {"role":"user","content":"latest text"}
   ]' WHERE id = 2`);
   const parsed = await request({ page: 2, pageSize: 1, source: 'one' });
-  assert.deepEqual(calls, [[42, 7, 'one'], [[2]]]);
+  assert.deepEqual(calls, [[42, 7, 1, 1, 'one'], [[2]]]);
   assert.equal(parsed.items[0].toolCallCount, 2);
   assert.equal(parsed.items[0].lastToolName, 'last');
   assert.equal(parsed.items[0].cwd, '/workspace/demo');
   assert.equal(parsed.items[0].lastMessagePreview, 'latest text');
+
+  const beyond = await request({ page: 4, pageSize: 1 });
+  assert.equal(beyond.total, 3);
+  assert.deepEqual(Array.from(beyond.items), []);
+  assert.deepEqual(calls, [[42, 7, 3, 1]]);
+  const filteredBeyond = await request({ page: 2, pageSize: 2, source: 'two' });
+  assert.equal(filteredBeyond.total, 2);
+  assert.deepEqual(Array.from(filteredBeyond.items), []);
+  assert.equal(calls.length, 1);
+  const veryFar = await request({ page: '9'.repeat(400) });
+  assert.equal(veryFar.total, 3);
+  assert.equal(veryFar.items.length, 0);
+  assert.equal(calls[0][2], Number.MAX_SAFE_INTEGER);
+
+  await db.query(`ALTER TABLE usage_records ALTER COLUMN id TYPE bigint;
+    UPDATE usage_records SET id = 9223372036854775807 WHERE id = 3`);
+  const bigint = await request({ page: 2, pageSize: 1 });
+  assert.equal(bigint.items[0].lastMessagePreview, 'preview-3');
+  assert.deepEqual(calls[1], [['9223372036854775807']]);
 });

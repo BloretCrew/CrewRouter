@@ -11,12 +11,8 @@ router.get('/sessions', requireAuth, async (req, res) => {
 
   try {
     await ensureClientEventsTable();
-    const params = [userId, days];
-    let sourceFilter = '';
-    if (source) {
-      params.push(source);
-      sourceFilter = `AND COALESCE(u.request_source, 'unknown') = $${params.length}`;
-    }
+    const params = [userId, days, offset, pageSize];
+    const sourceFilter = source ? `AND COALESCE(u.request_source, 'unknown') = $${params.push(source)}` : '';
 
     const aggregated = await pool.query(`
       WITH usage_agg AS (
@@ -37,17 +33,18 @@ router.get('/sessions', requireAuth, async (req, res) => {
         FROM client_events WHERE user_id = $1 AND ts >= NOW() - ($2::int * INTERVAL '1 day')
           AND logical_session_id IS NOT NULL
         GROUP BY logical_session_id
-      ), agg AS (
+      ), agg AS MATERIALIZED (
         SELECT * FROM usage_agg UNION ALL
         SELECT c.* FROM client_agg c WHERE NOT EXISTS (SELECT 1 FROM usage_agg u WHERE u.session_key = c.session_key)
       ), page_rows AS MATERIALIZED (
-        SELECT agg.*, COUNT(*) OVER ()::int AS grand_total
+        SELECT agg.*
         FROM agg
         ORDER BY agg.last_seen DESC, agg.session_key ASC
-        OFFSET ${offset} LIMIT ${pageSize}
+        OFFSET $3::bigint LIMIT $4::int
       )
-      SELECT page_rows.*, latest.id AS last_record_id, ss.summary, ss.created_at AS summary_created_at
-      FROM page_rows
+      SELECT page_rows.*, metadata.grand_total, latest.id AS last_record_id, ss.summary, ss.created_at AS summary_created_at
+      FROM (SELECT COUNT(*)::int AS grand_total FROM agg) metadata
+      LEFT JOIN page_rows ON true
       LEFT JOIN LATERAL (
         SELECT MAX(u.id) AS id FROM usage_records u
         WHERE page_rows.request_count > 0 AND u.user_id = $1 AND u.created_at = page_rows.last_seen
@@ -58,8 +55,8 @@ router.get('/sessions', requireAuth, async (req, res) => {
       ORDER BY page_rows.last_seen DESC, page_rows.session_key ASC
     `, params);
 
-    const rows = aggregated.rows;
-    const total = rows.length ? Number(rows[0].grand_total || 0) : 0;
+    const total = Number(aggregated.rows[0].grand_total);
+    const rows = aggregated.rows.filter(row => row.session_key != null);
 
     const details = new Map();
     const ids = rows.map(row => row.last_record_id).filter(id => id != null);
@@ -89,7 +86,7 @@ router.get('/sessions', requireAuth, async (req, res) => {
           )) AS last_tool_name
           OFFSET 0
         ) tool
-        WHERE u.id = ANY($1::int[])
+        WHERE u.id = ANY($1::bigint[])
       `, [ids]);
 
       for (const row of detailRows.rows) {
