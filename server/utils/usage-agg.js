@@ -24,8 +24,7 @@ const { DEFAULT_DETAIL_WINDOW_DAYS, DEFAULT_COMPRESS_DAYS, getRetentionConfig, i
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
-const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS } = require('./usage-daily-metrics');
-const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
+const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS, matchDailyUsageGroup, snapshotHasRequest } = require('./usage-daily-metrics');
 const { createDailyTaskScheduler } = require('./daily-task-scheduler');
 
 const AGG_TABLE = 'usage_daily_agg';
@@ -36,9 +35,6 @@ const SNAPSHOT_ELIGIBILITY = `NOT EXISTS (
   SELECT 1 FROM usage_purged_daily_agg purged
   WHERE purged.user_id = COALESCE(usage_records.user_id, 0)
     AND purged.agg_date = usage_records.created_at::date
-)`;
-const missingSnapshotMembership = usageId => `NOT EXISTS (
-  SELECT 1 FROM usage_daily_snapshot_records membership WHERE membership.usage_id = ${usageId}
 )`;
 
 let aggTableReady = false;
@@ -267,7 +263,7 @@ async function aggregateDateRange(startDate, endDate) {
      ), recorded_membership AS (
        INSERT INTO usage_daily_snapshot_records (usage_id)
        SELECT id FROM snapshot_records
-       WHERE ${missingSnapshotMembership('snapshot_records.id')}
+       WHERE NOT ${snapshotHasRequest('snapshot_records.id')}
        ORDER BY id
        ON CONFLICT (usage_id) DO NOTHING
      )
@@ -372,14 +368,10 @@ async function runDailyAggCatchup() {
   const { rows: dates } = await pool.query(
     `SELECT to_char(created_at::date, 'YYYY-MM-DD') AS date FROM usage_records
      WHERE created_at < $1::date AND ${SNAPSHOT_ELIGIBILITY}
-       AND ${missingSnapshotMembership('usage_records.id')}
+       AND NOT ${snapshotHasRequest('usage_records.id')}
        AND NOT EXISTS (
          SELECT 1 FROM ${AGG_TABLE} snapshot
-         WHERE NOT snapshot.tracks_requests AND snapshot.agg_date = usage_records.created_at::date
-           AND snapshot.user_id = COALESCE(usage_records.user_id, 0)
-           AND snapshot.model_id = COALESCE(usage_records.model_id, '')
-           AND snapshot.api_key_id = COALESCE(usage_records.api_key_id, 0)
-           AND snapshot.request_source = ${normalizedUsageSourceSql('usage_records.request_source')}
+         WHERE NOT snapshot.tracks_requests AND ${matchDailyUsageGroup('snapshot', 'usage_records')}
        )
      GROUP BY created_at::date ORDER BY created_at::date`,
     [today]
