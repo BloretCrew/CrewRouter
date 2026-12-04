@@ -8,6 +8,7 @@ const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const viewData = require('../routes/sessions-view-data');
+const { ensureUsageSessionIndex } = require('../utils/usage-log-indexes');
 
 test('会话预览保留文本和工具顺序，并跳过旧文本和大字段', () => {
   const unread = () => assert.fail('预览无需读取此字段');
@@ -56,6 +57,8 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   const calls = [];
   let previewRows;
   let listingPlan;
+  let inspectLatest = false;
+  let latestPlan;
   let afterAggregation;
   let releases = 0;
   const shared = {
@@ -64,6 +67,10 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
       if (params) calls.push(structuredClone(params));
       const result = await db.query(sql, params);
       if (sql.includes('AS raw_messages')) previewRows = result.rows;
+      else if (sql.includes('WITH usage_agg') && inspectLatest) {
+        const { rows } = await db.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + sql, params);
+        latestPlan = rows[0]['QUERY PLAN'][0].Plan;
+      }
       else if (sql.includes('WITH usage_agg') && !listingPlan) {
         const { rows } = await db.query('EXPLAIN (COSTS OFF) ' + sql, params);
         listingPlan = rows.map(row => row['QUERY PLAN']).join('\n');
@@ -182,4 +189,28 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   const afterPurge = await request({ page: 2, pageSize: 1, source: 'two' });
   assert.equal(afterPurge.total, 1);
   assert.equal(afterPurge.items.length, 0);
+
+  await db.query(`INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages, response, request_source)
+    SELECT id, 42, NOW(),
+      jsonb_build_object('attribution', jsonb_build_object('sessionId',
+        CASE WHEN id <= 6000 THEN 'same-time' ELSE 'unrelated-' || id END)),
+      '[{"role":"tool","name":"lookup"}]', 'preview-' || id,
+      CASE WHEN id <= 5999 THEN 'pruned' ELSE 'other' END
+    FROM generate_series(1000, 16000) id`);
+  await ensureUsageSessionIndex(db);
+  await db.query('ANALYZE usage_records');
+  inspectLatest = true;
+  const sameTime = await request({ pageSize: 1, source: 'pruned' });
+  assert.equal(sameTime.items[0].sessionKey, 'same-time');
+  assert.equal(sameTime.items[0].requestCount, 5000);
+  assert.equal(sameTime.items[0].lastMessagePreview, 'preview-5999');
+  function* planNodes(plan) {
+    yield plan;
+    for (const child of plan.Plans || []) yield* planNodes(child);
+  }
+  const latestScan = Array.from(planNodes(latestPlan)).find(node =>
+    node['Index Name'] === 'idx_usage_records_session_order' && node['Scan Direction'] === 'Backward');
+  assert.ok(latestScan);
+  assert.equal(latestScan['Actual Rows'], 1);
+  assert.equal(latestScan['Rows Removed by Filter'], 1);
 });

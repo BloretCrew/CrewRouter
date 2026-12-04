@@ -44,10 +44,13 @@ async function readSessionListing(db, { userId, days, offset, pageSize, source }
     FROM (SELECT COUNT(*)::int AS grand_total FROM agg) metadata
     LEFT JOIN page_rows ON true
     LEFT JOIN LATERAL (
-      SELECT MAX(u.id) AS id FROM usage_records u
-      WHERE page_rows.request_count > 0 AND u.user_id = $1 AND u.created_at = page_rows.last_seen
+      -- 固定会话和时间后，按会话索引逆序取首条符合来源条件的记录。
+      SELECT u.id FROM usage_records u
+      WHERE page_rows.request_count > 0 AND u.user_id = $1
         AND md5(${SESSION_KEY_SQL}) = md5(page_rows.session_key) AND ${SESSION_KEY_SQL} = page_rows.session_key
+        AND (u.created_at IS NULL) = false AND COALESCE(u.created_at, '-infinity') = page_rows.last_seen
         ${sourceFilter}
+      ORDER BY ${sessionOrderColumns('u', true)} LIMIT 1
     ) latest ON true
     LEFT JOIN session_summaries ss ON ss.user_id = $1 AND ss.session_key = page_rows.session_key
     ORDER BY page_rows.last_seen DESC, page_rows.session_key ASC
