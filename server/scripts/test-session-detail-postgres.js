@@ -87,7 +87,10 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   let handler;
   const module = { exports: {} };
   const router = { get(_path, _auth, callback) { handler = callback; } };
-  const dependencies = { express: { Router: () => router }, './shared': shared, './detail-queries': detailQueries };
+  const dependencies = {
+    express: { Router: () => router }, './shared': shared, './detail-queries': detailQueries,
+    './timeline-order': require('../routes/sessions-view/timeline-order'),
+  };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/details'), 'utf8'), {
     module, require: name => dependencies[name],
   });
@@ -202,8 +205,13 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.deepEqual(microsecondNext.records.map(row => row.id), [12, 'client-102']);
   assert.deepEqual((await request({ page: 2, pageSize: 1 }, 'microseconds')).records, microsecondNext.records);
   const microsecondLast = await request({ pageSize: 1, beforeId: microsecondNext.nextCursor.beforeId }, 'microseconds');
-  assert.deepEqual(microsecondLast.records.map(row => row.id), [11, 'client-101']);
+  assert.deepEqual(microsecondLast.records.map(row => row.id), ['client-101', 11]);
   assert.equal(microsecondLast.nextCursor, null);
+  await db.query(`UPDATE client_events SET id = 99 WHERE id = 104;
+    UPDATE client_events SET ts = ts + INTERVAL '4 microseconds' WHERE id = 102`);
+  const mixedMicroseconds = await request({ pageSize: 3 }, 'microseconds');
+  assert.deepEqual(mixedMicroseconds.records.map(row => row.id),
+    ['client-101', 11, 12, 13, 'client-99', 'client-103', 'client-105', 'client-102']);
   const foreignCursor = await request({ pageSize: 1, beforeId: 7 }, 'microseconds');
   assert.equal(foreignCursor.records.length, 0);
 

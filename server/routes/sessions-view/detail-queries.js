@@ -77,6 +77,7 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
           ))::timestamptz::text AS upper_time
       )
       SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_delta, event_bounds.*, chain_rows.is_page_row,
+             trunc(EXTRACT(EPOCH FROM usage_records.created_at::timestamptz) * 1000000)::text AS timeline_time,
              CASE WHEN chain_rows.is_page_row THEN response END AS response,
              CASE WHEN chain_rows.is_page_row THEN reasoning_content END AS reasoning_content
       FROM metadata LEFT JOIN chain_rows ON true
@@ -120,7 +121,8 @@ async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTim
   const hasMoreSql = pagination ? '(SELECT COUNT(*) > $4::int FROM candidates)' : 'false';
   const { rows: clientRows } = await db.query(
     `${pageCtes}
-     SELECT page_events.*, metadata.total, ${hasMoreSql} AS has_more
+     SELECT page_events.*, metadata.total, ${hasMoreSql} AS has_more,
+       trunc(EXTRACT(EPOCH FROM page_events.ts) * 1000000)::text AS timeline_time
      FROM (SELECT COUNT(*)::int AS total FROM client_events WHERE ${clientWhere}) metadata
      LEFT JOIN (
        SELECT id, harness, event, session_id, tool_name, cwd, ts, payload

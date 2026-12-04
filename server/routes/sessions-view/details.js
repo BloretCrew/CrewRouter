@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { readUsagePage, readClientEventPage } = require('./detail-queries');
+const { sortTimeline } = require('./timeline-order');
 const router = express.Router();
 const {
   pool, requireAuth, Logger, ensureClientEventsTable, clientEventToTimeline, pageParams,
@@ -49,7 +50,7 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
         eventsTruncated: false,
       });
     }
-    if (!eventsOnly) records.sort((a, b) => new Date(a.ts) - new Date(b.ts) || String(a.id).localeCompare(String(b.id)));
+    if (!eventsOnly) sortTimeline(records, rawDetailRows, clientPage.rows);
     const nextCursor = eventsOnly ? buildDetailNextCursor(clientPage.hasMore, {
       created_at: records[0]?.ts, id: records[0]?.id,
     }) : buildDetailNextCursor(usagePage.hasMore, rawDetailRows[0]);
