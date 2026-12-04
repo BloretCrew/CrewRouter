@@ -9,6 +9,7 @@ const { createIsolatedPostgresFixture } = require('./test-support/isolated-postg
 const { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql } = require('../utils/provider-usage-history');
 const { ensurePurgedUsageHistory, removeHistoricalSnapshotOrphans, removeHistoricalProviderArchiveOrphans } = require('../utils/purged-usage-history');
 const { ensureUsagePurgeIndex } = require('../utils/usage-log-indexes');
+const { buildCompressionPlan, expandSessionMessages } = require('../utils/usage-compress-codec');
 
 test('历史用量归档归属回收与迁移标记原子提交，并发启动只执行一次', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'usage-snapshot-orphans');
@@ -268,7 +269,9 @@ test('供应商用量归档与清理索引', async context => {
       CREATE TRIGGER reject_usage_delete BEFORE DELETE ON usage_records
       FOR EACH ROW WHEN (OLD.id = 12) EXECUTE FUNCTION reject_usage_delete();`);
     const { deleteBatch } = loadUsagePurge(client);
-    await client.query(`ALTER TABLE usage_records ADD COLUMN cached_tokens bigint, ADD COLUMN weighted_tokens bigint,
+    await client.query(`ALTER TABLE usage_records ADD COLUMN messages jsonb, ADD COLUMN storage_mode text,
+      ADD COLUMN delta_seq int, ADD COLUMN delta_base int,
+      ADD COLUMN cached_tokens bigint, ADD COLUMN weighted_tokens bigint,
       ADD COLUMN latency_ms integer, ADD COLUMN prompt_tokens bigint, ADD COLUMN completion_tokens bigint;
       UPDATE usage_records SET cached_tokens = 2, weighted_tokens = 11, latency_ms = 20, prompt_tokens = 6, completion_tokens = 3 WHERE id = 12;
       UPDATE usage_records SET cached_tokens = 1, weighted_tokens = 8, prompt_tokens = 4, completion_tokens = 3 WHERE id = 13`);
@@ -397,6 +400,31 @@ test('供应商用量归档与清理索引', async context => {
     assert.equal((await runPurgeOnce()).deleted, 1);
     assert.deepEqual((await client.query('SELECT id FROM usage_records WHERE id BETWEEN 31 AND 33 ORDER BY id')).rows,
       [{ id: '32' }, { id: '33' }]);
+
+    const compressed = Array.from({ length: 21 }, (_, index) => ({ id: 41 + index, messages: ['prefix', 'shared', index] }));
+    await client.query(`INSERT INTO usage_records (id, created_at, user_id, provider_id, model_id, api_key_id,
+      request_source, tokens_used, plugin_meta, messages, storage_mode, delta_seq, delta_base)
+      SELECT id, '2021-01-01'::timestamp + id * interval '1 minute', 1, 'p', 'm', 1, 'codex', id,
+        '{"attribution":{"sessionId":"trimmed","archived":true}}', messages, storage_mode, delta_seq, delta_base
+      FROM jsonb_to_recordset($1::jsonb) AS plan(id bigint, messages jsonb, storage_mode text, delta_seq int, delta_base int)
+    `, [JSON.stringify(buildCompressionPlan(compressed))]);
+    await client.query(`INSERT INTO usage_records (id, created_at, plugin_meta, messages)
+      VALUES (62, '2021-01-01 00:58:30', '{"attribution":{"sessionId":"trimmed"}}', '["late write"]')`);
+    const readCompressed = async () => (await client.query(`SELECT id, messages, storage_mode, delta_seq, delta_base
+      FROM usage_records WHERE id BETWEEN 41 AND 61 ORDER BY id`)).rows;
+    await client.query(`CREATE TRIGGER reject_anchor_delete BEFORE DELETE ON usage_records
+      FOR EACH ROW WHEN (OLD.id = 41) EXECUTE FUNCTION reject_usage_delete()`);
+    await assert.rejects(deleteBatch('2022-01-01T00:00:00Z', 1), /test purge failure/);
+    assert.deepEqual((await readCompressed()).map(row => row.storage_mode), ['full', ...Array(20).fill('delta')]);
+    await client.query('DROP TRIGGER reject_anchor_delete ON usage_records');
+    assert.deepEqual(await deleteBatch('2020-12-31T16:59:00Z', 50), { deleted: 18, analysisDeleted: 0 });
+    const survivors = await readCompressed();
+    assert.deepEqual(survivors.map(row => [row.storage_mode, row.delta_seq, row.delta_base]),
+      [['full', 19, null], ['delta', 20, 2], ['delta', 21, 2]]);
+    assert.deepEqual(expandSessionMessages(survivors), compressed.slice(18).map(row => row.messages));
+    assert.deepEqual(await deleteBatch('2022-01-01T00:00:00Z', 2), { deleted: 2, analysisDeleted: 0 });
+    assert.deepEqual((await readCompressed()).map(row => row.messages), [compressed.at(-1).messages]);
+    assert.deepEqual((await client.query('SELECT messages FROM usage_records WHERE id = 62')).rows, [{ messages: ['late write'] }]);
     console.log('PASS provider usage archive: idempotence, rollback, Shanghai dates, isolation, purge continuity, late arrivals');
   } finally {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

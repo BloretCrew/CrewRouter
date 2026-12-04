@@ -8,6 +8,7 @@ const { APP_TIMEZONE } = require('./timezone');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { archivePurgedUsage, lockUsageHistory } = require('./purged-usage-history');
+const { rebaseSurvivingDeltas } = require('./usage-purge-compression');
 const { withTransaction } = require('./postgres-transaction');
 
 const DEFAULTS = {
@@ -79,7 +80,7 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
   return withTransaction(pool, async client => {
     await lockUsageHistory(client);
     const candidates = await client.query(
-      `SELECT id
+      `SELECT id, delta_seq
        FROM usage_records u
        WHERE ${purgeEligibility(sizeTriggered)}
        ${PURGE_ORDER}
@@ -90,6 +91,9 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
     const ids = candidates.rows.map((row) => row.id);
     if (ids.length === 0) return { deleted: 0, analysisDeleted: 0 };
 
+    if (candidates.rows.some(row => row.delta_seq != null)) {
+      await rebaseSurvivingDeltas(client, ids);
+    }
     await archiveProviderUsage(client, { ids });
     await archivePurgedUsage(client, ids);
     const { rows: [counts] } = await client.query(
