@@ -5,7 +5,9 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
+const { createRequire } = require('node:module');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
+const { ensureUsageSessionIndex } = require('../utils/usage-log-indexes');
 
 test('会话搜索计算完整命中数，仅拉取有限的预览候选', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'session-search');
@@ -20,20 +22,27 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
     SELECT 42, NOW() - make_interval(mins => session_no),
       jsonb_build_object('attribution', jsonb_build_object('sessionId', 'session-' || session_no)),
       '[{"role":"user","content":"locate %_ here"}]', NULL, 'older'
-    FROM generate_series(1, 25) AS sessions(session_no), generate_series(1, 30);
+    FROM generate_series(1, 25) AS sessions(session_no), generate_series(1, 150);
     INSERT INTO usage_records (user_id, created_at, plugin_meta, response, request_source) VALUES
       (42, NOW(), '{"attribution":{"sessionId":"session-1"}}', 'latest %_ response', 'latest'),
       (99, NOW(), '{"attribution":{"sessionId":"private"}}', 'private %_ response', 'private'),
       (42, NOW() - INTERVAL '8 days', '{"attribution":{"sessionId":"expired"}}', 'expired %_ response', 'old'),
       (42, NOW(), '{"attribution":{"sessionId":"wildcard"}}', 'not a literal match', 'other');`);
+  await ensureUsageSessionIndex(db);
+  await db.query('ANALYZE usage_records');
 
   let fetched;
   let previewRows;
+  let previewPlan;
   const searchLimits = require('../routes/sessions-view/search-limits');
   const shared = {
     ...require('../routes/sessions-view-data'),
     pool: { async query(sql, params) {
       const result = await db.query(sql, params);
+      if (!previewPlan) {
+        const { rows } = await db.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + sql, params);
+        previewPlan = rows[0]['QUERY PLAN'][0].Plan;
+      }
       fetched = result.rows.length;
       previewRows = result.rows;
       return result;
@@ -46,8 +55,10 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
     './shared': shared,
     './search-limits': searchLimits,
   };
-  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/search'), 'utf8'), {
-    module: { exports: {} }, require: name => routeDependencies[name],
+  const searchPath = require.resolve('../routes/sessions-view/search');
+  const localRequire = createRequire(searchPath);
+  runInNewContext(readFileSync(searchPath, 'utf8'), {
+    module: { exports: {} }, require: name => routeDependencies[name] ?? localRequire(name),
   });
 
   async function search(q) {
@@ -61,10 +72,18 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   assert.equal(result.totalSessions, 25);
   assert.equal(result.results.length, 20);
   assert.equal(fetched, 240);
+  const planNodes = node => [node, ...(node.Plans || []).flatMap(planNodes)];
+  const nodes = planNodes(previewPlan);
+  assert.equal(nodes.filter(node => node['Node Type'] === 'WindowAgg').length, 1);
+  const previewLimit = nodes.find(node => node['Node Type'] === 'Limit' && node['Actual Loops'] === 20);
+  assert.equal(previewLimit?.['Actual Rows'], 12);
+  const sessionIndex = planNodes(previewLimit).find(node => node['Index Name'] === 'idx_usage_records_session_order');
+  assert.match(sessionIndex?.['Index Cond'] ?? '', /top_sessions\.session_key/);
+  assert.match(sessionIndex?.['Index Cond'] ?? '', /top_sessions\.last_seen/);
   const [latest] = result.results;
   assert.equal(latest.sessionKey, 'session-1');
   assert.equal(latest.harness, 'latest');
-  assert.equal(latest.matchCount, 31);
+  assert.equal(latest.matchCount, 151);
   assert.ok(latest.lastSeen > latest.firstSeen);
   assert.equal(latest.previews.length, 3);
   assert.equal(latest.previews[0].excerpt, 'latest <<<MARK>>>%_<<<END>>> response');
