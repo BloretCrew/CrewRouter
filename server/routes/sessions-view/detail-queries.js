@@ -23,14 +23,15 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
         SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
       ), cursor_row AS (
         SELECT id, created_at FROM usage_records WHERE id = $3::bigint AND ${sessionWhere}
-      ), candidates AS MATERIALIZED (
+      ), window_rows AS MATERIALIZED (
         SELECT compressed.* FROM session_mode mode
         CROSS JOIN LATERAL (
           SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
           FROM usage_records usage LEFT JOIN cursor_row cursor ON true
           WHERE mode.has_delta AND ${scopedUsage}
             AND ($3::bigint IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
-          ORDER BY ${sessionOrderColumns('usage', true)} OFFSET $5::bigint LIMIT $4::int + 1
+          ORDER BY ${sessionOrderColumns('usage', true)} OFFSET GREATEST(0, $5::bigint - 1)
+          LIMIT $4::int + 1 + ($5::bigint > 0)::int
         ) compressed
         UNION ALL
         SELECT plain.* FROM session_mode mode
@@ -39,8 +40,11 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
           FROM usage_records usage LEFT JOIN cursor_row cursor ON true
           WHERE NOT mode.has_delta AND ${scopedUsage} AND usage.created_at >= NOW() - INTERVAL '90 days'
             AND ($3::bigint IS NULL OR (usage.created_at, usage.id) < (cursor.created_at, cursor.id))
-          ORDER BY usage.created_at DESC, usage.id DESC OFFSET $5::bigint LIMIT $4::int + 1
+          ORDER BY usage.created_at DESC, usage.id DESC OFFSET GREATEST(0, $5::bigint - 1)
+          LIMIT $4::int + 1 + ($5::bigint > 0)::int
         ) plain
+      ), candidates AS MATERIALIZED (
+        SELECT * FROM window_rows ORDER BY created_at DESC, id DESC OFFSET ($5::bigint > 0)::int
       ), page_rows AS MATERIALIZED (
         SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
       ), first_row AS (
@@ -63,44 +67,46 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
       ), metadata AS (
         SELECT has_delta,
                CASE WHEN has_delta THEN (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere})
-                    ELSE (SELECT COUNT(*)::int FROM usage_records WHERE ${baseWhere}) END AS total,
-               (SELECT COUNT(*) > $4::int FROM candidates) AS has_more
+                    ELSE (SELECT COUNT(*)::int FROM usage_records WHERE ${baseWhere}) END AS total
         FROM session_mode
+      ), event_bounds AS (
+        SELECT (SELECT COUNT(*) > $4::int FROM candidates) AS has_more,
+          (SELECT first_row.created_at::timestamptz::text FROM first_row) AS lower_time,
+          COALESCE((SELECT cursor_row.created_at FROM cursor_row), (
+            SELECT created_at FROM window_rows WHERE $5::bigint > 0 ORDER BY created_at DESC, id DESC LIMIT 1
+          ))::timestamptz::text AS upper_time
       )
-      SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_delta, metadata.has_more, chain_rows.is_page_row,
+      SELECT ${DETAIL_COLUMNS}, metadata.total, metadata.has_delta, event_bounds.*, chain_rows.is_page_row,
              CASE WHEN chain_rows.is_page_row THEN response END AS response,
              CASE WHEN chain_rows.is_page_row THEN reasoning_content END AS reasoning_content
       FROM metadata LEFT JOIN chain_rows ON true
       LEFT JOIN usage_records USING (id)
+      CROSS JOIN event_bounds
       ORDER BY created_at, id
     `, [userId, sessionKey, cursor?.id ?? null, pageSize, cursor ? 0 : offset]);
-  const { total, has_delta: hasDelta, has_more: hasMore } = rows[0];
+  const { total, has_delta: hasDelta, has_more: hasMore, lower_time: lowerTime, upper_time: upperTime } = rows[0];
   const pageStart = rows.findIndex(row => row.is_page_row);
   if (pageStart < 0) return { total, hasMore, rows: [] };
   const pageRows = rows.slice(pageStart);
   const expanded = hasDelta ? expandSessionMessages(rows, pageStart) : null;
-  return { total, hasMore, rows: expanded
+  return { total, hasMore, lowerTime: hasMore ? lowerTime ?? 'infinity' : null, upperTime, rows: expanded
     ? pageRows.map((row, index) => ({ ...row, messages: expanded[index] }))
     : pageRows };
 }
 
-async function readClientEventPage(db, { userId, sessionKey, firstTimestamp, lastTimestamp }) {
-  const clientBounds = firstTimestamp && lastTimestamp
-    ? 'AND ts >= $3::timestamptz AND ts <= $4::timestamptz'
-    : '';
-  const clientParams = firstTimestamp && lastTimestamp
-    ? [userId, sessionKey, firstTimestamp, lastTimestamp]
-    : [userId, sessionKey];
+async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTime, includeEvents }) {
   const clientWhere = `user_id = $1 AND logical_session_id = $2 AND ts >= NOW() - INTERVAL '90 days'`;
   const { rows: clientRows } = await db.query(
     `SELECT page_events.*, metadata.total
      FROM (SELECT COUNT(*)::int AS total FROM client_events WHERE ${clientWhere}) metadata
      LEFT JOIN (
        SELECT id, harness, event, session_id, tool_name, cwd, ts, payload
-       FROM client_events WHERE ${clientWhere} ${clientBounds}
+       FROM client_events WHERE ${clientWhere} AND $5::boolean
+         AND ($3::timestamptz IS NULL OR ts >= $3::timestamptz)
+         AND ($4::timestamptz IS NULL OR ts < $4::timestamptz)
      ) page_events ON true
      ORDER BY ts ASC, id ASC`,
-    clientParams
+    [userId, sessionKey, lowerTime, upperTime, includeEvents]
   );
   return { total: clientRows[0].total, rows: clientRows.filter(row => row.id != null) };
 }

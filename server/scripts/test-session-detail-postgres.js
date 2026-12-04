@@ -130,19 +130,19 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   const plain = await request({ pageSize: 2 }, 'other');
   assert.equal(queryLog.length - queryStart, 2);
   assert.equal(plain.total, 3);
-  assert.deepEqual(plain.records.map(row => row.id), [8, 'client-1']);
-  assert.deepEqual(plain.records[0].messages, ['other session']);
+  assert.deepEqual(plain.records.map(row => row.id), ['client-2', 8, 'client-1']);
+  assert.deepEqual(plain.records[1].messages, ['other session']);
   assert.equal(plain.nextCursor, null);
-  const plainCursor = await request({ pageSize: 2, beforeCreatedAt: plain.records[0].ts.toISOString(), beforeId: 8 }, 'other');
+  const plainCursor = await request({ pageSize: 2, beforeId: 8 }, 'other');
   assert.equal(plainCursor.total, 3);
-  assert.deepEqual(plainCursor.records.map(row => row.id), ['client-2', 'client-1']);
+  assert.deepEqual(plainCursor.records, []);
   assert.equal(plainCursor.nextCursor, null);
   const emptyEventsPage = await request({ pageSize: 2 }, 'empty-events-page');
   assert.equal(emptyEventsPage.total, 2);
-  assert.deepEqual(emptyEventsPage.records.map(row => row.id), [9]);
+  assert.deepEqual(emptyEventsPage.records.map(row => row.id), ['client-7', 9]);
   const beyondEnd = await request({ page: 3, pageSize: 2 }, 'other');
   assert.equal(beyondEnd.total, 3);
-  assert.deepEqual(beyondEnd.records.map(row => row.id), ['client-2', 'client-1']);
+  assert.deepEqual(beyondEnd.records, []);
   assert.equal(beyondEnd.nextCursor, null);
   const noUsage = await request({ pageSize: 2 }, 'events-only');
   assert.equal(noUsage.total, 0);
@@ -160,12 +160,17 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     SELECT id, 42, date_trunc('day', NOW()) + id * INTERVAL '1 microsecond',
       '{"attribution":{"sessionId":"microseconds"}}', jsonb_build_array(id)
     FROM generate_series(11, 13) id`);
+  await db.query(`INSERT INTO client_events (id, user_id, logical_session_id, event, ts)
+    SELECT id, 42, 'microseconds', 'session_start', date_trunc('day', NOW()) + micros * INTERVAL '1 microsecond'
+    FROM (VALUES (101, 10), (102, 12), (103, 13), (104, 13), (105, 14)) input(id, micros)`);
   const microsecondHead = await request({ pageSize: 1 }, 'microseconds');
   assert.equal(microsecondHead.nextCursor.beforeId, 13);
   const microsecondNext = await request({ pageSize: 1, ...JSON.parse(JSON.stringify(microsecondHead.nextCursor)) }, 'microseconds');
-  assert.deepEqual(microsecondNext.records.map(row => row.id), [12]);
+  assert.deepEqual(microsecondHead.records.map(row => row.id), [13, 'client-103', 'client-104', 'client-105']);
+  assert.deepEqual(microsecondNext.records.map(row => row.id), [12, 'client-102']);
+  assert.deepEqual((await request({ page: 2, pageSize: 1 }, 'microseconds')).records, microsecondNext.records);
   const microsecondLast = await request({ pageSize: 1, beforeId: microsecondNext.nextCursor.beforeId }, 'microseconds');
-  assert.deepEqual(microsecondLast.records.map(row => row.id), [11]);
+  assert.deepEqual(microsecondLast.records.map(row => row.id), [11, 'client-101']);
   assert.equal(microsecondLast.nextCursor, null);
   const foreignCursor = await request({ pageSize: 1, beforeId: 7 }, 'microseconds');
   assert.equal(foreignCursor.records.length, 0);

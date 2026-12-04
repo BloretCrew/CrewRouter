@@ -23,11 +23,13 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
 
     const records = buildDetailRecords(rawDetailRows);
     // 客户端 hook 事件与 usage 记录使用同一 logical_session_id 汇合，不能只在独立看板展示。
+    // 相邻页共享同一个时间边界，边界事件归较新页。
     await ensureClientEventsTable();
     const clientPage = await readClientEventPage(pool, {
       userId, sessionKey,
-      firstTimestamp: rawDetailRows[0]?.created_at,
-      lastTimestamp: rawDetailRows.at(-1)?.created_at,
+      lowerTime: usagePage.lowerTime ?? null,
+      upperTime: usagePage.upperTime ?? null,
+      includeEvents: rawDetailRows.length > 0,
     });
     for (const row of clientPage.rows) {
       records.push({
