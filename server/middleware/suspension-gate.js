@@ -71,12 +71,12 @@ async function loadState(userId) {
 
 async function suspensionGate(req, res, next) {
   if (req.method === 'OPTIONS') return next();
-  if (req.authActor?.type !== 'session' || !req.session?.user) return next();
+  if (!['session', 'oauth_app'].includes(req.authActor?.type) || !req.authActor.user) return next();
   const pathname = pathnameOf(req);
   if (isGatewayOrEventPath(pathname) || isAllowedPath(pathname)) return next();
   try {
     if (!(await isTeamEditionCached())) return next();
-    const state = await loadState(Number(req.session.user.id));
+    const state = await loadState(Number(req.authActor.user.id));
     if (!state.suspended) return next();
     if (state.scope === 'api') return next();
     return res.status(403).json({

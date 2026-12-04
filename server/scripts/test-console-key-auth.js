@@ -50,7 +50,7 @@ function keyRow(overrides = {}) {
   };
 }
 
-function loadRequestAuth({ row = keyRow() } = {}) {
+function loadRequestAuth({ row = keyRow(), oauth = null } = {}) {
   const pool = {
     async query(sql) {
       if (sql.includes('FROM api_keys ak')) return { rows: row ? [row] : [] };
@@ -60,6 +60,7 @@ function loadRequestAuth({ row = keyRow() } = {}) {
   return loadModule(path.resolve(__dirname, '../middleware/request-auth.js'), {
     '../models/database': { pool },
     '../logger': { error() {}, warn() {}, info() {} },
+    './oauth-bearer': { loadOAuthToken: async () => oauth, touchOAuthToken() {} },
   });
 }
 
@@ -110,11 +111,32 @@ test('session-only paths reject API keys and OAuth tokens', async () => {
 
 test('OAuth token cannot borrow a console session', async () => {
   const { resolveRequestAuth } = loadRequestAuth();
-  const req = { path: '/api/user/api-keys', headers: { authorization: 'Bearer crh_token' }, session: { user: { id: 7 } } };
+  const req = { method: 'GET', path: '/api/user/api-keys', headers: { authorization: 'Bearer crh_token' }, session: { user: { id: 7 } } };
   const res = response();
   await resolveRequestAuth(req, res, () => assert.fail('must not continue'));
   assert.equal(res.statusCode, 401);
-  assert.equal(res.body.code, 'oauth_token_not_allowed');
+  assert.equal(res.body.code, 'invalid_token');
+});
+
+test('OAuth console routes check the effective scopes and keep the browser account separate', async () => {
+  const oauth = { user: { id: 5, is_admin: false }, row: { authorization_id: '3', client_id: 'crewrouter-cli' }, scopes: ['console:read'] };
+  const { resolveRequestAuth } = loadRequestAuth({ oauth });
+  for (const [method, path, expected] of [
+    ['GET', '/api/user/api-keys', null], ['GET', '/api/user/api-keys/1/config', 'insufficient_scope'],
+    ['GET', '/api/admin/users', 'insufficient_scope'], ['POST', '/auth/change-password', 'session_required'],
+    ['POST', '/oauth/authorizations/revoke', 'insufficient_scope'], ['GET', '/oauth/me', null],
+  ]) {
+    const req = { method, path, headers: { authorization: 'Bearer crh_token' }, session: { user: { id: 7, isAdmin: true } } };
+    const res = response();
+    let continued = false;
+    await resolveRequestAuth(req, res, () => { continued = true; });
+    if (expected) assert.equal(res.body.code, expected, path);
+    else {
+      assert.equal(continued, true, path);
+      assert.equal(req.authActor.user.id, 5);
+      assert.equal(req.authActor.user.isAdmin, false);
+    }
+  }
 });
 
 test('permission middleware allows session and denies missing or admin-only permissions', () => {

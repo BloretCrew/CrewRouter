@@ -78,6 +78,10 @@ router.post('/chat/completions', oauthBearer, policyGate, handleChatCompletion);
 // OpenAI 兼容: /v1/models (CrewRouter: 返回配置的模型列表 + fusion 固定)
 router.get('/models', oauthBearer, policyGate, async (req, res) => {
   try {
+    if (req.apiUser.oauthAuthorizationId != null) {
+      const ids = await require('../utils/resolved-model-access').listAuthorizedModelIds(pool, req.apiUser.userId);
+      return res.json({ object: 'list', data: ids.map(id => ({ id, object: 'model', owned_by: 'crewrouter' })) });
+    }
     // 读取系统设置中配置的模型列表
     const settingsResult = await pool.query("SELECT value FROM settings WHERE key = 'model_list'");
     let configuredModels = [];

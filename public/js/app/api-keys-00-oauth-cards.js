@@ -91,10 +91,11 @@
     async loadAuthorizations() {
       const container = document.getElementById('oauthAuthorizationsList');
       if (!container) return;
+      container.setAttribute('aria-busy', 'true');
+      if (!this._lastAuthorizations?.length) setHTML(container, pageLoadingHtml(t('正在加载授权应用…')));
       try {
         const res = await fetch('/oauth/authorizations');
-        if (res.status === 401) return;
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const list = Array.isArray(data?.authorizations) ? data.authorizations : [];
         this._lastAuthorizations = list;
@@ -103,13 +104,18 @@
           return;
         }
         setHTML(container, `<div class="api-key-groups">${list.map(a => this._renderAuthorizationCard(a)).join('')}</div>`);
-      } catch (error) {
-        console.error(t('加载授权列表失败:'), error);
+        container.querySelectorAll('[data-revoke-app]').forEach(button => {
+          button.addEventListener('click', () => this.revokeAuthorization(button.dataset.revokeApp));
+        });
+      } catch {
+        setHTML(container, `<p role="alert">${escapeHtml(t('加载授权应用失败，请刷新重试。'))}</p>`);
+      } finally {
+        container.removeAttribute('aria-busy');
       }
     },
 
     async revokeAuthorization(id) {
-      if (!await confirm(t('确定吊销该客户端的全部授权？其所有令牌将立即失效。'))) return;
+      if (!await confirm(t(String(id).startsWith('app:') ? '撤销此应用的授权？该应用的所有设备将立即失效。' : '撤销此旧版授权？这条授权下的令牌将立即失效。'))) return;
       try {
         const res = await fetch('/oauth/authorizations/revoke', {
           method: 'POST',
@@ -145,15 +151,14 @@
         <section class="api-key-group api-key-group-normal">
           <div class="api-key-group-header">
             <div>
-              <h3 class="api-key-group-title">${escapeHtml(a.client_name || a.client_id)}</h3>
+              <h3 class="api-key-group-title">${window.OAuthClientIcon.markup(a.logo_uri)} ${escapeHtml(a.client_name || a.client_id)}</h3>
               <p class="api-key-group-hint"><code>${escapeHtml(a.client_id)}</code></p>
             </div>
-            <button type="button" class="blora-button" data-variant="danger" data-size="sm" onclick="app.revokeAuthorization(${Number(a.id)})">${t('吊销')}</button>
+            <button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke-app="${escapeHtml(String(a.id))}">${t('撤销')}</button>
           </div>
           <div style="padding:12px 16px;">
             ${statusChip} ${scopeChips}
             <div style="margin-top:10px;font-size:12px;color:var(--muted-foreground);line-height:1.9;">
-              <div>${t('绑定密钥')}：${escapeHtml(a.api_key_name || (a.api_key_id ? '#' + a.api_key_id : t('未知')))}</div>
               <div>${t('最后使用')}：${escapeHtml(this._formatOAuthTime(a.last_used_at, t('从未使用')))}</div>
               <div>${t('过期时间')}：${escapeHtml(this._formatOAuthTime(a.expires_at))}</div>
             </div>

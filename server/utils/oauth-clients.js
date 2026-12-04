@@ -10,6 +10,7 @@
  *  - 回调地址只做精确匹配；原生应用的 loopback 地址允许任意端口。
  */
 
+const { CLI_SCOPES } = require('./oauth-scopes');
 const crypto = require('node:crypto');
 
 const BUILTIN_CLIENTS = Object.freeze([
@@ -23,6 +24,7 @@ const BUILTIN_CLIENTS = Object.freeze([
     redirect_uris: Object.freeze([]),
     allow_loopback_any_path: true,
     description: 'CrewRouter 桌面客户端',
+    logo_uri: '/icons/oauth-app.svg',
     source: 'builtin',
     editable: false,
     builtin: true,
@@ -37,6 +39,7 @@ const BUILTIN_CLIENTS = Object.freeze([
     redirect_uris: Object.freeze([]),
     allow_loopback_any_path: true,
     description: 'CrewRouter 客户端事件上报 Helper',
+    logo_uri: '/icons/oauth-app.svg',
     source: 'builtin',
     editable: false,
     builtin: true,
@@ -47,10 +50,11 @@ const BUILTIN_CLIENTS = Object.freeze([
     type: 'public',
     first_party: true,
     enabled: true,
-    scopes: Object.freeze(['gateway:invoke']),
+    scopes: CLI_SCOPES,
     redirect_uris: Object.freeze([]),
     allow_loopback_any_path: true,
     description: 'CrewRouter 命令行客户端',
+    logo_uri: '/icons/oauth-cli.svg',
     source: 'builtin',
     editable: false,
     builtin: true,
@@ -62,7 +66,12 @@ const BUILTIN_BY_ID = new Map(BUILTIN_CLIENTS.map((client) => [client.client_id,
 const SCOPE_DEFINITIONS = Object.freeze({
   'events:report': Object.freeze({ description: '仅向 CrewRouter 上报客户端使用事件', assignable: true }),
   'gateway:invoke': Object.freeze({ description: '通过网关调用模型接口', assignable: true }),
-  'console:read': Object.freeze({ description: '读取控制台数据（当前暂无 OAuth 保护的控制台读取端点）', assignable: true }),
+  'console:write': Object.freeze({ description: '修改控制台设置', assignable: false }),
+  'keys:manage': Object.freeze({ description: '管理 API Key 并读取密钥', assignable: false }),
+  'providers:manage': Object.freeze({ description: '管理供应商和模型并读取供应商凭据', assignable: false }),
+  'authorizations:manage': Object.freeze({ description: '查看和撤销账户的应用授权', assignable: false }),
+  'admin:manage': Object.freeze({ description: '执行账户角色允许的管理员操作', assignable: false }),
+  'console:read': Object.freeze({ description: '读取控制台数据', assignable: true }),
 });
 
 const ASSIGNABLE_SCOPES = Object.freeze(
@@ -184,7 +193,7 @@ function normalizeRedirectUris(value) {
 
 function normalizeScopeRequest(scopeStr, client) {
   const requested = String(scopeStr || '').split(/[\s+]+/).filter(Boolean);
-  const list = requested.length > 0 ? [...new Set(requested)] : [...(client.scopes || [])];
+  const list = requested.length > 0 ? [...new Set(requested)] : client.client_id === 'crewrouter-cli' ? ['gateway:invoke'] : [...(client.scopes || [])];
   if (list.length === 0) return null;
   if (!list.every((scope) => (client.scopes || []).includes(scope))) return null;
   return list.join(' ');
@@ -219,6 +228,7 @@ function normalizeClientRecord(input, { source = 'database', editable = true, bu
     allow_loopback_any_path: input.allow_loopback_any_path === true || input.allowLoopbackAnyPath === true,
     secret_hash: input.secret_hash || (secretValue ? sha256Hex(secretValue) : null),
     secret_hint: input.secret_hint || (secretValue ? secretValue.slice(0, 6) : null),
+    logo_uri: normalizeLogoUri(input.logo_uri ?? input.logoUri) || null,
     description: String(input.description || '').slice(0, MAX_DESCRIPTION_LENGTH),
     created_at: input.created_at || null,
     updated_at: input.updated_at || null,
@@ -226,6 +236,12 @@ function normalizeClientRecord(input, { source = 'database', editable = true, bu
     editable,
     builtin,
   };
+}
+
+function normalizeLogoUri(value) {
+  if (value == null || value === '') return '';
+  if (typeof value !== 'string' || value.length > 300) return null;
+  return /^\/(?:icons|assets)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:svg|png|webp|gif|jpe?g|ico)$/i.test(value) ? value : null;
 }
 
 function normalizeDbRow(row) {
@@ -240,6 +256,7 @@ function normalizeDbRow(row) {
     allow_loopback_any_path: row.allow_loopback_any_path === true,
     secret_hash: row.secret_hash,
     secret_hint: row.secret_hint,
+    logo_uri: normalizeLogoUri(row.logo_uri) || null,
     description: row.description,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -273,6 +290,7 @@ function clientFromDbRow(row) {
     allow_loopback_any_path: row.allow_loopback_any_path === true,
     secret_hash: null,
     secret_hint: null,
+    logo_uri: normalizeLogoUri(row.logo_uri) || null,
     description: row.description || '',
     created_at: row.created_at || null,
     updated_at: row.updated_at || null,
@@ -291,7 +309,7 @@ async function resolveClient(pool, config, clientId) {
   try {
     const result = await pool.query(
       `SELECT client_id, name, first_party, client_type, redirect_uris, scopes,
-              allow_loopback_any_path, secret_hash, secret_hint, description, enabled,
+              allow_loopback_any_path, secret_hash, secret_hint, description, logo_uri, enabled,
               created_at, updated_at
          FROM oauth_clients WHERE client_id = $1 LIMIT 1`,
       [clientId]
@@ -313,7 +331,7 @@ async function listClients(pool, config) {
   try {
     const db = await pool.query(
       `SELECT client_id, name, first_party, client_type, redirect_uris, scopes,
-              allow_loopback_any_path, secret_hash, secret_hint, description, enabled,
+              allow_loopback_any_path, secret_hash, secret_hint, description, logo_uri, enabled,
               created_at, updated_at
          FROM oauth_clients ORDER BY created_at ASC, client_id ASC`
     );
@@ -371,6 +389,7 @@ function publicClientView(client) {
     redirect_uris: [...(client.redirect_uris || [])],
     allow_loopback_any_path: client.allow_loopback_any_path === true,
     description: client.description || '',
+    logo_uri: client.logo_uri || null,
     source: client.source,
     editable: client.editable === true,
     builtin: client.builtin === true,
@@ -393,6 +412,7 @@ module.exports = {
   ASSIGNABLE_SCOPES,
   MAX_REDIRECT_URIS,
   normalizeScopes,
+  normalizeLogoUri,
   normalizeRedirectUris,
   normalizeScopeRequest,
   matchRedirectUri,

@@ -39,6 +39,7 @@ async function getAuthorizedModelIds(userId, modelIds) {
 }
 
 async function refreshApiUserModelAuthorization(apiUser) {
+  if (apiUser.oauthAuthorizationId != null) return;
   const readSnapshot = includeRequestBindings => pool.query(
     `SELECT ak.current_model_id, ak.fusion_panel_models, ak.fusion_judge_model_id, ak.fusion_outer_model_id,
             ak.enabled, ak.expires_at, ak.signature_enabled, ak.signature_template,
@@ -140,6 +141,9 @@ function resolveModelQueueForRequest(apiUser, req, metadata = {}) {
   const requestedModel = String((typeof req?._requestedModel === 'string' ? req._requestedModel : '') || (typeof req?.body?.model === 'string' ? req.body.model : '') || (typeof metadata?.model === 'string' ? metadata.model : '')).trim();
   if (req?.policyDecision?.modelQueueOverride?.length) {
     return { queue: req.policyDecision.modelQueueOverride, requestSource, harnessOverride: false, policyOverride: true, requestedModelName: requestedModel };
+  }
+  if (apiUser?.oauthAuthorizationId != null) {
+    return { queue: requestedModel ? [requestedModel] : [], requestSource, harnessOverride: false };
   }
   const requestModelBindings = Array.isArray(apiUser?.requestModelBindings) ? apiUser.requestModelBindings : [];
   if (requestedModel && !req?._skipRequestModelMapping) {

@@ -29,7 +29,9 @@ cr login
 - API Key 登录（`cr login --api-key-stdin`）；
 - OAuth 设备码登录（`cr login --oauth --url https://router.example.com --profile prod`，也可用 `--method oauth`）。OAuth 登录会打开或提示访问设备验证页，展示用户码并轮询等待用户批准。
 
-OAuth 设备码登录要求命名 profile（已有当前 profile 时可省略 `--profile`）；access token 保存于 `sessions.json` 的独立 OAuth 凭据字段，文件权限为 `0600`。CLI 当前固定请求 `gateway:invoke`，批准页面需选择要绑定的启用 API Key。OAuth token 只允许网关操作，不是控制台 session，管理后台命令仍需密码 session 或具备所需权限的 API Key。设备码 grant 当前不签发 refresh token，access token 过期后需重新执行 `cr login --oauth`。
+OAuth 设备码登录要求命名 profile（已有当前 profile 时可省略 `--profile`）。`cr login --oauth` 请求账户角色可委托的 CLI 业务权限，网页会列出实际权限；批准高权限须重新验证 Passkey 或 TOTP。`cr login --oauth-low-scope` 仅申请模型网关权限，无需强化验证。账号安全操作继续使用浏览器会话。
+
+访问令牌和轮换用的刷新令牌按 profile 保存在 `0600` 权限的 `sessions.json` 中。`cr status` 显示 OAuth 账户与实际权限；到期时 CLI 自动刷新。`cr logout` 撤销当前设备；要同时撤销该应用的全部设备，请打开网页「API 密钥 → 授权应用」。
 
 ### 从本机启动服务
 
@@ -50,7 +52,7 @@ cr status
 ```text
 cr status [--json]
 cr connect <URL> [--name NAME]
-cr login [--url URL] [--profile NAME] [--oauth] [--username U] [--password-stdin|--api-key-stdin]
+cr login [--url URL] [--profile NAME] [--oauth|--oauth-low-scope] [--username U] [--password-stdin|--api-key-stdin]
 cr logout
 cr profiles [--json]
 cr use <NAME>
@@ -88,7 +90,7 @@ cr help
 - API Key 通过 `x-api-key` 发送，跳过 CSRF。默认 Key 只有 gateway 权限，管理命令可能需要 `keys.read`、`usage.read`、`models.read`、`providers.read` 等权限。
 - API Key 模式无法调用 `/auth/me`；CLI 用 `/api/user/balance` 验证，并通过 `/api/admin/providers` 的 200/403 结果推断管理员身份，因此管理员状态可能是“未知”。
 - Personal/Desktop Local 实例可能禁用密码登录；此时使用 API Key，或先在浏览器登录。
-- OAuth `crh_...` token 只适用于 gateway/client-events，不能用于管理接口。
+- 账户级 OAuth `crh_...` 按授权范围和当前账户角色访问网关或控制台；旧版绑定 API Key 的令牌仍沿用原有网关和事件上报权限。
 - 远程管理请使用 HTTPS；HTTP 仅建议用于本机或受信内网测试，密码和会话 Cookie 在 HTTP 下不会被加密。
 
 ## 配置与凭证

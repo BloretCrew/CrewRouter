@@ -13,9 +13,10 @@ const {
   localProfile,
   normalizeBaseUrl,
 } = require('../lib/config');
-const { createContext, persistClientSession, openBrowser } = require('../lib/context');
+const { createContext, persistClientSession, bindOAuthPersistence, openBrowser } = require('../lib/context');
+const { discoverOAuth } = require('../lib/oauth');
 const { loginDeviceCode } = require('../lib/commands/auth');
-const { verifySession, verifyApiKey, loginPassword, completeTwoFactor, loginApiKey, TwoFactorRequired } = require('../lib/auth');
+const { verifySession, verifyApiKey, verifyOAuth, logout, loginPassword, completeTwoFactor, loginApiKey, TwoFactorRequired } = require('../lib/auth');
 const { probeHealth, startLocalService, stopLocalService, readLogs } = require('../lib/service');
 const { buildPages } = require('./pages');
 
@@ -38,10 +39,11 @@ function setTarget(runtime, { name, profile, baseUrl, save = true }) {
   const reusable = saved && saved.baseUrl === next ? saved : null;
   if (reusable) {
     if (reusable.authType === 'api-key' && reusable.apiKey) runtime.client.setApiKey(reusable.apiKey);
-    else if (reusable.authType === 'oauth' && reusable.oauthAccessToken) runtime.client.setOAuthToken(reusable.oauthAccessToken);
+    else if (reusable.authType === 'oauth' && reusable.oauthAccessToken) runtime.client.setOAuthToken(reusable.oauthAccessToken, reusable);
     else if (reusable.authType === 'session') runtime.client.setSession({ cookieJar: reusable.cookieJar, csrfToken: reusable.csrfToken, username: reusable.username, isAdmin: reusable.isAdmin });
   }
   runtime.context = { cfg: loadConfig(), target: runtime.target, profile, profileName: name, client: runtime.client, saved: reusable };
+  bindOAuthPersistence(runtime.client, runtime.target);
   runtime.saved = reusable;
   runtime.health = null;
   runtime.user = null;
@@ -152,10 +154,12 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
   const methods = health.instance && health.instance.auth && Array.isArray(health.instance.auth.methods)
     ? health.instance.auth.methods : ['password'];
   const canPassword = methods.includes('password');
+  const oauth = await discoverOAuth(runtime.client.baseUrl, 2000).catch(() => null);
   for (;;) {
     const options = [];
     if (canPassword) options.push({ label: '用户名 / 密码登录', value: 'password' });
-    options.push({ label: 'OAuth 设备码登录（仅网关调用权限）', value: 'oauth' });
+    if (oauth?.account) options.push({ label: 'OAuth 设备码登录（账户业务权限）', value: 'oauth' });
+    if (oauth) options.push({ label: 'OAuth 设备码登录（仅网关权限）', value: 'oauth-low' });
     options.push({ label: 'API Key 登录', value: 'api-key' });
     if (allowSwitchServer) options.push({ label: '切换服务器', value: 'switch' });
     options.push({ label: allowCancel ? '取消' : '退出', value: 'quit' });
@@ -169,7 +173,7 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
       return authenticate(ctx, runtime);
     }
     try {
-      if (method === 'oauth') {
+      if (method === 'oauth' || method === 'oauth-low') {
         const abortController = new AbortController();
         let finished = false;
         let dialogOpen = false;
@@ -177,22 +181,24 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
         try {
           result = await loginDeviceCode(runtime.context, {
             signal: abortController.signal,
+            lowScope: method === 'oauth-low',
             async onProgress(event) {
               if (event.type === 'authorization-required') {
                 const opened = (runtime.openBrowser || openBrowser)(event.verificationUrl);
                 const description = `${opened ? '已尝试打开浏览器。' : '请手动打开以下页面。'}\n\n${event.verificationUrl}\n\n用户码：${event.userCode}\n\n授权有效期约 ${Math.ceil(event.expiresIn / 60)} 分钟。\n网页点击“同意授权”后会自动完成登录，无需手动关闭此窗口。`;
                 dialogOpen = true;
-                ctx.show('等待 OAuth 设备授权', description).then(() => {
+                const close = () => {
                   dialogOpen = false;
                   if (!finished) abortController.abort();
-                });
+                };
+                ctx.show('等待 OAuth 设备授权', description).then(close, close);
               } else if (event.type === 'approved') {
                 finished = true;
                 if (dialogOpen) {
                   dialogOpen = false;
                   ctx.closeModal?.();
                 }
-                ctx.notify('设备授权成功，正在连接网关…');
+                ctx.notify(`OAuth 登录成功 · ${event.scope}`);
               }
             },
           });
@@ -203,7 +209,7 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
             ctx.closeModal?.();
           }
         }
-        runtime.user = { username: runtime.client.username, isAdmin: null };
+        runtime.user = { username: runtime.client.username, isAdmin: runtime.client.isAdmin, scopes: runtime.client.oauthScopes };
         runtime.saved = runtime.context.saved;
         return result === 0;
       }
@@ -264,9 +270,8 @@ async function applySavedAccountSession(runtime, entry) {
     return true;
   }
   if (entry.authType === 'oauth' && entry.oauthAccessToken) {
-    runtime.client.setOAuthToken(entry.oauthAccessToken);
-    await runtime.client.get('/v1/models');
-    runtime.user = { username: runtime.client.username || entry.username, isAdmin: null };
+    runtime.client.setOAuthToken(entry.oauthAccessToken, entry);
+    runtime.user = await verifyOAuth(runtime.client);
     return true;
   }
   runtime.client.setSession({ cookieJar: entry.cookieJar, csrfToken: entry.csrfToken, username: entry.username, isAdmin: entry.isAdmin });
@@ -309,7 +314,7 @@ async function openAccountSwitcher(ctx, runtime) {
     if (!ok) {
       if (prevTarget) setTarget(runtime, { name: prevTarget.name, profile: prevTarget.profile, baseUrl: prevTarget.baseUrl, save: false });
       if (prevSnapshot.authType === 'api-key' && prevSnapshot.apiKey) runtime.client.setApiKey(prevSnapshot.apiKey);
-      else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken);
+      else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken, prevSnapshot);
       else if (prevSnapshot.cookieJar?.length) runtime.client.setSession(prevSnapshot);
       runtime.user = prevUser;
       return;
@@ -326,7 +331,7 @@ async function openAccountSwitcher(ctx, runtime) {
     const ok = await loginInteractive(ctx, runtime, { allowSwitchServer: true, allowCancel: true });
     if (!ok) {
       if (prevSnapshot.authType === 'api-key' && prevSnapshot.apiKey) runtime.client.setApiKey(prevSnapshot.apiKey);
-      else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken);
+      else if (prevSnapshot.authType === 'oauth' && prevSnapshot.oauthAccessToken) runtime.client.setOAuthToken(prevSnapshot.oauthAccessToken, prevSnapshot);
       else if (prevSnapshot.cookieJar?.length) runtime.client.setSession(prevSnapshot);
       runtime.user = prevUser;
       return;
@@ -370,8 +375,7 @@ async function authenticate(ctx, runtime) {
 
   if (runtime.client.oauthAccessToken) {
     try {
-      await runtime.client.get('/v1/models');
-      runtime.user = { username: runtime.client.username, isAdmin: null };
+      runtime.user = await verifyOAuth(runtime.client);
       return true;
     } catch (error) {
       if (error.statusCode !== 401) throw error;
@@ -477,8 +481,8 @@ function buildRuntime(args) {
       return true;
     },
     async logout(ctx) {
+      await logout(runtime.client);
       if (!runtime.target.adHoc) clearSession(runtime.profileName);
-      runtime.client.clearAuth();
       runtime.saved = null;
       runtime.user = null;
       await ctx.relogin('已退出当前登录，请重新登录。');
@@ -502,6 +506,7 @@ async function runCliTui(args = {}, { input = process.stdin, output = process.st
     api: (path, options) => runtime.client.request(path, options),
     pages,
     authenticate: authenticateFn,
+    onLogout: ctx => runtime.logout(ctx),
     onSessionReset: () => { runtime.user = null; },
     refreshMs,
     title: 'CrewRouter',

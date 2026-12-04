@@ -61,7 +61,7 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   </script>
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
-  <script src="/js/blora-dialog.js?v=lg-4"></script>
+  <script src="/js/blora-dialog.js?v=lg-5"></script>
   <link rel="stylesheet" href="/css/themes.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/model-identity.css?v=1">
   <link rel="stylesheet" href="/css/model-library-blora.css?v=admin-library-20261014">
@@ -112,6 +112,7 @@
   <link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/provider-quota-stats.css?v=request-cycles-20261012">
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
+  <script src="/js/oauth-client-icon.js"></script>
 </head>
 <body class="blora-page blora-admin-page">
   <!-- 移动端顶部导航栏 -->
@@ -1691,7 +1692,7 @@
         <!-- OAuth 应用（自有 OAuth 授权服务） -->
         <div class="content-section admin-settings-section admin-settings-category-auth" id="oauthClientsSection">
           <h2><span data-i18n="OAuth 应用">OAuth 应用</span></h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="供 Desktop、Helper、CLI 及第三方应用通过 OAuth 2.0 + PKCE 授权访问网关。内置客户端不可编辑；配置文件声明的客户端只读。">供 Desktop、Helper、CLI 及第三方应用通过 OAuth 2.0 + PKCE 授权访问网关。内置客户端不可编辑；配置文件声明的客户端只读。</span></p>
+          <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:16px;"><span data-i18n="管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。">管理 Desktop、Helper、CLI 和第三方应用可请求的 OAuth 权限与图标。内置客户端和配置文件声明的客户端只读。</span></p>
           <div class="admin-filter-bar">
             <button class="blora-button" type="button" data-variant="primary" onclick="adminApp.openOAuthClientDialog()"><span data-i18n="新建 OAuth 应用">新建 OAuth 应用</span></button>
           </div>
@@ -2795,7 +2796,7 @@
     }
   </style>
 
-  <script src="/js/theme.js?v=restore-0930-20261003"></script>
+  <script src="/js/theme.js?v=oauth-theme-1"></script>
   <script src="/js/dom.js?v=restore-0930-20261003"></script>
   <script src="/js/popup-notices.js?v=lg-6"></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>

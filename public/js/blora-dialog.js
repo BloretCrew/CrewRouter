@@ -161,8 +161,8 @@ const Dialog = (() => {
         if (settled) return;
         settled = true;
         const remove = removeAfterClose(dialog, () => resolve(value));
-        dialog.close('result');
-        if (!dialog.hasAttribute('open')) remove();
+        if (dialog.hasAttribute('open')) dialog.close('result');
+        else remove();
       };
       dialog.addEventListener('click', (event) => {
         const target = event.target.closest?.('[data-dialog-confirm], [data-dialog-cancel]');
@@ -195,8 +195,8 @@ const Dialog = (() => {
     const close = (value) => {
       if (settled) return;
       const remove = removeAfterClose(dialog, () => resolvePromise(value));
-      dialog.close('api');
-      if (!dialog.hasAttribute('open')) remove();
+      if (dialog.hasAttribute('open')) dialog.close('api');
+      else remove();
     };
     dialog.addEventListener('blora-close', () => settle(false));
     dialog.show();

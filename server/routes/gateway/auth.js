@@ -46,6 +46,29 @@ function rejectSuspendedApiUser(req, sendAuthError, apiUser, suspended) {
   });
 }
 
+async function validateOAuthGateway(req, res, next, { row, user }, required) {
+  const send = (status, type, message, extra) => res.status(status).json(buildApiErrorBody(req, type, message, extra));
+  const apiUser = {
+    userId: user.id, username: user.username, keyId: null, teamId: user.team_id,
+    balance: user.balance, isAdmin: user.is_admin === true, tags: user.tags || [], timezone: user.timezone,
+    policyBypass: user.policy_bypass === true, policyBypassUntil: user.policy_bypass_until,
+    userRateLimitRpm: user.rate_limit_rpm || 0, userRateLimitTpm: user.rate_limit_tpm || 0,
+    oauthAuthorizationId: row.authorization_id, oauthClientId: row.client_id,
+    fusionEnabled: false, swallowImages: false, crewrouterCommands: false,
+    signature: require('../../utils/api-signature').resolveSignatureConfig({ user }),
+  };
+  const suspended = suspensionState(user);
+  if (suspended.suspended) return rejectSuspendedApiUser(req, send, apiUser, suspended);
+  if (required === 'gateway:invoke') {
+    if (!await canConsumePoints({ userId: apiUser.userId, teamId: apiUser.teamId, balance: apiUser.balance })) {
+      return send(429, 'insufficient_quota', '配额已用尽且积分不足', { code: 'insufficient_quota' });
+    }
+    apiUser.injectPrompt = await buildInjectedPrompt(user.id, null).catch(() => null);
+  }
+  req.apiUser = apiUser;
+  return next();
+}
+
 async function validateApiKey(req, res, next, boundKey = null) {
   let apiKey = req.headers['x-api-key'] || req.headers['x-goog-api-key'];
   // 支持 Authorization: Bearer xxx 格式
@@ -373,6 +396,7 @@ function buildUpstreamHeaders(provider, req, baseHeaders, targetProtocol = provi
 module.exports = {
   rejectSuspendedApiUser,
   validateApiKey,
+  validateOAuthGateway,
   isOpenCodeUpstream,
   openCodeSessionValue,
   OPENAI_MESSAGE_FIELDS,

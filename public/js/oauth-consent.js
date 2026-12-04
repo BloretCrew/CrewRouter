@@ -1,8 +1,7 @@
 /**
  * OAuth 授权确认页逻辑（独立小页面，不依赖 app.js）
  *
- * 流程：读取 URL 参数 → GET /oauth/authorize/info 拉取应用名/scope/API Key 列表
- *       → 用户选择密钥后原生表单 POST /oauth/authorize/approve → 服务端 302 回 loopback。
+ * 加载实际权限与验证方式；批准后跳回客户端。
  */
 (function () {
   'use strict';
@@ -14,14 +13,18 @@
   var appNameEl = document.getElementById('ocAppName');
   var thirdPartyNoticeEl = document.getElementById('ocThirdPartyNotice');
   var scopeListEl = document.getElementById('ocScopeList');
-  var keySelectEl = document.getElementById('ocApiKeySelect');
   var hiddenWrap = document.getElementById('ocHiddenFields');
 
   // scope 标识 → i18n key（catalog 以中文原文为键，en.json 提供真翻译）
   var SCOPE_I18N_KEYS = {
     'events:report': '仅向 CrewRouter 上报客户端使用事件',
     'gateway:invoke': '通过网关调用模型接口',
-    'console:read': '读取控制台数据（预留）'
+    'console:read': '读取控制台数据',
+    'console:write': '修改控制台设置',
+    'keys:manage': '管理 API Key 并读取密钥',
+    'providers:manage': '管理供应商和模型并读取供应商凭据',
+    'authorizations:manage': '查看和撤销账户的应用授权',
+    'admin:manage': '执行管理员操作'
   };
 
   function t(key) {
@@ -41,12 +44,16 @@
   }
 
   // 把授权请求原参数回填为表单隐藏域，approve 端点据此二次校验并落库
-  function fillHiddenFields() {
-    var html = '';
-    qs.forEach(function (value, key) {
-      html += '<input type="hidden" name="' + esc(key) + '" value="' + esc(value) + '">';
+  function fillHiddenFields(csrfToken) {
+    ['client_id', 'redirect_uri', 'response_type', 'state', 'scope', 'code_challenge', 'code_challenge_method', '_csrf'].forEach(function (key) {
+      var value = key === '_csrf' ? csrfToken : qs.get(key);
+      if (value == null) return;
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = key;
+      input.value = value;
+      hiddenWrap.append(input);
     });
-    hiddenWrap.innerHTML = html;
   }
 
   function scopeCheckIcon() {
@@ -66,21 +73,6 @@
     scopeListEl.innerHTML = html || '<li class="blora-list__item">-</li>';
   }
 
-  function renderKeys(apiKeys, defaultId) {
-    if (!apiKeys || !apiKeys.length) {
-      showError('没有可用的 API Key，请先在控制台创建。');
-      return;
-    }
-    var html = '';
-    apiKeys.forEach(function (k) {
-      var selected = defaultId != null && k.id === defaultId ? ' selected' : '';
-      html += '<blora-option value="' + esc(k.id) + '"' + selected + '>' + esc(k.name || ('API Key #' + k.id)) + '</blora-option>';
-    });
-    keySelectEl.innerHTML = html;
-    var first = defaultId != null ? defaultId : apiKeys[0].id;
-    keySelectEl.setAttribute('value', String(first));
-  }
-
   function init() {
     fetch('/oauth/authorize/info?' + qs.toString(), { credentials: 'same-origin' })
       .then(function (r) {
@@ -95,6 +87,7 @@
         if (!info) return;
         loadingEl.hidden = true;
         formEl.hidden = false;
+        window.OAuthClientIcon.use(document.getElementById('ocAppIcon'), info.client?.logo_uri);
         appNameEl.textContent = info.client && info.client.name ? info.client.name : (info.client && info.client.id) || '-';
         if (thirdPartyNoticeEl && info.client && info.client.first_party !== true) {
           thirdPartyNoticeEl.hidden = false;
@@ -103,8 +96,8 @@
           }
         }
         renderScopes(info.scopes);
-        renderKeys(info.apiKeys, info.defaultApiKeyId);
-        fillHiddenFields();
+        fillHiddenFields(info.csrfToken);
+        window.OAuthApproval.attach(formEl, info.stepUp);
         applyI18nToDynamicParts();
       })
       .catch(function () {

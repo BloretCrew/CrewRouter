@@ -7,7 +7,7 @@ const { MODEL_NAME_SELECT, readUsageLogsExport } = require('./usage-logs-filter'
 
 const COMMON_SELECT = `
   u.created_at, ${MODEL_NAME_SELECT}, m.upstream_model_id, m.series, p.name AS provider_name,
-  ak.key_prefix, ak.name AS key_name, u.request_type, u.request_source,
+  ak.key_prefix, ak.name AS key_name, u.oauth_client_id, u.oauth_authorization_id, u.request_type, u.request_source,
   u.tokens_used, u.prompt_tokens, u.completion_tokens, u.cached_tokens, u.cost, u.latency_ms,
   u.is_stream, u.ttft_ms, u.tpot_ms, u.output_tps, u.e2e_ms, u.upstream_processing_ms,
   u.service_tier, u.ip_address, u.requested_model, u.resolved_model, u.response_model
@@ -31,6 +31,8 @@ function usageExportColumns(admin) {
     ['供应商', 'provider_name'],
     ['Key前缀', 'key_prefix'],
     ['Key名称', 'key_name'],
+    ['OAuth 客户端', 'oauth_client_id'],
+    ['OAuth 授权 ID', 'oauth_authorization_id'],
     ['请求类型', 'request_type'],
     ['客户端', 'request_source', sourceLabel],
     ['总Token', 'tokens_used', value => value || 0],

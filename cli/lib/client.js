@@ -3,6 +3,7 @@
 const { request, errorMessage, errorCode } = require('./http');
 const { cookieHeader, updateJar } = require('./cookies');
 const { normalizeBaseUrl } = require('./config');
+const { CLIENT_ID, discoverOAuth, requestOAuthForm } = require('./oauth');
 const { version } = require('./version');
 
 const USER_AGENT = `crewrouter-cli/${version}`;
@@ -26,7 +27,8 @@ class CliClient {
     this.cookieJar = Array.isArray(options.cookieJar) ? options.cookieJar.slice() : [];
     this.csrfToken = typeof options.csrfToken === 'string' ? options.csrfToken : '';
     this.apiKey = typeof options.apiKey === 'string' ? options.apiKey : '';
-    this.oauthAccessToken = typeof options.oauthAccessToken === 'string' ? options.oauthAccessToken : '';
+    this.oauthEpoch = 0;
+    this._setOAuth(options.oauthAccessToken, options);
     this.username = options.username || '';
     this.isAdmin = options.isAdmin === true ? true : options.isAdmin === false ? false : null;
     this.authWarning = typeof options.authWarning === 'string' ? options.authWarning : '';
@@ -36,9 +38,7 @@ class CliClient {
   setBaseUrl(value) {
     const next = normalizeBaseUrl(value);
     if (next !== this.baseUrl) {
-      this.oauthAccessToken = '';
-      this.cookieJar = [];
-      this.csrfToken = '';
+      this.clearAuth();
     }
     this.baseUrl = next;
     return this;
@@ -46,7 +46,7 @@ class CliClient {
 
   setSession({ cookieJar, csrfToken, username, isAdmin } = {}) {
     this.apiKey = '';
-    this.oauthAccessToken = '';
+    this._setOAuth();
     this.authWarning = '';
     this.cookieJar = Array.isArray(cookieJar) ? cookieJar.slice() : [];
     this.csrfToken = typeof csrfToken === 'string' ? csrfToken : '';
@@ -55,18 +55,73 @@ class CliClient {
     return this;
   }
 
-  setOAuthToken(value) {
+  _setOAuth(access, data = {}) {
+    this.oauthEpoch++;
+    this.oauthRefreshInFlight = null;
+    this.oauthAccessToken = String(access || '');
+    this.oauthRefreshToken = String(data.oauthRefreshToken || '');
+    this.oauthExpiresAt = Number(data.oauthExpiresAt) || 0;
+    this.oauthScopes = Array.isArray(data.oauthScopes) ? data.oauthScopes.slice() : [];
+    this.oauthAccount = data.oauthAccount === true;
+  }
+
+  setOAuthToken(value, data = {}) {
     this.apiKey = '';
     this.cookieJar = [];
     this.csrfToken = '';
-    this.oauthAccessToken = String(value || '');
+    this._setOAuth(value, data);
+    this.username = data.username || '';
+    this.isAdmin = data.isAdmin ?? null;
     this.authWarning = '';
     return this;
   }
 
+  async refreshOAuth() {
+    if (this.oauthRefreshInFlight) return this.oauthRefreshInFlight;
+    const epoch = this.oauthEpoch;
+    const baseUrl = this.baseUrl;
+    const previous = this.oauthRefreshToken;
+    if (!previous) return false;
+    const work = (async () => {
+      const discovery = await discoverOAuth(baseUrl, this.timeoutMs);
+      if (this.oauthEpoch !== epoch) throw new ApiError('登录目标已切换');
+      const response = await requestOAuthForm(discovery.tokenEndpoint, {
+        grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: previous,
+      }, this.timeoutMs);
+      if (this.oauthEpoch !== epoch) throw new ApiError('登录目标已切换');
+      const token = response.json;
+      if (response.statusCode === 400 && token?.error === 'invalid_grant') {
+        throw new ApiError('OAuth 授权已失效，请重新登录', { statusCode: 401, code: 'invalid_token' });
+      }
+      if (response.statusCode !== 200 || !token?.access_token || !token.refresh_token || !/^Bearer$/i.test(token.token_type || '')) {
+        throw new ApiError(`OAuth 刷新失败：${errorMessage(token, `HTTP ${response.statusCode}`)}`, { statusCode: response.statusCode });
+      }
+      this.oauthAccessToken = token.access_token;
+      this.oauthRefreshToken = token.refresh_token;
+      this.oauthExpiresAt = Date.now() + 1000 * (Number(token.expires_in) || 0);
+      this.oauthScopes = String(token.scope || '').split(/\s+/).filter(Boolean);
+      this.onOAuthRefresh?.(previous);
+      return true;
+    })();
+    this.oauthRefreshInFlight = work;
+    try { return await work; }
+    finally { if (this.oauthRefreshInFlight === work) this.oauthRefreshInFlight = null; }
+  }
+
+  async revokeOAuth() {
+    if (this.oauthRefreshInFlight) await this.oauthRefreshInFlight.catch(() => {});
+    const token = this.oauthRefreshToken || this.oauthAccessToken;
+    if (!token) return;
+    const epoch = this.oauthEpoch;
+    const discovery = await discoverOAuth(this.baseUrl, this.timeoutMs);
+    if (this.oauthEpoch !== epoch) throw new ApiError('登录目标已切换');
+    const response = await requestOAuthForm(discovery.revokeEndpoint, { token, client_id: CLIENT_ID }, this.timeoutMs);
+    if (response.statusCode !== 200) throw new ApiError('OAuth 撤销失败，请重试', { statusCode: response.statusCode });
+  }
+
   setApiKey(value) {
     this.apiKey = String(value || '');
-    this.oauthAccessToken = '';
+    this._setOAuth();
     this.authWarning = '';
     this.cookieJar = [];
     this.csrfToken = '';
@@ -75,7 +130,7 @@ class CliClient {
 
   clearAuth() {
     this.apiKey = '';
-    this.oauthAccessToken = '';
+    this._setOAuth();
     this.cookieJar = [];
     this.csrfToken = '';
     this.username = '';
@@ -91,7 +146,10 @@ class CliClient {
   sessionSnapshot() {
     return {
       authType: this.authType(),
-      ...(this.apiKey ? { apiKey: this.apiKey } : this.oauthAccessToken ? { oauthAccessToken: this.oauthAccessToken } : { cookieJar: this.cookieJar, csrfToken: this.csrfToken }),
+      ...(this.apiKey ? { apiKey: this.apiKey } : this.oauthAccessToken ? {
+        oauthAccessToken: this.oauthAccessToken, oauthRefreshToken: this.oauthRefreshToken, oauthExpiresAt: this.oauthExpiresAt,
+        oauthScopes: this.oauthScopes, oauthAccount: this.oauthAccount,
+      } : { cookieJar: this.cookieJar, csrfToken: this.csrfToken }),
       baseUrl: this.baseUrl,
       username: this.username,
       isAdmin: this.isAdmin,
@@ -103,6 +161,11 @@ class CliClient {
     if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) {
       throw new ApiError('API 路径无效');
     }
+    const epoch = this.oauthEpoch;
+    if (!options.skipOAuthRetry && this.oauthRefreshToken && this.oauthExpiresAt && Date.now() >= this.oauthExpiresAt - 5000) {
+      await this.refreshOAuth();
+    }
+    const sentAccess = this.oauthAccessToken;
     const method = String(options.method || 'GET').toUpperCase();
     const query = options.query && typeof options.query === 'object' ? options.query : null;
     const url = new URL(`${this.baseUrl}${path}`);
@@ -145,12 +208,17 @@ class CliClient {
       if (error instanceof ApiError) throw error;
       throw new ApiError(error.message || '网络请求失败', { code: error.code || '', url: url.toString() });
     }
+    if (this.oauthEpoch !== epoch) throw new ApiError('登录目标已切换');
+    if (response.statusCode === 401 && sentAccess && this.oauthRefreshToken && !options.skipOAuthRetry) {
+      if (sentAccess === this.oauthAccessToken) await this.refreshOAuth();
+      return this.request(path, { ...options, skipOAuthRetry: true });
+    }
     const setCookie = response.headers && response.headers['set-cookie'];
     if (setCookie) this.cookieJar = updateJar(this.cookieJar, setCookie, url.toString());
     if (options.raw) return response;
     const data = response.json;
     if (response.statusCode >= 200 && response.statusCode < 300) return data;
-    if (response.statusCode === 403 && data && data.type === 'csrf_failed' && !options.skipCsrfRetry && !this.apiKey) {
+    if (response.statusCode === 403 && data && data.type === 'csrf_failed' && !options.skipCsrfRetry && !this.apiKey && !sentAccess) {
       await this.refreshCsrfToken();
       return this.request(path, { ...options, skipCsrfRetry: true });
     }

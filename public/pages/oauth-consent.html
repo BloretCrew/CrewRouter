@@ -37,8 +37,9 @@
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
   <script src="/js/liquid-glass.js?v=lg-23" defer></script>
   <link rel="stylesheet" href="/css/liquid-glass-pages.css?v=lg-6">
+  <script src="/js/oauth-client-icon.js"></script>
 </head>
-<body class="blora-page lg-scope">>
+<body class="blora-page lg-scope">
   <main class="auth-page login-container">
     <section class="blora-card auth-card login-card oc-card" aria-labelledby="auth-title">
       <header class="auth-card__header">
@@ -55,7 +56,7 @@
       <!-- 授权表单：原生提交 → 服务端 302 回 loopback 回调地址 -->
       <form id="ocForm" method="POST" action="/oauth/authorize/approve" hidden>
         <p class="oc-sub">
-          <strong id="ocAppName">-</strong>
+          <img id="ocAppIcon" data-oauth-icon src="/icons/oauth-app.svg" width="32" height="32" alt=""> <strong id="ocAppName">-</strong>
           <span data-i18n="正在请求访问你的 CrewRouter 账号">正在请求访问你的 CrewRouter 账号</span>
         </p>
         <p id="ocThirdPartyNotice" class="oc-hint" style="color:var(--destructive);" hidden>这是第三方应用。请确认你信任该应用及其回调地址后再授权。</p>
@@ -63,9 +64,7 @@
         <div class="oc-section-label" data-i18n="申请的权限">申请的权限</div>
         <ul id="ocScopeList" class="blora-list oc-scopes"></ul>
 
-        <div class="oc-section-label" id="ocApiKeyLabel" data-i18n="选择用于本次授权的 API Key">选择用于本次授权的 API Key</div>
-        <blora-select id="ocApiKeySelect" name="api_key_id" required></blora-select>
-        <div class="oc-hint" data-i18n="本次授权将以所选密钥的身份行事，用量与计费归属该密钥。">本次授权将以所选密钥的身份行事，用量与计费归属该密钥。</div>
+        <div data-oauth-verification></div>
 
         <div id="ocHiddenFields"></div>
 
@@ -83,8 +82,9 @@
   </main>
 
   <script src="/js/i18n.js?v=restore-0930-20261003"></script>
-  <script src="/js/theme.js?v=restore-0930-20261003"></script>
+  <script src="/js/theme.js?v=oauth-theme-1"></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
+  <script src="/js/oauth-approval.js"></script>
   <script src="/js/oauth-consent.js?v=oauth-clients-20261109"></script>
   <script>
     // Page-level i18n: apply catalog to static DOM once ready.

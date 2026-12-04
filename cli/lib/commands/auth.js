@@ -11,16 +11,12 @@ const {
   isLoopbackBase,
 } = require('../config');
 const { createContext, persistClientSession, ensureAuthenticated, openBrowser } = require('../context');
-const { request: httpRequest } = require('../http');
-const { loginPassword, completeTwoFactor, loginApiKey, logout, TwoFactorRequired } = require('../auth');
+const { CLIENT_ID, DEVICE_GRANT, LOW_SCOPE, CLI_SCOPE, discoverOAuth, sameOrigin, requestOAuthForm } = require('../oauth');
+const { loginPassword, completeTwoFactor, loginApiKey, logout, verifyOAuth, TwoFactorRequired } = require('../auth');
 const { probeHealth } = require('../service');
 const { ask, askSecret, readAll } = require('../input');
 const { printJson, success, describeError } = require('../output');
 const { bold, green, yellow, dim } = require('../format');
-
-const CLI_OAUTH_CLIENT_ID = 'crewrouter-cli';
-const CLI_OAUTH_SCOPE = 'gateway:invoke';
-const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
 function createAbortError(message = '已取消 OAuth 设备授权等待') {
   const error = new Error(message);
@@ -43,47 +39,18 @@ function wait(ms, signal) {
   });
 }
 
-function scopeLabel(scope) {
-  return scope === 'gateway:invoke' ? '通过 CrewRouter 网关调用模型 API' : scope;
-}
-
-async function requestOAuthForm(url, fields, timeoutMs = 15000) {
-  const body = new URLSearchParams(fields).toString();
-  const response = await httpRequest(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body,
-    timeoutMs,
-  });
-  return response;
-}
-
-async function loginDeviceCode(context, { json = false, pollIntervalMs = 5000, maxPolls = 360, onProgress = null, signal = null } = {}) {
-  const base = context.client.baseUrl.replace(/\/+$/, '');
-  const discovery = await context.client.get('/.well-known/oauth-authorization-server');
-  const issuer = new URL(discovery.issuer);
-  const target = new URL(base);
-  if (issuer.origin !== target.origin) throw new Error('OAuth issuer 与当前 CrewRouter 地址不一致，拒绝向其他主机发送客户端凭据');
-  const deviceEndpoint = new URL(discovery.device_authorization_endpoint);
-  const tokenEndpoint = new URL(discovery.token_endpoint);
-  if (deviceEndpoint.origin !== issuer.origin || tokenEndpoint.origin !== issuer.origin) {
-    throw new Error('OAuth discovery 端点必须与 issuer 同源');
-  }
-  if (!Array.isArray(discovery.grant_types_supported) || !discovery.grant_types_supported.includes(DEVICE_CODE_GRANT)) {
-    throw new Error('该 CrewRouter 实例未公布 RFC 8628 设备授权支持');
-  }
-
-  const started = await requestOAuthForm(deviceEndpoint.toString(), { client_id: CLI_OAUTH_CLIENT_ID, scope: CLI_OAUTH_SCOPE });
+async function loginDeviceCode(context, { json = false, lowScope = false, maxPolls = 360, onProgress = null, signal = null } = {}) {
+  const base = context.client.baseUrl;
+  const discovery = await discoverOAuth(base, context.client.timeoutMs);
+  if (!lowScope && !discovery.account) throw new Error('该实例只支持旧版网关 OAuth，请使用 --oauth-low-scope。');
+  const scope = lowScope ? LOW_SCOPE : CLI_SCOPE;
+  const started = await requestOAuthForm(discovery.deviceEndpoint, { client_id: CLIENT_ID, scope });
   if (started.statusCode < 200 || started.statusCode >= 300 || !started.json?.device_code || !started.json?.user_code || !started.json?.verification_uri) {
     throw new Error(`设备授权申请失败：${started.json?.error_description || started.json?.error || `HTTP ${started.statusCode}`}`);
   }
   const grant = started.json;
-  const verificationUri = new URL(grant.verification_uri);
-  if (verificationUri.origin !== issuer.origin) throw new Error('verification_uri 与 OAuth issuer 不同源，拒绝打开');
-  const verificationUrl = grant.verification_uri_complete || grant.verification_uri;
-  if (grant.verification_uri_complete && new URL(grant.verification_uri_complete).origin !== issuer.origin) {
-    throw new Error('verification_uri_complete 与 OAuth issuer 不同源，拒绝打开');
-  }
+  const verificationUri = sameOrigin(grant.verification_uri, base);
+  const verificationUrl = grant.verification_uri_complete ? sameOrigin(grant.verification_uri_complete, base) : verificationUri;
 
   if (typeof onProgress === 'function') {
     await onProgress({ type: 'authorization-required', verificationUrl, userCode: grant.user_code, expiresIn: Number(grant.expires_in) || 600, interval: Number(grant.interval) || 5 });
@@ -105,9 +72,9 @@ async function loginDeviceCode(context, { json = false, pollIntervalMs = 5000, m
     if (signal?.aborted) throw createAbortError();
     await wait(Math.min(intervalMs, Math.max(0, expiresAt - Date.now())), signal);
     if (signal?.aborted) throw createAbortError();
-    const response = await requestOAuthForm(tokenEndpoint.toString(), {
-      grant_type: DEVICE_CODE_GRANT,
-      client_id: CLI_OAUTH_CLIENT_ID,
+    const response = await requestOAuthForm(discovery.tokenEndpoint, {
+      grant_type: DEVICE_GRANT,
+      client_id: CLIENT_ID,
       device_code: grant.device_code,
     });
     const result = response.json || {};
@@ -130,20 +97,23 @@ async function loginDeviceCode(context, { json = false, pollIntervalMs = 5000, m
     }
   }
   if (!token) throw new Error('等待设备授权超时，请重新执行 cr login --oauth');
-  if (typeof onProgress === 'function') await onProgress({ type: 'approved', scope: token.scope || CLI_OAUTH_SCOPE, expiresIn: Number(token.expires_in) || 0 });
-
-  context.client.setOAuthToken(token.access_token);
-  context.client.username = `OAuth (${CLI_OAUTH_CLIENT_ID})`;
-  context.client.isAdmin = null;
-  try { await context.client.get('/v1/models'); } catch (error) {
-    if (error.statusCode === 401) throw new Error('OAuth token 已签发，但网关拒绝了它；请检查关联 API Key 状态及 scope 配置。');
-    if (error.statusCode !== 403) throw error;
+  if (context.client.baseUrl !== base || signal?.aborted) throw createAbortError();
+  const expiresIn = Number(token.expires_in) || 0;
+  context.client.setOAuthToken(token.access_token, {
+    oauthRefreshToken: token.refresh_token, oauthAccount: discovery.account,
+    oauthScopes: String(token.scope || scope).split(/\s+/), oauthExpiresAt: expiresIn ? Date.now() + expiresIn * 1000 : 0,
+    username: discovery.account ? '' : 'OAuth 网关用户',
+  });
+  try { await verifyOAuth(context.client); } catch (error) {
+    context.client.clearAuth();
+    throw error;
   }
-  context.saved = persistClientSession(context, { username: context.client.username, isAdmin: null });
+  context.saved = persistClientSession(context);
+  const effectiveScope = context.client.oauthScopes.join(' ');
+  if (typeof onProgress === 'function') await onProgress({ type: 'approved', scope: effectiveScope, expiresIn });
   if (!json && !onProgress) {
-    console.log(green('OAuth 设备码登录成功。'));
-    console.log(dim(`scope：${scopeLabel(token.scope || CLI_OAUTH_SCOPE)}；access token 有效期约 ${Number(token.expires_in) || 0} 秒。`));
-    console.log(dim('当前服务端设备码 grant 不签发 refresh token；过期后需重新登录。'));
+    console.log(green(`OAuth 设备码登录成功：${context.client.username}`));
+    console.log(dim(`实际权限：${effectiveScope}；访问令牌有效期约 ${expiresIn} 秒。`));
   }
   return 0;
 }
@@ -206,7 +176,7 @@ async function readSecretInput(args, kind) {
 }
 
 async function loginCommand(args, { json = false } = {}) {
-  const oauthMode = args.oauth === true || args.method === 'oauth';
+  const oauthMode = args.oauth === true || args['oauth-low-scope'] === true || args.method === 'oauth';
   if (oauthMode && args.url && !args.profile && !args.name) {
     throw new Error('OAuth 登录的 token 需要保存在命名 profile；请同时指定 --profile NAME');
   }
@@ -229,7 +199,7 @@ async function loginCommand(args, { json = false } = {}) {
   const apiKeyMode = Boolean(args['api-key'] || args.apiKey || args['api-key-stdin']) || args.method === 'api-key';
   if (apiKeyMode && oauthMode) throw new Error('不能同时指定 OAuth 和 API Key 登录方式');
   if (oauthMode) {
-    const result = await loginDeviceCode(context, { json });
+    const result = await loginDeviceCode(context, { json, lowScope: args['oauth-low-scope'] === true });
     if (json) {
       printJson(success(name, {
         profile: name,
@@ -237,7 +207,7 @@ async function loginCommand(args, { json = false } = {}) {
         username: context.client.username,
         isAdmin: context.client.isAdmin,
         authType: context.client.authType(),
-        scope: CLI_OAUTH_SCOPE,
+        scope: context.client.oauthScopes.join(' '),
       }));
     }
     return result;

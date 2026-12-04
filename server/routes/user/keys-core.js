@@ -209,8 +209,9 @@ router.get('/api-keys', requireAuth, async (req, res) => {
          OR EXISTS (SELECT 1 FROM api_key_members mine WHERE mine.api_key_id = ak.id AND mine.user_id = $1)
       ORDER BY COALESCE(uko.sort_order, 2147483647) ASC, ak.created_at DESC
     `, [req.authUser.id]);
-    const canSeeSecret = req.authActor?.type !== 'api_key'
-      || (req.authActor.key?.permissions || []).includes('keys.secret');
+    const actor = req.authActor;
+    const canSeeSecret = actor?.type === 'oauth_app' ? actor.scopes.includes('keys:manage')
+      : actor?.type !== 'api_key' || (actor.key?.permissions || []).includes('keys.secret');
     res.json(result.rows.map((row) => ({
       ...row,
       permissions: Array.isArray(row.permissions) ? row.permissions : [],

@@ -88,6 +88,7 @@ async function runPagedTui({
   pages,
   authenticate,
   onSessionReset = () => {},
+  onLogout = null,
   timers = {},
   title = 'CrewRouter',
   editionBadge = null,
@@ -1262,6 +1263,7 @@ async function runPagedTui({
   }
   async function relogin(message = '请重新登录。') { await beginAuthentication(message); }
   async function logout() {
+    if (onLogout) return onLogout(ctx);
     try { await api('/auth/logout', { method: 'GET', raw: true }); } catch (_) { /* best effort */ }
     await beginAuthentication('已退出当前登录，请重新登录。');
   }

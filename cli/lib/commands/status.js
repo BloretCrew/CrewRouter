@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createContext, ensureAuthenticated } = require('../context');
-const { verifySession, verifyApiKey } = require('../auth');
+const { verifySession, verifyApiKey, verifyOAuth } = require('../auth');
 const { getBalance, getStats, listApiKeys, statsSummary } = require('../api');
 const { probeHealth, processAlive } = require('../service');
 const { loadServiceState, ensurePrivateDir, configPath, sessionsPath, cliHome } = require('../config');
@@ -18,7 +18,7 @@ const HELP_TEXT = `CrewRouter CLI (cr) — 连接远程实例或从本机启动 
 用法：
   cr [tui]                         打开全屏 TUI（默认）
   cr status [--json]               查看连接、服务与登录状态
-  cr login [--url URL]             登录（密码、API Key 或 --oauth 设备码）；OAuth 需命名 profile
+  cr login [--url URL]             登录（密码、API Key 或 --oauth 设备码；--oauth-low-scope 仅申请网关权限）；OAuth 需命名 profile
   cr logout                        退出登录并删除本地凭证
   cr connect <URL> [--name NAME]   添加/切换远程服务器
   cr profiles [--json]             列出服务器 profile
@@ -70,6 +70,14 @@ async function authStatus(client) {
       return { type: 'api-key', label: `API Key · ${client.username || '用户'}${client.authWarning ? ' · 权限受限' : ''}`, username: client.username, isAdmin: client.isAdmin, warning: client.authWarning || '' };
     } catch (error) {
       return { type: 'api-key', label: `API Key 不可用：${describeError(error)}`, error: true };
+    }
+  }
+  if (client.oauthAccessToken) {
+    try {
+      const { username, isAdmin, scopes } = await verifyOAuth(client);
+      return { type: 'oauth', label: `OAuth · ${username} · ${(scopes || []).join(', ')}`, username, isAdmin, scopes };
+    } catch (error) {
+      return { type: 'oauth', label: `OAuth 检查失败：${describeError(error)}`, error: true };
     }
   }
   if (!client.cookieJar || !client.cookieJar.length) return { type: 'none', label: '未登录' };

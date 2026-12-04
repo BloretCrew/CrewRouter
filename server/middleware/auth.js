@@ -20,7 +20,7 @@ async function requireAuth(req, res, next) {
   if (!actor || !actor.user) {
     return res.status(401).json({ error: '请先登录' });
   }
-  if (actor.type === 'api_key') {
+  if (actor.type === 'api_key' || actor.type === 'oauth_app') {
     req.authUser = actor.user;
     return next();
   }
@@ -48,7 +48,7 @@ async function requireAdmin(req, res, next) {
   if (!actor || !actor.user) {
     return res.status(401).json({ error: '请先登录' });
   }
-  if (actor.type === 'api_key') {
+  if (actor.type === 'api_key' || actor.type === 'oauth_app') {
     if (actor.user.isAdmin !== true) {
       return res.status(403).json({ error: '无管理员权限' });
     }
@@ -89,7 +89,7 @@ async function isPersonalProviderInstance() {
 async function requireProviderAccessContext(req, res, next) {
   const actor = requestActor(req);
   if (!actor || !actor.user) return res.status(401).json({ error: '请先登录' });
-  if (actor.type === 'api_key') {
+  if (actor.type === 'api_key' || actor.type === 'oauth_app') {
     req.authUser = actor.user;
     req.personalProviderManager = await isPersonalProviderInstance();
     return next();

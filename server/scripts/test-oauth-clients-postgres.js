@@ -11,6 +11,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const { Pool } = require('pg');
+const speakeasy = require('speakeasy');
+const { encodeCBOR } = require('@levischuck/tiny-cbor');
+const { getWebAuthnConfig } = require('../utils/PassKey');
 const oauthClients = require('../utils/oauth-clients');
 
 function executable(name) {
@@ -155,7 +158,7 @@ function loadAdmin(pool, ensureOAuthTables) {
 
 function createOAuthCaller(routes) {
   return async function call(method, route, {
-    query = {}, body = {}, headers = {}, session = { user: { id: 1, username: 'alice' } },
+    query = {}, body = {}, headers = {}, session = { user: { id: 1, username: 'alice' } }, sessionID = 'approval-session',
   } = {}) {
     const handlers = routes.get(`${method} ${route}`);
     assert(handlers, `${method} ${route} is registered`);
@@ -171,7 +174,7 @@ function createOAuthCaller(routes) {
       redirect(status, url) { this.statusCode = status; this.location = url; return this; },
     };
     const request = {
-      query, body, headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, session, path: route, method: 'POST', ip: '127.0.0.1', baseUrl: '', originalUrl: route,
+      query, body, headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, session, sessionID, path: route, method, ip: '127.0.0.1', baseUrl: '', originalUrl: route,
       get() { return ''; },
     };
     for (const middleware of handlers.slice(0, -1)) {
@@ -185,6 +188,98 @@ function createOAuthCaller(routes) {
   };
 }
 
+function authenticator() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const { x, y } = publicKey.export({ format: 'jwk' });
+  const id = crypto.randomBytes(32).toString('base64url');
+  const cose = encodeCBOR(new Map([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(x, 'base64url')], [-3, Buffer.from(y, 'base64url')]]));
+  const credential = { credentialID: id, credentialPublicKey: Buffer.from(cose).toString('base64url'), counter: 0 };
+  const { origin, rpID } = getWebAuthnConfig();
+  let counter = 0;
+  return { credential, sign(challenge, flags = 0x05) {
+    const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.get', origin, challenge }));
+    const authenticatorData = Buffer.alloc(37);
+    crypto.createHash('sha256').update(rpID).digest().copy(authenticatorData);
+    authenticatorData[32] = flags;
+    authenticatorData.writeUInt32BE(++counter, 33);
+    const signature = crypto.sign('sha256', Buffer.concat([authenticatorData, crypto.createHash('sha256').update(clientDataJSON).digest()]), privateKey);
+    return { id, rawId: id, type: 'public-key', clientExtensionResults: {}, response: {
+      clientDataJSON: clientDataJSON.toString('base64url'), authenticatorData: authenticatorData.toString('base64url'), signature: signature.toString('base64url'),
+    } };
+  } };
+}
+
+async function verifyApprovalFactors(pool, call, publicParams) {
+  const client_id = 'crewrouter-cli';
+  const scope = 'gateway:invoke console:read console:write admin:manage';
+  const headers = { accept: 'application/json', 'content-type': 'application/json' };
+  const key = authenticator();
+  const secret = speakeasy.generateSecret().base32;
+  const csrfToken = 'test-csrf-token';
+  async function newApproval(kind, session) {
+    let params = { ...publicParams, client_id, scope, state: crypto.randomUUID() };
+    if (kind === 'device') {
+      const started = await call('POST', '/oauth/device/code', { body: { client_id, scope }, session: {} });
+      assert.equal(started.statusCode, 200);
+      params = { user_code: started.body.user_code };
+    }
+    return {
+      params,
+      challenge: method => call('POST', '/oauth/authorize/passkey', { session, headers, body: { ...params, _csrf: csrfToken, verification_method: method } }),
+      approve: (proof = {}, sessionID) => call('POST', kind === 'code' ? '/oauth/authorize/approve' : '/oauth/device/authorize', {
+        session, sessionID, headers, body: { ...params, _csrf: csrfToken, decision: 'approve', ...proof },
+      }),
+    };
+  }
+  let id = 10;
+  for (const kind of ['code', 'device']) {
+    for (const method of ['passkey', 'totp']) {
+      id++;
+      const session = { user: { id, username: 'mfa-user' }, csrfToken };
+      await pool.query('INSERT INTO users (id, two_factor_enabled, totp_secret, passkeys) VALUES ($1, $2, $3, $4)', [id,
+        method === 'totp', JSON.stringify({ base32: secret }), JSON.stringify(method === 'passkey' ? [key.credential] : [])]);
+      const approval = await newApproval(kind, session);
+      if (kind === 'code') {
+        const info = await call('GET', '/oauth/authorize/info', { session, query: approval.params });
+        assert.equal(info.statusCode, 200);
+        assert.deepEqual(Array.from(info.body.scopes), ['gateway:invoke', 'console:read', 'console:write']);
+        assert.deepEqual(Array.from(info.body.stepUp.methods), [method]);
+      } else {
+        const page = await call('GET', '/oauth/device', { session, query: approval.params });
+        assert.match(page.body, new RegExp(`data-methods="${method}"`));
+        assert.doesNotMatch(page.body, /admin:manage/);
+      }
+      assert.equal((await approval.approve()).statusCode, 403);
+      const expired = await approval.challenge(method);
+      assert.equal(expired.statusCode, 200);
+      await pool.query("UPDATE oauth_approval_challenges SET expires_at = now() - interval '1 second' WHERE challenge = $1", [expired.body.challenge]);
+      assert.equal((await approval.approve({ challenge: expired.body.challenge })).statusCode, 403);
+      const issued = await approval.challenge(method);
+      assert.equal(issued.statusCode, 200);
+      if (method === 'passkey') assert.equal(issued.body.userVerification, 'required');
+      const { challenge } = issued.body;
+      const proof = { challenge, ...(method === 'passkey' ? { passkey: key.sign(challenge) }
+        : { totp: speakeasy.totp({ secret, encoding: 'base32' }) }) };
+      const other = await newApproval(kind, session);
+      assert.equal((await other.approve(proof)).statusCode, 403);
+      assert.equal((await approval.approve(proof, 'other-session')).statusCode, 403);
+      const passed = await approval.approve(proof);
+      assert.equal(passed.statusCode, 200, JSON.stringify(passed.body));
+      assert.equal((await approval.approve(proof)).statusCode, kind === 'device' ? 400 : 429);
+      await pool.query('DELETE FROM oauth_approval_attempts WHERE user_id = $1', [id]);
+      assert.equal((await other.approve(proof)).statusCode, 403);
+      if (kind === 'code') assert.equal((await approval.approve(proof)).statusCode, 403);
+      const fresh = await other.challenge(method);
+      assert.equal(fresh.statusCode, 200);
+      const badProof = method === 'passkey' ? { passkey: key.sign(fresh.body.challenge, 0x01) } : { totp: proof.totp };
+      assert.equal((await other.approve({ challenge: fresh.body.challenge, ...badProof })).statusCode, 403);
+      assert.equal((await pool.query('SELECT mfa_method FROM oauth_authorizations WHERE user_id = $1', [id])).rows[0].mfa_method, method);
+      assert.equal((await pool.query('SELECT count(*) FROM oauth_approval_challenges WHERE challenge = $1', [challenge])).rows[0].count, '0');
+      console.log(`OAuth ${kind}: ${method}-only approved; missing, expired, cross-request, cross-session, and replay rejected`);
+    }
+  }
+}
+
 async function main() {
   const cluster = createCluster();
   const pool = new Pool({ ...cluster.connection, max: 4 });
@@ -195,9 +290,9 @@ async function main() {
 
     const oauth = loadOAuth(pool);
     const ensureOAuthTables = oauth.ensureOAuthTables;
+    await pool.query('CREATE TABLE users (id INTEGER PRIMARY KEY, is_admin BOOLEAN, two_factor_enabled BOOLEAN, totp_secret JSONB, passkeys JSONB); INSERT INTO users (id) VALUES (1)');
     await ensureOAuthTables();
     await pool.query('CREATE TABLE api_keys (id SERIAL PRIMARY KEY, user_id INTEGER, enabled BOOLEAN, name TEXT)');
-    await pool.query("INSERT INTO api_keys (id, user_id, enabled, name) VALUES (1, 1, TRUE, 'test')");
     const admin = loadAdmin(pool, ensureOAuthTables);
     const oauthCall = createOAuthCaller(oauth.routes);
 
@@ -212,18 +307,19 @@ async function main() {
       SELECT column_name FROM information_schema.columns
        WHERE table_name = 'oauth_clients' ORDER BY ordinal_position
     `)).rows.map((row) => row.column_name);
-    for (const column of ['client_type', 'redirect_uris', 'scopes', 'allow_loopback_any_path', 'secret_hash', 'secret_hint', 'description', 'enabled', 'updated_at']) {
+    for (const column of ['client_type', 'redirect_uris', 'scopes', 'allow_loopback_any_path', 'secret_hash', 'secret_hint', 'description', 'logo_uri', 'enabled', 'updated_at']) {
       assert(columns.includes(column), `oauth_clients.${column} exists`);
     }
     const builtins = await pool.query("SELECT client_id FROM oauth_clients WHERE first_party = TRUE ORDER BY client_id");
     assert.deepEqual(builtins.rows.map((row) => row.client_id), ['crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
 
     const publicCreate = await admin.call('POST', '/', {
-      body: { name: 'Public App', type: 'public', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },
+      body: { name: 'Public App', type: 'public', logo_uri: '/icons/oauth-cli.svg', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },
     });
     assert.equal(publicCreate.statusCode, 201);
     assert.equal(publicCreate.body.client.type, 'public');
     assert.equal(publicCreate.body.client.has_secret, false);
+    assert.equal(publicCreate.body.client.logo_uri, '/icons/oauth-cli.svg');
     assert.equal(publicCreate.body.client_secret, undefined);
     const publicId = publicCreate.body.client.client_id;
 
@@ -269,6 +365,7 @@ async function main() {
       code_challenge: challenge,
       code_challenge_method: 'S256',
     };
+    await verifyApprovalFactors(pool, oauthCall, publicParams);
     const deniedStart = await oauthCall('POST', '/oauth/device/code', {
       body: { client_id: publicId, scope: 'gateway:invoke' }, session: {},
     });
@@ -281,6 +378,15 @@ async function main() {
       body: { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: publicId, device_code: deniedStart.body.device_code }, session: {},
     });
     assert.equal(deniedPoll.body.error, 'access_denied');
+    const expiredStart = await oauthCall('POST', '/oauth/device/code', {
+      body: { client_id: publicId, scope: 'gateway:invoke' }, session: {},
+    });
+    assert.equal(expiredStart.statusCode, 200);
+    await pool.query("UPDATE oauth_device_codes SET expires_at = now() - interval '1 second' WHERE user_code = $1", [expiredStart.body.user_code]);
+    const expiredPoll = await oauthCall('POST', '/oauth/token', {
+      body: { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: publicId, device_code: expiredStart.body.device_code }, session: {},
+    });
+    assert.equal(expiredPoll.body.error, 'expired_token');
 
     const deviceStart = await oauthCall('POST', '/oauth/device/code', {
       body: { client_id: publicId, scope: 'gateway:invoke' },
@@ -292,12 +398,10 @@ async function main() {
     assert.equal(deviceStart.body.interval, 5);
     assert.match(deviceStart.body.user_code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
     const deviceStored = (await pool.query('SELECT * FROM oauth_device_codes WHERE user_code = $1', [deviceStart.body.user_code])).rows[0];
-    await pool.query("UPDATE api_keys SET name = 'Main test key' WHERE id = 1");
     const deviceApprovalPage = await oauthCall('GET', '/oauth/device', { query: { user_code: deviceStart.body.user_code }, session: { user: { id: 1, username: 'alice' } } });
     assert.match(deviceApprovalPage.body, /Public App/);
     assert.match(deviceApprovalPage.body, /gateway:invoke/);
-    assert.match(deviceApprovalPage.body, /name="api_key_id"/);
-    assert.match(deviceApprovalPage.body, /Main test key/);
+    assert.doesNotMatch(deviceApprovalPage.body, /name="api_key_id"/);
     assert.match(deviceApprovalPage.body, /name="_csrf" value="test-csrf-token"/);
     const missingDeviceCsrf = await oauthCall('POST', '/oauth/device/authorize', {
       body: { user_code: deviceStart.body.user_code, decision: 'approve' },
@@ -309,7 +413,7 @@ async function main() {
       session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
     });
     assert.equal(deviceApproval.statusCode, 200);
-    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [deviceStart.body.user_code])).rows[0].api_key_id, 1);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [deviceStart.body.user_code])).rows[0].api_key_id, null);
     assert.equal(deviceStored.device_code_hash, oauthClients.sha256Hex(deviceStart.body.device_code));
     assert.notEqual(deviceStored.device_code_hash, deviceStart.body.device_code);
 
@@ -370,6 +474,19 @@ async function main() {
     assert.match(publicToken.body.access_token, /^crh_/);
     assert.match(publicToken.body.refresh_token, /^crh_/);
 
+    const secondDevice = await oauthCall('POST', '/oauth/token', { body: {
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: publicId,
+      device_code: deviceStart.body.device_code,
+    }, session: {} });
+    assert.equal(secondDevice.statusCode, 200);
+    assert.match(secondDevice.body.refresh_token, /^crh_/);
+    const appTokens = await pool.query(`SELECT authorization_id, api_key_id FROM oauth_tokens
+      WHERE token_hash = ANY($1::text[])`, [[publicToken.body.access_token, secondDevice.body.access_token].map(oauthClients.sha256Hex)]);
+    assert.equal(appTokens.rowCount, 2);
+    assert.ok(appTokens.rows[0].authorization_id);
+    assert.equal(appTokens.rows[0].authorization_id, appTokens.rows[1].authorization_id);
+    assert.ok(appTokens.rows.every(row => row.api_key_id === null));
+
     // 回调地址不匹配必须拒绝。
     const badRedirect = await oauthCall('GET', '/oauth/authorize/info', {
       query: { ...publicParams, redirect_uri: 'https://evil.example/callback' },
@@ -426,6 +543,16 @@ async function main() {
     });
     assert.equal(confidentialRefresh.statusCode, 200);
 
+    const listedApps = await oauthCall('GET', '/oauth/authorizations');
+    const app = listedApps.body.authorizations.find(item => item.client_id === publicId && item.id.startsWith('app:'));
+    assert.ok(app);
+    assert.equal((await oauthCall('POST', '/oauth/authorizations/revoke', { body: { id: app.id } })).statusCode, 200);
+    for (const refresh_token of [publicRefresh.body.refresh_token, secondDevice.body.refresh_token]) {
+      const after = await oauthCall('POST', '/oauth/token', { body: { grant_type: 'refresh_token', client_id: publicId, refresh_token } });
+      assert.equal(after.body.error, 'invalid_grant');
+    }
+    assert.equal((await pool.query('SELECT revoked FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(confidentialRefresh.body.access_token)])).rows[0].revoked, false);
+
     // 清理授权流程产生的令牌，便于下面精确验证停用吊销数量。
     await pool.query('DELETE FROM oauth_tokens WHERE client_id = $1', [confidentialId]);
 
@@ -441,6 +568,16 @@ async function main() {
       [confidentialId]
     );
 
+    const outstandingDevice = await oauthCall('POST', '/oauth/device/code', {
+      body: { client_id: confidentialId, scope: 'gateway:invoke' }, session: {},
+      headers: { authorization: 'Basic ' + Buffer.from(`${confidentialId}:${secret}`).toString('base64') },
+    });
+    assert.equal(outstandingDevice.statusCode, 200);
+    assert.equal((await oauthCall('POST', '/oauth/device/authorize', {
+      body: { user_code: outstandingDevice.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
+      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    })).statusCode, 200);
+
     const disable = await admin.call('PUT', '/:clientId', {
       params: { clientId: confidentialId },
       body: {
@@ -455,6 +592,19 @@ async function main() {
       'SELECT count(*) AS count FROM oauth_tokens WHERE client_id = $1 AND revoked',
       [confidentialId]
     )).rows[0].count), 2);
+
+    assert.equal((await pool.query('SELECT 1 FROM oauth_auth_codes WHERE client_id = $1', [confidentialId])).rowCount, 0);
+    const enable = await admin.call('PUT', '/:clientId', {
+      params: { clientId: confidentialId },
+      body: { name: 'Confidential App', type: 'confidential', scopes: ['gateway:invoke', 'events:report'],
+        redirectUris: ['https://app.example.com/callback'], enabled: true },
+    });
+    assert.equal(enable.statusCode, 200);
+    const disabledGrant = await oauthCall('POST', '/oauth/token', {
+      body: { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: outstandingDevice.body.device_code },
+      headers: { authorization: 'Basic ' + Buffer.from(`${confidentialId}:${secret}`).toString('base64') }, session: {},
+    });
+    assert.equal(disabledGrant.body.error, 'access_denied');
 
     const rotate = await admin.call('POST', '/:clientId/rotate-secret', { params: { clientId: confidentialId } });
     assert.equal(rotate.statusCode, 200);
@@ -476,7 +626,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
+if (require.main === module) main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+module.exports = { createCluster };

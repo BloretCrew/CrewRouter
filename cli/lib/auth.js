@@ -122,10 +122,23 @@ async function loginApiKey(client, apiKey) {
 }
 
 async function logout(client) {
-  if (!client.apiKey) {
+  if (client.oauthAccessToken) await client.revokeOAuth();
+  else if (!client.apiKey) {
     try { await client.request('/auth/logout', { method: 'GET', raw: true }); } catch (_) { /* best effort */ }
   }
   client.clearAuth();
+}
+
+async function verifyOAuth(client) {
+  if (!client.oauthAccount) {
+    await client.get('/v1/models');
+    return { username: client.username || 'OAuth', isAdmin: false, scopes: client.oauthScopes };
+  }
+  const me = await client.get('/oauth/me');
+  client.username = me.username;
+  client.isAdmin = me.isAdmin === true;
+  client.oauthScopes = Array.isArray(me.scopes) ? me.scopes : [];
+  return me;
 }
 
 async function verifySession(client) {
@@ -155,6 +168,7 @@ module.exports = {
   loginApiKey,
   logout,
   verifySession,
+  verifyOAuth,
   verifyApiKey,
   detectAdmin,
   probeApiKey,

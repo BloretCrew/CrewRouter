@@ -345,6 +345,20 @@ test('401 clears cached page data and re-authenticates', { timeout: 15000 }, asy
   await task;
 });
 
+test('403 shows the page error without starting another login', { timeout: 15000 }, async () => {
+  const tty = terminal(100, 24);
+  let logins = 0;
+  const pages = [page('a', '概览', async () => {
+    throw Object.assign(new Error('授权范围不足'), { statusCode: 403 });
+  })];
+  const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api: async () => ({}), pages,
+    authenticate: async () => { logins++; return true; } });
+  try {
+    await until(() => tty.screen().includes('授权范围不足'));
+    assert.equal(logins, 1);
+  } finally { tty.input.write('q'); await task; }
+});
+
 test('footer refresh and quit buttons are clickable', { timeout: 15000 }, async () => {
   const tty = terminal(80, 16);
   let loads = 0;

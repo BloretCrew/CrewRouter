@@ -11,7 +11,7 @@ const {
   clearSession,
 } = require('./config');
 const { CliClient } = require('./client');
-const { verifySession, verifyApiKey } = require('./auth');
+const { verifySession, verifyApiKey, verifyOAuth } = require('./auth');
 
 function resolveTarget(args = {}, cfg = loadConfig()) {
   const envUrl = process.env.CREWROUTER_URL || process.env.CR_URL;
@@ -44,6 +44,7 @@ function createContext(args = {}) {
     baseUrl: target.baseUrl,
     timeoutMs: args.timeout || 15000,
   });
+  if (!target.adHoc) bindOAuthPersistence(client, target);
   let saved = null;
   const apiKeyArg = args['api-key'] !== undefined ? args['api-key'] : (args.apiKey || process.env.CREWROUTER_API_KEY || process.env.CR_API_KEY);
   if (apiKeyArg) client.setApiKey(apiKeyArg);
@@ -51,13 +52,23 @@ function createContext(args = {}) {
     saved = getSession(target.name);
     if (saved && saved.baseUrl === target.baseUrl) {
       if (saved.authType === 'api-key' && saved.apiKey) client.setApiKey(saved.apiKey);
-      else if (saved.authType === 'oauth' && saved.oauthAccessToken) client.setOAuthToken(saved.oauthAccessToken);
+      else if (saved.authType === 'oauth' && saved.oauthAccessToken) client.setOAuthToken(saved.oauthAccessToken, saved);
       else if (saved.authType === 'session') {
         client.setSession({ cookieJar: saved.cookieJar, csrfToken: saved.csrfToken, username: saved.username, isAdmin: saved.isAdmin });
       }
     }
   }
   return { cfg, target, profile: target.profile, profileName: target.name, client, saved };
+}
+
+function bindOAuthPersistence(client, target) {
+  client.onOAuthRefresh = previous => {
+    if (client.baseUrl !== target.baseUrl) return;
+    const current = getSession(target.name);
+    if (current?.baseUrl === target.baseUrl && current.oauthRefreshToken === previous) {
+      saveSession(target.name, client.sessionSnapshot());
+    }
+  };
 }
 
 function persistClientSession(context, extra = {}) {
@@ -71,8 +82,8 @@ async function ensureAuthenticated(context, { revalidate = true } = {}) {
     if (context.target.adHoc) throw Object.assign(new Error('OAuth 登录需要命名 profile 才能安全保存 token；请使用 --profile NAME'), { code: 'auth_required' });
     if (!revalidate) return true;
     try {
-      const result = await context.client.request('/v1/models', { method: 'GET' });
-      return Boolean(result);
+      await verifyOAuth(context.client);
+      return true;
     } catch (error) {
       if (error.statusCode === 401) {
         context.client.clearAuth();
@@ -123,6 +134,7 @@ module.exports = {
   resolveTarget,
   createContext,
   persistClientSession,
+  bindOAuthPersistence,
   ensureAuthenticated,
   openBrowser,
 };

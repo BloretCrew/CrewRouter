@@ -39,6 +39,7 @@ class ThemeManager {
 
   updateIcons() {
     // 三态互斥显示：跟随系统只用电脑图标，避免与太阳/月亮叠在一起
+    const t = text => window.I18N?.t(text) ?? text;
     const mode = this.theme; // light | dark | system
     document.querySelectorAll('.icon-sun').forEach(icon => {
       icon.style.display = mode === 'light' ? 'block' : 'none';

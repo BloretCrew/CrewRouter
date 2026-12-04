@@ -62,52 +62,58 @@ function enforceKeyPermission(req, res, next) {
   return next();
 }
 
-module.exports = { oauthBearer };
+async function loadOAuthToken(token, { accountOnly = false } = {}) {
+  await ensureOAuthTables();
+  const found = await pool.query(`SELECT * FROM oauth_tokens WHERE token_hash = $1`, [sha256Hex(token)]);
+  const row = found.rows[0];
+  if (!row || row.kind !== 'access' || row.revoked || !(new Date(row.expires_at).getTime() > Date.now())) return null;
+  if (row.authorization_id == null) return accountOnly ? null : { row };
+  const account = await pool.query(`SELECT u.* FROM oauth_authorizations a JOIN users u ON u.id = a.user_id
+    WHERE a.id = $1 AND a.user_id = $2 AND a.client_id = $3 AND a.revoked_at IS NULL`,
+  [row.authorization_id, row.user_id, row.client_id]);
+  const user = account.rows[0];
+  if (!user) return null;
+  const client = await require('../utils/oauth-clients').resolveClient(pool, require('../config-loader'), row.client_id);
+  if (!client?.enabled) return null;
+  const scopes = require('../utils/oauth-scopes').accountScopes(row.scope, user).filter(scope => client.scopes.includes(scope));
+  return { row, user, scopes };
+}
+
+function touchOAuthToken(row) {
+  pool.query(`UPDATE oauth_tokens SET last_used_at = now() WHERE id = $1`, [row.id])
+    .catch(err => Logger.warn('[OAuth鉴权] 更新 last_used_at 失败:', err.message));
+}
+
+module.exports = { oauthBearer, loadOAuthToken, touchOAuthToken };
 
 async function authenticateOAuthAccessToken(req, res, next) {
   const token = req.headers.authorization.slice('Bearer '.length);
-
   const deny = (status, error, message) => {
     res.set('WWW-Authenticate', `Bearer error="${error}"`);
-    return res.status(status).json({ ok: false, error: message || error });
+    return res.status(status).json({ ok: false, code: error, error: message || error });
   };
-
   try {
-    await ensureOAuthTables();
-
-    const found = await pool.query(`SELECT * FROM oauth_tokens WHERE token_hash = $1`, [sha256Hex(token)]);
-    const row = found.rows[0];
-    if (!row || row.kind !== 'access') {
-      return deny(401, 'invalid_token', 'invalid access token');
-    }
-    if (row.revoked) {
-      return deny(401, 'invalid_token', 'token has been revoked');
-    }
-    if (!Number.isFinite(new Date(row.expires_at).getTime()) || new Date(row.expires_at).getTime() <= Date.now()) {
-      return deny(401, 'invalid_token', 'token expired');
-    }
-
-    // scope 校验：网关端点需 gateway:invoke，client-events 需 events:report
+    const auth = await loadOAuthToken(token);
+    if (!auth) return deny(401, 'invalid_token', 'invalid access token');
+    const { row, user, scopes } = auth;
     const required = requiredScope(req);
-    const granted = String(row.scope || '').split(/\s+/).filter(Boolean);
-    if (!granted.includes(required)) {
-      Logger.warn(`[OAuth鉴权] scope 不足: 需要 ${required}, 实际 "${row.scope}", path=${req.originalUrl}`);
+    if (!(scopes || String(row.scope || '').split(/\s+/)).includes(required)) {
       return deny(403, 'insufficient_scope', `token missing required scope: ${required}`);
     }
-
-    // Use the ordinary key pipeline for ownership, lifecycle, model access,
-    // quotas, limits and all per-key settings. Never cache an OAuth token as a key.
-    const { validateBoundApiKey } = require('../routes/api');
-    return await validateBoundApiKey(req, res, () => {
+    const proceed = () => {
       req.apiUser.viaOAuth = true;
       req.apiUser.oauthClientId = row.client_id;
       req.apiUser.oauthScope = row.scope;
-      pool.query(`UPDATE oauth_tokens SET last_used_at = now() WHERE id = $1`, [row.id])
-        .catch((err) => Logger.warn('[OAuth鉴权] 更新 last_used_at 失败:', err.message));
+      touchOAuthToken(row);
       return next();
-    }, { keyId: row.api_key_id, userId: row.user_id });
+    };
+    if (user) {
+      return await require('../routes/gateway/auth').validateOAuthGateway(req, res, proceed, auth, required);
+    }
+    const { validateBoundApiKey } = require('../routes/api');
+    return await validateBoundApiKey(req, res, proceed, { keyId: row.api_key_id, userId: row.user_id });
   } catch (err) {
     Logger.error('[OAuth鉴权] 错误:', err.message);
-    return res.status(500).json({ ok: false, error: 'internal error' });
+    return deny(503, 'auth_unavailable');
   }
 }

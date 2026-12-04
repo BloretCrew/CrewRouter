@@ -230,7 +230,11 @@ function normalizeSessionEntry(entry) {
   return {
     authType: ['api-key', 'oauth'].includes(entry.authType) ? entry.authType : 'session',
     ...(entry.authType === 'api-key' ? { apiKey: String(entry.apiKey || '') }
-      : entry.authType === 'oauth' ? { oauthAccessToken: String(entry.oauthAccessToken || '') } : {
+      : entry.authType === 'oauth' ? {
+        oauthAccessToken: String(entry.oauthAccessToken || ''), oauthRefreshToken: String(entry.oauthRefreshToken || ''),
+        oauthExpiresAt: Number(entry.oauthExpiresAt) || 0, oauthAccount: entry.oauthAccount === true,
+        oauthScopes: Array.isArray(entry.oauthScopes) ? entry.oauthScopes.filter(scope => typeof scope === 'string') : [],
+      } : {
       cookieJar: Array.isArray(entry.cookieJar) ? entry.cookieJar.filter(cookie => cookie && typeof cookie.name === 'string') : [],
       csrfToken: typeof entry.csrfToken === 'string' ? entry.csrfToken : '',
     }),

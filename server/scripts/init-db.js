@@ -689,6 +689,8 @@ async function initDatabase() {
     await client.query(`ALTER TABLE trace_events ADD COLUMN IF NOT EXISTS parent_session_key TEXT`);
     await client.query(`ALTER TABLE trace_events ADD COLUMN IF NOT EXISTS session_id_source TEXT`);
     await client.query(`ALTER TABLE trace_events ADD COLUMN IF NOT EXISTS session_confidence TEXT`);
+    await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS oauth_authorization_id BIGINT`);
+    await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS oauth_client_id TEXT`);
     await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS request_source VARCHAR(32) DEFAULT 'unknown'`);
     await client.query(`ALTER TABLE usage_records ADD COLUMN IF NOT EXISTS user_agent VARCHAR(500)`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_usage_records_request_type_created ON usage_records (request_type, created_at DESC)`);

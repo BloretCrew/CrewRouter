@@ -30,7 +30,7 @@ test('OAuth device-code login polls until approval, stores a bearer token and ca
   process.env.CR_CLI_HOME = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'cr-cli-oauth-'));
   try {
     const { loginCommand } = require('../lib/commands/auth');
-    const code = await loginCommand({ url: fake.baseUrl, profile: 'oauth-test', oauth: true }, { json: true });
+    const code = await loginCommand({ url: fake.baseUrl, profile: 'oauth-test', 'oauth-low-scope': true }, { json: true });
     assert.equal(code, 0);
     const polls = fake.state.requests.filter(item => item.path === '/oauth/token');
     assert.equal(polls.length, 1);
@@ -54,7 +54,7 @@ test('OAuth device-code login reports user denial without storing credentials', 
   try {
     const { loginCommand } = require('../lib/commands/auth');
     fake.state.oauthDeviceApproved = 'denied';
-    await assert.rejects(() => loginCommand({ url: fake.baseUrl, profile: 'oauth-denied', oauth: true }, { json: true }), /用户拒绝了设备授权/);
+    await assert.rejects(() => loginCommand({ url: fake.baseUrl, profile: 'oauth-denied', 'oauth-low-scope': true }, { json: true }), /用户拒绝了设备授权/);
     assert.equal(require('../lib/config').getSession('oauth-denied'), null);
   } finally {
     await fake.close();

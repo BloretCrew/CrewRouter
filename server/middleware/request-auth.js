@@ -29,14 +29,34 @@ async function resolveRequestAuth(req, res, next) {
   const pathname = String(req.path || '/');
   const key = extractApiKey(req);
 
+  if (isOAuthBearer(req)) {
+    if (key) return authError(res, 400, '请使用一种认证凭据', 'ambiguous_credentials');
+    if (matches(GATEWAY_OR_EVENTS, pathname) || matches(PUBLIC_PREFIXES, pathname)) return next();
+    const scope = require('../utils/oauth-scopes').consoleScope(req.method, pathname);
+    if (!scope) return authError(res, 403, '该接口不接受 OAuth 授权', 'session_required');
+    try {
+      const { loadOAuthToken, touchOAuthToken } = require('./oauth-bearer');
+      const auth = await loadOAuthToken(req.headers.authorization.slice(7), { accountOnly: true });
+      if (!auth) return authError(res, 401, 'OAuth 访问令牌无效', 'invalid_token');
+      if (scope !== 'identity' && !auth.scopes.includes(scope)) {
+        return authError(res, 403, 'OAuth 授权范围不足', 'insufficient_scope');
+      }
+      const user = auth.user;
+      req.authUser = { id: user.id, username: user.username, email: user.email, avatar: user.avatar,
+        balance: user.balance, teamId: user.team_id, isAdmin: auth.scopes.includes('admin:manage') };
+      req.authActor = { type: 'oauth_app', user: req.authUser, authorizationId: auth.row.authorization_id,
+        clientId: auth.row.client_id, scopes: auth.scopes };
+      touchOAuthToken(auth.row);
+      return next();
+    } catch (error) {
+      Logger.error('[OAuth鉴权] 解析失败:', error.message);
+      return authError(res, 503, '鉴权暂不可用', 'auth_unavailable');
+    }
+  }
   if (!key) {
     if (req.session?.user) {
       req.authActor = { type: 'session', user: req.session.user, key: null };
       req.authUser = req.session.user;
-    }
-    if (isOAuthBearer(req) && !matches(GATEWAY_OR_EVENTS, pathname) && !matches(PUBLIC_PREFIXES, pathname)) {
-      if (matches(SESSION_ONLY, pathname)) return authError(res, 403, '该接口仅支持登录会话', 'session_required');
-      return authError(res, 401, 'OAuth 访问令牌不能用于该接口', 'oauth_token_not_allowed');
     }
     return next();
   }

@@ -67,6 +67,8 @@ function validateClientPayload(body, { creating }) {
     return { error: '至少填写一个回调地址' };
   }
   const description = cleanString(input.description, MAX_DESCRIPTION_LENGTH);
+  const logoUri = oauthClients.normalizeLogoUri(input.logo_uri ?? input.logoUri);
+  if (logoUri === null) return { error: '图标需为 /icons/ 或 /assets/ 下的同源静态图片路径' };
   const enabled = input.enabled !== false;
   let clientId = null;
   if (creating && input.clientId !== undefined && input.clientId !== '') {
@@ -82,6 +84,7 @@ function validateClientPayload(body, { creating }) {
       redirect_uris: redirects.value,
       allow_loopback_any_path: allowLoopbackAnyPath,
       description,
+      logo_uri: logoUri || null,
       enabled,
     },
   };
@@ -109,6 +112,9 @@ function sortedScopes(value) {
 }
 
 async function revokeClientTokens(conn, clientId) {
+  await conn.query('UPDATE oauth_authorizations SET revoked_at = now() WHERE client_id = $1 AND revoked_at IS NULL', [clientId]);
+  await conn.query('DELETE FROM oauth_auth_codes WHERE client_id = $1', [clientId]);
+  await conn.query("UPDATE oauth_device_codes SET status = 'denied' WHERE client_id = $1 AND status IN ('pending', 'approved')", [clientId]);
   const result = await conn.query(
     'UPDATE oauth_tokens SET revoked = TRUE WHERE client_id = $1 AND revoked = FALSE',
     [clientId]
@@ -149,8 +155,8 @@ router.post('/', async (req, res) => {
     const result = await pool.query(
       `INSERT INTO oauth_clients
          (client_id, name, first_party, client_type, redirect_uris, scopes,
-          allow_loopback_any_path, secret_hash, secret_hint, description, enabled)
-       VALUES ($1, $2, FALSE, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10)
+          allow_loopback_any_path, secret_hash, secret_hint, description, enabled, logo_uri)
+       VALUES ($1, $2, FALSE, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (client_id) DO NOTHING
        RETURNING *`,
       [
@@ -164,6 +170,7 @@ router.post('/', async (req, res) => {
         secret ? secret.slice(0, 6) : null,
         value.description,
         value.enabled,
+        value.logo_uri,
       ]
     );
     if (result.rows.length === 0) {
@@ -181,6 +188,7 @@ router.post('/', async (req, res) => {
       secret_hash: result.rows[0].secret_hash,
       secret_hint: result.rows[0].secret_hint,
       description: result.rows[0].description,
+      logo_uri: result.rows[0].logo_uri,
       created_at: result.rows[0].created_at,
       updated_at: result.rows[0].updated_at,
       source: 'database',
@@ -245,7 +253,7 @@ router.put('/:clientId', async (req, res) => {
               description = $6, enabled = $7, allow_loopback_any_path = $8,
               secret_hash = CASE WHEN $9::text IS NULL THEN secret_hash ELSE $9 END,
               secret_hint = CASE WHEN $9::text IS NULL THEN secret_hint ELSE $10 END,
-              updated_at = now()
+              logo_uri = $11, updated_at = now()
         WHERE client_id = $1
         RETURNING *`,
       [
@@ -259,6 +267,7 @@ router.put('/:clientId', async (req, res) => {
         value.allow_loopback_any_path,
         secret ? oauthClients.sha256Hex(secret) : null,
         secret ? secret.slice(0, 6) : null,
+        value.logo_uri,
       ]
     );
     let revokedTokens = 0;
@@ -277,6 +286,7 @@ router.put('/:clientId', async (req, res) => {
       secret_hash: row.secret_hash,
       secret_hint: row.secret_hint,
       description: row.description,
+      logo_uri: row.logo_uri,
       created_at: row.created_at,
       updated_at: row.updated_at,
       source: 'database',
@@ -344,6 +354,7 @@ router.post('/:clientId/rotate-secret', async (req, res) => {
         secret_hash: row.secret_hash,
         secret_hint: row.secret_hint,
         description: row.description,
+        logo_uri: row.logo_uri,
         created_at: row.created_at,
         updated_at: row.updated_at,
         source: 'database',
@@ -378,17 +389,13 @@ router.delete('/:clientId', async (req, res) => {
       await conn.query('ROLLBACK');
       return failure(res, 404, '客户端不存在', 'NOT_FOUND');
     }
-    await conn.query('DELETE FROM oauth_auth_codes WHERE client_id = $1', [clientId]);
-    const revoked = await conn.query(
-      'UPDATE oauth_tokens SET revoked = TRUE WHERE client_id = $1 AND revoked = FALSE',
-      [clientId]
-    );
+    const revokedTokens = await revokeClientTokens(conn, clientId);
     await conn.query('COMMIT');
     audit(req, ACTIONS.ADMIN_OAUTH_CLIENT, clientId, {
       description: `删除 OAuth 客户端「${loaded.row.name}」`,
-      data: { revokedTokens: revoked.rowCount },
+      data: { revokedTokens },
     });
-    res.json({ success: true, revokedTokens: revoked.rowCount });
+    res.json({ success: true, revokedTokens });
   } catch (error) {
     if (conn) await conn.query('ROLLBACK').catch(() => {});
     Logger.error('[OAuth客户端] 删除失败:', error.message);

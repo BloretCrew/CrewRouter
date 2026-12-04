@@ -276,7 +276,7 @@
 ## 5. CrewRouter 自有 OAuth 2.0 授权服务
 
 实现：`server/routes/oauth.js`，非 demo 模式下挂载在根路径 `app.use('/', require('./routes/oauth'))`。
-它**不是**用户登录入口，而是让已经登录控制台的用户给 CLI / Desktop / Helper 以及第三方应用授权，客户端拿到绑定到某个 API Key 的访问令牌。
+浏览器中已登录的用户可以向 CLI、Desktop、Helper 和第三方应用委托账户权限。新授权无需 API Key；旧令牌继续沿用原绑定规则。
 
 ### 5.1 客户端注册表与 scope
 
@@ -292,7 +292,7 @@
 | --- | --- | --- | --- | --- |
 | `crewrouter-desktop` | CrewRouter Desktop | 公共 | `events:report` | 任意 loopback 路径 |
 | `crewrouter-helper` | CrewRouter Helper | 公共 | `events:report` | 任意 loopback 路径 |
-| `crewrouter-cli` | CrewRouter CLI | 公共 | `gateway:invoke` | 任意 loopback 路径 |
+| `crewrouter-cli` | CrewRouter CLI | 公共 | 网关、控制台及角色可委托的管理权限 | 任意 loopback 路径 |
 
 第三方客户端分两类：
 
@@ -313,7 +313,12 @@ scope：
 | --- | --- | --- | --- |
 | `events:report` | 上报客户端使用事件 | `POST /api/client-events` | 是 |
 | `gateway:invoke` | 通过网关调用模型 | `/v1/*` 网关端点 | 是 |
-| `console:read` | 预留给控制台读取类资源 | 当前没有 OAuth Bearer 保护的控制台读取端点；授予后目前不会额外开放控制台 API | 是，但暂未生效于资源访问 |
+| `console:read` | 读取控制台基础数据 | 已开放的只读控制台接口 | 是 |
+| `console:write` | 修改控制台业务设置 | 已开放的写入接口 | 否 |
+| `keys:manage` | 管理 API Key 和密钥 | Key 管理接口 | 否 |
+| `providers:manage` | 管理供应商和模型，读取供应商凭据 | 供应商和模型管理接口 | 否 |
+| `authorizations:manage` | 查看和撤销授权应用 | `/oauth/authorizations` 及撤销端点 | 否 |
+| `admin:manage` | 管理当前角色可用的业务功能 | 已开放的管理员接口 | 否 |
 
 管理接口（仅管理员）：
 
@@ -389,15 +394,15 @@ scope：
    - 未登录的 HTML 导航跳 `/?error=login_required`。
 2. `POST /oauth/authorize/approve`：
    - `decision=deny` → 302 到回调地址，带 `error=access_denied` 与 state；
-   - 同意时校验 `api_key_id`：必须是当前用户且启用的 Key；未提供或非法时取第一个启用 Key；
-   - 授权码为 32 字节随机 base64url，10 分钟、一次性，存入 `oauth_auth_codes`（含 client、user、api_key、scope、PKCE challenge）；
+   - 同意时按当前账户角色计算实际范围。高权限须提交绑定当前请求与会话的一次性 Passkey 或 TOTP 验证；
+   - 授权码为 32 字节随机 base64url，10 分钟、一次性，存入 `oauth_auth_codes`（含客户端、用户、账户授权 ID、权限和 PKCE challenge）；
    - 302 回调，带 `code` 与 `state`。
 3. `POST /oauth/token` 的 `authorization_code`：
    - 必须通过 POST `application/x-www-form-urlencoded` 提交 `code`、`client_id`、原始 `redirect_uri`、`code_verifier`；机密客户端还须按注册方式认证；
    - **先原子认领 code（`used=TRUE`），再校验 PKCE**，错误 verifier 也会烧掉 code，防止暴力枚举；
    - 校验过期与 `S256(verifier) == challenge`（恒时比较）；
    - 签发：
-     - access token：`crh_` + 32 字节随机 base64url，24 小时；
+     - access token：`crh_` + 32 字节随机 base64url，新授权有效期 15 分钟；
      - refresh token：同格式，30 天；
      - 库内只存 SHA-256，明文只在响应中出现一次；
      - access 行的 `rotated_from` 指向同批签发的 refresh 行，使吊销链遍历能覆盖每一代 access。
@@ -410,13 +415,13 @@ scope：
 
 ### 5.4 RFC 8628 设备授权流程
 
-适用于不能方便地打开浏览器或接收回调的 CLI、电视、远程主机等客户端。当前服务端协议已实现；CLI 命令 `cr login` 尚未接入该流程。
+适用于不能方便地打开浏览器或接收回调的 CLI、电视、远程主机等客户端。CLI 和 TUI 通过发现文档验证同源端点，使用该流程。
 
 1. 客户端 POST 表单到 `/oauth/device/code`，提交 `client_id` 和可选 `scope`。机密客户端按注册要求提供 Basic 或表单 secret；公共客户端不得依赖共享 secret。
 2. 成功响应包含 `device_code`（仅设备端持有）、`user_code`（用户输入）、`verification_uri`、`verification_uri_complete`、`expires_in`（当前 600 秒）和 `interval`（当前 5 秒）。数据库只存 device code 的 SHA-256；不要记录或向用户展示 device code。
-3. 用户在浏览器登录后打开 `verification_uri`，输入用户码；确认页显示客户端名和请求的 scope。用户同意/拒绝需通过 session 与 CSRF 校验，用户码只可完成一次授权决定。
+3. 用户在浏览器登录后打开 `verification_uri`，输入用户码；确认页显示客户端名、图标与实际可授予的权限。用户同意/拒绝需通过 session 与 CSRF 校验，用户码只可完成一次授权决定。
 4. 设备端按 interval 轮询 `/oauth/token`，提交 `grant_type=urn:ietf:params:oauth:grant-type:device_code`、`device_code` 与 `client_id`。`authorization_pending` 表示继续等待，`slow_down` 表示轮询过快且后续 interval 增加 5 秒，`access_denied` 表示用户拒绝，`expired_token` 表示设备码失效。
-5. 用户批准后设备端只可兑换一次 access token。该 grant 当前不发 refresh token；token 响应含 `access_token`、`token_type=Bearer`、`expires_in` 和 `scope`。重复兑换返回 `invalid_grant`。
+5. 用户批准后，设备可一次性兑换 `access_token` 和 `refresh_token`；响应包含 `token_type=Bearer`、`expires_in` 和 `scope`。重复兑换返回 `invalid_grant`。
 
 ### 5.5 令牌校验与使用
 
@@ -430,7 +435,7 @@ scope：
      - `/api/client-events` → `events:report`；
      - 其他网关端点 → `gateway:invoke`；
   4. scope 不足返回 403 `insufficient_scope`，并设置 `WWW-Authenticate`；
-  5. 复用普通 Key 鉴权管线 `validateBoundApiKey()`，按 `api_key_id + user_id` 加载 Key 的所有者、生命周期、模型授权、额度、用户 RPM/TPM、Fusion、签名等策略；
+  5. 账户令牌按当前账户和团队规则验证模型、配额、限流及余额；旧绑定令牌继续通过 `validateBoundApiKey()`；
   6. 设置 `req.apiUser.viaOAuth`、`oauthClientId`、`oauthScope`；
   7. 异步更新 `last_used_at`，失败只记日志。
 - OAuth token 不进入普通 API Key 缓存，避免把临时授权当成长期 Key。
@@ -486,17 +491,14 @@ scope：
 
 - 确认页：`public/pages/oauth-consent.html` + `public/js/oauth-consent.js`
   - 读取 URL 参数，请求 `/oauth/authorize/info`；
-  - 展示客户端名、scope 说明、API Key 选择；
-  - 非首方客户端显示第三方警告和实际回调地址；
-  - 用原生表单 POST `/oauth/authorize/approve`，隐藏域回填全部授权参数；
-  - scope 文案：`events:report` = 上报客户端使用事件，`gateway:invoke` = 通过网关调用模型接口，`console:read` = 控制台读取 scope（当前没有对应 OAuth 保护端点，因此授予后不增加实际访问能力）。
-- 授权管理：`public/js/app.js` 的 `loadAuthorizations()` / `revokeAuthorization()`，调用 `/oauth/authorizations` 与 `/oauth/authorizations/revoke`。
-- 应用管理：管理后台「系统设置 → 登录与认证 → OAuth 应用」可创建、编辑、轮换密钥和删除数据库客户端；内置与配置文件客户端显示为只读。客户端密钥只在创建或轮换后显示一次。
-- Demo 模式使用 `server/demo/oauth.js` 返回只读示例授权列表，吊销只返回成功。
+  - 展示客户端名、图标与实际权限；第三方应用显示实际回调地址。
+  - 两条同意入口在批准高权限时，使用新生成的五分钟一次性挑战。已注册的 Passkey 或已启用的 TOTP 均可独立满足要求。低权限和拒绝无需强化验证。
+- 控制台「API 密钥 → 授权应用」可查看应用、权限和最近使用。撤销一个账户级应用使该账户下该应用的所有设备失效；旧授权仍可单独撤销。
+- 管理后台「系统设置 → 登录与认证 → OAuth 应用」可编辑数据库客户端。图标使用 `logo_uri`（例如 `/icons/oauth-cli.svg`），允许 `/icons/` 或 `/assets/` 下的同源静态图片路径；可以预览和清除。缺失或加载失败时显示默认图标。内置与配置客户端在后台只读。
 
 ### 5.9 CLI 支持状态
 
-虽然内置客户端注册表保留了 `crewrouter-cli`（允许 `gateway:invoke`），且服务端已经提供授权码和设备授权 grant，当前 `cr login` 命令尚未实现 OAuth 浏览器/设备码流程。CLI 目前支持用户名/密码（含 2FA）或 API Key 登录；不要把 CLI 当前的登录界面或 `crewrouter-cli` 客户端登记误认为已能通过 OAuth 登录。
+`cr login --oauth` 默认请求角色可授予的 CLI 业务权限；`cr login --oauth-low-scope` 仅请求 `gateway:invoke`，也适用于只提供旧设备授权的实例。`GET /oauth/me` 返回账户与当前有效权限。权限始终由令牌范围、客户端许可和当前角色共同决定。CLI 轮换刷新令牌，`cr logout` 通过 `/oauth/revoke` 撤销当前设备。账户安全接口仍要求浏览器会话。
 
 ### 5.10 内部 OAuth 令牌
 
@@ -587,7 +589,7 @@ curl https://your-router/v1/chat/completions \
   -d '{"model":"...","messages":[{"role":"user","content":"hello"}]}'
 ```
 
-访问令牌绑定用户在授权时选择的 API Key；额度、模型授权、限流和签名设置都按该 Key 执行。
+新账户令牌使用账户与团队的模型授权、计费和限流规则；旧令牌沿用绑定 Key 的配置。
 
 ---
 
@@ -680,7 +682,7 @@ Desktop 的 PassPort 配置按整组选择，优先级为显式 `config.passport
 | --- | --- |
 | Issuer | `config.oauth.issuer` / `OAUTH_ISSUER`；否则由请求协议与 Host 推导 |
 | Access token 前缀 | `crh_` |
-| Access 有效期 | 24 小时 |
+| Access 有效期 | 新账户令牌 15 分钟；旧令牌沿用原策略 |
 | Refresh 有效期 | 30 天 |
 | 授权码有效期 | 10 分钟，一次性 |
 | 客户端来源 | 内置三个首方客户端 + `config.oauth.clients` + `oauth_clients` 表 |
@@ -768,8 +770,6 @@ Desktop 的 PassPort 配置按整组选择，优先级为显式 `config.passport
 6. **商店 GET 交换会暴露 `app_secret` 到查询串**：这是历史契约；若提供方支持 POST，应优先迁移，但当前代码没有自动重试或回退。
 7. **提供方是否保留 `redirect_uri` 上的 state 未验证**：代码同时把 state 放在 `state` 参数和回调 URI 中，兼容两种行为；跨实例的一次性仍依赖 IdP 的一次性 code。
 8. **当前不支持的能力**：没有 RFC 7591 动态客户端注册（需管理员在后台或配置文件中登记）；CLI `cr login` 尚未接入 OAuth 授权码或设备码流程；不签发 `id_token`，不是 OpenID Connect；未为浏览器 SPA 配置 CORS，SPA 建议使用后端代理或原生客户端模式。
-9. **`console:read` 可分配但尚无资源端点**：管理员可给客户端配置此 scope，用户也可在授权时批准；但当前没有 OAuth Bearer 保护的控制台读取端点，故 token 不会因此获得控制台 API 访问能力。新增端点前必须实现 scope 检查和测试。
-10. **CLI 设备码支持**：CLI 使用内置 `crewrouter-cli` client 和 `gateway:invoke`，执行 `cr login --oauth`。批准页面选择的启用 API Key 会绑定到 token；CLI 会把 access token 单独存为 OAuth 凭据并仅发送到发现元数据声明的同一 origin。此 access token 当前不支持 refresh grant，过期后需重新授权。
 10. **Desktop 官方登录与商店耦合**：`helper_login=1` 的实例列表按访问者 IP/设备弱关联，不要求商店 PassPort 会话；这是有意设计，但需要理解其隐私与冒用边界。
 
 ---

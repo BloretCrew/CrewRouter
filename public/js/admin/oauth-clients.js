@@ -47,7 +47,7 @@
              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.deleteOAuthClient('${id}')">删除</button>`
           : '<span style="color:var(--muted-foreground);font-size:12px;">只读</span>';
         return `<tr>
-          <td><strong>${escapeHtml(client.name)}</strong><div style="font-size:12px;color:var(--muted-foreground);"><code>${id}</code></div></td>
+          <td>${window.OAuthClientIcon.markup(client.logo_uri)} <strong>${escapeHtml(client.name)}</strong><div style="font-size:12px;color:var(--muted-foreground);"><code>${id}</code></div></td>
           <td>${typeLabel}<div style="font-size:12px;color:var(--muted-foreground);">${source}</div></td>
           <td>${scopes || '-'}<div style="font-size:12px;color:var(--muted-foreground);">${redirects}</div></td>
           <td>${client.has_secret ? `已设置 <code>${escapeHtml(client.secret_hint || '')}…</code>` : '不使用'}</td>
@@ -104,6 +104,12 @@
             <div>${scopeHtml}</div>
           </div>
           <div class="form-group">
+            <label for="oauthClientLogo">应用图标</label>
+            <input id="oauthClientLogo" class="input" type="text" maxlength="300" value="${escapeHtml(existing?.logo_uri || '')}" placeholder="/icons/my-app.svg">
+            <div id="oauthClientLogoPreview">${window.OAuthClientIcon.markup(existing?.logo_uri)}</div>
+            <small>使用 /icons/ 或 /assets/ 下的图片路径；清空后显示默认图标。</small>
+          </div>
+          <div class="form-group">
             <label>说明</label>
             <input id="oauthClientDescription" class="input" type="text" maxlength="500" value="${escapeHtml(existing?.description || '')}">
           </div>
@@ -117,6 +123,8 @@
         </div>`;
       const footer = `<button type="button" class="blora-button" data-variant="primary" id="oauthClientSaveBtn">保存</button>`;
       const modal = Dialog.showModal({ title: existing ? '编辑 OAuth 应用' : '新建 OAuth 应用', content, footer, width: 620 });
+      const logo = document.getElementById('oauthClientLogo');
+      logo.addEventListener('input', () => window.OAuthClientIcon.use(document.querySelector('#oauthClientLogoPreview img'), logo.value.trim()));
       document.getElementById('oauthClientSaveBtn')?.addEventListener('click', async () => {
         const redirectUris = (document.getElementById('oauthClientRedirects')?.value || '')
           .split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
@@ -128,6 +136,7 @@
           redirectUris,
           allowLoopbackAnyPath: document.getElementById('oauthClientAllowLoopback')?.checked === true,
           scopes: scopesSelected,
+          logo_uri: logo.value.trim(),
           description: (document.getElementById('oauthClientDescription')?.value || '').trim(),
           enabled: document.getElementById('oauthClientEnabled')?.checked === true,
           rotateSecret: document.getElementById('oauthClientRotateSecret')?.checked === true,

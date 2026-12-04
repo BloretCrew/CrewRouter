@@ -96,7 +96,7 @@ async function recordBridgeUsage(req, { modelConfig, provider, queueModelId, res
       apiKeyId: req.apiUser.keyId
     }, requestBody?.contents ?? requestBody?.input ?? requestBody, requestBody?.systemInstruction ?? requestBody?.system_instruction, req);
     const localModelId = modelConfig.id || queueModelId;
-    const usageResult = await recordUsageAndDeduct({
+    const usageResult = await recordUsageAndDeduct({ oauthActor: req.apiUser,
       pool,
       usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
          cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})

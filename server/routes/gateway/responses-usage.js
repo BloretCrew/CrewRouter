@@ -34,7 +34,7 @@ async function writeResponsesUsage(req, { modelConfig, model, provider, input, r
   }, req.body.messages ?? req.body.input, req.body.system ?? req.body.instructions, req);
   const { requestSource, userAgent } = clientMetaFromReq(req);
   const latencyMs = liveCallStart == null ? null : Date.now() - liveCallStart;
-  const usageResult = await recordUsageAndDeduct({ usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
+  const usageResult = await recordUsageAndDeduct({ oauthActor: req.apiUser, usageQuery: `INSERT INTO usage_records (user_id, model_id, api_key_id, tokens_used, prompt_tokens, completion_tokens,
      cached_tokens, weighted_tokens, provider_id, request_type, messages, response, cost, latency_ms, ip_address, request_params, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, ${usageMetricPlaceholders(23)}) RETURNING id`,
   usageValues: [userId, localModelId, keyId, totalTokens, promptTokens, completionTokens, cachedTokens, weightedTokens, providerId, 'responses',

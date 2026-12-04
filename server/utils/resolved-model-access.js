@@ -61,4 +61,13 @@ async function resolveAuthorizedModelConfig(db, userId, input, { allowUpstream =
   return result.rows[0] || null;
 }
 
-module.exports = { resolveModelConfig, getAuthorizedModelMatches, getAuthorizedModelInputs, resolveAuthorizedModelConfig };
+async function listAuthorizedModelIds(db, userId) {
+  const result = await db.query(`SELECT DISTINCT m.id FROM models m
+    JOIN providers p ON p.id = m.provider AND p.enabled = TRUE
+    JOIN team_models tm ON tm.model_id = m.id AND tm.enabled = TRUE
+    JOIN user_teams ut ON ut.team_id = tm.team_id AND ut.user_id = $1
+    WHERE m.enabled = TRUE ORDER BY m.id`, [userId]);
+  return result.rows.map(row => row.id);
+}
+
+module.exports = { resolveModelConfig, getAuthorizedModelMatches, getAuthorizedModelInputs, resolveAuthorizedModelConfig, listAuthorizedModelIds };

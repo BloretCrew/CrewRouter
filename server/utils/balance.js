@@ -600,7 +600,7 @@ async function linkCommittedUsage({ id, pointsToDeduct }, weightedTokens, attemp
 
 async function recordUsageAndDeduct({
   pool: dbPool = pool, usageQuery, usageValues, userId,
-  weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, quotaAttemptWeights,
+  weightedTokens = 0, pointsCost = 0, useTeamQuota = true, writeUsageDetail, signal, quotaAttemptWeights, oauthActor,
 }) {
   let client;
   let transactionOpen = false;
@@ -619,6 +619,10 @@ async function recordUsageAndDeduct({
     signal?.throwIfAborted();
     const id = inserted.rows[0]?.id;
     if (id == null) throw new Error('用量记录未返回 ID');
+    if (oauthActor?.oauthAuthorizationId != null) {
+      await client.query(`UPDATE usage_records SET oauth_authorization_id = $1, oauth_client_id = $2 WHERE id = $3`,
+        [oauthActor.oauthAuthorizationId, oauthActor.oauthClientId, id]);
+    }
     const result = await deductLockedPoints(client, userId, account, moneyToString(pointsCost), useTeamQuota ? { weightedTokens } : null);
     signal?.throwIfAborted();
     if (!result.ok) throw new Error(result.error || '积分扣除失败');

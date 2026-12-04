@@ -33,6 +33,9 @@ const config = require('../config-loader');
 const { requireAuth } = require('../middleware/auth');
 const { ensureCsrfToken, csrfProtection } = require('../middleware/csrf');
 const oauthClients = require('../utils/oauth-clients');
+const stepUp = require('../utils/oauth-step-up');
+const { accountScopes } = require('../utils/oauth-scopes');
+const asyncRoute = handler => (req, res, next) => handler(req, res, next).catch(next);
 
 const router = express.Router();
 
@@ -128,6 +131,7 @@ async function ensureOAuthTables() {
     `ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS secret_hash TEXT`,
     `ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS secret_hint TEXT`,
     `ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS logo_uri TEXT`,
     `ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE`,
     `ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now()`,
   ]) {
@@ -188,6 +192,33 @@ async function ensureOAuthTables() {
   await pool.query(`ALTER TABLE oauth_device_codes ADD COLUMN IF NOT EXISTS api_key_id INTEGER`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_oauth_device_codes_expires ON oauth_device_codes (expires_at)`);
 
+  await pool.query(`CREATE TABLE IF NOT EXISTS oauth_authorizations (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at TIMESTAMPTZ,
+    mfa_method TEXT,
+    mfa_verified_at TIMESTAMPTZ
+  )`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_oauth_active_application
+    ON oauth_authorizations (user_id, client_id) WHERE revoked_at IS NULL`);
+  for (const table of ['oauth_auth_codes', 'oauth_device_codes', 'oauth_tokens']) {
+    await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS authorization_id BIGINT
+      REFERENCES oauth_authorizations(id) ON DELETE CASCADE`);
+  }
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_oauth_tokens_authorization ON oauth_tokens (authorization_id)`);
+
+  await pool.query(`ALTER TABLE oauth_authorizations ADD COLUMN IF NOT EXISTS mfa_method TEXT,
+    ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS oauth_approval_challenges (
+    challenge TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session_hash TEXT NOT NULL,
+    request_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL
+  ); CREATE TABLE IF NOT EXISTS oauth_approval_attempts (
+    user_id INTEGER NOT NULL, attempt_window BIGINT NOT NULL, attempts INTEGER NOT NULL, PRIMARY KEY (user_id, attempt_window)
+  ); CREATE TABLE IF NOT EXISTS oauth_approval_totp (
+    user_id INTEGER NOT NULL, time_step BIGINT NOT NULL, PRIMARY KEY (user_id, time_step)
+  )`);
   // 内置种子 client：存在即跳过；实际校验始终以代码内置定义为准。
   for (const c of oauthClients.BUILTIN_CLIENTS) {
     await pool.query(
@@ -202,6 +233,11 @@ async function ensureOAuthTables() {
   // 轻量清理：超过 1 天的过期授权码
   await pool.query(`DELETE FROM oauth_auth_codes WHERE expires_at < now() - interval '1 day'`);
 
+  await pool.query(`DELETE FROM oauth_device_codes WHERE expires_at < now() - interval '1 day'`);
+
+  await pool.query(`DELETE FROM oauth_approval_challenges WHERE expires_at < now();
+    DELETE FROM oauth_approval_attempts WHERE attempt_window < floor(extract(epoch FROM now()) / 300)::bigint - 1;
+    DELETE FROM oauth_approval_totp WHERE time_step < floor(extract(epoch FROM now()) / 30)::bigint - 2`);
   tablesReady = true;
 }
 
@@ -262,38 +298,41 @@ router.get('/oauth/authorize', requireAuthHtml, async (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'pages/oauth-consent.html'));
 });
 
-// ---------- 确认页数据：应用名 / scope / 该用户的 API Key 列表 ----------
+// ---------- 确认页数据：应用名、实际授权范围与强化验证方式 ----------
 router.get('/oauth/authorize/info', requireAuth, async (req, res) => {
   await ensureOAuthTables();
   const v = await validateAuthorizeParams(req.query);
   if (v.error) {
     return res.status(400).json({ ok: false, error: v.error });
   }
-  const keys = await pool.query(
-    `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id ASC LIMIT 100`,
-    [req.session.user.id]
-  );
+  const user = await authorizationUser(pool, req.session.user.id);
+  if (!user) return res.status(401).json({ error: 'login_required' });
+  const scope = accountScopes(v.scope, user).join(' ');
+  if (!scope) return res.status(403).json({ error: 'invalid_scope' });
+  res.set('Cache-Control', 'no-store');
   res.json({
+    csrfToken: ensureCsrfToken(req),
+    stepUp: { required: stepUp.requiresStepUp(scope), methods: stepUp.methods(user, scope) },
     client: {
       id: v.client.client_id,
       name: v.client.name,
       type: v.client.type,
       first_party: v.client.first_party === true,
       description: v.client.description || '',
+      logo_uri: v.client.logo_uri || null,
     },
-    scopes: v.scope.split(/\s+/),
+    scopes: scope.split(/\s+/),
     redirectUri: v.redirectUri,
     state: v.state,
-    apiKeys: keys.rows.map((k) => ({ id: k.id, name: k.name || '' })),
-    defaultApiKeyId: keys.rows.length > 0 ? keys.rows[0].id : null,
   });
 });
 
 // ---------- 同意/拒绝：签发一次性 code 并 302 回 loopback ----------
-router.post('/oauth/authorize/approve', requireAuth, async (req, res) => {
+router.post('/oauth/authorize/approve', requireAuth, csrfProtection, asyncRoute(async (req, res) => {
   await ensureOAuthTables();
   const body = req.body || {};
-  const decision = body.decision === 'deny' ? 'deny' : 'approve';
+  const decision = body.decision;
+  if (!['approve', 'deny'].includes(decision)) return res.status(400).json({ error: 'invalid_request' });
   const v = await validateAuthorizeParams(body);
   if (v.error) {
     Logger.warn(`[OAuth授权] approve 参数校验失败: ${v.error} user=${req.session.user.id}`);
@@ -306,34 +345,28 @@ router.post('/oauth/authorize/approve', requireAuth, async (req, res) => {
     return res.redirect(302, appendQuery(v.redirectUri, { error: 'access_denied', state: v.state }));
   }
 
-  // 所选 API Key 必须属于当前用户且启用（默认取第一个启用的 key）
-  let apiKeyId = parseInt(body.api_key_id, 10);
-  if (!Number.isInteger(apiKeyId)) {
-    const first = await pool.query(
-      `SELECT id FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id ASC LIMIT 1`,
-      [req.session.user.id]
-    );
-    apiKeyId = first.rows[0]?.id ?? null;
-  } else {
-    const own = await pool.query(
-      `SELECT id FROM api_keys WHERE id = $1 AND user_id = $2 AND enabled = TRUE`,
-      [apiKeyId, req.session.user.id]
-    );
-    if (own.rows.length === 0) {
-      return renderAuthorizeError(res, '所选 API Key 不存在或已停用。');
-    }
-  }
-
   const code = randomCode();
-  await pool.query(
-    `INSERT INTO oauth_auth_codes (code, client_id, user_id, api_key_id, scope, redirect_uri, code_challenge, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' seconds')::interval)`,
-    [code, v.client.client_id, req.session.user.id, apiKeyId, v.scope, v.redirectUri, v.codeChallenge, String(CODE_TTL_SEC)]
-  );
-
-  Logger.info(`[OAuth授权] 用户 ${req.session.user.username} 同意 ${v.client.client_id}（scope=${v.scope}, key=${apiKeyId}）`);
-  res.redirect(302, appendQuery(v.redirectUri, { code, state: v.state }));
-});
+  const outcome = await withOAuthTransaction(async conn => {
+    const userId = req.session.user.id;
+    await lockTokenPrincipal(conn, userId, v.client.client_id);
+    const user = await authorizationUser(conn, userId, true);
+    if (!user) return { ok: false };
+    const scope = accountScopes(v.scope, user).join(' ');
+    if (!scope) return { ok: false };
+    const proof = await stepUp.approveStepUp(conn, req, user, scope, approveHash(v, scope));
+    if (!proof.ok) return proof;
+    const authorizationId = await authorizeApplication(conn, userId, v.client.client_id, proof.method);
+    await conn.query(
+      `INSERT INTO oauth_auth_codes (code, client_id, user_id, authorization_id, scope, redirect_uri, code_challenge, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' seconds')::interval)`,
+      [code, v.client.client_id, userId, authorizationId, scope, v.redirectUri, v.codeChallenge, String(CODE_TTL_SEC)]
+    );
+    return proof;
+  });
+  if (!outcome.ok) return approvalError(res, outcome);
+  const redirect = appendQuery(v.redirectUri, { code, state: v.state });
+  return req.headers.accept === 'application/json' ? res.json({ redirect }) : res.redirect(302, redirect);
+}));
 
 // ---------- 签发 token 对（库内只存哈希） ----------
 // access 行的 rotated_from 指向同批签发的 refresh 行：让吊销链遍历能覆盖每一代 access
@@ -347,32 +380,58 @@ async function lockTokenPrincipal(conn, userId, clientId) {
   );
 }
 
-async function issueTokenPair(clientId, userId, apiKeyId, scope) {
-  const accessToken = randomToken();
-  const refreshToken = randomToken();
+async function withOAuthTransaction(operation) {
   const conn = await pool.connect();
   try {
     await conn.query('BEGIN');
     await conn.query("SET LOCAL statement_timeout = '5s'");
-    await lockTokenPrincipal(conn, userId, clientId);
-    const r = await conn.query(
-      `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 'refresh', now() + ($6 || ' seconds')::interval)
-       RETURNING id`,
-      [sha256Hex(refreshToken), userId, apiKeyId, clientId, scope, String(REFRESH_TTL_SEC)]
-    );
-    const refreshId = r.rows[0].id;
-    await conn.query(
-      `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at, rotated_from)
-       VALUES ($1, $2, $3, $4, $5, 'access', now() + ($6 || ' seconds')::interval, $7)`,
-      [sha256Hex(accessToken), userId, apiKeyId, clientId, scope, String(ACCESS_TTL_SEC), refreshId]
-    );
+    const result = await operation(conn);
     await conn.query('COMMIT');
-    return { accessToken, refreshToken, refreshId };
+    return result;
   } catch (error) {
     await conn.query('ROLLBACK').catch(() => {});
     throw error;
   } finally { conn.release(); }
+}
+
+async function authorizeApplication(conn, userId, clientId, method = null) {
+  await lockTokenPrincipal(conn, userId, clientId);
+  const result = await conn.query(
+    `INSERT INTO oauth_authorizations (user_id, client_id, mfa_method, mfa_verified_at)
+     VALUES ($1, $2, $3::text, CASE WHEN $3::text IS NOT NULL THEN now() END)
+     ON CONFLICT (user_id, client_id) WHERE revoked_at IS NULL DO UPDATE SET
+       mfa_method = coalesce(EXCLUDED.mfa_method, oauth_authorizations.mfa_method),
+       mfa_verified_at = coalesce(EXCLUDED.mfa_verified_at, oauth_authorizations.mfa_verified_at)
+     RETURNING id`, [userId, clientId, method]);
+  return result.rows[0].id;
+}
+
+async function activeApplication(conn, row) {
+  if (row.authorization_id == null) return true; // 存量绑定 Key 的凭据。
+  const result = await conn.query(`SELECT id FROM oauth_authorizations
+    WHERE id = $1 AND user_id = $2 AND client_id = $3 AND revoked_at IS NULL`,
+  [row.authorization_id, row.user_id, row.client_id]);
+  return result.rowCount === 1;
+}
+
+function accessLifetime(row) {
+  return row.authorization_id == null ? ACCESS_TTL_SEC : 15 * 60;
+}
+
+async function issueTokenPair(conn, row, parent = null, scope = row.scope) {
+  const accessToken = randomToken();
+  const refreshToken = randomToken();
+  const identity = [row.user_id, row.api_key_id ?? null, row.client_id, scope, row.authorization_id ?? null];
+  const r = await conn.query(
+    `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, authorization_id, kind, expires_at, rotated_from)
+     VALUES ($1, $2, $3, $4, $5, $6, 'refresh', now() + ($7 || ' seconds')::interval, $8) RETURNING id`,
+    [sha256Hex(refreshToken), ...identity, String(REFRESH_TTL_SEC), parent]);
+  await conn.query(
+    `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, authorization_id, kind, expires_at, rotated_from)
+     VALUES ($1, $2, $3, $4, $5, $6, 'access', now() + ($7 || ' seconds')::interval, $8)`,
+    [sha256Hex(accessToken), ...identity, String(accessLifetime(row)), r.rows[0].id]);
+  return { access_token: accessToken, refresh_token: refreshToken, token_type: 'Bearer',
+    scope, expires_in: accessLifetime(row) };
 }
 
 // ---------- 吊销整条轮换链：向上找根，再向下递归吊销全部后代 ----------
@@ -519,6 +578,52 @@ router.post('/oauth/device/code', async (req, res) => {
   }
 });
 
+async function authorizationUser(db, id, lock = false) {
+  const result = await db.query(`SELECT id, is_admin, two_factor_enabled, totp_secret, passkeys
+    FROM users WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
+  return result.rows[0];
+}
+
+function approveHash(v, scope) {
+  return stepUp.requestHash(['code', v.client.client_id, v.scope, scope, v.redirectUri, v.codeChallenge, v.state]);
+}
+
+function deviceHash(device, scope) {
+  return stepUp.requestHash(['device', device.client_id, scope, device.device_code_hash]);
+}
+
+function approvalError(res, outcome) {
+  return res.status(outcome.limited ? 429 : 403).json({ error: 'verification_required',
+    error_description: outcome.limited ? '验证尝试过多，请稍后重试。' : '请使用为本次授权配置的通行密钥或验证器代码。' });
+}
+
+router.post('/oauth/authorize/passkey', requireAuth, csrfProtection, asyncRoute(async (req, res) => {
+  await ensureOAuthTables();
+  const user = await authorizationUser(pool, req.session.user.id);
+  if (!user) return res.status(401).json({ error: 'login_required' });
+  let scope, hash;
+  if (req.body?.user_code) {
+    const found = await pool.query(`SELECT * FROM oauth_device_codes WHERE user_code = $1
+      AND status = 'pending' AND expires_at > now()`, [String(req.body.user_code)]);
+    const device = found.rows[0];
+    if (!device) return res.status(400).json({ error: 'invalid_request' });
+    const client = await oauthClients.resolveClient(pool, config, device.client_id);
+    if (!client?.enabled || !oauthClients.normalizeScopeRequest(device.scope, client)) return res.status(400).json({ error: 'invalid_scope' });
+    scope = accountScopes(device.scope, user).join(' ');
+    hash = deviceHash(device, scope);
+  } else {
+    const v = await validateAuthorizeParams(req.body || {});
+    if (v.error) return res.status(400).json({ error: v.error });
+    scope = accountScopes(v.scope, user).join(' ');
+    hash = approveHash(v, scope);
+  }
+  const options = req.body?.verification_method === 'totp'
+    ? (stepUp.methods(user, scope).includes('totp') && { challenge: await stepUp.storeChallenge(pool, req, user, hash) })
+    : (stepUp.requiresStepUp(scope) && await stepUp.challengeOptions(pool, req, user, hash));
+  res.set('Cache-Control', 'no-store');
+  return options ? res.json(options) : res.status(403).json({ error: 'passkey_unavailable' });
+}));
+
 function renderDeviceShell(body, subtitle = '设备授权') {
   const safeSub = String(subtitle || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   return `<!doctype html>
@@ -548,6 +653,7 @@ function renderDeviceShell(body, subtitle = '设备授权') {
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
   <script src="/js/liquid-glass.js?v=lg-23" defer></script>
   <link rel="stylesheet" href="/css/liquid-glass-pages.css?v=lg-6">
+  <script src="/js/oauth-client-icon.js"></script>
   <style>
     .od-code-badge { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; font-family: var(--blora-font-mono, ui-monospace, monospace); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.1em; background: color-mix(in oklab, var(--blora-color-accent, #6366f1) 14%, transparent); color: var(--blora-color-text-primary); border: 1px solid color-mix(in oklab, var(--blora-color-accent, #6366f1) 28%, transparent); }
     .od-code-input { width: 100%; box-sizing: border-box; text-align: center; font-family: var(--blora-font-mono, ui-monospace, monospace); font-size: 1.15rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; padding: 10px 14px; }
@@ -570,7 +676,7 @@ function renderDeviceShell(body, subtitle = '设备授权') {
       </footer>
     </section>
   </main>
-  <script src="/js/theme.js?v=restore-0930-20261003"></script>
+  <script src="/js/theme.js?v=oauth-theme-1"></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
 </body>
 </html>`;
@@ -583,6 +689,7 @@ router.get('/oauth/device', async (req, res) => {
   const csrfToken = ensureCsrfToken(req) || '';
   const esc = value => String(value || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const page = (body, subtitle = '设备授权') => res.set('Cache-Control', 'no-store').send(renderDeviceShell(body, subtitle));
+  if (req.query.approved === '1') return page('<p role="status">已批准设备授权，请返回设备继续。</p>', '设备授权结果');
   if (!userCode) {
     return page(`
       <form method="get" action="/oauth/device">
@@ -600,82 +707,87 @@ router.get('/oauth/device', async (req, res) => {
     return page(`<div class="blora-message" data-variant="danger" role="alert">用户码无效或已过期。</div><div class="auth-actions"><a class="blora-button" data-variant="outline" href="/oauth/device">重新输入设备码</a></div>`);
   }
   const found = await pool.query(
-    `SELECT d.user_code, d.client_id, d.scope, c.name FROM oauth_device_codes d
-       LEFT JOIN oauth_clients c ON c.client_id = d.client_id
+    `SELECT d.user_code, d.client_id, d.scope FROM oauth_device_codes d
       WHERE d.user_code = $1 AND d.status = 'pending' AND d.expires_at > now()`, [userCode]
   );
   const row = found.rows[0];
   if (!row) {
     return page(`<div class="blora-message" data-variant="danger" role="alert">用户码无效、已过期或已使用。</div><div class="auth-actions"><a class="blora-button" data-variant="outline" href="/oauth/device">重新输入设备码</a></div>`);
   }
-  const keys = await pool.query('SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id ASC LIMIT 100', [req.session.user.id]);
-  if (!keys.rows.length) {
-    return page(`<div class="blora-message" data-variant="warning" role="alert">账号没有可用于本次授权的启用 API Key。请先创建 API Key 后重试。</div><div class="auth-actions"><a class="blora-button" data-variant="primary" href="/console#apiKeys">前往创建 API Key</a></div>`);
-  }
-  const options = keys.rows.map((key, index) => `<option value="${Number(key.id)}"${index === 0 ? ' selected' : ''}>${esc(key.name || `API Key #${key.id}`)}</option>`).join('');
-  const scopes = String(row.scope || '').split(/\s+/).filter(Boolean);
+  const client = await oauthClients.resolveClient(pool, config, row.client_id);
+  const user = await authorizationUser(pool, req.session.user.id);
+  if (!client?.enabled || !user || !oauthClients.normalizeScopeRequest(row.scope, client)) return page('授权请求已失效。');
+  const scopes = accountScopes(row.scope, user);
+  if (!scopes.length) return page('<p role="alert">当前账户无法授予该请求的权限。</p>');
+  const verification = stepUp.methods(user, scopes.join(' '));
   const scopeDescMap = {
     'gateway:invoke': { title: '模型网关调用权限', desc: '允许通过 CrewRouter 网关调用模型接口（不涉及修改账号设置或管理后台数据）' },
     'events:report': { title: '客户端事件上报', desc: '仅向 CrewRouter 上报客户端使用事件' },
     'console:read': { title: '控制台只读权限', desc: '读取控制台基础数据' },
   };
-  const scopeList = (scopes.length ? scopes : [String(row.scope || '')]).filter(Boolean).map(s => {
-    const info = scopeDescMap[s];
+  const scopeList = scopes.map(s => {
+    const info = scopeDescMap[s] || { title: s, desc: oauthClients.SCOPE_DEFINITIONS[s]?.description || s };
     if (!info) return `<li><code>${esc(s)}</code></li>`;
     return `<li><div><strong>${esc(info.title)}</strong> <code>${esc(s)}</code></div><div class="oc-hint" style="margin:4px 0 0;">${esc(info.desc)}</div></li>`;
   }).join('');
-  const keySelectorHtml = keys.rows.length === 1
-    ? `<input type="hidden" name="api_key_id" value="${Number(keys.rows[0].id)}">
-       <div class="blora-message" data-variant="info" style="margin-bottom:8px;">
-         已自动绑定您的启用 API Key：<strong>${esc(keys.rows[0].name || `API Key #${keys.rows[0].id}`)}</strong>
-       </div>
-       <div class="oc-hint">设备令牌将使用此 Key 进行模型授权与额度计费，如需切换请先在控制台创建或启用其他 Key。</div>`
-    : `<select class="blora-input od-select" name="api_key_id" required>${options}</select>
-       <div class="oc-hint">因为您有多个 API Key，请选择本次授权要绑定计费与权限的 Key（仅影响网关调用权限与额度）。</div>`;
   return page(`
     <div class="od-meta">
-      <p class="oc-sub" style="margin:0;"><strong>${esc(row.name || row.client_id)}</strong> <span>正在请求授权</span></p>
+      <p class="oc-sub" style="margin:0;"><img data-oauth-icon src="${esc(client.logo_uri || '/icons/oauth-app.svg')}" width="32" height="32" alt=""> <strong>${esc(client.name || row.client_id)}</strong> <span>正在请求授权</span></p>
       <span class="od-code-badge">${esc(row.user_code)}</span>
     </div>
     <div class="oc-section-label">申请的权限</div>
     <ul class="blora-list oc-scopes">${scopeList}</ul>
-    <form method="post" action="/oauth/device/authorize">
+    <form method="post" action="/oauth/device/authorize" data-oauth-approval
+      data-required="${stepUp.requiresStepUp(scopes.join(' '))}" data-methods="${verification.join(' ')}">
+      <div data-oauth-verification></div>
       <input type="hidden" name="_csrf" value="${esc(csrfToken)}">
       <input type="hidden" name="user_code" value="${esc(row.user_code)}">
-      <div class="oc-section-label">关联计费与权限 API Key</div>
-      ${keySelectorHtml}
       <div class="oc-actions">
         <button type="submit" name="decision" value="approve" class="blora-button" data-variant="primary">同意授权</button>
         <button type="submit" name="decision" value="deny" class="blora-button" data-variant="outline">拒绝</button>
       </div>
     </form>
+    <script src="/js/oauth-approval.js" defer></script>
   `, '设备授权请求');
 });
 
-router.post('/oauth/device/authorize', requireAuth, csrfProtection, async (req, res) => {
+router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(async (req, res) => {
   await ensureOAuthTables();
   const userCode = String(req.body?.user_code || '').toUpperCase();
   const decision = req.body?.decision;
   if (!/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(userCode) || !['approve', 'deny'].includes(decision)) return res.status(400).send('无效的设备授权请求');
-  let apiKeyId = null;
-  if (decision === 'approve') {
-    apiKeyId = Number(req.body?.api_key_id);
-    if (!Number.isInteger(apiKeyId) || apiKeyId <= 0) return res.status(400).send('所选 API Key 不存在或已停用');
-    const key = await pool.query('SELECT id FROM api_keys WHERE id = $1 AND user_id = $2 AND enabled = TRUE', [apiKeyId, req.session.user.id]);
-    if (!key.rowCount) return res.status(400).send('所选 API Key 不存在或已停用');
-  }
-  const result = await pool.query(
-    `UPDATE oauth_device_codes SET status = $2, user_id = $3, api_key_id = $4 WHERE user_code = $1
-      AND status = 'pending' AND expires_at > now() RETURNING client_id`,
-    [userCode, decision === 'approve' ? 'approved' : 'denied', req.session.user.id, apiKeyId]
-  );
+  const result = await withOAuthTransaction(async conn => {
+    const found = await conn.query(`SELECT * FROM oauth_device_codes
+      WHERE user_code = $1 AND status = 'pending' AND expires_at > now() FOR UPDATE`, [userCode]);
+    const device = found.rows[0];
+    if (!device) return found;
+    const client = await oauthClients.resolveClient(conn, config, device.client_id);
+    if (!client?.enabled) return { rowCount: 0 };
+    const userId = req.session.user.id;
+    let authorizationId = null;
+    let scope = device.scope;
+    if (decision === 'approve') {
+      await lockTokenPrincipal(conn, userId, device.client_id);
+      const user = await authorizationUser(conn, userId, true);
+      if (!user || !oauthClients.normalizeScopeRequest(device.scope, client)) return { rowCount: 0 };
+      scope = accountScopes(device.scope, user).join(' ');
+      if (!scope) return { rowCount: 0 };
+      const proof = await stepUp.approveStepUp(conn, req, user, scope, deviceHash(device, scope));
+      if (!proof.ok) return { proof };
+      authorizationId = await authorizeApplication(conn, userId, device.client_id, proof.method);
+    }
+    return conn.query(`UPDATE oauth_device_codes SET status = $2, user_id = $3, authorization_id = $4, scope = $5
+      WHERE user_code = $1 RETURNING client_id`, [userCode, decision === 'approve' ? 'approved' : 'denied', userId, authorizationId, scope]);
+  });
+  if (result.proof) return approvalError(res, result.proof);
   if (!result.rowCount) return res.status(400).send('用户码无效、已过期或已使用');
   const approved = decision === 'approve';
+  if (req.headers.accept === 'application/json') return res.json({ approved });
   return res.set('Cache-Control', 'no-store').send(renderDeviceShell(
     `<div class="blora-message" data-variant="${approved ? 'success' : 'warning'}" role="status">${approved ? '已批准设备授权，请返回设备继续。' : '已拒绝设备授权。'}</div><div class="auth-actions"><a class="blora-button" data-variant="primary" href="/console">返回控制台</a></div>`,
     '设备授权结果'
   ));
-});
+}));
 
 router.post('/oauth/token', async (req, res) => {
   try {
@@ -752,15 +864,25 @@ async function handleDeviceCodeGrant(p, req, res) {
       await conn.query('ROLLBACK');
       return sendTokenError(res, 'invalid_grant');
     }
-    const accessToken = randomToken();
-    await conn.query(
-      `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 'access', now() + ($6 || ' seconds')::interval)`,
-      [sha256Hex(accessToken), device.user_id, device.api_key_id, clientId, device.scope, String(ACCESS_TTL_SEC)]
-    );
+    let tokens;
+    if (device.authorization_id != null) {
+      await lockTokenPrincipal(conn, device.user_id, device.client_id);
+      if (!(await activeApplication(conn, device))) {
+        await conn.query('ROLLBACK');
+        return sendTokenError(res, 'invalid_grant');
+      }
+      tokens = await issueTokenPair(conn, device);
+    } else {
+      const accessToken = randomToken();
+      await conn.query(
+        `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at)
+         VALUES ($1, $2, $3, $4, $5, 'access', now() + ($6 || ' seconds')::interval)`,
+        [sha256Hex(accessToken), device.user_id, device.api_key_id, clientId, device.scope, String(ACCESS_TTL_SEC)]);
+      tokens = { access_token: accessToken, token_type: 'Bearer', expires_in: ACCESS_TTL_SEC, scope: device.scope };
+    }
     await conn.query("UPDATE oauth_device_codes SET status = 'consumed' WHERE device_code_hash = $1", [hash]);
     await conn.query('COMMIT');
-    return res.json({ access_token: accessToken, token_type: 'Bearer', expires_in: ACCESS_TTL_SEC, scope: device.scope });
+    return res.json(tokens);
   } catch (error) {
     await conn.query('ROLLBACK').catch(() => {});
     throw error;
@@ -805,14 +927,11 @@ async function handleAuthorizationCodeGrant(p, req, res) {
     return sendTokenError(res, 'invalid_grant', 'PKCE 校验失败');
   }
 
-  const { accessToken, refreshToken } = await issueTokenPair(row.client_id, row.user_id, row.api_key_id, row.scope);
-  res.json({
-    access_token: accessToken,
-    token_type: 'Bearer',
-    expires_in: ACCESS_TTL_SEC,
-    refresh_token: refreshToken,
-    scope: row.scope,
+  const tokens = await withOAuthTransaction(async conn => {
+    await lockTokenPrincipal(conn, row.user_id, row.client_id);
+    return await activeApplication(conn, row) ? issueTokenPair(conn, row) : null;
   });
+  return tokens ? res.json(tokens) : sendTokenError(res, 'invalid_grant');
 }
 
 async function handleRefreshTokenGrant(p, req, res) {
@@ -837,7 +956,7 @@ async function handleRefreshTokenGrant(p, req, res) {
   const hash = sha256Hex(String(presented));
   const found = await pool.query(`SELECT * FROM oauth_tokens WHERE token_hash = $1`, [hash]);
   const row = found.rows[0];
-  if (!row || row.kind !== 'refresh' || row.client_id !== clientId) {
+  if (!row || row.kind !== 'refresh' || row.client_id !== clientId || (!client && row.authorization_id != null)) {
     return sendTokenError(res, 'invalid_grant');
   }
 
@@ -870,31 +989,22 @@ async function handleRefreshTokenGrant(p, req, res) {
       return sendTokenError(res, 'invalid_grant', 'refresh_token 已被使用，相关授权已全部吊销');
     }
 
-    // 轮换：新 token 对发出，access 指向新 refresh；旧 refresh 经子行存在性标记为已消费
-    const accessToken = randomToken();
-    const refreshToken = randomToken();
-    const insR = await conn.query(
-      `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at, rotated_from)
-       VALUES ($1, $2, $3, $4, $5, 'refresh', now() + ($6 || ' seconds')::interval, $7)
-       RETURNING id`,
-      [sha256Hex(refreshToken), fresh.user_id, fresh.api_key_id, fresh.client_id, fresh.scope, String(REFRESH_TTL_SEC), fresh.id]
-    );
-    const newRefreshId = insR.rows[0].id;
-    await conn.query(
-      `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at, rotated_from)
-       VALUES ($1, $2, $3, $4, $5, 'access', now() + ($6 || ' seconds')::interval, $7)`,
-      [sha256Hex(accessToken), fresh.user_id, fresh.api_key_id, fresh.client_id, fresh.scope, String(ACCESS_TTL_SEC), newRefreshId]
-    );
+    if (!(await activeApplication(conn, fresh))) {
+      await conn.query('ROLLBACK');
+      return sendTokenError(res, 'invalid_grant');
+    }
+    const account = fresh.authorization_id == null ? null : await authorizationUser(conn, fresh.user_id);
+    const granted = new Set(fresh.authorization_id == null ? String(fresh.scope).split(/\s+/)
+      : account ? accountScopes(fresh.scope, account).filter(scope => client.scopes.includes(scope)) : []);
+    const requested = p.scope == null ? [...granted] : [...new Set(String(p.scope).trim().split(/\s+/))];
+    if (!requested.length || !requested.every(scope => granted.has(scope))) {
+      await conn.query('ROLLBACK');
+      return sendTokenError(res, 'invalid_scope');
+    }
+    const tokens = await issueTokenPair(conn, fresh, fresh.id, requested.join(' '));
     await conn.query(`UPDATE oauth_tokens SET last_used_at = now() WHERE id = $1`, [fresh.id]);
     await conn.query('COMMIT');
-
-    res.json({
-      access_token: accessToken,
-      token_type: 'Bearer',
-      expires_in: ACCESS_TTL_SEC,
-      refresh_token: refreshToken,
-      scope: fresh.scope,
-    });
+    return res.json(tokens);
   } catch (err) {
     try { await conn.query('ROLLBACK'); } catch (e) { /* ignore */ }
     throw err;
@@ -905,6 +1015,12 @@ async function handleRefreshTokenGrant(p, req, res) {
 
 // ---------- 授权管理：当前用户活跃授权链分组列表（控制台「授权管理」卡片数据源） ----------
 // 每次同意授权产生一条以根 refresh 为起点的轮换链；按链分组，组内任一 token 存活即视为活跃
+router.get('/oauth/me', requireAuth, (req, res) => {
+  if (req.authActor?.type !== 'oauth_app') return res.status(401).json({ error: 'invalid_token' });
+  const { id, username, isAdmin } = req.authUser;
+  return res.json({ id, username, isAdmin, scopes: req.authActor.scopes, client_id: req.authActor.clientId });
+});
+
 router.get('/oauth/authorizations', requireAuth, async (req, res) => {
   try {
     await ensureOAuthTables();
@@ -914,13 +1030,14 @@ router.get('/oauth/authorizations', requireAuth, async (req, res) => {
                 expires_at, revoked, created_at, last_used_at,
                 id AS root_id
            FROM oauth_tokens
-          WHERE user_id = $1 AND kind = 'refresh' AND rotated_from IS NULL
+          WHERE user_id = $1 AND authorization_id IS NULL AND kind = 'refresh' AND rotated_from IS NULL
          UNION ALL
          SELECT t.id, t.rotated_from, t.kind, t.client_id, t.api_key_id, t.scope,
                 t.expires_at, t.revoked, t.created_at, t.last_used_at,
                 tree.root_id
            FROM oauth_tokens t
-           JOIN tree ON t.rotated_from = tree.id
+           JOIN tree ON t.rotated_from = tree.id AND t.user_id = $1 AND t.client_id = tree.client_id
+          WHERE t.authorization_id IS NULL
        ), g AS (
        SELECT root_id,
               max(client_id)  AS client_id,
@@ -936,25 +1053,35 @@ router.get('/oauth/authorizations', requireAuth, async (req, res) => {
      SELECT g.*, ak.name AS api_key_name
        FROM g LEFT JOIN api_keys ak ON ak.id = g.api_key_id
       ORDER BY g.authorized_at DESC`,
-      [req.session.user.id]
+      [(req.authUser || req.session.user).id]
     );
 
+    const apps = await pool.query(`SELECT 'app:' || a.id AS root_id, a.client_id, a.created_at AS authorized_at,
+      string_agg(DISTINCT scopes.name, ' ') AS scope,
+      max(t.last_used_at) AS last_used_at,
+      max(t.expires_at) AS refresh_expires_at
+      FROM oauth_authorizations a JOIN oauth_tokens t ON t.authorization_id = a.id
+        AND NOT t.revoked AND t.expires_at > now()
+        AND (t.kind = 'access' OR NOT EXISTS (SELECT 1 FROM oauth_tokens child WHERE child.rotated_from = t.id AND child.kind = 'refresh'))
+      CROSS JOIN LATERAL regexp_split_to_table(t.scope, ' ') AS scopes(name)
+      WHERE a.user_id = $1 AND a.revoked_at IS NULL GROUP BY a.id`, [(req.authUser || req.session.user).id]);
+    r.rows.push(...apps.rows);
+    r.rows.sort((a, b) => new Date(b.authorized_at) - new Date(a.authorized_at));
     const clientIds = [...new Set(r.rows.map((row) => row.client_id).filter(Boolean))];
-    const clientNames = new Map(await Promise.all(clientIds.map(async (clientId) => {
+    const clients = new Map(await Promise.all(clientIds.map(async (clientId) => {
       try {
         const client = await oauthClients.resolveClient(pool, config, clientId);
-        return [clientId, client?.name || clientId];
+        return [clientId, client];
       } catch {
-        return [clientId, clientId];
+        return [clientId, null];
       }
     })));
     const authorizations = r.rows.map((row) => ({
       id: row.root_id,
       client_id: row.client_id,
-      client_name: clientNames.get(row.client_id) || row.client_id,
+      client_name: clients.get(row.client_id)?.name || row.client_id,
+      logo_uri: clients.get(row.client_id)?.logo_uri || null,
       scope: row.scope || '',
-      api_key_id: row.api_key_id,
-      api_key_name: row.api_key_name || '',
       authorized_at: row.authorized_at,
       last_used_at: row.last_used_at,
       expires_at: row.refresh_expires_at,
@@ -971,19 +1098,36 @@ router.get('/oauth/authorizations', requireAuth, async (req, res) => {
 router.post('/oauth/authorizations/revoke', requireAuth, async (req, res) => {
   try {
     await ensureOAuthTables();
-    const id = parseInt((req.body || {}).id, 10);
-    if (!Number.isInteger(id)) {
+    const idValue = String(req.body?.id || '');
+    const appId = /^app:([1-9][0-9]{0,18})$/.exec(idValue)?.[1];
+    if (appId && BigInt(appId) > 9223372036854775807n) return res.status(400).json({ ok: false, error: 'invalid id' });
+    if (appId) {
+      const userId = (req.authUser || req.session.user).id;
+      const revoked = await withOAuthTransaction(async conn => {
+        const found = await conn.query('SELECT client_id FROM oauth_authorizations WHERE id = $1 AND user_id = $2', [appId, userId]);
+        const app = found.rows[0];
+        if (!app) return false;
+        await lockTokenPrincipal(conn, userId, app.client_id);
+        await conn.query('UPDATE oauth_authorizations SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [appId]);
+        await conn.query(`UPDATE oauth_tokens SET revoked = TRUE WHERE user_id = $1 AND client_id = $2
+          AND (authorization_id = $3 OR authorization_id IS NULL) AND NOT revoked`, [userId, app.client_id, appId]);
+        return true;
+      });
+      return revoked ? res.json({ ok: true }) : res.status(404).json({ ok: false, error: 'authorization not found' });
+    }
+    const id = idValue;
+    if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
       return res.status(400).json({ ok: false, error: 'invalid id' });
     }
     const found = await pool.query(
-      `SELECT * FROM oauth_tokens WHERE id = $1 AND user_id = $2`,
-      [id, req.session.user.id]
+      `SELECT * FROM oauth_tokens WHERE id = $1 AND user_id = $2 AND authorization_id IS NULL`,
+      [id, (req.authUser || req.session.user).id]
     );
     const row = found.rows[0];
     if (!row) {
       return res.status(404).json({ ok: false, error: 'authorization not found' });
     }
-    await revokeChain(row, `用户 ${req.session.user.username} 在控制台吊销授权`);
+    await revokeChain(row, `用户 ${(req.authUser || req.session.user).username} 在控制台吊销授权`);
     res.json({ ok: true });
   } catch (err) {
     Logger.error('[OAuth授权] 吊销授权失败:', err.message);
@@ -1015,7 +1159,7 @@ router.post('/oauth/revoke', async (req, res) => {
 router.get('/.well-known/oauth-authorization-server', (req, res) => {
   const configuredIssuer = process.env.OAUTH_ISSUER || config.oauth?.issuer || config.app?.publicOrigin;
   const issuer = String(configuredIssuer || configIssuer(req)).replace(/\/+$/, '');
-  if (!/^https:\/\/[^/?#]+$/i.test(issuer)) return res.status(500).json({ error: 'server_error' });
+  if (!/^https:\/\/[^/?#@]+$/i.test(issuer) && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(issuer)) return res.status(500).json({ error: 'server_error' });
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
     issuer,
@@ -1026,12 +1170,14 @@ router.get('/.well-known/oauth-authorization-server', (req, res) => {
     grant_types_supported: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none', 'client_secret_basic', 'client_secret_post'],
+    revocation_endpoint: `${issuer}/oauth/revoke`,
+    account_oauth_supported: true,
     scopes_supported: Object.keys(oauthClients.SCOPE_DEFINITIONS),
   });
 });
 
 function configIssuer(req) {
-  const explicit = config.oauth?.issuer || config.app?.publicOrigin;
+  const explicit = process.env.OAUTH_ISSUER || config.oauth?.issuer || config.app?.publicOrigin;
   if (explicit) return String(explicit).replace(/\/+$/, '');
   const host = String(req.get('host') || '').toLowerCase();
   if (!host || /[\r\n/@]/.test(host)) throw new Error('OAuth issuer must be configured behind an untrusted host boundary');
