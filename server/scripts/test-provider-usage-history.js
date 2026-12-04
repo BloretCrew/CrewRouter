@@ -66,7 +66,8 @@ function loadUsagePurge(client, onCandidates, query = client.query.bind(client),
       }, release };
     } } },
     './retention-log': { logRetention() {} },
-    './usage-agg': { async getRetentionConfig() { return { purgeDays: 1, purgeSizeGb: 0 }; }, async isHealthy() { return true; } },
+    './retention-config': { async getRetentionConfig() { return { purgeDays: 1, purgeSizeGb: 0 }; } },
+    './retention-health': { async confirmRetentionHealth() { return true; } },
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     module, setTimeout, require: name => dependencies[name] ?? localRequire(name),

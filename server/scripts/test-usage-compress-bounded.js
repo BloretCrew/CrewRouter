@@ -72,7 +72,8 @@ Module._load = function(request, parent, isMain) {
   if (request === '../models/database' && parent.filename === sourcePath) return { pool };
   if (request === '../logger' && parent.filename === sourcePath) return { error() {} };
   if (request === './retention-log' && parent.filename === sourcePath) return { logRetention() {} };
-  if (request === './usage-agg' && parent.filename === sourcePath) return { isHealthy: async () => true, getRetentionConfig: async () => ({}) };
+  if (request === './retention-config' && parent.filename === sourcePath) return { getRetentionConfig: async () => ({}) };
+  if (request === './retention-health' && parent.filename === sourcePath) return { confirmRetentionHealth: async () => true };
   return originalLoad.call(this, request, parent, isMain);
 };
 

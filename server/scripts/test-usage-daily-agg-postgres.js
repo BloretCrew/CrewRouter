@@ -24,9 +24,13 @@ function loadUsageAgg(pool, healthCheck = () => 200, clock = Date) {
     './retention-log': { logRetention() {} },
     http: { get(_opts, respond) { respond({ statusCode: healthCheck(), resume() {} }); return { on() {} }; } },
   };
-  runInNewContext(readFileSync(filename, 'utf8'), {
-    module, Date: clock, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name),
-  }, { filename });
+  const loadModule = (path, target) => runInNewContext(readFileSync(path, 'utf8'), {
+    module: target, Date: clock, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name),
+  }, { filename: path });
+  const healthModule = { exports: {} };
+  loadModule(localRequire.resolve('./retention-health'), healthModule);
+  stubs['./retention-health'] = healthModule.exports;
+  loadModule(filename, module);
   return module.exports;
 }
 

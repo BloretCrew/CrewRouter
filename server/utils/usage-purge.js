@@ -2,7 +2,8 @@
 
 const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
-const { getRetentionConfig, isHealthy } = require('./usage-agg');
+const { getRetentionConfig } = require('./retention-config');
+const { confirmRetentionHealth } = require('./retention-health');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
 const { archiveProviderUsage } = require('./provider-usage-history');
 const { archivePurgedUsage, lockUsageHistory } = require('./purged-usage-history');
@@ -172,21 +173,14 @@ async function runPurgeOnce(opts = {}) {
   let deleted = 0;
   let analysisDeleted = 0;
   let batches = 0;
-  let consecutiveFailures = 0;
   let aborted = false;
 
   while (deleted < maxTotal) {
-    if (!(await isHealthy())) {
-      consecutiveFailures += 1;
-      logRetention(`[清除] 健康检查失败（${consecutiveFailures}/2）`);
-      if (consecutiveFailures >= 2) {
-        aborted = true;
-        logRetention('[清除] 中止：连续两次健康检查失败');
-        break;
-      }
-      continue;
+    if (!(await confirmRetentionHealth())) {
+      aborted = true;
+      logRetention('[清除] 中止：连续两次健康检查失败');
+      break;
     }
-    consecutiveFailures = 0;
 
     const currentBatchSize = Math.min(batchSize, maxTotal - deleted);
     const result = await deleteBatch(cutoff, currentBatchSize, sizeTriggered);

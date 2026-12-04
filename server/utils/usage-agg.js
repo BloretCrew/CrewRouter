@@ -14,7 +14,6 @@
  *   统计页「输入/输出」卡片需要窗口外这部分数据，否则双轨合并后会断档。
  */
 
-const http = require('http');
 const { pool } = require('../models/database');
 const config = require('../config-loader');
 const Logger = require('../logger');
@@ -26,10 +25,10 @@ const { lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS, matchDailyUsageGroup, snapshotHasRequest } = require('./usage-daily-metrics');
 const { createDailyTaskScheduler } = require('./daily-task-scheduler');
+const { isHealthy, confirmRetentionHealth } = require('./retention-health');
 
 const AGG_TABLE = 'usage_daily_agg';
 const AGG_COVERAGE_TTL_MS = 30000;
-const HEALTH_PORT = (config.app && config.app.port) || 20003;
 const AGG_METRICS = Object.keys(DAILY_USAGE_METRICS);
 const SNAPSHOT_ELIGIBILITY = `NOT EXISTS (
   SELECT 1 FROM usage_purged_daily_agg purged
@@ -214,33 +213,8 @@ async function computeDualPlan(startDate, endDate) {
   };
 }
 
-// ---------- 健康检查（批间守护） ----------
-
-function isHealthy() {
-  return new Promise((resolve) => {
-    const req = http.get(
-      { host: '127.0.0.1', port: HEALTH_PORT, path: '/api/version', timeout: 3000 },
-      (res) => {
-        res.resume();
-        resolve(res.statusCode === 200);
-      }
-    );
-    req.on('error', () => resolve(false));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function confirmAggBatchHealth() {
-  if (await isHealthy()) return true;
-  await sleep(800);
-  return isHealthy();
 }
 
 // ---------- 聚合 upsert ----------
@@ -314,7 +288,7 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
   logRetention(`[回填] 开始${dryRun ? '（dry-run）' : ''}：${minDate} ~ ${maxDate}，共 ${chunks.length} 个月切片`);
   for (let i = 0; i < chunks.length; i++) {
     const { start, end } = chunks[i];
-    if (!(await confirmAggBatchHealth())) {
+    if (!(await confirmRetentionHealth())) {
       aborted = true;
       logRetention(`[回填] 中止：连续两次健康检查失败（${start} 切片前）`);
       break;
@@ -380,7 +354,7 @@ async function runDailyAggCatchup() {
   let aborted = false;
   for (const [index, { date }] of dates.entries()) {
     if (index > 0) await sleep(800);
-    if (!(await confirmAggBatchHealth())) {
+    if (!(await confirmRetentionHealth())) {
       aborted = true;
       logRetention(`[每日聚合] 中止：连续两次健康检查失败（${date} 前）`);
       break;

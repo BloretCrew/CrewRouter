@@ -13,7 +13,7 @@ function loadCompression(pool, getRetentionConfig) {
   const filename = require.resolve('../utils/usage-compress');
   const localRequire = createRequire(filename);
   const module = { exports: {} };
-  const stubs = { '../models/database': { pool }, '../logger': { error() {} }, './retention-log': { logRetention() {} }, './usage-agg': { getRetentionConfig } };
+  const stubs = { '../models/database': { pool }, '../logger': { error() {} }, './retention-log': { logRetention() {} }, './retention-config': { getRetentionConfig } };
   runInNewContext(readFileSync(filename, 'utf8'), { module, Buffer, setTimeout: queueMicrotask, require: name => stubs[name] ?? localRequire(name) }, { filename });
   return module.exports;
 }

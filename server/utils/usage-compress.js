@@ -15,14 +15,15 @@
  * - plugin_meta->'attribution'.archived=true + compressedAt=now 标记会话已压缩
  *
  * 安全纪律：DDL 全部 IF NOT EXISTS 单条执行；压缩分批 + 批间 sleep（2000ms）+
- * 单会话事务 + isHealthy 健康检查（连续两次失败中止）；绝不在一条事务里处理 >20 个会话；
+ * 每个会话使用独立事务，批前健康检查在重试耗尽后中止。
  * 全程 retention.log。
  */
 
 const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
-const { isHealthy, getRetentionConfig } = require('./usage-agg');
+const { getRetentionConfig } = require('./retention-config');
+const { confirmRetentionHealth } = require('./retention-health');
 const { ATTRIBUTION_SESSION_ID, SESSION_ID, SESSION_ARCHIVED } = require('./usage-retention-sql');
 const { createSessionEncoder, buildCompressionPlan, expandSessionMessages } = require('./usage-compress-codec');
 const { withTransaction } = require('./postgres-transaction');
@@ -236,7 +237,7 @@ async function encodeSession(db, sessionId, persist) {
 
 /**
  * 批量压缩：循环 findCompressibleSessions → compressSession，累计统计。
- * 批间 sleep 2000ms；每批前 isHealthy() 检查，短暂失败后重试再中止。
+ * 批间等待 2000ms，每批前检查健康，短暂失败后重试。
  * dryRun 只统计不写库。sizeGb>0 时每批后检查表大小，回落到阈值 90% 以下即停。
  * @returns {Promise<{sessions, records, savedBytes, batches, aborted, dryRun}>}
  */
@@ -247,7 +248,7 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
   let totalSaved = 0;
   let batches = 0;
   let aborted = false;
-  const maxHealthCheckRetries = Math.max(0, Number(healthCheckRetries) || 0);
+  const maxHealthCheckRetries = Math.max(0, Math.ceil(Number(healthCheckRetries) || 0));
   let after;
   let candidates = [];
   let candidateOffset = 0;
@@ -265,18 +266,14 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
     }
     const sessions = candidates.slice(candidateOffset, candidateOffset + batchSize);
     candidateOffset += sessions.length;
-    if (checkHealth) {
-      let healthy = await isHealthy();
-      for (let attempt = 0; !healthy && attempt < maxHealthCheckRetries; attempt++) {
-        logRetention(`[压缩] 健康检查失败，等待重试 ${attempt + 1}/${maxHealthCheckRetries}`);
-        await sleep(1000);
-        healthy = await isHealthy();
-      }
-      if (!healthy) {
-        aborted = true;
-        logRetention('[压缩] 中止：健康检查重试后仍失败');
-        break;
-      }
+    if (checkHealth && !(await confirmRetentionHealth({
+      retries: maxHealthCheckRetries,
+      delayMs: 1000,
+      onRetry: attempt => logRetention(`[压缩] 健康检查失败，等待重试 ${attempt}/${maxHealthCheckRetries}`),
+    }))) {
+      aborted = true;
+      logRetention('[压缩] 中止：健康检查重试后仍失败');
+      break;
     }
 
     if (!sessions.length) break;
