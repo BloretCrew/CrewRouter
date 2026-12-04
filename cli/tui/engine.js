@@ -250,9 +250,27 @@ async function runPagedTui({
     if (!tabs.length) return null;
     const index = tabs.indexOf(activeTab);
     const labels = tabs.map(tab => clean(tab.label));
-    const all = labels.map(label => ` ${label} `).join(' ');
-    if (width(all) <= available) return { text: all, labels, index };
-    return { text: cut(`‹ ${activeTab.label} ${index + 1}/${tabs.length} ›`, available), labels: null, index };
+    const pillWidths = labels.map(label => width(` ${label} `));
+    const totalW = pillWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, labels.length - 1);
+    if (totalW <= available) return { text: null, labels, index, start: 0, end: tabs.length };
+    let start = index;
+    let end = index + 1;
+    let used = pillWidths[index] + 4; // reserve room for ‹ and ›
+    while (start > 0 || end < tabs.length) {
+      let grew = false;
+      if (end < tabs.length && used + 1 + pillWidths[end] <= available) {
+        used += 1 + pillWidths[end];
+        end++;
+        grew = true;
+      }
+      if (start > 0 && used + 1 + pillWidths[start - 1] <= available) {
+        used += 1 + pillWidths[start - 1];
+        start--;
+        grew = true;
+      }
+      if (!grew) break;
+    }
+    return { text: null, labels, index, start, end };
   }
   function schedule() { if (!rerender && !closed) rerender = setImmediate(() => { rerender = null; render(); }); }
 
@@ -786,13 +804,17 @@ async function runPagedTui({
       const tabs = tabLine(page, st, innerW);
       if (tabs) {
         // Web tabs: a pill-shaped segmented control whose current segment is a tinted droplet.
-        const spans = tabs.labels
-          ? tabs.labels.flatMap((label, index) => {
-              const current = index === tabs.index;
-              const pill = { text: ` ${label} `, fg: current ? 'rose' : 'dim', bg: current ? 'select' : 'raised', bold: current, tab: index };
-              return index < tabs.labels.length - 1 ? [pill, { text: ' ', fg: 'mute', bg: 'bg' }] : [pill];
-            })
-          : [{ text: tabs.text, fg: 'dim' }];
+        const visibleTabs = tabs.labels.slice(tabs.start, tabs.end);
+        const spans = [
+          ...(tabs.start > 0 ? [{ text: '‹ ', fg: 'rose', bg: 'bg', bold: true, tab: Math.max(0, tabs.index - 1) }] : []),
+          ...visibleTabs.flatMap((label, offset) => {
+            const tabIdx = tabs.start + offset;
+            const current = tabIdx === tabs.index;
+            const pill = { text: ` ${label} `, fg: current ? 'rose' : 'dim', bg: current ? 'select' : 'raised', bold: current, tab: tabIdx };
+            return offset < visibleTabs.length - 1 ? [pill, { text: ' ', fg: 'mute', bg: 'bg' }] : [pill];
+          }),
+          ...(tabs.end < tabs.labels.length ? [{ text: ' ›', fg: 'rose', bg: 'bg', bold: true, tab: Math.min(tabs.labels.length - 1, tabs.index + 1) }] : []),
+        ];
         const painted = paintSpans(spans, innerW, ui, 'bg');
         for (const pos of painted.positions) {
           if (pos.span.tab !== undefined) hit.tabSpans.push({ start: innerX + pos.start + 1, end: innerX + pos.end + 1, index: pos.span.tab });
