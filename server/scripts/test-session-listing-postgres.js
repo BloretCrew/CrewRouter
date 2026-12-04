@@ -3,10 +3,10 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
+const { createRequire } = require('node:module');
 const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
-const { SESSION_KEY_SQL } = require('../utils/usage-session-sql');
 const viewData = require('../routes/sessions-view-data');
 
 test('会话列表仅为当前页查找最新记录和摘要', async context => {
@@ -16,12 +16,13 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   await cluster.assertIsolation(db);
   await db.query(`CREATE TABLE usage_records (
       id int PRIMARY KEY, user_id int, created_at timestamp, plugin_meta jsonb, messages jsonb,
-      response text, model_id text, request_source text, tokens_used int, cached_tokens int
+      response text, model_id text, request_source text, tokens_used int, cached_tokens int,
+      storage_mode text, delta_seq int, delta_base int
     );
     CREATE TABLE client_events (user_id int, logical_session_id text, ts timestamptz, harness text);
     CREATE TABLE session_summaries (user_id int, session_key text, summary text, created_at timestamp,
       PRIMARY KEY (user_id, session_key));
-    INSERT INTO usage_records
+    INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages, response, model_id, request_source, tokens_used, cached_tokens)
     SELECT id, user_id, date_trunc('day', NOW()) - make_interval(days => age),
       jsonb_build_object('attribution', jsonb_build_object('sessionId', session_key)),
       '[{"role":"tool","name":"lookup"}]', 'preview-' || id, 'model', source, id, 0
@@ -37,7 +38,6 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   let listingPlan;
   const shared = {
     ...viewData,
-    SESSION_KEY_SQL,
     pool: { async query(sql, params) {
       calls.push(structuredClone(params));
       const result = await db.query(sql, params);
@@ -53,8 +53,10 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   };
   let handler;
   const dependencies = { express: { Router: () => ({ get(_path, _auth, callback) { handler = callback; } }) }, './shared': shared };
-  runInNewContext(readFileSync(require.resolve('../routes/sessions-view/listing'), 'utf8'), {
-    module: { exports: {} }, require: name => dependencies[name],
+  const listingPath = require.resolve('../routes/sessions-view/listing');
+  const localRequire = createRequire(listingPath);
+  runInNewContext(readFileSync(listingPath, 'utf8'), {
+    module: { exports: {} }, require: name => dependencies[name] ?? localRequire(name),
   });
 
   async function request(query) {
@@ -116,4 +118,23 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   const bigint = await request({ page: 2, pageSize: 1 });
   assert.equal(bigint.items[0].lastMessagePreview, 'preview-3');
   assert.deepEqual(calls[1], [['9223372036854775807']]);
+
+  await db.query(`UPDATE usage_records SET storage_mode = 'full', delta_seq = 30,
+    created_at = NOW() - INTERVAL '12 days', request_source = 'one', messages = '[
+      {"role":"system","content":"<cwd>/workspace/archived</cwd>"},
+      {"role":"assistant","tool_calls":[{"id":"call-1","function":{"name":"archived_tool"}}]},
+      {"role":"user","content":"latest archived text"}
+    ]' WHERE id = 1;
+    UPDATE usage_records SET storage_mode = 'delta', delta_seq = 31, delta_base = 3,
+      request_source = 'two', messages = '[]' WHERE id = 9223372036854775807;
+    UPDATE usage_records SET storage_mode = 'full', delta_seq = 30,
+      messages = '[{"role":"user","content":"other user"}]' WHERE id = 4`);
+  const compressed = await request({ page: 2, pageSize: 1, source: 'two' });
+  assert.deepEqual(calls[1], [['9223372036854775807']]);
+  assert.equal(previewRows[0].compression_chain.length, 1);
+  assert.equal(compressed.items[0].requestCount, 1);
+  assert.equal(compressed.items[0].toolCallCount, 1);
+  assert.equal(compressed.items[0].lastToolName, 'archived_tool');
+  assert.equal(compressed.items[0].cwd, '/workspace/archived');
+  assert.equal(compressed.items[0].lastMessagePreview, 'latest archived text');
 });

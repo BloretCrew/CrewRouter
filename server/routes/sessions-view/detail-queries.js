@@ -2,6 +2,7 @@
 
 const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
 const { expandSessionMessages } = require('../../utils/usage-compress-codec');
+const { orderKey, selectCompressionAnchor } = require('./compression-sql');
 
 async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset }) {
   const sessionWhere = `
@@ -17,7 +18,6 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
   `;
 
   const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
-  const orderKey = alias => `(${sessionOrderColumns(alias)})`;
   const { rows } = await db.query(`
       WITH session_mode AS MATERIALIZED (
         SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
@@ -49,11 +49,8 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
         SELECT * FROM page_rows WHERE storage_mode = 'delta' AND delta_seq IS NOT NULL
         ORDER BY created_at, id LIMIT 1
       ), anchor AS (
-        SELECT usage.id, usage.created_at FROM usage_records usage CROSS JOIN first_delta first
-        WHERE ${scopedUsage}
-          AND usage.delta_seq IS NOT NULL AND usage.storage_mode IS DISTINCT FROM 'delta'
-          AND ${orderKey('usage')} < ${orderKey('first')}
-        ORDER BY ${sessionOrderColumns('usage', true)} LIMIT 1
+        SELECT anchor.* FROM first_delta first
+        CROSS JOIN LATERAL (${selectCompressionAnchor('first', scopedUsage)}) anchor
       ), chain_rows AS (
         SELECT id, true AS is_page_row FROM page_rows
         UNION ALL

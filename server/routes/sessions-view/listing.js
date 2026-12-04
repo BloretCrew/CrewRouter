@@ -1,7 +1,15 @@
 'use strict';
 const express = require('express');
+const { sessionKeySql, sessionOrderColumns } = require('../../utils/usage-session-sql');
+const { createSessionDecoder } = require('../../utils/usage-compress-codec');
+const { orderKey, selectCompressionAnchor } = require('./compression-sql');
 const router = express.Router();
-const { pool, requireAuth, Logger, ensureClientEventsTable, daysParam, pageParams, truncStr, pressureLevel, cleanDisplayText, parseMessagesToEvents, extractCwd, SESSION_KEY_SQL, DEFAULT_PAGE_SIZE } = require('./shared');
+const { pool, requireAuth, Logger, ensureClientEventsTable, daysParam, pageParams, truncStr, pressureLevel, cleanDisplayText, parseMessagesToEvents, extractCwd, DEFAULT_PAGE_SIZE } = require('./shared');
+
+const SESSION_KEY_SQL = sessionKeySql('u');
+const previewSession = `usage.user_id = u.user_id AND md5(${sessionKeySql('usage')}) = md5(${SESSION_KEY_SQL})
+  AND ${sessionKeySql('usage')} = ${SESSION_KEY_SQL}`;
+const isDelta = "(u.storage_mode = 'delta' AND u.delta_seq IS NOT NULL) IS TRUE";
 
 router.get('/sessions', requireAuth, async (req, res) => {
   const userId = req.authUser.id;
@@ -62,22 +70,31 @@ router.get('/sessions', requireAuth, async (req, res) => {
     const ids = rows.map(row => row.last_record_id).filter(id => id != null);
     if (ids.length) {
       const detailRows = await pool.query(`
-        SELECT id, stats.tool_call_count, tool.last_tool_name,
-          CASE WHEN tool.last_tool_name IS NULL OR NULLIF(LEFT(u.messages->stats.system_index->>'content', 4000), '') IS NOT NULL
+        SELECT u.id, stats.tool_call_count, tool.last_tool_name, chain.records AS compression_chain,
+          u.storage_mode, u.delta_seq, u.delta_base,
+          CASE WHEN ${isDelta} OR tool.last_tool_name IS NULL OR NULLIF(LEFT(u.messages->stats.system_index->>'content', 4000), '') IS NOT NULL
                THEN u.messages END AS raw_messages,
           LEFT(COALESCE(u.response, ''), 500) AS response_preview
         FROM usage_records u
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object('messages', usage.messages, 'storage_mode', usage.storage_mode,
+            'delta_seq', usage.delta_seq, 'delta_base', usage.delta_base) ORDER BY ${sessionOrderColumns('usage')}) AS records
+          FROM (${selectCompressionAnchor('u', previewSession)}) anchor
+          JOIN usage_records usage ON ${previewSession} AND usage.delta_seq IS NOT NULL
+            AND ${orderKey('usage')} >= ${orderKey('anchor')} AND ${orderKey('usage')} < ${orderKey('u')}
+          WHERE ${isDelta}
+        ) chain ON true
         CROSS JOIN LATERAL (
           SELECT COUNT(*) FILTER (WHERE message->>'role' = 'tool')::int AS tool_call_count,
             (MAX(position) FILTER (WHERE message->>'role' = 'tool' AND NULLIF(message->>'name', '') IS NOT NULL) - 1)::int AS tool_index,
             (MIN(position) FILTER (WHERE message->>'role' IN ('system', 'developer')) - 1)::int AS system_index
-          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END)
+          FROM jsonb_array_elements(CASE WHEN NOT (${isDelta}) AND jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END)
             WITH ORDINALITY AS entry(message, position)
         ) stats
         CROSS JOIN LATERAL (
           SELECT COALESCE(u.messages->stats.tool_index->>'name', (
             SELECT call->'function'->>'name'
-            FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END)
+            FROM jsonb_array_elements(CASE WHEN NOT (${isDelta}) AND jsonb_typeof(u.messages) = 'array' THEN u.messages ELSE '[]'::jsonb END)
               WITH ORDINALITY AS entry(message, position)
             CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(message->'tool_calls') = 'array'
               THEN message->'tool_calls' ELSE '[]'::jsonb END) WITH ORDINALITY AS calls(call, call_position)
@@ -94,7 +111,12 @@ router.get('/sessions', requireAuth, async (req, res) => {
         let lastToolName = row.last_tool_name || null;
         let cwd = null;
         let lastMessagePreview = cleanDisplayText(row.response_preview || '');
-        const rawMessages = row.raw_messages;
+        let rawMessages = row.raw_messages;
+        if (row.compression_chain) {
+          const decode = createSessionDecoder();
+          for (const entry of row.compression_chain) decode(entry, false);
+          rawMessages = decode({ ...row, messages: rawMessages }, false).messages;
+        }
         if (rawMessages) {
           const events = parseMessagesToEvents(rawMessages);
           if (!row.tool_call_count) {
