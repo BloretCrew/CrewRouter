@@ -12,7 +12,7 @@ module.exports = (runtime, adminOnly) => ({
         const totalUsers = Number(data && data.totalUsers) || items.length;
         const podiumCards = items.slice(0, 3).map((item, index) => {
           const rank = Number(item.rank) > 0 ? Number(item.rank) : index + 1;
-          const medal = ['🥇', '🥈', '🥉'][index] || `#${rank}`;
+          const medal = ['★', '◆', '●'][index] || `#${rank}`;
           const borderFg = index === 0 ? 'amber' : index === 1 ? 'rose' : 'sage';
           return kpiCard({
             label: `${medal} 第 ${rank} 名${item.isCurrentUser ? ' (我)' : ''}`,
@@ -23,9 +23,9 @@ module.exports = (runtime, adminOnly) => ({
           });
         });
         return { sections: [
-          { title: '排行榜', toolbar: true, toolbarBeforeCards: true, actionLayout: 'chips', tableMinWidth: 64, cards: podiumCards.length ? podiumCards : undefined, columns: [
-            { key: 'rank', label: '排名', ratio: 0.1 }, { key: 'username', label: '用户', ratio: 0.21 }, { key: 'requests', label: '请求数', ratio: 0.16 },
-            { key: 'tokens', label: 'Token 数', ratio: 0.18 }, { key: 'points', label: '消耗积分', ratio: 0.14 }, { key: 'cache', label: '缓存命中率', ratio: 0.11 }, { key: 'balance', label: '当前余额', ratio: 0.1 },
+          { title: '排行榜', toolbar: true, toolbarBeforeCards: true, actionLayout: 'chips', cardColumns: 3, fixedCardColumns: true, tableMinWidth: 64, cards: podiumCards.length ? podiumCards : undefined, columns: [
+            { key: 'rank', label: '排名', ratio: 0.08 }, { key: 'username', label: '用户', ratio: 0.2 }, { key: 'requests', label: '请求数', ratio: 0.14 },
+            { key: 'tokens', label: 'Token 数', ratio: 0.16 }, { key: 'points', label: '消耗积分', ratio: 0.14 }, { key: 'cache', label: '缓存命中率', ratio: 0.15 }, { key: 'balance', label: '当前余额', ratio: 0.13 },
           ], description: `最近 ${days} 天 · 按 ${sortLabels[sort] || sortLabels.tokens} 排序`, rows: items.length ? items.map((item, index) => {
             const rank = Number(item.rank) > 0 ? Number(item.rank) : index + 1;
             return {

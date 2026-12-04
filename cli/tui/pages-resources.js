@@ -348,10 +348,10 @@ function myUpstreamPage(runtime) {
       };
       return {
         sections: [
-          { title: '供应商', tab: 'providers', toolbar: true, actionLayout: 'chips', toolbarLabel: '搜索、筛选与操作', tableMinWidth: 112, columns: [
+          { title: '供应商', tab: 'providers', toolbar: true, actionLayout: 'chips', toolbarLabel: '搜索、筛选与操作', tableMinWidth: 74, columns: [
             { key: 'name', label: '名称', ratio: 0.16 }, { key: 'base_url', label: 'Base URL', ratio: 0.24 }, { key: 'format', label: '格式', ratio: 0.12 },
             { key: 'status', label: '状态', ratio: 0.1 }, { key: 'ping', label: '延迟', ratio: 0.1 }, { key: 'model_count', label: '模型数', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.18 },
-          ], description: `${visibleProviders.length}/${providers.length} 个供应商 · 状态：${providerStatus === 'all' ? '全部' : providerStatus === 'enabled' ? '已启用' : '已禁用'}${providerQuery ? ` · 搜索 ${providerQuery}` : ''}`, cards: [
+          ], description: `${visibleProviders.length}/${providers.length} 个供应商 · 状态：${providerStatus === 'all' ? '全部' : providerStatus === 'enabled' ? '已启用' : '已禁用'}${providerQuery ? ` · 搜索 ${providerQuery}` : ''}`, cardColumns: 4, fixedCardColumns: true, cards: [
             kpiCard({ label: '我的供应商', value: `${providers.length} 个`, borderFg: 'rose', valueFg: 'rose' }),
             kpiCard({ label: '已启用', value: `${providers.filter(item => item.enabled !== false).length} 个`, borderFg: 'sage', valueFg: 'sage' }),
             kpiCard({ label: '已配置模型', value: `${providers.reduce((sum, item) => sum + Number(item.model_count || 0), 0)} 个`, borderFg: 'line', valueFg: 'fg' }),
@@ -856,8 +856,8 @@ function keysPage(runtime) {
       const keyCards = groupedCards.length ? groupedCards : [keyEmptyCard];
       return {
         sections: [
-          { title: '我的 Key 用量概览', cards: [
-            kpiCard({ label: '调用次数', icon: '⚡', value: totalRequests.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
+          { title: '我的 Key 用量概览', cardColumns: 3, fixedCardColumns: true, cards: [
+            kpiCard({ label: '调用次数', icon: '◆', value: totalRequests.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
             kpiCard({ label: 'Token 消耗', icon: '◈', value: formatBigNumber(totalTokens), borderFg: 'line', valueFg: 'fg' }),
             kpiCard({ label: '成本', icon: '◎', value: `${formatCost(totalCost)} 积分`, borderFg: 'amber', valueFg: 'amber' }),
           ] },

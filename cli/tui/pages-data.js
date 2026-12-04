@@ -66,19 +66,20 @@ function usagePage(runtime) {
       const dailyMaxCost = Math.max(1, ...summary.daily.map(row => Number(row.cost || 0)));
       const dailyMaxRequests = Math.max(1, ...summary.daily.map(row => Number(row.requests || 0)));
       const weekDelta = previousWeek > 0 ? `${trendPercent >= 0 ? '+' : ''}${trendPercent.toFixed(1)}%` : '前 7 天无数据，无法计算';
+      const identifiedPct = summary.identifiedRate > 0 && summary.identifiedRate <= 1 ? summary.identifiedRate * 100 : summary.identifiedRate;
       const sections = [{
         title: '统计概览', toolbar: true, actionLayout: 'chips',
         description: `统计周期：${periodLabel}${Object.keys(filters).length ? ` · 已应用筛选 ${Object.keys(filters).length} 项` : ''}。`,
         cards: [
-          kpiCard({ label: '总请求数', icon: '⚡', value: summary.requests.toLocaleString(), detail: `日均 ${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose' }),
+          kpiCard({ label: '总请求数', icon: '◆', value: summary.requests.toLocaleString(), detail: `日均 ${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose' }),
           kpiCard({ label: '总 Token 消耗', icon: '◈', value: formatBigNumber(summary.tokens), detail: `输入 ${formatBigNumber(summary.promptTokens)} · 输出 ${formatBigNumber(summary.completionTokens)}`, borderFg: 'line', valueFg: 'fg', extraLines: summary.tokens > 0 ? [{ spans: [{ text: '构成 ', fg: 'dim' }, ...stackedBarSpans([{ value: Math.max(0, summary.promptTokens - summary.cachedTokens), fg: 'rose' }, { value: summary.cachedTokens, fg: 'sage' }, { value: summary.completionTokens, fg: 'amber' }], 14)] }] : [] }),
           kpiCard({ label: '总积分消耗', icon: '◎', value: `${formatCost(summary.cost)} 积分`, detail: `日均 ${formatCost(summary.cost / Math.max(summary.daily.length, 1))} 积分`, borderFg: 'amber', valueFg: 'amber' }),
-          kpiCard({ label: '平均延迟', icon: '⏱', value: `${Math.round(summary.avgLatency)} 毫秒`, detail: `${summary.requests ? `平均 ${formatBigNumber(Math.round(summary.tokens / summary.requests))} Token/请求` : '暂无请求'}`, borderFg: 'line', valueFg: 'fg' }),
-          kpiCard({ label: '客户端识别率', icon: '◉', value: `${summary.identifiedRate.toFixed(1)}%`, detail: `${summary.activeSources} 种来源 · ${formatBigNumber(summary.unknownRequests)} 次未识别`, borderFg: 'sage', valueFg: 'sage' }),
+          kpiCard({ label: '平均延迟', icon: '◷', value: `${Math.round(summary.avgLatency)} 毫秒`, detail: `${summary.requests ? `平均 ${formatBigNumber(Math.round(summary.tokens / summary.requests))} Token/请求` : '暂无请求'}`, borderFg: 'line', valueFg: 'fg' }),
+          kpiCard({ label: '客户端识别率', icon: '◉', value: `${identifiedPct.toFixed(1)}%`, detail: `${summary.activeSources} 种来源 · ${formatBigNumber(summary.unknownRequests)} 次未识别`, borderFg: 'sage', valueFg: 'sage' }),
         ],
       }];
       sections.push({ title: 'Prompt 缓存命中', cards: [
-        kpiCard({ label: '缓存命中率', value: `${cacheRate.toFixed(1)}%`, detail: progress(cacheRate), borderFg: 'sage', valueFg: 'sage', extraLines: [{ spans: progressSpans(cacheRate, 14, { invert: true, showPercent: false }) }] }),
+        kpiCard({ label: '缓存命中率', value: `${cacheRate.toFixed(1)}%`, borderFg: 'sage', valueFg: 'sage', extraLines: [{ spans: progressSpans(cacheRate, 14, { invert: true, showPercent: false }) }] }),
         kpiCard({ label: '缓存命中 Token', value: formatBigNumber(summary.cachedTokens), borderFg: 'line', valueFg: 'fg' }),
         kpiCard({ label: '总输入 Token', value: formatBigNumber(summary.promptTokens), borderFg: 'line', valueFg: 'fg' }),
         kpiCard({ label: '节省 Token', value: formatBigNumber(summary.cachedTokens), detail: '缓存命中的 Token 数', borderFg: 'sage', valueFg: 'sage' }),
@@ -90,9 +91,9 @@ function usagePage(runtime) {
         kpiCard({ label: '今日积分', value: `${formatCost(todayUsage.cost)} 积分`, detail: `昨日 ${formatCost(yesterdayUsage.cost)} 积分`, borderFg: 'amber', valueFg: 'amber' }),
       ] });
       const topModelMax = Math.max(1, ...topModels.map(row => Number(row.requests || 0)));
-      sections.push({ title: '最常用模型', rows: topModels.length ? topModels.map((row, index) => ({ label: `${['🥇', '🥈', '🥉'][index]} ${row.model_name || '未知模型'}`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatCost(row.cost)} 积分`, hideDetail: true, spans: [{ text: `${['🥇', '🥈', '🥉'][index]} ${row.model_name || '未知模型'}  `, fg: 'fg', bold: true }, ...barSpans(row.requests, topModelMax, 12, 'rose'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatCost(row.cost)} 积分`, fg: 'mute' }] })) : [{ label: '暂无模型用量数据。' }] });
+      sections.push({ title: '最常用模型', rows: topModels.length ? topModels.map((row, index) => ({ label: `${['★', '◆', '●'][index]} ${row.model_name || '未知模型'}`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatCost(row.cost)} 积分`, hideDetail: true, spans: [{ text: `${['★', '◆', '●'][index]} ${row.model_name || '未知模型'}  `, fg: 'fg', bold: true }, ...barSpans(row.requests, topModelMax, 12, 'rose'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatCost(row.cost)} 积分`, fg: 'mute' }] })) : [{ label: '暂无模型用量数据。' }] });
       const topHourMax = Math.max(1, ...topHours.map(row => Number(row.requests || 0)));
-      sections.push({ title: '高峰时段', rows: topHours.length ? topHours.map((row, index) => ({ label: `${['🔥', '⚡', '📊'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token`, hideDetail: true, spans: [{ text: `${['🔥', '⚡', '📊'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00  `, fg: 'fg', bold: true }, ...barSpans(row.requests, topHourMax, 12, 'amber'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatBigNumber(row.tokens)} Token`, fg: 'mute' }] })) : [{ label: '暂无时段用量数据。' }] });
+      sections.push({ title: '高峰时段', rows: topHours.length ? topHours.map((row, index) => ({ label: `${['★', '◆', '●'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00`, detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token`, hideDetail: true, spans: [{ text: `${['★', '◆', '●'][index]} ${String(row.hour).padStart(2, '0')}:00–${String((Number(row.hour) + 1) % 24).toString().padStart(2, '0')}:00  `, fg: 'fg', bold: true }, ...barSpans(row.requests, topHourMax, 12, 'amber'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatBigNumber(row.tokens)} Token`, fg: 'mute' }] })) : [{ label: '暂无时段用量数据。' }] });
       sections.push({ title: '积分消耗趋势', description: `最近 7 天 ${formatCost(recentWeek)} 积分 · 前 7 天 ${formatCost(previousWeek)} 积分 · 环比 ${weekDelta}`, tableMinWidth: 64, columns: [{ key: 'date', label: '日期', ratio: 0.25 }, { key: 'requests', label: '请求数', ratio: 0.17 }, { key: 'requests_bar', label: '请求趋势', ratio: 0.24 }, { key: 'cost', label: '积分', ratio: 0.14 }, { key: 'cost_bar', label: '积分趋势', ratio: 0.2 }], rows: summary.daily.slice(-14).map(row => { const requestRatio = Number(row.requests || 0) / dailyMaxRequests; const costRatio = Number(row.cost || 0) / dailyMaxCost; return { label: row.date || '未知日期', cellColors: { date: 'fg', requests: 'rose', requests_bar: 'rose', cost: 'amber', cost_bar: 'amber' }, cells: { date: row.date || '未知日期', requests: Number(row.requests || 0).toLocaleString(), requests_bar: `[${'█'.repeat(Math.round(requestRatio * 10))}${'░'.repeat(10 - Math.round(requestRatio * 10))}]`, cost: formatCost(row.cost), cost_bar: `[${'█'.repeat(Math.round(costRatio * 10))}${'░'.repeat(10 - Math.round(costRatio * 10))}]` } }; }) });
       sections.push({ title: '关键指标', cards: [
         kpiCard({ label: '平均 Token/请求', value: `${summary.requests ? formatBigNumber(Math.round(summary.tokens / summary.requests)) : '0'} Token`, borderFg: 'line', valueFg: 'fg' }),
@@ -355,6 +356,7 @@ function usagePage(runtime) {
       return {
         sections,
         pageToolbar: true,
+        pageToolbarLayout: 'chips',
         actions: [
           { label: '设置多维分析', tab: 'multi', toolbar: 'page', run: async ctx => {
             const source = await ctx.choose('分析数据源', [
@@ -625,6 +627,7 @@ function sessionsPage(runtime) {
           rows: rows.length ? rows : [{ label: '暂无会话记录。' }],
         }],
         pageToolbar: true,
+        pageToolbarLayout: 'chips',
         pageToolbarLayout: 'chips',
         actions: [
           { label: search ? '清除搜索' : '搜索会话内容', toolbar: 'page', run: async ctx => { runtime.sessionsSearch = search ? '' : String(await ctx.ask('搜索经由网关的消息全文或模型回复', { defaultValue: runtime.sessionsSearch || '' }) || '').trim(); runtime.sessionsPageNumber = 1; await ctx.refresh(); } },

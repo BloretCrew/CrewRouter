@@ -54,7 +54,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           { key: 'cached', label: '缓存', ratio: 0.1 }, { key: 'cost', label: '积分', ratio: 0.08 }, { key: 'latency', label: '平均延迟', ratio: 0.06 },
         ];
         const summaryCards = [
-          kpiCard({ label: '总请求数', icon: '⚡', value: totalRequests.toLocaleString(), detail: `日均 ${Math.round(totalRequests / dayCount).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: sparklineSpans(daily.slice(-14).map(item => item.requests), 'rose') }] }),
+          kpiCard({ label: '总请求数', icon: '◆', value: totalRequests.toLocaleString(), detail: `日均 ${Math.round(totalRequests / dayCount).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: sparklineSpans(daily.slice(-14).map(item => item.requests), 'rose') }] }),
           kpiCard({ label: '总 Token 消耗', icon: '◈', value: formatBigNumber(totalTokens), detail: `日均 ${formatBigNumber(Math.round(totalTokens / dayCount))} Token`, borderFg: 'line', valueFg: 'fg' }),
           kpiCard({ label: '总积分消耗', icon: '◎', value: `${totalCost.toFixed(2)} 积分`, detail: `日均 ${(totalCost / dayCount).toFixed(2)} 积分`, borderFg: 'amber', valueFg: 'amber', extraLines: [{ spans: sparklineSpans(daily.slice(-14).map(item => item.cost), 'amber') }] }),
           kpiCard({ label: '活跃模型', icon: '▤', value: activeModels.toLocaleString(), detail: `供应商 ${activeProviders}`, borderFg: 'sage', valueFg: 'sage' }),

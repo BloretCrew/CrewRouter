@@ -122,7 +122,7 @@ function overviewPage(runtime) {
           description: `最近 ${days} 天。`,
           cards: [
             kpiCard({ label: '余额', icon: '◎', value: `${formatCost(values.balance && values.balance.balance)} 积分`, detail: values.balance && values.balance.group ? `所属团队：${values.balance.group.name || ''}` : '', borderFg: 'sage', valueFg: 'sage' }),
-            kpiCard({ label: '请求', icon: '⚡', value: Number(summary.total_requests || 0).toLocaleString(), detail: '成功计费的请求', borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: '请求', icon: '◆', value: Number(summary.total_requests || 0).toLocaleString(), detail: '成功计费的请求', borderFg: 'rose', valueFg: 'rose' }),
             kpiCard({ label: 'Token 用量', icon: '◈', value: `${formatBigNumber(summary.total_tokens)} Token`, detail: '输入与输出 Token 合计', borderFg: 'line', valueFg: 'fg', extraLines: daily.length ? [{ spans: [{ text: '趋势 ', fg: 'dim' }, ...sparklineSpans(daily.slice(-7).map(row => row.tokens), 'sage')] }] : [] }),
             kpiCard({ label: '费用（积分）', icon: '▮', value: `${formatCost(summary.total_cost)} 积分`, detail: Number.isFinite(Number(summary.avg_latency)) && summary.avg_latency != null ? `平均响应时间 ${Math.round(Number(summary.avg_latency))} 毫秒` : '平均响应时间：暂无数据', borderFg: 'amber', valueFg: 'amber' }),
             ...(Array.isArray(values.keys) ? [kpiCard({ label: 'API Key', icon: '❖', value: `${values.keys.length} 个`, borderFg: 'line', valueFg: 'fg' })] : []),

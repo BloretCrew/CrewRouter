@@ -196,9 +196,9 @@ module.exports = (runtime, adminOnly) => ({
             lines: [
               ...(selectedProvider ? [] : [{ spans: [{ text: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider || '未知供应商'}`, fg: 'dim' }] }]),
               { spans: badgeSpans },
-              { spans: [{ text: `输入价：${fmtPrice(item.input_price_per_1k_tokens)} · 输出价：${fmtPrice(item.output_price_per_1k_tokens)} /1K`, fg: 'fg' }] },
-              { spans: [{ text: '24h ', fg: 'dim' }, ...uptimeSpans(uptimeMap[id], 24)] },
-              ...(tagText || item.description ? [{ spans: [{ text: [tagText && `标签：${tagText}`, item.description && shortError(item.description, 36)].filter(Boolean).join(' · '), fg: 'mute' }] }] : []),
+              { spans: [{ text: `输入价：${fmtPrice(item.input_price_per_1k_tokens)} · 输出：${fmtPrice(item.output_price_per_1k_tokens)} /1K`, fg: 'fg' }] },
+              { spans: [{ text: '24h ', fg: 'dim' }, ...uptimeSpans(uptimeMap[id], 18)] },
+              ...(tagText || item.description ? [{ spans: [{ text: [tagText && `标签：${tagText}`, item.description && shortError(item.description, 32)].filter(Boolean).join(' · '), fg: 'mute' }] }] : []),
             ],
             run: ctx => openModelMenu(item, ctx),
           };
@@ -298,9 +298,10 @@ module.exports = (runtime, adminOnly) => ({
             value: state,
             borderFg: isFailed ? 'danger' : provider.status === 'stale' ? 'amber' : 'line',
             titleSpans: [
+              { text: isFailed ? '✗ ' : provider.status === 'stale' ? '○ ' : '● ', fg: stateFg, bold: true },
               { text: provider.name || '未知供应商', fg: 'fg', bold: true },
-              ...(quota.planName ? [{ text: `  [${quota.planName}]`, fg: 'dim' }] : []),
-              { text: `  [${state}]`, fg: stateFg, bold: true },
+              ...(quota.planName ? [{ text: ` · ${quota.planName}`, fg: 'dim' }] : []),
+              ...(isFailed || provider.status === 'stale' || provider.status === 'partial' ? [{ text: ` [${state}]`, fg: stateFg, bold: true }] : []),
             ],
             lines: cardLines,
             run: async ctx => await ctx.show(`供应商额度 · ${provider.name || '未知'}`, detailLines.join('\n')),

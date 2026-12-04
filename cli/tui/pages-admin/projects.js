@@ -52,11 +52,11 @@ module.exports = (runtime, adminOnly) => ({
         });
         return { sections: [
           { title: '项目工作摘要', toolbar: true, actionLayout: 'chips', description: `时间范围：${rangeLabel}${selectedClient ? ` · 客户端 ${selectedClient}` : ''}`, cards: [
-            kpiCard({ label: '活跃项目', icon: '▣', value: text(summary.projects, '0'), borderFg: 'sage', valueFg: 'sage' }),
-            kpiCard({ label: '活跃天数', icon: '◷', value: text(summary.active_days, '0'), borderFg: 'line', valueFg: 'fg' }),
-            kpiCard({ label: 'AI 请求次数', icon: '⚡', value: text(summary.requests, '0'), borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: dailyReqSpark }] }),
-            kpiCard({ label: 'Token 用量', icon: '◈', value: formatBigNumber(summary.tokens), borderFg: 'amber', valueFg: 'amber' }),
-            kpiCard({ label: '最近活动', icon: '⏱', value: summary.last_activity ? formatTime(summary.last_activity) : '—', borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: '活跃项目', icon: '▣', value: text(summary.projects, '0'), detail: '个工作区', borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '活跃天数', icon: '◷', value: text(summary.active_days, '0'), detail: '天', borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: 'AI 请求次数', icon: '◆', value: text(summary.requests, '0'), detail: '次调用', borderFg: 'rose', valueFg: 'rose', extraLines: [{ spans: dailyReqSpark }] }),
+            kpiCard({ label: 'Token 用量', icon: '◈', value: formatBigNumber(summary.tokens), detail: '总投入', borderFg: 'amber', valueFg: 'amber' }),
+            kpiCard({ label: '最近活动', icon: '●', value: summary.last_activity ? formatTime(summary.last_activity) : '—', detail: '最后一次工作', borderFg: 'line', valueFg: 'fg' }),
           ], rows: [
             { label: syncDescription, spans: [{ text: '● ', fg: analysisStatus.last_error ? 'danger' : 'sage' }, { text: syncDescription, fg: 'dim' }] },
             ...(array(data.daily).length >= 2 ? verticalBarChartRows(array(data.daily).slice(-14), { height: 4, valueKey: 'requests', labelKey: item => String(item.date || '').slice(5), fg: 'sage', barWidth: 2, gap: 1, maxItems: 14 }) : []),

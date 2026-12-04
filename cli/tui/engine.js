@@ -13,10 +13,10 @@ const { createTheme, PALETTES } = require('./theme');
 const DEFAULT_NAV_ICONS = Object.freeze({
   'model-library': '▤', 'my-upstream': '◈', keys: '❖', usage: '▮', projects: '▣', leaderboard: '★',
   balance: '◎', 'audit-logs': '☰', prompts: '❝', sessions: '○', 'blora-agent': '✧',
-  'policy-center': '◆', settings: '⚙', 'security-settings': '◆', 'notification-settings': '✉',
+  'policy-center': '◆', settings: '◇', 'security-settings': '◆', 'notification-settings': '✉',
   'admin-users': '◉', 'admin-policies': '◆', 'admin-model-library': '▤', 'admin-stats': '▮',
-  'admin-error-logs': '⚠', 'admin-audit-logs': '☰', 'admin-prompts': '❝', 'admin-plugins': '❖',
-  'admin-settings': '⚙', 'admin-teams': '◉', providers: '◈', 'provider-tags': '◇', models: '▤',
+  'admin-error-logs': '!', 'admin-audit-logs': '☰', 'admin-prompts': '❝', 'admin-plugins': '❖',
+  'admin-settings': '◇', 'admin-teams': '◉', providers: '◈', 'provider-tags': '◇', models: '▤',
   account: '○', overview: '⌂', service: '▣',
 });
 
