@@ -64,10 +64,21 @@ function buildCompressionPlan(records) {
 function createSessionDecoder() {
   let context;
   let mutable = false;
+  let sequence;
   return function decode(record, snapshot = true) {
     const messages = Array.isArray(record?.messages) ? record.messages : [];
-    const isDelta = context && record?.storage_mode === 'delta' && record.delta_seq != null;
+    // 迟到的未压缩记录有独立上下文，不能成为增量的基底。
+    if (record?.delta_seq == null) {
+      return { record, messages, prefixLength: 0, previousLength: 0 };
+    }
+
     const previousLength = context?.length ?? 0;
+    const isDelta = record.storage_mode === 'delta';
+    if (isDelta && (!context || record.delta_seq !== sequence + 1)) {
+      context = undefined;
+      mutable = false;
+      return { record, messages, prefixLength: 0, previousLength };
+    }
     let prefixLength = 0;
     if (isDelta) {
       const prefix = Math.trunc(Number(record.delta_base)) || 0;
@@ -86,6 +97,7 @@ function createSessionDecoder() {
     if (snapshot) {
       mutable = false;
     }
+    sequence = record.delta_seq;
     return { record, messages: context, prefixLength, previousLength };
   };
 }

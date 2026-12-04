@@ -105,6 +105,11 @@ Module._load = function(request, parent, isMain) {
     assert.deepEqual(longPlan.filter(row => row.storage_mode === 'full').map(row => row.delta_seq), [1, 9, 41, 73]);
     const finalAnchor = longPlan.findLastIndex(row => row.storage_mode === 'full');
     assert.deepEqual(expandSessionMessages(longPlan.slice(finalAnchor), 1), longContexts.slice(finalAnchor + 1).map(row => row.messages));
+    const afterGap = [longPlan[0], ...longPlan.slice(2, 10)];
+    assert.deepEqual(expandSessionMessages(afterGap), [
+      longContexts[0].messages, ...longPlan.slice(2, 8).map(row => row.messages),
+      ...longContexts.slice(8, 10).map(row => row.messages),
+    ]);
 
     const oversized = { content: '大'.repeat(100000) };
     const mixed = [[first, oversized, third], [first, oversized, second], [first, oversized, second, third], [first, second]];

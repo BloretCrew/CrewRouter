@@ -34,21 +34,26 @@ async function readSummaryRecords(pool, userId, sessionKey) {
         const key = Number(row.api_key_id);
         if (Number.isInteger(key) && key > 0) latestKey = { api_key_id: key };
         const { messages, prefixLength: storedPrefix, previousLength } = decode(row, false);
-        const prefixLength = row.storage_mode === 'full' && previousSequence != null && row.delta_seq === previousSequence + 1
-          ? sharedPrefixLength(previousMessages, messages)
-          : storedPrefix;
-        if (!prefixLength || prefixLength < previousLength) {
-          pendingToolNames = Object.create(null);
-          if (prefixLength) {
-            parseMessagesToEvents(messages, { endIndex: prefixLength, pendingToolNames, indexOnly: true });
+        let events;
+        if (row.delta_seq == null) {
+          events = parseMessagesToEvents(messages, { summaryOnly: true });
+        } else {
+          const prefixLength = row.storage_mode === 'full' && previousSequence != null && row.delta_seq === previousSequence + 1
+            ? sharedPrefixLength(previousMessages, messages)
+            : storedPrefix;
+          if (!prefixLength || prefixLength < previousLength) {
+            pendingToolNames = Object.create(null);
+            if (prefixLength) {
+              parseMessagesToEvents(messages, { endIndex: prefixLength, pendingToolNames, indexOnly: true });
+            }
           }
+          events = parseMessagesToEvents(messages, { startIndex: prefixLength, pendingToolNames, summaryOnly: true });
+          previousMessages = messages;
+          previousSequence = row.delta_seq;
         }
-        const events = parseMessagesToEvents(messages, { startIndex: prefixLength, pendingToolNames, summaryOnly: true });
         const response = String(row.response || '').trim().slice(0, LIMIT_TEXT);
         if (response) events.push({ type: 'text', role: 'assistant', text: response });
         digest.add(events);
-        previousMessages = messages;
-        previousSequence = row.delta_seq;
       }
     });
   });

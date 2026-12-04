@@ -47,7 +47,10 @@ const pool = { async connect() {
       { role: 'assistant', tool_calls: [{ id: 'removed', function: { name: 'obsolete', arguments: '{}' } }] },
     ];
     return { rows: missing ? [] : [
-      { api_key_id: 5, storage_mode: 'full', messages },
+      { api_key_id: 5, storage_mode: 'full', delta_seq: 1, messages },
+      { api_key_id: 5, storage_mode: 'full', messages: [
+        { role: 'assistant', tool_calls: [{ id: 'keep', function: { name: 'late_lookup', arguments: '{}' } }] },
+      ] },
       { api_key_id: 5, storage_mode: 'delta', delta_seq: 2, delta_base: 2, messages: [
         { role: 'tool', tool_call_id: 'keep', content: 'retained result' },
         { role: 'tool', tool_call_id: 'removed', content: 'replacement result' },
@@ -163,6 +166,7 @@ async function main() {
   assert.equal(plain.json.error, expected);
   assert.equal(requests.at(-1).max_tokens, 8000);
   assert.equal(requests.at(-1).stream, undefined);
+  assert.match(prompt, /\[工具调用\] late_lookup: {}/);
   assert.match(prompt, /\[工具结果\] lookup: retained result/);
   assert.match(prompt, /\[工具结果\] unknown: replacement result/);
   assert.equal(prompt.split('请总结本次修改').length, 2);

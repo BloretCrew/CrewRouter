@@ -44,20 +44,22 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
         SELECT * FROM candidates ORDER BY created_at DESC, id DESC LIMIT $4::int
       ), first_row AS (
         SELECT * FROM page_rows ORDER BY created_at, id LIMIT 1
+      ), first_delta AS (
+        SELECT * FROM page_rows WHERE storage_mode = 'delta' AND delta_seq IS NOT NULL
+        ORDER BY created_at, id LIMIT 1
       ), anchor AS (
-        SELECT usage.id, usage.created_at FROM usage_records usage CROSS JOIN first_row first
+        SELECT usage.id, usage.created_at FROM usage_records usage CROSS JOIN first_delta first
         WHERE ${scopedUsage}
-          AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
-          AND (usage.storage_mode IS DISTINCT FROM 'delta' OR usage.delta_seq IS NULL)
+          AND usage.delta_seq IS NOT NULL AND usage.storage_mode IS DISTINCT FROM 'delta'
           AND ${orderKey('usage')} < ${orderKey('first')}
         ORDER BY ${sessionOrderColumns('usage', true)} LIMIT 1
       ), chain_rows AS (
         SELECT id, true AS is_page_row FROM page_rows
         UNION ALL
         SELECT usage.id, false FROM usage_records usage
-        CROSS JOIN first_row first LEFT JOIN anchor ON true
+        CROSS JOIN first_row first CROSS JOIN first_delta LEFT JOIN anchor ON true
         WHERE ${scopedUsage}
-          AND first.storage_mode = 'delta' AND first.delta_seq IS NOT NULL
+          AND usage.delta_seq IS NOT NULL
           AND ${orderKey('usage')} < ${orderKey('first')}
           AND (anchor.id IS NULL OR ${orderKey('usage')} >= ${orderKey('anchor')})
       ), metadata AS (

@@ -200,6 +200,24 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.deepEqual(queries[4].map(row => row.id), [164, 165, 166, 167]);
   assert.equal(Math.max(...queries.slice(4).map(rows => rows.length)), 32);
 
+  await db.query(`INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
+    SELECT late.id, usage.user_id, usage.created_at + late.shift, usage.plugin_meta, late.messages::jsonb
+    FROM (VALUES
+      (168, 164, INTERVAL '0 seconds', '[{"role":"user","content":"late after delta"}]'),
+      (169, 164, INTERVAL '-1 second', '[{"role":"user","content":"late before anchor"}]')
+    ) late(id, predecessor, shift, messages) JOIN usage_records usage ON usage.id = late.predecessor;
+    UPDATE usage_records SET created_at = created_at + INTERVAL '1 second' WHERE id BETWEEN 165 AND 167`);
+  const afterLateWrite = await request({ pageSize: 4 }, 'long');
+  assert.deepEqual(afterLateWrite.records.map(row => row.id), [168, 165, 166, 167]);
+  assert.deepEqual(afterLateWrite.records.map(row => row.messages), [
+    [{ role: 'user', content: 'late after delta' }], ...longSession.slice(-3).map(row => row.messages),
+  ]);
+  const deltaPage = await request({ pageSize: 3 }, 'long');
+  assert.deepEqual(queries.at(-1).map(row => row.id), [164, 165, 166, 167]);
+  assert.deepEqual(deltaPage.records.map(({ id, messages }) => ({ id, messages })), longSession.slice(-3));
+  await db.query(`DELETE FROM usage_records WHERE id IN (168, 169);
+    UPDATE usage_records SET created_at = created_at - INTERVAL '1 second' WHERE id BETWEEN 165 AND 167`);
+
   await db.query('UPDATE usage_records SET created_at = NULL WHERE id IN (166, 167)');
   const nullCursor = await request({ pageSize: 2, beforeCreatedAt: 'unused-for-compressed-cursor', beforeId: 167 }, 'long');
   assert.deepEqual(queries.at(-1).filter(row => row.is_page_row).map(row => row.id), [165, 166]);
