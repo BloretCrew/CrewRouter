@@ -1,7 +1,6 @@
 'use strict';
 
 const { sessionKeyFilter, sessionOrderColumns } = require('../../utils/usage-session-sql');
-const { expandSessionMessages } = require('../../utils/usage-compress-codec');
 const { orderKey, selectCompressionAnchor } = require('./compression-sql');
 
 async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset }) {
@@ -89,11 +88,7 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
   const { total, has_delta: hasDelta, has_more: hasMore, lower_time: lowerTime, upper_time: upperTime } = rows[0];
   const pageStart = rows.findIndex(row => row.is_page_row);
   if (pageStart < 0) return { total, hasMore, rows: [] };
-  const pageRows = rows.slice(pageStart);
-  const expanded = hasDelta ? expandSessionMessages(rows, pageStart) : null;
-  return { total, hasMore, lowerTime: hasMore ? lowerTime ?? 'infinity' : null, upperTime, rows: expanded
-    ? pageRows.map((row, index) => ({ ...row, messages: expanded[index] }))
-    : pageRows };
+  return { total, hasDelta, hasMore, pageStart, lowerTime: hasMore ? lowerTime ?? 'infinity' : null, upperTime, rows };
 }
 
 async function readClientEventPage(db, { userId, sessionKey, lowerTime, upperTime, includeEvents, pagination }) {

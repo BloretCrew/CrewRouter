@@ -3,6 +3,7 @@ const express = require('express');
 const { readUsagePage, readClientEventPage } = require('./detail-queries');
 const { sortTimeline } = require('./timeline-order');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
+const { decodeSessionMessages } = require('../../utils/usage-compress-codec');
 const router = express.Router();
 const {
   pool, requireAuth, Logger, ensureClientEventsTable, clientEventToTimeline, pageParams,
@@ -36,7 +37,10 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
       });
       return { usagePage, eventsOnly, clientPage };
     });
-    const { rows: rawDetailRows } = usagePage;
+    const rawDetailRows = usagePage.hasDelta
+      ? Array.from(decodeSessionMessages(usagePage.rows, usagePage.pageStart),
+        ({ record, messages }) => ({ ...record, messages }))
+      : usagePage.rows;
     const records = buildDetailRecords(rawDetailRows);
     for (const row of clientPage.rows) {
       records.push({

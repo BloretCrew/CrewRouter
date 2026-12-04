@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { Client } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
-const { buildCompressionPlan } = require('../utils/usage-compress-codec');
+const { buildCompressionPlan, decodeSessionMessages } = require('../utils/usage-compress-codec');
 const detailQueries = require('../routes/sessions-view/detail-queries');
 const { ensureUsageSessionIndex } = require('../utils/usage-log-indexes');
 const pagination = require('../routes/sessions-view-data');
@@ -64,6 +64,8 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   let clientCursorPlan;
   let afterUsageQuery;
   let releases = 0;
+  let currentRequestReleaseCount = 0;
+  let decodeCalls = 0;
   const shared = {
     ...pagination,
     pool: { async connect() { return { release(error) { assert.equal(error, undefined); releases++; }, async query(sql, params) {
@@ -94,20 +96,26 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     express: { Router: () => router }, './shared': shared, './detail-queries': detailQueries,
     './timeline-order': require('../routes/sessions-view/timeline-order'),
     '../../utils/postgres-read-snapshot': require('../utils/postgres-read-snapshot'),
+    '../../utils/usage-compress-codec': { decodeSessionMessages(...args) {
+      assert.equal(releases, currentRequestReleaseCount + 1);
+      decodeCalls++;
+      return decodeSessionMessages(...args);
+    } },
   };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/details'), 'utf8'), {
     module, require: name => dependencies[name],
   });
 
   async function request(query, sessionKey = 'shared') {
-    const previousReleases = releases;
+    currentRequestReleaseCount = releases;
     let result;
     await handler({ authUser: { id: 42 }, params: { sessionKey }, query }, { json(body) { result = body; } });
-    assert.equal(releases, previousReleases + 1);
+    assert.equal(releases, currentRequestReleaseCount + 1);
     return result;
   }
 
   const latest = await request({ pageSize: 2 });
+  assert.equal(decodeCalls, 1);
   assert.equal(queryLog.length, 2);
   function nodeTypes(plan) {
     return [plan['Node Type'], ...(plan.Plans || []).flatMap(nodeTypes)];
