@@ -37,6 +37,8 @@ test('embedded instance serves /api/version and stops cleanly', async () => {
   const server = await cr.start({ port: 0, host: '127.0.0.1' });
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
+  let finishTask;
+  const activeTask = new Promise(resolve => { finishTask = resolve; });
 
   try {
     const response = await fetch(`${base}/api/version`);
@@ -48,7 +50,19 @@ test('embedded instance serves /api/version and stops cleanly', async () => {
 
     const consoleResponse = await fetch(`${base}/console`);
     assert.equal(consoleResponse.status, 404);
+
+    const { startTask, getTask } = require('../utils/retention-runner');
+    const { taskId } = startTask('compress', () => activeTask);
+    let stopped = false;
+    const stopping = cr.stop().then(() => { stopped = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stopped, false);
+    assert.equal(getTask(taskId).status, 'running');
+    finishTask();
+    await stopping;
+    assert.equal(getTask(taskId).status, 'completed');
   } finally {
+    finishTask();
     await cr.stop();
   }
 

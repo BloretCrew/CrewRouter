@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const Logger = require('../logger');
 const { logRetention } = require('./retention-log');
 
-let running = false;
+let activeTask;
 const tasks = new Map();
 const MAX_TASKS = 100;
 
@@ -12,14 +12,18 @@ function getTask(taskId) {
   return tasks.get(taskId) || null;
 }
 
+function trackTask(run) {
+  activeTask = Promise.resolve().then(run).finally(() => { activeTask = undefined; });
+  return activeTask;
+}
+
 function startTask(kind, fn, { dryRun = false } = {}) {
-  if (running) return { conflict: true, taskId: null };
+  if (activeTask) return { conflict: true, taskId: null };
   const taskId = crypto.randomUUID();
   const task = { taskId, kind, dryRun, status: 'queued', createdAt: new Date().toISOString(), result: null, error: null };
   tasks.set(taskId, task);
   while (tasks.size > MAX_TASKS) tasks.delete(tasks.keys().next().value);
-  running = true;
-  Promise.resolve().then(async () => {
+  trackTask(async () => {
     task.status = 'running';
     try {
       task.result = await fn({ dryRun });
@@ -31,7 +35,6 @@ function startTask(kind, fn, { dryRun = false } = {}) {
       Logger.error(`[后台任务] ${kind} ${taskId} 失败: ${error.message}`);
       logRetention(`[后台任务] ${kind} ${taskId} 失败: ${error.message}`);
     } finally {
-      running = false;
       task.finishedAt = new Date().toISOString();
     }
   });
@@ -39,18 +42,17 @@ function startTask(kind, fn, { dryRun = false } = {}) {
 }
 
 async function runExclusive(kind, fn) {
-  if (running) {
+  if (activeTask) {
     logRetention(`[保留任务] ${kind} 跳过：已有任务运行中`);
     return { skipped: 'busy', kind };
   }
-  running = true;
-  try {
-    return await fn();
-  } finally {
-    running = false;
-  }
+  return trackTask(fn);
 }
 
-function isRunning() { return running; }
+function isRunning() { return Boolean(activeTask); }
 
-module.exports = { startTask, getTask, runExclusive, isRunning };
+async function waitForActiveTask() {
+  await activeTask?.catch(() => {});
+}
+
+module.exports = { startTask, getTask, runExclusive, isRunning, waitForActiveTask };

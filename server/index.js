@@ -947,6 +947,7 @@ function stopServer() {
     stopLoadedModule('./utils/stats-reporter', 'stopStatsReporter'),
     stopLoadedModule('./utils/plugin-store-updater', 'stop'),
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
+    stopLoadedModule('./utils/retention-runner', 'waitForActiveTask'),
     stopLoadedModule('./utils/policy/scheduler', 'stopPolicyScheduler'),
   ]);
   const stopErrors = stopResults.filter(Boolean);
