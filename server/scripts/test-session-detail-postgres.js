@@ -331,6 +331,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
 
   await db.query('UPDATE usage_records SET created_at = NULL WHERE id IN (166, 167)');
   const nullHead = await request({ pageSize: 1 }, 'long');
+  assert.equal(nullHead.total, longSession.length);
   assert.deepEqual(nullHead.nextCursor, { beforeCreatedAt: null, beforeId: 167 });
   const nullCursor = await request({ pageSize: 2, ...nullHead.nextCursor }, 'long');
   assert.deepEqual(queries.at(-1).filter(row => row.is_page_row).map(row => row.id), [165, 166]);
@@ -372,6 +373,14 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     && node['Node Type'] === 'Aggregate' && node.Plans?.[0]['Actual Rows'] === 5001).length, 1);
   const nullPlainCursor = await request({ pageSize: 2, beforeId: 11998 }, 'plain-index');
   assert.deepEqual(nullPlainCursor.records, []);
+
+  await db.query("UPDATE usage_records SET storage_mode = 'delta' WHERE id = 17000");
+  const indexedCompressedPage = await request({ pageSize: 2, beforeId: 15000 }, 'plain-index');
+  assert.equal(indexedCompressedPage.total, 5003);
+  assert.deepEqual(indexedCompressedPage.records, indexedPage.records);
+  const metadataScans = plainCursorPlan.Plans.filter(node => node['Parent Relationship'] === 'InitPlan'
+    && node['Node Type'] === 'Aggregate' && node.Plans?.[0]['Index Name'] === 'idx_usage_records_session_order');
+  assert.deepEqual(metadataScans.map(node => node.Plans[0]['Actual Rows']).sort((a, b) => a - b), [1, 1, 5001]);
 
   await db.query(`ALTER TABLE usage_records ALTER COLUMN id TYPE bigint;
     INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)

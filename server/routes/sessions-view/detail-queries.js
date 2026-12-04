@@ -10,8 +10,8 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
   `;
   const retentionStart = "NOW() - INTERVAL '90 days'";
   // 普通会话按时间限制范围，压缩会话需要沿用包含空时间戳的完整顺序。
-  const withinRetention = `(created_at IS NULL, COALESCE(created_at, '-infinity')) >= (false, ${retentionStart})
-    AND created_at IS NOT NULL`;
+  const retentionKey = "(created_at IS NULL, COALESCE(created_at, '-infinity'))";
+  const withinRetention = `${retentionKey} >= (false, ${retentionStart}) AND created_at IS NOT NULL`;
   const baseWhere = `${sessionWhere} AND ${withinRetention}`;
 
   const DETAIL_COLUMNS = `
@@ -27,7 +27,7 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
     AND (mode.has_delta OR cursor.created_at IS NOT NULL)` : '';
   const { rows } = await db.query(`
       WITH session_mode AS MATERIALIZED (
-        SELECT COUNT(*)::int AS recent_total,
+        SELECT COUNT(*) AS recent_total,
                COALESCE(bool_or(storage_mode = 'delta'), false) AS has_delta
         FROM usage_records WHERE ${baseWhere}
       ), cursor_row AS (
@@ -69,9 +69,11 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
           AND ${orderKey('usage')} < ${orderKey('first')}
           AND ${orderKey('usage')} >= ${orderKey('anchor')}
       ), metadata AS (
-        SELECT has_delta,
-               CASE WHEN has_delta THEN (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere})
-                    ELSE recent_total END AS total
+        -- 近期记录已计入，只补算索引两端的历史记录与空时间戳记录。
+        SELECT has_delta, (recent_total + CASE WHEN has_delta THEN
+          (SELECT COUNT(*) FROM usage_records WHERE ${sessionWhere} AND ${retentionKey} < (false, ${retentionStart}))
+          + (SELECT COUNT(*) FROM usage_records WHERE ${sessionWhere} AND (created_at IS NULL) = true)
+        ELSE 0 END)::int AS total
         FROM session_mode
       ), event_bounds AS (
         SELECT (SELECT COUNT(*) > $4::int FROM candidates) AS has_more,
