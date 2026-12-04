@@ -59,7 +59,7 @@ function uptimeSpans(summary, slotCount = 24) {
   ];
 }
 
-function kpiCard({ label, value, detail = '', borderFg = 'line', valueFg = 'rose', extraLines = [], run = null }) {
+function kpiCard({ label, value, detail = '', borderFg = 'line', valueFg = 'fg', extraLines = [], run = null }) {
   const lines = [
     { spans: [{ text: String(value ?? '—'), fg: valueFg, bold: true }] },
     ...(detail ? [{ spans: [{ text: String(detail), fg: 'mute' }] }] : []),

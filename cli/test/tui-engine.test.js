@@ -123,7 +123,7 @@ test('console and admin areas are switched without sidebar tabs, and hidden grou
   const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api: async () => ({}), pages, navGroups, navAreas, canEnterAdmin: () => isAdmin === true, authenticate: async () => { await authReady; return true; } });
   try {
     await until(() => tty.screen().includes('控制台首页'));
-    assert.ok(tty.screen().includes('[控制台]'), 'area switching remains available');
+    assert.ok(tty.screen().includes('› 控制台'), 'area switching remains available');
     assert.ok(tty.screen().includes('控制台'), 'the main web navigation group has a visible heading');
     assert.ok(!tty.screen().includes('设置'), 'the fixture has no settings group');
     assert.ok(!tty.screen().includes('最后管理页'), 'hidden deep pages stay out of the sidebar');
@@ -158,7 +158,7 @@ test('non-admins cannot display or switch to the admin top-level tab', { timeout
   const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api: async () => ({}), pages, navGroups, navAreas, canEnterAdmin: () => false, authenticate: async () => true });
   try {
     await until(() => tty.screen().includes('用户控制台数据'));
-    assert.ok(tty.screen().includes('[控制台]'));
+    assert.ok(tty.screen().includes('› 控制台'));
     assert.ok(!tty.screen().includes('管理后台'));
     assert.ok(!tty.screen().includes('管理员数据'));
   } finally { tty.input.write('q'); await task; }
@@ -175,7 +175,7 @@ test('compact menu allows switching top-level areas and their children', { timeo
   const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api: async () => ({}), pages, navGroups, navAreas, canEnterAdmin: () => true, authenticate: async () => true });
   try {
     await until(() => tty.screen().includes('用户控制台数据'));
-    await clickText(tty, '[菜单]');
+    await clickText(tty, '☰ 菜单');
     await until(() => tty.screen().includes('管理后台'));
     await clickText(tty, '管理后台');
     await until(() => tty.screen().includes('管理员后台数据'));
@@ -203,7 +203,7 @@ test('instance capabilities hide web-gated pages and preserve pages with unspeci
     capabilities.projects = false;
     tty.output.emit('resize');
     await until(() => tty.screen().includes('首页内容'));
-    assert.ok(tty.screen().includes('✦ CrewRouter  ·  首页'));
+    assert.ok(tty.screen().includes('首页  ·  local'));
   } finally { tty.input.write('q'); await task; }
 });
 
@@ -219,10 +219,10 @@ test('vertical navigation follows the displayed navigation groups rather than pa
     await until(() => tty.screen().includes('第三页内容'));
     tty.input.write('\x1b[A');
     await until(() => tty.screen().includes('第二页内容'));
-    assert.ok(tty.screen().includes('✦ CrewRouter  ·  第二页'));
+    assert.ok(tty.screen().includes('第二页  ·  local'));
     tty.input.write('\x1b[B');
     await until(() => tty.screen().includes('第三页内容'));
-    assert.ok(tty.screen().includes('✦ CrewRouter  ·  第三页'));
+    assert.ok(tty.screen().includes('第三页  ·  local'));
   } finally { tty.input.write('q'); await task; }
 });
 
@@ -364,8 +364,8 @@ test('compact terminals expose a clickable full-width menu', { timeout: 15000 },
     page('b', '设置', async () => ({ sections: [{ title: '设置', rows: [{ label: '窄屏设置项' }] }], actions: [] })),
   ];
   const task = runPagedTui({ ...tty, env: { NO_COLOR: '1' }, api: async () => ({}), pages, authenticate: async () => true });
-  await until(() => tty.screen().includes('[菜单]'));
-  await clickText(tty, '[菜单]');
+  await until(() => tty.screen().includes('☰ 菜单'));
+  await clickText(tty, '☰ 菜单');
   await until(() => findText(tty, '设置'));
   await clickText(tty, '设置');
   await until(() => tty.screen().includes('窄屏设置项'));

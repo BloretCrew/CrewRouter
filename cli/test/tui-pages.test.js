@@ -169,7 +169,7 @@ test('project work TUI renders summary, daily activity, recent projects and work
   try {
     await until(() => tty.screen().includes('/work/Example'));
     const screen = tty.screen();
-    const positions = ['▸ 项目工作摘要', '▸ 每日活动', '▸ 最近活跃项目', '▸ 项目工作台'].map(value => screen.indexOf(value));
+    const positions = ['项目工作摘要', '每日活动', '最近活跃项目', '项目工作台'].map(value => screen.indexOf(value));
     assert.ok(positions.every(value => value >= 0), `missing project section: ${positions.join(',')}`);
     assert.ok(positions.every((value, index) => index === 0 || positions[index - 1] < value), `unexpected project section order: ${positions.join(',')}`);
     for (const header of ['最近活动', '客户端', '费用（积分）']) assert.ok(screen.includes(header), `missing project table field: ${header}`);

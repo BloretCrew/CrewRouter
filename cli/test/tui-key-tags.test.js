@@ -61,10 +61,12 @@ test('API Key page renders web-style Key cards with masked values and key metric
   try {
     await until(() => tty.screen().includes('cr_live_'));
     const screen = tty.screen();
-    const positions = ['▸ 我的 Key 用量概览', '▸ 标签筛选', '▸ API Key', '搜索 API Key', 'Main Key', 'cr_live_••••'].map(value => screen.indexOf(value));
+    // The page header also shows the page name, so look for the section title after the filter toolbar.
+    const toolbarAt = screen.indexOf('标签筛选');
+    const positions = ['我的 Key 用量概览', '标签筛选', 'API Key', '搜索 API Key', 'Main Key', 'cr_live_••••'].map((value, index) => screen.indexOf(value, index >= 2 ? toolbarAt : 0));
     assert.ok(positions.every(index => index >= 0), 'expected API Key page sections and card fields');
     assert.ok(positions[0] < positions[1] && positions[1] < positions[2] && positions[2] < positions[3] && positions[3] < positions[4] && positions[4] < positions[5], `unexpected page order: ${positions.join(',')}`);
-    for (const token of ['┌', '└', '有效', '1,234 次', '5.7K Token', '2.5000 积分', '永不过期', 'Model One', 'Enter 管理']) assert.ok(screen.includes(token), `missing Key card content: ${token}`);
+    for (const token of ['╭', '╰', '有效', '1,234 次', '5.7K Token', '2.5000 积分', '永不过期', 'Model One', 'Enter 管理']) assert.ok(screen.includes(token), `missing Key card content: ${token}`);
     assert.ok(screen.includes('cr_live_••••'));
     assert.ok(!screen.includes('secret-key-value'));
   } finally { tty.input.write('q'); await task; }

@@ -35,7 +35,7 @@ test('model library renders framed model cards, key selector and status in a rea
     assert.equal(runtime.libraryProvider.provider_id, 'p1');
     await until(() => tty.screen().includes('Model One Alias'));
     const screen = tty.screen();
-    for (const text of ['┌', '┐', '│  Model One Alias', '│  输入价：0.1', '│  测试通过']) assert.ok(screen.includes(text), `terminal missing ${text}:\n${screen}`);
+    for (const text of ['╭', '╮', '│  Model One Alias', '│  输入价：0.1', '│  测试通过']) assert.ok(screen.includes(text), `terminal missing ${text}:\n${screen}`);
     const modelSection = (await page.load(fixtureApi())).sections.find(section => section.title.includes('模型目录'));
     assert.equal(modelSection.cards.length, 2);
     assert.ok(modelSection.cards.every(card => typeof card.run === 'function'));
@@ -75,16 +75,16 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
     assert.ok(screen.includes('24h 在线率:') && screen.includes('99.50%'), `binding uptime missing:\n${screen}`);
     assert.ok(screen.includes('5 小时窗口') && screen.includes('60%'), `quota progress bar missing:\n${screen}`);
     assert.ok(screen.includes('▇') && screen.includes('80.00%'), `model card uptime bar missing:\n${screen}`);
-    const cardLines = screen.split(/\r?\n/).filter(line => line.includes('┌') || line.includes('└') || (line.includes('│  ') && line.includes('  │')));
-    const firstTop = cardLines.find(line => line.includes('┌'));
+    const cardLines = screen.split(/\r?\n/).filter(line => line.includes('╭') || line.includes('╰') || (line.includes('│  ') && line.includes('  │')));
+    const firstTop = cardLines.find(line => line.includes('╭'));
     assert.ok(firstTop, 'card top border missing');
-    const topCols = [...firstTop].flatMap((ch, idx) => (ch === '┌' || ch === '┐') ? [idx] : []);
+    const topCols = [...firstTop].flatMap((ch, idx) => (ch === '╭' || ch === '╮') ? [idx] : []);
     for (const line of cardLines) {
-      if (line.includes('┌') || line.includes('└')) {
-        assert.ok(line.includes('┐') || line.includes('┘'), `unclosed card border:\n${line}`);
+      if (line.includes('╭') || line.includes('╰')) {
+        assert.ok(line.includes('╮') || line.includes('╯'), `unclosed card border:\n${line}`);
       }
     }
-    assert.equal(cardLines.filter(line => line.includes('┌')).length, cardLines.filter(line => line.includes('└')).length);
+    assert.equal(cardLines.filter(line => line.includes('╭')).length, cardLines.filter(line => line.includes('╰')).length);
     assert.ok(topCols.length >= 2);
     await clickText(tty, 'Model Two');
     await until(() => tty.screen().includes('模型 · Model Two'));

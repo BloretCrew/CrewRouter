@@ -8,7 +8,23 @@ const { emitKeypressEvents } = require('node:readline');
 const { PassThrough } = require('node:stream');
 const { StringDecoder } = require('node:string_decoder');
 const { clean, cw, width, cut, pad, wrap } = require('../lib/format');
-const { createTheme } = require('./theme');
+const { createTheme, PALETTES } = require('./theme');
+
+const DEFAULT_NAV_ICONS = Object.freeze({
+  'model-library': '▤', 'my-upstream': '◈', keys: '❖', usage: '▮', projects: '▣', leaderboard: '★',
+  balance: '◎', 'audit-logs': '☰', prompts: '❝', sessions: '○', 'blora-agent': '✧',
+  'policy-center': '◆', settings: '⚙', 'security-settings': '◆', 'notification-settings': '✉',
+  'admin-users': '◉', 'admin-policies': '◆', 'admin-model-library': '▤', 'admin-stats': '▮',
+  'admin-error-logs': '⚠', 'admin-audit-logs': '☰', 'admin-prompts': '❝', 'admin-plugins': '❖',
+  'admin-settings': '⚙', 'admin-teams': '◉', providers: '◈', 'provider-tags': '◇', models: '▤',
+  account: '○', overview: '⌂', service: '▣',
+});
+
+function navIconFor(icons, page) {
+  if (page && typeof page.icon === 'string' && page.icon) return page.icon;
+  const id = page && page.id;
+  return (icons && icons[id]) || DEFAULT_NAV_ICONS[id] || '·';
+}
 
 function visibleInput(value) {
   return [...String(value ?? '')].map(ch => /[\x00-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]/u.test(ch) ? ' ' : ch).join('');
@@ -79,6 +95,7 @@ async function runPagedTui({
   sidebarFooter = null,
   navGroups = null,
   navAreas = null,
+  navIcons = null,
   canEnterAdmin = () => false,
   getCapabilities = () => ({}),
   pageCapabilities = {},
@@ -231,8 +248,8 @@ async function runPagedTui({
     const activeTab = currentTab(page, st);
     if (!tabs.length) return null;
     const index = tabs.indexOf(activeTab);
-    const labels = tabs.map((tab, i) => i === index ? `[ ${tab.label} ]` : `  ${tab.label}  `);
-    const all = labels.join(' ');
+    const labels = tabs.map(tab => clean(tab.label));
+    const all = labels.map(label => ` ${label} `).join(' ');
     if (width(all) <= available) return { text: all, labels, index };
     return { text: cut(`‹ ${activeTab.label} ${index + 1}/${tabs.length} ›`, available), labels: null, index };
   }
@@ -356,7 +373,7 @@ async function runPagedTui({
       const toolbarActions = actions.filter(action => action.toolbar === true);
       const footerActions = actions.filter(action => action.toolbar !== true && action.toolbar !== 'page');
       if (data.pageToolbar === true && pageToolbarActions.length) {
-        addSpans([{ text: '▸ ', fg: 'rose' }, { text: clean(data.pageToolbarLabel || '筛选与操作'), fg: 'dim', bold: true }], 'heading', null, 0);
+        addSpans([{ text: clean(data.pageToolbarLabel || '筛选与操作'), fg: 'dim', bold: true }], 'heading', null, 0);
         if (data.pageToolbarLayout === 'chips') addChipBar(pageToolbarActions, w);
         else for (const action of pageToolbarActions) add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
       }
@@ -364,7 +381,7 @@ async function runPagedTui({
       for (const section of sections) {
         if (!first) add('', 'text', null, 0);
         first = false;
-        if (section.title) addSpans([{ text: '▸ ', fg: 'rose' }, { text: clean(section.title), fg: 'fg', bold: true }], 'heading', null, 0);
+        if (section.title) addSpans([{ text: clean(section.title), fg: 'fg', bold: true }], 'heading', null, 0);
         if (section.description) {
           for (const line of wrap(section.description, Math.max(1, w - 4))) add(line, 'mute', null, 2);
         }
@@ -374,7 +391,7 @@ async function runPagedTui({
             const sectionToolbarActions = section.toolbar === true ? toolbarActions : [];
             if (sectionToolbarActions.length || sectionActions.length) {
               if (section.toolbarLabel || !section.title) {
-                addSpans([{ text: '▸ ', fg: 'rose' }, { text: section.toolbarLabel || '常用操作', fg: 'dim', bold: true }], 'heading', null, 0);
+                addSpans([{ text: clean(section.toolbarLabel || '常用操作'), fg: 'dim', bold: true }], 'heading', null, 0);
               }
               const combinedActions = [...sectionToolbarActions, ...sectionActions];
               if (section.actionLayout === 'chips') addChipBar(combinedActions, w);
@@ -420,8 +437,8 @@ async function runPagedTui({
             });
             const cardHeight = Math.max(1, ...details.map(item => item.titleRows.length + item.bodyRows.length));
             const borderTop = [];
-            details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg' }); borderTop.push({ text: '┌' + '─'.repeat(Math.max(1, cell)) + '┐', fg: item.borderFg }); });
-            addSpans(borderTop, 'muted', null, 2);
+            details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg', bg: 'bg' }); borderTop.push({ text: '╭' + '─'.repeat(Math.max(1, cell)) + '╮', fg: item.borderFg }); });
+            addSpans(borderTop, 'muted', null, 2, { baseBg: 'raised' });
             const cardHits = [];
             let offsetX = 0;
             details.forEach((item, index) => {
@@ -440,21 +457,21 @@ async function runPagedTui({
             for (let line = 0; line < cardHeight; line++) {
               const cardSpans = [];
               details.forEach((item, index) => {
-                if (index) cardSpans.push({ text: '  ', fg: 'fg' });
+                if (index) cardSpans.push({ text: '  ', fg: 'fg', bg: 'bg' });
                 const titleCount = item.titleRows.length;
                 const rowSpec = line < titleCount ? item.titleRows[line] : item.bodyRows[line - titleCount];
                 const clipped = clipSpans(rowSpec ? rowSpec.spans : [], innerCardW);
                 cardSpans.push({ text: '│  ', fg: item.borderFg }, ...clipped.spans);
                 cardSpans.push({ text: ' '.repeat(Math.max(0, innerCardW - clipped.used)), fg: 'fg' }, { text: '  │', fg: item.borderFg });
               });
-              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 2, cardHits.length ? { cardHits } : null);
+              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 2, { baseBg: 'raised', ...(cardHits.length ? { cardHits } : null) });
             }
             const bottomSpans = [];
             details.forEach((item, index) => {
-              if (index) bottomSpans.push({ text: '  ', fg: 'fg' });
-              bottomSpans.push({ text: '└' + '─'.repeat(Math.max(1, cell)) + '┘', fg: item.borderFg });
+              if (index) bottomSpans.push({ text: '  ', fg: 'fg', bg: 'bg' });
+              bottomSpans.push({ text: '╰' + '─'.repeat(Math.max(1, cell)) + '╯', fg: item.borderFg });
             });
-            addSpans(bottomSpans, 'muted', null, 2);
+            addSpans(bottomSpans, 'muted', null, 2, { baseBg: 'raised' });
           }
         }
         if (!section.toolbarBeforeCards) renderSectionToolbar();
@@ -466,7 +483,8 @@ async function runPagedTui({
           for (let index = 0; remaining > 0; index = (index + 1) % widths.length, remaining--) widths[index]++;
           const heading = [];
           columns.forEach((column, index) => { if (index) heading.push({ text: ' '.repeat(gap), fg: 'fg' }); heading.push({ text: pad(cut(column.label, widths[index]), widths[index]), fg: 'dim', bold: true }); });
-          addSpans(heading, 'heading', null, 0);
+          addSpans(heading, 'heading', null, 0, { baseBg: 'raised' });
+          addSpans([{ text: '─'.repeat(Math.max(1, w)), fg: 'line' }], 'muted', null, 0);
         }
         const sectionRows = section.hideRows ? [] : (Array.isArray(section.rows) ? section.rows : []);
         if (section.rowLayout === 'chips' && sectionRows.length) {
@@ -522,7 +540,7 @@ async function runPagedTui({
       }
       if (footerActions.length) {
         if (!first) add('', 'text', null, 0);
-        addSpans([{ text: '▸ ', fg: 'rose' }, { text: '更多操作', fg: 'dim', bold: true }], 'heading', null, 0);
+        addSpans([{ text: '更多操作', fg: 'dim', bold: true }], 'heading', null, 0);
         for (const action of footerActions) {
           if (!action || !action.label) continue;
           add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
@@ -569,19 +587,32 @@ async function runPagedTui({
     return { text: out, positions };
   }
 
+  function sidebarFooterInfo() {
+    const footer = typeof sidebarFooter === 'function' ? sidebarFooter() : null;
+    const list = Array.isArray(footer) ? footer : [];
+    return {
+      name: clean(list[0] || 'local'),
+      status: clean(list[1] || (authenticated ? '已连接' : '未登录')),
+      profile: clean(list[2] || list[0] || 'local'),
+    };
+  }
+  function connectionProfile() {
+    return sidebarFooterInfo().profile;
+  }
+
   function headerChunks(innerW, page) {
     const right = typeof headerRight === 'function' ? clean(headerRight() || '') : (authenticated ? '已连接' : '连接中');
     const rightW = Math.min(width(right), Math.max(0, Math.floor(innerW / 2)));
     const leftW = Math.max(0, innerW - rightW - (rightW ? 1 : 0));
     const spans = [];
-    if (hit.compact) spans.push({ text: '[菜单]', fg: 'rose', bold: true, action: 'menu' });
-    else spans.push({ text: '✦ CrewRouter', fg: 'rose', bold: true });
-    spans.push({ text: hit.compact ? '  ' : '  ·  ', fg: 'mute' });
+    if (hit.compact) {
+      spans.push({ text: '☰ 菜单', fg: 'rose', bold: true, action: 'menu' });
+      spans.push({ text: '  ', fg: 'mute' });
+    }
     spans.push({ text: page.label, fg: 'fg', bold: true });
     if (!hit.compact) {
       spans.push({ text: '  ·  ', fg: 'mute' });
-      const footer = typeof sidebarFooter === 'function' ? sidebarFooter() : null;
-      spans.push({ text: (footer && footer[0]) || 'local', fg: 'sage' });
+      spans.push({ text: connectionProfile(), fg: 'sage' });
     }
     return { spans, leftW, right, rightW };
   }
@@ -613,27 +644,36 @@ async function runPagedTui({
     }
     function put(lineIndex, left, right) {
       if (lineIndex < 0 || lineIndex >= height) return;
-      const leftText = pad(left || '', side || 0);
       const rightText = fillAnsi(right || '', Math.max(0, cols - (side || 0) - (side ? 1 : 0)));
-      lines[lineIndex] = side
-        ? ui(leftText, 'fg', 'raised') + ui('│', 'line', 'raised') + rightText
-        : rightText;
+      if (!side) { lines[lineIndex] = rightText; return; }
+      const leftText = (left || '') + ui(' '.repeat(Math.max(0, side - width(clean(left || '')))), 'fg', 'raised');
+      lines[lineIndex] = leftText + ui('│', 'line', 'raised') + rightText;
     }
-    function sidebarText(lineIndex) {
+    function sidebarLine(lineIndex) {
       if (!side) return '';
-      if (lineIndex === 0) return '  ✦ CrewRouter';
-      const navLines = sidebarLines();
-      const entry = navLines[lineIndex - 2];
+      const bg = 'raised';
+      const fill = styled => styled + ui(' '.repeat(Math.max(0, side - width(clean(styled)))), 'fg', bg);
+      if (lineIndex === 0) return fill(ui('  ✦ ', 'rose', bg, true) + ui('CrewRouter', 'fg', bg, true));
+      const entry = sidebarLines()[lineIndex - 2];
       if (entry) {
-        if (entry.type === 'area') return `${entry.id === activeArea ? '›' : ' '} ${entry.id === activeArea ? `[${entry.label}]` : entry.label}`;
-        if (entry.type === 'group') return `  ${entry.label}`;
-        if (entry.type === 'spacer') return '';
-        return `${entry.index === active ? '›' : ' '} ${entry.page.label}`;
+        if (entry.type === 'spacer') return fill('');
+        if (entry.type === 'group') return fill(ui(`  ${cut(clean(entry.label), Math.max(1, side - 3))}`, 'mute', bg));
+        const on = entry.type === 'area' ? entry.id === activeArea : entry.index === active;
+        const icon = entry.type === 'area' ? (entry.id === 'admin' ? '◆' : '◉') : navIconFor(navIcons, entry.page);
+        const raw = entry.type === 'area' ? `${on ? '›' : ' '} ${entry.label}` : `${icon} ${entry.page.label}`;
+        const label = cut(clean(raw), Math.max(1, side - 3));
+        // Web navigation: the current item is a tinted pill with primary-coloured, semi-bold text.
+        return on
+          ? ui(pad(` ${label}`, side - 1), 'rose', 'select', true) + ui(' ', 'fg', bg)
+          : fill(ui(`  ${label}`, 'dim', bg));
       }
-      const footer = typeof sidebarFooter === 'function' ? sidebarFooter() : null;
-      if (lineIndex === height - 2) return `  ${footer && footer[0] ? footer[0] : 'local'}`;
-      if (lineIndex === height - 1) return `  ${footer && footer[1] ? footer[1] : (authenticated ? '已连接' : '未登录')}`;
-      return '';
+      const info = sidebarFooterInfo();
+      if (lineIndex === height - 2) return fill(ui(`  ◉ ${cut(info.name, Math.max(1, side - 5))}`, 'fg', bg, true));
+      if (lineIndex === height - 1) {
+        const tone = /未登录|未连接/.test(info.status) ? 'mute' : /受限|失败/.test(info.status) ? 'amber' : 'sage';
+        return fill(ui(`  ● ${cut(info.status, Math.max(1, side - 5))}`, tone, bg));
+      }
+      return fill('');
     }
     function sidebarLines() {
       const groups = Array.isArray(navGroups) && navGroups.length
@@ -680,8 +720,8 @@ async function runPagedTui({
         else if (lineIndex < height - 2 && entry.type === 'area') hit.rows.push({ y: lineIndex + 1, type: 'area', areaId: entry.id });
       });
     }
-    put(0, sidebarText(0), leftPad + headerLine + leftPad);
-    put(1, sidebarText(1), leftPad + ui('─'.repeat(innerW), 'line', 'bg') + leftPad);
+    put(0, sidebarLine(0), leftPad + headerLine + leftPad);
+    put(1, sidebarLine(1), leftPad + ui('─'.repeat(innerW), 'line', 'bg') + leftPad);
 
     let contentStart = 2;
     if (compactMenu) {
@@ -695,21 +735,26 @@ async function runPagedTui({
         const selectedPage = Boolean(entry && entry.type === 'page' && entry.index === active);
         const label = !entry || entry.type === 'spacer' ? '' : entry.type === 'group' ? entry.label : entry.type === 'area' ? `${selectedArea ? '›' : ' '} ${entry.label}` : `${selectedPage ? '›' : ' '} ${menuPage.label}`;
         const textLine = pad(label, innerW);
-        put(i, sidebarText(i), leftPad + ui(textLine, selected ? 'rose' : entry?.type === 'group' ? 'sage' : 'dim', selected ? 'select' : 'bg', selected) + leftPad);
+        put(i, sidebarLine(i), leftPad + ui(textLine, selected ? 'rose' : entry?.type === 'group' ? 'sage' : 'dim', selected ? 'select' : 'bg', selected) + leftPad);
         if (menuPage) hit.rows.push({ y: i + 1, type: 'page', index: entry.index });
         else if (entry?.type === 'area') hit.rows.push({ y: i + 1, type: 'area', areaId: entry.id });
       }
     } else {
       const tabs = tabLine(page, st, innerW);
       if (tabs) {
+        // Web tabs: a pill-shaped segmented control whose current segment is a tinted droplet.
         const spans = tabs.labels
-          ? tabs.labels.map((label, index) => ({ text: `${label}${index < tabs.labels.length - 1 ? ' ' : ''}`, fg: index === tabs.index ? 'rose' : 'mute', bold: index === tabs.index, tab: index }))
-          : [{ text: tabs.text, fg: 'mute' }];
+          ? tabs.labels.flatMap((label, index) => {
+              const current = index === tabs.index;
+              const pill = { text: ` ${label} `, fg: current ? 'rose' : 'dim', bg: current ? 'select' : 'bg', bold: current, tab: index };
+              return index < tabs.labels.length - 1 ? [pill, { text: ' ', fg: 'mute', bg: 'bg' }] : [pill];
+            })
+          : [{ text: tabs.text, fg: 'dim' }];
         const painted = paintSpans(spans, innerW, ui, 'bg');
         for (const pos of painted.positions) {
           if (pos.span.tab !== undefined) hit.tabSpans.push({ start: innerX + pos.start + 1, end: innerX + pos.end + 1, index: pos.span.tab });
         }
-        put(contentStart, sidebarText(contentStart), leftPad + painted.text + leftPad);
+        put(contentStart, sidebarLine(contentStart), leftPad + painted.text + leftPad);
         contentStart += 1;
       }
       const body = Math.max(0, height - 2 - contentStart);
@@ -731,8 +776,9 @@ async function runPagedTui({
           const chosen = focus === 'content' && st.selected === start + i && row.action;
           const indent = row.action ? 0 : (row.indent ?? 2);
           const prefix = row.action ? (chosen ? '❯ ' : '  ') : ' '.repeat(indent);
-          const spans = [{ text: prefix, fg: row.action ? 'rose' : 'fg' }, ...rowSpans(row)];
-          const painted = paintSpans(spans, innerW, ui, chosen ? 'select' : 'bg', chosen ? 'select' : null);
+          const surface = row.baseBg ? (chosen ? 'select' : row.baseBg) : (chosen ? 'select' : 'bg');
+          const spans = [{ text: prefix, fg: row.action ? 'rose' : 'fg', bg: row.baseBg ? 'bg' : undefined }, ...rowSpans(row)];
+          const painted = paintSpans(spans, innerW, ui, surface, chosen && !row.baseBg ? 'select' : null);
           content = painted.text;
           if (row.action || row.cardHits) hit.rows.push({
             y: contentStart + i + 1, type: 'action', index: start + i, start: innerX + 1, end: innerX + innerW,
@@ -744,7 +790,7 @@ async function runPagedTui({
         const rightPad = hasScrollbar
           ? ui(' '.repeat(Math.max(0, padding - 1)), 'fg', 'bg') + ui(i >= thumbStart && i < thumbStart + thumbSize ? '┃' : '│', i >= thumbStart && i < thumbStart + thumbSize ? 'rose' : 'line', 'bg')
           : leftPad;
-        put(contentStart + i, sidebarText(contentStart + i), leftPad + content + rightPad);
+        put(contentStart + i, sidebarLine(contentStart + i), leftPad + content + rightPad);
       }
       hit.contentRange = { start: contentStart, end: contentStart + body - 1, height: body };
     }
@@ -757,23 +803,32 @@ async function runPagedTui({
     const info = st.loading ? `${spin} 正在加载…` : st.refreshing ? `${spin} 正在刷新…` : (busy && !modal) ? `${spin} ${status || '正在处理…'}` : (modal && status === '正在处理…') ? (authenticated ? '已连接' : '') : status;
     const statusText = [info, pageStatus, freshness].filter(Boolean).join('  ·  ');
     const visibleStatus = cut(clean(statusText), innerW);
-    put(height - 2, sidebarText(height - 2), leftPad + ui(pad(visibleStatus, innerW), 'mute', 'bg') + leftPad);
+    put(height - 2, sidebarLine(height - 2), leftPad + ui(pad(visibleStatus, innerW), 'mute', 'bg') + leftPad);
+    const hint = (key, label, action) => [
+      { text: key, fg: 'rose', bold: true, action },
+      { text: ` ${label}`, fg: 'mute', action },
+    ];
     const hints = [
-      { text: '↑↓ 子页', fg: 'mute' },
-      ...(visibleAreas().length > 1 ? [{ text: `  ←→ ${visibleAreas().map(area => area.label).join('/')}`, fg: 'mute' }] : []),
-      ...(page.tabs?.length ? [{ text: '  Tab 子页标签', fg: 'mute' }] : []),
-      { text: '  Enter 打开', fg: 'mute' },
-      { text: '  r 刷新', fg: 'mute', action: 'refresh' },
-      { text: '  s 服务', fg: 'mute', action: 'service' },
-      { text: '  q 退出', fg: 'mute', action: 'quit' },
+      ...hint('↑↓', '子页'),
+      ...(visibleAreas().length > 1 ? hint('  ←→', visibleAreas().map(area => area.label).join('/')) : []),
+      ...(page.tabs?.length ? hint('  Tab', '子页标签') : []),
+      ...hint('  Enter', '打开'),
+      ...hint('  r', '刷新', 'refresh'),
+      ...hint('  s', '服务', 'service'),
+      ...hint('  q', '退出', 'quit'),
     ];
     const hintLine = paintSpans(hints, innerW, ui, 'bg');
+    // A hint is painted as several spans (key + label); keep one hit range per action.
+    const markFooter = (name, pos) => {
+      const start = innerX + pos.start + 1;
+      const end = innerX + pos.end + 1;
+      const prev = hit.footer[name];
+      hit.footer[name] = prev ? { start: Math.min(prev.start, start), end: Math.max(prev.end, end) } : { start, end };
+    };
     for (const pos of hintLine.positions) {
-      if (pos.span.action === 'refresh') hit.footer.refresh = { start: innerX + pos.start + 1, end: innerX + pos.end + 1 };
-      if (pos.span.action === 'service') hit.footer.service = { start: innerX + pos.start + 1, end: innerX + pos.end + 1 };
-      if (pos.span.action === 'quit') hit.footer.quit = { start: innerX + pos.start + 1, end: innerX + pos.end + 1 };
+      if (pos.span.action === 'refresh' || pos.span.action === 'service' || pos.span.action === 'quit') markFooter(pos.span.action, pos);
     }
-    put(height - 1, sidebarText(height - 1), leftPad + hintLine.text + leftPad);
+    put(height - 1, sidebarLine(height - 1), leftPad + hintLine.text + leftPad);
 
     let overlay = '';
     let cursor = '\x1b[?25l';
@@ -805,7 +860,7 @@ async function runPagedTui({
     return { left, top, width, height: dialogHeight, innerW: Math.max(1, width - 4), bodyH: Math.max(0, dialogHeight - 4) };
   }
 
-  function dialogRow(geometry, row, spans, bg = 'bg', forceBold = false) {
+  function dialogRow(geometry, row, spans, bg = 'raised', forceBold = false) {
     const painted = paintSpans(spans, geometry.innerW, paint, bg, null, forceBold);
     return paint('│', 'line', 'bg') + painted.text + paint('│', 'line', 'bg');
   }
@@ -818,8 +873,8 @@ async function runPagedTui({
       trafficLights: [], hintButtons: [], optionRows: [], fieldRows: [], inputRow: null, inputStart: null, inputView: null,
     };
     const rows = Array.from({ length: dialogHeight }, () => '');
-    rows[0] = paint(`╭${'─'.repeat(Math.max(0, boxWidth - 2))}╮`, 'line', 'bg');
-    rows[dialogHeight - 1] = paint(`╰${'─'.repeat(Math.max(0, boxWidth - 2))}╯`, 'line', 'bg');
+    rows[0] = paint(`╭${'─'.repeat(Math.max(0, boxWidth - 2))}╮`, 'line', 'raised');
+    rows[dialogHeight - 1] = paint(`╰${'─'.repeat(Math.max(0, boxWidth - 2))}╯`, 'line', 'raised');
     const titleDots = [['●', 'danger', 'close'], ['●', 'amber', 'minimize'], ['●', 'sage', 'fullscreen']];
     const titleSpans = [{ text: ' ', fg: 'fg' }];
     const dotXs = [];
@@ -830,11 +885,11 @@ async function runPagedTui({
     });
     titleSpans.push({ text: '  ', fg: 'fg' });
     titleSpans.push({ text: cut(clean(modal.title || ''), Math.max(0, innerW - 9)), fg: 'dim' });
-    rows[1] = dialogRow(geometry, 1, titleSpans, 'bg');
+    rows[1] = dialogRow(geometry, 1, titleSpans, 'raised');
     dotXs.forEach((x, index) => {
       hit.modal.trafficLights.push({ start: left + x, end: left + x + 1, y: top + 1, action: titleDots[index][2] });
     });
-    for (let i = 2; i < dialogHeight - 1; i++) rows[i] = dialogRow(geometry, i, [{ text: '', fg: 'fg' }], 'bg');
+    for (let i = 2; i < dialogHeight - 1; i++) rows[i] = dialogRow(geometry, i, [{ text: '', fg: 'fg' }], 'raised');
 
     if (modal.minimized) {
       return {
@@ -847,7 +902,7 @@ async function runPagedTui({
     const bodyY = top + 2;
     let rowIndex = 0;
     const descriptionLines = wrap(clean(modal.description || ''), innerW);
-    const putBody = (spans, bg = 'bg') => {
+    const putBody = (spans, bg = 'raised') => {
       if (rowIndex >= bodyH) return false;
       rows[2 + rowIndex] = dialogRow(geometry, 2 + rowIndex, spans, bg);
       rowIndex++;
@@ -870,13 +925,13 @@ async function runPagedTui({
       for (let i = modal.scroll; i < Math.min(options.length, modal.scroll + available); i++) {
         const selected = i === modal.selected;
         const label = clean(options[i].label || options[i].value || '');
-        if (!putBody([{ text: selected ? '❯ ' : '  ', fg: 'rose' }, { text: cut(label, innerW - 2), fg: selected ? 'fg' : 'dim' }], selected ? 'select' : 'bg')) break;
+        if (!putBody([{ text: selected ? '❯ ' : '  ', fg: 'rose' }, { text: cut(label, innerW - 2), fg: selected ? 'fg' : 'dim', bold: selected }], selected ? 'select' : 'raised')) break;
         hit.modal.optionRows.push({ y: bodyY + rowIndex - 1, index: i });
       }
     } else if (modal.type === 'input') {
       const shown = modal.secret ? '•'.repeat([...modal.value].length) : modal.value;
       hit.modal.inputView = inputView(shown, modal.position, Math.max(1, innerW - 3));
-      if (putBody([{ text: '❯ ', fg: 'rose' }, { text: hit.modal.inputView.text, fg: 'fg' }], 'raised')) {
+      if (putBody([{ text: '❯ ', fg: 'rose' }, { text: hit.modal.inputView.text, fg: 'fg' }], 'bg')) {
         hit.modal.inputRow = bodyY + rowIndex - 1;
         hit.modal.inputStart = bodyX + 2;
         cursor = `\x1b[${hit.modal.inputRow};${bodyX + 2 + hit.modal.inputView.caret}H\x1b[?25h`;
@@ -895,7 +950,7 @@ async function runPagedTui({
         if (fieldRows >= availableRows) break;
         const selected = index === modal.selected;
         const label = clean(field.label || field.name || '');
-        if (!putBody([{ text: selected ? '❯ ' : '  ', fg: 'rose' }, { text: cut(label, innerW - 2), fg: selected ? 'fg' : 'dim', bold: selected }], selected ? 'select' : 'bg')) break;
+        if (!putBody([{ text: selected ? '❯ ' : '  ', fg: 'rose' }, { text: cut(label, innerW - 2), fg: selected ? 'fg' : 'dim', bold: selected }], selected ? 'select' : 'raised')) break;
         hit.modal.fieldRows.push({ y: bodyY + rowIndex - 1, index, kind: 'label' });
         fieldRows++;
         if (fieldRows >= availableRows) break;
@@ -905,7 +960,7 @@ async function runPagedTui({
             : field.options ? (field.options.find(option => option.value === raw)?.label ?? String(raw))
               : String(raw);
         const prefix = field.options || field.type === 'boolean' ? '  ' : '    ';
-        if (!putBody([{ text: prefix, fg: 'fg' }, { text: cut(shown, Math.max(1, innerW - width(prefix))), fg: 'fg' }], selected ? 'raised' : 'bg')) break;
+        if (!putBody([{ text: prefix, fg: 'fg' }, { text: cut(shown, Math.max(1, innerW - width(prefix))), fg: 'fg' }], selected ? 'select' : 'raised')) break;
         hit.modal.fieldRows.push({ y: bodyY + rowIndex - 1, index, kind: 'value' });
         fieldRows++;
         if (selected && !field.options && field.type !== 'boolean') {
@@ -948,7 +1003,7 @@ async function runPagedTui({
       hintAction('PgUp/PgDn 滚动 · Esc ', 'none');
       hintAction('关闭', 'cancel');
     }
-    rows[dialogHeight - 2] = dialogRow(geometry, dialogHeight - 2, hintSpans, 'bg');
+    rows[dialogHeight - 2] = dialogRow(geometry, dialogHeight - 2, hintSpans, 'raised');
     let hintUsed = 0;
     for (const span of hintSpans) {
       if (span.action && span.action !== 'none') {
