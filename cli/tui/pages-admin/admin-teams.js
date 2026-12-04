@@ -16,7 +16,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             detail: [team.is_default && '默认', team.is_frontier && '前沿', team.is_personal && '个人', `${Number(team.member_count || 0)} 位成员`, team.description || '暂无描述', `创建于 ${team.created_at ? formatTime(team.created_at) : '时间未知'}`].filter(Boolean).join(' · '),
             run: async ctx => { runtime.adminSelectedTeamId = team.id; await ctx.refresh(); },
           }));
-          return { sections: [{ title: 'Team 管理', actionLayout: 'chips', cards: [
+          return { sections: [{ title: 'Team 管理', actionLayout: 'chips', cardColumns: 4, fixedCardColumns: true, cards: [
             kpiCard({ label: '团队总数', value: teams.length, borderFg: 'rose', valueFg: 'rose' }),
             kpiCard({ label: '默认团队', value: defaultCount, borderFg: 'sage', valueFg: 'sage' }),
             kpiCard({ label: '前沿团队', value: frontierCount, borderFg: 'amber', valueFg: 'amber' }),
@@ -57,13 +57,15 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               kpiCard({ label: '模型授权', value: modelItems.filter(model => model.enabled).length, borderFg: 'rose', valueFg: 'rose' }),
               kpiCard({ label: '限额规则', value: ruleItems.length, borderFg: 'amber', valueFg: 'amber' }),
             ],
+            cardColumns: 3,
+            fixedCardColumns: true,
             actionLayout: 'chips',
             rows: [
-              { label: `成员管理 · 显示 ${memberRows.length}/${memberItems.length} 人`, detail: memberRows.length ? '选择成员可移除；添加成员请使用页面操作。' : memberItems.length ? '没有匹配的成员。' : '暂无成员。' },
+              { label: `成员管理 · 显示 ${memberRows.length}/${memberItems.length} 人`, spans: [{ text: `▎ 成员管理`, fg: 'fg', bold: true }, { text: `  ${memberRows.length}/${memberItems.length} 人`, fg: 'dim' }], detail: memberRows.length ? '选择成员可移除' : memberItems.length ? '没有匹配的成员。' : '暂无成员。' },
               ...memberRows.map(row => ({ ...row, label: `成员 · ${row.label}` })),
-              { label: `模型授权 · ${modelRows.length} 个模型`, detail: '单模型启停；禁用可能清除无其他团队授权的Key当前模型绑定' },
+              { label: `模型授权 · ${modelRows.length} 个模型`, spans: [{ text: `▎ 模型授权`, fg: 'fg', bold: true }, { text: `  ${modelRows.length} 个模型`, fg: 'dim' }], detail: '单模型启停' },
               ...modelRows.map(row => ({ ...row, label: `模型 · ${row.label}` })),
-              { label: `限额规则 · ${ruleRows.length} 条` },
+              { label: `限额规则 · ${ruleRows.length} 条`, spans: [{ text: `▎ 限额规则`, fg: 'fg', bold: true }, { text: `  ${ruleRows.length} 条`, fg: 'dim' }] },
               ...ruleRows.map(row => ({ ...row, label: `限额 · ${row.label}` })),
             ],
             actions: [

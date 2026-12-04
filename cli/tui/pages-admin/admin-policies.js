@@ -11,8 +11,12 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         const healthData = health.status === 'fulfilled' ? health.value : {};
         const result = list.status === 'fulfilled' ? list.value : {};
         const items = array(result.items);
-        return { sections: [
-          { title: '策略概览', cards: [
+        return {
+          pageToolbar: true,
+          pageToolbarLayout: 'chips',
+          pageToolbarLabel: '策略中心导航',
+          sections: [
+          { title: '策略概览', cardColumns: 4, fixedCardColumns: true, cards: [
             kpiCard({ label: '策略总数', value: Number(overviewData.policies?.total || 0), borderFg: 'line', valueFg: 'fg' }),
             kpiCard({ label: '已启用', value: Number(overviewData.policies?.enabled || 0), borderFg: 'sage', valueFg: 'sage' }),
             kpiCard({ label: '阻止策略', value: Number(overviewData.policies?.deny || 0), borderFg: 'danger', valueFg: 'danger' }),
@@ -46,12 +50,41 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               hits: `${Number(item.hits_24h || 0).toLocaleString()} 次`,
               status: item.enabled === false ? '已停用' : '已启用',
             },
-            run: async ctx => { const detail = await api(`/api/admin/policies/${item.id}`); const policy = detail.policy || detail; await ctx.show(`策略详情 · ${item.name}`, [`策略名称：${policy.name || item.name}`, `说明：${policy.description || '无'}`, `作用域：${policy.scope_type || item.scope_type}${policy.scope_id ? ` · 对象编号 ${policy.scope_id}` : ''}`, `效果与动作：${policy.effect || item.effect || '未知'} / ${policy.action || item.action || '未知'}`, `状态：${policy.status || '未知'} · ${policy.enabled === false ? '已停用' : '已启用'}`, `优先级：${policy.priority ?? '未设置'}`, `近 24 小时命中：${policy.hits_24h ?? item.hits_24h ?? 0} 次`, `条件摘要：${Object.entries(policy.conditions || {}).map(([key, value]) => `${key.replace(/_/g, ' ')}：${Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join('；') || '无额外条件'}`, policy.starts_at && `开始时间：${formatTime(policy.starts_at)}`, policy.ends_at && `结束时间：${formatTime(policy.ends_at)}`, policy.message_template && `命中提示：${policy.message_template}`].filter(Boolean).join('\n')); },
+            run: async ctx => {
+              const detail = await api(`/api/admin/policies/${item.id}`);
+              const policy = detail.policy || detail;
+              const enabled = policy.enabled !== false && item.enabled !== false;
+              const choice = await ctx.choose(`策略 · ${policy.name || item.name}`, [
+                { label: '查看详情', value: 'detail' },
+                { label: enabled ? '停用策略' : '启用策略', value: 'toggle' },
+                { label: '删除策略', value: 'delete' },
+              ]);
+              if (choice === 'detail') {
+                await ctx.show(`策略详情 · ${item.name}`, [`策略名称：${policy.name || item.name}`, `说明：${policy.description || '无'}`, `作用域：${policy.scope_type || item.scope_type}${policy.scope_id ? ` · 对象编号 ${policy.scope_id}` : ''}`, `效果与动作：${policy.effect || item.effect || '未知'} / ${policy.action || item.action || '未知'}`, `状态：${policy.status || '未知'} · ${enabled ? '已启用' : '已停用'}`, `优先级：${policy.priority ?? '未设置'}`, `近 24 小时命中：${policy.hits_24h ?? item.hits_24h ?? 0} 次`, `条件摘要：${Object.entries(policy.conditions || {}).map(([key, value]) => `${key.replace(/_/g, ' ')}：${Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join('；') || '无额外条件'}`, policy.starts_at && `开始时间：${formatTime(policy.starts_at)}`, policy.ends_at && `结束时间：${formatTime(policy.ends_at)}`, policy.message_template && `命中提示：${policy.message_template}`].filter(Boolean).join('\n'));
+              } else if (choice === 'toggle') {
+                if (!await ctx.confirm(enabled ? '停用策略' : '启用策略', `${policy.name || item.name}`)) return;
+                await api(`/api/admin/policies/${item.id}`, { method: 'PUT', body: { enabled: !enabled } });
+                ctx.notify(`策略已${enabled ? '停用' : '启用'}。`);
+                await ctx.refresh();
+              } else if (choice === 'delete') {
+                if (!await ctx.confirm('删除策略', `确认删除「${policy.name || item.name}」？`)) return;
+                await api(`/api/admin/policies/${item.id}`, { method: 'DELETE' });
+                ctx.notify('策略已删除。');
+                await ctx.refresh();
+              }
+            },
           })) : [{ label: '暂无策略。' }] },
         ], actions: [
-          { label: '搜索策略', run: async ctx => { runtime.adminPolicyFilters = { ...(runtime.adminPolicyFilters || {}), q: String(await ctx.ask('策略名称或说明') || '').trim() }; runtime.adminPolicyPage = 1; await ctx.refresh(); } },
-          { label: '上一页', run: async ctx => { runtime.adminPolicyPage = Math.max(1, (runtime.adminPolicyPage || 1) - 1); await ctx.refresh(); } },
-          { label: '下一页', run: async ctx => { runtime.adminPolicyPage = (runtime.adminPolicyPage || 1) + 1; await ctx.refresh(); } },
+          { label: '成员状态', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-members') },
+          { label: '审批队列', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-approvals') },
+          { label: '命中记录', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-hits') },
+          { label: '豁免与申诉', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-exceptions') },
+          { label: '客户端管控', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-clients') },
+          { label: '通知渠道', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-notifications') },
+          { label: '策略设置', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-settings') },
+          { label: '搜索策略', toolbar: true, run: async ctx => { runtime.adminPolicyFilters = { ...(runtime.adminPolicyFilters || {}), q: String(await ctx.ask('策略名称或说明') || '').trim() }; runtime.adminPolicyPage = 1; await ctx.refresh(); } },
+          { label: '上一页', toolbar: true, disabled: (result.page || runtime.adminPolicyPage || 1) <= 1, run: async ctx => { runtime.adminPolicyPage = Math.max(1, (runtime.adminPolicyPage || 1) - 1); await ctx.refresh(); } },
+          { label: '下一页', toolbar: true, run: async ctx => { runtime.adminPolicyPage = (runtime.adminPolicyPage || 1) + 1; await ctx.refresh(); } },
           { label: '刷新', run: ctx => ctx.refresh() },
         ] };
       },

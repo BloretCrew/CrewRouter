@@ -51,6 +51,35 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             if (choice === 'toggle') { const enabled = !plugin.enabled; if (!await ctx.confirm(enabled ? '启用插件' : '停用插件', `${plugin.name || plugin.id}\\n${plugin.description || ''}`)) return; await api(`/api/admin/plugins/${encodeURIComponent(plugin.id)}/toggle`, { method: 'POST', body: {} }); ctx.notify(`插件已${enabled ? '启用' : '停用'}。`); await ctx.refresh(); }
           } };
         });
-        return { sections: [{ title: '插件管理', cards: stats, description: '状态、执行方式、权限与扩展能力；配置、插件数据及卸载请使用网页端插件管理。', rows: rows.length ? rows : [{ label: '暂无插件。' }] }], actions: [{ label: '刷新', run: ctx => ctx.refresh() }] };
+        return { sections: [{ title: '插件管理', cardColumns: 5, fixedCardColumns: true, cards: stats, description: '状态、执行方式、权限与扩展能力；配置、插件数据及卸载请使用网页端插件管理。', tableMinWidth: 72, columns: [
+          { key: 'name', label: '插件', ratio: 0.24 },
+          { key: 'version', label: '版本', ratio: 0.1 },
+          { key: 'status', label: '状态', ratio: 0.14 },
+          { key: 'mode', label: '执行方式', ratio: 0.22 },
+          { key: 'caps', label: '能力', ratio: 0.2 },
+          { key: 'actions', label: '操作', ratio: 0.1 },
+        ], rows: rows.length ? rows.map((row, idx) => {
+          const plugin = plugins[idx];
+          const mode = plugin.executionMode || plugin.execution_mode || 'trusted-in-process';
+          const capabilities = [
+            array(plugin.pages).length && `${plugin.pages.length} 页面`,
+            array(plugin.slots).length && `${plugin.slots.length} 插槽`,
+            array(plugin.routes).length && `${plugin.routes.length} API`,
+            array(plugin.cron).length && `${plugin.cron.length} 任务`,
+          ].filter(Boolean).join(' · ') || '基础';
+          return {
+            ...row,
+            hideDetail: true,
+            cellColors: { name: 'fg', version: 'dim', status: plugin.enabled ? 'sage' : 'mute', mode: 'dim', caps: 'rose', actions: 'rose' },
+            cells: {
+              name: plugin.name || plugin.id,
+              version: `v${plugin.version || '—'}`,
+              status: plugin.enabled ? '已启用' : '已禁用',
+              mode: modeLabels[mode] || mode,
+              caps: capabilities,
+              actions: 'Enter',
+            },
+          };
+        }) : [{ label: '暂无插件。' }] }], actions: [{ label: '刷新', run: ctx => ctx.refresh() }] };
       },
     }));

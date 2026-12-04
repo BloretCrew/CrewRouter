@@ -16,7 +16,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         const verifiedCount = Number(stats.verifiedCount ?? items.filter(item => item.email_verified === true).length);
         const totalBalance = Number(stats.totalBalance ?? items.reduce((sum, item) => sum + Number(item.balance || 0), 0));
         return { sections: [
-          { title: '用户概览', cards: [
+          { title: '用户概览', cardColumns: 4, fixedCardColumns: true, cards: [
             kpiCard({ label: '总用户数', value: total.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
             kpiCard({ label: '管理员', value: adminCount.toLocaleString(), borderFg: 'amber', valueFg: 'amber' }),
             kpiCard({ label: '邮箱已验证', value: verifiedCount.toLocaleString(), borderFg: 'sage', valueFg: 'sage' }),
@@ -91,10 +91,10 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             await ctx.show('退款结果', `实际退款：${Number(result.actualRefundAmount ?? amount).toFixed(2)}\n总余额扣除：${Number(result.grossDeducted || 0).toFixed(2)}\n剩余可退款余额：${Number(result.newRefundBalance || 0).toFixed(2)}`); await ctx.refresh();
           }
         } })) : [{ label: '暂无用户', detail: '未找到符合条件的用户。' }] }], actions: [
-          { label: '搜索用户', run: async ctx => { runtime.adminUsersSearch = String(await ctx.ask('用户名或邮箱') || '').trim(); runtime.adminUsersPage = 1; await ctx.refresh(); } },
+          { label: search ? `搜索：${search}` : '搜索用户', toolbar: true, run: async ctx => { runtime.adminUsersSearch = String(await ctx.ask('用户名或邮箱', { defaultValue: search }) || '').trim(); runtime.adminUsersPage = 1; await ctx.refresh(); } },
+          { label: '生成邀请链接', toolbar: true, run: async ctx => { await ctx.navigate('admin-invites'); } },
           { label: '上一页', toolbar: true, disabled: currentPage <= 1, run: async ctx => { runtime.adminUsersPage = Math.max(1, currentPage - 1); await ctx.refresh(); } },
           { label: '下一页', toolbar: true, disabled: currentPage >= totalPages, run: async ctx => { runtime.adminUsersPage = Math.min(totalPages, currentPage + 1); await ctx.refresh(); } },
-          { label: '生成邀请链接', run: async ctx => { await ctx.navigate('admin-invites'); } },
           { label: '刷新', run: ctx => ctx.refresh() },
         ] };
       },
