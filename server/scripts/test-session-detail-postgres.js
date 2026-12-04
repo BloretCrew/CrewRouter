@@ -62,11 +62,14 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   const queryLog = [];
   let compressedPlan;
   let clientCursorPlan;
+  let afterUsageQuery;
+  let releases = 0;
   const shared = {
     ...pagination,
-    pool: { async query(sql, params) {
-      queryLog.push(sql);
+    pool: { async connect() { return { release(error) { assert.equal(error, undefined); releases++; }, async query(sql, params) {
+      if (params) queryLog.push(sql);
       const result = await db.query(sql, params);
+      if (typeof result.rows[0]?.has_delta === 'boolean' && afterUsageQuery) await afterUsageQuery();
       if (!clientCursorPlan && sql.includes('FROM page_ids JOIN client_events') && params[4] === '83') {
         clientCursorPlan = (await db.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
         assert.equal(result.rows.length, 1);
@@ -77,7 +80,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
         if (!compressedPlan) compressedPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
       }
       return result;
-    } },
+    } }; } },
     ensureClientEventsTable: async () => {},
     buildDetailRecords: rows => Array.from(rows, row => ({
       id: row.id, ts: row.created_at, messages: row.messages, response: row.response, reasoning: row.reasoning_content,
@@ -90,14 +93,17 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   const dependencies = {
     express: { Router: () => router }, './shared': shared, './detail-queries': detailQueries,
     './timeline-order': require('../routes/sessions-view/timeline-order'),
+    '../../utils/postgres-read-snapshot': require('../utils/postgres-read-snapshot'),
   };
   runInNewContext(readFileSync(require.resolve('../routes/sessions-view/details'), 'utf8'), {
     module, require: name => dependencies[name],
   });
 
   async function request(query, sessionKey = 'shared') {
+    const previousReleases = releases;
     let result;
     await handler({ authUser: { id: 42 }, params: { sessionKey }, query }, { json(body) { result = body; } });
+    assert.equal(releases, previousReleases + 1);
     return result;
   }
 
@@ -214,6 +220,24 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     ['client-101', 11, 12, 13, 'client-99', 'client-103', 'client-105', 'client-102']);
   const foreignCursor = await request({ pageSize: 1, beforeId: 7 }, 'microseconds');
   assert.equal(foreignCursor.records.length, 0);
+
+  const writer = cluster.track(new Client(cluster.connection));
+  await writer.connect();
+  afterUsageQuery = async () => {
+    afterUsageQuery = undefined;
+    // 同一写入事务提交一条请求和一个事件，详情不可只观察到其中一半。
+    await writer.query(`INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
+      SELECT 14, 42, created_at + INTERVAL '1 second', plugin_meta, '[14]' FROM usage_records WHERE id = 13;
+      INSERT INTO client_events (id, user_id, logical_session_id, event, ts)
+      VALUES (106, 42, 'microseconds', 'session_start', NOW())`);
+  };
+  const beforeCommit = await request({ pageSize: 10 }, 'microseconds');
+  assert.equal(beforeCommit.total, 8);
+  assert.ok(!beforeCommit.records.some(row => row.id === 14 || row.id === 'client-106'));
+  const afterCommit = await request({ pageSize: 10 }, 'microseconds');
+  assert.equal(afterCommit.total, 10);
+  assert.ok(afterCommit.records.some(row => row.id === 14));
+  assert.ok(afterCommit.records.some(row => row.id === 'client-106'));
 
   const longSession = Array.from({ length: 68 }, (_, index) => ({
     id: 100 + index,

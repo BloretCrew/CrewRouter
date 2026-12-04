@@ -2,6 +2,7 @@
 const express = require('express');
 const { readUsagePage, readClientEventPage } = require('./detail-queries');
 const { sortTimeline } = require('./timeline-order');
+const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const router = express.Router();
 const {
   pool, requireAuth, Logger, ensureClientEventsTable, clientEventToTimeline, pageParams,
@@ -19,22 +20,24 @@ router.get('/sessions/:sessionKey/messages', requireAuth, async (req, res) => {
   const cursor = cursorId && !clientCursor ? { id: cursorId } : null;
 
   try {
-    const usagePage = clientCursor ? { total: 0, rows: [] }
-      : await readUsagePage(pool, { userId, sessionKey, cursor, pageSize, offset });
-    const eventsOnly = !usagePage.total && !cursor;
-    const { rows: rawDetailRows } = usagePage;
-
-    const records = buildDetailRecords(rawDetailRows);
+    await ensureClientEventsTable();
     // 客户端 hook 事件与 usage 记录使用同一 logical_session_id 汇合，不能只在独立看板展示。
     // 相邻页共享同一个时间边界，边界事件归较新页。
-    await ensureClientEventsTable();
-    const clientPage = await readClientEventPage(pool, {
-      userId, sessionKey,
-      lowerTime: usagePage.lowerTime ?? null,
-      upperTime: usagePage.upperTime ?? null,
-      includeEvents: rawDetailRows.length > 0,
-      pagination: eventsOnly ? { cursorId, offset: clientCursor ? 0 : offset, pageSize } : null,
+    const { usagePage, eventsOnly, clientPage } = await withReadSnapshot(pool, async db => {
+      const usagePage = clientCursor ? { total: 0, rows: [] }
+        : await readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset });
+      const eventsOnly = !usagePage.total && !cursor;
+      const clientPage = await readClientEventPage(db, {
+        userId, sessionKey,
+        lowerTime: usagePage.lowerTime ?? null,
+        upperTime: usagePage.upperTime ?? null,
+        includeEvents: usagePage.rows.length > 0,
+        pagination: eventsOnly ? { cursorId, offset: clientCursor ? 0 : offset, pageSize } : null,
+      });
+      return { usagePage, eventsOnly, clientPage };
     });
+    const { rows: rawDetailRows } = usagePage;
+    const records = buildDetailRecords(rawDetailRows);
     for (const row of clientPage.rows) {
       records.push({
         id: `client-${row.id}`,
