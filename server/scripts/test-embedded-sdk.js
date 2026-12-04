@@ -36,6 +36,7 @@ test('embedded instance serves /api/version and stops cleanly', async () => {
   const cr = createCrewRouter(options());
   const server = await cr.start({ port: 0, host: '127.0.0.1' });
   const { port } = server.address();
+  const { isHealthy } = require('../utils/retention-health');
   const base = `http://127.0.0.1:${port}`;
   let finishTask;
   const activeTask = new Promise(resolve => { finishTask = resolve; });
@@ -47,6 +48,7 @@ test('embedded instance serves /api/version and stops cleanly', async () => {
     assert.equal(payload.name, CONFIG.app.name);
     assert.match(response.headers.get('x-crewrouter-request-id') || '', /^[A-Za-z0-9._:-]+$/);
     assert.equal(server.listening, true);
+    assert.equal(await isHealthy(), true);
 
     const consoleResponse = await fetch(`${base}/console`);
     assert.equal(consoleResponse.status, 404);
@@ -67,6 +69,7 @@ test('embedded instance serves /api/version and stops cleanly', async () => {
   }
 
   assert.equal(server.listening, false);
+  assert.equal(await isHealthy(), false);
   await assert.rejects(fetch(`${base}/api/version`));
 });
 

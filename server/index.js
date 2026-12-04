@@ -726,6 +726,8 @@ function isRetryableStartupDbError(err) {
 
 async function startServer(options = {}) {
   const embedded = process.env.CR_EMBEDDED === '1';
+  const { setRetentionHealthListener } = require('./utils/retention-health');
+  setRetentionHealthListener(undefined);
   stopServerPromise = null;
   const migrate = options.migrate !== false;
   const backgroundTasks = options.backgroundTasks !== false;
@@ -869,6 +871,7 @@ async function startServer(options = {}) {
   return new Promise((resolve, reject) => {
     const onListening = () => {
       const address = httpServer.address();
+      setRetentionHealthListener(httpServer);
       const actualPort = address && typeof address === 'object' ? address.port : port;
       Logger.success(`${config.app.name} API 服务运行于 http://${host || 'localhost'}:${actualPort}`);
       // Phase 1：每日聚合调度（数据保留系统）
