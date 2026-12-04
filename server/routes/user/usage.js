@@ -14,7 +14,7 @@ const { readUsageOverview } = require('../../utils/usage-overview');
 const { fetchArchivedUserOverview } = require('../../utils/archived-user-usage-overview');
 const { mergeUsageDailyRows } = require('../../utils/usage-overview-rows');
 const { mergeUserModelUsage, mergeUserApiKeyUsage, mergeUserSourceModelUsage } = require('../../utils/user-usage-breakdown');
-const { remainingUsageRanges, usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
+const { usageDetailDateFilter } = require('../../utils/usage-detail-ranges');
 const { withReadSnapshot } = require('../../utils/postgres-read-snapshot');
 const { usageSourceFilterSql } = require('../../utils/usage-request-source-sql');
 const { getMessageAnalysisStatus, readMessageAnalysisStats } = require('../../utils/message-analysis-store');
@@ -117,15 +117,9 @@ router.get('/stats', requireAuth, async (req, res) => {
       start_date = range.start;
       end_date = range.end;
     }
-    const readOverview = async (db, archive = { daily: [], coveredDays: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
-      const { coveredDays } = archive;
-      const ranges = remainingUsageRanges(start_date, end_date, coveredDays);
-      if (!ranges.length && !archive.legacy) return { archive, overview: {
-        daily: [], hourly: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [], byPlugin: [],
-        summary: { avg_latency: null, first_request: null, last_request: null },
-      } };
+    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
       const params = [userId];
-      const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, archivedDays: coveredDays, ranges, legacy: archive.legacy });
+      const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, legacy: archive.legacy });
       const filters = ['u.user_id = $1', dateFilter];
       if (filterModel) filters.push(`u.model_id = $${params.push(filterModel)}`);
       if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);

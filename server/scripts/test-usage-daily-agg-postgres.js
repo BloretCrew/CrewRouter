@@ -11,7 +11,7 @@ const { ensureProviderUsageHistory } = require('../utils/provider-usage-history'
 const { fetchArchivedUserOverview } = require('../utils/archived-user-usage-overview');
 const { ensurePurgedUsageHistory, archivePurgedUsage } = require('../utils/purged-usage-history');
 const { withTransaction } = require('../utils/postgres-transaction');
-const { remainingUsageRanges, usageDetailDateFilter } = require('../utils/usage-detail-ranges');
+const { usageDetailDateFilter } = require('../utils/usage-detail-ranges');
 
 function loadUsageAgg(pool, healthCheck = () => 200, clock = Date) {
   const filename = require.resolve('../utils/usage-agg');
@@ -301,9 +301,7 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   assert.deepEqual(mixed.daily.map(row => [row.date, row.requests]), [
     ['2025-07-31', '1'], ['2025-08-01', '15'], ['2025-08-02', '1'],
   ]);
-  assert.deepEqual(mixed.coveredDays, [{ date: '2025-08-01' }, { date: '2025-08-02' }]);
   const purged = await fetchArchivedUserOverview({ ...options, legacy: null }, client);
-  assert.deepEqual(purged.coveredDays, []);
   assert.equal(purged.daily[0].requests, '2');
 
   await client.query(`INSERT INTO usage_purged_daily_agg (agg_date, user_id, model_id, api_key_id, request_source,
@@ -312,10 +310,8 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
   const withLateUsage = await fetchArchivedUserOverview(options, client);
   assert.equal(withLateUsage.daily[0].requests, '16');
   assert.equal(withLateUsage.daily[0].latency_total, '90');
-  assert.deepEqual(withLateUsage.coveredDays, mixed.coveredDays);
   const lateSource = await fetchArchivedUserOverview({ ...options, requestSource: 'opencode' }, client);
   assert.equal(lateSource.daily[0].requests, '1');
-  assert.deepEqual(lateSource.coveredDays, []);
 
   await client.query(`CREATE TEMP TABLE usage_records (id bigint, created_at timestamp, user_id int,
     model_id text, api_key_id int, request_source text, tokens_used bigint, cached_tokens bigint,
@@ -327,11 +323,7 @@ test('用户归档统计在数据库内汇总，并限制密钥排行的可见�
       (4, '2025-08-01 12:00', 41, 'included', 1, ''),
       (5, '2025-08-03 09:00', 41, 'included', 1, 'codex')`);
   const detailParams = [41];
-  const ranges = remainingUsageRanges(options.start, options.end, withLateUsage.coveredDays);
-  assert.deepEqual(ranges, []);
-  const detailFilter = usageDetailDateFilter(detailParams, {
-    start: options.start, end: options.end, archivedDays: withLateUsage.coveredDays, ranges, legacy: withLateUsage.legacy,
-  });
+  const detailFilter = usageDetailDateFilter(detailParams, { ...options, legacy: withLateUsage.legacy });
   const { rows: detail } = await client.query(`SELECT id FROM usage_records u WHERE u.user_id = $1 AND ${detailFilter}
     ORDER BY id`, detailParams);
   assert.deepEqual(detail.map(row => row.id), ['2', '3']);

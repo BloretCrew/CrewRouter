@@ -20,7 +20,7 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
     ),` : '';
   const matchingGroup = `(legacy.day, legacy.model_id, legacy.api_key_id, legacy.request_source) =
     (purged.agg_date, purged.model_id, purged.api_key_id, purged.request_source)`;
-  const snapshotRows = legacy ? `SELECT day, request_source, model_id, api_key_id, ${metrics.join(', ')}, TRUE AS snapshot
+  const snapshotRows = legacy ? `SELECT day, request_source, model_id, api_key_id, ${metrics.join(', ')}
     FROM legacy UNION ALL` : '';
   const purgedMetrics = legacy
     ? metrics.map(metric => `purged.${metric} - COALESCE(overlap.${metric}, 0) AS ${metric}`).join(', ')
@@ -33,7 +33,7 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
     WITH ${legacyCte} archive AS (
       ${snapshotRows}
       SELECT purged.agg_date AS day, purged.request_source, purged.model_id, purged.api_key_id,
-        ${purgedMetrics}, FALSE AS snapshot
+        ${purgedMetrics}
       FROM (SELECT * FROM usage_purged_daily_agg WHERE ${filters.join(' AND ')}) purged
       ${purgedJoins}
       ${legacy ? 'WHERE legacy.tracks_requests IS DISTINCT FROM FALSE' : ''}
@@ -44,7 +44,7 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
         SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
         SUM(cached_tokens) AS cached_tokens,
         SUM(latency_sum)::numeric / NULLIF(SUM(latency_count), 0) AS avg_latency,
-        SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples, BOOL_OR(snapshot) AS snapshot
+        SUM(latency_sum) AS latency_total, SUM(latency_count) AS latency_samples
       FROM archive
       ${groupBy}
     )
@@ -55,9 +55,8 @@ async function fetchArchivedUserOverview({ start, end, userId, modelId, requestS
     WHERE grouped.dimensions <> 'api_key' OR api_keys.id IS NOT NULL
     ORDER BY date, requests DESC, request_source, model_id, api_key_id`, params);
   const { daily, sources, dailyBySource } = splitUsageOverview(rows, { user: true });
-  const coveredDays = rows.filter(row => row.dimensions === 'daily' && row.snapshot).map(({ date }) => ({ date }));
   const { byModel, byApiKey, bySourceModel } = splitUserUsageBreakdown(rows);
-  return { daily, coveredDays, legacy, sources, dailyBySource, byModel, byApiKey, bySourceModel };
+  return { daily, legacy, sources, dailyBySource, byModel, byApiKey, bySourceModel };
 }
 
 module.exports = { fetchArchivedUserOverview };

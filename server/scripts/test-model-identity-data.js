@@ -706,6 +706,9 @@ async function testUsageFilterOptions(client) {
 async function testUsageOverviews(client) {
   await client.query(`
     SET TIME ZONE 'Asia/Shanghai';
+    CREATE TEMP TABLE usage_daily_agg (agg_date date, user_id int, model_id text, api_key_id int,
+      request_source text, tracks_requests boolean DEFAULT FALSE);
+    CREATE TEMP TABLE usage_daily_snapshot_records (usage_id bigint PRIMARY KEY);
     CREATE TEMP TABLE team_models (team_id INT, model_id TEXT);
     CREATE TEMP TABLE teams (id INT PRIMARY KEY, name TEXT);
     ALTER TABLE users ADD COLUMN team_id INT;
@@ -728,6 +731,11 @@ async function testUsageOverviews(client) {
     UPDATE usage_records SET plugin_meta = '[]' WHERE id = 30003;
     UPDATE usage_records SET plugin_meta = 'null' WHERE id = 30004;
     UPDATE usage_records SET plugin_meta = '{"plugin:demo": "out of scope"}' WHERE id IN (30005, 30006);
+    INSERT INTO usage_daily_agg (agg_date, user_id, model_id, api_key_id, request_source) VALUES
+      ('2026-11-01', 41, 'local', 4, 'codex'),
+      ('2026-11-02', 41, 'local', 999, 'unknown'),
+      ('2026-11-02', 41, 'local', 0, 'unknown'),
+      ('2026-11-03', 41, 'local', 0, 'codex');
   `);
   const calls = [];
   let pending = Promise.resolve();
@@ -780,7 +788,7 @@ async function testUsageOverviews(client) {
       const bySourceModel = archivedSourceModels ?? byModel.map(({ model_id, model_name, requests, tokens }) => ({
         request_source: 'codex', model_id, model_name, requests, tokens, cost: 0.75,
       }));
-      return { daily, coveredDays: options.legacy ? daily : [], sources, dailyBySource, byModel, byApiKey, bySourceModel };
+      return { daily, legacy: options.legacy, sources, dailyBySource, byModel, byApiKey, bySourceModel };
     },
     require(name) {
       if (name === '../../utils/usage-agg') return { computeDualPlan: async () => dualPlan };
@@ -891,7 +899,7 @@ async function testUsageOverviews(client) {
   purgedOnly = false;
   archiveCalls.length = snapshotCommands.length = snapshotDetailReads = 0;
   dualPlan = { agg: { start: '2026-11-01', end: '2026-11-02' }, detailRanges: [] };
-  const archived = await overview({ team_id: '9', end: '2026-11-01' }, 0);
+  const archived = await overview({ team_id: '9', end: '2026-11-01' });
   assert.equal(archived.daily.length, 1);
   assert.equal(archived.summary.total_requests, 2);
   assert.equal(archived.sourceSummary.total_requests, 2);
@@ -905,11 +913,20 @@ async function testUsageOverviews(client) {
   assert.equal(archiveCalls[0].teamId, '9');
   const snapshotBegin = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
   assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'COMMIT']);
+  await client.query(`UPDATE usage_daily_agg SET tracks_requests = TRUE WHERE agg_date = '2026-11-01';
+    INSERT INTO usage_daily_snapshot_records VALUES (30001), (30002);
+    INSERT INTO usage_records (id, user_id, model_id, provider_id, api_key_id, request_source, created_at, tokens_used)
+    VALUES (30009, 41, 'local', 'primary', 4, 'codex', '2026-11-01 10:00', 11);`);
+  const withLateRequest = await overview({ team_id: '9', end: '2026-11-01' });
+  assert.equal(withLateRequest.summary.total_requests, 3);
+  assert.equal(withLateRequest.summary.total_tokens, 41);
+  await client.query(`DELETE FROM usage_records WHERE id = 30009;`);
+  snapshotCommands.length = snapshotDetailReads = 0;
   assert.equal((await overview({ provider_id: 'primary' })).summary.total_requests, '4');
-  assert.equal(archiveCalls.length, 1);
+  assert.equal(archiveCalls.length, 2);
   failArchive = true;
   assert.equal((await overview()).summary.total_requests, '4');
-  assert.equal(archiveCalls.length, 2);
+  assert.equal(archiveCalls.length, 3);
   assert.deepEqual(snapshotCommands.splice(0), [snapshotBegin, 'ROLLBACK']);
   assert.equal(empty.summary.first_request, null);
 
@@ -944,18 +961,21 @@ async function testUsageOverviews(client) {
   await assertSingleOverviewScan();
 
   dualPlan = { agg: { start: '2026-11-01', end: '2026-11-03' }, detailRanges: [] };
+  await client.query(`DELETE FROM usage_daily_agg WHERE agg_date = '2026-11-02';`);
   archiveRows = [
     { date: '2026-11-01', requests: 2, tokens: 30 },
     { date: '2026-11-03', requests: 1, tokens: 99 },
   ];
   const gap = await overview({ end: '2026-11-03' });
-  assert.deepEqual(calls[0].params.slice(1), ['2026-11-02', '2026-11-02']);
+  assert.deepEqual(calls[0].params.slice(1), ['2026-11-01', '2026-11-03', '2026-11-01', '2026-11-03']);
   assert.deepEqual(Array.from(gap.daily, row => row.date), ['2026-11-01', '2026-11-02', '2026-11-03']);
   assert.equal(gap.summary.total_requests, 5);
   assert.equal(gap.summary.total_tokens, 159);
   archiveRows = [];
+  dualPlan = null;
   assert.equal((await overview()).summary.total_requests, '4');
 
+  dualPlan = { agg: { start: '2026-11-01', end: '2026-11-01' } };
   archiveRows = [{ date: '2026-11-01', requests: 2, tokens: 30 }];
   archiveLatency = { latency_total: 0, latency_samples: 0 };
   assert.equal((await overview()).summary.avg_latency, null);
@@ -965,9 +985,9 @@ async function testUsageOverviews(client) {
     date: `2026-11-${String(index * 2 + 1).padStart(2, '0')}`, requests: 1, tokens: 1,
   }));
   const fragmented = await overview({ end: '2026-11-20', model_id: 'local' });
-  assert.match(calls[0].sql, /created_at::date <> ALL\(\$4::date\[\]\)/);
+  assert.match(calls[0].sql, /snapshot\.agg_date BETWEEN \$4::date AND \$5::date/);
   assert.deepEqual(Array.from(calls[0].params, param => Array.isArray(param) ? Array.from(param) : param), [
-    41, '2026-11-01', '2026-11-20', archiveRows.map(row => row.date), 'local',
+    41, '2026-11-01', '2026-11-20', '2026-11-01', '2026-11-19', 'local',
   ]);
   assert.equal(fragmented.summary.total_requests, 12);
   assert.equal(fragmented.summary.total_tokens, 40);
