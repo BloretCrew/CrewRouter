@@ -9,6 +9,7 @@ const { Client, Pool } = require('pg');
 const { createIsolatedPostgresFixture } = require('./test-support/isolated-postgres');
 const { ensureUsageCompressionIndex } = require('../utils/usage-log-indexes');
 const { expandSessionMessages } = require('../utils/usage-compress-codec');
+const { PURGE_ELIGIBILITY } = require('../utils/usage-retention-sql');
 
 function loadCompression(pool, getRetentionConfig) {
   const filename = require.resolve('../utils/usage-compress');
@@ -23,7 +24,7 @@ function poolOnClient(query) {
   return { query, async connect() { return { query, release() {} }; } };
 }
 
-test('压缩候选只扫描一次，排除部分归档和单条会话', async context => {
+test('压缩候选只扫描一次，排除已全部归档和单条会话', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-candidates');
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
@@ -33,8 +34,8 @@ test('压缩候选只扫描一次，排除部分归档和单条会话', async co
     SELECT NOW() - make_interval(days => age), jsonb_build_object('attribution', jsonb_strip_nulls(
       jsonb_build_object('sessionId', session_id, 'archived', archived))), '[]'::jsonb
     FROM (VALUES ('old', 30, NULL::boolean), ('old', 1, false), ('tied', 30, false), ('tied', 10, NULL),
-      ('pending', 2, false), ('pending', 1, NULL), ('mixed', 40, false), ('mixed', 35, NULL),
-      ('mixed', 1, true), ('single', 80, false), ('', 80, false), ('', 81, false),
+      ('pending', 2, false), ('pending', 1, NULL), ('archived', 40, true), ('archived', 1, true),
+      ('single', 80, false), ('', 80, false), ('', 81, false),
       (NULL, 90, NULL), (NULL, 91, NULL), ('undated-a', NULL, false), ('undated-a', NULL, false),
       ('undated-b', NULL, false), ('undated-b', NULL, false)) input(session_id, age, archived);
     UPDATE usage_records SET created_at = created_at + interval '1 microsecond'
@@ -228,14 +229,59 @@ test('单连接可完成压缩，并发任务只会压缩同一会话一次', as
   const secondary = loadCompression(competitor);
   await primary.ensureUsageCompressColumns();
   await secondary.ensureUsageCompressColumns();
-  for (const dryRun of [true, false]) {
-    assert.equal((await primary.compressSession('legacy', { dryRun })).skipped, 'already-archived');
-  }
+  const legacyPreview = await primary.compressSession('legacy', { dryRun: true });
+  assert.equal(legacyPreview.recordCount, 1);
+  assert.equal(legacyPreview.compressedCount, 0);
+  assert.deepEqual({ ...await primary.compressSession('legacy') }, { ...legacyPreview });
+  assert.equal((await primary.compressSession('legacy')).skipped, 'already-archived');
   const outcomes = await Promise.all([primary.compressSession('shared'), secondary.compressSession('shared')]);
   assert.equal(outcomes.filter(result => result.skipped === 'already-archived').length, 1);
   assert.equal(outcomes.reduce((count, result) => count + result.compressedCount, 0), 1);
   const { rows } = await pool.query('SELECT messages, storage_mode, delta_seq, delta_base FROM usage_records WHERE id <= 2 ORDER BY id');
   assert.deepEqual(rows.map(row => row.messages), [[{ role: 'user' }], [{ role: 'assistant' }]]);
+});
+
+test('归档迟到记录采用自己的年龄阈值，并保留交错的原增量链', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-late-records');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (id int PRIMARY KEY, created_at timestamp, plugin_meta jsonb,
+    messages jsonb, user_id int);
+    INSERT INTO usage_records
+    SELECT id, (NOW() AT TIME ZONE 'Asia/Shanghai') - make_interval(days => age),
+      '{"attribution":{"sessionId":"late"}}', jsonb_build_array('common', id), 10
+    FROM (VALUES (1, 41), (2, 39)) input(id, age)`);
+  const { compressBatch, findCompressibleSessions } = loadCompression(poolOnClient(db.query.bind(db)));
+  const run = (days, dryRun = false) => compressBatch(days, { checkHealth: false, dryRun });
+  assert.equal((await run(14)).records, 1);
+  const readRows = async () => (await db.query(`SELECT id, messages, storage_mode, delta_seq, delta_base, plugin_meta
+    FROM usage_records ORDER BY created_at, id`)).rows;
+  const originalChain = await readRows();
+  await db.query(`INSERT INTO usage_records (id, created_at, plugin_meta, messages, user_id)
+    SELECT 3, (NOW() AT TIME ZONE 'Asia/Shanghai') - INTERVAL '1 day',
+      '{"attribution":{"sessionId":"late"}}', '["new request"]', 10`);
+  assert.equal((await findCompressibleSessions(14)).length, 0);
+  assert.equal((await run(14)).sessions, 0);
+  assert.equal((await findCompressibleSessions(0))[0].recordCount, 1);
+
+  await db.query(`UPDATE usage_records SET created_at = (NOW() AT TIME ZONE 'Asia/Shanghai') - INTERVAL '40 days'
+    WHERE id = 3`);
+  const preview = await run(14, true);
+  assert.equal(preview.sessions, 1);
+  assert.equal(preview.records, 0);
+  assert.equal((await readRows())[1].plugin_meta.attribution.archived, undefined);
+  const isPurgeEligible = async () => (await db.query(`SELECT id FROM usage_records WHERE id = 3 AND ${PURGE_ELIGIBILITY}`)).rowCount === 1;
+  assert.equal(await isPurgeEligible(), false);
+  assert.deepEqual({ ...await run(14), dryRun: true }, { ...preview });
+  const rows = await readRows();
+  assert.deepEqual([rows[0], rows[2]], originalChain);
+  assert.equal(rows[1].plugin_meta.attribution.archived, true);
+  assert.equal(rows[1].delta_seq, null);
+  assert.equal(rows[1].storage_mode, 'full');
+  assert.equal(await isPurgeEligible(), true);
+  assert.deepEqual(expandSessionMessages(rows), [['common', 1], ['new request'], ['common', 2]]);
+  assert.equal((await run(14)).sessions, 0);
 });
 
 test('复用归属会话 ID 的用户和逻辑会话各自拥有完整的压缩基底', async context => {

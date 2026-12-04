@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto');
 const MAX_CONSECUTIVE_DELTAS = 31;
 const MAX_CACHED_CONTEXT_BYTES = 256 * 1024;
 
-function createSessionEncoder({ serializeForWrite = false } = {}) {
+function createSessionEncoder({ serializeForWrite = false, standalone = false } = {}) {
   let previousMessages = [];
   let previousUserId;
   let previousSessionKey;
@@ -13,7 +13,7 @@ function createSessionEncoder({ serializeForWrite = false } = {}) {
   return function encode({ id, messages, userId, sessionKey }) {
     const context = Array.isArray(messages) ? messages : [];
     // 详情按用户和逻辑会话读取，只有同一范围内的前一条记录可作为基底。
-    const canUseDelta = userId === previousUserId && sessionKey === previousSessionKey &&
+    const canUseDelta = !standalone && userId === previousUserId && sessionKey === previousSessionKey &&
       consecutiveDeltas < MAX_CONSECUTIVE_DELTAS;
     const fingerprints = [];
     const serializedMessages = serializeForWrite ? [] : null;
@@ -29,14 +29,14 @@ function createSessionEncoder({ serializeForWrite = false } = {}) {
       const cacheText = bytes <= cacheRemaining;
       if (cacheText) cacheRemaining -= bytes;
       const previous = canUseDelta && prefix === index ? previousMessages[index] : undefined;
-      const hash = !cacheText || previous?.hash !== undefined
+      const hash = (!standalone && !cacheText) || previous?.hash !== undefined
         ? createHash('sha256').update(serialized).digest('hex') : undefined;
       originalBytes += bytes + (index ? 1 : 0);
       if (previous && (previous.hash === undefined ? previous.text === serialized : previous.hash === hash)) {
         prefix++;
         prefixBytes = originalBytes;
       }
-      fingerprints.push(cacheText ? { text: serialized } : { hash });
+      if (!standalone) fingerprints.push(cacheText ? { text: serialized } : { hash });
     }
 
     previousMessages = fingerprints;
@@ -48,7 +48,7 @@ function createSessionEncoder({ serializeForWrite = false } = {}) {
     const metadata = {
       id,
       storage_mode: isDelta ? 'delta' : 'full',
-      delta_seq: ++sequence,
+      delta_seq: standalone ? null : ++sequence,
       delta_base: isDelta ? prefix : null,
       orig_ctx_msgs: context.length,
       orig_ctx_bytes: originalBytes,
@@ -62,8 +62,8 @@ function createSessionEncoder({ serializeForWrite = false } = {}) {
   };
 }
 
-function buildCompressionPlan(records) {
-  const encode = createSessionEncoder();
+function buildCompressionPlan(records, options) {
+  const encode = createSessionEncoder(options);
   return records.map(record => encode(record).row);
 }
 

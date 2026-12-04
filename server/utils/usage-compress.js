@@ -9,10 +9,10 @@
  *
  * 数据模型（usage_records 新增列，全部 IF NOT EXISTS 单条执行）：
  * - storage_mode：'full'（完整存储，含压缩锚点）| 'delta'（相对前一条的尾部）| NULL（未压缩记录）
- * - delta_seq：会话内序号（第 1 条为 1，delta 依次递增）；展开时保证顺序
+ * - delta_seq：压缩链内序号；后到的独立完整记录不参与原压缩链
  * - orig_ctx_msgs / orig_ctx_bytes：压缩前 messages 数组长度与紧凑 JSON 的 UTF-8 字节数，
  *   上下文压力曲线直读（Phase 4）；usage_message_analysis 有 usage_id 外键，压缩不动它
- * - plugin_meta->'attribution'.archived=true + compressedAt=now 标记会话已压缩
+ * - plugin_meta->'attribution'.archived=true + compressedAt=now 标记记录已归档
  *
  * 安全纪律：DDL 全部 IF NOT EXISTS 单条执行；压缩分批 + 批间 sleep（2000ms）+
  * 每个会话使用独立事务，批前健康检查在重试耗尽后中止。
@@ -42,7 +42,7 @@ const MAX_WRITE_BATCH_BYTES = 4 * 1024 * 1024;
 const MIN_BATCH_SESSION_RECORDS = 2;
 const SESSION_SKIP_REASONS = {
   'no-records': '无记录',
-  'already-archived': '已压缩',
+  'already-archived': '已全部归档',
   'too-few-records': '记录不足',
 };
 
@@ -149,24 +149,27 @@ async function readCompressionCutoff(limitDays) {
 
 async function readCompressibleSessions(cutoff, batchSize, after) {
   const params = [];
-  const ageFilter = cutoff === null ? '' : `AND MIN(u.created_at) < $${params.push(cutoff)}::timestamp`;
+  const pending = `FILTER (WHERE (${SESSION_ARCHIVED}) IS NOT TRUE)`;
+  const firstPending = `MIN(u.created_at) ${pending}`;
+  const pendingCount = `COUNT(*) ${pending}`;
+  const ageFilter = cutoff === null ? '' : `AND ${firstPending} < $${params.push(cutoff)}::timestamp`;
   let cursorFilter = '';
   if (after) {
     const sessionParam = `$${params.push(after.sessionId)}`;
     cursorFilter = after.cursorTime === null
-      ? `AND MIN(u.created_at) IS NULL AND ${SESSION_ID} > ${sessionParam}`
-      : `AND (MIN(u.created_at) IS NULL OR (MIN(u.created_at), ${SESSION_ID}) > ($${params.push(after.cursorTime)}, ${sessionParam}))`;
+      ? `AND ${firstPending} IS NULL AND ${SESSION_ID} > ${sessionParam}`
+      : `AND (${firstPending} IS NULL OR (${firstPending}, ${SESSION_ID}) > ($${params.push(after.cursorTime)}, ${sessionParam}))`;
   }
   const r = await pool.query(`
-    SELECT ${SESSION_ID} AS session_id, MIN(u.created_at) AS first_ts,
-      CASE WHEN isfinite(MIN(u.created_at)) THEN to_char(MIN(u.created_at), 'YYYY-MM-DD HH24:MI:SS.US AD')
-        ELSE MIN(u.created_at)::text END AS cursor_time,
-      COUNT(*)::int AS record_count
+    SELECT ${SESSION_ID} AS session_id, ${firstPending} AS first_ts,
+      CASE WHEN isfinite(${firstPending}) THEN to_char(${firstPending}, 'YYYY-MM-DD HH24:MI:SS.US AD')
+        ELSE (${firstPending})::text END AS cursor_time,
+      (${pendingCount})::int AS record_count
     FROM usage_records u
     WHERE ${SESSION_ID} IS NOT NULL
     GROUP BY 1
     HAVING COUNT(*) >= ${MIN_BATCH_SESSION_RECORDS}
-      AND BOOL_OR(${SESSION_ARCHIVED}) IS NOT TRUE
+      AND ${pendingCount} > 0
       ${ageFilter}
       ${cursorFilter}
     ORDER BY first_ts ASC NULLS LAST, session_id ASC
@@ -180,7 +183,7 @@ async function readCompressibleSessions(cutoff, batchSize, after) {
   }));
 }
 
-/** 按会话最早记录排序。limitDays <= 0 时不限年龄。 */
+/** 按会话最早待归档记录排序。limitDays <= 0 时不限年龄。 */
 async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
   const sessions = await readCompressibleSessions(await readCompressionCutoff(limitDays), batchSize);
   return sessions.map(({ sessionId, firstTs, recordCount }) => ({ sessionId, firstTs, recordCount }));
@@ -189,8 +192,7 @@ async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
 // ---------- 导出 2：压缩单个会话（单会话事务） ----------
 
 /**
- * 压缩一个会话的全部记录。dryRun=true 只计算不写库（供首次 dry-run 校验）。
- * 已压缩（archived=true）的会话直接跳过，避免对已有 delta 链二次压缩。
+ * 归档一个会话的待处理记录。已有压缩链时，迟到记录以独立完整记录归档。
  * @returns {Promise<{sessionId, recordCount, compressedCount, originalBytes,
  *   deltaBytes, savedBytes, skipped?: string}>}
  */
@@ -213,12 +215,13 @@ async function compressSession(sessionId, { dryRun = false, minRecords = 1 } = {
 }
 
 async function encodeSession(db, sessionId, persist, minRecords) {
-  const metadata = await loadSessionRecords(db, sessionId, persist);
+  const sessionRecords = await loadSessionRecords(db, sessionId, persist);
+  const metadata = sessionRecords.filter(row => !row.archived);
+  const hasArchived = metadata.length < sessionRecords.length;
   const recordCount = metadata.length;
   let skipped;
-  if (!recordCount) skipped = 'no-records';
-  else if (metadata.some(row => row.archived)) skipped = 'already-archived';
-  else if (recordCount < minRecords) skipped = 'too-few-records';
+  if (!recordCount) skipped = hasArchived ? 'already-archived' : 'no-records';
+  else if (sessionRecords.length < minRecords) skipped = 'too-few-records';
   if (skipped) return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
 
   let compressedCount = 0;
@@ -227,7 +230,7 @@ async function encodeSession(db, sessionId, persist, minRecords) {
   const pending = [];
   let pendingBytes = 2;
   const compressedAt = persist ? new Date().toISOString() : null;
-  const encode = createSessionEncoder({ serializeForWrite: persist });
+  const encode = createSessionEncoder({ serializeForWrite: persist, standalone: hasArchived });
   async function flushPending() {
     await writeSessionMessages(db, pending, compressedAt, sessionId);
     pending.length = 0;
