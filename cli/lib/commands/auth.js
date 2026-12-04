@@ -22,8 +22,25 @@ const CLI_OAUTH_CLIENT_ID = 'crewrouter-cli';
 const CLI_OAUTH_SCOPE = 'gateway:invoke';
 const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
-function wait(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+function createAbortError(message = '已取消 OAuth 设备授权等待') {
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
+}
+
+function wait(ms, signal) {
+  if (signal?.aborted) return Promise.reject(createAbortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function scopeLabel(scope) {
@@ -41,7 +58,7 @@ async function requestOAuthForm(url, fields, timeoutMs = 15000) {
   return response;
 }
 
-async function loginDeviceCode(context, { json = false, pollIntervalMs = 5000, maxPolls = 360, onProgress = null } = {}) {
+async function loginDeviceCode(context, { json = false, pollIntervalMs = 5000, maxPolls = 360, onProgress = null, signal = null } = {}) {
   const base = context.client.baseUrl.replace(/\/+$/, '');
   const discovery = await context.client.get('/.well-known/oauth-authorization-server');
   const issuer = new URL(discovery.issuer);
@@ -85,7 +102,9 @@ async function loginDeviceCode(context, { json = false, pollIntervalMs = 5000, m
   let intervalMs = Math.max(1, Number(grant.interval) || 5) * 1000;
   let token = null;
   for (let attempt = 0; attempt < maxPolls && Date.now() < expiresAt; attempt++) {
-    await wait(Math.min(intervalMs, Math.max(0, expiresAt - Date.now())));
+    if (signal?.aborted) throw createAbortError();
+    await wait(Math.min(intervalMs, Math.max(0, expiresAt - Date.now())), signal);
+    if (signal?.aborted) throw createAbortError();
     const response = await requestOAuthForm(tokenEndpoint.toString(), {
       grant_type: DEVICE_CODE_GRANT,
       client_id: CLI_OAUTH_CLIENT_ID,

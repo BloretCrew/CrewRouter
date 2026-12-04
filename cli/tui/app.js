@@ -155,7 +155,7 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
   for (;;) {
     const options = [];
     if (canPassword) options.push({ label: '用户名 / 密码登录', value: 'password' });
-    options.push({ label: 'OAuth 设备码登录（推荐用于 CLI）', value: 'oauth' });
+    options.push({ label: 'OAuth 设备码登录（仅网关调用权限）', value: 'oauth' });
     options.push({ label: 'API Key 登录', value: 'api-key' });
     if (allowSwitchServer) options.push({ label: '切换服务器', value: 'switch' });
     options.push({ label: allowCancel ? '取消' : '退出', value: 'quit' });
@@ -170,17 +170,39 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
     }
     try {
       if (method === 'oauth') {
-        const result = await loginDeviceCode(runtime.context, {
-          async onProgress(event) {
-            if (event.type === 'authorization-required') {
-              const opened = (runtime.openBrowser || openBrowser)(event.verificationUrl);
-              const description = `${opened ? '已尝试打开浏览器。' : '请手动打开以下页面。'}\n\n${event.verificationUrl}\n\n用户码：${event.userCode}\n\n授权有效期约 ${Math.ceil(event.expiresIn / 60)} 分钟。请在网页确认客户端与权限；关闭此窗口会停止等待。`;
-              await ctx.show('等待 OAuth 设备授权', description);
-            } else if (event.type === 'approved') {
-              ctx.notify('设备授权成功，正在连接网关…');
-            }
-          },
-        });
+        const abortController = new AbortController();
+        let finished = false;
+        let dialogOpen = false;
+        let result = 1;
+        try {
+          result = await loginDeviceCode(runtime.context, {
+            signal: abortController.signal,
+            async onProgress(event) {
+              if (event.type === 'authorization-required') {
+                const opened = (runtime.openBrowser || openBrowser)(event.verificationUrl);
+                const description = `${opened ? '已尝试打开浏览器。' : '请手动打开以下页面。'}\n\n${event.verificationUrl}\n\n用户码：${event.userCode}\n\n授权有效期约 ${Math.ceil(event.expiresIn / 60)} 分钟。\n网页点击“同意授权”后会自动完成登录，无需手动关闭此窗口。`;
+                dialogOpen = true;
+                ctx.show('等待 OAuth 设备授权', description).then(() => {
+                  dialogOpen = false;
+                  if (!finished) abortController.abort();
+                });
+              } else if (event.type === 'approved') {
+                finished = true;
+                if (dialogOpen) {
+                  dialogOpen = false;
+                  ctx.closeModal?.();
+                }
+                ctx.notify('设备授权成功，正在连接网关…');
+              }
+            },
+          });
+        } finally {
+          finished = true;
+          if (dialogOpen) {
+            dialogOpen = false;
+            ctx.closeModal?.();
+          }
+        }
         runtime.user = { username: runtime.client.username, isAdmin: null };
         runtime.saved = runtime.context.saved;
         return result === 0;
@@ -213,6 +235,10 @@ async function loginInteractive(ctx, runtime, { allowSwitchServer = true, allowC
       persistClientSession(runtime.context, { username: me.username, isAdmin: runtime.client.isAdmin });
       return true;
     } catch (error) {
+      if (error && error.name === 'AbortError') {
+        ctx.notify('已取消 OAuth 设备授权等待');
+        continue;
+      }
       if (error && error.statusCode === 401) {
         await ctx.show('登录失败', '用户名、密码、验证码或 API Key 不正确，请重试。');
       } else if (error && error.statusCode === 429) {

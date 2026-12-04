@@ -1271,7 +1271,7 @@ async function runPagedTui({
       st.version++;
     }
   }
-  const ctx = { api, ask, form, confirm, show, choose, notify, navigate, openPage: navigate, relogin, logout, resetPages, refresh: (opts = {}) => load(active, { preserveView: opts?.preserveView !== false }) };
+  const ctx = { api, ask, form, confirm, show, choose, closeModal: () => closeModal(null), notify, navigate, openPage: navigate, relogin, logout, resetPages, refresh: (opts = {}) => load(active, { preserveView: opts?.preserveView !== false }) };
 
   async function execute(action) {
     if (!action || typeof action.run !== 'function' || busy) return;

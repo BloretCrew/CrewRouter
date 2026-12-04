@@ -614,20 +614,36 @@ router.get('/oauth/device', async (req, res) => {
   }
   const options = keys.rows.map((key, index) => `<option value="${Number(key.id)}"${index === 0 ? ' selected' : ''}>${esc(key.name || `API Key #${key.id}`)}</option>`).join('');
   const scopes = String(row.scope || '').split(/\s+/).filter(Boolean);
-  const scopeList = scopes.map(s => `<li><code>${esc(s)}</code></li>`).join('');
+  const scopeDescMap = {
+    'gateway:invoke': { title: '模型网关调用权限', desc: '允许通过 CrewRouter 网关调用模型接口（不涉及修改账号设置或管理后台数据）' },
+    'events:report': { title: '客户端事件上报', desc: '仅向 CrewRouter 上报客户端使用事件' },
+    'console:read': { title: '控制台只读权限', desc: '读取控制台基础数据' },
+  };
+  const scopeList = (scopes.length ? scopes : [String(row.scope || '')]).filter(Boolean).map(s => {
+    const info = scopeDescMap[s];
+    if (!info) return `<li><code>${esc(s)}</code></li>`;
+    return `<li><div><strong>${esc(info.title)}</strong> <code>${esc(s)}</code></div><div class="oc-hint" style="margin:4px 0 0;">${esc(info.desc)}</div></li>`;
+  }).join('');
+  const keySelectorHtml = keys.rows.length === 1
+    ? `<input type="hidden" name="api_key_id" value="${Number(keys.rows[0].id)}">
+       <div class="blora-message" data-variant="info" style="margin-bottom:8px;">
+         已自动绑定您的启用 API Key：<strong>${esc(keys.rows[0].name || `API Key #${keys.rows[0].id}`)}</strong>
+       </div>
+       <div class="oc-hint">设备令牌将使用此 Key 进行模型授权与额度计费，如需切换请先在控制台创建或启用其他 Key。</div>`
+    : `<select class="blora-input od-select" name="api_key_id" required>${options}</select>
+       <div class="oc-hint">因为您有多个 API Key，请选择本次授权要绑定计费与权限的 Key（仅影响网关调用权限与额度）。</div>`;
   return page(`
     <div class="od-meta">
       <p class="oc-sub" style="margin:0;"><strong>${esc(row.name || row.client_id)}</strong> <span>正在请求授权</span></p>
       <span class="od-code-badge">${esc(row.user_code)}</span>
     </div>
     <div class="oc-section-label">申请的权限</div>
-    <ul class="blora-list oc-scopes">${scopeList || `<li><code>${esc(row.scope)}</code></li>`}</ul>
+    <ul class="blora-list oc-scopes">${scopeList}</ul>
     <form method="post" action="/oauth/device/authorize">
       <input type="hidden" name="_csrf" value="${esc(csrfToken)}">
       <input type="hidden" name="user_code" value="${esc(row.user_code)}">
-      <div class="oc-section-label">关联 API Key</div>
-      <select class="blora-input od-select" name="api_key_id" required>${options}</select>
-      <div class="oc-hint">选择要绑定到访问令牌的 API Key。网关调用仍受此 Key 的模型授权、额度和策略限制。</div>
+      <div class="oc-section-label">关联计费与权限 API Key</div>
+      ${keySelectorHtml}
       <div class="oc-actions">
         <button type="submit" name="decision" value="approve" class="blora-button" data-variant="primary">同意授权</button>
         <button type="submit" name="decision" value="deny" class="blora-button" data-variant="outline">拒绝</button>
