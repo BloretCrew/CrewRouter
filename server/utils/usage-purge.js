@@ -4,7 +4,7 @@ const { pool } = require('../models/database');
 const { logRetention } = require('./retention-log');
 const { getRetentionConfig, isHealthy } = require('./usage-agg');
 const { SESSION_ID, PURGE_ELIGIBILITY } = require('./usage-retention-sql');
-const { archiveProviderUsage, removeProviderArchiveMembership } = require('./provider-usage-history');
+const { archiveProviderUsage } = require('./provider-usage-history');
 const { archivePurgedUsage, lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 
@@ -98,14 +98,17 @@ async function deleteBatch(cutoff, batchSize, sizeTriggered = false) {
        ), removed_usage AS (
          DELETE FROM usage_records
          WHERE id = ANY($1::bigint[]) AND (SELECT total FROM analysis_count) >= 0
-         RETURNING 1
+         RETURNING id
+       ), removed_provider_membership AS (
+         DELETE FROM provider_usage_archived membership
+         USING removed_usage
+         WHERE membership.usage_id = removed_usage.id
        )
        SELECT (SELECT COUNT(*)::int FROM removed_usage) AS deleted,
               (SELECT total FROM analysis_count) AS "analysisDeleted"`,
       [ids]
     );
     if (counts.deleted !== ids.length) throw new Error('用量清理删除数量与锁定数量不一致');
-    await removeProviderArchiveMembership(client, ids);
     return counts;
   });
 }

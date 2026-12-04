@@ -285,6 +285,15 @@ test('供应商用量归档与清理索引', async context => {
     assert.deepEqual(await purgedMetrics(), []);
     assert.deepEqual(await snapshotIds(), ['12', '14']);
     await client.query('DROP TRIGGER reject_usage_delete ON usage_records');
+    await client.query(`CREATE TRIGGER reject_provider_membership_delete BEFORE DELETE ON provider_usage_archived
+      FOR EACH ROW WHEN (OLD.usage_id = 13) EXECUTE FUNCTION reject_usage_delete();`);
+    await assert.rejects(deleteBatch('2025-01-02T00:00:00Z', 10), /test purge failure/);
+    assert.equal((await client.query('SELECT id FROM usage_records WHERE id IN (12,13)')).rowCount, 2);
+    assert.equal((await client.query('SELECT usage_id FROM usage_message_analysis WHERE usage_id = 12')).rowCount, 1);
+    assert.deepEqual((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id IN (12,13)')).rows, [{ usage_id: '13' }]);
+    assert.deepEqual(await purgedMetrics(), []);
+    assert.deepEqual(await snapshotIds(), ['12', '14']);
+    await client.query('DROP TRIGGER reject_provider_membership_delete ON provider_usage_archived');
     assert.deepEqual(await deleteBatch('2025-01-02T00:00:00Z', 10), { deleted: 2, analysisDeleted: 1 });
     assert.deepEqual(await snapshotIds(), ['14']);
     assert.equal((await client.query('SELECT usage_id FROM provider_usage_archived WHERE usage_id IN (12,13)')).rowCount, 0);

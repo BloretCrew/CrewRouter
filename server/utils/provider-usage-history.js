@@ -68,11 +68,6 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
   return { rows: result.rowCount || 0 };
 }
 
-// 调用方在删除明细的同一事务中持有历史锁。
-async function removeProviderArchiveMembership(client, ids) {
-  await client.query('DELETE FROM provider_usage_archived WHERE usage_id = ANY($1::bigint[])', [ids]);
-}
-
 // 聚合与尚未归档的请求互斥，避免清理前后重复计数。
 function makeProviderUsageSourceSql({
   bounded = false, userParam, providerParam, modelParam, apiKeyParam, requestSourceParam, workspaceParam, includeWorkspace = true,
@@ -115,4 +110,4 @@ function usageParameter(position, type) {
   return `$${position}::${type}`;
 }
 
-module.exports = { ensureProviderUsageHistory, archiveProviderUsage, removeProviderArchiveMembership, makeProviderUsageSourceSql };
+module.exports = { ensureProviderUsageHistory, archiveProviderUsage, makeProviderUsageSourceSql };
