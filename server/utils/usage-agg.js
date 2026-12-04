@@ -25,6 +25,7 @@ const { archiveProviderUsage } = require('./provider-usage-history');
 const { lockUsageHistory } = require('./purged-usage-history');
 const { withTransaction } = require('./postgres-transaction');
 const { DAILY_USAGE_KEYS, DAILY_USAGE_GROUP, DAILY_USAGE_METRICS } = require('./usage-daily-metrics');
+const { normalizedUsageSourceSql } = require('./usage-request-source-sql');
 const { createDailyTaskScheduler } = require('./daily-task-scheduler');
 
 const AGG_TABLE = 'usage_daily_agg';
@@ -352,8 +353,8 @@ async function backfillDailyAgg({ dryRun = false, startDate = null, endDate = nu
 // ---------- 每日调度（03:05 聚合前一天；停机错过则启动补跑） ----------
 
 /**
- * 补跑缺失的天：从归档末日之后到昨天；空表则从最早可用的明细开始。
- * 每个仍有可聚合明细的自然日单独提交，批间等待并检查服务健康。
+ * 补跑昨天及以前仍有未被快照覆盖的可聚合明细。
+ * 旧快照没有请求归属，按聚合组合判断覆盖。每个自然日单独提交，批间等待并检查服务健康。
  */
 async function runDailyAggCatchup() {
   const cfg = await getRetentionConfig({ fresh: true });
@@ -362,30 +363,28 @@ async function runDailyAggCatchup() {
     return { skipped: true };
   }
   await prepareDailyAggTable();
-  const { rows: [bounds] } = await pool.query(`SELECT to_char(MAX(agg_date), 'YYYY-MM-DD') AS max_d FROM ${AGG_TABLE}`);
-  const from = bounds?.max_d ? addDays(bounds.max_d, 1) : null;
   const today = shanghaiDateString();
-  const yesterday = addDays(today, -1);
-  if (from && from > yesterday) {
-    logRetention(`[每日聚合] 无需补跑（max=${from}，昨天=${yesterday}）`);
-    return { noop: true };
-  }
+  const { rows: dates } = await pool.query(
+    `SELECT to_char(created_at::date, 'YYYY-MM-DD') AS date FROM usage_records
+     WHERE created_at < $1::date AND ${SNAPSHOT_ELIGIBILITY}
+       AND NOT EXISTS (
+         SELECT 1 FROM usage_daily_snapshot_records membership WHERE membership.usage_id = usage_records.id
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM ${AGG_TABLE} snapshot
+         WHERE NOT snapshot.tracks_requests AND snapshot.agg_date = usage_records.created_at::date
+           AND snapshot.user_id = COALESCE(usage_records.user_id, 0)
+           AND snapshot.model_id = COALESCE(usage_records.model_id, '')
+           AND snapshot.api_key_id = COALESCE(usage_records.api_key_id, 0)
+           AND snapshot.request_source = ${normalizedUsageSourceSql('usage_records.request_source')}
+       )
+     GROUP BY created_at::date ORDER BY created_at::date`,
+    [today]
+  );
   let total = 0;
   let aborted = false;
-  let processed = false;
-  let cursor = from;
-  while (!cursor || cursor <= yesterday) {
-    const params = [today];
-    const lowerBound = cursor ? `AND created_at >= $${params.push(cursor)}::date` : '';
-    const { rows: [next] } = await pool.query(
-      `SELECT to_char(created_at, 'YYYY-MM-DD') AS next_date FROM usage_records
-       WHERE created_at < $1::date ${lowerBound} AND ${SNAPSHOT_ELIGIBILITY}
-       ORDER BY created_at LIMIT 1`,
-      params
-    );
-    if (!next) break;
-    if (processed) await sleep(800);
-    const { next_date: date } = next;
+  for (const [index, { date }] of dates.entries()) {
+    if (index > 0) await sleep(800);
     if (!(await confirmAggBatchHealth())) {
       aborted = true;
       logRetention(`[每日聚合] 中止：连续两次健康检查失败（${date} 前）`);
@@ -393,9 +392,7 @@ async function runDailyAggCatchup() {
     }
     const r = await aggregateDateRange(date, date);
     total += r.rows;
-    processed = true;
     logRetention(`[每日聚合] ${date}: upsert ${r.rows} 行`);
-    cursor = addDays(date, 1);
   }
   logRetention(`[每日聚合] ${aborted ? '中止' : '完成'}：补跑 ${total} 行`);
   return { aggregated: total, aborted };

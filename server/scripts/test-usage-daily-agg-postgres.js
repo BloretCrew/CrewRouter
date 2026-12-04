@@ -446,8 +446,8 @@ test('每日补跑自动初始化空归档，跳过空档和今天，健康检�
   });
   const statuses = [503, 503, 503, 200, 200];
   const probes = [];
-  const { runDailyAggCatchup } = loadUsageAgg({ async query(sql, params) {
-    if (sql.includes('AS next_date')) probes.push([...params]);
+  const { runDailyAggCatchup, backfillDailyAgg } = loadUsageAgg({ async query(sql, params) {
+    if (sql.includes('GROUP BY created_at::date ORDER BY created_at::date')) probes.push([...params]);
     return client.query(sql, params);
   }, connect: client.connect.bind(client) }, () => statuses.shift());
   const dates = async () => (await client.query("SELECT to_char(agg_date, 'YYYY-MM-DD') AS date FROM usage_daily_agg ORDER BY agg_date")).rows.map(row => row.date);
@@ -460,10 +460,26 @@ test('每日补跑自动初始化空归档，跳过空档和今天，健康检�
 
   assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 2, aborted: false });
   assert.deepEqual(await dates(), ['2023-06-01', '2025-12-30']);
-  assert.deepEqual(probes.splice(0), [
-    ['2026-01-01'], ['2026-01-01', '2023-06-02'], ['2026-01-01', '2025-12-31'],
+  assert.deepEqual(probes.splice(0), [['2026-01-01']]);
+  assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 0, aborted: false });
+  assert.deepEqual(probes.splice(0), [['2026-01-01']]);
+  assert.deepEqual(statuses, []);
+
+  await client.query(`INSERT INTO usage_records (id, created_at, user_id) VALUES
+    (8, '2025-12-28 23:59:59.999999', 1), (9, '2025-12-31', 1),
+    (10, '2025-12-30', 0), (11, '2025-12-27', 0);
+    INSERT INTO usage_daily_agg (agg_date, request_count) VALUES ('2025-12-27', 1);`);
+  statuses.push(200, 200, 200);
+  assert.equal((await backfillDailyAgg({ startDate: '2025-12-31', endDate: '2025-12-31' })).aggregated, 1);
+  assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 2, aborted: false });
+  assert.deepEqual(await dates(), ['2023-06-01', '2025-12-27', '2025-12-28', '2025-12-30', '2025-12-31']);
+  assert.deepEqual((await client.query(`SELECT to_char(agg_date, 'YYYY-MM-DD') AS date,
+      request_count::int, tracks_requests FROM usage_daily_agg WHERE agg_date >= '2025-12-27' ORDER BY agg_date`)).rows, [
+    { date: '2025-12-27', request_count: 1, tracks_requests: false },
+    { date: '2025-12-28', request_count: 1, tracks_requests: true },
+    { date: '2025-12-30', request_count: 2, tracks_requests: true },
+    { date: '2025-12-31', request_count: 1, tracks_requests: true },
   ]);
   assert.deepEqual({ ...await runDailyAggCatchup() }, { aggregated: 0, aborted: false });
-  assert.deepEqual(probes, [['2026-01-01', '2025-12-31']]);
   assert.deepEqual(statuses, []);
 });
