@@ -52,7 +52,6 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   let fetched;
   let previewRows;
   let previewPlan;
-  const searchLimits = require('../routes/sessions-view/search-limits');
   const shared = {
     ...require('../routes/sessions-view-data'),
     pool: { async query(sql, params) {
@@ -71,7 +70,6 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   const routeDependencies = {
     express: { Router: () => ({ get(_path, _auth, callback) { handler = callback; } }) },
     './shared': shared,
-    './search-limits': searchLimits,
   };
   const searchPath = require.resolve('../routes/sessions-view/search');
   const localRequire = createRequire(searchPath);
@@ -109,10 +107,11 @@ test('会话搜索计算完整命中数，仅拉取有限的预览候选', async
   assert.equal(result.results.at(-1).sessionKey, 'session-20');
 
   await db.query(`INSERT INTO usage_records (user_id, created_at, plugin_meta, messages, response) VALUES
-    (42, NOW(), '{"attribution":{"sessionId":"large"}}', jsonb_build_array(repeat('payload', 10000)),
+    (42, NOW(), '{"attribution":{"sessionId":"large"}}', jsonb_build_array(repeat('payload', 10000) || 'RaRe_100%'),
       repeat('a', 50000) || 'RaRe_100%' || repeat('b', 50000))`);
   const large = await search('rare_100%');
   assert.equal(large.totalSessions, 1);
+  assert.equal(large.results[0].matchCount, 1);
   assert.equal(previewRows[0].messages, null);
   assert.equal(previewRows[0].message_excerpt_source, null);
   assert.equal(previewRows[0].response_window.length, 171);
