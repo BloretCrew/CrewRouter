@@ -10,6 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { shanghaiDateRange } = require('../../utils/timezone');
+const { readProjectUsageOverview } = require('../../utils/project-usage-overview');
 const { readUsageOverview } = require('../../utils/usage-overview');
 const { fetchArchivedUserOverview } = require('../../utils/archived-user-usage-overview');
 const { mergeUsageDailyRows } = require('../../utils/usage-overview-rows');
@@ -188,61 +189,12 @@ router.get('/project-stats', requireAuth, async (req, res) => {
   try {
     const userId = req.authUser.id;
     const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
-    const params = [userId];
-    let idx = 2;
-    let dateWhere = '';
-    if (req.query.start && req.query.end) {
-      dateWhere = `AND uma.created_at >= $${idx}::date AND uma.created_at < ($${idx + 1}::date + INTERVAL '1 day')`;
-      params.push(req.query.start, req.query.end);
-      idx += 2;
-    } else {
-      dateWhere = `AND uma.created_at >= NOW() - ($${idx++}::int * INTERVAL '1 day')`;
-      params.push(days);
-    }
     const source = String(req.query.request_source || '').trim().toLowerCase();
-    const sourceWhere = source ? `AND uma.request_source = $${idx++}` : '';
-    if (source) params.push(source);
-
-    const base = `FROM usage_message_analysis uma
-      WHERE uma.user_id = $1 ${dateWhere} ${sourceWhere}
-        AND NULLIF(TRIM(uma.workspace_path), '') IS NOT NULL`;
-    const filteredCte = `WITH filtered AS (SELECT uma.* ${base})`;
-    const [summaryResult, projectResult, dailyResult] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int AS requests,
-                         COALESCE(SUM(uma.tokens_used), 0)::bigint AS tokens,
-                         COALESCE(SUM(uma.cost), 0)::numeric AS cost,
-                         COUNT(DISTINCT uma.workspace_path)::int AS projects,
-                         COUNT(DISTINCT DATE(uma.created_at))::int AS active_days,
-                         MIN(uma.created_at) AS first_activity,
-                         MAX(uma.created_at) AS last_activity ${base}`, params),
-      pool.query(`${filteredCte}, source_counts AS (
-                    SELECT workspace_path, request_source, COUNT(*)::int AS source_count
-                    FROM filtered GROUP BY workspace_path, request_source
-                  )
-                  SELECT f.workspace_path,
-                         COUNT(*)::int AS requests,
-                         COALESCE(SUM(f.tokens_used), 0)::bigint AS tokens,
-                         COALESCE(SUM(f.cost), 0)::numeric AS cost,
-                         COUNT(DISTINCT DATE(f.created_at))::int AS active_days,
-                         MIN(f.created_at) AS first_activity,
-                         MAX(f.created_at) AS last_activity,
-                         ROUND(AVG(f.total_characters))::int AS avg_characters,
-                         COALESCE((SELECT jsonb_object_agg(sc.request_source, sc.source_count) FROM source_counts sc WHERE sc.workspace_path = f.workspace_path), '{}'::jsonb) AS sources
-                  FROM filtered f
-                  GROUP BY f.workspace_path
-                  ORDER BY requests DESC, last_activity DESC
-                  LIMIT 100`, params),
-      pool.query(`SELECT DATE(uma.created_at)::text AS date,
-                         COUNT(*)::int AS requests,
-                         COALESCE(SUM(uma.tokens_used), 0)::bigint AS tokens,
-                         COALESCE(SUM(uma.cost), 0)::numeric AS cost,
-                         COUNT(DISTINCT uma.workspace_path)::int AS projects
-                  ${base}
-                  GROUP BY DATE(uma.created_at)
-                  ORDER BY date ASC`, params)
-    ]);
+    const { summary, projects, daily } = await readProjectUsageOverview(pool, {
+      userId, start: req.query.start, end: req.query.end, days, source,
+    });
     const status = await getMessageAnalysisStatus(userId);
-    res.json({ summary: { ...(summaryResult.rows[0] || {}), analysis_status: status }, projects: projectResult.rows, daily: dailyResult.rows });
+    res.json({ summary: { ...summary, analysis_status: status }, projects, daily });
   } catch (error) {
     Logger.error('[获取用户项目工作统计] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

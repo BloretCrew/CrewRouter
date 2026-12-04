@@ -490,6 +490,7 @@ async function runUsagePagination() {
     await testHistoricalModelLookup(client);
     await testUsagePageIndexes(client, cluster.connection);
     await testUsageOverviews(client);
+    await testProjectUsageOverview(client);
     await testUsageFilterOptions(client);
     await testAdminMultiStats(client);
     console.log('PASS usage-log pagination, CSV export, single-scan usage overviews and filter options');
@@ -497,6 +498,59 @@ async function runUsagePagination() {
     try { await client.end(); }
     finally { cluster.stop(); }
   }
+}
+
+async function testProjectUsageOverview(client) {
+  const { readProjectUsageOverview } = require('../utils/project-usage-overview');
+  await client.query(`CREATE TEMP TABLE usage_message_analysis (
+    user_id int, created_at timestamp, workspace_path text, request_source text NOT NULL,
+    tokens_used bigint, cost numeric, total_characters int
+  );
+  INSERT INTO usage_message_analysis VALUES
+    (41, '2026-11-01 10:00', '/alpha', 'codex', 2000000000, 0.25, 10),
+    (41, '2026-11-02 10:00', '/alpha', 'hermes', 2000000000, 0.50, 20),
+    (41, '2026-11-02 10:00', '/beta', 'codex', 40, 0.10, 5),
+    (41, '2026-11-02 10:00', '/gamma', 'codex', NULL, NULL, NULL),
+    (41, '2026-11-02', ' ', 'codex', 99, 0, 5),
+    (41, '2026-11-03', '/outside', 'codex', 99, 0, 5),
+    (42, '2026-11-01', '/private', 'codex', 99, 0, 5)`);
+  const queries = [];
+  const handler = loadHandler('routes/user/usage.js', '/project-stats', {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      return client.query(sql, params);
+    },
+  }, { readProjectUsageOverview, getMessageAnalysisStatus: async userId => ({ userId }) });
+  async function report(query) {
+    const res = response();
+    await handler({ authUser: { id: 41 }, query }, res);
+    assert.equal(res.statusCode, 200);
+    return res.data;
+  }
+  const range = { start: '2026-11-01', end: '2026-11-02' };
+  const { summary, projects, daily } = await report(range);
+  assert.deepEqual([summary.requests, summary.tokens, summary.cost, summary.projects, summary.active_days], [4, '4000000040', '0.85', 3, 2]);
+  assert.deepEqual(summary.analysis_status, { userId: 41 });
+  assert.deepEqual(projects.map(project => project.workspace_path), ['/alpha', '/beta', '/gamma']);
+  assert.deepEqual(projects[0].sources, { codex: 1, hermes: 1 });
+  assert.equal(projects[0].avg_characters, 15);
+  assert.equal(projects[2].avg_characters, null);
+  assert.deepEqual(daily.map(row => [row.date, row.requests, row.projects]), [['2026-11-01', 1, 1], ['2026-11-02', 3, 3]]);
+  assert.equal(queries.length, 1);
+  const [{ sql, params }] = queries;
+  const { rows } = await client.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + sql, params);
+  function analysisScans(node) {
+    return Number(node['Relation Name'] === 'usage_message_analysis')
+      + (node.Plans || []).reduce((total, child) => total + analysisScans(child), 0);
+  }
+  assert.equal(analysisScans(rows[0]['QUERY PLAN'][0].Plan), 1);
+  const filtered = await report({ ...range, request_source: ' CODEX ' });
+  assert.equal(filtered.summary.requests, 3);
+  assert.deepEqual(filtered.projects[0].sources, { codex: 1 });
+  const empty = await report({ ...range, request_source: 'unknown' });
+  assert.deepEqual([empty.summary.requests, empty.summary.projects, empty.summary.first_activity], [0, 0, null]);
+  assert.equal(empty.projects.length + empty.daily.length, 0);
+  await client.query('DROP TABLE usage_message_analysis');
 }
 
 function usageScans(node) {
