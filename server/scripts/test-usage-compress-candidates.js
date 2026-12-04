@@ -175,6 +175,34 @@ test('同一次压缩的后续候选页沿用起始年龄阈值', async context 
   assert.deepEqual(pages, [['old'], []]);
 });
 
+test('压缩分页游标跨数据库日期格式保持顺序和微秒精度', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-cursor-format');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb);
+    INSERT INTO usage_records (created_at, plugin_meta)
+    SELECT started_at::timestamp, jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id))
+    FROM (VALUES ('earliest', '0001-02-01 10:00:00 BC'),
+      ('b', '2025-02-01 10:00:00.000001'), ('a', '2025-02-01 10:00:00.000002'),
+      ('last', 'infinity'), ('undated', NULL)) sessions(session_id, started_at)
+    CROSS JOIN generate_series(1, 2);`);
+  const pages = [];
+  const pool = poolOnClient(async (sql, params) => {
+    if (sql.includes('HAVING COUNT(*) >= 2')) {
+      await db.query("SELECT set_config('DateStyle', $1, false)", [pages.length === 1 ? 'SQL, DMY' : 'ISO, MDY']);
+      const result = await db.query(sql, params);
+      pages.push(result.rows.map(row => row.session_id));
+      return result;
+    }
+    if (sql.includes('AS archived')) return { rows: [] };
+    return db.query(sql, params);
+  });
+  const { compressBatch } = loadCompression(pool);
+  await compressBatch(0, { dryRun: true, maxTotalSessions: 1, checkHealth: false });
+  assert.deepEqual(pages, [['earliest'], ['b'], ['a'], ['last'], ['undated'], []]);
+});
+
 test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-transaction');
   const options = { ...cluster.connection, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000 };

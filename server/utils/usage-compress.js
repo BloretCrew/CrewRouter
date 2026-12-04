@@ -151,7 +151,9 @@ async function readCompressibleSessions(cutoff, batchSize, after) {
   }
   const r = await pool.query(`
     SELECT ${SESSION_ID} AS session_id, MIN(u.created_at) AS first_ts,
-      MIN(u.created_at)::text AS cursor_time, COUNT(*)::int AS record_count
+      CASE WHEN isfinite(MIN(u.created_at)) THEN to_char(MIN(u.created_at), 'YYYY-MM-DD HH24:MI:SS.US AD')
+        ELSE MIN(u.created_at)::text END AS cursor_time,
+      COUNT(*)::int AS record_count
     FROM usage_records u
     WHERE ${SESSION_ID} IS NOT NULL
     GROUP BY 1
