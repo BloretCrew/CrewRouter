@@ -37,6 +37,9 @@ const SNAPSHOT_ELIGIBILITY = `NOT EXISTS (
   WHERE purged.user_id = COALESCE(usage_records.user_id, 0)
     AND purged.agg_date = usage_records.created_at::date
 )`;
+const missingSnapshotMembership = usageId => `NOT EXISTS (
+  SELECT 1 FROM usage_daily_snapshot_records membership WHERE membership.usage_id = ${usageId}
+)`;
 
 let aggTableReady = false;
 let aggTableRetryAt = 0;
@@ -263,7 +266,9 @@ async function aggregateDateRange(startDate, endDate) {
          AND ${SNAPSHOT_ELIGIBILITY}
      ), recorded_membership AS (
        INSERT INTO usage_daily_snapshot_records (usage_id)
-       SELECT id FROM snapshot_records ORDER BY id
+       SELECT id FROM snapshot_records
+       WHERE ${missingSnapshotMembership('snapshot_records.id')}
+       ORDER BY id
        ON CONFLICT (usage_id) DO NOTHING
      )
      INSERT INTO ${AGG_TABLE} AS existing (${DAILY_USAGE_KEYS}, ${AGG_METRICS.join(', ')}, tracks_requests)
@@ -367,9 +372,7 @@ async function runDailyAggCatchup() {
   const { rows: dates } = await pool.query(
     `SELECT to_char(created_at::date, 'YYYY-MM-DD') AS date FROM usage_records
      WHERE created_at < $1::date AND ${SNAPSHOT_ELIGIBILITY}
-       AND NOT EXISTS (
-         SELECT 1 FROM usage_daily_snapshot_records membership WHERE membership.usage_id = usage_records.id
-       )
+       AND ${missingSnapshotMembership('usage_records.id')}
        AND NOT EXISTS (
          SELECT 1 FROM ${AGG_TABLE} snapshot
          WHERE NOT snapshot.tracks_requests AND snapshot.agg_date = usage_records.created_at::date

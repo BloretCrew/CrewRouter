@@ -50,6 +50,15 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   await ensurePurgedUsageHistory(client);
   const { ensureUsageDailyAggTable, aggregateDateRange, backfillDailyAgg, computeDualPlan } = loadUsageAgg(client);
   await ensureUsageDailyAggTable();
+  await client.query(`CREATE TABLE snapshot_insert_attempts (usage_id bigint);
+    CREATE FUNCTION count_snapshot_insert_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      INSERT INTO snapshot_insert_attempts VALUES (NEW.usage_id);
+      RETURN NEW;
+    END;
+    $$;
+    CREATE TRIGGER count_snapshot_insert_attempt BEFORE INSERT ON usage_daily_snapshot_records
+    FOR EACH ROW EXECUTE FUNCTION count_snapshot_insert_attempt();`);
 
   const aggregate = () => aggregateDateRange('2026-01-01', '2026-01-01');
   const snapshotIds = async () => (await client.query('SELECT usage_id FROM usage_daily_snapshot_records ORDER BY usage_id'))
@@ -68,6 +77,9 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   });
   assert.equal((await aggregate()).rows, 0);
   assert.deepEqual(await read(), initial);
+  const snapshotInsertAttempts = async () => (await client.query('SELECT usage_id FROM snapshot_insert_attempts ORDER BY usage_id'))
+    .rows.map(row => row.usage_id);
+  assert.deepEqual(await snapshotInsertAttempts(), ['1', '2', '3']);
 
   await client.query('UPDATE usage_records SET latency_ms = 101 WHERE id = 1');
   assert.equal((await aggregate()).rows, 1);
@@ -112,6 +124,7 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
   assert.deepEqual(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 0), updated[0]);
   assert.equal(afterPurge.find(row => row.agg_date === '2026-01-01' && row.user_id === 1 && row.model_id === '').tokens_used, 8);
   assert.equal((await aggregate()).rows, 0);
+  assert.deepEqual(await snapshotInsertAttempts(), ['1', '2', '3', '4', '5', '7']);
 });
 
 test('归档表探测失败有退避，并在表上线后自动恢复', async () => {
