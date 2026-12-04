@@ -315,6 +315,21 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   assert.deepEqual(queries.at(-1).filter(row => row.is_page_row).map(row => row.id), [165, 166]);
   assert.deepEqual(nullCursor.records.map(({ id, messages }) => ({ id, messages })).sort((left, right) => left.id - right.id), longSession.slice(-3, -1));
 
+  // 缺失全量锚点的增量记录只能展示各自保存的消息，旧增量无法恢复它们的上下文。
+  await db.query(`
+    INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages, storage_mode, delta_seq, delta_base)
+    SELECT id, 42, NOW(), '{"session_identity":{"logicalSessionKey":"missing-anchor"}}',
+      jsonb_build_array(id), 'delta', id, 1
+    FROM generate_series(200, 299) id
+  `);
+  const missingAnchor = await request({ pageSize: 2 }, 'missing-anchor');
+  assert.equal(missingAnchor.total, 100);
+  assert.equal(missingAnchor.nextCursor.beforeId, 298);
+  assert.deepEqual(missingAnchor.records.map(({ id, messages }) => ({ id, messages })), [
+    { id: 298, messages: [298] }, { id: 299, messages: [299] },
+  ]);
+  assert.deepEqual(queries.at(-1).map(row => row.id), [298, 299]);
+
   await db.query(`ALTER TABLE usage_records ALTER COLUMN id TYPE bigint;
     INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
     VALUES (9223372036854775806, 42, NOW(), '{"attribution":{"sessionId":"bigint-cursor"}}', '["older"]'),

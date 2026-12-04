@@ -58,12 +58,13 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
       ), chain_rows AS (
         SELECT id, true AS is_page_row FROM page_rows
         UNION ALL
+        -- 没有全量锚点时，页前增量无法为解码器建立上下文。
         SELECT usage.id, false FROM usage_records usage
-        CROSS JOIN first_row first CROSS JOIN first_delta LEFT JOIN anchor ON true
+        CROSS JOIN first_row first CROSS JOIN anchor
         WHERE ${scopedUsage}
           AND usage.delta_seq IS NOT NULL
           AND ${orderKey('usage')} < ${orderKey('first')}
-          AND (anchor.id IS NULL OR ${orderKey('usage')} >= ${orderKey('anchor')})
+          AND ${orderKey('usage')} >= ${orderKey('anchor')}
       ), metadata AS (
         SELECT has_delta,
                CASE WHEN has_delta THEN (SELECT COUNT(*)::int FROM usage_records WHERE ${sessionWhere})
