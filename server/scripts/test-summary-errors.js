@@ -152,6 +152,26 @@ async function main() {
   assert.equal(records[0].eventsTruncated, true);
   assert.equal(records[0].events[0].text, 'history-5');
   assert.deepEqual(records.slice(1).map(record => record.events.map(event => event.text)), [['new turn'], ['unrelated request']]);
+
+  let sharedContentReads = 0;
+  const original = { role: 'user', get content() { sharedContentReads++; return 'shared user text'; } };
+  const toolCall = { role: 'assistant', tool_calls: [{ id: 'shared', function: { name: 'lookup', arguments: '{}' } }] };
+  const resultMessage = { role: 'tool', tool_call_id: 'shared', content: 'result' };
+  const prefix = [original, toolCall];
+  const detailRows = [
+    { id: 10, messages: prefix, reasoning_content: 'first reasoning', response: 'first response' },
+    { id: 11, messages: [...prefix, resultMessage, { role: 'user', content: 'next user text' }], response: 'second response' },
+    { id: 12, messages: [{ role: 'user', content: 'new context' }, resultMessage], response: 'third response' },
+  ];
+  sessionShared.parseMessagesToEvents(prefix);
+  const readsPerParse = sharedContentReads;
+  sharedContentReads = 0;
+  const reused = sessionShared.buildDetailRecords(detailRows);
+  assert.equal(sharedContentReads, readsPerParse);
+  const reopened = detailRows.map(row => ({ ...row, messages: JSON.parse(JSON.stringify(row.messages)) }));
+  assert.deepEqual(reused, sessionShared.buildDetailRecords(reopened));
+  assert.equal(reused[1].events.find(event => event.type === 'tool_result').name, 'lookup');
+  assert.equal(reused[2].events.find(event => event.type === 'tool_result').name, null);
   for (const count of [1, 13, 20, 30]) {
     const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(1494, '文') }));
     const text = events.map(event => `[用户] ${event.text}`).join('\n');

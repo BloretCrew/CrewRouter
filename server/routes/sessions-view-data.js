@@ -338,20 +338,37 @@ function buildExcerpt(text, keyword) {
 }
 
 function buildDetailRecords(rawRows) {
+  let previousMessages = [];
+  let messageEvents = [];
+  let pendingToolNames = Object.create(null);
   let previousEvents = [];
   let previousSerialized = [];
   const merged = [];
   for (const row of rawRows) {
-    const events = parseMessagesToEvents(row.messages);
+    const messages = Array.isArray(row.messages) ? row.messages : [];
+    // 增量解码复用前缀消息对象。只有完整保留前一条上下文时才沿用工具调用索引。
+    const extendsPrevious = previousMessages.length <= messages.length &&
+      previousMessages.every((message, index) => message === messages[index]);
+    if (!extendsPrevious) {
+      pendingToolNames = Object.create(null);
+      messageEvents = [];
+    }
+    const startIndex = extendsPrevious ? previousMessages.length : 0;
+    if (startIndex < messages.length) {
+      const newMessageEvents = parseMessagesToEvents(messages, { startIndex, pendingToolNames });
+      messageEvents = messageEvents.concat(newMessageEvents);
+    }
+    previousMessages = messages;
+    let events = messageEvents;
     // 列级 reasoning_content（响应侧思考）有而消息流里没有 thinking 时补充
     const reasoningHead = truncStr(String(row.reasoning_content || '').trim(), LIMIT_THINKING);
     if (reasoningHead && !events.some(e => e.type === 'thinking')) {
-      events.unshift({ type: 'thinking', preview: reasoningHead, truncated: String(row.reasoning_content).length > LIMIT_THINKING });
+      events = [{ type: 'thinking', preview: reasoningHead, truncated: String(row.reasoning_content).length > LIMIT_THINKING }, ...events];
     }
     // 响应正文（模型最终回复）作为 assistant 文本事件追加
     const responseText = truncStr(String(row.response || '').trim(), LIMIT_TEXT);
     if (responseText) {
-      events.push({ type: 'text', role: 'assistant', text: responseText, truncated: String(row.response).length > LIMIT_TEXT });
+      events = events.concat({ type: 'text', role: 'assistant', text: responseText, truncated: String(row.response).length > LIMIT_TEXT });
     }
     // 跨请求增量去重：客户端每请求重放全量上下文，相邻记录的 events 有长公共前缀。
     // 只保留相对前一条记录新增的尾部事件；完全相同则 events 置空（前端跳过渲染）。
@@ -359,10 +376,14 @@ function buildDetailRecords(rawRows) {
     let common = 0;
     const maxCommon = Math.min(events.length, previousEvents.length);
     while (common < maxCommon) {
+      if (events[common] === previousEvents[common]) {
+        serialized.push(previousSerialized[common]);
+        common++;
+        continue;
+      }
       const current = JSON.stringify(events[common]);
       serialized.push(current);
-      const previous = common < previousSerialized.length
-        ? previousSerialized[common] : JSON.stringify(previousEvents[common]);
+      const previous = previousSerialized[common] ?? JSON.stringify(previousEvents[common]);
       if (current !== previous) break;
       common++;
     }
