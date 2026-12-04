@@ -2,6 +2,7 @@
 
 const { text } = require('./pages-common');
 const { kpiCard } = require('./graphics');
+const { formatTime } = require('../lib/format');
 
 function securitySettingsPage(runtime) {
   return {
@@ -15,7 +16,7 @@ function securitySettingsPage(runtime) {
         const device = passkey.deviceType === 'multiDevice' ? '同步通行密钥' : '本机通行密钥';
         const credentialId = String(passkey.credentialID || '');
         const shortId = credentialId ? `${credentialId.slice(0, 12)}…` : '编号未知';
-        return { label: `${device} ${index + 1} · ${shortId}`, detail: `创建于：${passkey.createdAt ? text(passkey.createdAt) : '未知'}`, run: async ctx => {
+        return { label: `${device} ${index + 1} · ${shortId}`, detail: `创建于：${passkey.createdAt ? formatTime(passkey.createdAt) : '未知'}`, run: async ctx => {
           const choice = await ctx.choose(`${device} · ${shortId}`, [{ label: '删除此通行密钥', value: 'delete' }, { label: '返回', value: 'cancel' }]);
           if (choice !== 'delete') return;
           if (!credentialId || !await ctx.confirm('删除通行密钥', '此设备将不能再使用该通行密钥登录。继续？')) return;
@@ -86,7 +87,7 @@ function notificationSettingsPage(runtime) {
         { label: `请求错误提醒：${settings.notifyErrors !== false ? '开启' : '关闭'}` },
         ...(settingsResult.status === 'rejected' ? [{ label: settingsResult.reason.message || '通知设置读取失败' }] : []),
       ];
-      const notificationsRows = notifications.slice(0, 30).map(item => ({
+      const notificationsRows = notifications.map(item => ({
         label: `${item.read_at ? '已读' : '未读'} · ${item.title || item.type || '通知'} · ${text(item.created_at)}`,
         detail: item.body || '',
         run: async ctx => {
@@ -119,11 +120,12 @@ function notificationSettingsPage(runtime) {
           { label: '编辑通知设置', run: async ctx => {
             const values = await ctx.form('编辑通知设置', [
               { name: 'barkEnabled', label: '启用 Bark', type: 'boolean', value: settings.barkEnabled === true },
-              { name: 'barkServerKey', label: 'Bark Server Key（密钥不回显）', secret: true, value: '' },
+              { name: 'barkServerKey', label: `Bark Server Key（${settings.barkServerKey ? '已配置；留空保持现有' : '未配置'}）`, secret: true, value: '' },
+              { name: 'clearBarkServerKey', label: '清除已保存的 Server Key', type: 'boolean', value: false },
               { name: 'barkEndpoint', label: 'Bark Endpoint', value: settings.barkEndpoint || 'https://api.day.app' },
               { name: 'notifyQuota', label: '额度不足通知', type: 'boolean', value: settings.notifyQuota !== false },
               { name: 'notifyErrors', label: '请求错误通知', type: 'boolean', value: settings.notifyErrors !== false },
-            ], { description: settings.barkServerKey ? '服务端不提供密钥遮蔽回填；保存配置时若启用 Bark，需要重新输入 Server Key。留空会清除已保存密钥。' : '启用 Bark 需要填写 Server Key。' });
+            ], { description: settings.barkServerKey ? 'Server Key 已配置但不会回显；新密钥留空表示保持现有值。只有勾选“清除已保存的 Server Key”才会删除。' : '启用 Bark 需要填写 Server Key。' });
             if (!values) return;
             const endpoint = String(values.barkEndpoint || '').trim();
             let parsedEndpoint;
@@ -132,12 +134,15 @@ function notificationSettingsPage(runtime) {
               await ctx.show('Bark 服务地址无效', '请输入完整的 HTTP 或 HTTPS 地址，不要包含用户名、密码、查询参数或片段。'); return;
             }
             const privateHttpNotice = parsedEndpoint.protocol === 'http:' ? 'HTTP 地址仅适用于本机/内网，并且必须已由管理员加入 CR_BARK_PRIVATE_ORIGINS 白名单；公网地址必须使用 HTTPS。服务器会执行最终校验。\\n' : '';
-            if (values.barkEnabled && !String(values.barkServerKey || '').trim()) {
-              await ctx.show('需要 Server Key', '启用 Bark 前请输入 Server Key。'); return;
-            }
-            const keyAction = String(values.barkServerKey || '').trim() ? '更新已配置密钥' : settings.barkServerKey ? '清除已保存密钥' : '未配置密钥';
+            const newServerKey = String(values.barkServerKey || '').trim();
+            const clearServerKey = values.clearBarkServerKey === true;
+            if (clearServerKey && values.barkEnabled) { await ctx.show('无法清除 Server Key', '清除 Server Key 前请先关闭 Bark 推送。'); return; }
+            if (values.barkEnabled && !newServerKey && !settings.barkServerKey) { await ctx.show('需要 Server Key', '启用 Bark 前请输入 Server Key。'); return; }
+            const keyAction = newServerKey ? '更新密钥' : clearServerKey ? '清除已保存密钥' : settings.barkServerKey ? '保持现有密钥' : '未配置密钥';
             if (!await ctx.confirm('保存通知设置', `${privateHttpNotice}Bark ${values.barkEnabled ? '启用' : '关闭'}\n服务地址：${endpoint}\nServer Key：${keyAction}\n额度不足通知：${values.notifyQuota ? '开启' : '关闭'} · 请求错误通知：${values.notifyErrors ? '开启' : '关闭'}\n密钥不会回显。`)) return;
-            await api('/api/user/notification-settings', { method: 'PUT', body: values });
+            const body = { ...values, barkServerKey: newServerKey || (clearServerKey ? '' : settings.barkServerKey || '') };
+            delete body.clearBarkServerKey;
+            await api('/api/user/notification-settings', { method: 'PUT', body });
             ctx.notify('通知设置已保存。'); await ctx.refresh();
           } },
           { label: '清空所有通知', disabled: notifications.length === 0 || notificationsResult.status === 'rejected', run: async ctx => {

@@ -4,7 +4,7 @@ const { loadConfig, getSession, loadServiceState, configPath, servicePath, sessi
 const { serviceStatus, readLogs, probeHealth } = require('../lib/service');
 const { formatBigNumber, formatCost, formatTime, relativePath } = require('../lib/format');
 const { text, loadParts, errorRows, bar } = require('./pages-common');
-const { progressSpans, barSpans, sparklineSpans, kpiCard } = require('./graphics');
+const { progressSpans, barSpans, sparklineSpans, kpiCard, verticalBarChartRows } = require('./graphics');
 
 function balancePage(runtime) {
   return {
@@ -39,8 +39,8 @@ function balancePage(runtime) {
         title: '当前积分',
         cardColumns: 2,
         cards: [
-          kpiCard({ label: '当前积分', value: `${Number(balance.balance || 0).toFixed(0)} 积分`, detail: '可用于支付超出 Team 限额的用量', borderFg: 'sage', valueFg: 'sage' }),
-          kpiCard({ label: '可退款余额', value: `${Number(balance.refund_balance || 0).toFixed(4)} 积分`, detail: '兑换码充值扣除手续费后的可退金额', borderFg: 'amber', valueFg: 'amber' }),
+          kpiCard({ label: '当前积分', icon: '◎', value: `${Number(balance.balance || 0).toFixed(0)} 积分`, detail: '可用于支付超出 Team 限额的用量', borderFg: 'sage', valueFg: 'sage' }),
+          kpiCard({ label: '可退款余额', icon: '◈', value: `${Number(balance.refund_balance || 0).toFixed(4)} 积分`, detail: '兑换码充值扣除手续费后的可退金额', borderFg: 'amber', valueFg: 'amber' }),
         ],
         rows: [
           ...(balanceResult.status === 'rejected' ? [{ label: `余额读取失败：${balanceResult.reason.message || '未知错误'}` }] : []),
@@ -121,11 +121,11 @@ function overviewPage(runtime) {
           title: '账户与用量',
           description: `最近 ${days} 天。`,
           cards: [
-            kpiCard({ label: '余额', value: `${formatCost(values.balance && values.balance.balance)} 积分`, detail: values.balance && values.balance.group ? `所属团队：${values.balance.group.name || ''}` : '', borderFg: 'sage', valueFg: 'sage' }),
-            kpiCard({ label: '请求', value: Number(summary.total_requests || 0).toLocaleString(), detail: '成功计费的请求', borderFg: 'rose', valueFg: 'rose' }),
-            kpiCard({ label: 'Token 用量', value: `${formatBigNumber(summary.total_tokens)} Token`, detail: '输入与输出 Token 合计', borderFg: 'line', valueFg: 'fg', extraLines: daily.length ? [{ spans: [{ text: '趋势 ', fg: 'dim' }, ...sparklineSpans(daily.slice(-7).map(row => row.tokens), 'sage')] }] : [] }),
-            kpiCard({ label: '费用（积分）', value: `${formatCost(summary.total_cost)} 积分`, detail: Number.isFinite(Number(summary.avg_latency)) && summary.avg_latency != null ? `平均响应时间 ${Math.round(Number(summary.avg_latency))} 毫秒` : '平均响应时间：暂无数据', borderFg: 'amber', valueFg: 'amber' }),
-            ...(Array.isArray(values.keys) ? [kpiCard({ label: 'API Key', value: `${values.keys.length} 个`, borderFg: 'line', valueFg: 'fg' })] : []),
+            kpiCard({ label: '余额', icon: '◎', value: `${formatCost(values.balance && values.balance.balance)} 积分`, detail: values.balance && values.balance.group ? `所属团队：${values.balance.group.name || ''}` : '', borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '请求', icon: '⚡', value: Number(summary.total_requests || 0).toLocaleString(), detail: '成功计费的请求', borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: 'Token 用量', icon: '◈', value: `${formatBigNumber(summary.total_tokens)} Token`, detail: '输入与输出 Token 合计', borderFg: 'line', valueFg: 'fg', extraLines: daily.length ? [{ spans: [{ text: '趋势 ', fg: 'dim' }, ...sparklineSpans(daily.slice(-7).map(row => row.tokens), 'sage')] }] : [] }),
+            kpiCard({ label: '费用（积分）', icon: '▮', value: `${formatCost(summary.total_cost)} 积分`, detail: Number.isFinite(Number(summary.avg_latency)) && summary.avg_latency != null ? `平均响应时间 ${Math.round(Number(summary.avg_latency))} 毫秒` : '平均响应时间：暂无数据', borderFg: 'amber', valueFg: 'amber' }),
+            ...(Array.isArray(values.keys) ? [kpiCard({ label: 'API Key', icon: '❖', value: `${values.keys.length} 个`, borderFg: 'line', valueFg: 'fg' })] : []),
           ],
           rows: [
             ...(values.current && values.current.currentModel ? [{ label: `当前模型：${values.current.currentModel.name || values.current.currentModel.id}`, spans: [{ text: '当前模型：', fg: 'dim' }, { text: values.current.currentModel.name || values.current.currentModel.id, fg: 'sage', bold: true }] }] : []),
@@ -133,6 +133,7 @@ function overviewPage(runtime) {
         });
         if (daily.length) {
           const recent = daily.slice(-7);
+          const chartRows = verticalBarChartRows(daily.slice(-14), { height: 4, valueKey: 'tokens', labelKey: row => String(row.date || '').slice(5), fg: 'sage', barWidth: 2, gap: 1, maxItems: 14 });
           sections.push({
             title: '最近每日用量',
             rows: recent.map(row => ({
@@ -146,6 +147,9 @@ function overviewPage(runtime) {
               ],
             })),
           });
+          if (chartRows.length) {
+            sections.push({ title: '每日用量趋势', description: '最近 14 天 Token 消耗柱状图。', rows: chartRows });
+          }
         }
       }
       return {

@@ -4,7 +4,7 @@ const { getStats, getStatsFilters, getLatencyStats, getMessageStats, getUsageLog
 const { ApiError } = require('../lib/client');
 const { formatBigNumber, formatCost, formatTime } = require('../lib/format');
 const { text } = require('./pages-common');
-const { progressSpans, barSpans, sparklineSpans, kpiCard } = require('./graphics');
+const { progressSpans, barSpans, sparklineSpans, kpiCard, stackedBarSpans, verticalBarChartRows } = require('./graphics');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
@@ -70,11 +70,11 @@ function usagePage(runtime) {
         title: '统计概览', toolbar: true, actionLayout: 'chips',
         description: `统计周期：${periodLabel}${Object.keys(filters).length ? ` · 已应用筛选 ${Object.keys(filters).length} 项` : ''}。`,
         cards: [
-          kpiCard({ label: '总请求数', value: summary.requests.toLocaleString(), detail: `日均 ${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose' }),
-          kpiCard({ label: '总 Token 消耗', value: formatBigNumber(summary.tokens), detail: `输入 ${formatBigNumber(summary.promptTokens)} · 输出 ${formatBigNumber(summary.completionTokens)}`, borderFg: 'line', valueFg: 'fg' }),
-          kpiCard({ label: '总积分消耗', value: `${formatCost(summary.cost)} 积分`, detail: `日均 ${formatCost(summary.cost / Math.max(summary.daily.length, 1))} 积分`, borderFg: 'amber', valueFg: 'amber' }),
-          kpiCard({ label: '平均延迟', value: `${Math.round(summary.avgLatency)} 毫秒`, detail: `${summary.requests ? `平均 ${formatBigNumber(Math.round(summary.tokens / summary.requests))} Token/请求` : '暂无请求'}`, borderFg: 'line', valueFg: 'fg' }),
-          kpiCard({ label: '客户端识别率', value: `${summary.identifiedRate.toFixed(1)}%`, detail: `${summary.activeSources} 种来源 · ${formatBigNumber(summary.unknownRequests)} 次未识别`, borderFg: 'sage', valueFg: 'sage' }),
+          kpiCard({ label: '总请求数', icon: '⚡', value: summary.requests.toLocaleString(), detail: `日均 ${Math.round(summary.requests / Math.max(summary.daily.length, 1)).toLocaleString()} 次`, borderFg: 'rose', valueFg: 'rose' }),
+          kpiCard({ label: '总 Token 消耗', icon: '◈', value: formatBigNumber(summary.tokens), detail: `输入 ${formatBigNumber(summary.promptTokens)} · 输出 ${formatBigNumber(summary.completionTokens)}`, borderFg: 'line', valueFg: 'fg', extraLines: summary.tokens > 0 ? [{ spans: [{ text: '构成 ', fg: 'dim' }, ...stackedBarSpans([{ value: Math.max(0, summary.promptTokens - summary.cachedTokens), fg: 'rose' }, { value: summary.cachedTokens, fg: 'sage' }, { value: summary.completionTokens, fg: 'amber' }], 14)] }] : [] }),
+          kpiCard({ label: '总积分消耗', icon: '◎', value: `${formatCost(summary.cost)} 积分`, detail: `日均 ${formatCost(summary.cost / Math.max(summary.daily.length, 1))} 积分`, borderFg: 'amber', valueFg: 'amber' }),
+          kpiCard({ label: '平均延迟', icon: '⏱', value: `${Math.round(summary.avgLatency)} 毫秒`, detail: `${summary.requests ? `平均 ${formatBigNumber(Math.round(summary.tokens / summary.requests))} Token/请求` : '暂无请求'}`, borderFg: 'line', valueFg: 'fg' }),
+          kpiCard({ label: '客户端识别率', icon: '◉', value: `${summary.identifiedRate.toFixed(1)}%`, detail: `${summary.activeSources} 种来源 · ${formatBigNumber(summary.unknownRequests)} 次未识别`, borderFg: 'sage', valueFg: 'sage' }),
         ],
       }];
       sections.push({ title: 'Prompt 缓存命中', cards: [
@@ -133,13 +133,17 @@ function usagePage(runtime) {
           if (query.include_quota && result.provider_quota) sections.push({ title: '供应商额度参照', tab: 'multi', description: '额度是独立上游账户观测值，不应与请求消费金额直接相加。', rows: arrayOrEmpty(result.provider_quota.accounts).slice(0, 30).map(account => ({ label: `${account.provider_name || account.provider_id || '未知供应商'} · ${account.label || account.account_id || '额度账户'}`, detail: `${account.used ?? '未知'} / ${account.total ?? '未知'}${account.unit ? ` ${account.unit}` : ''} · ${account.used_percent == null ? '使用率未知' : `${Number(account.used_percent).toFixed(1)}%`}` })) });
         }
       }
-      if (runtime.usageTab === 'daily') sections.push({ title: '每日详细数据', tab: 'daily', toolbar: true, tableMinWidth: 68, columns: [
-        { key: 'date', label: '日期', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.13 }, { key: 'input', label: 'Prompt Token', ratio: 0.15 },
-        { key: 'output', label: 'Completion Token', ratio: 0.15 }, { key: 'cached', label: '缓存命中', ratio: 0.14 }, { key: 'cost', label: '积分', ratio: 0.12 }, { key: 'latency', label: '平均延迟', ratio: 0.13 },
-      ], description: `每日请求、Token、缓存命中、积分与平均延迟 · ${periodLabel}`, rows: summary.daily.slice(-30).map(row => ({ label: row.date || '未知日期', cells: {
-        date: row.date || '未知日期', requests: Number(row.requests || 0).toLocaleString(), input: formatBigNumber(row.prompt_tokens),
-        output: formatBigNumber(row.completion_tokens), cached: `${formatBigNumber(row.cached_tokens)} Token`, cost: formatCost(row.cost), latency: `${Math.round(Number(row.avg_latency || 0))} 毫秒`,
-      } })) });
+      if (runtime.usageTab === 'daily') {
+        const dailyChartRows = verticalBarChartRows(summary.daily.slice(-20), { height: 5, valueKey: 'requests', labelKey: row => String(row.date || '').slice(5), fg: 'rose', barWidth: 2, gap: 1, maxItems: 20 });
+        sections.push({ title: '每日详细数据', tab: 'daily', toolbar: true, tableMinWidth: 68, columns: [
+          { key: 'date', label: '日期', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.13 }, { key: 'input', label: 'Prompt Token', ratio: 0.15 },
+          { key: 'output', label: 'Completion Token', ratio: 0.15 }, { key: 'cached', label: '缓存命中', ratio: 0.14 }, { key: 'cost', label: '积分', ratio: 0.12 }, { key: 'latency', label: '平均延迟', ratio: 0.13 },
+        ], description: `每日请求、Token、缓存命中、积分与平均延迟 · ${periodLabel}`, rows: summary.daily.slice(-30).map(row => ({ label: row.date || '未知日期', cells: {
+          date: row.date || '未知日期', requests: Number(row.requests || 0).toLocaleString(), input: formatBigNumber(row.prompt_tokens),
+          output: formatBigNumber(row.completion_tokens), cached: `${formatBigNumber(row.cached_tokens)} Token`, cost: formatCost(row.cost), latency: `${Math.round(Number(row.avg_latency || 0))} 毫秒`,
+        } })) });
+        if (dailyChartRows.length) sections.push({ title: '每日请求趋势图', tab: 'daily', description: `最近 ${Math.min(20, summary.daily.length)} 天请求量柱状图`, rows: dailyChartRows });
+      }
       if (runtime.usageTab === 'hourly') {
         const hourly = Array.from({ length: 24 }, (_, hour) => {
           const row = (Array.isArray(stats.hourly) ? stats.hourly : []).find(item => Number(item.hour) === hour) || {};
@@ -157,6 +161,12 @@ function usagePage(runtime) {
           ], rows: hourly.map(item => { const requestWidth = Math.round(item.requests / maxRequests * 12); const tokenWidth = Math.round(item.tokens / maxTokens * 8); return { label: `${String(item.hour).padStart(2, '0')}:00`, cells: {
             hour: `${String(item.hour).padStart(2, '0')}:00`, requests: item.requests.toLocaleString(), requests_bar: `[${'█'.repeat(requestWidth)}${'░'.repeat(12 - requestWidth)}]`, tokens: formatBigNumber(item.tokens), tokens_bar: `[${'█'.repeat(tokenWidth)}${'░'.repeat(8 - tokenWidth)}]`,
           } }; }) });
+        sections.push({
+          title: '24 小时请求分布图',
+          tab: 'hourly',
+          description: '24 小时请求量柱状图',
+          rows: verticalBarChartRows(hourly, { height: 5, valueKey: 'requests', labelKey: item => String(item.hour).padStart(2, '0'), fg: 'amber', barWidth: 2, gap: 1, maxItems: 24 }),
+        });
       }
       if (runtime.usageTab === 'models') {
         const modelRows = (summary.byModel || []).map(row => {

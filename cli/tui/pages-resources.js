@@ -564,10 +564,18 @@ function keysPage(runtime) {
       const allKeys = keysResult.value;
       const tags = tagsResult.status === 'fulfilled' ? (Array.isArray(tagsResult.value) ? tagsResult.value : []) : [];
       const activeTag = runtime.apiKeyTagFilter || '';
-      const keySearch = String(runtime.apiKeySearch || '').toLowerCase();
+      const keySearch = String(runtime.apiKeySearch || '').trim().toLowerCase();
+      const searchTerms = keySearch.split(/\s+/).filter(Boolean);
       const keys = allKeys.filter(key => {
         const matchTag = !activeTag || (Array.isArray(key.tags) && key.tags.some(tag => String(tag.id) === String(activeTag)));
-        const matchSearch = !keySearch || [key.name, key.key_prefix, key.current_model_name, key.current_model_id, key.owner?.username, ...(key.tags || []).map(tag => tag.name), ...(key.members || []).map(member => member.username)].some(value => String(value || '').toLowerCase().includes(keySearch));
+        const permissions = Array.isArray(key.permissions) ? key.permissions : key.permissions && typeof key.permissions === 'object' ? Object.keys(key.permissions).filter(permission => key.permissions[permission]) : [];
+        const modelNames = Array.isArray(key.model_queue) ? key.model_queue.flatMap(model => [model.name, model.model_name, model.model_id]) : [];
+        const statusText = key.enabled === false ? '已禁用 停用' : '有效 启用';
+        const searchIndex = [key.name, key.key_prefix, key.key_value, key.custom_model_name, key.current_model_name, key.current_model_id,
+          key.owner?.username, key.owner?.email, key.provider_name, key.key_group, key.is_co_key ? 'co-key cokey' : '', statusText,
+          ...permissions, ...modelNames, ...(key.tags || []).map(tag => tag.name), ...(key.members || []).flatMap(member => [member.username, member.email])]
+          .map(value => String(value || '').toLowerCase()).join(' ');
+        const matchSearch = !searchTerms.length || searchTerms.every(term => searchIndex.includes(term));
         return matchTag && matchSearch;
       });
       const authorizations = authorizationsResult.status === 'fulfilled' && Array.isArray(authorizationsResult.value?.authorizations) ? authorizationsResult.value.authorizations : [];
@@ -590,18 +598,19 @@ function keysPage(runtime) {
         const modelDisplay = key.current_model_name || key.current_model_id || '未绑定模型';
         const queueLen = Array.isArray(key.model_queue) ? key.model_queue.length : 0;
         const expiresDisplay = key.expires_at ? formatTime(key.expires_at) : '永不过期';
-        const actionHint = key.is_owner === true ? 'Enter 管理' : 'Enter 查看';
+        const actionHint = key.is_owner === true && !key.is_system ? 'Enter 管理' : key.is_owner === false && key.is_co_key ? 'Enter 查看 / 退出' : 'Enter 查看';
         const keyTagsText = Array.isArray(key.tags) && key.tags.length ? key.tags.map(tag => tag.name).join('、') : '';
         const runKeyActions = async ctx => {
           const actions = [
             { label: '查看详情', value: 'detail' },
             ...(key.is_owner === true ? [{ label: '设置标签', value: 'tags' }, { label: `管理共同成员（${Array.isArray(key.members) ? key.members.length : 0}）`, value: 'members' }, { label: '管理 API Key 权限', value: 'permissions' }] : []),
             ...(key.is_owner === true ? [{ label: '查看 Claude Code 配置（包含 Key 明文）', value: 'config' }] : []),
-            { label: 'API Key 附加选项', value: 'options' },
-            { label: 'API Key 签名设置', value: 'signature' },
-            { label: key.enabled === false ? '启用 Key' : '停用 Key', value: 'toggle' },
-            { label: '重命名', value: 'rename' },
-            { label: '删除 Key', value: 'delete' },
+            ...(!key.is_system ? [{ label: 'API Key 附加选项', value: 'options' }, { label: 'API Key 签名设置', value: 'signature' }] : []),
+            ...(key.is_owner === false ? (key.is_co_key ? [{ label: '退出 Co-Key', value: 'leave' }] : []) : key.is_system ? [] : [
+              { label: key.enabled === false ? '启用 Key' : '停用 Key', value: 'toggle' },
+              { label: '重命名', value: 'rename' },
+              { label: '删除 Key', value: 'delete' },
+            ]),
           ];
           const choice = await ctx.choose('API Key 操作', actions, { description: key.name || key.key_prefix || `Key ${key.id}` });
           if (choice === 'detail') {
@@ -619,6 +628,13 @@ function keysPage(runtime) {
               `标签：${Array.isArray(key.tags) && key.tags.length ? key.tags.map(tag => tag.name).join('、') : '无'}`,
               key.is_owner === true && `共同成员：${memberList.length ? memberList.map(member => `${member.username || '未知'}（${member.email || '无邮箱'}）`).join('、') : '无'}`,
             ].filter(Boolean).join('\\n'));
+          }
+          else if (choice === 'leave') {
+            if (key.is_owner !== false || !key.is_co_key) return;
+            if (!await ctx.confirm('退出 Co-Key', `退出「${key.name || key.key_prefix}」后将立即失去此 Key 的访问权限。`)) return;
+            await runtime.client.delete(`/api/user/api-keys/${encodeURIComponent(key.id)}/members/me`);
+            ctx.notify('已退出 Co-Key。');
+            await ctx.refresh();
           }
           else if (choice === 'permissions') {
             if (key.is_owner !== true) { await ctx.show('权限不可修改', '只有 API Key 发起者可以修改权限。'); return; }
@@ -801,19 +817,49 @@ function keysPage(runtime) {
         run: runKeyActions,
       };
       });
-      const totalRequests = allKeys.reduce((sum, key) => sum + Number(key.total_requests || 0), 0);
-      const totalTokens = allKeys.reduce((sum, key) => sum + Number(key.total_tokens || 0), 0);
-      const totalCost = allKeys.reduce((sum, key) => sum + Number(key.total_cost || 0), 0);
+      const ownedUsageKeys = allKeys.filter(key => key.is_owner !== false);
+      const hasAiCapability = key => {
+        const permissions = Array.isArray(key?.permissions) ? key.permissions : [];
+        return ['gateway.chat', 'gateway.messages', 'gateway.responses', 'gateway.gemini'].some(permission => permissions.includes(permission));
+      };
+      const groupedNormalKeys = new Map();
+      const coKeys = [];
+      const nonAiKeys = [];
+      for (const key of keys) {
+        if (!hasAiCapability(key)) nonAiKeys.push(key);
+        else if (key.key_type === 'co_key' || key.is_co_key) coKeys.push(key);
+        else {
+          const group = String(key.key_group || '').trim() || '未分组';
+          if (!groupedNormalKeys.has(group)) groupedNormalKeys.set(group, []);
+          groupedNormalKeys.get(group).push(key);
+        }
+      }
+      const totalRequests = ownedUsageKeys.reduce((sum, key) => sum + Number(key.total_requests || 0), 0);
+      const totalTokens = ownedUsageKeys.reduce((sum, key) => sum + Number(key.total_tokens || 0), 0);
+      const totalCost = ownedUsageKeys.reduce((sum, key) => sum + Number(key.total_cost || 0), 0);
       const tagChips = [{ label: `${!activeTag ? '● ' : '○ '}全部标签`, active: !activeTag, run: async ctx => { runtime.apiKeyTagFilter = ''; await ctx.refresh(); } }, ...tags.map(tag => ({ label: `${String(tag.id) === String(activeTag) ? '● ' : '○ '}${tag.name}`, active: String(tag.id) === String(activeTag), run: async ctx => { runtime.apiKeyTagFilter = String(tag.id); await ctx.refresh(); } }))];
       const enabledKeysCount = allKeys.filter(key => key.enabled !== false).length;
       const disabledKeysCount = allKeys.filter(key => key.enabled === false).length;
-      const keyCards = rows.map(row => row.card);
+      const keyGroupSections = [
+        ...[...groupedNormalKeys.entries()].map(([name, grouped]) => ({ title: name, keys: grouped, hint: name === '未分组' ? '仅自己管理的密钥' : 'API Key 分组' })),
+        ...(coKeys.length ? [{ title: 'Co-Key', keys: coKeys, hint: '已共享给成员，或由其他用户共享给您' }] : []),
+        ...(nonAiKeys.length ? [{ title: '无 AI 功能', keys: nonAiKeys, hint: '未开放 AI 接口，可用于其他已授权功能' }] : []),
+      ];
+      const visibleRows = new Map(rows.map((row, index) => [String(keys[index]?.id), row]));
+      const groupedCards = keyGroupSections.flatMap(group => [
+        { label: `${group.title} · ${group.keys.length}`, isGroupHeader: true, spans: [{ text: `▸ ${group.title}`, fg: 'dim', bold: true }, { text: `  ${group.keys.length} 个 · ${group.hint}`, fg: 'mute' }], indent: 0 },
+        ...group.keys.map(key => visibleRows.get(String(key.id))?.card).filter(Boolean),
+      ]);
+      const keyEmptyCard = allKeys.length && (keySearch || activeTag)
+        ? { label: '没有匹配的密钥', detail: '试试其他关键词，或清除搜索与标签筛选。', borderFg: 'line' }
+        : { label: '暂无 API Key', detail: '点击上方「新建 API Key」创建一个密钥。', borderFg: 'line' };
+      const keyCards = groupedCards.length ? groupedCards : [keyEmptyCard];
       return {
         sections: [
           { title: '我的 Key 用量概览', cards: [
-            kpiCard({ label: '调用次数', value: totalRequests.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
-            kpiCard({ label: 'Token 消耗', value: formatBigNumber(totalTokens), borderFg: 'line', valueFg: 'fg' }),
-            kpiCard({ label: '成本', value: `${formatCost(totalCost)} 积分`, borderFg: 'amber', valueFg: 'amber' }),
+            kpiCard({ label: '调用次数', icon: '⚡', value: totalRequests.toLocaleString(), borderFg: 'rose', valueFg: 'rose' }),
+            kpiCard({ label: 'Token 消耗', icon: '◈', value: formatBigNumber(totalTokens), borderFg: 'line', valueFg: 'fg' }),
+            kpiCard({ label: '成本', icon: '◎', value: `${formatCost(totalCost)} 积分`, borderFg: 'amber', valueFg: 'amber' }),
           ] },
           { title: '标签筛选', rowLayout: 'chips', rows: tagChips },
           {
@@ -829,8 +875,8 @@ function keysPage(runtime) {
               { key: 'points', label: '积分消耗', ratio: 0.1 }, { key: 'expires', label: '有效期', ratio: 0.1 }, { key: 'actions', label: '操作', ratio: 0.1 },
             ],
             description: `${keys.length}/${allKeys.length} 个（启用 ${enabledKeysCount} · 停用 ${disabledKeysCount}）${activeTag ? ` · ${tags.find(tag => String(tag.id) === String(activeTag))?.name || activeTag}` : ''}${keySearch ? ` · ${keySearch}` : ''}`,
-            cards: keyCards.length ? keyCards : [{ label: '暂无 API Key', detail: '点击上方「新建 API Key」创建一个密钥。', borderFg: 'line' }],
-            rows: rows.length ? rows : [{ label: '暂无 API Key。' }],
+            cards: keyCards,
+            rows: rows.length ? rows : [{ label: allKeys.length && (keySearch || activeTag) ? '没有匹配的密钥，请清除搜索或标签筛选。' : '暂无 API Key。' }],
           },
           {
             title: 'OAuth 授权',

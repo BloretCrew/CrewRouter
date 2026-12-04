@@ -52,6 +52,21 @@ const WEB_PAGE_MAP = Object.freeze([
   { area: 'admin', web: 'adminSettings', cli: 'admin-settings' }
 ]);
 
+// Sidebar glyphs mirroring the web sidebar's SF Symbols (one terminal cell each).
+const PAGE_ICONS = Object.freeze({
+  'model-library': '▤', 'my-upstream': '◈', keys: '❖', usage: '▮', projects: '▣', leaderboard: '★',
+  balance: '◎', 'audit-logs': '☰', prompts: '❝', sessions: '○', 'blora-agent': '✧',
+  'policy-center': '◆', settings: '⚙', 'security-settings': '◆', 'notification-settings': '✉',
+  'admin-users': '◉', 'admin-policies': '◆', 'admin-model-library': '▤', 'admin-stats': '▮',
+  'admin-error-logs': '⚠', 'admin-audit-logs': '☰', 'admin-prompts': '❝', 'admin-plugins': '❖',
+  'admin-settings': '⚙', 'admin-teams': '◉', providers: '◈', 'provider-tags': '◇', models: '▤',
+  account: '○', overview: '⌂', service: '▣',
+  'admin-policy-settings': '◆', 'admin-policy-members': '◉', 'admin-policy-approvals': '✓',
+  'admin-policy-clients': '❖', 'admin-policy-hits': '▮', 'admin-policy-exceptions': '◇',
+  'admin-policy-notifications': '✉', 'admin-oauth-clients': '❖', 'admin-popups': '✉',
+  'admin-retention': '◷', 'admin-invites': '✉', 'admin-updates': '▲',
+});
+
 function buildPages(runtime) {
   const adminPages = createAdminPages(runtime);
   const adminById = new Map(adminPages.map(page => [page.id, page]));
@@ -138,4 +153,4 @@ const navAreas = [
   { id: 'admin', label: '管理后台', groups: ['admin', 'admin-system', 'admin-subpages'], adminOnly: true },
 ];
 
-module.exports = { buildPages, WEB_PAGE_MAP, navGroups, navAreas, PAGE_CAPABILITIES };
+module.exports = { buildPages, WEB_PAGE_MAP, navGroups, navAreas, PAGE_CAPABILITIES, PAGE_ICONS };

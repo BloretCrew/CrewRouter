@@ -90,6 +90,7 @@ async function runPagedTui({
   onSessionReset = () => {},
   timers = {},
   title = 'CrewRouter',
+  editionBadge = null,
   refreshMs = 10000,
   headerRight = null,
   sidebarFooter = null,
@@ -381,7 +382,11 @@ async function runPagedTui({
       for (const section of sections) {
         if (!first) add('', 'text', null, 0);
         first = false;
-        if (section.title) addSpans([{ text: clean(section.title), fg: 'fg', bold: true }], 'heading', null, 0);
+        if (section.title) addSpans([
+          { text: '▎ ', fg: 'rose', bold: true },
+          { text: clean(section.title), fg: 'fg', bold: true },
+          ...(section.badge ? [{ text: `  ${clean(section.badge)}`, fg: 'mute' }] : []),
+        ], 'heading', null, 0);
         if (section.description) {
           for (const line of wrap(section.description, Math.max(1, w - 4))) add(line, 'mute', null, 2);
         }
@@ -403,8 +408,25 @@ async function runPagedTui({
         const cards = Array.isArray(section.cards) ? section.cards : [];
         if (cards.length) {
           const count = Number(section.cardColumns) || (w >= 116 ? 3 : w >= 68 ? 2 : 1);
-          for (let start = 0; start < cards.length; start += count) {
-            const group = cards.slice(start, start + count);
+          const cardSegments = [];
+          let currentCards = [];
+          for (const card of cards) {
+            if (card && (card.isGroupHeader || (!card.detail && !card.lines && card.value === undefined && Array.isArray(card.spans)))) {
+              if (currentCards.length) { cardSegments.push({ type: 'cards', items: currentCards }); currentCards = []; }
+              cardSegments.push({ type: 'header', item: card });
+            } else {
+              currentCards.push(card);
+            }
+          }
+          if (currentCards.length) cardSegments.push({ type: 'cards', items: currentCards });
+          for (const segment of cardSegments) {
+            if (segment.type === 'header') {
+              addSpans(segment.item.spans, 'heading', null, 2);
+              continue;
+            }
+            const segCards = segment.items;
+            for (let start = 0; start < segCards.length; start += count) {
+              const group = segCards.slice(start, start + count);
             const gap = 2;
             const cell = Math.max(8, Math.floor((w - 2 - 2 * group.length - gap * (group.length - 1)) / group.length));
             const innerCardW = Math.max(1, cell - 4);
@@ -437,8 +459,8 @@ async function runPagedTui({
             });
             const cardHeight = Math.max(1, ...details.map(item => item.titleRows.length + item.bodyRows.length));
             const borderTop = [];
-            details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg', bg: 'bg' }); borderTop.push({ text: '╭' + '─'.repeat(Math.max(1, cell)) + '╮', fg: item.borderFg }); });
-            addSpans(borderTop, 'muted', null, 2, { baseBg: 'raised' });
+            details.forEach((item, index) => { if (index) borderTop.push({ text: '  ', fg: 'fg', bg: 'bg' }); borderTop.push({ text: '╭' + '─'.repeat(Math.max(1, cell)) + '╮', fg: item.borderFg, bg: 'bg' }); });
+            addSpans(borderTop, 'muted', null, 2, { baseBg: 'bg' });
             const cardHits = [];
             let offsetX = 0;
             details.forEach((item, index) => {
@@ -461,17 +483,19 @@ async function runPagedTui({
                 const titleCount = item.titleRows.length;
                 const rowSpec = line < titleCount ? item.titleRows[line] : item.bodyRows[line - titleCount];
                 const clipped = clipSpans(rowSpec ? rowSpec.spans : [], innerCardW);
-                cardSpans.push({ text: '│  ', fg: item.borderFg }, ...clipped.spans);
-                cardSpans.push({ text: ' '.repeat(Math.max(0, innerCardW - clipped.used)), fg: 'fg' }, { text: '  │', fg: item.borderFg });
+                const raisedSpans = clipped.spans.map(span => ({ ...span, bg: span.bg || 'raised' }));
+                cardSpans.push({ text: '│  ', fg: item.borderFg, bg: 'raised' }, ...raisedSpans);
+                cardSpans.push({ text: ' '.repeat(Math.max(0, innerCardW - clipped.used)), fg: 'fg', bg: 'raised' }, { text: '  │', fg: item.borderFg, bg: 'raised' });
               });
-              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 2, { baseBg: 'raised', ...(cardHits.length ? { cardHits } : null) });
+              addSpans(cardSpans, line === 0 ? 'heading' : 'muted', line === 0 ? groupAction : null, 2, { baseBg: 'bg', ...(cardHits.length ? { cardHits } : null) });
             }
             const bottomSpans = [];
             details.forEach((item, index) => {
               if (index) bottomSpans.push({ text: '  ', fg: 'fg', bg: 'bg' });
-              bottomSpans.push({ text: '╰' + '─'.repeat(Math.max(1, cell)) + '╯', fg: item.borderFg });
+              bottomSpans.push({ text: '╰' + '─'.repeat(Math.max(1, cell)) + '╯', fg: item.borderFg, bg: 'bg' });
             });
-            addSpans(bottomSpans, 'muted', null, 2, { baseBg: 'raised' });
+              addSpans(bottomSpans, 'muted', null, 2, { baseBg: 'bg' });
+            }
           }
         }
         if (!section.toolbarBeforeCards) renderSectionToolbar();
@@ -653,10 +677,17 @@ async function runPagedTui({
       if (!side) return '';
       const bg = 'raised';
       const fill = styled => styled + ui(' '.repeat(Math.max(0, side - width(clean(styled)))), 'fg', bg);
-      if (lineIndex === 0) return fill(ui('  ✦ ', 'rose', bg, true) + ui('CrewRouter', 'fg', bg, true));
+      if (lineIndex === 0) {
+        const badge = typeof editionBadge === 'function' ? clean(editionBadge() || '') : clean(editionBadge || '');
+        const brand = ui('  ✦ ', 'rose', bg, true) + ui(cut(clean(title), Math.max(4, side - 6)), 'fg', bg, true);
+        const badgeText = badge ? ui(` ${cut(badge, Math.max(1, side - 6 - width(clean(title))))}`, 'amber', bg) : '';
+        return fill(brand + badgeText);
+      }
+      if (lineIndex === 1) return fill(ui(`  ${'─'.repeat(Math.max(1, side - 4))}`, 'line', bg));
       const entry = sidebarLines()[lineIndex - 2];
       if (entry) {
         if (entry.type === 'spacer') return fill('');
+        if (entry.type === 'divider') return fill(ui(`  ${'─'.repeat(Math.max(1, side - 4))}`, 'line', bg));
         if (entry.type === 'group') return fill(ui(`  ${cut(clean(entry.label), Math.max(1, side - 3))}`, 'mute', bg));
         const on = entry.type === 'area' ? entry.id === activeArea : entry.index === active;
         const icon = entry.type === 'area' ? (entry.id === 'admin' ? '◆' : '◉') : navIconFor(navIcons, entry.page);
@@ -668,6 +699,7 @@ async function runPagedTui({
           : fill(ui(`  ${label}`, 'dim', bg));
       }
       const info = sidebarFooterInfo();
+      if (lineIndex === height - 3) return fill(ui(`  ${'─'.repeat(Math.max(1, side - 4))}`, 'line', bg));
       if (lineIndex === height - 2) return fill(ui(`  ◉ ${cut(info.name, Math.max(1, side - 5))}`, 'fg', bg, true));
       if (lineIndex === height - 1) {
         const tone = /未登录|未连接/.test(info.status) ? 'mute' : /受限|失败/.test(info.status) ? 'amber' : 'sage';
@@ -680,18 +712,22 @@ async function runPagedTui({
         ? groupsForArea(areaById(activeArea)).filter(group => !group.hidden)
         : [{ id: 'all', label: '', pages: pages.map(page => page.id) }];
       const entries = [];
-      if (Array.isArray(navAreas) && navAreas.length) entries.push(...visibleAreas().map(area => ({ type: 'area', id: area.id, label: area.label })));
+      if (Array.isArray(navAreas) && navAreas.length) {
+        const areas = visibleAreas();
+        entries.push(...areas.map(area => ({ type: 'area', id: area.id, label: area.label })));
+        if (areas.length > 1) entries.push({ type: 'divider', id: 'divider:areas' });
+      }
       const activeAreaConfig = areaById(activeArea);
       for (const group of groups) {
         const members = pageIndexesForIds(group.pages).map(index => ({ page: pages[index], index }));
         if (!members.length) continue;
         if (group.label) {
-          if (entries.length) entries.push({ type: 'spacer', id: `spacer:${group.id}` });
+          if (entries.length && entries.at(-1)?.type !== 'divider') entries.push({ type: 'spacer', id: `spacer:${group.id}` });
           entries.push({ type: 'group', id: `group:${group.id}`, label: group.label });
         }
         entries.push(...members.map(entry => ({ type: 'page', ...entry })));
       }
-      const room = Math.max(1, height - 6);
+      const room = Math.max(1, height - 7);
       const activeEntry = entries.findIndex(entry => entry.type === 'page' && entry.index === active);
       let start = Math.max(0, activeEntry - room + 1);
       if (activeEntry >= 0 && start > 0 && entries[start - 1]?.type === 'group') start--;
@@ -733,7 +769,7 @@ async function runPagedTui({
         const selected = compactMenu && compactMenuIndex === menuEntryIndex;
         const selectedArea = Boolean(entry && entry.type === 'area' && entry.id === activeArea);
         const selectedPage = Boolean(entry && entry.type === 'page' && entry.index === active);
-        const label = !entry || entry.type === 'spacer' ? '' : entry.type === 'group' ? entry.label : entry.type === 'area' ? `${selectedArea ? '›' : ' '} ${entry.label}` : `${selectedPage ? '›' : ' '} ${menuPage.label}`;
+        const label = !entry || entry.type === 'spacer' ? '' : entry.type === 'divider' ? '─'.repeat(Math.min(18, innerW)) : entry.type === 'group' ? entry.label : entry.type === 'area' ? `${selectedArea ? '›' : ' '} ${entry.label}` : `${selectedPage ? '›' : ' '} ${menuPage.label}`;
         const textLine = pad(label, innerW);
         put(i, sidebarLine(i), leftPad + ui(textLine, selected ? 'rose' : entry?.type === 'group' ? 'sage' : 'dim', selected ? 'select' : 'bg', selected) + leftPad);
         if (menuPage) hit.rows.push({ y: i + 1, type: 'page', index: entry.index });
@@ -746,7 +782,7 @@ async function runPagedTui({
         const spans = tabs.labels
           ? tabs.labels.flatMap((label, index) => {
               const current = index === tabs.index;
-              const pill = { text: ` ${label} `, fg: current ? 'rose' : 'dim', bg: current ? 'select' : 'bg', bold: current, tab: index };
+              const pill = { text: ` ${label} `, fg: current ? 'rose' : 'dim', bg: current ? 'select' : 'raised', bold: current, tab: index };
               return index < tabs.labels.length - 1 ? [pill, { text: ' ', fg: 'mute', bg: 'bg' }] : [pill];
             })
           : [{ text: tabs.text, fg: 'dim' }];
@@ -755,7 +791,8 @@ async function runPagedTui({
           if (pos.span.tab !== undefined) hit.tabSpans.push({ start: innerX + pos.start + 1, end: innerX + pos.end + 1, index: pos.span.tab });
         }
         put(contentStart, sidebarLine(contentStart), leftPad + painted.text + leftPad);
-        contentStart += 1;
+        put(contentStart + 1, sidebarLine(contentStart + 1), leftPad + ui('─'.repeat(innerW), 'line', 'bg') + leftPad);
+        contentStart += 2;
       }
       const body = Math.max(0, height - 2 - contentStart);
       const list = rowsFor(page, st.data, innerW, st);

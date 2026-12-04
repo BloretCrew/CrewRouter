@@ -1,0 +1,35 @@
+'use strict';
+const { formatTime, array, display } = require('./shared');
+module.exports = (runtime, adminOnly) => (adminOnly({
+      id: 'admin-policy-notifications', label: '策略通知', description: '全局通知渠道和策略告警规则。测试渠道会向配置的外部目标发送通知。',
+      async load(api) {
+        if (runtime.client.isAdmin !== true) return { sections: [{ title: '策略通知', rows: [{ label: '仅全局管理员可管理通知渠道与告警规则。' }] }], actions: [] };
+        const [channelsResult, rulesResult, analyticsResult] = await Promise.allSettled([
+          api('/api/admin/policy-channels'), api('/api/admin/policy-alert-rules'), api('/api/admin/policies/analytics', { query: { range: '7d', group_by: 'policy' } }),
+        ]);
+        const channels = channelsResult.status === 'fulfilled' ? array(channelsResult.value) : [];
+        const rules = rulesResult.status === 'fulfilled' ? array(rulesResult.value) : [];
+        const analytics = analyticsResult.status === 'fulfilled' ? analyticsResult.value : {};
+        return { sections: [
+          { title: '7 日策略分析', cards: [
+            { label: '命中总数', value: Number(analytics.totals?.hits || 0) }, { label: '拦截数', value: Number(analytics.totals?.blocked || 0) },
+            { label: '涉及成员', value: Number(analytics.totals?.members || 0) }, { label: '平均评估耗时', value: `${Math.round(Number(analytics.totals?.avg_eval_ms || 0))} 毫秒` },
+          ], rows: array(analytics.rows).slice(0, 10).map(item => ({ label: display(item.policy_name || item.group || '未知分组', `${Number(item.hits || 0)} 次命中`), detail: `${Number(item.blocked || 0)} 次拦截 · 涉及 ${Number(item.members || 0)} 位成员` })) },
+          { title: '通知渠道', rows: channels.length ? channels.map(channel => ({ label: display(channel.name, channel.type, channel.min_severity, channel.enabled ? '启用' : '停用'), run: async ctx => {
+            const choice = await ctx.choose(`通知渠道 · ${channel.name}`, [{ label: '查看详情', value: 'detail' }, { label: '测试渠道（会发送外部通知）', value: 'test' }, { label: '删除渠道', value: 'delete' }]);
+            if (choice === 'detail') await ctx.show(`通知渠道 · ${channel.name}`, [`名称：${channel.name}`, `类型：${channel.type}`, `最低告警级别：${channel.min_severity || 'warning'}`, `状态：${channel.enabled ? '启用' : '停用'}`, `Secret：${channel.has_secret ? '已配置（不显示密钥）' : '未配置'}`, `配置键：${Object.keys(channel.config || {}).filter(key => !/secret|token|key/i.test(key)).join('、') || '无非敏感配置'}`, `创建时间：${formatTime(channel.created_at)}`, `更新时间：${formatTime(channel.updated_at)}`].join('\n'));
+            if (choice === 'test') { if (!await ctx.confirm('发送测试通知', `将向已配置的 ${channel.type} 目标发送测试通知。继续？`)) return; const result = await api(`/api/admin/policy-channels/${channel.id}/test`, { method: 'POST', body: {} }); await ctx.show('渠道测试结果', [`结果：${result.success === false || result.ok === false ? '失败' : '完成'}`, result.status && `状态：${result.status}`, result.message && `说明：${result.message}`, result.error && `错误：${String(result.error).replace(/\s+/g, ' ').slice(0, 300)}`].filter(Boolean).join('\n') || '测试请求已完成。'); }
+            if (choice === 'delete') { if (!await ctx.confirm('删除通知渠道', `删除「${channel.name}」？关联规则可能失去该渠道。`)) return; await api(`/api/admin/policy-channels/${channel.id}`, { method: 'DELETE' }); await ctx.refresh(); }
+          } })) : [{ label: channelsResult.status === 'rejected' ? channelsResult.reason.message : '暂无通知渠道。' }] },
+          { title: '告警规则', rows: rules.length ? rules.map(rule => ({ label: display(rule.name, rule.event_type, rule.severity, rule.enabled ? '启用' : '停用'), detail: display(`渠道 ${array(rule.channel_ids).join(', ') || '无'}`, `静默 ${rule.silence_window_seconds || 0}s`) })) : [{ label: rulesResult.status === 'rejected' ? rulesResult.reason.message : '暂无告警规则。' }] },
+        ], actions: [
+          { label: '新建通知渠道', run: async ctx => { const values = await ctx.form('新建通知渠道', [
+            { name: 'name', label: '名称' }, { name: 'type', label: '类型', value: 'webhook', options: ['webhook', 'feishu', 'wecom', 'dingtalk', 'slack', 'telegram', 'email', 'bark', 'syslog', 'otlp'] },
+            { name: 'min_severity', label: '最低级别', value: 'warning', options: ['info', 'warning', 'critical'] }, { name: 'url', label: 'Webhook / 机器人 URL', secret: true }, { name: 'secret', label: 'Secret / Token（可空）', secret: true },
+            { name: 'to', label: '邮件收件人（email 类型）' }, { name: 'chat_id', label: 'Telegram chat_id' }, { name: 'host', label: 'Syslog host' }, { name: 'port', label: 'Syslog 端口', value: '514' },
+          ]); if (!values || !String(values.name || '').trim()) return; const config = {}; for (const key of ['url', 'secret', 'to', 'chat_id']) if (values[key]) config[key] = values[key]; if (values.host) { config.host = values.host; config.port = Number(values.port) || 514; } if (!await ctx.confirm('创建通知渠道', `${values.name} · ${values.type} · ${values.min_severity}\nSecret 不会回显；URL 需通过服务端 SSRF 校验。`)) return; await api('/api/admin/policy-channels', { method: 'POST', body: { name: values.name, type: values.type, min_severity: values.min_severity, config } }); ctx.notify('通知渠道已创建。'); await ctx.refresh(); } },
+          { label: '新建告警规则', run: async ctx => { const values = await ctx.form('新建告警规则', [{ name: 'name', label: '名称', value: '策略告警' }, { name: 'event_type', label: '事件', value: 'hit', options: ['hit', 'block', 'suspend', 'approval', 'appeal', '*'] }, { name: 'severity', label: '级别', value: 'warning', options: ['info', 'warning', 'critical'] }, { name: 'silence_window_seconds', label: '静默秒数', value: '300' }, { name: 'channel_ids', label: `渠道 ID（逗号分隔，可选：${channels.map(channel => `${channel.id}=${channel.name}`).join(', ')}）` }]); if (!values) return; const channelIds = String(values.channel_ids || '').split(',').map(value => Number(value.trim())).filter(Number.isInteger); if (!await ctx.confirm('创建告警规则', `${values.name}\n事件 ${values.event_type} · ${values.severity}\n渠道 ${channelIds.join(', ') || '无'}`)) return; await api('/api/admin/policy-alert-rules', { method: 'POST', body: { name: values.name, event_type: values.event_type, severity: values.severity, silence_window_seconds: Number(values.silence_window_seconds) || 300, channel_ids: channelIds } }); await ctx.refresh(); } },
+          { label: '刷新', run: ctx => ctx.refresh() },
+        ] };
+      },
+    }));

@@ -347,7 +347,7 @@ function buildRuntime(args) {
 async function runCliTui(args = {}, { input = process.stdin, output = process.stdout, env = process.env } = {}) {
   const runtime = buildRuntime(args);
   const pages = buildPages(runtime);
-  const { navGroups, navAreas, PAGE_CAPABILITIES } = require('./pages');
+  const { navGroups, navAreas, PAGE_CAPABILITIES, PAGE_ICONS } = require('./pages');
   const { runPagedTui } = require('./engine');
   const authenticateFn = ctx => authenticate(ctx, runtime);
   const refreshMs = runtime.cfg.tui ? runtime.cfg.tui.refreshMs : 10000;
@@ -361,15 +361,21 @@ async function runCliTui(args = {}, { input = process.stdin, output = process.st
     onSessionReset: () => { runtime.user = null; },
     refreshMs,
     title: 'CrewRouter',
+    editionBadge: () => runtime.health?.instance?.edition || '',
     headerRight: () => {
       if (runtime.client.authWarning) return '权限受限';
       if (runtime.client.isAdmin === true) return 'admin';
       if (runtime.user || runtime.client.username) return runtime.client.username || '已登录';
       return '未登录';
     },
-    sidebarFooter: () => [runtime.profileName || 'local', runtime.client.authWarning ? '权限受限' : (runtime.user || runtime.client.username ? '已连接' : '未登录')],
+    sidebarFooter: () => [
+      (runtime.user && runtime.user.username) || runtime.client.username || runtime.profileName || 'local',
+      runtime.client.authWarning ? '权限受限' : (runtime.user || runtime.client.username ? '已连接' : '未登录'),
+      runtime.profileName || 'local',
+    ],
     navGroups,
     navAreas,
+    navIcons: PAGE_ICONS,
     canEnterAdmin: () => runtime.client.isAdmin === true,
     getCapabilities: () => runtime.health?.instance?.capabilities || {},
     pageCapabilities: PAGE_CAPABILITIES,
