@@ -147,6 +147,34 @@ test('压缩候选按上海时间比较微秒边界，不受数据库会话时�
   await db.query('ROLLBACK');
 });
 
+test('同一次压缩的后续候选页沿用起始年龄阈值', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'compress-fixed-cutoff');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TEMP TABLE usage_records (id serial, created_at timestamp, plugin_meta jsonb);
+    INSERT INTO usage_records (created_at, plugin_meta)
+    SELECT (NOW() AT TIME ZONE 'Asia/Shanghai') - interval '14 days' + relative_age,
+      jsonb_build_object('attribution', jsonb_build_object('sessionId', session_id))
+    FROM (VALUES ('old', interval '-1 hour'), ('newly-old', interval '1 hour')) sessions(session_id, relative_age)
+    CROSS JOIN generate_series(1, 2);`);
+
+  const pages = [];
+  const pool = poolOnClient(async (sql, params) => {
+    if (sql.includes('HAVING COUNT(*) >= 2')) {
+      const candidateSql = pages.length ? sql.replace('NOW()', "(NOW() + interval '2 hours')") : sql;
+      const result = await db.query(candidateSql, params);
+      pages.push(result.rows.map(row => row.session_id));
+      return result;
+    }
+    if (sql.includes('AS archived')) return { rows: [] };
+    return db.query(sql, params);
+  });
+  const { compressBatch } = loadCompression(pool);
+  await compressBatch(14, { dryRun: true, maxTotalSessions: 1, checkHealth: false });
+  assert.deepEqual(pages, [['old'], []]);
+});
+
 test('单连接可完成压缩，并发任务只会压缩同一会话一次', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-transaction');
   const options = { ...cluster.connection, max: 1, connectionTimeoutMillis: 2000, statement_timeout: 2000 };

@@ -128,18 +128,20 @@ async function writeSessionMessages(client, encodedRows, compressedAt, sessionId
 // ---------- 导出 1：可压缩会话清单 ----------
 
 /**
- * 返回超过 limitDays 天、未压缩（attribution.archived 非 true）的会话 sessionId 清单，
- * 按最老优先（会话首个记录 created_at ASC）。limitDays<=0 表示不限年龄（手动触发用）。
- * @param {number} limitDays 年龄门槛（天）
- * @param {number} batchSize 单批会话数上限（默认 20，安全纪律：单事务 ≤20 会话）
+ * 读取压缩任务的年龄阈值，保留数据库的微秒精度供各候选页复用。
  */
-async function readCompressibleSessions(limitDays, batchSize, after) {
+async function readCompressionCutoff(limitDays) {
+  if (!(limitDays > 0)) return null;
+  const { rows: [row] } = await pool.query(
+    `SELECT to_char((NOW() AT TIME ZONE '${APP_TIMEZONE}') - ($1::int * INTERVAL '1 day'), 'YYYY-MM-DD HH24:MI:SS.US') AS cutoff`,
+    [limitDays]
+  );
+  return row.cutoff;
+}
+
+async function readCompressibleSessions(cutoff, batchSize, after) {
   const params = [];
-  let ageFilter = '';
-  if (limitDays > 0) {
-    params.push(limitDays);
-    ageFilter = `AND MIN(u.created_at) < (NOW() AT TIME ZONE '${APP_TIMEZONE}') - ($${params.length}::int * INTERVAL '1 day')`;
-  }
+  const ageFilter = cutoff === null ? '' : `AND MIN(u.created_at) < $${params.push(cutoff)}::timestamp`;
   let cursorFilter = '';
   if (after) {
     const sessionParam = `$${params.push(after.sessionId)}`;
@@ -168,8 +170,9 @@ async function readCompressibleSessions(limitDays, batchSize, after) {
   }));
 }
 
+/** 按会话最早记录排序。limitDays <= 0 时不限年龄。 */
 async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
-  const sessions = await readCompressibleSessions(limitDays, batchSize);
+  const sessions = await readCompressibleSessions(await readCompressionCutoff(limitDays), batchSize);
   return sessions.map(({ sessionId, firstTs, recordCount }) => ({ sessionId, firstTs, recordCount }));
 }
 
@@ -254,13 +257,14 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
   let candidates = [];
   let candidateOffset = 0;
   let exhausted = false;
+  const cutoff = await readCompressionCutoff(limitDays);
 
   while (true) {
     const remaining = maxTotalSessions > 0 ? maxTotalSessions - totalSessions : Infinity;
     const batchSize = Math.min(maxSessions, remaining);
     if (candidateOffset === candidates.length && !exhausted) {
       const windowSize = Math.min(Math.max(CANDIDATE_WINDOW_SIZE, batchSize), remaining);
-      candidates = await readCompressibleSessions(limitDays, windowSize, after);
+      candidates = await readCompressibleSessions(cutoff, windowSize, after);
       candidateOffset = 0;
       exhausted = candidates.length < windowSize;
       after = candidates.at(-1) ?? after;
