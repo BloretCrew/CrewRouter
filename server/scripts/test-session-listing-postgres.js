@@ -36,18 +36,21 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   const calls = [];
   let previewRows;
   let listingPlan;
+  let afterAggregation;
+  let releases = 0;
   const shared = {
     ...viewData,
-    pool: { async query(sql, params) {
-      calls.push(structuredClone(params));
+    pool: { async connect() { return { release(error) { assert.equal(error, undefined); releases++; }, async query(sql, params) {
+      if (params) calls.push(structuredClone(params));
       const result = await db.query(sql, params);
       if (sql.includes('AS raw_messages')) previewRows = result.rows;
-      else if (!listingPlan) {
+      else if (sql.includes('WITH usage_agg') && !listingPlan) {
         const { rows } = await db.query('EXPLAIN (COSTS OFF) ' + sql, params);
         listingPlan = rows.map(row => row['QUERY PLAN']).join('\n');
       }
+      if (sql.includes('WITH usage_agg') && afterAggregation) await afterAggregation();
       return result;
-    } },
+    } }; } },
     ensureClientEventsTable: async () => {},
     Logger: { error(_message, error) { throw error; } },
   };
@@ -61,8 +64,10 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
 
   async function request(query) {
     calls.length = 0;
+    const previousReleases = releases;
     let result;
     await handler({ authUser: { id: 42 }, query }, { json(body) { result = body; } });
+    assert.equal(releases, previousReleases + 1);
     return result;
   }
 
@@ -137,4 +142,17 @@ test('会话列表仅为当前页查找最新记录和摘要', async context => 
   assert.equal(compressed.items[0].lastToolName, 'archived_tool');
   assert.equal(compressed.items[0].cwd, '/workspace/archived');
   assert.equal(compressed.items[0].lastMessagePreview, 'latest archived text');
+
+  const writer = cluster.track(new Client(cluster.connection));
+  await writer.connect();
+  afterAggregation = async () => {
+    afterAggregation = undefined;
+    await writer.query('DELETE FROM usage_records WHERE id = 9223372036854775807');
+  };
+  const duringPurge = await request({ page: 2, pageSize: 1, source: 'two' });
+  assert.equal(duringPurge.items[0].requestCount, 1);
+  assert.equal(duringPurge.items[0].lastMessagePreview, 'latest archived text');
+  const afterPurge = await request({ page: 2, pageSize: 1, source: 'two' });
+  assert.equal(afterPurge.total, 1);
+  assert.equal(afterPurge.items.length, 0);
 });
