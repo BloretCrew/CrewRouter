@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -172,6 +173,19 @@ async function main() {
   assert.deepEqual(reused, sessionShared.buildDetailRecords(reopened));
   assert.equal(reused[1].events.find(event => event.type === 'tool_result').name, 'lookup');
   assert.equal(reused[2].events.find(event => event.type === 'tool_result').name, null);
+
+  const userMessages = [
+    { role: 'user', content: '引号 " 符号 \\ 以及 😀' },
+    { role: 'user', content: [{ type: 'text', text: '下一行\n内容' }] },
+  ];
+  const fingerprintRows = [[], userMessages.slice(0, 1), userMessages, userMessages.slice(0, 1), []];
+  const fingerprintRecords = sessionShared.buildDetailRecords(fingerprintRows.map((messages, id) => ({ id, messages })));
+  const legacyFingerprints = fingerprintRows.map(messages => {
+    const texts = sessionShared.parseMessagesToEvents(messages)
+      .filter(event => event.type === 'text' && event.role === 'user').map(event => event.text);
+    return createHash('sha256').update(JSON.stringify(texts)).digest('hex');
+  });
+  assert.deepEqual(fingerprintRecords.map(record => record.userFingerprint), legacyFingerprints);
   for (const count of [1, 13, 20, 30]) {
     const events = Array.from({ length: count }, (_, index) => ({ type: 'text', role: 'user', text: String(index).padEnd(1494, '文') }));
     const text = events.map(event => `[用户] ${event.text}`).join('\n');

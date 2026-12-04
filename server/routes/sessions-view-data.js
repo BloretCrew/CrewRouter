@@ -341,6 +341,9 @@ function buildDetailRecords(rawRows) {
   let previousMessages = [];
   let messageEvents = [];
   let pendingToolNames = Object.create(null);
+  let userTextHash = crypto.createHash('sha256').update('[');
+  let hasUserText = false;
+  let userFingerprint;
   let previousEvents = [];
   let previousSerialized = [];
   const merged = [];
@@ -352,12 +355,24 @@ function buildDetailRecords(rawRows) {
     if (!extendsPrevious) {
       pendingToolNames = Object.create(null);
       messageEvents = [];
+      userTextHash = crypto.createHash('sha256').update('[');
+      hasUserText = false;
+      userFingerprint = undefined;
     }
     const startIndex = extendsPrevious ? previousMessages.length : 0;
     if (startIndex < messages.length) {
       const newMessageEvents = parseMessagesToEvents(messages, { startIndex, pendingToolNames });
       messageEvents = messageEvents.concat(newMessageEvents);
+      // 保持与历史用户文本数组的 JSON 字节一致，复制哈希状态后再写入闭合括号。
+      for (const event of newMessageEvents) {
+        if (event.type !== 'text' || event.role !== 'user') continue;
+        if (hasUserText) userTextHash.update(',');
+        userTextHash.update(JSON.stringify(event.text));
+        hasUserText = true;
+        userFingerprint = undefined;
+      }
     }
+    userFingerprint ??= userTextHash.copy().update(']').digest('hex');
     previousMessages = messages;
     let events = messageEvents;
     // 列级 reasoning_content（响应侧思考）有而消息流里没有 thinking 时补充
@@ -407,9 +422,7 @@ function buildDetailRecords(rawRows) {
       harness: row.request_source,
       eventsCount: events.length,
       // 相同请求判定：只取 user 角色文本做指纹（模型回复每次措辞不同，不能参与）
-      userFingerprint: crypto.createHash('sha256').update(
-        JSON.stringify(events.filter(e => e.type === 'text' && e.role === 'user').map(e => e.text))
-      ).digest('hex'),
+      userFingerprint,
       events: newEvents,
       eventsTruncated,
       // 上下文指示（压缩前的长度/字节数），压力曲线直读；未压缩记录为 null
