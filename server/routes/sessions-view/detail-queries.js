@@ -8,7 +8,11 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
     user_id = $1
     AND ${sessionKeyFilter()}
   `;
-  const baseWhere = `${sessionWhere} AND created_at >= NOW() - INTERVAL '90 days'`;
+  const retentionStart = "NOW() - INTERVAL '90 days'";
+  // 普通会话按时间限制范围，压缩会话需要沿用包含空时间戳的完整顺序。
+  const withinRetention = `(created_at IS NULL, COALESCE(created_at, '-infinity')) >= (false, ${retentionStart})
+    AND created_at IS NOT NULL`;
+  const baseWhere = `${sessionWhere} AND ${withinRetention}`;
 
   const DETAIL_COLUMNS = `
     id, created_at, model_id, requested_model, resolved_model, response_model, tokens_used, cached_tokens, latency_ms,
@@ -17,31 +21,29 @@ async function readUsagePage(db, { userId, sessionKey, cursor, pageSize, offset 
   `;
 
   const scopedUsage = `usage.user_id = $1 AND ${sessionKeyFilter('usage')}`;
+  // 游标存在时直接用排序键约束索引扫描，找不到游标时联接结果为空。
+  const cursorJoin = cursor ? 'CROSS JOIN cursor_row cursor' : '';
+  const beforeCursor = cursor ? `AND ${orderKey('usage')} < ${orderKey('cursor')}
+    AND (mode.has_delta OR cursor.created_at IS NOT NULL)` : '';
   const { rows } = await db.query(`
       WITH session_mode AS MATERIALIZED (
         SELECT EXISTS (SELECT 1 FROM usage_records WHERE ${baseWhere} AND storage_mode = 'delta') AS has_delta
       ), cursor_row AS (
         SELECT id, created_at FROM usage_records WHERE id = $3::bigint AND ${sessionWhere}
       ), window_rows AS MATERIALIZED (
-        SELECT compressed.* FROM session_mode mode
+        SELECT page_window.* FROM session_mode mode
+        ${cursorJoin}
         CROSS JOIN LATERAL (
           SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
-          FROM usage_records usage LEFT JOIN cursor_row cursor ON true
-          WHERE mode.has_delta AND ${scopedUsage}
-            AND ($3::bigint IS NULL OR (cursor.id IS NOT NULL AND ${orderKey('usage')} < ${orderKey('cursor')}))
+          FROM usage_records usage
+          WHERE ${scopedUsage}
+            AND (usage.created_at IS NULL, COALESCE(usage.created_at, '-infinity')) >=
+              (false, CASE WHEN mode.has_delta THEN '-infinity' ELSE ${retentionStart} END)
+            AND (mode.has_delta OR usage.created_at IS NOT NULL)
+            ${beforeCursor}
           ORDER BY ${sessionOrderColumns('usage', true)} OFFSET GREATEST(0, $5::bigint - 1)
           LIMIT $4::int + 1 + ($5::bigint > 0)::int
-        ) compressed
-        UNION ALL
-        SELECT plain.* FROM session_mode mode
-        CROSS JOIN LATERAL (
-          SELECT usage.id, usage.created_at, usage.storage_mode, usage.delta_seq
-          FROM usage_records usage LEFT JOIN cursor_row cursor ON true
-          WHERE NOT mode.has_delta AND ${scopedUsage} AND usage.created_at >= NOW() - INTERVAL '90 days'
-            AND ($3::bigint IS NULL OR (usage.created_at, usage.id) < (cursor.created_at, cursor.id))
-          ORDER BY usage.created_at DESC, usage.id DESC OFFSET GREATEST(0, $5::bigint - 1)
-          LIMIT $4::int + 1 + ($5::bigint > 0)::int
-        ) plain
+        ) page_window
       ), candidates AS MATERIALIZED (
         SELECT * FROM window_rows ORDER BY created_at DESC, id DESC OFFSET ($5::bigint > 0)::int
       ), page_rows AS MATERIALIZED (

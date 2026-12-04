@@ -61,6 +61,7 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
   const queries = [];
   const queryLog = [];
   let compressedPlan;
+  let plainCursorPlan;
   let clientCursorPlan;
   let afterUsageQuery;
   let releases = 0;
@@ -81,6 +82,9 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
       if (result.rows[0]?.has_delta) {
         queries.push(result.rows);
         if (!compressedPlan) compressedPlan = (await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params)).rows[0]['QUERY PLAN'][0].Plan;
+      }
+      if (params?.[1] === 'plain-index' && params[2] != null && sql.includes('WITH session_mode')) {
+        plainCursorPlan = (await db.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + sql, params)).rows[0]['QUERY PLAN'][0].Plan;
       }
       return result;
     } }; } },
@@ -346,6 +350,23 @@ test('压缩会话详情只取当前页和最近锚点所需的消息', async co
     { id: 298, messages: [298] }, { id: 299, messages: [299] },
   ]);
   assert.deepEqual(queries.at(-1).map(row => row.id), [298, 299]);
+
+  await db.query(`INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
+    SELECT id, 42, CASE WHEN id = 11998 THEN NULL WHEN id = 11999 THEN NOW() - INTERVAL '91 days'
+      ELSE date_trunc('day', NOW()) END,
+      '{"attribution":{"sessionId":"plain-index"}}', jsonb_build_array(id)
+    FROM generate_series(11998, 17000) id`);
+  await db.query('ANALYZE usage_records');
+  const indexedPage = await request({ pageSize: 2, beforeId: 15000 }, 'plain-index');
+  assert.equal(indexedPage.total, 5001);
+  assert.deepEqual(indexedPage.records.map(row => row.id), [14998, 14999]);
+  assert.equal(indexedPage.nextCursor.beforeId, 14998);
+  const windowScan = findPlanNode(plainCursorPlan, node => node['Index Name'] === 'idx_usage_records_session_order'
+    && node['Scan Direction'] === 'Backward');
+  assert.equal(windowScan?.['Actual Rows'], 3);
+  assert.match(windowScan['Index Cond'], /ROW\(.*\) < ROW\(/);
+  const nullPlainCursor = await request({ pageSize: 2, beforeId: 11998 }, 'plain-index');
+  assert.deepEqual(nullPlainCursor.records, []);
 
   await db.query(`ALTER TABLE usage_records ALTER COLUMN id TYPE bigint;
     INSERT INTO usage_records (id, user_id, created_at, plugin_meta, messages)
