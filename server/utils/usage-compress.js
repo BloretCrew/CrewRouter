@@ -44,6 +44,7 @@ const SESSION_SKIP_REASONS = {
   'no-records': '无记录',
   'already-archived': '已全部归档',
   'too-few-records': '记录不足',
+  'too-recent': '待归档记录尚未达到年龄阈值',
 };
 
 // ---------- DDL（幂等） ----------
@@ -85,14 +86,15 @@ async function tableSizeBytes() {
   return Number((r.rows[0] && r.rows[0].bytes) || 0);
 }
 
-async function loadSessionRecords(db, sessionId, lockRows) {
+async function loadSessionRecords(db, sessionId, lockRows, cutoff) {
   const r = await db.query(`
-    SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived, user_id, ${sessionKeySql()} AS session_key
+    SELECT id, (${SESSION_ARCHIVED}) IS TRUE AS archived, user_id, ${sessionKeySql()} AS session_key,
+      created_at < $2::timestamp AS old_enough
     FROM usage_records
     WHERE md5(${ATTRIBUTION_SESSION_ID}) = md5($1::text) AND ${ATTRIBUTION_SESSION_ID} = $1
     ORDER BY created_at ASC, id ASC
     ${lockRows ? 'FOR UPDATE' : ''}
-  `, [sessionId]);
+  `, [sessionId, cutoff]);
   return r.rows;
 }
 
@@ -152,6 +154,7 @@ async function readCompressibleSessions(cutoff, batchSize, after) {
   const pending = `FILTER (WHERE (${SESSION_ARCHIVED}) IS NOT TRUE)`;
   const firstPending = `MIN(u.created_at) ${pending}`;
   const pendingCount = `COUNT(*) ${pending}`;
+  const minRecords = batchMinRecords(cutoff);
   const ageFilter = cutoff === null ? '' : `AND ${firstPending} < $${params.push(cutoff)}::timestamp`;
   let cursorFilter = '';
   if (after) {
@@ -168,7 +171,7 @@ async function readCompressibleSessions(cutoff, batchSize, after) {
     FROM usage_records u
     WHERE ${SESSION_ID} IS NOT NULL
     GROUP BY 1
-    HAVING COUNT(*) >= ${MIN_BATCH_SESSION_RECORDS}
+    HAVING COUNT(*) >= ${minRecords}
       AND ${pendingCount} > 0
       ${ageFilter}
       ${cursorFilter}
@@ -181,6 +184,11 @@ async function readCompressibleSessions(cutoff, batchSize, after) {
     cursorTime: row.cursor_time,
     recordCount: Number(row.record_count || 0),
   }));
+}
+
+function batchMinRecords(cutoff) {
+  // 按年龄归档也要覆盖单条会话，否则记录始终无法进入到期清理。
+  return cutoff === null ? MIN_BATCH_SESSION_RECORDS : 1;
 }
 
 /** 按会话最早待归档记录排序。limitDays <= 0 时不限年龄。 */
@@ -196,12 +204,12 @@ async function findCompressibleSessions(limitDays = 14, batchSize = 20) {
  * @returns {Promise<{sessionId, recordCount, compressedCount, originalBytes,
  *   deltaBytes, savedBytes, skipped?: string}>}
  */
-async function compressSession(sessionId, { dryRun = false, minRecords = 1 } = {}) {
+async function compressSession(sessionId, { dryRun = false, minRecords = 1, cutoff = null } = {}) {
   await ensureUsageCompressColumns();
   let result;
   try {
     const runInTransaction = dryRun ? withReadSnapshot : withTransaction;
-    result = await runInTransaction(pool, client => encodeSession(client, sessionId, !dryRun, minRecords));
+    result = await runInTransaction(pool, client => encodeSession(client, sessionId, !dryRun, minRecords, cutoff));
   } catch (err) {
     Logger.error(`[压缩] 会话 ${sessionId} 处理失败: ${err.message}`);
     throw err;
@@ -214,14 +222,15 @@ async function compressSession(sessionId, { dryRun = false, minRecords = 1 } = {
   return result;
 }
 
-async function encodeSession(db, sessionId, persist, minRecords) {
-  const sessionRecords = await loadSessionRecords(db, sessionId, persist);
+async function encodeSession(db, sessionId, persist, minRecords, cutoff) {
+  const sessionRecords = await loadSessionRecords(db, sessionId, persist, cutoff);
   const metadata = sessionRecords.filter(row => !row.archived);
   const hasArchived = metadata.length < sessionRecords.length;
   const recordCount = metadata.length;
   let skipped;
   if (!recordCount) skipped = hasArchived ? 'already-archived' : 'no-records';
   else if (sessionRecords.length < minRecords) skipped = 'too-few-records';
+  else if (cutoff !== null && !metadata.some(row => row.old_enough)) skipped = 'too-recent';
   if (skipped) return { sessionId, recordCount, compressedCount: 0, originalBytes: 0, deltaBytes: 0, savedBytes: 0, skipped };
 
   let compressedCount = 0;
@@ -274,6 +283,7 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
   let candidateOffset = 0;
   let exhausted = false;
   const cutoff = await readCompressionCutoff(limitDays);
+  const minRecords = batchMinRecords(cutoff);
 
   while (true) {
     const remaining = maxTotalSessions > 0 ? maxTotalSessions - totalSessions : Infinity;
@@ -304,7 +314,7 @@ async function compressBatch(limitDays = 14, { maxSessions = 20, dryRun = false,
     let batchRecords = 0;
     let batchSaved = 0;
     for (const s of sessions) {
-      const r = await compressSession(s.sessionId, { dryRun, minRecords: MIN_BATCH_SESSION_RECORDS });
+      const r = await compressSession(s.sessionId, { dryRun, minRecords, cutoff });
       if (r.skipped) continue;
       totalRecords += r.compressedCount || 0;
       batchRecords += r.compressedCount || 0;

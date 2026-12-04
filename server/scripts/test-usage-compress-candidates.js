@@ -24,7 +24,7 @@ function poolOnClient(query) {
   return { query, async connect() { return { query, release() {} }; } };
 }
 
-test('压缩候选只扫描一次，排除已全部归档和单条会话', async context => {
+test('压缩候选只扫描一次，按年龄归档允许单条会话', async context => {
   const cluster = createIsolatedPostgresFixture(context, 'compress-candidates');
   const db = cluster.track(new Client(cluster.connection));
   await db.connect();
@@ -44,7 +44,7 @@ test('压缩候选只扫描一次，排除已全部归档和单条会话', async
   let skipOld = false;
   const pages = [];
   const pool = poolOnClient(async (sql, params) => {
-    if (sql.includes('HAVING COUNT(*) >= 2')) {
+    if (sql.includes('HAVING COUNT(*) >=')) {
       const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${sql}`, params);
       plan = rows[0]['QUERY PLAN'][0].Plan;
       const result = await db.query(sql, params);
@@ -56,9 +56,9 @@ test('压缩候选只扫描一次，排除已全部归档和单条会话', async
   });
   const { findCompressibleSessions, compressBatch } = loadCompression(pool);
   const collect = async (days, limit) => Array.from(await findCompressibleSessions(days, limit), row => [row.sessionId, row.recordCount]);
-  assert.deepEqual(await collect(14, 20), [['old', 2], ['tied', 2]]);
+  assert.deepEqual(await collect(14, 20), [['single', 1], ['old', 2], ['tied', 2]]);
   assert.deepEqual(await collect(0, 20), [['old', 2], ['tied', 2], ['pending', 2], ['undated-a', 2], ['undated-b', 2]]);
-  assert.deepEqual(await collect(14, 1), [['old', 2]]);
+  assert.deepEqual(await collect(14, 1), [['single', 1]]);
   const usageScans = node => Number(node['Relation Name'] === 'usage_records') +
     (node.Plans || []).reduce((sum, child) => sum + usageScans(child), 0);
   assert.equal(usageScans(plan), 1);
@@ -171,7 +171,7 @@ test('同一次压缩的后续候选页沿用起始年龄阈值', async context 
 
   const pages = [];
   const pool = poolOnClient(async (sql, params) => {
-    if (sql.includes('HAVING COUNT(*) >= 2')) {
+    if (sql.includes('HAVING COUNT(*) >= 1')) {
       const candidateSql = pages.length ? sql.replace('NOW()', "(NOW() + interval '2 hours')") : sql;
       const result = await db.query(candidateSql, params);
       pages.push(result.rows.map(row => row.session_id));
@@ -265,6 +265,18 @@ test('归档迟到记录采用自己的年龄阈值，并保留交错的原增�
   assert.equal((await run(14)).sessions, 0);
   assert.equal((await findCompressibleSessions(0))[0].recordCount, 1);
 
+  const racing = loadCompression(poolOnClient(async (sql, params) => {
+    const result = await db.query(sql, params);
+    if (sql.includes('HAVING COUNT(*) >= 1') && result.rowCount) {
+      await db.query(`UPDATE usage_records SET created_at = NOW() AT TIME ZONE 'Asia/Shanghai' WHERE id = 3`);
+    }
+    return result;
+  }));
+
+  await db.query(`UPDATE usage_records SET created_at = (NOW() AT TIME ZONE 'Asia/Shanghai') - INTERVAL '40 days'
+    WHERE id = 3`);
+  assert.equal((await racing.compressBatch(14, { checkHealth: false })).sessions, 0);
+
   await db.query(`UPDATE usage_records SET created_at = (NOW() AT TIME ZONE 'Asia/Shanghai') - INTERVAL '40 days'
     WHERE id = 3`);
   const preview = await run(14, true);
@@ -282,6 +294,17 @@ test('归档迟到记录采用自己的年龄阈值，并保留交错的原增�
   assert.equal(await isPurgeEligible(), true);
   assert.deepEqual(expandSessionMessages(rows), [['common', 1], ['new request'], ['common', 2]]);
   assert.equal((await run(14)).sessions, 0);
+
+  await db.query(`INSERT INTO usage_records (id, created_at, plugin_meta, messages, user_id)
+    SELECT 4, created_at, '{"attribution":{"sessionId":"late"}}', '["last request"]', 10
+    FROM usage_records WHERE id = 3;
+    DELETE FROM usage_records WHERE id IN (1, 2, 3) AND ${PURGE_ELIGIBILITY}`);
+  assert.equal((await run(0)).sessions, 0);
+  assert.equal((await run(14)).sessions, 1);
+  const [last] = await readRows();
+  assert.equal(last.id, 4);
+  assert.equal(last.plugin_meta.attribution.archived, true);
+  assert.deepEqual(last.messages, ['last request']);
 });
 
 test('复用归属会话 ID 的用户和逻辑会话各自拥有完整的压缩基底', async context => {
