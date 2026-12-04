@@ -14,7 +14,7 @@ module.exports = (runtime, adminOnly) => ({
             api('/api/user/model-library'), api('/api/user/api-keys'), api('/api/user/provider-tags'), api('/api/user/providers/quota'),
           ]);
           if (libraryResult.status === 'fulfilled') {
-            runtime.libraryCache = { fetchedAt: now, libraryResult, keysResult, tagsResult, quotaResult, uptimeMap: runtime.libraryCache?.uptimeMap || {} };
+            runtime.libraryCache = { fetchedAt: now, libraryResult, keysResult, tagsResult, quotaResult, assignedByKey: runtime.libraryCache?.assignedByKey || {}, uptimeMap: runtime.libraryCache?.uptimeMap || {} };
           }
         }
         const library = libraryResult.status === 'fulfilled' ? libraryResult.value : {};
@@ -25,28 +25,38 @@ module.exports = (runtime, adminOnly) => ({
         const keys = keysResult.status === 'fulfilled' ? itemsOf(keysResult.value) : [];
         const quotaProviders = quotaResult.status === 'fulfilled' ? array(quotaResult.value?.providers) : [];
         const keyId = runtime.libraryKeyId || (keys[0] && keys[0].id);
-        const assignedResult = keyId ? await Promise.allSettled([api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`)]) : [];
-        const assignedData = assignedResult[0]?.status === 'fulfilled' ? assignedResult[0].value : {};
-        const assignedIds = new Set(array(assignedData.queue).map(item => String(item.model_id || item.id)));
         const selectedProvider = runtime.libraryProvider || null;
         const canSaveLibraryOrder = !selectedProvider && !runtime.librarySearch && (!runtime.libraryTag || runtime.libraryTag === 'all') && (!runtime.librarySeries || runtime.librarySeries === 'all') && (!runtime.libraryTest || runtime.libraryTest === 'all') && (!runtime.librarySort || runtime.librarySort === 'default');
-        let searchData = null;
-        let searchedModels = [];
         const globalSearch = !selectedProvider && Boolean(runtime.librarySearch || (runtime.libraryTag && runtime.libraryTag !== 'all') || (runtime.librarySeries && runtime.librarySeries !== 'all') || (runtime.libraryTest && runtime.libraryTest !== 'all') || (runtime.librarySort && runtime.librarySort === 'default' ? false : runtime.librarySort));
-        if (globalSearch) {
-          searchData = await api('/api/user/model-library/search', { query: {
-            page: runtime.libraryPage || 1, limit: 30, q: runtime.librarySearch || '', provider: 'all',
-            tag: runtime.libraryTag || 'all', include_hidden: showHidden ? '1' : '',
-            series: runtime.librarySeries || 'all', test: runtime.libraryTest || 'all', sort: runtime.librarySort || 'default',
-          } });
-          searchedModels = array(searchData.models || searchData.items);
-        } else if (selectedProvider) {
-          searchData = await api(`/api/user/team/${encodeURIComponent(selectedProvider.team_id)}/provider/${encodeURIComponent(selectedProvider.provider_id)}/models`, { query: {
-            page: runtime.libraryPage || 1, limit: 30, search: runtime.librarySearch || '', include_hidden: showHidden ? '1' : '',
-            series: runtime.librarySeries || 'all', test: runtime.libraryTest || 'all', sort: runtime.librarySort || 'default',
-          } });
-          searchedModels = array(searchData.models || searchData.items);
-        }
+
+        const cachedAssigned = keyId && runtime.libraryCache?.assignedByKey?.[String(keyId)];
+        const assignedPromise = !keyId
+          ? Promise.resolve(null)
+          : cachedAssigned
+            ? Promise.resolve(cachedAssigned)
+            : api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`).then(res => {
+                if (runtime.libraryCache) runtime.libraryCache.assignedByKey[String(keyId)] = res;
+                return res;
+              });
+        const searchPromise = globalSearch
+          ? api('/api/user/model-library/search', { query: {
+              page: runtime.libraryPage || 1, limit: 30, q: runtime.librarySearch || '', provider: 'all',
+              tag: runtime.libraryTag || 'all', include_hidden: showHidden ? '1' : '',
+              series: runtime.librarySeries || 'all', test: runtime.libraryTest || 'all', sort: runtime.librarySort || 'default',
+            } })
+          : selectedProvider
+            ? api(`/api/user/team/${encodeURIComponent(selectedProvider.team_id)}/provider/${encodeURIComponent(selectedProvider.provider_id)}/models`, { query: {
+                page: runtime.libraryPage || 1, limit: 30, search: runtime.librarySearch || '', include_hidden: showHidden ? '1' : '',
+                series: runtime.librarySeries || 'all', test: runtime.libraryTest || 'all', sort: runtime.librarySort || 'default',
+              } })
+            : Promise.resolve(null);
+
+        const [assignedSettled, searchSettled] = await Promise.allSettled([assignedPromise, searchPromise]);
+        const assignedData = assignedSettled.status === 'fulfilled' && assignedSettled.value ? assignedSettled.value : {};
+        const assignedIds = new Set(array(assignedData.queue).map(item => String(item.model_id || item.id)));
+        if (searchSettled.status === 'rejected') throw searchSettled.reason;
+        const searchData = searchSettled.value;
+        const searchedModels = searchData ? array(searchData.models || searchData.items) : [];
 
         const selectedKey = keys.find(key => String(key.id) === String(keyId));
         const uptimeIds = [...new Set([
@@ -118,7 +128,7 @@ module.exports = (runtime, adminOnly) => ({
             await ctx.refresh();
             return;
           }
-          if (choice === 'trace') { await ctx.show('模型归因', `“模型归因”需要网页端的交互式请求追踪面板。请在网页模型库中打开 ${name}，然后选择“模型归因”。`); return; }
+          if (choice === 'trace') { await ctx.show('模型归因', `请前往网页模型库打开 ${name} 查看「模型归因」追踪面板。`); return; }
           if (choice === 'star') {
             const starred = item.is_starred !== true;
             await api('/api/user/model-library/star', { method: 'PUT', body: { teamId: item.team_id, providerId: item.provider, modelId: id, starred } });
@@ -384,10 +394,10 @@ module.exports = (runtime, adminOnly) => ({
           { label: `排序：${runtime.librarySort && runtime.librarySort !== 'default' ? runtime.librarySort : '默认'}`, active: Boolean(runtime.librarySort && runtime.librarySort !== 'default'), run: async ctx => { const value = await ctx.choose('模型排序', [{ label: '默认', value: 'default' }, { label: '价格升序', value: 'price_asc' }, { label: '价格降序', value: 'price_desc' }, { label: '名称升序', value: 'name_asc' }, { label: '名称降序', value: 'name_desc' }, { label: '测试延迟升序', value: 'test_latency_asc' }, { label: '测试延迟降序', value: 'test_latency_desc' }, { label: '测试速度降序', value: 'test_tps_desc' }]); if (value !== null) { runtime.librarySort = value; runtime.libraryPage = 1; await ctx.refresh(); } } },
           { label: '重置筛选', run: async ctx => { runtime.librarySearch = ''; runtime.libraryTag = 'all'; runtime.librarySeries = 'all'; runtime.libraryTest = 'all'; runtime.librarySort = 'default'; runtime.libraryPage = 1; await ctx.refresh(); } },
           { label: showHidden ? '隐藏已显示' : '显示隐藏', toolbar: true, active: showHidden, run: async ctx => { runtime.libraryShowHidden = !showHidden; runtime.libraryPage = 1; await ctx.refresh(); } },
-          ...(showHidden && hiddenItems > 0 ? [{ label: '恢复全部隐藏', toolbar: true, run: async ctx => { if (!await ctx.confirm('恢复所有已隐藏项目', `清除 ${hiddenItems} 个供应商/模型的隐藏偏好？这会让全部项目重新显示，且不能撤销这次筛选状态。`)) return; await api('/api/user/model-library/hidden', { method: 'DELETE', query: { scope: 'all' } }); runtime.libraryCache = null; runtime.libraryShowHidden = false; runtime.libraryPage = 1; runtime.libraryProvider = null; ctx.notify('已恢复显示所有隐藏供应商和模型。'); await ctx.refresh(); } }] : []),
+          ...(showHidden && hiddenItems > 0 ? [{ label: '恢复全部隐藏', toolbar: true, run: async ctx => { if (!await ctx.confirm('恢复所有已隐藏项目', `清除 ${hiddenItems} 个供应商/模型的隐藏状态并恢复显示？`)) return; await api('/api/user/model-library/hidden', { method: 'DELETE', query: { scope: 'all' } }); runtime.libraryCache = null; runtime.libraryShowHidden = false; runtime.libraryPage = 1; runtime.libraryProvider = null; ctx.notify('已恢复显示所有隐藏供应商和模型。'); await ctx.refresh(); } }] : []),
           ...(canSaveLibraryOrder ? [{ label: '保存测试排序', toolbar: true, run: async ctx => { const sort = await ctx.choose('选择全库模型排序', [
             { label: '测试通过优先 · 响应时间由快到慢', value: 'test_latency_asc' }, { label: '测试通过优先 · 响应时间由慢到快', value: 'test_latency_desc' }, { label: '测试通过优先 · 输出速度由高到低', value: 'test_tps_desc' },
-          ], { description: '与网页“排序模式”操作相同，将重写你当前账号的全部团队、供应商及模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '此操作会重写所有团队、供应商和模型的自定义顺序，不会修改模型价格或状态。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); runtime.libraryCache = null; ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
+          ], { description: '按测试结果更新全库模型自定义顺序。' }); if (!sort) return; if (!await ctx.confirm('确认保存全库排序', '将重写所有团队、供应商和模型的自定义顺序。')) return; const result = await api('/api/user/model-library/order/by-test', { method: 'PUT', body: { sort } }); runtime.libraryCache = null; ctx.notify(`排序已保存：${result.teams || 0} 个团队、${result.providers || 0} 个供应商、${result.models || 0} 个模型。`); await ctx.refresh(); } }] : []),
         ];
         const modelDirSection = (selectedProvider || globalSearch) ? [{
           title: `${globalSearch ? '全库搜索' : selectedProvider.provider_name} · 模型目录`,

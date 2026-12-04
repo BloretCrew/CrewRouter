@@ -20,7 +20,7 @@ function balancePage(runtime) {
       const codes = codesResult.status === 'fulfilled' ? (Array.isArray(codesResult.value) ? codesResult.value : codesResult.value?.items || []) : [];
       const codeSection = codesResult.status === 'fulfilled' && codes.length ? {
         title: '可退款兑换码明细（补充信息）',
-        description: '该明细在网页积分页未单独展示；兑换码仅显示首尾字符，避免泄露完整凭证。',
+        description: '已遮掩兑换码首尾字符。',
         tableMinWidth: 88,
         columns: [
           { key: 'code', label: '兑换码（遮掩）', ratio: 0.25 }, { key: 'amount', label: '充值金额', ratio: 0.2 },

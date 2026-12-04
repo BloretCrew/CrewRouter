@@ -399,7 +399,7 @@ function usagePage(runtime) {
               }
             }
             let includeQuota = false;
-            if (source !== 'quota') includeQuota = await ctx.choose('叠加供应商额度参照？', [{ label: '否，仅展示统计数据', value: false }, { label: '是，增加额度上下文', value: true }], { description: '请求成本与供应商上游账户额度是不同口径，不会相加。' });
+            if (source !== 'quota') includeQuota = await ctx.choose('叠加供应商额度参照？', [{ label: '否，仅展示统计数据', value: false }, { label: '是，增加额度上下文', value: true }], { description: '额度为上游独立口径。' });
             if (includeQuota === null) return;
             const query = { ...dateQuery, dimensions: [...selected].join(','), metric, data_source: source, ...(includeQuota ? { include_quota: 'true' } : {}), ...quotaFilters, ...filters };
             const result = await ctx.api('/api/user/stats/multi-dimension', { query });
@@ -519,12 +519,12 @@ async function showSessionMessages(ctx, runtime, item) {
         if (event.type === 'text' && event.text) {
           lines.push(`${event.role === 'user' ? '用户' : event.role === 'assistant' ? '模型回复' : '系统信息'}：${String(event.text).slice(0, 2000)}`);
           const imageAttachments = arrayOrEmpty(event.attachments).filter(attachment => attachment && attachment.kind === 'image');
-          if (imageAttachments.length) lines.push(`包含 ${imageAttachments.length} 个图片附件（终端不可内嵌显示，请在网页会话详情查看）。`);
+          if (imageAttachments.length) lines.push(`包含 ${imageAttachments.length} 个图片附件（请在网页端查看）。`);
         } else if (event.type === 'thinking' && event.preview) lines.push(`思考摘要：${String(event.preview).slice(0, 300)}`);
         else if (event.type === 'tool_call') lines.push(`调用工具：${event.name || '未知工具'}${event.argsPreview ? ` · 参数摘要 ${String(event.argsPreview).slice(0, 500)}` : ''}`);
         else if (event.type === 'tool_result') lines.push(`${event.is_error ? '工具执行失败' : '工具返回'}${event.name ? ` · ${event.name}` : ''}：${String(event.resultPreview || '无详细内容').slice(0, 800)}`);
         else if (event.type === 'subagent' || event.type === 'compact' || event.type === 'session_start' || event.type === 'session_end') lines.push(`会话事件：${event.text || event.type}`);
-        else if (event.type === 'image') lines.push('包含图片附件（请在网页会话详情中查看）。');
+        else if (event.type === 'image') lines.push('包含图片附件（请在网页端查看）。');
         else if (event.type) lines.push(`其他消息事件：${String(event.type)}`);
       }
       if (record.eventsTruncated) lines.push('本条消息中的旧上下文事件已折叠。');
@@ -561,7 +561,7 @@ function sessionsPage(runtime) {
         const runSession = async ctx => {
           const choice = await ctx.choose(`会话 · ${item.sessionKey}`, [{ label: '查看消息', value: 'messages' }, { label: '查看已缓存摘要', value: 'summary' }]);
           if (choice === 'messages') await showSessionMessages(ctx, runtime, item);
-          if (choice === 'summary') { const cached = await runtime.client.get(`/api/user/sessions/${encodeURIComponent(item.sessionKey)}/summary`); if (cached.summary) await ctx.show('会话摘要', `${cached.summary}\n\n更新时间：${formatTime(cached.createdAt)}`); else await ctx.show('暂无会话摘要', '摘要生成需要流式 SSE 和模型调用。请在网页会话详情中生成摘要后回到此处查看。'); }
+          if (choice === 'summary') { const cached = await runtime.client.get(`/api/user/sessions/${encodeURIComponent(item.sessionKey)}/summary`); if (cached.summary) await ctx.show('会话摘要', `${cached.summary}\n\n更新时间：${formatTime(cached.createdAt)}`); else await ctx.show('暂无会话摘要', '请先在网页会话详情中生成摘要。'); }
         };
         const previewSnippet = search
           ? (arrayOrEmpty(item.previews)[0]?.excerpt ? String(arrayOrEmpty(item.previews)[0].excerpt).replace(/<<<MARK>>>(.*?)<<<END>>>/g, '【$1】').slice(0, 72) : '暂无摘录')

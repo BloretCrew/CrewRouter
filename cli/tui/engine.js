@@ -110,7 +110,7 @@ async function runPagedTui({
   const wasFlowing = input.readableFlowing === true;
   const pageStates = new Map(pages.map(page => [page.id, {
     data: null, loading: false, refreshing: false, lastUpdated: null, error: null,
-    scroll: 0, selected: 0, tabIndex: 0, tabViews: {}, cache: null, version: 0,
+    scroll: 0, selected: 0, subSelected: 0, tabIndex: 0, tabViews: {}, cache: null, version: 0,
   }]));
   let active = 0;
   let activeArea = Array.isArray(navAreas) && navAreas.length ? navAreas[0].id : null;
@@ -241,7 +241,7 @@ async function runPagedTui({
     restoreTab(st, page);
     if (typeof page.onTabChange === 'function') page.onTabChange(currentTab(page, st));
     st.version++;
-    if (page.loadOnTabChange === true) void load(active);
+    if (page.loadOnTabChange === true) void load(active, { preserveView: Boolean(st.data) });
     else render();
   }
   function tabLine(page, st, available) {
@@ -562,11 +562,11 @@ async function runPagedTui({
           if (row.detail && !row.hideDetail) for (const line of wrap(text(row.detail), Math.max(1, w - 6))) add(line, 'mute', null, 4);
         }
       }
-      if (footerActions.length) {
+      const visibleFooterActions = footerActions.filter(action => action && action.label && clean(action.label) !== '刷新');
+      if (visibleFooterActions.length) {
         if (!first) add('', 'text', null, 0);
         addSpans([{ text: '更多操作', fg: 'dim', bold: true }], 'heading', null, 0);
-        for (const action of footerActions) {
-          if (!action || !action.label) continue;
+        for (const action of visibleFooterActions) {
           add(action.label, action.disabled ? 'dim' : 'text', action.disabled ? null : action, 0);
         }
       }
@@ -813,9 +813,21 @@ async function runPagedTui({
           const chosen = focus === 'content' && st.selected === start + i && row.action;
           const indent = row.action ? 0 : (row.indent ?? 2);
           const prefix = row.action ? (chosen ? '❯ ' : '  ') : ' '.repeat(indent);
-          const surface = row.baseBg ? (chosen ? 'select' : row.baseBg) : (chosen ? 'select' : 'bg');
-          const spans = [{ text: prefix, fg: row.action ? 'rose' : 'fg', bg: row.baseBg ? 'bg' : undefined }, ...rowSpans(row)];
-          const painted = paintSpans(spans, innerW, ui, surface, chosen && !row.baseBg ? 'select' : null);
+          const surface = row.baseBg ? (chosen ? 'select' : row.baseBg) : (chosen && !row.chipHits ? 'select' : 'bg');
+          let bodySpans = rowSpans(row);
+          if (chosen && Array.isArray(row.chipHits) && row.chipHits.length) {
+            const activeChips = row.chipHits.filter(chip => !chip.disabled && chip.action);
+            const targetChip = activeChips[Math.min(st.subSelected || 0, Math.max(0, activeChips.length - 1))];
+            if (targetChip) {
+              bodySpans = bodySpans.map(span => (
+                span.text === `[ ${targetChip.label} ]`
+                  ? { ...span, fg: 'bg', bg: 'rose', bold: true }
+                  : span
+              ));
+            }
+          }
+          const spans = [{ text: prefix, fg: row.action ? 'rose' : 'fg', bg: row.baseBg ? 'bg' : undefined }, ...bodySpans];
+          const painted = paintSpans(spans, innerW, ui, surface, chosen && !row.baseBg && !row.chipHits ? 'select' : null);
           content = painted.text;
           if (row.action || row.cardHits) hit.rows.push({
             y: contentStart + i + 1, type: 'action', index: start + i, start: innerX + 1, end: innerX + innerW,
@@ -835,10 +847,10 @@ async function runPagedTui({
     const activeBusy = Boolean(st.loading || st.refreshing || (busy && !modal));
     syncSpinner(activeBusy);
     const spin = SPINNER_FRAMES[spinnerFrame];
-    const freshness = st.lastUpdated ? `更新 ${new Date(st.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })}${Date.now() - st.lastUpdated > 30000 ? ' · 可能过期' : ''}` : '';
+    const staleHint = st.lastUpdated && (Date.now() - st.lastUpdated > 60000) ? '数据可能已过期' : '';
     const pageStatus = st.data?.status ? text(st.data.status) : '';
     const info = st.loading ? `${spin} 正在加载…` : st.refreshing ? `${spin} 正在刷新…` : (busy && !modal) ? `${spin} ${status || '正在处理…'}` : (modal && status === '正在处理…') ? (authenticated ? '已连接' : '') : status;
-    const statusText = [info, pageStatus, freshness].filter(Boolean).join('  ·  ');
+    const statusText = [info, pageStatus, staleHint].filter(Boolean).join('  ·  ');
     const visibleStatus = cut(clean(statusText), innerW);
     put(height - 2, sidebarLine(height - 2), leftPad + ui(pad(visibleStatus, innerW), 'mute', 'bg') + leftPad);
     const hint = (key, label, action) => [
@@ -1197,8 +1209,8 @@ async function runPagedTui({
     compactMenu = false;
     const st = state();
     restoreTab(st, pages[next]);
+    render();
     if (!st.data) await load(next);
-    else render();
   }
 
   async function beginAuthentication(message) {
@@ -1334,12 +1346,12 @@ async function runPagedTui({
       render();
       return;
     }
-    if (busy) return;
     const st = state();
     const w = Math.max(1, hit.innerW || 80);
     const rows = rowsFor(pages[active], st.data, w, st);
+    const subTargets = row => (Array.isArray(row?.chipHits) ? row.chipHits.filter(chip => !chip.disabled && chip.action) : Array.isArray(row?.cardHits) ? row.cardHits.filter(card => card?.action) : []);
     if (key.name === 'q') { closed = true; return; }
-    if (key.name === 'r') { void load(); return; }
+    if (key.name === 'r') { void load(active, { preserveView: Boolean(st.data) }); return; }
     if (key.name === 's') { void navigate('service'); return; }
     if (key.name === 'tab') {
       if (focus === 'menu') { if (!focusTabs()) focusContent(); }
@@ -1348,12 +1360,19 @@ async function runPagedTui({
     } else if (key.name === 'left') {
       if (focus === 'tabs') switchTab(st.tabIndex - 1);
       else if (focus === 'menu' && navAreas?.length) switchAreaDelta(-1);
-      else if (focus === 'content' && pages[active].tabs?.length) focusTabs();
-      else focus = 'menu';
+      else if (focus === 'content') {
+        const targets = subTargets(rows[st.selected]);
+        if (targets.length > 1 && (st.subSelected || 0) > 0) st.subSelected = (st.subSelected || 0) - 1;
+        else if (pages[active].tabs?.length) focusTabs();
+        else focus = 'menu';
+      } else focus = 'menu';
     } else if (key.name === 'right') {
       if (focus === 'tabs') switchTab(st.tabIndex + 1);
       else if (focus === 'menu' && navAreas?.length) switchAreaDelta(1);
-      else if (focus === 'menu') { if (!focusTabs()) focusContent(); }
+      else if (focus === 'content') {
+        const targets = subTargets(rows[st.selected]);
+        if (targets.length > 1) st.subSelected = ((st.subSelected || 0) + 1) % targets.length;
+      } else if (focus === 'menu') { if (!focusTabs()) focusContent(); }
     } else if (key.name === 'up' || key.name === 'down') {
       const delta = key.name === 'up' ? -1 : 1;
       if (focus === 'menu' && compactMenu) {
@@ -1376,6 +1395,7 @@ async function runPagedTui({
         while (index >= 0 && index < rows.length && !rows[index].action) index += delta;
         if (index >= 0 && index < rows.length) {
           st.selected = index;
+          st.subSelected = 0;
           const bodyH = hit.contentRange?.height || 1;
           if (index < st.scroll) st.scroll = index;
           else if (index >= st.scroll + bodyH) st.scroll = index - bodyH + 1;
@@ -1385,7 +1405,7 @@ async function runPagedTui({
       focus = 'content';
       const bodyH = hit.contentRange?.height || 1;
       st.scroll = Math.max(0, st.scroll + (key.name === 'pageup' ? -1 : 1) * Math.max(1, bodyH - 1));
-    } else if (key.name === 'return') {
+    } else if (key.name === 'return' && !busy) {
       if (focus === 'menu' && compactMenu) {
         const entry = sidebarLines()[compactMenuIndex];
         if (entry?.type === 'area') switchArea(entry.id);
@@ -1420,13 +1440,22 @@ async function runPagedTui({
       else if (st.selected >= st.scroll + bodyH) st.scroll = Math.max(0, st.selected - bodyH + 1);
     }
   }
-  function activatePage(index) { if (index < 0 || index >= pages.length || busy) return; void navigate(pages[index].id); }
+  function activatePage(index) { if (index < 0 || index >= pages.length) return; void navigate(pages[index].id); }
   function activateRow(index) {
     const st = state();
     const w = Math.max(1, hit.innerW || 80);
     const row = rowsFor(pages[active], st.data, w, st)[index];
     if (!row?.action) return;
     st.selected = index;
+    const targets = Array.isArray(row.chipHits)
+      ? row.chipHits.filter(chip => !chip.disabled && chip.action)
+      : Array.isArray(row.cardHits)
+        ? row.cardHits.filter(card => card?.action)
+        : [];
+    if (targets.length) {
+      const target = targets[Math.min(st.subSelected || 0, targets.length - 1)];
+      if (target?.action) { void execute(target.action); return; }
+    }
     void execute(row.action);
   }
 

@@ -726,7 +726,7 @@ function keysPage(runtime) {
           }
           else if (choice === 'config') {
             if (key.is_owner !== true) { await ctx.show('配置不可查看', '只有 API Key 发起者可读取包含密钥明文的配置。'); return; }
-            if (!await ctx.confirm('显示 Claude Code 配置', '即将显示包含 API Key 明文的环境变量。请确保周围没有其他人查看终端。')) return;
+            if (!await ctx.confirm('显示 Claude Code 配置', '即将显示包含 API Key 明文的环境变量。')) return;
             const config = await getApiKeyConfig(runtime.client, key.id);
             const env = config.env || {};
             const lines = [
