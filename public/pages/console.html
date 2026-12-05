@@ -78,7 +78,7 @@
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205e">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205f">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -525,6 +525,14 @@
           <!-- 插件插槽：统计页顶部 -->
           <div data-cr-slot="stats:top"></div>
 
+          <!-- 移动端 Apple Health 摘要顶栏（桌面端隐藏） -->
+          <div class="m-health-section-head">
+            <h3 class="m-health-section-title" data-i18n="置顶">置顶</h3>
+            <button type="button" id="mStatsFilterToggle" class="m-health-edit-btn" onclick="document.getElementById('statsPage')?.classList.toggle('m-filters-open'); this.setAttribute('aria-expanded', String(document.getElementById('statsPage')?.classList.contains('m-filters-open') || false));" aria-expanded="false">
+              <span data-i18n="筛选">筛选</span>
+            </button>
+          </div>
+
           <!-- 筛选器区域 -->
           <div class="stats-filters">
             <div class="stats-filter-group">
@@ -586,6 +594,9 @@
             <input type="date" id="statsEndDate" class="blora-input input" style="padding:6px 10px;height:36px;">
             <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.loadStats()"><span data-i18n="查询">查询</span></button>
           </div>
+
+          <!-- 移动端 Apple Health 风格摘要与提要卡片（桌面端隐藏） -->
+          <div id="mStatsHealth" class="m-stats-health"></div>
 
           <!-- 概览卡片 -->
           <div class="stats-overview-grid">
@@ -2533,7 +2544,7 @@
   <script src="/js/app/stats-00-project-work.js?v=refactor-20261129"></script>
   <script src="/js/app/stats-01-overview.js?v=refactor-20261129"></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205"></script>
-  <script src="/js/app/stats-03-chart-engine.js?v=refactor-20261129"></script>
+  <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261205"></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129"></script>
   <script src="/js/app/testing.js?v=refactor-20261129"></script>
   <script src="/js/app/usage-logs.js?v=refactor-20261129"></script>

@@ -11,7 +11,9 @@
 .ml-more-ellipsis,
 .ml-mobile-key-switch-btn,
 .m-only-bubble-item,
-.m-leaderboard { display: none; }
+.m-leaderboard,
+.m-health-section-head,
+.m-stats-health { display: none; }
 
 @media (max-width: 640px) {
   /* ------------------------------------------------------------------
@@ -1554,5 +1556,308 @@
   /* Prevent iOS Safari auto-zoom on form inputs */
   .blora-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
     font-size: 16px;
+  }
+
+  /* ==================================================================
+     Stats (#statsPage) — Apple Health Summary, Highlights & Charts
+     ================================================================== */
+  .blora-page #statsPage > .content-section {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    background-image: none;
+    box-shadow: none;
+  }
+
+  .blora-page #statsPage > .content-section > .section-header {
+    display: none;
+  }
+
+  .blora-page #statsPage :is(.stats-overview-grid, .today-yesterday-grid, .cache-hit-section) {
+    display: none !important;
+  }
+
+  .blora-page #statsPage .stats-filters {
+    display: none;
+    margin-bottom: 14px;
+  }
+
+  .blora-page #statsPage.m-filters-open .stats-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #statsPage .stats-filters .stats-filter-group {
+    min-width: 0;
+  }
+
+  .blora-page #statsPage .stats-filters .blora-button {
+    width: 100%;
+  }
+
+  .blora-page #statsPage .m-health-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+    margin: 2px 0 10px;
+  }
+
+  .blora-page #statsPage .m-health-section-head--sub {
+    margin-top: 22px;
+  }
+
+  .blora-page #statsPage .m-health-section-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-edit-btn {
+    border: 0;
+    background: transparent;
+    padding: 4px 2px;
+    color: var(--lg-accent, #0a84ff);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .blora-page #statsPage .m-stats-health {
+    display: block;
+    margin-bottom: 18px;
+  }
+
+  .blora-page #statsPage .m-health-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .blora-page #statsPage .m-health-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    color: var(--m-label);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.16s ease, background-color 0.16s ease;
+  }
+
+  .blora-page #statsPage .m-health-card:active {
+    transform: scale(0.985);
+    background: var(--m-row-pressed);
+  }
+
+  .blora-page #statsPage .m-health-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .blora-page #statsPage .m-health-card__cat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .blora-page #statsPage .m-health-card__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    font-size: 12.5px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-card__chev {
+    font-size: 17px;
+    line-height: 1;
+    opacity: 0.6;
+  }
+
+  .blora-page #statsPage .m-health-card__bottom {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .blora-page #statsPage .m-health-card__metric {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .blora-page #statsPage .m-health-card__sub {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    color: var(--m-label-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .blora-page #statsPage .m-health-card__val-row {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .blora-page #statsPage .m-health-card__val {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-card__unit {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-card__spark {
+    flex: none;
+    width: 88px;
+    height: 32px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-spark-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Highlights comparison card (Apple Health year comparison style) */
+  .blora-page #statsPage .m-health-compare__insight {
+    margin: 0;
+    padding-bottom: 10px;
+    border-bottom: 0.5px solid var(--m-separator);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-compare__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  .blora-page #statsPage .m-health-compare__row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .blora-page #statsPage .m-health-compare__num {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .blora-page #statsPage .m-health-compare__num strong {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-compare__num span {
+    font-size: 13px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-compare__bar {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .blora-page #statsPage .m-health-compare__bar--muted {
+    background: rgba(120, 120, 128, 0.28);
+    color: var(--m-label);
+  }
+
+  /* Segmented Control style tab bar */
+  .blora-page #statsPage .stats-tab-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 2px;
+    padding: 3px;
+    margin-bottom: 14px;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(118, 118, 128, 0.14);
+  }
+
+  .blora-page #statsPage .stats-tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #statsPage .stats-tab-bar > button {
+    flex: none;
+    white-space: nowrap;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--m-label);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .blora-page #statsPage .stats-tab-bar > button.active {
+    background: var(--m-grouped-bg);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  }
+
+  /* Chart & insight cards: clean Apple Health card surface */
+  .blora-page #statsPage :is(.stats-insight-card, .chart-card, .multi-dimension-panel, .stats-table-card) {
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+  }
+
+  .blora-page #statsPage .chart-container {
+    height: 220px;
   }
 }

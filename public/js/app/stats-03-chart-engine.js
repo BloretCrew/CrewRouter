@@ -120,6 +120,215 @@
       this._renderTrend('todayRequestsTrend', todayData ? parseInt(todayData.requests) : 0, yesterdayData ? parseInt(yesterdayData.requests) : 0);
       this._renderTrend('todayTokensTrend', todayData ? parseInt(todayData.tokens) : 0, yesterdayData ? parseInt(yesterdayData.tokens) : 0);
       this._renderTrend('todayCostTrend', todayData ? parseFloat(todayData.cost) : 0, yesterdayData ? parseFloat(yesterdayData.cost) : 0);
+
+      // 渲染移动端 Apple Health 风格摘要与提要卡片
+      this._renderMobileHealthStats({
+        totalReqs, totalTokens, totalPrompt, totalCompletion, totalCached,
+        totalCost, avgLatency, identifiedRate, activeSources, unknownReqs,
+        days, daily, todayData, yesterdayData
+      });
+    },
+
+    _jumpMobileStatsTab(tabName) {
+      if (typeof this.switchStatsTab === 'function') this.switchStatsTab(tabName);
+      const tabBar = document.querySelector('#statsPage .stats-tab-bar');
+      tabBar?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+
+    _healthSparkSvg(values, toneColor) {
+      const pts = (Array.isArray(values) ? values : []).slice(-10).map(v => Math.max(0, Number(v) || 0));
+      const len = pts.length;
+      if (!len) {
+        return `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><line x1="6" y1="16" x2="82" y2="16" stroke="${toneColor}" stroke-width="2.5" stroke-linecap="round" opacity="0.45"/></svg>`;
+      }
+      const max = Math.max(...pts, 1);
+      const barW = 5;
+      const gap = 3.5;
+      const totalW = len * barW + (len - 1) * gap;
+      const startX = Math.max(2, 88 - totalW);
+      const bars = pts.map((v, idx) => {
+        const h = Math.max(5, Math.round((v / max) * 26));
+        const x = (startX + idx * (barW + gap)).toFixed(1);
+        const y = (30 - h).toFixed(1);
+        const isLast = idx === len - 1;
+        return `<rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="2.5" fill="${isLast ? toneColor : 'currentColor'}" opacity="${isLast ? '1' : '0.24'}"/>`;
+      }).join('');
+      return `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true">${bars}</svg>`;
+    },
+
+    _renderMobileHealthStats(m) {
+      const host = document.getElementById('mStatsHealth');
+      if (!host) return;
+      const rangeSelect = document.getElementById('statsTimeRange');
+      const selectedOpt = rangeSelect?.querySelector(`blora-option[value="${rangeSelect.value}"]`) || rangeSelect?.querySelector('blora-option[selected]');
+      const rangeLabel = selectedOpt?.textContent?.trim() || t('最近 30 天');
+
+      const reqSeries = m.daily.map(d => parseInt(d.requests || 0));
+      const tokSeries = m.daily.map(d => parseInt(d.tokens || 0));
+      const costSeries = m.daily.map(d => parseFloat(d.cost || 0));
+      const avgDailyReqs = Math.round(m.totalReqs / m.days).toLocaleString();
+      const avgDailyCost = (m.totalCost / m.days).toFixed(4);
+      const avgTokPerReq = m.totalReqs > 0 ? this._formatBigNumber(Math.round(m.totalTokens / m.totalReqs)) : '0';
+      const cacheHitRate = m.totalPrompt > 0 ? (m.totalCached / m.totalPrompt * 100) : 0;
+
+      const pinnedCards = [
+        {
+          tone: 'blue',
+          color: '#0a84ff',
+          icon: 'pulse-20-regular',
+          title: t('总请求数'),
+          sub: `${t('日均 ')}${avgDailyReqs}`,
+          value: m.totalReqs.toLocaleString(),
+          unit: t('次'),
+          spark: this._healthSparkSvg(reqSeries, '#0a84ff'),
+          tab: 'daily'
+        },
+        {
+          tone: 'teal',
+          color: '#32ade6',
+          icon: 'data-histogram-20-regular',
+          title: t('总 Token 消耗'),
+          sub: `${t('输入')} ${this._formatBigNumber(m.totalPrompt)} · ${t('输出')} ${this._formatBigNumber(m.totalCompletion)}`,
+          value: this._formatBigNumber(m.totalTokens),
+          unit: 'Token',
+          spark: this._healthSparkSvg(tokSeries, '#32ade6'),
+          tab: 'daily'
+        },
+        {
+          tone: 'orange',
+          color: '#ff9500',
+          icon: 'flame-20-regular',
+          title: t('总积分消耗'),
+          sub: `${t('日均 ')}${avgDailyCost} ${t('积分')}`,
+          value: m.totalCost.toFixed(4),
+          unit: t('积分'),
+          spark: this._healthSparkSvg(costSeries, '#ff9500'),
+          tab: 'daily'
+        },
+        {
+          tone: 'pink',
+          color: '#ff375f',
+          icon: 'heart-pulse-20-regular',
+          title: t('平均延迟'),
+          sub: `${t('平均 ')}${avgTokPerReq} Token/${t('请求')}`,
+          value: String(Math.round(m.avgLatency)),
+          unit: 'ms',
+          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><line x1="8" y1="16" x2="72" y2="16" stroke="#ff375f" stroke-width="2.5" stroke-linecap="round" opacity="0.35"/><circle cx="76" cy="16" r="4" fill="#ff375f"/></svg>`,
+          tab: 'latency'
+        },
+        (m.totalCached > 0 || m.totalPrompt > 0) ? {
+          tone: 'green',
+          color: '#30d158',
+          icon: 'checkmark-circle-20-regular',
+          title: t('Prompt 缓存命中'),
+          sub: `${t('节省')} ${this._formatBigNumber(m.totalCached)} Token`,
+          value: cacheHitRate.toFixed(1),
+          unit: '%',
+          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><rect x="8" y="13" width="74" height="6" rx="3" fill="currentColor" opacity="0.18"/><rect x="8" y="13" width="${Math.max(8, Math.round(cacheHitRate / 100 * 74))}" height="6" rx="3" fill="#30d158"/></svg>`,
+          tab: 'overview'
+        } : {
+          tone: 'cyan',
+          color: '#5ac8fa',
+          icon: 'people-20-regular',
+          title: t('客户端识别率'),
+          sub: `${t('活跃')}${m.activeSources}${t('种 · 未知')}${m.unknownReqs.toLocaleString()}${t('次')}`,
+          value: (m.identifiedRate * 100).toFixed(1),
+          unit: '%',
+          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><rect x="8" y="13" width="74" height="6" rx="3" fill="currentColor" opacity="0.18"/><rect x="8" y="13" width="${Math.max(8, Math.round(m.identifiedRate * 74))}" height="6" rx="3" fill="#5ac8fa"/></svg>`,
+          tab: 'source'
+        }
+      ];
+
+      const todayReqs = m.todayData ? parseInt(m.todayData.requests || 0) : 0;
+      const yesterdayReqs = m.yesterdayData ? parseInt(m.yesterdayData.requests || 0) : 0;
+      const reqMax = Math.max(todayReqs, yesterdayReqs, 1);
+      const reqInsight = todayReqs > yesterdayReqs
+        ? t('今天的请求数比昨天多。')
+        : todayReqs < yesterdayReqs
+          ? t('今天的请求数比昨天少。')
+          : t('今天的请求数与昨天持平。');
+
+      const todayTok = m.todayData ? parseInt(m.todayData.tokens || 0) : 0;
+      const yesterdayTok = m.yesterdayData ? parseInt(m.yesterdayData.tokens || 0) : 0;
+      const tokMax = Math.max(todayTok, yesterdayTok, 1);
+      const tokInsight = todayTok > yesterdayTok
+        ? t('今天的 Token 消耗比昨天多。')
+        : todayTok < yesterdayTok
+          ? t('今天的 Token 消耗比昨天少。')
+          : t('今天的 Token 消耗与昨天持平。');
+
+      const renderPinned = (c) => `
+        <button type="button" class="m-health-card" data-tone="${c.tone}" onclick="app._jumpMobileStatsTab('${c.tab}')">
+          <div class="m-health-card__top">
+            <span class="m-health-card__cat" style="color:${c.color};">
+              <span data-fluent-icon="${c.icon}" data-fluent-size="16" aria-hidden="true"></span>
+              <span>${escapeHtml(c.title)}</span>
+            </span>
+            <span class="m-health-card__meta">
+              <span>${escapeHtml(rangeLabel)}</span>
+              <span class="m-health-card__chev" aria-hidden="true">›</span>
+            </span>
+          </div>
+          <div class="m-health-card__bottom">
+            <div class="m-health-card__metric">
+              <span class="m-health-card__sub">${escapeHtml(c.sub)}</span>
+              <div class="m-health-card__val-row">
+                <strong class="m-health-card__val">${escapeHtml(c.value)}</strong>
+                <span class="m-health-card__unit">${escapeHtml(c.unit)}</span>
+              </div>
+            </div>
+            <div class="m-health-card__spark">${c.spark}</div>
+          </div>
+        </button>`;
+
+      const renderCompare = ({ tone, color, icon, title, insight, curVal, curText, prevVal, prevText, unit, max, tab }) => {
+        const curPct = curVal > 0 ? Math.max(18, Math.round((curVal / max) * 100)) : 14;
+        const prevPct = prevVal > 0 ? Math.max(18, Math.round((prevVal / max) * 100)) : 14;
+        return `
+          <button type="button" class="m-health-card m-health-compare" data-tone="${tone}" onclick="app._jumpMobileStatsTab('${tab}')">
+            <div class="m-health-card__top">
+              <span class="m-health-card__cat" style="color:${color};">
+                <span data-fluent-icon="${icon}" data-fluent-size="16" aria-hidden="true"></span>
+                <span>${escapeHtml(title)}</span>
+              </span>
+              <span class="m-health-card__meta"><span class="m-health-card__chev" aria-hidden="true">›</span></span>
+            </div>
+            <p class="m-health-compare__insight">${escapeHtml(insight)}</p>
+            <div class="m-health-compare__rows">
+              <div class="m-health-compare__row">
+                <div class="m-health-compare__num"><strong>${escapeHtml(curText)}</strong><span>${escapeHtml(unit)}</span></div>
+                <div class="m-health-compare__bar" style="width:${curPct}%;background:${color};"><span>${escapeHtml(t('今日'))}</span></div>
+              </div>
+              <div class="m-health-compare__row">
+                <div class="m-health-compare__num"><strong>${escapeHtml(prevText)}</strong><span>${escapeHtml(unit)}</span></div>
+                <div class="m-health-compare__bar m-health-compare__bar--muted" style="width:${prevPct}%;"><span>${escapeHtml(t('昨日'))}</span></div>
+              </div>
+            </div>
+          </button>`;
+      };
+
+      setHTML(host, `
+        <div class="m-health-list">${pinnedCards.map(renderPinned).join('')}</div>
+        <div class="m-health-section-head m-health-section-head--sub">
+          <h3 class="m-health-section-title">${escapeHtml(t('提要'))}</h3>
+        </div>
+        <div class="m-health-list">
+          ${renderCompare({
+            tone: 'orange', color: '#ff9500', icon: 'flame-20-regular',
+            title: t('请求对比'), insight: reqInsight,
+            curVal: todayReqs, curText: todayReqs.toLocaleString(),
+            prevVal: yesterdayReqs, prevText: yesterdayReqs.toLocaleString(),
+            unit: t('次'), max: reqMax, tab: 'daily'
+          })}
+          ${renderCompare({
+            tone: 'blue', color: '#0a84ff', icon: 'data-histogram-20-regular',
+            title: t('Token 对比'), insight: tokInsight,
+            curVal: todayTok, curText: this._formatBigNumber(todayTok),
+            prevVal: yesterdayTok, prevText: this._formatBigNumber(yesterdayTok),
+            unit: 'Token', max: tokMax, tab: 'daily'
+          })}
+        </div>
+      `);
     },
 
     _renderTrend(elementId, current, previous) {
