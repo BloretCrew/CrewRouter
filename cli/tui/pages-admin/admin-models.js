@@ -96,6 +96,35 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           { key: 'cached', label: '缓存输出价', ratio: 0.09 }, { key: 'limits', label: '请求/Token限额', ratio: 0.13 }, { key: 'state', label: '状态/测试', ratio: 0.18 },
         ], rows: modelRows.length ? modelRows : [{ label: '没有符合条件的模型。' }] }];
         return { sections, pageToolbar: true, pageToolbarLayout: 'chips', actions: [
+          { label: '系列图标管理', toolbar: 'page', run: async ctx => {
+            while (true) {
+              const icons = array(await api('/api/admin/series-icons'));
+              const choice = await ctx.choose('系列图标管理', [
+                { label: '新增或更新系列图标', value: 'set' },
+                ...icons.map(icon => ({ label: `设置 ${icon.name} 的图标${icon.icon_url ? `（${icon.icon_url}）` : '（未设置）'}`, value: `set:${icon.name}` })),
+                ...icons.map(icon => ({ label: `删除 ${icon.name} 的图标配置`, value: `delete:${icon.name}` })),
+                { label: '完成', value: 'done' },
+              ], { description: icons.length ? `${icons.length} 个系列图标配置。图标 URL 可填写 /icons/ 或 /assets/ 下的静态图片地址。` : `暂无系列图标配置。现有系列：${seriesOptions.join('、') || '无'}` });
+              if (!choice || choice === 'done') return;
+              if (String(choice).startsWith('delete:')) {
+                const name = String(choice).slice(7);
+                if (!await ctx.confirm('删除系列图标', `删除系列「${name}」的图标配置？模型本身不受影响。`)) continue;
+                await api(`/api/admin/series-icons/${encodeURIComponent(name)}`, { method: 'DELETE' });
+                ctx.notify(`已删除系列图标：${name}`);
+                continue;
+              }
+              const existingIcon = icons.find(icon => icon.name === String(choice).slice(4));
+              const values = await ctx.form(existingIcon ? `编辑系列图标 · ${existingIcon.name}` : '新增系列图标', [
+                { name: 'name', label: `系列名称${seriesOptions.length ? `（现有：${seriesOptions.join('、')}）` : ''}`, value: existingIcon?.name || '' },
+                { name: 'icon_url', label: '图标 URL（可空，留空表示暂无图标）', value: existingIcon?.icon_url || '' },
+              ]);
+              if (!values) continue;
+              const name = String(values.name || '').trim();
+              if (!name) { await ctx.show('系列名称无效', '系列名称不能为空。'); continue; }
+              await api('/api/admin/series-icons', { method: 'POST', body: { name, icon_url: String(values.icon_url || '').trim() } });
+              ctx.notify(`已保存系列图标：${name}`);
+            }
+          } },
           { label: '添加模型', toolbar: 'page', run: async ctx => {
             const values = await ctx.form('添加模型', [
               { name: 'upstream_model_id', label: '上游模型 ID（必填）' }, { name: 'alias', label: '显示名称（可空）' },

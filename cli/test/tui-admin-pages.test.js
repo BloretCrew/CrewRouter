@@ -641,6 +641,23 @@ test('admin model actions create, edit, batch update, delete and export through 
   await bulk.run({ choose: async (_title, options) => options.some(option => option.value === 'set' || option.value === 'multiply') ? bulkChoices.shift() : bulkChoices.shift(), form: async () => ({ input_price: '1', output_price: '2', cached_output_price: '0.5' }), confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.deepEqual(calls.find(call => call.endpoint === '/api/admin/models/batch-update-prices').options.body, { ids: ['m1'], mode: 'set', input_price: 1, output_price: 2, cached_output_price: 0.5 });
 
+  const iconCalls = [];
+  const iconApi = async (endpoint, options = {}) => {
+    iconCalls.push({ endpoint, options });
+    if (endpoint === '/api/admin/models') return { items: [model], total: 1, providers: [], series: ['S'] };
+    if (endpoint === '/api/admin/series-icons' && !options.method) return [{ name: 'S', icon_url: '/icons/s.svg' }];
+    return { success: true };
+  };
+  const iconData = await page.load(iconApi);
+  const iconAction = iconData.actions.find(action => action.label === '系列图标管理');
+  const iconChoices = ['set', 'done'];
+  await iconAction.run({ choose: async (_title, options) => { if (options.some(option => option.value === 'delete:S')) assert.ok(options.some(option => option.value === 'set:S')); return iconChoices.shift(); }, form: async () => ({ name: 'S2', icon_url: '/icons/s2.svg' }), notify() {}, refresh: async () => {} });
+  assert.deepEqual(iconCalls.find(call => call.endpoint === '/api/admin/series-icons' && call.options.method === 'POST').options.body, { name: 'S2', icon_url: '/icons/s2.svg' });
+  const iconData2 = await page.load(iconApi);
+  const deleteChoices = ['delete:S', 'done'];
+  await iconData2.actions.find(action => action.label === '系列图标管理').run({ choose: async () => deleteChoices.shift(), confirm: async () => true, notify() {}, refresh: async () => {} });
+  assert.equal(iconCalls.find(call => call.options.method === 'DELETE').endpoint, '/api/admin/series-icons/S');
+
   runtime.adminModelSelectedIds = ['m1'];
   const deleteBulk = (await page.load(bulkApi)).actions.find(action => action.label.startsWith('批量管理'));
   let warning = '';
