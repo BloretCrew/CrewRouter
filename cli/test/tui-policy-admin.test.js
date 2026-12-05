@@ -234,3 +234,30 @@ test('policy notifications exposes global login events', async () => {
   assert.match(body, /成功/);
   assert.equal(calls.find(call => call.path === '/api/admin/policy-login-events').options.query.limit, 100);
 });
+
+test('new policy form keeps status and group selectors', async () => {
+  const calls = [];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/policies' && options.method === 'POST') return { id: 9 };
+    if (path === '/api/admin/policies') return { items: [], total: 0, page: 1, limit: 30 };
+    if (path === '/api/admin/policy-teams') return [{ id: 2, name: 'Team Two' }];
+    if (path === '/api/admin/policy-groups') return [{ id: 3, name: 'Group Three', policy_count: 0 }];
+    if (path === '/api/admin/policy-users') return { items: [] };
+    return {};
+  };
+  const data = await pageById('admin-policies').load(api);
+  let fields;
+  await data.actions.find(action => action.label === '新建策略').run({
+    choose: async title => ({ '选择策略作用域': 'team', '选择团队': '2' })[title] ?? null,
+    form: async (_title, spec) => {
+      fields = spec;
+      return Object.fromEntries(spec.map(field => [field.name, field.name === 'status' ? 'draft' : field.name === 'group_id' ? '3' : field.type === 'boolean' ? true : String(field.value ?? '')]));
+    },
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  assert.ok(fields.some(field => field.name === 'status'));
+  const write = calls.find(call => call.path === '/api/admin/policies' && call.options.method === 'POST');
+  assert.equal(write.options.body.status, 'draft');
+  assert.equal(write.options.body.group_id, 3);
+});
