@@ -1,6 +1,6 @@
 # CrewRouter Go SDK
 
-Official Go SDK for the CrewRouter AI model gateway. Current planned pre-release: **27.0 Beta** (`v27.0.0-beta.4`).
+Official Go SDK for the CrewRouter AI model gateway. Current planned pre-release: **27.0 Beta** (`v27.0.0-beta.5`).
 
 
 - OpenAI Chat Completions, Anthropic Messages and OpenAI Responses, including SSE streaming.

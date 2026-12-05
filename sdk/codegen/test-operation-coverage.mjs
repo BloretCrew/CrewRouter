@@ -29,7 +29,7 @@ for (const operation of operations) {
     assert.ok(openapi.components.schemas[name], `${operation.operationId} references missing response schema ${name}`);
   }
   if (operation.sdkStatus === 'excluded') {
-    assert.ok(['session_only', 'alias'].includes(operation.exclusion), `${operation.operationId} is excluded without a supported reason`);
+    assert.ok(['session_only', 'oauth_only', 'alias'].includes(operation.exclusion), `${operation.operationId} is excluded without a supported reason`);
   }
   if (operation.exclusion === 'permission_not_configured') {
     assert.fail(`${operation.operationId} is a functional route without a permission mapping`);
@@ -144,8 +144,8 @@ for (const operation of operations) {
     'user.modelLibrary.order': ['models.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.modelLibrary.order2': ['models.write', '#/components/schemas/ApiKeyActionSuccess'],
     'user.modelLibrary.order.byTest.update': ['models.write', '#/components/schemas/ModelLibraryOrderByTestResult'],
-    'admin.retentionConfig.list': ['admin.settings.read', '#/components/schemas/RetentionConfigResponse'],
-    'admin.retentionConfig.update': ['admin.settings.write', '#/components/schemas/RetentionConfigResponse'],
+    'admin.retentionConfig.list': ['admin.settings.read', '#/components/schemas/AdminRetentionConfig'],
+    'admin.retentionConfig.update': ['admin.settings.write', '#/components/schemas/AdminRetentionConfigUpdateResponse'],
     'admin.retention.runCompress': ['admin.settings.write', '#/components/schemas/RetentionTaskQueued'],
     'admin.retention.runPurge': ['admin.settings.write', '#/components/schemas/RetentionTaskQueued'],
     'admin.retention.tasks.byTaskId.get': ['admin.settings.read', '#/components/schemas/RetentionTaskStatus'],

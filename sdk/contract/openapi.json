@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CrewRouter API",
-    "version": "27.0.0-beta.4",
+    "version": "27.0.0-beta.5",
     "description": "OpenAI/Anthropic/Gemini-compatible model gateway plus management API."
   },
   "servers": [
@@ -27764,7 +27764,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RetentionConfigResponse"
+                  "$ref": "#/components/schemas/AdminRetentionConfig"
                 }
               }
             }
@@ -27796,7 +27796,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RetentionConfigResponse"
+                  "$ref": "#/components/schemas/AdminRetentionConfigUpdateResponse"
                 }
               }
             }
@@ -39417,6 +39417,48 @@
         "x-crewrouter-excluded": "session_only"
       }
     },
+    "/oauth/authorize/passkey": {
+      "post": {
+        "operationId": "oauth.authorize.passkey.create",
+        "summary": "POST /oauth/authorize/passkey",
+        "tags": [
+          "oauth"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/oauth/desktop-session": {
       "post": {
         "operationId": "oauth.desktopSession.create",
@@ -39603,6 +39645,41 @@
             }
           }
         }
+      }
+    },
+    "/oauth/me": {
+      "get": {
+        "operationId": "oauth.me.list",
+        "summary": "GET /oauth/me",
+        "tags": [
+          "oauth"
+        ],
+        "security": [
+          {
+            "oauthBearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "oauth"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "oauth_only"
       }
     },
     "/oauth/revoke": {

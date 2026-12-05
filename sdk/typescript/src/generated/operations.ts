@@ -11,7 +11,7 @@ export interface CrewRouterOperation {
   readonly authModes: readonly string[];
   readonly streaming: boolean;
   readonly dynamic: boolean;
-  readonly responseKind: 'json' | 'sse' | 'text' | 'binary';
+  readonly responseKind: 'json' | 'sse' | 'text' | 'binary' | 'html' | 'redirect' | 'mixed';
   readonly responseMediaType: string;
   readonly responseSchemaStatus: 'typed' | 'untyped';
   readonly responseSchemaRef: string | null;
@@ -3838,7 +3838,7 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseKind": "json",
     "responseMediaType": "application/json",
     "responseSchemaStatus": "typed",
-    "responseSchemaRef": "#/components/schemas/RetentionConfigResponse",
+    "responseSchemaRef": "#/components/schemas/AdminRetentionConfig",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -3860,7 +3860,7 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseKind": "json",
     "responseMediaType": "application/json",
     "responseSchemaStatus": "typed",
-    "responseSchemaRef": "#/components/schemas/RetentionConfigResponse",
+    "responseSchemaRef": "#/components/schemas/AdminRetentionConfigUpdateResponse",
     "sdkStatus": "generated",
     "exclusion": null,
     "bodyLimit": "2mb"
@@ -9806,6 +9806,27 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": "session_only",
     "bodyLimit": "2mb"
   },
+  "oauth.authorize.passkey.create": {
+    "operationId": "oauth.authorize.passkey.create",
+    "method": "POST",
+    "path": "/oauth/authorize/passkey",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
   "oauth.desktopSession.create": {
     "operationId": "oauth.desktopSession.create",
     "method": "POST",
@@ -9905,6 +9926,27 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "responseSchemaRef": "#/components/schemas/OAuthAccessTokenResponse",
     "sdkStatus": "excluded",
     "exclusion": "session_only",
+    "bodyLimit": "2mb"
+  },
+  "oauth.me.list": {
+    "operationId": "oauth.me.list",
+    "method": "GET",
+    "path": "/oauth/me",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "oauth"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "oauth_only",
     "bodyLimit": "2mb"
   },
   "oauth.revoke": {

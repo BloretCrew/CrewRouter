@@ -241,6 +241,7 @@ function operationName(fullPath, method) {
 function classify(mount, entry) {
   const fullPath = entry.fullPath;
   const sessionOnly = isSessionOnly(fullPath);
+  const oauthOnly = fullPath === '/oauth/me';
   const publicPath = isPublicPath(fullPath);
   const gatewayOrEvent = isGatewayOrEventPath(fullPath);
   const permission = sessionOnly ? null : matchPermission(entry.method, fullPath);
@@ -250,7 +251,8 @@ function classify(mount, entry) {
     || ['/api/admin/providers/:id/analyze-script-error', '/api/admin/providers/:id/fix-script', '/api/agent/manage/runs', '/api/agent/manage/approvals/:id', '/api/playground/chat'].includes(fullPath);
 
   let authModes;
-  if (sessionOnly) authModes = ['session'];
+  if (oauthOnly) authModes = ['oauth'];
+  else if (sessionOnly) authModes = ['session'];
   else if (publicPath) authModes = [];
   else if (gatewayOrEvent) authModes = ['api_key', 'oauth'];
   else if (permission) authModes = ['api_key', 'session'];
@@ -261,6 +263,9 @@ function classify(mount, entry) {
   if (sessionOnly) {
     sdkStatus = 'excluded';
     exclusion = 'session_only';
+  } else if (oauthOnly) {
+    sdkStatus = 'excluded';
+    exclusion = 'oauth_only';
   } else if (dynamic) {
     sdkStatus = 'manual';
   } else if (streaming) {
@@ -1721,8 +1726,8 @@ function managementResponseSchema(operationId) {
     'user.modelLibrary.order': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
     'user.modelLibrary.order2': { $ref: '#/components/schemas/ApiKeyActionSuccess' },
     'user.modelLibrary.order.byTest.update': { $ref: '#/components/schemas/ModelLibraryOrderByTestResult' },
-    'admin.retentionConfig.list': { $ref: '#/components/schemas/RetentionConfigResponse' },
-    'admin.retentionConfig.update': { $ref: '#/components/schemas/RetentionConfigResponse' },
+    'admin.retentionConfig.list': { $ref: '#/components/schemas/AdminRetentionConfig' },
+    'admin.retentionConfig.update': { $ref: '#/components/schemas/AdminRetentionConfigUpdateResponse' },
     'admin.retention.runCompress': { $ref: '#/components/schemas/RetentionTaskQueued' },
     'admin.retention.runPurge': { $ref: '#/components/schemas/RetentionTaskQueued' },
     'admin.retention.tasks.byTaskId.get': { $ref: '#/components/schemas/RetentionTaskStatus' },
@@ -2233,7 +2238,7 @@ function buildOpenApi(operations) {
     openapi: '3.1.0',
     info: {
       title: 'CrewRouter API',
-      version: '27.0.0-beta.4',
+      version: '27.0.0-beta.5',
       description: 'OpenAI/Anthropic/Gemini-compatible model gateway plus management API.',
     },
     servers: [{ url: 'https://your-host', description: 'CrewRouter instance' }],
@@ -2279,7 +2284,7 @@ function buildTypeScript(operations) {
     `  readonly operationId: string;\n  readonly method: string;\n  readonly path: string;\n  readonly aliases: readonly string[];\n` +
     `  readonly permission: string | null;\n  readonly permissionGroup: string | null;\n  readonly adminOnly: boolean;\n` +
     `  readonly authModes: readonly string[];\n  readonly streaming: boolean;\n  readonly dynamic: boolean;\n` +
-    `  readonly responseKind: 'json' | 'sse' | 'text' | 'binary';\n  readonly responseMediaType: string;\n` +
+    `  readonly responseKind: 'json' | 'sse' | 'text' | 'binary' | 'html' | 'redirect' | 'mixed';\n  readonly responseMediaType: string;\n` +
     `  readonly responseSchemaStatus: 'typed' | 'untyped';\n  readonly responseSchemaRef: string | null;\n` +
     `  readonly sdkStatus: 'generated' | 'manual' | 'excluded';\n  readonly exclusion: string | null;\n  readonly bodyLimit: string;\n}\n\n` +
     `export const CONTRACT_VERSION = 1;\n\n` +

@@ -7726,9 +7726,9 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": "#/components/schemas/RetentionConfigResponse",
+        "schemaRef": "#/components/schemas/AdminRetentionConfig",
         "schema": {
-          "$ref": "#/components/schemas/RetentionConfigResponse"
+          "$ref": "#/components/schemas/AdminRetentionConfig"
         },
         "schemaStatus": "typed"
       },
@@ -7765,9 +7765,9 @@
       },
       "response": {
         "kind": "json",
-        "schemaRef": "#/components/schemas/RetentionConfigResponse",
+        "schemaRef": "#/components/schemas/AdminRetentionConfigUpdateResponse",
         "schema": {
-          "$ref": "#/components/schemas/RetentionConfigResponse"
+          "$ref": "#/components/schemas/AdminRetentionConfigUpdateResponse"
         },
         "schemaStatus": "typed"
       },
@@ -18424,6 +18424,42 @@
       "contractVersion": 1
     },
     {
+      "operationId": "oauth.authorize.passkey.create",
+      "method": "POST",
+      "path": "/oauth/authorize/passkey",
+      "aliases": [],
+      "module": "server/routes/oauth.js",
+      "mount": "/",
+      "feature": "oauth",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
       "operationId": "oauth.desktopSession.create",
       "method": "POST",
       "path": "/oauth/desktop-session",
@@ -18606,6 +18642,40 @@
       },
       "sdkStatus": "excluded",
       "exclusion": "session_only",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "oauth.me.list",
+      "method": "GET",
+      "path": "/oauth/me",
+      "aliases": [],
+      "module": "server/routes/oauth.js",
+      "mount": "/",
+      "feature": "oauth",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "oauth"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "oauth_only",
       "contractVersion": 1
     },
     {
