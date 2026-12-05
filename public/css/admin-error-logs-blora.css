@@ -31,6 +31,15 @@
   background: var(--blora-color-surface-default);
 }
 
+@media (min-width: 641px) {
+  .blora-admin-error-logs-page .admin-filter-bar :is(.m-search-row, .m-date-field, .m-filter-actions) {
+    display: contents;
+  }
+  .blora-admin-error-logs-page .admin-filter-bar :is(.m-filter-toggle-btn, .m-refresh-inline-btn, .m-date-label) {
+    display: none;
+  }
+}
+
 .blora-admin-error-logs-page #errorLogsList {
   overflow-x: auto;
   border: var(--error-border-soft);

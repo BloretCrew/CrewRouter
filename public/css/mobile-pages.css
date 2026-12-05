@@ -146,16 +146,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    min-height: 40px;
-    padding: 9px 0;
+    min-height: 36px;
+    padding: 8px 0;
     border: 0;
     border-bottom: 0.5px solid var(--m-separator);
     background: transparent;
     color: var(--m-label);
-    font-size: 15px;
+    font-size: 14px;
     text-align: right;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .blora-page table.m-card-table > tbody > tr > td:last-child {
@@ -186,11 +186,23 @@
 
   /* Primary column reads as the card title */
   .blora-page table.m-card-table > tbody > tr > td.m-card-title {
+    flex-direction: column;
+    align-items: stretch;
     justify-content: flex-start;
-    min-height: 48px;
-    font-size: 17px;
+    gap: 4px;
+    max-width: none !important;
+    min-height: 44px;
+    font-size: 16px;
     font-weight: 600;
     text-align: left;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td.m-card-title > * {
+    max-width: 100% !important;
+    min-width: 0;
+    white-space: normal !important;
+    overflow-wrap: break-word;
+    word-break: break-word;
   }
 
   .blora-page table.m-card-table > tbody > tr > td.m-card-title::before {
@@ -3225,7 +3237,7 @@
   }
 
   .blora-admin-page #databaseStatsSection .database-stats-heading h2 {
-    font-size: 18px;
+    display: none !important;
   }
 
   .blora-admin-page #databaseStatsSection .database-stats-grid {
@@ -3235,12 +3247,13 @@
     margin-bottom: 10px !important;
   }
 
-  .blora-admin-page #databaseStatsSection .database-stats-grid.database-stats-split {
-    grid-template-columns: 1fr !important;
+  .blora-admin-page #databaseStatsSection .database-stats-grid.database-stats-split,
+  .blora-admin-page #databaseStatsSection .database-stats-grid:has(> section) {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 
   .blora-admin-page #databaseStatsSection .database-stats-panel {
-    padding: 13px !important;
+    padding: 14px !important;
     border-radius: 16px !important;
     min-width: 0;
   }
@@ -3251,8 +3264,22 @@
   }
 
   .blora-admin-page #databaseStatsSection .database-stats-metrics {
+    display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px 12px !important;
+    gap: 12px 16px !important;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-metrics dt {
+    font-size: 12px !important;
+    color: var(--m-label-2);
+    white-space: nowrap;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-metrics dd {
+    font-size: 16px !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
   }
 
   .blora-admin-page #databaseStatsSection .database-stats-tables {
@@ -3732,5 +3759,333 @@
   .blora-admin-page #adminSettingsPage #databaseStatsSection {
     min-width: 0;
     overflow: hidden;
+  }
+
+  /* ==================================================================
+     8) Apple HIG Mobile Controls & Page-Specific Refinements
+     ================================================================== */
+
+  /* iOS Toggle Switch for boolean checkboxes (settings, filters, plugin enable) */
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) label:has(> input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox)) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    width: 100%;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox) {
+    -webkit-appearance: none;
+    appearance: none;
+    order: 2;
+    flex: 0 0 auto;
+    position: relative;
+    width: 51px !important;
+    height: 31px !important;
+    margin: 0 0 0 auto !important;
+    border: 0 !important;
+    border-radius: 9999px !important;
+    background: rgba(120, 120, 128, 0.36) !important;
+    cursor: pointer;
+    transition: background-color 0.24s ease;
+  }
+
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox)::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24), 0 0 1px rgba(0, 0, 0, 0.12);
+    transition: transform 0.24s var(--m-ease-spring, cubic-bezier(0.32, 0.72, 0, 1));
+  }
+
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):checked {
+    background: #34c759 !important;
+  }
+
+  .blora-admin-page :is(.admin-settings-section, #adminPluginsPage, #adminErrorLogsPage) input[type="checkbox"]:not(.model-select-checkbox):not(.provider-select-checkbox):checked::after {
+    transform: translateX(20px);
+  }
+
+  /* iOS Circular Selection Checkboxes in Card Tables */
+  .blora-page table.m-card-table td.m-card-select input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px !important;
+    height: 22px !important;
+    border-radius: 50% !important;
+    border: 1.5px solid var(--m-label-3) !important;
+    background: transparent !important;
+    position: relative;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+  }
+
+  .blora-page table.m-card-table td.m-card-select input[type="checkbox"]:checked {
+    border-color: var(--primary, #0a84ff) !important;
+    background: var(--primary, #0a84ff) !important;
+  }
+
+  .blora-page table.m-card-table td.m-card-select input[type="checkbox"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 3px;
+    width: 5px;
+    height: 10px;
+    border: solid #ffffff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  /* iOS Segmented Control for Radio Groups (e.g., Billing Mode) */
+  .blora-admin-page #adminSettingsForm .form-group:has(input[type="radio"]) > div {
+    display: flex !important;
+    gap: 2px !important;
+    padding: 3px !important;
+    border-radius: 12px !important;
+    background: rgba(120, 120, 128, 0.22) !important;
+  }
+
+  .blora-admin-page #adminSettingsForm .form-group:has(input[type="radio"]) > div > label {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--m-label-2);
+    text-align: center;
+    transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .blora-admin-page #adminSettingsForm .form-group:has(input[type="radio"]) > div > label:has(input[type="radio"]:checked) {
+    background: var(--m-glass-control-pressed) !important;
+    color: var(--m-label) !important;
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  }
+
+  .blora-admin-page #adminSettingsForm .form-group:has(input[type="radio"]) input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 0;
+    height: 0;
+  }
+
+  /* Hide duplicate inner h2 on single-card Settings detail views */
+  .blora-admin-page #adminSettingsPage :is(.admin-settings-category-general, #updateSection) > h2 {
+    display: none !important;
+  }
+
+  /* Admin Model Library (#adminModelLibraryPage): eliminate duplicate quota heading & nested cards */
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .aml-quota-host .quota-heading h4 {
+    display: none !important;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .aml-quota-host .quota-heading {
+    justify-content: flex-end;
+    margin-top: -36px;
+    margin-bottom: 6px;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .aml-quota-heading {
+    padding-right: 92px;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview :is(.quota-summary, .quota-cycles, .quota-card) {
+    background: transparent !important;
+    border-color: var(--m-separator) !important;
+    box-shadow: none !important;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-card {
+    padding: 10px 0 !important;
+    border: 0 !important;
+    border-top: 0.5px solid var(--m-separator) !important;
+    border-radius: 0 !important;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .model-library-header-actions {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .model-library-header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .model-library-header-actions > * {
+    flex: 0 0 auto !important;
+  }
+
+  /* Admin Error Logs (#adminErrorLogsPage): Search-first bar + collapsible filters + labeled dates */
+  .blora-admin-page #adminErrorLogsPage > .content-section > .section-header {
+    display: none !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogRetentionHint {
+    font-size: 11px !important;
+    color: var(--m-label-2) !important;
+    margin-bottom: 10px !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .admin-filter-bar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-search-row {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-search-row > #errorLogUserFilter {
+    flex: 1 1 0;
+    min-width: 0 !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-search-row > :is(.m-filter-toggle-btn, .m-refresh-inline-btn) {
+    flex: 0 0 auto;
+    min-height: 38px;
+    border-radius: 12px !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .admin-filter-bar:not(.m-filters-open) .m-adv-filter {
+    display: none !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .admin-filter-bar.m-filters-open .m-filter-toggle-btn {
+    background: var(--primary, #0a84ff) !important;
+    color: #ffffff !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-date-field {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-date-label {
+    display: block;
+    font-size: 11px;
+    color: var(--m-label-2);
+    padding-left: 2px;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-date-field > input[type="date"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 38px;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-switch-row {
+    grid-column: 1 / -1;
+    padding: 4px 2px;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-filter-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .m-filter-actions > .blora-button {
+    flex: 1 1 0;
+    min-height: 38px;
+  }
+
+  /* Admin Plugins (#adminPluginsPage): compact horizontal KPI strip + clean iOS card header & buttons */
+  .blora-admin-page #adminPluginsPage .section-header {
+    display: none !important;
+  }
+
+  .blora-admin-page #adminPluginsPage .mstat-grid {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 8px !important;
+    padding-bottom: 4px;
+    margin-bottom: 10px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page #adminPluginsPage .mstat-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page #adminPluginsPage .mstat {
+    flex: 0 0 auto !important;
+    min-width: 84px !important;
+    padding: 10px 12px !important;
+    border-radius: 14px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .blora-admin-page #adminPluginsPage .mstat .v {
+    font-size: 20px !important;
+    line-height: 1.1;
+  }
+
+  .blora-admin-page #adminPluginsPage .mstat .l {
+    font-size: 11px !important;
+    margin-top: 2px;
+  }
+
+  .blora-admin-page #adminPluginsPage .mcard .mhead {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminPluginsPage .mcard .mhead > div:first-child {
+    min-width: 0 !important;
+  }
+
+  .blora-admin-page #adminPluginsPage .mcard .mhead > div:last-child {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminPluginsPage .mcard .mhead > div:last-child > label {
+    width: auto !important;
+    min-height: 34px !important;
+    margin-left: auto;
+  }
+
+  .blora-admin-page #adminPluginsPage .mcard .mmut {
+    gap: 8px !important;
+    padding-top: 10px;
+    border-top: 0.5px solid var(--m-separator);
+  }
+
+  .blora-admin-page #adminPluginsPage .mcard .mmut > .btn {
+    flex: 1 1 0;
+    min-height: 36px;
+    border-radius: 10px;
+    background: var(--m-glass-control);
+    text-align: center;
   }
 }

@@ -24,7 +24,7 @@
   <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <script src="/js/blora-dialog.js?v=lg-5"></script>
-  <link rel="stylesheet" href="/css/themes.css?v=restore-0930-20261003">
+  <link rel="stylesheet" href="/css/themes.css?v=20261206a">
   <link rel="stylesheet" href="/css/model-identity.css?v=1">
   <link rel="stylesheet" href="/css/model-library-blora.css?v=admin-library-20261014">
   <link rel="stylesheet" href="/css/admin-library-manager.css?v=lg-2">
@@ -76,8 +76,8 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261205g">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261206a">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261206a">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page blora-admin-page">
@@ -87,7 +87,7 @@
       <span data-fluent-icon="navigation-20-regular" data-fluent-size="20" aria-hidden="true"></span>
     </button>
     <button class="mobile-back-btn" id="mobileBackBtn" type="button" aria-label="返回" data-i18n-title="返回" hidden>
-      <span data-fluent-icon="chevron-left-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+      <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="20" aria-hidden="true"></span>
       <span class="mobile-back-btn__label" data-i18n="返回">返回</span>
     </button>
     <div class="mobile-topbar-logo">
@@ -1229,19 +1229,25 @@
             </div>
           </div>
           <div class="admin-filter-bar" style="margin-bottom:16px;">
-            <input type="search" id="errorLogUserFilter" class="blora-input input" placeholder="用户 ID 或用户名..." data-i18n-placeholder="用户 ID 或用户名..." style="min-width:140px;">
-            <input type="text" id="errorLogModelFilter" class="input" placeholder="模型名称..." data-i18n-placeholder="模型名称..." style="min-width:120px;">
-            <input type="text" id="errorLogProviderFilter" class="input" placeholder="供应商..." data-i18n-placeholder="供应商..." style="min-width:120px;">
-            <input type="number" id="errorLogStatusFilter" class="input" placeholder="状态码" data-i18n-placeholder="状态码" style="width:90px;" min="100" max="599">
-            <input type="text" id="errorLogTypeFilter" class="input" placeholder="错误类型..." data-i18n-placeholder="错误类型..." style="min-width:120px;">
-            <input type="date" id="errorLogStartDate" class="input">
-            <input type="date" id="errorLogEndDate" class="input">
-            <label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted-foreground);white-space:nowrap;cursor:pointer;" title="仅显示最终返回给客户端的错误（不含队列重试中的中间失败）" data-i18n-title="仅显示最终返回给客户端的错误（不含队列重试中的中间失败）">
+            <div class="m-search-row">
+              <input type="search" id="errorLogUserFilter" class="blora-input input" placeholder="用户 ID 或用户名..." data-i18n-placeholder="用户 ID 或用户名..." style="min-width:140px;">
+              <button type="button" class="blora-button m-filter-toggle-btn" data-variant="secondary" data-size="sm" onclick="this.closest('.admin-filter-bar')?.classList.toggle('m-filters-open')" aria-label="筛选条件" data-i18n-title="筛选条件"><span data-fluent-icon="options-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="筛选">筛选</span></button>
+              <button type="button" class="blora-button m-refresh-inline-btn" data-variant="secondary" data-size="sm" onclick="adminApp.loadErrorLogs()" aria-label="刷新" data-i18n-title="刷新"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            </div>
+            <input type="text" id="errorLogModelFilter" class="input m-adv-filter" placeholder="模型名称..." data-i18n-placeholder="模型名称..." style="min-width:120px;">
+            <input type="text" id="errorLogProviderFilter" class="input m-adv-filter" placeholder="供应商..." data-i18n-placeholder="供应商..." style="min-width:120px;">
+            <input type="number" id="errorLogStatusFilter" class="input m-adv-filter" placeholder="状态码" data-i18n-placeholder="状态码" style="width:90px;" min="100" max="599">
+            <input type="text" id="errorLogTypeFilter" class="input m-adv-filter" placeholder="错误类型..." data-i18n-placeholder="错误类型..." style="min-width:120px;">
+            <label class="m-date-field m-adv-filter"><span class="m-date-label" data-i18n="开始日期">开始日期</span><input type="date" id="errorLogStartDate" class="input" aria-label="开始日期"></label>
+            <label class="m-date-field m-adv-filter"><span class="m-date-label" data-i18n="结束日期">结束日期</span><input type="date" id="errorLogEndDate" class="input" aria-label="结束日期"></label>
+            <label class="m-switch-row m-adv-filter" style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted-foreground);white-space:nowrap;cursor:pointer;" title="仅显示最终返回给客户端的错误（不含队列重试中的中间失败）" data-i18n-title="仅显示最终返回给客户端的错误（不含队列重试中的中间失败）">
               <input type="checkbox" id="errorLogFinalOnly" checked><span data-i18n="仅最终错误">
               仅最终错误
             </span></label>
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.loadErrorLogs(1)"><span data-i18n="查询">查询</span></button>
-            <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.clearErrorLogFilters()"><span data-i18n="清除">清除</span></button>
+            <div class="m-filter-actions m-adv-filter">
+              <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.loadErrorLogs(1)"><span data-i18n="查询">查询</span></button>
+              <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.clearErrorLogFilters()"><span data-i18n="清除">清除</span></button>
+            </div>
             <span id="errorLogCount" class="filter-info"></span>
           </div>
           <p id="errorLogRetentionHint" style="font-size:12px;color:var(--muted-foreground);margin:0 0 12px;"></p>
@@ -1292,7 +1298,7 @@
           </div>
           <div class="admin-filter-bar" style="margin-bottom:16px;">
             <input type="search" id="adminPromptSearchInput" class="blora-input input" placeholder="搜索文件名或内容..." data-i18n-placeholder="搜索文件名或内容..." style="min-width:200px;" onkeydown="if(event.key==='Enter')adminApp.loadAdminCustomPrompts(1)">
-            <blora-select id="adminPromptSourceFilter" class="input" style="min-width:140px;" title="客户端来源" data-i18n-title="客户端来源">
+            <blora-select id="adminPromptSourceFilter" placeholder="全部客户端" data-i18n-placeholder="全部客户端" style="min-width:140px;" title="客户端来源" data-i18n-title="客户端来源">
               <blora-option value=""><span data-i18n="全部客户端">全部客户端</span></blora-option>
               <blora-option value="grok">Grok</blora-option>
               <blora-option value="codex">Codex</blora-option>
@@ -1304,7 +1310,7 @@
               <blora-option value="deepseek_harness">DeepSeek Harness</blora-option>
               <blora-option value="unknown"><span data-i18n="未知/其他">未知/其他</span></blora-option>
             </blora-select>
-            <blora-select id="adminPromptSortSelect" class="input" style="min-width:130px;">
+            <blora-select id="adminPromptSortSelect" value="count" placeholder="按出现次数排序" data-i18n-placeholder="按出现次数排序" style="min-width:130px;">
               <blora-option value="count"><span data-i18n="按出现次数排序">按出现次数排序</span></blora-option>
               <blora-option value="last_seen"><span data-i18n="按最近出现排序">按最近出现排序</span></blora-option>
               <blora-option value="first_seen"><span data-i18n="按首次出现排序">按首次出现排序</span></blora-option>

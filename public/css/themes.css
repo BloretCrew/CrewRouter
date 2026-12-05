@@ -1919,9 +1919,12 @@ pre {
 }
 
 /* 图标互斥：默认隐藏，由 theme.js 按 light/dark/system 单独显示 */
-.theme-toggle .btn-icon svg,
-#themeToggle svg,
-#themeToggleMobile svg {
+.theme-toggle .btn-icon > svg,
+#themeToggle > svg,
+#themeToggleMobile > svg,
+.theme-toggle .btn-icon > :is(.icon-sun, .icon-moon, .icon-system),
+#themeToggle > :is(.icon-sun, .icon-moon, .icon-system),
+#themeToggleMobile > :is(.icon-sun, .icon-moon, .icon-system) {
   display: none;
   flex-shrink: 0;
 }

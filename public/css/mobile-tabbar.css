@@ -207,8 +207,8 @@
   }
 
   /* The navigation bar back button already pops settings detail → settings root */
-  .blora-page #settingsBackButton {
-    display: none;
+  .blora-page :is(#settingsBackButton, #adminSettingsBackButton) {
+    display: none !important;
   }
 
   /* Inline title: centered like UINavigationBar; at root it fades in once the large title scrolls away */
