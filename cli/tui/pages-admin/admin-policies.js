@@ -1,5 +1,23 @@
 'use strict';
 const { kpiCard, formatTime, array, display } = require('./shared');
+
+async function parsePolicyAdvanced(values, ctx) {
+  let conditions, actionOptions, ladder;
+  try { conditions = JSON.parse(values.conditions || '{}'); } catch (_) { await ctx.show('条件 JSON 无效', '请提供合法 JSON。'); return null; }
+  try { actionOptions = JSON.parse(values.action_options || '{}'); } catch (_) { await ctx.show('动作选项 JSON 无效', '请提供合法 JSON 对象。'); return null; }
+  try { ladder = JSON.parse(values.ladder || '[]'); } catch (_) { await ctx.show('阶梯动作 JSON 无效', '请提供合法 JSON 数组。'); return null; }
+  if (!actionOptions || typeof actionOptions !== 'object' || Array.isArray(actionOptions)) { await ctx.show('动作选项无效', '动作选项必须是 JSON 对象。'); return null; }
+  if (!Array.isArray(ladder)) { await ctx.show('阶梯动作无效', '阶梯动作必须是 JSON 数组。'); return null; }
+  const statusCode = Number(values.status_code || 403);
+  if (![403, 429].includes(statusCode)) { await ctx.show('状态码无效', '仅支持 403（禁止）或 429（限流）。'); return null; }
+  const rollout = Number(values.rollout_percent ?? 100);
+  if (!Number.isInteger(rollout) || rollout < 0 || rollout > 100) { await ctx.show('灰度比例无效', '请输入 0 到 100 的整数。'); return null; }
+  const isoOrNull = value => { const raw = String(value || '').trim(); if (!raw) return null; const parsed = Date.parse(raw); return Number.isNaN(parsed) ? NaN : new Date(parsed).toISOString(); };
+  const startsAt = isoOrNull(values.starts_at), endsAt = isoOrNull(values.ends_at);
+  if (Number.isNaN(startsAt) || Number.isNaN(endsAt) || (startsAt && endsAt && startsAt >= endsAt)) { await ctx.show('生效时间无效', '请填写有效的 ISO 时间，且结束时间必须晚于开始时间。'); return null; }
+  const tags = String(values.tags || '').split(',').map(item => item.trim()).filter(Boolean);
+  return { conditions, action_options: actionOptions, ladder, status_code: statusCode, message_template: String(values.message_template || '').trim(), starts_at: startsAt, ends_at: endsAt, rollout_percent: rollout, tags };
+}
 module.exports = (runtime, adminOnly) => (adminOnly({
       id: 'admin-policies', label: '策略管理', description: '管理员策略概览和策略列表。',
       async load(api) {
@@ -75,11 +93,25 @@ module.exports = (runtime, adminOnly) => (adminOnly({
                   { name: 'priority', label: '优先级', value: String(policy.priority ?? item.priority ?? 100) },
                   { name: 'category', label: '分类', value: policy.category || 'combined', options: [['combined', '组合'], ['client', '客户端'], ['identity', '身份'], ['model', '模型'], ['provider', '供应商'], ['network', '网络'], ['time', '时间'], ['usage', '用量'], ['capacity', '容量'], ['content', '内容'], ['session', '会话']] },
                   { name: 'status', label: '状态', value: policy.status || 'published', options: [['published', '发布'], ['draft', '草稿'], ['archived', '归档']] },
+                  { name: 'scope_type', label: '作用域', value: policy.scope_type || item.scope_type || 'team', options: [['global', '全局'], ['team', '团队'], ['member', '个人']] },
+                  { name: 'scope_id', label: '作用对象 ID（全局留空）', value: policy.scope_id == null ? '' : String(policy.scope_id) },
+                  { name: 'conditions', label: '条件 JSON', value: JSON.stringify(policy.conditions || {}) },
+                  { name: 'status_code', label: '拦截状态码', value: String(policy.status_code || 403), options: [['403', '403 禁止'], ['429', '429 限流']] },
+                  { name: 'message_template', label: '拦截提示文案（可空）', value: policy.message_template || '' },
+                  { name: 'starts_at', label: '生效开始时间 ISO（可空）', value: policy.starts_at ? new Date(policy.starts_at).toISOString() : '' },
+                  { name: 'ends_at', label: '生效结束时间 ISO（可空）', value: policy.ends_at ? new Date(policy.ends_at).toISOString() : '' },
+                  { name: 'rollout_percent', label: '灰度比例（0-100）', value: String(policy.rollout_percent ?? 100) },
+                  { name: 'tags', label: '标签（逗号分隔）', value: array(policy.tags).join(', ') },
+                  { name: 'action_options', label: '动作选项 JSON', value: JSON.stringify(policy.action_options || {}) },
+                  { name: 'ladder', label: '阶梯动作 JSON 数组', value: JSON.stringify(policy.ladder || []) },
                   { name: 'enabled', label: '启用', type: 'boolean', value: enabled },
                 ], { description: '保存会生成新的策略版本。发布状态的策略会立即影响匹配的请求。' });
                 if (!values) return;
-                if (!await ctx.confirm('保存策略修改', `${values.name}\n状态：${values.status} · ${values.enabled ? '启用' : '停用'}\n效果：${values.effect} / ${values.action}\n优先级：${values.priority}`)) return;
-                await api(`/api/admin/policies/${item.id}`, { method: 'PUT', body: { name: values.name, description: values.description, effect: values.effect, action: values.action, priority: Number(values.priority) || 0, category: values.category, status: values.status, enabled: values.enabled === true } });
+                const advanced = await parsePolicyAdvanced(values, ctx);
+                if (!advanced) return;
+                if (values.scope_type !== 'global' && !String(values.scope_id || '').trim()) { await ctx.show('缺少作用对象', '团队/个人作用域需要填写作用对象 ID。'); return; }
+                if (!await ctx.confirm('保存策略修改', `${values.name}\n状态：${values.status} · ${values.enabled ? '启用' : '停用'} · 灰度 ${advanced.rollout_percent}%\n作用域：${values.scope_type} ${values.scope_id || ''}\n效果：${values.effect} / ${values.action} · 状态码 ${advanced.status_code}\n生效：${advanced.starts_at ? formatTime(advanced.starts_at) : '立即'} 至 ${advanced.ends_at ? formatTime(advanced.ends_at) : '长期'}\n标签：${advanced.tags.join('、') || '无'}`)) return;
+                await api(`/api/admin/policies/${item.id}`, { method: 'PUT', body: { name: values.name, description: values.description, effect: values.effect, action: values.action, priority: Number(values.priority) || 0, category: values.category, status: values.status, scope_type: values.scope_type, scope_id: values.scope_type === 'global' ? null : Number(values.scope_id), ...advanced, enabled: values.enabled === true } });
                 ctx.notify('策略已保存。');
                 await ctx.refresh();
               } else if (choice === 'publish') {
@@ -119,8 +151,20 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             { name: 'priority', label: '优先级', value: '100' },
             { name: 'category', label: '分类', value: 'combined', options: [['combined', '组合'], ['client', '客户端'], ['identity', '身份'], ['model', '模型'], ['provider', '供应商'], ['network', '网络'], ['time', '时间'], ['usage', '用量'], ['capacity', '容量'], ['content', '内容'], ['session', '会话']] },
             { name: 'status', label: '状态', value: 'published', options: [['published', '发布（立即生效）'], ['draft', '草稿（不生效）'], ['archived', '归档']] },
-            { name: 'conditions', label: '条件 JSON', value: '{}' }, { name: 'enabled', label: '启用', type: 'boolean', value: true },
-          ], { description: '发布状态的策略会立即影响匹配请求；请仔细确认作用域与条件。' }); if (!values) return; let conditions; try { conditions = JSON.parse(values.conditions || '{}'); } catch (_) { await ctx.show('条件 JSON 无效', '请提供合法 JSON。'); return; } const body = { name: values.name, description: values.description, scope_type: values.scope_type, effect: values.effect, action: values.action, category: values.category, scope_id: values.scope_type === 'global' || !values.scope_id ? null : Number(values.scope_id), priority: Number(values.priority) || 0, status: values.status || 'published', status_code: 403, conditions, action_options: {}, ladder: [], notify_channels: {}, tags: [], enabled: values.enabled === true }; if (!await ctx.confirm('创建策略', `${body.name}\n状态：${({ published: '发布（立即生效）', draft: '草稿', archived: '归档' })[body.status] || body.status}\n作用域：${body.scope_type} ${body.scope_id || ''}\n效果：${body.effect} / ${body.action}\n条件：${JSON.stringify(conditions)}`)) return; await api('/api/admin/policies', { method: 'POST', body }); ctx.notify(body.status === 'published' ? '策略已创建并发布。' : '策略已创建为草稿。'); await ctx.refresh(); } },
+            { name: 'conditions', label: '条件 JSON', value: '{}' },
+            { name: 'status_code', label: '拦截状态码', value: '403', options: [['403', '403 禁止'], ['429', '429 限流']] },
+            { name: 'message_template', label: '拦截提示文案（可空）' },
+            { name: 'starts_at', label: '生效开始时间 ISO（可空）' },
+            { name: 'ends_at', label: '生效结束时间 ISO（可空）' },
+            { name: 'rollout_percent', label: '灰度比例（0-100）', value: '100' },
+            { name: 'tags', label: '标签（逗号分隔，可空）' },
+            { name: 'action_options', label: '动作选项 JSON', value: '{}' },
+            { name: 'ladder', label: '阶梯动作 JSON 数组', value: '[]' },
+            { name: 'enabled', label: '启用', type: 'boolean', value: true },
+          ], { description: '发布状态的策略会立即影响匹配请求；请仔细确认作用域、条件与灰度比例。' }); if (!values) return;
+          const advanced = await parsePolicyAdvanced(values, ctx);
+          if (!advanced) return;
+          const body = { name: values.name, description: values.description, scope_type: values.scope_type, effect: values.effect, action: values.action, category: values.category, scope_id: values.scope_type === 'global' || !values.scope_id ? null : Number(values.scope_id), priority: Number(values.priority) || 0, status: values.status || 'published', ...advanced, notify_channels: {}, enabled: values.enabled === true }; if (!await ctx.confirm('创建策略', `${body.name}\n状态：${({ published: '发布（立即生效）', draft: '草稿', archived: '归档' })[body.status] || body.status}\n作用域：${body.scope_type} ${body.scope_id || ''}\n效果：${body.effect} / ${body.action} · 状态码 ${body.status_code} · 灰度 ${body.rollout_percent}%\n生效：${body.starts_at ? formatTime(body.starts_at) : '立即'} 至 ${body.ends_at ? formatTime(body.ends_at) : '长期'}\n标签：${body.tags.join('、') || '无'}\n条件：${JSON.stringify(conditions)}`)) return; await api('/api/admin/policies', { method: 'POST', body }); ctx.notify(body.status === 'published' ? '策略已创建并发布。' : '策略已创建为草稿。'); await ctx.refresh(); } },
           { label: '策略模拟器', toolbar: true, run: async ctx => {
             const raw = await ctx.ask('策略条件 JSON', { defaultValue: '{"clients":["claude_code"]}' });
             if (!raw) return;
