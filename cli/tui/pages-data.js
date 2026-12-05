@@ -10,6 +10,17 @@ const path = require('node:path');
 
 const arrayOrEmpty = value => Array.isArray(value) ? value : [];
 
+function sortUsageRows(rows, sort, accessors) {
+  const accessor = sort && accessors[sort.key];
+  if (!accessor) return rows;
+  return [...rows].sort((a, b) => {
+    const av = accessor(a), bv = accessor(b);
+    const an = Number(av), bn = Number(bv);
+    const cmp = Number.isFinite(an) && Number.isFinite(bn) ? an - bn : String(av ?? '').localeCompare(String(bv ?? ''));
+    return sort.dir === 'asc' ? cmp : -cmp;
+  });
+}
+
 async function saveJsonFile(ctx, defaultName, description, fetchText) {
   const destination = String(await ctx.ask('导出文件保存路径', { defaultValue: path.resolve(process.cwd(), defaultName), description }) || '').trim();
   if (!destination) return;
@@ -261,11 +272,28 @@ function usagePage(runtime) {
         }
       }
       if (runtime.usageTab === 'daily') {
+        const dailySort = runtime.usageDailySort;
+        const dailySortLabels = { date: '日期', requests: '请求数', prompt: 'Prompt Token', completion: 'Completion Token', cached: '缓存命中 Token', cost: '积分', latency: '平均延迟' };
+        const dailySorted = sortUsageRows(summary.daily, dailySort, {
+          date: row => row.date || '', requests: row => Number(row.requests || 0), prompt: row => Number(row.prompt_tokens || 0),
+          completion: row => Number(row.completion_tokens || 0), cached: row => Number(row.cached_tokens || 0), cost: row => Number(row.cost || 0), latency: row => Number(row.avg_latency || 0),
+        });
+        const dailyRowsSource = dailySort ? dailySorted.slice(0, 30) : dailySorted.slice(-30);
         const dailyChartRows = verticalBarChartRows(summary.daily.slice(-20), { height: 5, valueKey: 'requests', labelKey: row => String(row.date || '').slice(5), fg: 'rose', barWidth: 2, gap: 1, maxItems: 20 });
-        sections.push({ title: '每日详细数据', tab: 'daily', toolbar: true, tableMinWidth: 68, columns: [
+        sections.push({ title: '每日详细数据', tab: 'daily', toolbar: true, actions: [
+          { label: `排序：${dailySort ? `${dailySortLabels[dailySort.key] || dailySort.key} ${dailySort.dir === 'asc' ? '升序' : '降序'}` : '默认'}`, run: async ctx => {
+            const key = await ctx.choose('每日数据排序字段', Object.entries(dailySortLabels).map(([value, label]) => ({ label, value })));
+            if (!key) return;
+            const dir = await ctx.choose('排序方向', [{ label: '降序（数值从大到小 / 日期从新到旧）', value: 'desc' }, { label: '升序（数值从小到大 / 日期从旧到新）', value: 'asc' }]);
+            if (!dir) return;
+            runtime.usageDailySort = { key, dir };
+            await ctx.refresh();
+          } },
+          ...(dailySort ? [{ label: '清除每日排序', run: async ctx => { runtime.usageDailySort = null; await ctx.refresh(); } }] : []),
+        ], tableMinWidth: 68, columns: [
           { key: 'date', label: '日期', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.13 }, { key: 'input', label: 'Prompt Token', ratio: 0.15 },
           { key: 'output', label: 'Completion Token', ratio: 0.15 }, { key: 'cached', label: '缓存命中', ratio: 0.14 }, { key: 'cost', label: '积分', ratio: 0.12 }, { key: 'latency', label: '平均延迟', ratio: 0.13 },
-        ], description: `每日请求、Token、缓存命中、积分与平均延迟 · ${periodLabel}`, rows: summary.daily.slice(-30).map(row => ({ label: row.date || '未知日期', cells: {
+        ], description: `每日请求、Token、缓存命中、积分与平均延迟 · ${periodLabel} · ${dailySort ? `${dailySortLabels[dailySort.key] || dailySort.key}${dailySort.dir === 'asc' ? '升序' : '降序'}` : '默认按日期展示'}`, rows: dailyRowsSource.map(row => ({ label: row.date || '未知日期', cells: {
           date: row.date || '未知日期', requests: Number(row.requests || 0).toLocaleString(), input: formatBigNumber(row.prompt_tokens),
           output: formatBigNumber(row.completion_tokens), cached: `${formatBigNumber(row.cached_tokens)} Token`, cost: formatCost(row.cost), latency: `${Math.round(Number(row.avg_latency || 0))} 毫秒`,
         } })) });
@@ -296,7 +324,13 @@ function usagePage(runtime) {
         });
       }
       if (runtime.usageTab === 'models') {
-        const modelRows = (summary.byModel || []).map(row => {
+        const modelSort = runtime.usageModelSort;
+        const modelSortLabels = { model: '模型', requests: '请求数', prompt: 'Prompt Token', completion: 'Completion Token', cached: '缓存命中 Token', cost: '积分', latency: '平均延迟' };
+        const modelSource = sortUsageRows(arrayOrEmpty(summary.byModel), modelSort, {
+          model: row => row.model_name || '', requests: row => Number(row.requests || 0), prompt: row => Number(row.prompt_tokens || 0),
+          completion: row => Number(row.completion_tokens || 0), cached: row => Number(row.cached_tokens || 0), cost: row => Number(row.cost || 0), latency: row => Number(row.avg_latency || 0),
+        });
+        const modelRows = modelSource.map(row => {
           const promptTokens = Number(row.prompt_tokens || 0);
           const cachedTokens = Number(row.cached_tokens || 0);
           const cacheRate = promptTokens > 0 ? (cachedTokens / promptTokens * 100).toFixed(1) : '0.0';
@@ -311,23 +345,49 @@ function usagePage(runtime) {
             latency: `${Math.round(Number(row.avg_latency || 0))} 毫秒`,
           } };
         });
-        sections.push({ title: '模型详细数据', tab: 'models', toolbar: true, tableMinWidth: 68, columns: [
+        sections.push({ title: '模型详细数据', tab: 'models', toolbar: true, actions: [
+          { label: `排序：${modelSort ? `${modelSortLabels[modelSort.key] || modelSort.key} ${modelSort.dir === 'asc' ? '升序' : '降序'}` : '默认'}`, run: async ctx => {
+            const key = await ctx.choose('模型数据排序字段', Object.entries(modelSortLabels).map(([value, label]) => ({ label, value })));
+            if (!key) return;
+            const dir = await ctx.choose('排序方向', [{ label: '降序（数值从大到小）', value: 'desc' }, { label: '升序（数值从小到大）', value: 'asc' }]);
+            if (!dir) return;
+            runtime.usageModelSort = { key, dir };
+            await ctx.refresh();
+          } },
+          ...(modelSort ? [{ label: '清除模型排序', run: async ctx => { runtime.usageModelSort = null; await ctx.refresh(); } }] : []),
+        ], tableMinWidth: 68, columns: [
           { key: 'model', label: '模型', ratio: 0.22 }, { key: 'requests', label: '请求数', ratio: 0.12 },
           { key: 'prompt', label: 'Prompt Token', ratio: 0.14 }, { key: 'completion', label: 'Completion Token', ratio: 0.16 },
           { key: 'cached', label: '缓存命中', ratio: 0.14 }, { key: 'cost', label: '积分', ratio: 0.1 }, { key: 'latency', label: '平均延迟', ratio: 0.12 },
-        ], description: `共 ${modelRows.length} 个模型 · 按请求数排序 · ${periodLabel}`, rows: modelRows.length ? modelRows : [{ label: '当前范围没有模型用量。' }] });
+        ], description: `共 ${modelRows.length} 个模型 · ${modelSort ? `${modelSortLabels[modelSort.key] || modelSort.key}${modelSort.dir === 'asc' ? '升序' : '降序'}` : '按接口默认排序'} · ${periodLabel}`, rows: modelRows.length ? modelRows : [{ label: '当前范围没有模型用量。' }] });
       }
       if (runtime.usageTab === 'keys') {
-        const keyRows = (summary.byApiKey || []).map(row => {
+        const keySort = runtime.usageKeySort;
+        const keySortLabels = { name: '密钥名称', requests: '请求数', tokens: 'Token', cached: '缓存命中', cost: '积分' };
+        const keySource = sortUsageRows(arrayOrEmpty(summary.byApiKey), keySort, {
+          name: row => row.key_name || '', requests: row => Number(row.requests || 0), tokens: row => Number(row.tokens || 0),
+          cached: row => Number(row.cached_tokens || 0), cost: row => Number(row.cost || 0),
+        });
+        const keyRows = keySource.map(row => {
           const tokens = Number(row.tokens || 0);
           const cached = Number(row.cached_tokens || 0);
           const prefix = String(row.key_prefix || '').trim();
           return { label: row.key_name || 'API Key', cells: { name: row.key_name || 'API Key', prefix: prefix ? `${prefix}****` : '—', requests: Number(row.requests || 0).toLocaleString(), tokens: formatBigNumber(tokens), cached: cached > 0 ? formatBigNumber(cached) : '—', cost: Number(row.cost || 0).toFixed(4) } };
         });
-        sections.push({ title: 'API Key 详细数据', tab: 'keys', toolbar: true, tableMinWidth: 64, columns: [
+        sections.push({ title: 'API Key 详细数据', tab: 'keys', toolbar: true, actions: [
+          { label: `排序：${keySort ? `${keySortLabels[keySort.key] || keySort.key} ${keySort.dir === 'asc' ? '升序' : '降序'}` : '默认'}`, run: async ctx => {
+            const key = await ctx.choose('API Key 数据排序字段', Object.entries(keySortLabels).map(([value, label]) => ({ label, value })));
+            if (!key) return;
+            const dir = await ctx.choose('排序方向', [{ label: '降序（数值从大到小）', value: 'desc' }, { label: '升序（数值从小到大）', value: 'asc' }]);
+            if (!dir) return;
+            runtime.usageKeySort = { key, dir };
+            await ctx.refresh();
+          } },
+          ...(keySort ? [{ label: '清除 Key 排序', run: async ctx => { runtime.usageKeySort = null; await ctx.refresh(); } }] : []),
+        ], tableMinWidth: 64, columns: [
           { key: 'name', label: '密钥名称', ratio: 0.22 }, { key: 'prefix', label: '前缀', ratio: 0.16 }, { key: 'requests', label: '请求数', ratio: 0.16 },
           { key: 'tokens', label: 'Token', ratio: 0.16 }, { key: 'cached', label: '缓存命中', ratio: 0.16 }, { key: 'cost', label: '积分', ratio: 0.14 },
-        ], description: `${keyRows.length} 个 API Key · ${periodLabel}`, rows: keyRows.length ? keyRows : [{ label: '当前范围没有 API Key 用量。' }] });
+        ], description: `${keyRows.length} 个 API Key · ${keySort ? `${keySortLabels[keySort.key] || keySort.key}${keySort.dir === 'asc' ? '升序' : '降序'}` : '默认排序'} · ${periodLabel}`, rows: keyRows.length ? keyRows : [{ label: '当前范围没有 API Key 用量。' }] });
       }
       if (runtime.usageTab === 'sources') {
         const rows = arrayOrEmpty(summary.bySource);

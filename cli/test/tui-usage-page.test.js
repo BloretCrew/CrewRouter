@@ -73,6 +73,16 @@ test('usage tabs request latency, message and log data with shared filters', asy
   assert.equal(dailySection.rows[0].cells.input, '10');
   assert.equal(dailySection.rows[0].cells.cached, '0 Token');
   assert.equal(dailySection.rows[0].cells.latency, '0 毫秒');
+  await dailySection.actions.find(action => action.label.startsWith('排序：')).run({ choose: async (_title, options) => options.some(option => option.value === 'date') ? 'date' : 'desc', refresh: async () => {} });
+  const sortedDaily = (await usage.load()).sections.find(section => section.title === '每日详细数据');
+  assert.equal(sortedDaily.rows[0].cells.date, '2026-11-14');
+  assert.match(sortedDaily.description, /日期降序/);
+  usage.onTabChange({ id: 'keys' });
+  const keysSection = (await usage.load()).sections.find(section => section.title === 'API Key 详细数据');
+  await keysSection.actions.find(action => action.label.startsWith('排序：')).run({ choose: async (_title, options) => options.some(option => option.value === 'requests') ? 'requests' : 'desc', refresh: async () => {} });
+  const sortedKeys = (await usage.load()).sections.find(section => section.title === 'API Key 详细数据');
+  assert.equal(sortedKeys.rows[0].cells.name, 'Old Key');
+  runtime.usageKeySort = null;
   usage.onTabChange({ id: 'hourly' });
   const hourlySection = (await usage.load()).sections.find(section => section.tab === 'hourly');
   assert.equal(hourlySection.rows.length, 24);
@@ -153,7 +163,7 @@ test('usage tabs request latency, message and log data with shared filters', asy
   assert.deepEqual(runtime.usageLogFilters, {});
   assert.deepEqual(calls.map(call => call.path), [
     '/api/user/stats', '/api/user/stats', '/api/user/stats/latency',
-    '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats',
+    '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats', '/api/user/stats',
     '/api/user/message-stats', '/api/user/stats', '/api/user/usage-logs', '/api/user/usage-logs/42', '/api/user/stats', '/api/user/usage-logs',
   ]);
 });
