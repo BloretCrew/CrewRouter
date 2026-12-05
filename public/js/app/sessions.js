@@ -228,6 +228,13 @@
         detailTitle.textContent = t('会话详情');
         detailTitle.title = this._detailSessionKey;
       }
+      const mobileTitle = document.getElementById('mobilePageTitle');
+      if (mobileTitle && document.getElementById('sessionsPage')?.classList.contains('active')) {
+        mobileTitle.textContent = t('会话详情');
+      }
+      if (window.matchMedia?.('(max-width: 640px)').matches) {
+        document.body.dataset.mobileNavDir = 'push';
+      }
       listWrap.style.display = 'none';
       detailWrap.style.display = '';
       setHTML(document.getElementById('sessionTimeline'), '');
@@ -532,6 +539,10 @@
       if (listWrap) listWrap.style.display = '';
       if (detailWrap) detailWrap.style.display = 'none';
       this._detailSessionKey = null;
+      const mobileTitle = document.getElementById('mobilePageTitle');
+      if (mobileTitle && document.getElementById('sessionsPage')?.classList.contains('active')) {
+        mobileTitle.textContent = t('会话');
+      }
     }
   });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

@@ -1477,6 +1477,53 @@
      ------------------------------------------------------------------ */
   .blora-page #sessionsPage .session-panel {
     padding: 14px;
+    border-radius: 20px;
+  }
+
+  .blora-page #sessionsPage .session-card {
+    padding: 13px 14px;
+    border-radius: 16px;
+    gap: 8px;
+  }
+
+  .blora-page #sessionsPage .session-card__title {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .blora-page #sessionsPage .session-card__harness {
+    flex: none;
+  }
+
+  .blora-page #sessionsPage .session-card__key {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .blora-page #sessionsPage .session-card__preview {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.45;
+  }
+
+  .blora-page #sessionsPage .session-card__badges {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-top: 8px;
+  }
+
+  .blora-page #sessionsPage .session-card__badges::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #sessionsPage .session-card__badges > * {
+    flex: none;
   }
 
   .blora-page #sessionsPage .session-filter-bar {

@@ -78,7 +78,7 @@
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205h">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205i">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -2551,7 +2551,7 @@
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129"></script>
   <script src="/js/app/testing.js?v=refactor-20261129"></script>
   <script src="/js/app/usage-logs.js?v=refactor-20261129"></script>
-  <script src="/js/app/sessions.js?v=refactor-20261129"></script>
+  <script src="/js/app/sessions.js?v=mobile-20261205"></script>
   <script src="/js/app/session-summary.js?v=refactor-20261129"></script>
   <script src="/js/app/prompts.js?v=refactor-20261129"></script>
   <script src="/js/app/balance.js?v=refactor-20261129"></script>
@@ -3010,12 +3010,16 @@
               browsePage.style.opacity = '1';
             }
             const settingsDetail = document.getElementById('settingsDetail');
+            const sessionDetailWrap = document.getElementById('sessionDetailWrap');
             const isSettingsSub = activePage.id === 'settingsPage' && settingsDetail && !settingsDetail.hidden;
             const isStatsSub = activePage.id === 'statsPage' && activePage.classList.contains('m-health-sub');
+            const isSessionSub = activePage.id === 'sessionsPage' && sessionDetailWrap && sessionDetailWrap.style.display !== 'none';
             setTimeout(() => {
               resetSwipeStyles();
               if (isStatsSub) {
                 window.app?.closeMobileStatsDetail?.();
+              } else if (isSessionSub) {
+                window.app?.closeSessionDetail?.();
               } else if (isSettingsSub) {
                 document.getElementById('settingsBackButton')?.click();
               } else {
