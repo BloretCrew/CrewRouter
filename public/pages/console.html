@@ -86,6 +86,10 @@
     <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单">
       <span data-fluent-icon="navigation-20-regular" data-fluent-size="20" aria-hidden="true"></span>
     </button>
+    <button class="mobile-back-btn" id="mobileBackBtn" type="button" aria-label="返回" data-i18n-title="返回" hidden>
+      <span data-fluent-icon="chevron-left-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+      <span data-i18n="返回">返回</span>
+    </button>
     <div class="mobile-topbar-logo">
       <img src="https://img.bloret.net/img/1778334791692/7cf47c179900187457dc3abba0eaf918" alt="Logo">
     </div>
@@ -1771,30 +1775,50 @@
           </div>
         </div>
       </div>
+      <!-- 移动端「更多」原生浏览页（仅 <= 640px 显示） -->
+      <div id="mobileBrowsePage" class="page lg-page mobile-browse-page" aria-label="更多功能" hidden>
+        <div class="mobile-browse-profile">
+          <div class="mobile-browse-profile__main">
+            <div class="mobile-browse-profile__avatar-wrap">
+              <img id="mobileBrowseAvatarImg" src="" alt="" hidden>
+              <span class="mobile-browse-profile__avatar-fallback" data-fluent-icon="person-circle-20-regular" data-fluent-size="32" aria-hidden="true"></span>
+            </div>
+            <div class="mobile-browse-profile__meta">
+              <strong id="mobileBrowseUsername">—</strong>
+              <span class="mobile-browse-profile__sub">CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></span>
+            </div>
+          </div>
+          <button type="button" id="mobileBrowseLogoutBtn" class="mobile-browse-logout-btn" aria-label="登出" data-i18n-title="登出">
+            <span data-fluent-icon="sign-out-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div id="mobileBrowseGroups" class="mobile-browse-groups"></div>
+      </div>
     </main>
 
     <!-- 移动端底部悬浮 Tab 栏 -->
     <nav id="mobileBottomTabBar" class="mobile-bottom-tabbar" aria-label="移动端底部导航">
       <div class="mobile-bottom-tabbar__list">
-        <button type="button" class="mobile-bottom-tab" data-tab-page="modelLibrary">
+        <span class="mobile-bottom-tabbar__indicator" aria-hidden="true"></span>
+        <button type="button" class="mobile-bottom-tab" data-tab-page="modelLibrary" data-tab-index="0">
           <span class="mobile-bottom-tab__icon">
             <span data-fluent-icon="library-20-regular" data-fluent-size="22" aria-hidden="true"></span>
           </span>
           <span class="mobile-bottom-tab__label" data-i18n="模型">模型</span>
         </button>
-        <button type="button" class="mobile-bottom-tab" data-tab-page="apiKeys">
+        <button type="button" class="mobile-bottom-tab" data-tab-page="apiKeys" data-tab-index="1">
           <span class="mobile-bottom-tab__icon">
             <span data-fluent-icon="key-20-regular" data-fluent-size="22" aria-hidden="true"></span>
           </span>
           <span class="mobile-bottom-tab__label" data-i18n="密钥">密钥</span>
         </button>
-        <button type="button" class="mobile-bottom-tab" data-tab-page="stats">
+        <button type="button" class="mobile-bottom-tab" data-tab-page="stats" data-tab-index="2">
           <span class="mobile-bottom-tab__icon">
             <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="22" aria-hidden="true"></span>
           </span>
           <span class="mobile-bottom-tab__label" data-i18n="统计">统计</span>
         </button>
-        <button type="button" class="mobile-bottom-tab" data-tab-action="drawer">
+        <button type="button" class="mobile-bottom-tab" data-tab-action="browse" data-tab-index="3">
           <span class="mobile-bottom-tab__icon">
             <span data-fluent-icon="grid-20-regular" data-fluent-size="22" aria-hidden="true"></span>
           </span>
@@ -2612,20 +2636,32 @@
           }
           const topbarAvatarImg = document.getElementById('mobileTopbarAvatarImg');
           const topbarAvatarFallback = document.querySelector('#mobileTopbarAvatar .mobile-topbar-avatar__fallback');
-          if (sourceAvatar && topbarAvatarImg) {
+          const browseAvatarImg = document.getElementById('mobileBrowseAvatarImg');
+          const browseAvatarFallback = document.querySelector('.mobile-browse-profile__avatar-fallback');
+          const browseUsername = document.getElementById('mobileBrowseUsername');
+          if (sourceAvatar) {
             const avatarSrc = sourceAvatar.getAttribute('src') || '';
             const hasAvatar = Boolean(avatarSrc) && !sourceAvatar.classList.contains('avatar-fallback');
-            if (hasAvatar) {
-              topbarAvatarImg.setAttribute('src', avatarSrc);
-              topbarAvatarImg.hidden = false;
-              if (topbarAvatarFallback) topbarAvatarFallback.hidden = true;
-            } else {
-              topbarAvatarImg.removeAttribute('src');
-              topbarAvatarImg.hidden = true;
-              if (topbarAvatarFallback) topbarAvatarFallback.hidden = false;
+            for (const [imgEl, fallbackEl] of [
+              [topbarAvatarImg, topbarAvatarFallback],
+              [browseAvatarImg, browseAvatarFallback]
+            ]) {
+              if (!imgEl) continue;
+              if (hasAvatar) {
+                imgEl.setAttribute('src', avatarSrc);
+                imgEl.hidden = false;
+                if (fallbackEl) fallbackEl.hidden = true;
+              } else {
+                imgEl.removeAttribute('src');
+                imgEl.hidden = true;
+                if (fallbackEl) fallbackEl.hidden = false;
+              }
             }
           }
-          if (sourceUsername && mobileUsername) mobileUsername.textContent = sourceUsername.textContent;
+          if (sourceUsername) {
+            if (mobileUsername) mobileUsername.textContent = sourceUsername.textContent;
+            if (browseUsername) browseUsername.textContent = sourceUsername.textContent.trim() || '—';
+          }
         };
         window.syncMobileSidebarUserInfo = syncUserInfo;
         syncUserInfo();
@@ -2636,44 +2672,231 @@
       if (sourceNavigation) sourceNavigation.hidden = true;
       const getSelectedPage = () => sourceNavigation?.querySelector('.nav-item.active')?.dataset.page || '';
       const bottomTabBar = document.getElementById('mobileBottomTabBar');
+      const bottomTabList = bottomTabBar?.querySelector('.mobile-bottom-tabbar__list');
       const bottomTabs = [...(bottomTabBar?.querySelectorAll('.mobile-bottom-tab') || [])];
       const primaryTabPages = new Set(bottomTabs.map(tab => tab.dataset.tabPage).filter(Boolean));
+      const browsePage = document.getElementById('mobileBrowsePage');
+      const browseGroupsHost = document.getElementById('mobileBrowseGroups');
+      const mobileBackBtn = document.getElementById('mobileBackBtn');
+      const isMobileViewport = () => window.matchMedia('(max-width: 640px)').matches;
+      let mobileBrowseActive = false;
+
+      const BROWSE_GROUPS = [
+        { title: '常用功能', keys: ['sessions', 'bloraAgent', 'myUpstream', 'balance', 'leaderboard'] },
+        { title: '工作与记录', keys: ['projectWork', 'auditLogs', 'prompts'] },
+        { title: '偏好与管理', keys: ['policyCenter', 'settings', 'adminLink'] }
+      ];
+
+      const setActiveTabIndex = (index) => {
+        if (!bottomTabList) return;
+        const clamped = Math.max(0, Math.min(bottomTabs.length - 1, Number(index) || 0));
+        bottomTabList.style.setProperty('--tab-index', String(clamped));
+      };
+
       const syncBottomTabs = (selected) => {
         if (!bottomTabs.length) return;
-        const activeIsPrimary = primaryTabPages.has(selected);
-        for (const tab of bottomTabs) {
+        const activeIsPrimary = !mobileBrowseActive && primaryTabPages.has(selected);
+        let activeIdx = 3;
+        bottomTabs.forEach((tab, idx) => {
           const isCurrent = tab.dataset.tabPage
-            ? tab.dataset.tabPage === selected
-            : (tab.dataset.tabAction === 'drawer' && Boolean(selected) && !activeIsPrimary);
+            ? (!mobileBrowseActive && tab.dataset.tabPage === selected)
+            : (tab.dataset.tabAction === 'browse' && (mobileBrowseActive || (Boolean(selected) && !activeIsPrimary)));
+          if (isCurrent) activeIdx = idx;
           tab.classList.toggle('is-active', isCurrent);
           if (isCurrent) tab.setAttribute('aria-current', 'page');
           else tab.removeAttribute('aria-current');
-        }
+        });
+        setActiveTabIndex(activeIdx);
       };
-      bottomTabs.forEach(tab => {
+
+      const openMobileBrowse = () => {
+        if (!browsePage) return;
+        mobileBrowseActive = true;
+        document.body.dataset.mobileNavDepth = 'root';
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        browsePage.hidden = false;
+        browsePage.classList.add('active');
+        if (mobileBackBtn) mobileBackBtn.hidden = true;
+        if (mobileTitle) mobileTitle.textContent = '更多';
+        syncBottomTabs('');
+        window.scrollTo(0, 0);
+      };
+
+      const activatePrimaryTab = (page) => {
+        mobileBrowseActive = false;
+        document.body.dataset.mobileNavDepth = 'root';
+        if (browsePage) {
+          browsePage.classList.remove('active');
+          browsePage.hidden = true;
+        }
+        if (mobileBackBtn) mobileBackBtn.hidden = true;
+        const item = sourceItems.find(candidate => candidate.dataset.page === page);
+        item?.click();
+        drawer?.close();
+        window.scrollTo(0, 0);
+      };
+
+      const activateSecondaryPage = (item) => {
+        if (!item) return;
+        mobileBrowseActive = false;
+        document.body.dataset.mobileNavDepth = 'sub';
+        if (browsePage) {
+          browsePage.classList.remove('active');
+          browsePage.hidden = true;
+        }
+        if (mobileBackBtn) mobileBackBtn.hidden = false;
+        item.click();
+        drawer?.close();
+        window.scrollTo(0, 0);
+      };
+
+      const syncMobileBrowseList = () => {
+        if (!browseGroupsHost) return;
+        const itemMap = new Map();
+        sourceItems.forEach(item => {
+          const key = item.dataset.page || item.id;
+          if (key) itemMap.set(key, item);
+        });
+        const frag = document.createDocumentFragment();
+        for (const groupDef of BROWSE_GROUPS) {
+          const visibleItems = groupDef.keys
+            .map(key => ({ key, item: itemMap.get(key) }))
+            .filter(({ item }) => item && !item.hidden && item.style.display !== 'none');
+          if (!visibleItems.length) continue;
+
+          const section = document.createElement('section');
+          section.className = 'mobile-browse-group';
+          const heading = document.createElement('h3');
+          heading.className = 'mobile-browse-group__title';
+          heading.textContent = groupDef.title;
+          section.append(heading);
+
+          const card = document.createElement('div');
+          card.className = 'mobile-browse-group__card';
+          for (const { key, item } of visibleItems) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'mobile-browse-row';
+            row.dataset.browseTarget = key;
+            const iconWrap = document.createElement('span');
+            iconWrap.className = 'mobile-browse-row__icon';
+            const srcIcon = item.querySelector('.sf-icon, svg');
+            if (srcIcon) iconWrap.append(srcIcon.cloneNode(true));
+            const label = document.createElement('span');
+            label.className = 'mobile-browse-row__label';
+            label.textContent = item.textContent.trim();
+            const chevron = document.createElement('span');
+            chevron.className = 'mobile-browse-row__chevron';
+            chevron.textContent = '›';
+            chevron.setAttribute('aria-hidden', 'true');
+            row.append(iconWrap, label, chevron);
+            row.addEventListener('click', () => activateSecondaryPage(item));
+            card.append(row);
+          }
+          section.append(card);
+          frag.append(section);
+        }
+        browseGroupsHost.replaceChildren(frag);
+      };
+
+      document.getElementById('mobileBrowseLogoutBtn')?.addEventListener('click', () => {
+        sourceFooter?.querySelector('#logoutBtn')?.click();
+      });
+
+      mobileBackBtn?.addEventListener('click', openMobileBrowse);
+
+      let suppressNextTabClick = false;
+      bottomTabs.forEach((tab) => {
         tab.addEventListener('click', () => {
-          const page = tab.dataset.tabPage;
-          if (page) {
-            const item = sourceItems.find(candidate => candidate.dataset.page === page);
-            item?.click();
-            drawer?.close();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (suppressNextTabClick) {
+            suppressNextTabClick = false;
             return;
           }
-          if (tab.dataset.tabAction === 'drawer') {
-            drawer?.open();
+          const page = tab.dataset.tabPage;
+          if (page) {
+            activatePrimaryTab(page);
+            return;
+          }
+          if (tab.dataset.tabAction === 'browse') {
+            openMobileBrowse();
           }
         });
       });
+
+      if (bottomTabList) {
+        let dragging = false;
+        let startX = 0;
+        let moved = false;
+        let scrubIndex = 0;
+
+        const indexFromClientX = (clientX) => {
+          const rect = bottomTabList.getBoundingClientRect();
+          if (!rect.width) return 0;
+          const rel = (clientX - rect.left) / rect.width;
+          return Math.max(0, Math.min(bottomTabs.length - 1, rel * bottomTabs.length - 0.5));
+        };
+
+        bottomTabList.addEventListener('pointerdown', (e) => {
+          if (!isMobileViewport()) return;
+          dragging = true;
+          moved = false;
+          startX = e.clientX;
+          scrubIndex = Number(bottomTabList.style.getPropertyValue('--tab-index')) || 0;
+          bottomTabList.setPointerCapture?.(e.pointerId);
+        });
+
+        bottomTabList.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          if (!moved && Math.abs(e.clientX - startX) > 10) {
+            moved = true;
+            bottomTabList.classList.add('is-scrubbing');
+          }
+          if (moved) {
+            scrubIndex = indexFromClientX(e.clientX);
+            bottomTabList.style.setProperty('--tab-index', scrubIndex.toFixed(3));
+          }
+        });
+
+        const endScrub = (e) => {
+          if (!dragging) return;
+          dragging = false;
+          bottomTabList.classList.remove('is-scrubbing');
+          if (moved) {
+            suppressNextTabClick = true;
+            const targetIdx = Math.max(0, Math.min(bottomTabs.length - 1, Math.round(scrubIndex)));
+            const targetTab = bottomTabs[targetIdx];
+            if (targetTab?.dataset.tabPage) {
+              activatePrimaryTab(targetTab.dataset.tabPage);
+            } else if (targetTab?.dataset.tabAction === 'browse') {
+              openMobileBrowse();
+            }
+            setTimeout(() => { suppressNextTabClick = false; }, 50);
+          }
+          bottomTabList.releasePointerCapture?.(e.pointerId);
+        };
+
+        bottomTabList.addEventListener('pointerup', endScrub);
+        bottomTabList.addEventListener('pointercancel', endScrub);
+      }
+
       document.getElementById('mobileTopbarAvatar')?.addEventListener('click', () => {
         const settingsItem = sourceItems.find(candidate => candidate.dataset.page === 'settings');
-        settingsItem?.click();
-        drawer?.close();
+        activateSecondaryPage(settingsItem);
       });
 
       const syncNavigation = () => {
         const selected = getSelectedPage();
+        if (mobileBrowseActive && selected && primaryTabPages.has(selected) && !isMobileViewport()) {
+          mobileBrowseActive = false;
+          if (browsePage) { browsePage.classList.remove('active'); browsePage.hidden = true; }
+        }
+        if (!mobileBrowseActive && isMobileViewport()) {
+          const isPrimary = primaryTabPages.has(selected);
+          if (mobileBackBtn) mobileBackBtn.hidden = isPrimary || !selected;
+          document.body.dataset.mobileNavDepth = (!isPrimary && selected) ? 'sub' : 'root';
+        }
         syncBottomTabs(selected);
+        syncMobileBrowseList();
         for (const root of [desktopNavigation, mobileNavigation]) {
           if (!root) continue;
           updateNavigation(root, selected);

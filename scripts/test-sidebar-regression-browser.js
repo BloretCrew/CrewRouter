@@ -67,15 +67,30 @@ async function main() {
       await cdp.send('Page.navigate',{url:`${base}/${page}#${page==='console'?'modelLibrary':'adminStats'}`});
       for(let i=0;i<100;i++){if(await cdp.evaluate(`document.querySelectorAll('.business-sidebar-navigation .blora-sidebar-nav__link').length>3 && typeof ${page==='console'?'app':'adminApp'}!=='undefined'`))break;await sleep(100);}
       await sleep(500);
-      if(width===390) assert.ok(await cdp.click('#sidebarToggle'),'手机导航打开');
-      const scope=width===390?'#mobileSidebarDrawer':'.sidebar .business-sidebar-host';
-      assert.ok(await cdp.evaluate(`(()=>{const links=[...document.querySelectorAll('${scope} .blora-sidebar-nav__link')].filter(e=>!e.hidden);return links.length>3&&links.every(e=>getComputedStyle(e).display==='flex'&&getComputedStyle(e).textDecorationLine==='none'&&e.querySelector('.business-nav-label'))})()`),'导航组件真实样式和标签');
-      const value=page==='console'?'apiKeys':'adminUsers';
-      assert.ok(await cdp.click(`${scope} .blora-sidebar-nav__link[data-value="${value}"]`),'实际点击导航');
-      await sleep(500);
-      assert.ok(await cdp.evaluate(`document.getElementById('${value}Page').classList.contains('active')`),'路由切换');
-      assert.ok(await cdp.evaluate(`document.querySelector('.sidebar .blora-sidebar-nav__link[data-value="${value}"]').getAttribute('aria-current')==='page'`),'当前项同步');
-      if(width===390) assert.ok(await cdp.evaluate(`!document.getElementById('mobileSidebarDrawer').hasAttribute('open')`),'选择后关闭抽屉');
+      if(width===390 && page==='console') {
+        assert.ok(await cdp.evaluate(`getComputedStyle(document.getElementById('sidebarToggle')).display==='none'`),'console 手机端隐藏汉堡按钮');
+        assert.ok(await cdp.evaluate(`getComputedStyle(document.getElementById('mobileBottomTabBar')).display!=='none'`),'console 手机端显示底部悬浮 Tab 栏');
+        const value='apiKeys';
+        assert.ok(await cdp.click(`#mobileBottomTabBar .mobile-bottom-tab[data-tab-page="${value}"]`),'点击底部 Tab 切换');
+        await sleep(300);
+        assert.ok(await cdp.evaluate(`document.getElementById('${value}Page').classList.contains('active')`),'底部 Tab 路由切换');
+        assert.ok(await cdp.click(`#mobileBottomTabBar .mobile-bottom-tab[data-tab-action="browse"]`),'点击更多 Tab');
+        await sleep(250);
+        assert.ok(await cdp.evaluate(`document.getElementById('mobileBrowsePage').classList.contains('active')`),'更多浏览页激活');
+        assert.ok(await cdp.click(`#mobileBrowseGroups .mobile-browse-row[data-browse-target="settings"]`),'从更多页进入二级页面');
+        await sleep(300);
+        assert.ok(await cdp.evaluate(`document.getElementById('settingsPage').classList.contains('active')&&!document.getElementById('mobileBackBtn').hidden`),'二级页面激活并显示返回按钮');
+      } else {
+        if(width===390) assert.ok(await cdp.click('#sidebarToggle'),'手机导航打开');
+        const scope=width===390?'#mobileSidebarDrawer':'.sidebar .business-sidebar-host';
+        assert.ok(await cdp.evaluate(`(()=>{const links=[...document.querySelectorAll('${scope} .blora-sidebar-nav__link')].filter(e=>!e.hidden);return links.length>3&&links.every(e=>getComputedStyle(e).display==='flex'&&getComputedStyle(e).textDecorationLine==='none'&&e.querySelector('.business-nav-label'))})()`),'导航组件真实样式和标签');
+        const value=page==='console'?'apiKeys':'adminUsers';
+        assert.ok(await cdp.click(`${scope} .blora-sidebar-nav__link[data-value="${value}"]`),'实际点击导航');
+        await sleep(500);
+        assert.ok(await cdp.evaluate(`document.getElementById('${value}Page').classList.contains('active')`),'路由切换');
+        assert.ok(await cdp.evaluate(`document.querySelector('.sidebar .blora-sidebar-nav__link[data-value="${value}"]').getAttribute('aria-current')==='page'`),'当前项同步');
+        if(width===390) assert.ok(await cdp.evaluate(`!document.getElementById('mobileSidebarDrawer').hasAttribute('open')`),'选择后关闭抽屉');
+      }
       const errors=cdp.events.filter(e=>e.method==='Runtime.exceptionThrown');assert.equal(errors.length,0,'无未捕获运行时异常');cdp.events=[];
       console.log(`PASS ${page} sidebar ${width}px`);
     }
