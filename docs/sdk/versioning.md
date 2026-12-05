@@ -4,7 +4,7 @@
 
 | Package | Current | Tag scheme |
 | --- | --- | --- |
-| `@bloret-crew/crewrouter-sdk` (npm) | 27.0.0-beta.5 candidate | `sdk/typescript/vX.Y.Z` |
+| `@bloret-crew/crewrouter-sdk` (npm) | 27.0.0-beta.5 published on `beta` | `sdk/typescript/vX.Y.Z` |
 | `crewrouter-sdk` (PyPI) | 27.0.0b5 candidate (registry publication pending) | `sdk/python/vX.Y.Z` |
 | Go module | 27.0.0-beta.5 candidate (tag/publication pending) | `sdk/go/vX.Y.Z` |
 | `crewrouter/embedded` | limited preview; excluded from client SDK stable commitment | root `vX.Y.Z` |
@@ -29,8 +29,8 @@ contract version. The Node SDK exports `CONTRACT_VERSION`.
 ## Compatibility policy
 
 - The current pre-release candidates are npm `27.0.0-beta.5`, Python
-  `27.0.0b5`, and Go `27.0.0-beta.5`. beta.4 remains the latest published npm
-  package version until the candidate publish job completes. Treat their convenience APIs and operation
+  `27.0.0b5`, and Go `27.0.0-beta.5`. beta.5 is the latest published npm package
+  version; the Python and Go candidates are pending. Treat their convenience APIs and operation
   catalogs as beta contracts; pin exact versions in production and expect that a
   later beta may require migration.
 - A stable `1.0` release requires a published support matrix and compatibility
