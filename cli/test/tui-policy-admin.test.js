@@ -193,3 +193,27 @@ test('policy hit detail reads the full hit record from the web endpoint', async 
   assert.match(detail, /POST \/v1\/chat/);
   assert.ok(calls.some(call => call.path === '/api/admin/policy-hits/7'));
 });
+
+test('policy groups support create, edit and delete through web endpoints', async () => {
+  const calls = [];
+  let groups = [{ id: 3, name: 'Group A', description: 'first', policy_count: 2 }];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/policies') return { items: [], total: 0, page: 1, limit: 30 };
+    if (path === '/api/admin/policy-groups' && options.method === 'POST') { groups = [...groups, { id: 4, name: options.body.name, description: options.body.description, policy_count: 0 }]; return groups.at(-1); }
+    if (path === '/api/admin/policy-groups') return groups;
+    return {};
+  };
+  const result = await pageById('admin-policies').load(api);
+  const action = result.actions.find(item => item.label === '策略分组管理');
+  const createAnswers = { '策略分组管理': ['create', 'done'] };
+  await action.run({ choose: async title => createAnswers[title]?.shift() ?? null, form: async () => ({ name: 'Group B', description: 'second' }), confirm: async () => true, notify() {}, refresh: async () => {} });
+  const createCall = calls.find(call => call.path === '/api/admin/policy-groups' && call.options.method === 'POST');
+  assert.deepEqual(createCall.options.body, { name: 'Group B', description: 'second', team_id: null });
+  const editAnswers = { '策略分组管理': ['edit', 'done'], '选择要编辑的分组': [3] };
+  await action.run({ choose: async title => editAnswers[title]?.shift() ?? null, form: async () => ({ name: 'Group A2', description: 'updated' }), confirm: async () => true, notify() {}, refresh: async () => {} });
+  assert.deepEqual(calls.find(call => call.path === '/api/admin/policy-groups/3' && call.options.method === 'PUT').options.body, { name: 'Group A2', description: 'updated' });
+  const deleteAnswers = { '策略分组管理': ['delete', 'done'], '选择要删除的分组': [3] };
+  await action.run({ choose: async title => deleteAnswers[title]?.shift() ?? null, confirm: async () => true, notify() {}, refresh: async () => {} });
+  assert.ok(calls.some(call => call.path === '/api/admin/policy-groups/3' && call.options.method === 'DELETE'));
+});

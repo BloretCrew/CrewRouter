@@ -268,6 +268,50 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             await api('/api/admin/policies/from-template', { method: 'POST', body: { key, name: finalName, scope_type: scope.scope_type, scope_id: scope.scope_id } });
             ctx.notify('已从模板创建策略。'); await ctx.refresh();
           } },
+          { label: '策略分组管理', toolbar: 'page', run: async ctx => {
+            for (;;) {
+              const groups = array(await api('/api/admin/policy-groups').catch(() => []));
+              const action = await ctx.choose('策略分组管理', [
+                { label: `查看分组（${groups.length} 个）`, value: 'list' },
+                { label: '创建分组', value: 'create' },
+                ...(groups.length ? [{ label: '编辑分组', value: 'edit' }, { label: '删除分组', value: 'delete' }] : []),
+                { label: '完成', value: 'done' },
+              ], { description: groups.length ? groups.map(group => `${group.name}（${group.policy_count || 0} 条策略）`).join(' · ') : '暂无分组；分组只用于归类策略，不影响执行。' });
+              if (!action || action === 'done') break;
+              if (action === 'list') {
+                await ctx.show('策略分组', groups.length ? groups.map(group => `${group.name} · ${group.policy_count || 0} 条策略${group.description ? ` · ${group.description}` : ''}`).join('\n') : '暂无分组。');
+                continue;
+              }
+              if (action === 'create') {
+                const values = await ctx.form('创建策略分组', [{ name: 'name', label: '名称' }, { name: 'description', label: '描述（可选）' }]);
+                if (!values || !String(values.name || '').trim()) continue;
+                if (!await ctx.confirm('创建策略分组', String(values.name).trim())) continue;
+                await api('/api/admin/policy-groups', { method: 'POST', body: { name: String(values.name).trim(), description: String(values.description || '').trim(), team_id: null } });
+                ctx.notify('策略分组已创建。');
+                continue;
+              }
+              if (action === 'edit') {
+                const picked = await ctx.choose('选择要编辑的分组', groups.map(group => ({ label: `${group.name}（${group.policy_count || 0} 条）`, value: group.id })));
+                if (picked === null) continue;
+                const group = groups.find(item => String(item.id) === String(picked));
+                const values = await ctx.form('编辑策略分组', [{ name: 'name', label: '名称', value: group.name }, { name: 'description', label: '描述', value: group.description || '' }]);
+                if (!values || !await ctx.confirm('保存策略分组', String(values.name || group.name))) continue;
+                await api(`/api/admin/policy-groups/${encodeURIComponent(group.id)}`, { method: 'PUT', body: { name: values.name, description: values.description } });
+                ctx.notify('策略分组已更新。');
+                continue;
+              }
+              if (action === 'delete') {
+                const picked = await ctx.choose('选择要删除的分组', groups.map(group => ({ label: `${group.name}（${group.policy_count || 0} 条）`, value: group.id })));
+                if (picked === null) continue;
+                const group = groups.find(item => String(item.id) === String(picked));
+                if (!await ctx.confirm('删除策略分组', `删除「${group.name}」？分组内策略不会被删除，只会失去分组。`)) continue;
+                await api(`/api/admin/policy-groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' });
+                ctx.notify('策略分组已删除。');
+                continue;
+              }
+            }
+            await ctx.refresh();
+          } },
           { label: '导出策略 JSON', toolbar: 'page', run: async ctx => {
             const data = await api('/api/admin/policies/export');
             const policies = array(data && data.policies);
