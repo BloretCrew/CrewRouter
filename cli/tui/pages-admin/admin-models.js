@@ -1,5 +1,20 @@
 'use strict';
 const { kpiCard, array, display, fs, path } = require('./shared');
+
+async function writeModelsCsv(ctx, all) {
+  const columns = [['名称', 'name'], ['别名', 'alias'], ['模型 ID', 'id'], ['上游模型 ID', 'upstream_model_id'], ['供应商', 'provider_name'], ['系列', 'series'], ['输入价（元/千Token）', 'input_price_per_1k_tokens'], ['输出价（元/千Token）', 'output_price_per_1k_tokens'], ['缓存输出价（元/千Token）', 'cached_output_price_per_1k_tokens'], ['请求/分钟', 'rate_limit_rpm'], ['Token/分钟', 'rate_limit_tpm'], ['状态', 'enabled']];
+  const csv = [columns.map(([label]) => label), ...all.map(item => columns.map(([, key]) => String(key === 'provider_name' ? item.provider_name || item.provider || '' : key === 'enabled' ? (item.enabled === false ? '停用' : '启用') : item[key] ?? '').replace(/"/g, '""')))].map(row => row.map(value => `"${value}"`).join(',')).join('\r\n');
+  const destination = String(await ctx.ask('CSV 文件保存路径', { defaultValue: path.join(process.cwd(), 'models-export.csv'), description: '如果文件已存在，将覆盖该路径的文件。' }) || '').trim();
+  if (!destination) return;
+  if (!path.isAbsolute(destination)) { await ctx.show('导出失败', '请填写绝对路径，避免文件保存位置不明确。'); return; }
+  const absolutePath = path.resolve(destination);
+  if (await fs.access(absolutePath).then(() => true).catch(() => false)) {
+    if (!await ctx.confirm('覆盖已有文件', `${absolutePath} 已存在，是否覆盖？`)) return;
+  }
+  await fs.writeFile(absolutePath, `﻿${csv}`, { encoding: 'utf8', flag: 'w', mode: 0o600 });
+  await fs.chmod(absolutePath, 0o600);
+  ctx.notify(`已导出 ${all.length} 个模型：${absolutePath}`);
+}
 module.exports = (runtime, adminOnly) => (adminOnly({
       id: 'admin-models', label: '模型管理', description: '管理员模型的独立管理视图。',
       async load(api) {
@@ -216,18 +231,20 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               if (pageItems.length < 200 || all.length >= Number(result.total || pageItems.length)) break;
               exportPage++;
             }
-            const columns = [['名称', 'name'], ['别名', 'alias'], ['模型 ID', 'id'], ['上游模型 ID', 'upstream_model_id'], ['供应商', 'provider_name'], ['系列', 'series'], ['输入价（元/千Token）', 'input_price_per_1k_tokens'], ['输出价（元/千Token）', 'output_price_per_1k_tokens'], ['缓存输出价（元/千Token）', 'cached_output_price_per_1k_tokens'], ['请求/分钟', 'rate_limit_rpm'], ['Token/分钟', 'rate_limit_tpm'], ['状态', 'enabled']];
-            const csv = [columns.map(([label]) => label), ...all.map(item => columns.map(([, key]) => String(key === 'provider_name' ? item.provider_name || item.provider || '' : key === 'enabled' ? (item.enabled === false ? '停用' : '启用') : item[key] ?? '').replace(/"/g, '""')))].map(row => row.map(value => `"${value}"`).join(',')).join('\r\n');
-            const destination = String(await ctx.ask('CSV 文件保存路径', { defaultValue: path.join(process.cwd(), 'models-export.csv'), description: '如果文件已存在，将覆盖该路径的文件。' }) || '').trim();
-            if (!destination) return;
-            if (!path.isAbsolute(destination)) { await ctx.show('导出失败', '请填写绝对路径，避免文件保存位置不明确。'); return; }
-            const absolutePath = path.resolve(destination);
-            if (await fs.access(absolutePath).then(() => true).catch(() => false)) {
-              if (!await ctx.confirm('覆盖已有文件', `${absolutePath} 已存在，是否覆盖？`)) return;
+            await writeModelsCsv(ctx, all);
+          } },
+          { label: '导出所选模型 CSV', toolbar: 'page', disabled: selectedIds.size === 0, run: async ctx => {
+            if (!selectedIds.size) { await ctx.show('没有可导出的模型', '先在模型操作菜单中选择“加入批量选择”。'); return; }
+            const all = []; let exportPage = 1;
+            while (true) {
+              const result = await api('/api/admin/models', { query: { page: exportPage, limit: 200, q: runtime.adminModelSearch || '', ...filters } });
+              const pageItems = array(result.items || result); all.push(...pageItems);
+              if (pageItems.length < 200 || all.length >= Number(result.total || pageItems.length)) break;
+              exportPage++;
             }
-            await fs.writeFile(absolutePath, `﻿${csv}`, { encoding: 'utf8', flag: 'w', mode: 0o600 });
-            await fs.chmod(absolutePath, 0o600);
-            ctx.notify(`已导出 ${all.length} 个模型：${absolutePath}`);
+            const selectedItems = all.filter(item => selectedIds.has(String(item.id)));
+            if (!selectedItems.length) { await ctx.show('所选模型不在当前筛选结果中', '请清除筛选或重新选择模型。'); return; }
+            await writeModelsCsv(ctx, selectedItems);
           } },
           { label: 'JSON 批量定价', toolbar: 'page', run: async ctx => {
             const raw = await ctx.ask('粘贴 JSON 定价（{ "模型ID": { "in": 1.0, "out": 2.0 } }）', { defaultValue: '{"模型ID":{"in":1.0,"out":2.0}}' });
