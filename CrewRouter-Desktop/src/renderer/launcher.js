@@ -7,11 +7,18 @@ const $ = (id) => document.getElementById(id);
 const t = (key, vars) => i18n.t(key, vars);
 
 const IDLE_VIEWS = new Set(['welcome', 'local-name', 'remote-method', 'custom-url', 'settings']);
+const ICON_BASES = { more: 'more-horizontal', refresh: 'arrow-sync', home: 'home', globe: 'globe' };
+function snapIconSize(size) {
+  const n = Number(size) || 0;
+  return n <= 16 ? 16 : n <= 20 ? 20 : n <= 28 ? 24 : 32;
+}
 function createIcon(name, size = 16) {
-  return window.Blora.createBloraIcon(name === 'more' ? 'ellipsis' : name === 'refresh' ? 'refresh-cw' : name, size);
+  const px = snapIconSize(size);
+  const icon = window.FluentIcons ? FluentIcons.create(`${ICON_BASES[name] || name}-${px}-regular`, px) : null;
+  return icon || document.createElement('span');
 }
 function mountIcons(root = document) {
-  window.Blora.hydrateIcons(root);
+  if (window.FluentIcons) FluentIcons.mount(root);
 }
 
 const state = { status: null, view: 'welcome', profiles: [], settings: null, prefillApplied: false, busy: false, pendingConnection: false };

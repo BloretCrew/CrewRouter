@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="vendor/blora-design/blora.css">
   <link rel="stylesheet" href="vendor/blora-design/tokens.dark.css">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vendor/fluent-icons.css">
+  <script src="vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page blora-scope">
   <noscript><p class="desktop-fallback-message">CrewRouter Desktop 需要启用 JavaScript。</p></noscript>
@@ -22,7 +24,7 @@
       <div class="launcher__header-tools">
         <span id="local-chip" class="blora-badge" data-variant="success" data-shape="pill" hidden data-i18n="chip.localRunning">本地服务运行中</span>
         <button id="open-settings" class="blora-button" data-variant="ghost" data-size="sm" type="button">
-          <span class="button-icon" data-icon="settings" aria-hidden="true"></span><span data-i18n="nav.settings">设置</span>
+          <span class="button-icon" data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="nav.settings">设置</span>
         </button>
       </div>
     </header>
@@ -46,14 +48,14 @@
         <div class="launcher__block-head"><h2 class="blora-h4" id="choices-title" data-i18n="choices.title">选择一种方式</h2></div>
         <div class="launcher__choices">
           <button id="choose-local" class="blora-button launcher__choice" data-variant="outline" type="button">
-            <span class="launcher__choice-icon" data-icon="home" aria-hidden="true"></span>
+            <span class="launcher__choice-icon" data-fluent-icon="home-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span class="launcher__choice-copy"><strong class="blora-card__title" data-i18n="choice.local">本地使用</strong><small class="blora-text-muted" data-i18n="choice.localDesc">在这台电脑上运行 CrewRouter，无需登录</small></span>
-            <span class="launcher__choice-arrow" data-icon="chevron-right" aria-hidden="true"></span>
+            <span class="launcher__choice-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
           </button>
           <button id="choose-remote" class="blora-button launcher__choice" data-variant="outline" type="button">
-            <span class="launcher__choice-icon" data-icon="globe" aria-hidden="true"></span>
+            <span class="launcher__choice-icon" data-fluent-icon="globe-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span class="launcher__choice-copy"><strong class="blora-card__title" data-i18n="choice.remote">连接服务器</strong><small class="blora-text-muted" data-i18n="choice.remoteDesc">通过官方站选择实例，或直接输入服务器地址</small></span>
-            <span class="launcher__choice-arrow" data-icon="chevron-right" aria-hidden="true"></span>
+            <span class="launcher__choice-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -63,13 +65,13 @@
       <div class="blora-card blora-stack launcher__panel">
         <div class="launcher__panel-head">
           <div><p class="desktop-eyebrow blora-text-caps blora-text-muted" data-i18n="local.eyebrow">本地使用</p><h2 class="blora-h4" data-i18n="local.title">设置你的用户名</h2></div>
-          <button id="local-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-icon="chevron-left" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
+          <button id="local-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-fluent-icon="chevron-left-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
         </div>
         <p class="launcher__muted blora-text-muted" data-i18n="local.desc">只需设置一次，用于显示在本地控制台和资料中；本地数据保存在这台电脑上。</p>
         <form id="local-profile-form" class="launcher__form" novalidate>
           <blora-field id="local-username-field" label="用户名" name="local-username" hint="可使用普通文字、数字或短横线，最多 64 个字符。" maxlength="64" autocomplete="nickname" required data-i18n-label="local.field" data-i18n-hint="local.hint"></blora-field>
           <div class="launcher__actions">
-            <button id="local-continue" class="blora-button" data-variant="primary" data-size="lg" type="submit"><span data-i18n="local.submit">启动本地服务</span> <span class="button-icon" data-icon="arrow-right" aria-hidden="true"></span></button>
+            <button id="local-continue" class="blora-button" data-variant="primary" data-size="lg" type="submit"><span data-i18n="local.submit">启动本地服务</span> <span class="button-icon" data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
           </div>
         </form>
       </div>
@@ -79,19 +81,19 @@
       <div class="blora-card blora-stack launcher__panel">
         <div class="launcher__panel-head">
           <div><p class="desktop-eyebrow blora-text-caps blora-text-muted" data-i18n="remote.eyebrow">连接服务器</p><h2 class="blora-h4" data-i18n="remote.title">选择连接方式</h2></div>
-          <button id="remote-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-icon="chevron-left" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
+          <button id="remote-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-fluent-icon="chevron-left-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
         </div>
         <p class="launcher__muted blora-text-muted" data-i18n="remote.desc">Personal / Team 由目标服务器自动识别；登录在目标服务器完成。</p>
         <div class="launcher__choice-list">
           <button id="official-remote" class="blora-button launcher__choice" data-variant="outline" type="button">
-            <span class="launcher__choice-icon" data-icon="external-link" aria-hidden="true"></span>
+            <span class="launcher__choice-icon" data-fluent-icon="open-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span class="launcher__choice-copy"><strong class="blora-card__title" data-i18n="remote.official">通过官方站连接</strong><small class="blora-text-muted" data-i18n="remote.officialDesc">在浏览器中打开官方站，选择你登录过的 CrewRouter</small></span>
-            <span class="launcher__choice-arrow" data-icon="chevron-right" aria-hidden="true"></span>
+            <span class="launcher__choice-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
           </button>
           <button id="custom-remote" class="blora-button launcher__choice" data-variant="outline" type="button">
-            <span class="launcher__choice-icon" data-icon="search" aria-hidden="true"></span>
+            <span class="launcher__choice-icon" data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span class="launcher__choice-copy"><strong class="blora-card__title" data-i18n="remote.custom">输入服务器地址</strong><small class="blora-text-muted" data-i18n="remote.customDesc">直接打开你填写的服务器，不经过官方站</small></span>
-            <span class="launcher__choice-arrow" data-icon="chevron-right" aria-hidden="true"></span>
+            <span class="launcher__choice-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -101,13 +103,13 @@
       <div class="blora-card blora-stack launcher__panel">
         <div class="launcher__panel-head">
           <div><p class="desktop-eyebrow blora-text-caps blora-text-muted" data-i18n="remote.eyebrow">连接服务器</p><h2 class="blora-h4" data-i18n="custom.title">输入服务器地址</h2></div>
-          <button id="custom-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-icon="chevron-left" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
+          <button id="custom-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-fluent-icon="chevron-left-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
         </div>
         <p class="launcher__muted blora-text-muted" data-i18n="custom.desc">仅支持 http:// 或 https:// 的公网地址；Desktop 不保存凭据。</p>
         <form id="connection-form" class="launcher__form" novalidate>
           <blora-field id="custom-url-field" label="服务器地址" name="remote-url" type="url" placeholder="https://server.example.com" hint="仅支持 http:// 或 https:// 地址。" autocomplete="url" inputmode="url" required data-i18n-label="custom.field" data-i18n-hint="custom.hint"></blora-field>
           <div class="launcher__actions">
-            <button id="custom-connect" class="blora-button" data-variant="primary" data-size="lg" type="submit"><span data-i18n="custom.submit">连接</span> <span class="button-icon" data-icon="arrow-right" aria-hidden="true"></span></button>
+            <button id="custom-connect" class="blora-button" data-variant="primary" data-size="lg" type="submit"><span data-i18n="custom.submit">连接</span> <span class="button-icon" data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
           </div>
         </form>
       </div>
@@ -122,7 +124,7 @@
         <div id="official-wait" hidden>
           <blora-alert variant="info" title="请在浏览器中继续" description="已在系统浏览器打开官方站。选择要登录的 CrewRouter 并完成授权后，Desktop 会自动打开它。" data-i18n-title="official.waitTitle" data-i18n-description="official.waitDesc"></blora-alert>
           <div class="launcher__actions launcher__actions--center">
-            <button id="reopen-login" class="blora-button" data-variant="outline" type="button"><span class="button-icon" data-icon="external-link" aria-hidden="true"></span><span data-i18n="official.reopen">重新打开浏览器链接</span></button>
+            <button id="reopen-login" class="blora-button" data-variant="outline" type="button"><span class="button-icon" data-fluent-icon="open-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="official.reopen">重新打开浏览器链接</span></button>
           </div>
         </div>
         <div class="launcher__actions launcher__actions--center">
@@ -135,7 +137,7 @@
       <div class="blora-card blora-stack launcher__panel launcher__panel--center">
         <blora-result id="error-result" variant="error" title="出了点问题" description="" data-i18n-title="error.title"></blora-result>
         <div class="launcher__actions launcher__actions--center">
-          <button id="retry" class="blora-button" data-variant="primary" type="button"><span class="button-icon" data-icon="refresh-cw" aria-hidden="true"></span><span data-i18n="error.retry">重试</span></button>
+          <button id="retry" class="blora-button" data-variant="primary" type="button"><span class="button-icon" data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="error.retry">重试</span></button>
           <button id="error-open-logs" class="blora-button" data-variant="outline" type="button" hidden data-i18n="error.logs">查看日志</button>
           <button id="dismiss-error" class="blora-button" data-variant="text" type="button" data-i18n="nav.back">返回</button>
         </div>
@@ -145,7 +147,7 @@
     <section class="launcher__view" data-view="settings" id="view-settings" hidden>
       <div class="launcher__panel-head launcher__panel-head--bare">
         <div><p class="desktop-eyebrow blora-text-caps blora-text-muted">CrewRouter Desktop</p><h2 class="blora-h4" data-i18n="settings.title">Desktop 设置</h2></div>
-        <button id="settings-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-icon="chevron-left" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
+        <button id="settings-back" class="blora-button" data-variant="text" data-size="sm" type="button"><span class="button-icon" data-fluent-icon="chevron-left-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="nav.back">返回</span></button>
       </div>
       <div class="blora-card blora-stack launcher__panel">
         <h3 class="blora-card__title" data-i18n="settings.preferences">偏好</h3>
@@ -217,7 +219,6 @@
   </blora-dialog>
 
   <script src="vendor/blora-design/blora.global.js"></script>
-  <script src="vendor/blora-design/icons-full.global.js"></script>
   <script src="i18n.js"></script>
   <script src="launcher.js"></script>
 </body>

@@ -29,24 +29,7 @@ function showRuntimeError(message) {
 }
 if (!api) { showRuntimeError('桌面桥接加载失败，请重启应用后重试。'); throw new Error('CrewRouter Desktop preload API unavailable'); }
 
-const iconPaths = {
-  'arrow-right': [['line', { x1: '5', y1: '12', x2: '19', y2: '12' }], ['polyline', { points: '12 5 19 12 12 19' }]],
-  'chevron-left': [['polyline', { points: '15 18 9 12 15 6' }]],
-  'chevron-right': [['polyline', { points: '9 18 15 12 9 6' }]],
-  'external-link': [['path', { d: 'M15 3h6v6' }], ['path', { d: 'M10 14 21 3' }], ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]],
-  globe: [['circle', { cx: '12', cy: '12', r: '10' }], ['line', { x1: '2', y1: '12', x2: '22', y2: '12' }], ['path', { d: 'M12 2a15.3 15.3 0 0 1 0 20M12 2a15.3 15.3 0 0 0 0 20' }]],
-  home: [['path', { d: 'm3 10 9-7 9 7' }], ['path', { d: 'M5 9v11h14V9' }], ['path', { d: 'M9 20v-6h6v6' }]],
-  search: [['circle', { cx: '11', cy: '11', r: '7' }], ['path', { d: 'm20 20-4-4' }]],
-  settings: [['path', { d: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z' }], ['path', { d: 'M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.4 1.4-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L9 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H7v-2h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L8.4 9 9.8 7.6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 9l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v2H21a1.7 1.7 0 0 0-1.6 1Z' }]],
-};
-function createBloraIcon(name, size = 16) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  Object.entries({ width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }).forEach(([key, value]) => svg.setAttribute(key, String(value)));
-  svg.dataset.bloraIcon = name;
-  (iconPaths[name] || []).forEach(([tag, attrs]) => { const node = document.createElementNS('http://www.w3.org/2000/svg', tag); Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value)); svg.appendChild(node); });
-  return svg;
-}
-function mountIcons() { document.querySelectorAll('[data-icon]').forEach((host) => { if (!host.querySelector('svg') && iconPaths[host.dataset.icon]) host.appendChild(createBloraIcon(host.dataset.icon, host.classList.contains('oobe-choice__icon') ? 20 : 16)); }); }
+function mountIcons() { if (window.FluentIcons) FluentIcons.mount(document); }
 mountIcons();
 
 function fieldValue(field) { return String(field?.value || '').trim(); }
