@@ -241,3 +241,27 @@ test('admin quota cycle report opens and exports JSON', async () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('admin stats model and provider tables support search filters', async () => {
+  const runtime = makeRuntime();
+  runtime.adminStatsTab = 'models';
+  const api = async path => {
+    if (path === '/api/admin/stats') return { daily: [], byModel: [{ model_name: 'Model One', model_id: 'm1', requests: 1, tokens: 10, cost: 1 }, { model_name: 'Model Two', model_id: 'm2', requests: 2, tokens: 20, cost: 2 }], byProvider: [{ provider_name: 'Provider One', provider_id: 'p1', requests: 1, tokens: 10, cost: 1 }, { provider_name: 'Provider Two', provider_id: 'p2', requests: 2, tokens: 20, cost: 2 }] };
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'admin-stats');
+  const models = await page.load(api);
+  const modelSection = models.sections[0];
+  assert.equal(modelSection.rows.length, 3);
+  await models.actions.find(action => action.label === '搜索模型统计').run({ ask: async () => 'two', refresh: async () => {} });
+  assert.equal(runtime.adminStatsModelSearch, 'two');
+  const filteredModels = await page.load(api);
+  assert.deepEqual(filteredModels.sections[0].rows.map(row => row.label), ['Model Two', '合计']);
+  page.onTabChange({ id: 'providers' });
+  await page.load(api);
+  const providers = await page.load(api);
+  await providers.actions.find(action => action.label === '搜索供应商统计').run({ ask: async () => 'one', refresh: async () => {} });
+  assert.equal(runtime.adminStatsProviderSearch, 'one');
+  const filteredProviders = await page.load(api);
+  assert.deepEqual(filteredProviders.sections[0].rows.map(row => row.label), ['Provider One', '合计']);
+});

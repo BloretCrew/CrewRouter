@@ -39,6 +39,8 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           return values.length ? values.join(' · ') : value.vendor ? `上游：${value.vendor} · 未返回标准限流头` : '上游未返回限流数据';
         };
         const days = runtime.adminStatsDays || 30;
+        const modelSearch = String(runtime.adminStatsModelSearch || '').trim();
+        const providerSearch = String(runtime.adminStatsProviderSearch || '').trim();
         const data = await api('/api/admin/stats', { query: { days, ...(runtime.adminStatsFilters || {}) } });
         const tab = runtime.adminStatsTab || 'overview';
         let providerQuota = null;
@@ -234,14 +236,18 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           } }; }) });
         }
         if (tab === 'models') {
-          const rows = byRows(data.byModel, item => item.model_name || item.model_id || '未知模型');
+          const keyword = modelSearch.toLowerCase();
+          const modelItems = array(data.byModel).filter(item => !keyword || [item.model_name, item.model_id].some(value => String(value || '').toLowerCase().includes(keyword)));
+          const rows = byRows(modelItems, item => item.model_name || item.model_id || '未知模型');
           modelTotal = Math.max(0, rows.length - 1);
-          sections.push({ title: '按模型', description: `第 ${modelPage} 页 · 共 ${modelTotal} 个模型`, toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: rows.slice((modelPage - 1) * pageSize, modelPage * pageSize).concat(rows.at(-1) ? [rows.at(-1)] : []) });
+          sections.push({ title: '按模型', description: `第 ${modelPage} 页 · 共 ${modelTotal} 个模型`, toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: rows.slice(0, -1).slice((modelPage - 1) * pageSize, modelPage * pageSize).concat(rows.at(-1) ? [rows.at(-1)] : []) });
         }
         if (tab === 'providers') {
-          const rows = byRows(data.byProvider, item => item.provider_name || item.provider_id || '未知供应商');
+          const keyword = providerSearch.toLowerCase();
+          const providerItems = array(data.byProvider).filter(item => !keyword || [item.provider, item.provider_name, item.provider_id].some(value => String(value || '').toLowerCase().includes(keyword)));
+          const rows = byRows(providerItems, item => item.provider_name || item.provider_id || '未知供应商');
           providerTotal = Math.max(0, rows.length - 1);
-          sections.push({ title: '按供应商', description: `第 ${providerPage} 页 · 共 ${providerTotal} 个供应商`, toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: rows.slice((providerPage - 1) * pageSize, providerPage * pageSize).concat(rows.at(-1) ? [rows.at(-1)] : []) });
+          sections.push({ title: '按供应商', description: `第 ${providerPage} 页 · 共 ${providerTotal} 个供应商`, toolbar: true, tableMinWidth: 64, columns: nameColumns, rows: rows.slice(0, -1).slice((providerPage - 1) * pageSize, providerPage * pageSize).concat(rows.at(-1) ? [rows.at(-1)] : []) });
         }
         if (tab === 'clients') sections.push({ title: '按客户端来源', toolbar: true, tableMinWidth: 64, columns: sourceColumns, rows: sourceRows.length ? sourceRows : [{ label: '暂无客户端来源数据。' }] });
         if (tab === 'clients') sections.push({ title: '客户端 × 模型', tableMinWidth: 65, columns: [
@@ -695,6 +701,12 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             } },
             { label: '调用记录上一页', toolbar: 'page', disabled: (runtime.adminStatsLogPage || 1) <= 1, run: async ctx => { runtime.adminStatsLogPage = Math.max(1, (runtime.adminStatsLogPage || 1) - 1); await ctx.refresh(); } },
             { label: '调用记录下一页', toolbar: 'page', disabled: logPage * 50 >= logTotal, run: async ctx => { runtime.adminStatsLogPage = logPage + 1; await ctx.refresh(); } },
+          ] : []),
+          ...(tab === 'models' ? [
+            { label: modelSearch ? `清除模型搜索：${modelSearch}` : '搜索模型统计', tab: 'models', toolbar: 'page', run: async ctx => { runtime.adminStatsModelSearch = modelSearch ? '' : String(await ctx.ask('模型名称或 ID', { defaultValue: '' }) || '').trim(); runtime.adminStatsModelPage = 1; await ctx.refresh(); } },
+          ] : []),
+          ...(tab === 'providers' ? [
+            { label: providerSearch ? `清除供应商搜索：${providerSearch}` : '搜索供应商统计', tab: 'providers', toolbar: 'page', run: async ctx => { runtime.adminStatsProviderSearch = providerSearch ? '' : String(await ctx.ask('供应商名称或 ID', { defaultValue: '' }) || '').trim(); runtime.adminStatsProviderPage = 1; await ctx.refresh(); } },
           ] : []),
           { label: '刷新', run: ctx => ctx.refresh() },
         ] };
