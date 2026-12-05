@@ -163,6 +163,74 @@ async function batchSyncProviders(runtime, providers, options) {
   return { successes, failures, added, enabled, disabled };
 }
 
+async function importProviderOAuth(ctx, runtime, provider) {
+  const kind = await ctx.choose('导入 OAuth 凭据', [
+    { label: 'Codex auth.json（通常位于 ~/.codex/auth.json）', value: 'codex' },
+    { label: 'SuperGrok auth.json（通常位于 ~/.grok/auth.json）', value: 'grok' },
+  ], { description: 'Token 会保存到当前供应商，请勿上传给第三方。' });
+  if (!kind) return;
+  const values = await ctx.form(kind === 'grok' ? '导入 SuperGrok OAuth' : '导入 Codex OAuth', [
+    { name: 'config', label: '粘贴 auth.json 内容（JSON）', value: '' },
+  ], { description: `${provider.name || provider.id}\n导入后会启用额度查询并切换到 ${kind === 'grok' ? 'grok_billing' : 'codex_wham'} 模式。` });
+  if (!values || !String(values.config || '').trim()) return;
+  let config;
+  try { config = JSON.parse(String(values.config)); } catch (error) { await ctx.show('JSON 格式错误', error.message); return; }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) { await ctx.show('配置格式无效', 'auth.json 内容必须是 JSON 对象。'); return; }
+  if (!await ctx.confirm(kind === 'grok' ? '导入 SuperGrok OAuth' : '导入 Codex OAuth', `${provider.name || provider.id}\n将使用导入的 Token 覆盖当前供应商的 OAuth 凭据。`)) return;
+  await runtime.client.post(kind === 'grok' ? '/api/admin/import-grok' : '/api/admin/import-codex', { providerId: provider.id, config });
+  ctx.notify(`${kind === 'grok' ? 'SuperGrok' : 'Codex'} OAuth 已绑定到当前供应商。`);
+  await ctx.refresh();
+}
+
+async function editProviderQuotaScript(ctx, runtime, provider) {
+  const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(provider.id)}`);
+  const mode = detail.quota_mode || 'script';
+  let script = String(detail.quota_script || '');
+  if (mode !== 'cpa' && !script) {
+    try { script = String((await runtime.client.get(`/api/admin/providers/${encodeURIComponent(provider.id)}/default-quota-script`)).script || ''); }
+    catch (error) { await ctx.show('读取默认脚本失败', error.message || '未知错误'); return; }
+  }
+  if (mode === 'cpa') {
+    if (!script) script = '{"plugin_id":"","auth_index":""}';
+    if (detail.cpa_management_url && await ctx.confirm('加载 CPA 账号', `${provider.name || provider.id}\n使用已保存的 CPA 管理地址加载账号列表，以便选择 auth_index？\n${detail.cpa_management_url}`)) {
+      try {
+        const data = await runtime.client.post('/api/admin/providers/cpa/accounts', { id: provider.id, cpa_management_url: detail.cpa_management_url });
+        const accounts = arrayOrEmpty(data.accounts);
+        if (!accounts.length) await ctx.show('CPA 账户', 'CPA 中暂无已登录账号。');
+        else {
+          const authIndex = await ctx.choose('选择 CPA 账号', accounts.map(account => ({ label: [account.provider, account.label, account.auth_index, account.disabled ? '已禁用' : ''].filter(Boolean).join(' · '), value: account.auth_index, disabled: account.disabled === true })));
+          if (authIndex) {
+            let pluginId = '';
+            try { pluginId = String(JSON.parse(script).plugin_id || ''); } catch (_) { pluginId = ''; }
+            script = JSON.stringify({ plugin_id: pluginId, auth_index: authIndex }, null, 2);
+          }
+        }
+      } catch (error) { await ctx.show('加载 CPA 账号失败', error.message || '未知错误'); }
+    }
+  }
+  const values = await ctx.form(mode === 'cpa' ? 'CPA 额度配置' : '额度查询脚本', [
+    { name: 'script', label: mode === 'cpa' ? 'CPA 配置 JSON（plugin_id 可空，auth_index 必填）' : '脚本 JSON（清空保存可恢复默认脚本）', value: script },
+  ], { description: mode === 'cpa' ? 'CPA 模式需提供 auth_index；plugin_id 留空时按账号类型自动查询。' : '脚本必须包含 request 与 extractor 字段；清空后会按供应商配置生成默认脚本。' });
+  if (!values) return;
+  const nextScript = String(values.script || '').trim();
+  if (mode === 'cpa') {
+    let parsed;
+    try { parsed = JSON.parse(nextScript); } catch (error) { await ctx.show('CPA 配置无效', error.message); return; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.auth_index !== 'string' || !parsed.auth_index.trim()) {
+      await ctx.show('CPA 配置无效', 'auth_index 必须为非空字符串；plugin_id 可省略或为空字符串。');
+      return;
+    }
+  } else if (nextScript) {
+    let parsed;
+    try { parsed = JSON.parse(nextScript); } catch (error) { await ctx.show('脚本格式错误', error.message); return; }
+    if (!parsed || typeof parsed !== 'object' || !parsed.request || !parsed.extractor) { await ctx.show('脚本格式无效', '脚本必须包含 request 和 extractor 字段。'); return; }
+  }
+  if (!await ctx.confirm('保存额度配置', `${provider.name || provider.id}\n${nextScript ? (mode === 'cpa' ? '保存 CPA 账号配置。' : '保存自定义额度查询脚本。') : '清空脚本，恢复默认脚本。'}`)) return;
+  await runtime.client.post(`/api/admin/providers/${encodeURIComponent(provider.id)}/quota-script`, { script: nextScript });
+  ctx.notify(nextScript ? '额度配置已保存。' : '额度脚本已清空，将使用默认脚本。');
+  await ctx.refresh();
+}
+
 function describeQuota(quota) {
   if (!quota) return '无额度数据';
   return [
@@ -207,6 +275,8 @@ function providersPage(runtime) {
               { label: '密钥与刷新设置', value: 'keys' },
               { label: '管理密钥列表', value: 'manage-keys' },
               { label: '额度设置', value: 'quota' },
+              { label: '额度脚本与 CPA 账号', value: 'quota-script' },
+              { label: '导入 Codex / SuperGrok OAuth', value: 'import-oauth' },
               { label: '代理设置', value: 'proxy' },
               { label: '同步上游模型', value: 'sync' },
               { label: '清理失效模型', value: 'cleanup' },
@@ -357,6 +427,10 @@ function providersPage(runtime) {
             await runtime.client.post('/api/admin/providers', adminProviderPayload(detail, overrides));
             if (script && values.quota_mode !== 'cpa') await runtime.client.post(`/api/admin/providers/${encodeURIComponent(item.id)}/quota-script`, { script });
             ctx.notify('额度设置已保存。'); await ctx.refresh();
+          } else if (choice === 'quota-script') {
+            await editProviderQuotaScript(ctx, runtime, item);
+          } else if (choice === 'import-oauth') {
+            await importProviderOAuth(ctx, runtime, item);
           } else if (choice === 'proxy') {
             const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
             const values = await ctx.form('代理设置', [
@@ -523,6 +597,29 @@ function providersPage(runtime) {
               runtime.providerSelectedIds = [];
               runtime.providerSelectionNames = {};
               runtime.providerPage = 1;
+              await ctx.refresh();
+            } },
+            { label: '导入 OpenCode / Claude 配置', run: async ctx => {
+              const values = await ctx.form('导入供应商配置', [
+                { name: 'providerName', label: '供应商名称' },
+                { name: 'providerId', label: '供应商 ID（可选，留空自动生成）' },
+                { name: 'config', label: '粘贴配置 JSON（OpenCode auth.json 或 Claude Code settings.json）' },
+              ], { description: '支持 Claude Code 的 { env: { ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN } } 与 OpenCode auth.json 的 { "供应商": { "key": "..." } } 格式。' });
+              if (!values) return;
+              const providerName = String(values.providerName || '').trim();
+              if (!providerName) { await ctx.show('供应商名称无效', '供应商名称不能为空。'); return; }
+              let config;
+              try { config = JSON.parse(String(values.config || '').trim()); } catch (error) { await ctx.show('JSON 格式错误', error.message); return; }
+              if (!config || typeof config !== 'object' || Array.isArray(config)) { await ctx.show('配置格式无效', '配置内容必须是 JSON 对象。'); return; }
+              const isClaude = config.env && typeof config.env === 'object' && (config.env.ANTHROPIC_BASE_URL || config.env.ANTHROPIC_AUTH_TOKEN);
+              const isOpenCode = Object.values(config).some(entry => entry && entry.key);
+              if (!isClaude && !isOpenCode) { await ctx.show('未识别的配置格式', '未找到 Claude Code env 配置或 OpenCode 供应商 Key。'); return; }
+              if (!await ctx.confirm('导入供应商配置', `${providerName}\n格式：${isClaude ? 'Claude Code 配置' : 'OpenCode auth.json'}\n${isClaude ? `Base URL：${config.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}` : `供应商数量：${Object.values(config).filter(entry => entry && entry.key).length}`}`)) return;
+              const body = { providerName, config };
+              if (String(values.providerId || '').trim()) body.providerId = String(values.providerId).trim();
+              const result = await runtime.client.post('/api/admin/import-opencode', body);
+              const imported = result.imported || {};
+              await ctx.show('配置导入完成', `新增供应商：${imported.created || 0} 个 · 更新：${imported.updated || 0} 个 · 模型：${imported.models || 0} 个。`);
               await ctx.refresh();
             } },
             { label: '密钥刷新状态', run: async ctx => {

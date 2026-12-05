@@ -128,6 +128,82 @@ test('provider batch sync supports selected providers and stale-disabling option
   assert.equal(runtime.providerSelectedIds.length, 0);
 });
 
+test('provider quota script editor loads defaults and saves CPA account selections', async () => {
+  const calls = [];
+  const provider = { id: 'p1', name: 'Provider', base_url: 'https://example.test', format: 'openai', enabled: true };
+  const client = {
+    get: async (path) => {
+      calls.push({ path });
+      if (path === '/api/admin/providers') return { items: [provider], total: 1, stats: {} };
+      if (path === '/api/admin/provider-tags') return [];
+      if (path === '/api/admin/providers/p1/default-quota-script') return { script: '{"request":{"url":"x"},"extractor":{"type":"json"}}' };
+      if (path === '/api/admin/providers/p1') return { ...provider, quota_mode: 'cpa', quota_script: '', cpa_management_url: 'https://cpa.test' };
+      return {};
+    },
+    post: async (path, body) => {
+      calls.push({ path, options: { method: 'POST', body } });
+      if (path === '/api/admin/providers/cpa/accounts') return { accounts: [{ auth_index: 'auth-1', provider: 'codex', label: 'Main' }] };
+      return { success: true };
+    },
+  };
+  const data = await pageById('providers', makeRuntime(client)).load(async () => ({}));
+  let formFields = null;
+  let stage = 'action';
+  await data.sections[0].rows[0].run({
+    choose: async (_title, options) => {
+      if (stage === 'action') { stage = 'account'; return 'quota-script'; }
+      assert.ok(options.some(option => option.value === 'auth-1'));
+      return 'auth-1';
+    },
+    form: async (_title, fields) => { formFields = fields; return { script: fields[0].value }; },
+    confirm: async () => true,
+    show: async () => {},
+    notify() {}, refresh: async () => {},
+  });
+  assert.ok(calls.some(call => call.path === '/api/admin/providers/cpa/accounts'));
+  assert.match(formFields[0].value, /"auth_index": "auth-1"/);
+  const save = calls.find(call => call.path === '/api/admin/providers/p1/quota-script');
+  assert.equal(save.options.body.script, formFields[0].value);
+});
+
+test('provider OAuth and OpenCode configuration imports post parsed credentials', async () => {
+  const calls = [];
+  const provider = { id: 'p1', name: 'Provider', base_url: 'https://example.test', format: 'openai', enabled: true };
+  const client = {
+    get: async (path) => {
+      calls.push({ path });
+      if (path === '/api/admin/providers') return { items: [provider], total: 1, stats: {} };
+      if (path === '/api/admin/provider-tags') return [];
+      return {};
+    },
+    post: async (path, body) => { calls.push({ path, options: { method: 'POST', body } }); return path === '/api/admin/import-opencode' ? { imported: { created: 1, updated: 0, models: 2 } } : { success: true }; },
+  };
+  const runtime = makeRuntime(client);
+  const data = await pageById('providers', runtime).load(async () => ({}));
+  let stage = 'action';
+  await data.sections[0].rows[0].run({
+    choose: async () => { if (stage === 'action') { stage = 'kind'; return 'import-oauth'; } return 'codex'; },
+    form: async () => ({ config: JSON.stringify({ tokens: { access_token: 'token-1', refresh_token: 'refresh-1' } }) }),
+    confirm: async () => true,
+    notify() {}, refresh: async () => {},
+  });
+  const oauth = calls.find(call => call.path === '/api/admin/import-codex');
+  assert.equal(oauth.options.body.providerId, 'p1');
+  assert.equal(oauth.options.body.config.tokens.access_token, 'token-1');
+
+  let shown = '';
+  await data.actions.find(action => action.label === '导入 OpenCode / Claude 配置').run({
+    form: async () => ({ providerName: 'Imported', providerId: '', config: JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://api.test', ANTHROPIC_AUTH_TOKEN: 'key-1' } }) }),
+    confirm: async () => true,
+    show: async (_title, body) => { shown = body; },
+    refresh: async () => {},
+  });
+  const imported = calls.find(call => call.path === '/api/admin/import-opencode');
+  assert.equal(imported.options.body.providerName, 'Imported');
+  assert.equal(imported.options.body.config.env.ANTHROPIC_AUTH_TOKEN, 'key-1');
+  assert.match(shown, /新增供应商：1 个/);
+});
+
 test('provider basic edit preserves quota, key and proxy settings', async () => {
   const calls = [];
   const provider = {
