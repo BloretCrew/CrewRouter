@@ -49,6 +49,12 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             ];
             await ctx.show('30 天策略报告', lines.join('\n'));
           } },
+          { label: '查看全局登录事件', run: async ctx => {
+            let events;
+            try { events = array(await api('/api/admin/policy-login-events', { query: { limit: 100 } })); }
+            catch (error) { await ctx.show('登录事件读取失败', error.message || '无法读取登录事件。'); return; }
+            await ctx.show('登录事件（最近 100 条）', events.length ? events.map(event => `${formatTime(event.created_at)} · ${event.username || (event.user_id ? `用户 ${event.user_id}` : '未知')} · ${event.method || '方式未知'} · ${event.success ? '成功' : '失败'} · MFA ${event.mfa ? '是' : '否'} · ${event.ip || 'IP 未知'}${event.reason ? ` · ${event.reason}` : ''}`).join('\n') : '暂无登录事件。');
+          } },
           { label: '刷新', run: ctx => ctx.refresh() },
         ] };
       },

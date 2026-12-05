@@ -217,3 +217,20 @@ test('policy groups support create, edit and delete through web endpoints', asyn
   await action.run({ choose: async title => deleteAnswers[title]?.shift() ?? null, confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.ok(calls.some(call => call.path === '/api/admin/policy-groups/3' && call.options.method === 'DELETE'));
 });
+
+test('policy notifications exposes global login events', async () => {
+  const calls = [];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/policy-channels' || path === '/api/admin/policy-alert-rules') return [];
+    if (path === '/api/admin/policies/analytics') return {};
+    if (path === '/api/admin/policy-login-events') return [{ created_at: '2026-11-25T00:00:00Z', username: 'alice', method: 'password', success: true, mfa: false, ip: '127.0.0.1' }];
+    return {};
+  };
+  const data = await pageById('admin-policy-notifications').load(api);
+  let body = '';
+  await data.actions.find(action => action.label === '查看全局登录事件').run({ show: async (_title, content) => { body = content; } });
+  assert.match(body, /alice/);
+  assert.match(body, /成功/);
+  assert.equal(calls.find(call => call.path === '/api/admin/policy-login-events').options.query.limit, 100);
+});
