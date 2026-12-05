@@ -209,3 +209,35 @@ test('admin stats log tab exports filtered CSV and aggregate JSON', async () => 
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('admin quota cycle report opens and exports JSON', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-cycle-test-'));
+  try {
+    const runtime = makeRuntime();
+    runtime.adminStatsTab = 'overview';
+    const cycle = { id: '123e4567-e89b-12d3-a456-426614174000', account_id: 'a1', state: 'complete', started_at: '2026-11-01T00:00:00Z', ended_at: '2026-11-15T00:00:00Z', start_percent: 10, end_percent: 80, window_key: 'monthly', unit: 'percent' };
+    const calls = [];
+    const api = async (endpoint, options = {}) => {
+      calls.push({ endpoint, options });
+      if (endpoint === '/api/admin/stats') return { daily: [] };
+      if (endpoint === '/api/admin/stats/provider-quota') return { summary: { accounts: 1, providers: 1 }, accounts: [{ account_id: 'a1', provider_name: 'Provider One', label: 'Main' }] };
+      if (endpoint === '/api/admin/stats/provider-quota/cycles') return { rows: [cycle], total: 1 };
+      if (endpoint === `/api/admin/stats/provider-quota/cycles/${cycle.id}`) return { cycle, summary: { observed_consumption: 12, requests: 3, tokens: 100, cost: 1.5, success: 3 }, coverage: { sample_count: 4, gap_count: 1, platform_requests_complete: true }, quota: { percent_change: 70 } };
+      return {};
+    };
+    const page = buildPages(runtime).find(item => item.id === 'admin-stats');
+    const data = await page.load(api);
+    const quotaSection = data.sections.find(section => section.title === '供应商额度');
+    let detail = '';
+    await quotaSection.actions.find(action => action.label === '查看额度周期').run({ choose: async () => cycle.id, show: async (_title, body) => { detail = body; } });
+    assert.match(detail, /观测消耗：12/);
+    assert.match(detail, /10\.0% → 80\.0%/);
+    const destination = path.join(directory, 'cycle.json');
+    await quotaSection.actions.find(action => action.label === '导出额度周期 JSON').run({ choose: async () => cycle.id, ask: async () => destination, confirm: async () => true, notify() {}, refresh: async () => {} });
+    const exported = JSON.parse(fs.readFileSync(destination, 'utf8'));
+    assert.equal(exported.summary.requests, 3);
+    assert.ok(calls.some(call => call.endpoint === '/api/admin/stats/provider-quota/cycles'));
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

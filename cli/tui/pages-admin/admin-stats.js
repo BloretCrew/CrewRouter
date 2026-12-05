@@ -148,6 +148,52 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             const lines = rows.map(item => `${formatTime(item.observed_at || item.created_at)} · ${item.provider_name || item.provider_id || '未知供应商'} · ${item.label || item.account_id || '额度账户'} · ${item.kind || '额度'} · ${item.remaining == null ? '剩余未知' : Number(item.remaining).toLocaleString()}${item.unit ? ` ${item.unit}` : ''} · ${item.status || '未知'}`);
             await ctx.show('供应商额度历史', lines.length ? lines.join('\n') : `最近 ${days} 天没有额度历史记录。`);
           } };
+          const cycleStateLabels = { active: '进行中', complete: '完整周期', partial: '部分周期', pending_reconciliation: '待对账', exhausted_pending_reconciliation: '待对账', reset_before_exhaustion: '重置前未耗尽', adjusted: '额度调整', invalidated: '报告失效' };
+          const cycleLabel = cycle => {
+            const account = quotaAccounts.find(item => String(item.account_id) === String(cycle.account_id));
+            return `${account?.provider_name || cycle.provider_name || '供应商'} · ${account?.label || cycle.account_label || cycle.account_id || '额度账户'} · ${cycleStateLabels[cycle.state] || cycle.state || '状态未知'}`;
+          };
+          const pickQuotaCycle = async ctx => {
+            const response = await api('/api/admin/stats/provider-quota/cycles', { query: { page: 1, limit: 20, days } });
+            const cycles = array(response.rows);
+            if (!cycles.length) { await ctx.show('额度周期', `最近 ${days} 天没有额度周期记录。`); return null; }
+            const picked = await ctx.choose('额度周期', cycles.map(cycle => ({ label: `${cycleLabel(cycle)} · ${formatTime(cycle.started_at)} – ${cycle.ended_at ? formatTime(cycle.ended_at) : '进行中'}`, value: cycle.id })), { description: `共 ${response.total || cycles.length} 个周期 · 显示最近 ${cycles.length} 个` });
+            return picked === null ? null : cycles.find(cycle => String(cycle.id) === String(picked));
+          };
+          const readQuotaCycleReport = async (cycle, ctx) => {
+            try { return await api(`/api/admin/stats/provider-quota/cycles/${encodeURIComponent(cycle.id)}`); }
+            catch (error) { await ctx.show('周期报告读取失败', error.message || '无法读取额度周期报告。'); return null; }
+          };
+          const cycleNumber = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString();
+          const quotaCyclesAction = { label: '查看额度周期', run: async ctx => {
+            const cycle = await pickQuotaCycle(ctx);
+            if (!cycle) return;
+            const report = await readQuotaCycleReport(cycle, ctx);
+            if (!report) return;
+            const summary = report.summary || {};
+            const coverage = report.coverage || {};
+            const quotaInfo = report.quota || {};
+            await ctx.show(`额度周期报告 · ${cycleLabel(cycle)}`, [
+              `周期开始：${formatTime(cycle.started_at)}`,
+              `周期结束：${cycle.ended_at ? formatTime(cycle.ended_at) : '进行中'}`,
+              `额度窗口：${cycle.window_key || cycle.unit || '未知'}`,
+              `使用率：${cycle.start_percent == null ? '—' : `${Number(cycle.start_percent).toFixed(1)}%`} → ${cycle.end_percent == null ? '—' : `${Number(cycle.end_percent).toFixed(1)}%`}${quotaInfo.percent_change == null ? '' : `（变化 ${Number(quotaInfo.percent_change).toFixed(1)} 个百分点）`}`,
+              `观测消耗：${cycleNumber(summary.observed_consumption ?? quotaInfo.observed_consumption)}`,
+              `相关请求：${cycleNumber(summary.requests ?? summary.attempt_count ?? summary.attempts)}`,
+              `Token：${formatBigNumber(summary.tokens ?? summary.total_tokens)} · 积分：${formatCost(summary.cost ?? summary.points)}`,
+              `样本：${cycleNumber(coverage.sample_count ?? coverage.samples)} · 采样缺口：${cycleNumber(coverage.gap_count ?? coverage.gaps)}`,
+              `成功：${cycleNumber(summary.success)} · 失败：${cycleNumber(summary.failed)} · 重试：${cycleNumber(summary.retries)}`,
+              `平台请求覆盖：${coverage.platform_requests_complete ? '完整' : '未确认'} · 周期边界：${cycle.inferred ? '推断' : '观测'}`,
+              '观测额度变化不是精确请求成本；平台外使用、采样缺口与重置会影响归因。',
+            ].join('\n'));
+          } };
+          const quotaCycleExportAction = { label: '导出额度周期 JSON', run: async ctx => {
+            const cycle = await pickQuotaCycle(ctx);
+            if (!cycle) return;
+            const report = await readQuotaCycleReport(cycle, ctx);
+            if (!report) return;
+            await saveExportFile(ctx, 'quota-cycle.json', `额度周期报告：${cycleLabel(cycle)}`, async () => JSON.stringify(report, null, 2));
+          } };
           sections.push({ title: '统计概览', toolbar: true, actionLayout: 'chips', cards: summaryCards });
           sections.push({ title: '客户端识别', cards: sourceCards, rows: [{ label: `已识别 ${Number(sourceSummary.known_requests || 0).toLocaleString()} / ${Number(sourceSummary.total_requests || 0).toLocaleString()} 个请求` }] });
           sections.push({ title: '今日与昨日', cards: todayCards });
@@ -175,7 +221,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             ...quotaRows,
             ...array(quota.coverage?.caveats).map(caveat => ({ label: `统计口径：${caveat}` })),
             ...(!quotaRows.length && !providerQuotaError ? [{ label: '当前没有供应商额度观测数据。' }] : []),
-          ], actions: [quotaHistoryAction] });
+          ], actions: [quotaHistoryAction, quotaCyclesAction, quotaCycleExportAction] });
         }
         if (tab === 'daily') {
           const dailyChart = verticalBarChartRows(daily.slice(-20), { height: 5, valueKey: 'requests', labelKey: item => String(item.date || '').slice(5), fg: 'rose', barWidth: 2, gap: 1, maxItems: 20 });
