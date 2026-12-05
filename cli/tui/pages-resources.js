@@ -1512,21 +1512,21 @@ function keysPage(runtime) {
               { name: 'name', label: '名称', value: 'CrewRouter CLI' },
               { name: 'expiresIn', label: '有效小时数（留空永久）', value: '' },
               { name: 'customModelName', label: '自定义模型名（可选）', value: '' },
-            ], { description: '创建后原始 Key 只显示一次；默认权限与服务器一致，仅开放模型网关调用。', submitLabel: '继续' });
+            ], { description: '创建后原始 Key 会显示一次；发起者之后仍可查看明文。默认权限与服务器一致，仅开放模型网关调用。', submitLabel: '继续' });
             if (!values) return;
             let permissions;
             try {
               const catalog = await loadPermissionCatalog(runtime);
               permissions = await chooseApiKeyPermissions(ctx, catalog, catalog.defaultPermissions);
             } catch (error) { await ctx.show('API Key 权限目录不可用', `无法安全读取服务器权限目录，未创建 Key：${error.message}`); return; }
-            if (!await ctx.confirm('确认创建 API Key', `名称：${values.name || 'CrewRouter CLI'}\n有效期：${values.expiresIn ? `${values.expiresIn} 小时` : '永久'}\n权限：${permissions.length} 项。原始 Key 只会显示一次，请安全保存。`)) return;
+            if (!await ctx.confirm('确认创建 API Key', `名称：${values.name || 'CrewRouter CLI'}\n有效期：${values.expiresIn ? `${values.expiresIn} 小时` : '永久'}\n权限：${permissions.length} 项。原始 Key 会显示一次，请立即保存。`)) return;
             const result = await runtime.client.post('/api/user/api-keys', {
               name: values.name || 'CrewRouter CLI',
               ...(values.expiresIn ? { expiresIn: Number(values.expiresIn) } : {}),
               ...(values.customModelName ? { customModelName: values.customModelName } : {}),
               permissions,
             });
-            await ctx.show('API Key 已创建', `${result.name || values.name}\n\n${result.key || result.key_value || '响应未返回原始 Key'}\n\n请立即保存；关闭后无法再次查看。`);
+            await ctx.show('API Key 已创建', `${result.name || values.name}\n\n${result.key || result.key_value || '响应未返回原始 Key'}\n\n请立即保存；之后仍可由发起者查看明文。`);
             await ctx.refresh();
           } },
           { label: '刷新', run: ctx => ctx.refresh() },
