@@ -270,3 +270,15 @@ test('admin stats model and provider tables support search filters', async () =>
   const filteredProviders = await page.load(api);
   assert.deepEqual(filteredProviders.sections[0].rows.map(row => row.label), ['Provider One', '合计']);
 });
+
+test('admin log date filter accepts a valid range', async () => {
+  const runtime = makeRuntime();
+  runtime.adminStatsTab = 'logs';
+  const api = async endpoint => endpoint === '/api/admin/usage-logs' ? { page: 1, limit: 50, total: 0, logs: [] } : { daily: [] };
+  const page = buildPages(runtime).find(item => item.id === 'admin-stats');
+  const data = await page.load(api);
+  let notice = '';
+  await data.actions.find(action => action.label === '搜索调用记录日期').run({ form: async () => ({ start_date: '2026-11-01', end_date: '2026-11-07' }), show: async (_title, message) => { notice = message; }, refresh: async () => {} });
+  assert.equal(notice, '');
+  assert.deepEqual(runtime.adminStatsLogFilters, { start_date: '2026-11-01', end_date: '2026-11-07' });
+});

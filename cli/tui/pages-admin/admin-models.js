@@ -29,7 +29,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           const input = item.input_price_per_1k_tokens;
           const output = item.output_price_per_1k_tokens;
           const cached = item.cached_output_price_per_1k_tokens;
-          const testState = item.test_ok === true ? `通过 · ${Math.round(Number(item.test_latency_ms) || 0)} 毫秒${item.test_tokens_per_second != null ? ` · ${Number(item.test_tokens_per_second).toFixed(2)} Token/秒` : ''}` : item.test_ok === false ? `失败${item.test_error ? ` · ${String(item.test_error).replace(/\\s+/g, ' ').slice(0, 48)}` : ''}` : '未测试';
+          const testState = item.test_ok === true ? `通过 · ${Math.round(Number(item.test_latency_ms) || 0)} 毫秒${item.test_tokens_per_second != null ? ` · ${Number(item.test_tokens_per_second).toFixed(2)} Token/秒` : ''}` : item.test_ok === false ? `失败${item.test_error ? ` · ${String(item.test_error).replace(/\s+/g, ' ').slice(0, 48)}` : ''}` : '未测试';
           const details = [
             `上游模型 ID：${item.upstream_model_id || item.name || item.id}`, `系列：${item.series || '无'}`, `供应商：${item.provider_name || item.provider || '未知供应商'}`,
             `输入价格：${input ?? '—'} 元/千 Token`, `输出价格：${output ?? '—'} 元/千 Token`, `缓存输出价格：${cached ?? '—'} 元/千 Token`,

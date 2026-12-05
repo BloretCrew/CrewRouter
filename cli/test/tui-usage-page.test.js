@@ -280,3 +280,15 @@ test('usage overview quota cycles report and export JSON', async () => {
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('usage multi tab custom date range accepts valid dates', async () => {
+  const runtime = makeRuntime();
+  runtime.usageTab = 'multi';
+  const usage = page(runtime);
+  const data = await usage.load();
+  const action = data.actions.find(item => item.label === '统计日期范围');
+  let notice = '';
+  await action.run({ choose: async () => 'custom', form: async () => ({ start: '2026-11-01', end: '2026-11-07' }), show: async (_title, message) => { notice = message; }, refresh: async () => {} });
+  assert.equal(notice, '');
+  assert.deepEqual(runtime.usageCustomRange, { start: '2026-11-01', end: '2026-11-07' });
+});

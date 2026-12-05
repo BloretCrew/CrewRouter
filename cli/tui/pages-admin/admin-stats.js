@@ -697,7 +697,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               const next = { ...(runtime.adminStatsLogFilters || {}) };
               if (values.start_date) next.start_date = values.start_date; else delete next.start_date;
               if (values.end_date) next.end_date = values.end_date; else delete next.end_date;
-              const validDate = value => !value || (typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
+              const validDate = value => !value || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
               if (!validDate(next.start_date) || !validDate(next.end_date) || next.start_date && next.end_date && next.start_date > next.end_date) { await ctx.show('日期范围无效', '请使用真实存在的 YYYY-MM-DD 日期，且结束日期不能早于开始日期。'); return; }
               runtime.adminStatsLogFilters = next; runtime.adminStatsLogPage = 1; await ctx.refresh();
             } },

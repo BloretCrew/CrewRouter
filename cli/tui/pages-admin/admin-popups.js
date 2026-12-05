@@ -8,7 +8,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         const rows = items.map(item => ({
           label: `${item.title || '未命名通知'} · ${item.enabled ? '已启用' : '已停用'}`,
           cells: { title: item.title || '未命名通知', status: item.enabled ? '已启用' : '已停用', seen: `${Number(item.seenCount || 0).toLocaleString()} 人已读`, close: item.closeText || '知道了', updated: formatTime(item.updatedAt || item.createdAt), actions: 'Enter 管理' },
-          detail: String(item.body || '').replace(/\\s+/g, ' ').slice(0, 160) || '无正文',
+          detail: String(item.body || '').replace(/\s+/g, ' ').slice(0, 160) || '无正文',
           run: async ctx => {
             const choice = await ctx.choose(`弹窗通知 · ${item.title || item.id}`, [
               { label: '预览通知', value: 'preview' }, { label: '编辑通知', value: 'edit' },

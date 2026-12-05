@@ -732,6 +732,13 @@ test('admin error logs mirror web columns, filters and bounded pagination', asyn
   assert.equal(runtime.errorFilters.final_only, '0', 'invalid date filters must preserve the previous error-scope selection');
   assert.equal(runtime.errorPage, 1);
 
+  let statusNotice = '';
+  let statusRefreshed = false;
+  await data.actions.find(action => action.label === '筛选状态码').run({ ask: async () => '500', show: async (_title, message) => { statusNotice = message; }, refresh: async () => { statusRefreshed = true; } });
+  assert.equal(statusNotice, '');
+  assert.equal(statusRefreshed, true);
+  assert.equal(runtime.errorFilters.status_code, '500');
+
   const defaultRuntime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test' };
   const defaultPage = buildPages(defaultRuntime).find(item => item.id === 'admin-error-logs');
   await defaultPage.load(api);
