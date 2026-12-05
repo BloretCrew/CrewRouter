@@ -262,6 +262,15 @@
         return;
       }
 
+      const sort = document.getElementById('leaderboardSort')?.value || 'tokens';
+      const primaryMetric = (u, cacheRate) => {
+        if (sort === 'requests') return { val: u.totalRequests.toLocaleString(), unit: t('请求') };
+        if (sort === 'points') return { val: u.totalPoints.toFixed(2), unit: t('积分') };
+        if (sort === 'cache') return { val: `${cacheRate}%`, unit: t('命中率') };
+        if (sort === 'balance') return { val: u.balance.toFixed(2), unit: t('余额') };
+        return { val: this._formatBigNumber(u.totalTokens), unit: 'Tokens' };
+      };
+
       const rows = data.leaderboard.map(u => {
         const rank = u.rank;
         const isCurrent = u.isCurrentUser;
@@ -295,26 +304,102 @@
         </tr>`;
       }).join('');
 
+      const list = data.leaderboard;
+      const showPodium = list.length >= 3;
+      const podiumItems = showPodium ? list.slice(0, 3) : [];
+      const restItems = showPodium ? list.slice(3) : list;
+      const mobileAvatar = (u, cls) => u.avatar
+        ? `<img src="${escapeHtml(u.avatar)}" class="${cls}" alt="" onerror="this.style.display='none'">`
+        : `<div class="${cls} is-placeholder">${escapeHtml((u.username || '?').charAt(0).toUpperCase())}</div>`;
+      const detailGrid = (u, cacheRate) => `
+        <div class="m-lb-detail">
+          <div><span>${t('请求数')}</span><strong>${u.totalRequests.toLocaleString()}</strong></div>
+          <div><span>Token</span><strong>${this._formatBigNumber(u.totalTokens)}</strong></div>
+          <div><span>${t('消耗积分')}</span><strong>${u.totalPoints.toFixed(2)}</strong></div>
+          <div><span>${t('缓存命中')}</span><strong>${cacheRate}%</strong></div>
+          <div><span>${t('当前余额')}</span><strong>${u.balance.toFixed(2)}</strong></div>
+        </div>`;
+
+      const podiumHtml = showPodium ? `
+        <div class="m-lb-podium">
+          ${podiumItems.map(u => {
+            const cacheRate = u.cacheHitRate != null ? u.cacheHitRate.toFixed(1) : '0.0';
+            const metric = primaryMetric(u, cacheRate);
+            return `<button type="button" class="m-lb-podium-card rank-${u.rank}${u.isCurrentUser ? ' is-current' : ''}" onclick="this.classList.toggle('is-expanded')">
+              <div class="m-lb-podium-avatar-wrap">
+                ${mobileAvatar(u, 'm-lb-podium-avatar')}
+                <span class="rank-badge rank-${u.rank}">${u.rank}</span>
+              </div>
+              <div class="m-lb-podium-name">${escapeHtml(u.username)}${u.isCurrentUser ? ` <span class="m-lb-me">${t('我')}</span>` : ''}</div>
+              <div class="m-lb-podium-val">${escapeHtml(metric.val)}</div>
+              <div class="m-lb-podium-unit">${escapeHtml(metric.unit)}</div>
+              ${detailGrid(u, cacheRate)}
+            </button>`;
+          }).join('')}
+        </div>` : '';
+
+      const restHtml = restItems.length ? `
+        <div class="m-lb-list">
+          ${restItems.map(u => {
+            const cacheRate = u.cacheHitRate != null ? u.cacheHitRate.toFixed(1) : '0.0';
+            const metric = primaryMetric(u, cacheRate);
+            const sub = sort === 'requests'
+              ? `Token ${this._formatBigNumber(u.totalTokens)} · ${t('命中')} ${cacheRate}%`
+              : `${u.totalRequests.toLocaleString()} ${t('请求')} · ${t('命中')} ${cacheRate}%`;
+            return `<button type="button" class="m-lb-row${u.isCurrentUser ? ' is-current' : ''}" onclick="this.classList.toggle('is-expanded')">
+              <div class="m-lb-row-main">
+                <span class="m-lb-rank">${u.rank}</span>
+                ${mobileAvatar(u, 'm-lb-avatar')}
+                <div class="m-lb-user">
+                  <div class="m-lb-name-line">
+                    <span class="m-lb-name">${escapeHtml(u.username)}</span>
+                    ${u.isCurrentUser ? `<span class="m-lb-me">${t('我')}</span>` : ''}
+                  </div>
+                  <div class="m-lb-sub">${escapeHtml(sub)}</div>
+                </div>
+                <div class="m-lb-metric">
+                  <strong>${escapeHtml(metric.val)}</strong>
+                  <span>${escapeHtml(metric.unit)}</span>
+                </div>
+              </div>
+              ${detailGrid(u, cacheRate)}
+            </button>`;
+          }).join('')}
+        </div>` : '';
+
+      const mobileHtml = `
+        <div class="m-leaderboard">
+          <div class="m-lb-summary">
+            <span>${t('共')} ${data.totalUsers} ${t('名活跃用户')}</span>
+            ${data.currentUserRank > 0 ? `<span class="m-lb-my-rank">${t('我的排名')} <strong>#${data.currentUserRank}</strong></span>` : ''}
+          </div>
+          ${podiumHtml}
+          ${restHtml}
+        </div>`;
+
       setHTML(container, `
-        <div class="table-wrapper">
-          <table class="table leaderboard-table">
-            <thead>
-              <tr>
-                <th style="width:60px;text-align:center;">排名</th>
-                <th>用户</th>
-                <th style="text-align:right;">请求数</th>
-                <th style="text-align:right;">Token 数</th>
-                <th style="text-align:right;">消耗积分</th>
-                <th style="text-align:right;">缓存命中率</th>
-                <th style="text-align:right;">当前余额</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-        <div class="leaderboard-footer">
-          共 ${data.totalUsers} 名活跃用户
-          ${data.currentUserRank > 0 ? `${t('· 您的排名：第 ')}<strong>${data.currentUserRank}${'</strong>' + t('名')}` : ''}
+        ${mobileHtml}
+        <div class="leaderboard-desktop">
+          <div class="table-wrapper" data-m-no-cards>
+            <table class="table leaderboard-table">
+              <thead>
+                <tr>
+                  <th style="width:60px;text-align:center;">排名</th>
+                  <th>用户</th>
+                  <th style="text-align:right;">请求数</th>
+                  <th style="text-align:right;">Token 数</th>
+                  <th style="text-align:right;">消耗积分</th>
+                  <th style="text-align:right;">缓存命中率</th>
+                  <th style="text-align:right;">当前余额</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+          <div class="leaderboard-footer">
+            共 ${data.totalUsers} 名活跃用户
+            ${data.currentUserRank > 0 ? `${t('· 您的排名：第 ')}<strong>${data.currentUserRank}${'</strong>' + t('名')}` : ''}
+          </div>
         </div>
       `);
     },
