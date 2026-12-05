@@ -78,7 +78,7 @@
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205c">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205d">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -2866,6 +2866,13 @@
 
       // Apple HIG: back always returns one level up the hierarchy (settings detail → settings → 更多)
       mobileBackBtn?.addEventListener('click', () => {
+        const sessionsPage = document.getElementById('sessionsPage');
+        const sessionDetailWrap = document.getElementById('sessionDetailWrap');
+        if (sessionsPage?.classList.contains('active') && sessionDetailWrap && sessionDetailWrap.style.display !== 'none') {
+          document.body.dataset.mobileNavDir = 'pop';
+          window.app?.closeSessionDetail?.();
+          return;
+        }
         const settingsDetail = document.getElementById('settingsDetail');
         const settingsPage = document.getElementById('settingsPage');
         if (settingsPage?.classList.contains('active') && settingsDetail && !settingsDetail.hidden) {
