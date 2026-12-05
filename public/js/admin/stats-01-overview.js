@@ -88,7 +88,7 @@
       this._mHealthData = {
         daily,
         days: dayCount,
-        totalReqs,
+        totalReqs: totalRequests,
         totalTokens,
         totalCost,
         activeModels,
