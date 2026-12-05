@@ -60,7 +60,7 @@ test('user audit log uses web resource filter and renders readable event details
 test('admin user list mirrors web summary cards, columns, readable details and bounded pagination', async () => {
   const calls = [];
   const runtime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test' };
-  const api = async (path, options = {}) => { calls.push({ path, options }); if (path === '/api/admin/users') return { items: [{ id: 5, username: 'alice', email: 'a@example.test', is_admin: false, email_verified: false, balance: 12.6, team_id: 2, team_name: 'Team A', rate_limit_rpm: 10, rate_limit_tpm: 100, tags: ['ops'], created_at: '2026-11-25T00:00:00Z' }], total: 61, page: options.query.page, limit: 30, stats: { adminCount: 3, verifiedCount: 45, totalBalance: 1234.5 } }; return {}; };
+  const api = async (path, options = {}) => { calls.push({ path, options }); if (path === '/api/admin/users') return { items: [{ id: 5, username: 'alice', email: 'a@example.test', is_admin: false, email_verified: false, balance: 12.6, team_id: 2, team_name: 'Team A', rate_limit_rpm: 10, rate_limit_tpm: 100, tags: ['ops'], created_at: '2026-11-25T00:00:00Z' }], total: 61, page: options.query.page, limit: 50, stats: { adminCount: 3, verifiedCount: 45, totalBalance: 1234.5 } }; return {}; };
   const page = buildPages(runtime).find(item => item.id === 'admin-users');
   const data = await page.load(api);
   assert.deepEqual(data.sections.map(section => section.title), ['用户概览', '用户列表']);
@@ -82,7 +82,7 @@ test('admin user list mirrors web summary cards, columns, readable details and b
   let destination = '';
   await lastPage.actions.find(action => action.label === '生成邀请链接').run({ navigate: async pageId => { destination = pageId; } });
   assert.equal(destination, 'admin-invites');
-  assert.deepEqual(calls.map(call => call.options.query), [{ page: 1, limit: 30, q: '' }, { page: 3, limit: 30, q: '' }]);
+  assert.deepEqual(calls.map(call => call.options.query), [{ page: 1, limit: 50, q: '' }, { page: 3, limit: 50, q: '' }]);
 });
 
 test('admin user edits use named Teams and refundable balances with confirmed net-amount refunds', async () => {
@@ -158,7 +158,7 @@ test('admin settings overview follows web categories and routes standalone pages
 test('admin general settings and request capture use readable web fields with validated payloads', async () => {
   const calls = [];
   const runtime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test' };
-  const general = { site_name: 'Router', defaultBalance: 250, defaultKeyExpiry: 90, billing_mode: 'rate', rate_price_per_request: 0.05, stats_refresh_interval_sec: 20, login_report_enabled: false, stats_report_enabled: true, stats_report_granularity: 'counts', model_list: ['fusion', 'model-a'] };
+  const general = { 'app.name': 'Router', defaultBalance: 250, defaultKeyExpiry: 90, billing_mode: 'rate', rate_price_per_request: 0.05, stats_refresh_interval_sec: 20, login_report_enabled: false, stats_report_enabled: true, stats_report_granularity: 'counts', model_list: ['fusion', 'model-a'] };
   const quota = { enabled: true, mode: 'strict', reconciliation_seconds: 90, max_tries: 4, worker_interval_ms: 3000, batch_size: 12, lease_seconds: 180 };
   const api = async (path, options = {}) => { calls.push({ path, options }); if (path === '/api/admin/settings') return general; if (path === '/api/admin/request-quota-config') return quota; if (path === '/api/admin/agent-web') return {}; if (path === '/api/admin/retention-config') return { compress_days: 30, compress_size_gb: 10, purge_days: 90, purge_size_gb: 20, provider_quota_days: 60, agg_enabled: true }; if (path === '/api/admin/feishu-login') return {}; return {}; };
   const data = await settingsPageFor('常规', api, runtime);
@@ -170,7 +170,7 @@ test('admin general settings and request capture use readable web fields with va
   assert.ok(generalSection.rows.some(row => row.label === '可用模型：2 个' && row.detail === 'fusion、model-a'));
   const generalAction = data.actions.find(action => action.label === '编辑常规设置');
   let generalFields;
-  const generalValues = { site_name: 'Router Two', defaultBalance: '300', defaultKeyExpiry: '0', billing_mode: 'rate', rate_price_per_request: '0.08', stats_refresh_interval_sec: '25', login_report_enabled: true, stats_report_enabled: false, stats_report_granularity: 'detailed' };
+  const generalValues = { app_name: 'Router Two', defaultBalance: '300', defaultKeyExpiry: '0', billing_mode: 'rate', rate_price_per_request: '0.08', stats_refresh_interval_sec: '25', login_report_enabled: true, stats_report_enabled: false, stats_report_granularity: 'detailed' };
   const modelChoices = ['remove:model-a', 'add', 'add', 'add', 'done'];
   const modelInputs = ['fusion', 'model-b', 'model-b'];
   const runGeneralEdit = confirm => generalAction.run({
@@ -180,11 +180,11 @@ test('admin general settings and request capture use readable web fields with va
     confirm, notify() {}, refresh: async () => {},
   });
   await runGeneralEdit(async () => false);
-  assert.deepEqual(generalFields.map(field => field.name), ['site_name', 'defaultBalance', 'defaultKeyExpiry', 'billing_mode', 'rate_price_per_request', 'stats_refresh_interval_sec', 'login_report_enabled', 'stats_report_enabled', 'stats_report_granularity']);
+  assert.deepEqual(generalFields.map(field => field.name), ['app_name', 'defaultBalance', 'defaultKeyExpiry', 'billing_mode', 'rate_price_per_request', 'stats_refresh_interval_sec', 'login_report_enabled', 'stats_report_enabled', 'stats_report_granularity']);
   assert.equal(calls.some(call => call.path === '/api/admin/settings' && call.options.method === 'PUT'), false);
   modelChoices.push('add', 'add', 'done'); modelInputs.push('model-b', 'model-c');
   await runGeneralEdit(async () => true);
-  assert.deepEqual(calls.find(call => call.path === '/api/admin/settings' && call.options.method === 'PUT').options.body, { site_name: 'Router Two', defaultBalance: 300, defaultKeyExpiry: 0, billing_mode: 'rate', rate_price_per_request: 0.08, stats_refresh_interval_sec: 25, login_report_enabled: true, stats_report_enabled: false, stats_report_granularity: 'detailed', model_list: ['fusion', 'model-a', 'model-b', 'model-c'] });
+  assert.deepEqual(calls.find(call => call.path === '/api/admin/settings' && call.options.method === 'PUT').options.body, { 'app.name': 'Router Two', defaultBalance: 300, defaultKeyExpiry: 0, billing_mode: 'rate', rate_price_per_request: 0.08, stats_refresh_interval_sec: 25, login_report_enabled: true, stats_report_enabled: false, stats_report_granularity: 'detailed', model_list: ['fusion', 'model-a', 'model-b', 'model-c'] });
 
   const invalidChoices = ['remove:model-a', 'done'];
   let emptyListNotice = '';
@@ -332,7 +332,7 @@ test('user settings show readable profile/signature fields and edit the complete
   };
   const page = pageById('settings');
   const data = await page.load(api);
-  assert.deepEqual(data.sections.map(section => section.title), ['个人资料', '通知', '我的通知', 'API 签名', '插件授权', '事件通知', '网页专属设置']);
+  assert.deepEqual(data.sections.map(section => section.title), ['个人资料', '通知', '我的通知', 'API 签名', '插件授权', '事件通知', '安全设置', '网页专属设置']);
   assert.ok(data.sections[0].rows.some(row => row.label.includes('alice@example.test')));
   assert.ok(data.sections[1].rows.some(row => row.detail.includes('Server Key：已配置（不显示密钥）')));
   assert.ok(data.sections[1].rows.some(row => row.label.includes('额度不足开启 · 请求异常关闭')));
@@ -342,8 +342,8 @@ test('user settings show readable profile/signature fields and edit the complete
   assert.ok(data.sections[4].rows.some(row => row.label.includes('已授权')));
   assert.ok(data.sections[5].rows.some(row => row.label === '客户端：Codex'));
   assert.ok(data.sections[5].rows.some(row => row.label === '事件：工具调用'));
-  assert.ok(data.sections[6].rows.some(row => row.label === '全局代理池（网页网络设置）' && /供应商选择“代理池”模式并启用后才生效/.test(row.detail)));
-  assert.ok(data.sections[6].rows.some(row => row.label.includes('界面背景与主题')));
+  assert.ok(data.sections.find(section => section.title === '网页专属设置').rows.some(row => row.label === '全局代理池（网页网络设置）' && /供应商选择“代理池”模式并启用后才生效/.test(row.detail)));
+  assert.ok(data.sections.find(section => section.title === '网页专属设置').rows.some(row => row.label.includes('界面背景与主题')));
   const notificationEdit = data.actions.find(action => action.label === '编辑通知设置');
   let notificationFields;
   await notificationEdit.run({ form: async (_title, fields) => { notificationFields = fields; return { barkEnabled: true, barkServerKey: '', barkEndpoint: 'https://api.day.app', notifyQuota: true, notifyErrors: false }; }, confirm: async () => true, notify() {}, refresh: async () => {} });
@@ -714,11 +714,26 @@ test('admin error logs mirror web columns, filters and bounded pagination', asyn
   assert.equal(runtime.errorPage, 1);
   let dateNotice = '';
   const callsBeforeInvalidDate = calls.length;
-  await data.actions.find(action => action.label === '设置日期范围').run({ form: async () => ({ start_date: '2026-11-05', end_date: '' }), show: async (_title, message) => { dateNotice = message; } });
-  assert.match(dateNotice, /同时提供真实有效/);
+  await data.actions.find(action => action.label === '设置日期范围').run({ form: async () => ({ start_date: '2026-02-30', end_date: '' }), show: async (_title, message) => { dateNotice = message; } });
+  assert.match(dateNotice, /真实有效的日期/);
   assert.equal(calls.length, callsBeforeInvalidDate, 'invalid date filters must not trigger a request');
   assert.equal(runtime.errorFilters.final_only, '0', 'invalid date filters must preserve the previous error-scope selection');
   assert.equal(runtime.errorPage, 1);
+
+  const defaultRuntime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test' };
+  const defaultPage = buildPages(defaultRuntime).find(item => item.id === 'admin-error-logs');
+  await defaultPage.load(api);
+  assert.equal(calls.at(-1).options.query.final_only, '1', 'first load matches the web default');
+
+  const filterUser = data.actions.find(action => action.label === '筛选用户');
+  await filterUser.run({ ask: async () => '42', refresh: async () => {} });
+  assert.equal(runtime.errorFilters.user_id, '42');
+  assert.equal(runtime.errorFilters.user_q, undefined);
+
+  let dateForm = null;
+  await data.actions.find(action => action.label === '设置日期范围').run({ form: async () => ({ start_date: '2026-11-05', end_date: '' }), show: async (_title, message) => { throw new Error(message); }, refresh: async () => { dateForm = runtime.errorFilters; } });
+  assert.equal(dateForm.start_date, '2026-11-05');
+  assert.equal(dateForm.end_date, '', 'one-sided date range matches web filtering');
 });
 
 test('admin error details use readable basic fields and separate original response', async () => {

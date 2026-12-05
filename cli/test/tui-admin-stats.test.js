@@ -12,7 +12,7 @@ test('admin stats tabs expose web dimensions and latency endpoint', async () => 
   const api = async (path, options = {}) => {
     calls.push({ path, options });
     if (path === '/api/admin/stats') return { users: 2, models: 3, apiKeys: 4, daily: [{ date: '2026-11-24', requests: 2, prompt_tokens: 5, completion_tokens: 7, tokens: 12, cost: 1.5 }], byModel: [{ model_name: 'm1', requests: 2, tokens: 3, cost: 1.5, avg_latency: 40 }], byProvider: [{ provider_name: 'p1', requests: 1, tokens: 2 }], bySource: [{ request_source: 'codex', requests: 1, tokens: 2 }], byUser: [{ user_name: 'alice', requests: 1, tokens: 2 }], byTeam: [{ team_name: 'Team', requests: 1, tokens: 2 }] };
-    if (path === '/api/admin/stats/latency') return { summary: { requests: 4, measuredRequests: 3, coverage: .75, e2e: { p50: 40, p95: 90 }, ttft: { p95: 20 } }, daily: [{ date: '2026-11-24', requests: 2, e2e: { p95: 80 }, ttft: { p95: 15 }, outputTps: { p50: 40 } }] };
+    if (path === '/api/admin/stats/latency') return { window: { start: '2026-08-28', end: '2026-11-25', timezone: 'Asia/Shanghai', clipped: true, maxDays: 90 }, summary: { requests: 4, measuredRequests: 3, coverage: .75, e2e: { p50: 40, p95: 90 }, ttft: { p50: 10, p95: 20, p99: 30 }, tpot: { p50: 2.5 }, outputTps: { p50: 40 }, cacheHitRate: .25, upstreamProcessingAvg: 12, tpsThresholds: { ge50: .4, ge80: .3, ge90: .2, ge100: .1 } }, byModel: [{ id: 'm1', name: 'Model One', requests: 4, measuredRequests: 3, ttft: { p50: 10, p75: 15, p95: 20, p99: 30 }, tpot: { p50: 2.5 }, outputTps: { p50: 40 }, e2e: { p95: 90 }, cacheHitRate: .25 }], byProvider: [{ id: 'p1', name: 'Provider One', requests: 4, measuredRequests: 3, ttft: { p50: 10, p95: 20 }, outputTps: { p50: 40 }, e2e: { p95: 90 }, cacheHitRate: .25 }], rateLimits: [{ providerId: 'p1', providerName: 'Provider One', rateLimit: { vendor: 'example', headers: { 'x-ratelimit-remaining-requests': '12', 'x-ratelimit-remaining-tokens': '4000', 'x-ratelimit-reset-requests': '1s' } }, observedAt: '2026-11-25T00:00:00Z', serviceTier: 'standard' }], daily: [{ date: '2026-11-24', requests: 2, e2e: { p95: 80 }, ttft: { p95: 15 }, outputTps: { p50: 40 } }] };
     return {};
   };
   const page = buildPages(runtime).find(item => item.id === 'admin-stats');
@@ -27,14 +27,24 @@ test('admin stats tabs expose web dimensions and latency endpoint', async () => 
   page.onTabChange({ id: 'latency' });
   const data = await page.load(api);
   assert.ok(calls.some(call => call.path === '/api/admin/stats/latency'));
-  assert.equal(data.sections[0].cards.find(card => card.label === '完整响应95%分位延迟（P95）').value, '90');
+  assert.equal(data.sections[0].cards.find(card => card.label === 'E2E P95').value, '90 ms');
+  assert.equal(data.sections[0].cards.find(card => card.label === 'TTFT P50').value, '10 ms');
+  assert.equal(data.sections[0].cards.find(card => card.label === '缓存命中率').value, '25.0%');
+  assert.ok(data.sections[0].rows.some(row => row.label.includes('已限制为最近 90 天')));
+  const modelLatency = data.sections.find(section => section.title === '按模型延迟');
+  assert.ok(modelLatency.rows[0].cells.ttft50 === '10 ms');
+  const providerLatency = data.sections.find(section => section.title === '按供应商延迟');
+  assert.equal(providerLatency.rows[0].cells.cache, '25.0%');
+  const rateLimits = data.sections.find(section => section.title === '最近上游限流状态');
+  assert.equal(rateLimits.rows[0].cells.requests, '12');
   assert.ok(data.sections[0].toolbar);
   assert.ok(data.actions.some(action => action.label === '最近 7 天' && action.toolbar === true));
   page.onTabChange({ id: 'models' });
   const modelData = await page.load(api);
   const modelSection = modelData.sections[0];
-  assert.deepEqual(modelSection.columns.map(column => column.label), ['名称', '请求数', 'Token 用量', '费用（积分）', '平均响应时间']);
-  assert.deepEqual(modelSection.rows[0].cells, { name: 'm1', requests: '2 次', tokens: '3 Token', cost: '1.5000 积分', latency: '40 毫秒' });
+  assert.deepEqual(modelSection.columns.map(column => column.label), ['名称', '请求数', '请求占比', 'Token 用量', '缓存命中', '费用（积分）', '积分占比', '平均 Token/请求', '平均响应时间']);
+  assert.deepEqual(modelSection.rows[0].cells, { name: 'm1', requests: '2', requestShare: '100.0%', tokens: '3', cached: '—', cost: '1.5000', costShare: '100.0%', avgTokens: '2', latency: '40 毫秒' });
+  assert.equal(modelSection.rows.at(-1).cells.name, '合计');
 });
 
 test('admin stats mirrors web multi, messages and logs tabs with API filters and details', async () => {
@@ -47,8 +57,8 @@ test('admin stats mirrors web multi, messages and logs tabs with API filters and
     if (path === '/api/admin/stats/multi' && options.query?.data_source === 'quota') return { data_source: 'quota', dimensions: ['provider', 'account'], metric: 'remaining', rows: [{ labels: ['Provider One', 'Main Account'], values: ['p1', 'a1'], value: 4.5, unit: 'credits', kind: 'balance', status: 'success', observed_at: '2026-11-25T00:00:00Z', account_ids: ['a1'], coverage: { start: '2026-11-01', end: '2026-11-25' } }], coverage: { start: '2026-11-01', end: '2026-11-25', samples: 12, caveats: ['额度是上游独立观测值。'] }, provider_quota: { summary: { accounts: 1 }, accounts: [{ provider_id: 'p1', provider_name: 'Provider One', account_id: 'a1', label: 'Main Account', kind: 'balance', unit: 'credits', total: 10, used: 5.5, remaining: 4.5, status: 'success', observed_at: '2026-11-25T00:00:00Z' }], coverage: { start: '2026-11-01', end: '2026-11-25', samples: 12, caveats: ['额度是上游独立观测值。'] } } };
     if (path === '/api/admin/stats/multi') return { summary: { requests: 10, tokens: 200, cost: 3, active_users: 2, active_projects: 1, active_models: 3, active_providers: 2 }, relationships: { user_project: [{ left: 'alice', right: '/work/a', requests: 8, tokens: 160, cost: 2 }] }, caveats: ['Team 按当前归属统计。'] };
     if (path === '/api/admin/stats/multi/filters') return { users: [{ id: 9, name: 'alice' }], teams: [{ id: 2, name: 'Team A' }], models: [{ id: 'm1', name: 'Model One' }], providers: [{ id: 'p1', name: 'Provider One' }], sources: [{ id: 'codex', name: 'Codex' }], projects: [{ id: '/work/a', name: '/work/a' }] };
-    if (path === '/api/admin/message-stats') return { summary: { requests: 5, analyzed_requests: 4, total_messages: 12, total_tokens: 250, total_cost: 2.5, metadata_rate: 0.5 }, by_block: [{ block: 'git_status', requests: 2, occurrences: 3, tokens: 100, cost: 1 }], by_source: [{ request_source: 'codex', requests: 2, messages: 6, tokens: 120 }] };
-    if (path === '/api/admin/usage-logs') return { page: 1, total: 31, logs: [{ id: 41, user_id: 9, username: 'alice', created_at: '2026-11-24T00:00:00Z', model_name: 'Model One', provider_name: 'Provider One', request_source: 'codex', tokens_used: 100, cost: 0.5, latency_ms: 30 }] };
+    if (path === '/api/admin/message-stats') return { summary: { requests: 5, analyzed_requests: 4, total_messages: 12, total_tokens: 250, total_cost: 2.5, metadata_rate: 0.5 }, by_block: [{ block: 'git_status', requests: 2, occurrences: 3, tokens: 100, cost: 1 }], by_source: [{ request_source: 'codex', requests: 2, messages: 6, characters: 200, git_requests: 1, tokens: 120 }], by_workspace: [{ workspace_path: '/work/a', requests: 2, tokens: 120, cost: .5, sources: { codex: 2 } }] };
+    if (path === '/api/admin/usage-logs') return { page: 1, limit: 50, total: 51, logs: [{ id: 41, user_id: 9, username: 'alice', created_at: '2026-11-24T00:00:00Z', model_name: 'Model One', provider_name: 'Provider One', request_source: 'codex', request_type: 'chat', tokens_used: 100, cost: 0.5, latency_ms: 30 }] };
     if (path === '/api/admin/usage-logs/41') return { log: { id: 41, user_id: 9, username: 'alice', model_name: 'Model One', upstream_model_id: 'up-1', provider_name: 'Provider One', request_type: 'chat', request_source: 'codex', tokens_used: 100, prompt_tokens: 80, completion_tokens: 20, cached_tokens: 10, cost: 0.5, latency_ms: 30, is_stream: true, ttft_ms: 10, output_tps: 12 } };
     if (path === '/api/admin/stats/multi-dimension') return options.query?.quota_mode === 'member_estimate' ? { dimensions: ['user', 'provider'], metric: 'tokens', quota_mode: 'member_estimate', quota_estimates: [{ user_name: 'alice', provider_name: 'Provider One', kind: 'balance', unit: 'credits', estimated_value: 8.25, estimated_percent: 16.5, share_label: 'Token' }], quota_estimate_status: 'ok', quota_estimate_caveat: '按同一供应商内占比估算。', rows: [{ labels: ['alice', 'Provider One'], requests: 4, tokens: 120, cost: 1.2 }] } : { dimensions: ['model'], metric: 'tokens', rows: [{ labels: ['Model One'], requests: 4, tokens: 120, cost: 1.2 }] };
     return {};
@@ -124,12 +134,28 @@ test('admin stats mirrors web multi, messages and logs tabs with API filters and
   runtime.adminStatsTab = 'messages';
   const messages = await page.load(api);
   assert.ok(messages.sections[0].cards.some(card => card.label === '已分析请求数'));
-  assert.match(messages.sections[0].rows[0].label, /git status/);
+  assert.match(messages.sections[0].rows.find(row => row.label.startsWith('区块：')).label, /git status/);
+  const workspaceSection = messages.sections.find(section => section.title === '工作区用量');
+  assert.equal(workspaceSection.rows[0].cells.workspace, '/work/a');
+  assert.ok(messages.actions.some(action => action.label === '筛选消息分析'));
+  const selectMessageFilter = messages.actions.find(action => action.label === '筛选消息分析');
+  const messageChoices = ['block', 'git_status'];
+  await selectMessageFilter.run({ api, choose: async title => title === '选择消息筛选条件' ? messageChoices.shift() : 'git_status', refresh: async () => {} });
+  assert.deepEqual(runtime.adminStatsMessageFilters, { block: 'git_status' });
+  await page.load(api);
+  const messageCall = calls.filter(call => call.path === '/api/admin/message-stats').at(-1);
+  assert.equal(messageCall.options.query.block, 'git_status');
+  assert.ok(messages.actions.some(action => action.label === '清除消息分析筛选'));
 
   runtime.adminStatsTab = 'logs';
   runtime.adminStatsLogPage = 1;
+  runtime.adminStatsLogFilters = { user_id: '9' };
   const logs = await page.load(api);
   assert.equal(logs.sections[0].rows[0].cells.user, 'alice');
+  assert.equal(logs.sections[0].rows[0].cells.type, 'chat');
+  const logsCall = calls.filter(call => call.path === '/api/admin/usage-logs').at(-1);
+  assert.equal(logsCall.options.query.limit, 50);
+  assert.equal(logsCall.options.query.user_id, '9');
   assert.equal(logs.actions.find(action => action.label === '调用记录下一页').disabled, false);
   let details = '';
   await logs.sections[0].rows[0].run({ api, show: async (_title, content) => { details = content; } });

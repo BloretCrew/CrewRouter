@@ -52,6 +52,35 @@ test('API Key page applies tag filter and only exposes tag editing to owners', a
   assert.ok(!choices.some(option => option.value === 'tags'));
 });
 
+test('API Key groups match web capability groups, enforce Co-Key/system ownership and exclude shared usage', async () => {
+  const { runtime, calls } = makeRuntime(true);
+  runtime.client.get = async path => {
+    if (path === '/api/user/api-keys') return [
+      { id: 1, name: 'Production Key', key_prefix: 'cr_owner', key_type: 'normal', key_group: 'Production', is_owner: true, enabled: true, permissions: ['gateway.chat'], total_requests: 8, total_tokens: 800, total_cost: 2 },
+      { id: 2, name: 'Shared Key', key_prefix: 'cr_shared', key_type: 'co_key', is_co_key: true, is_owner: false, owner: { username: 'alice' }, enabled: true, permissions: ['gateway.messages'], total_requests: 100, total_tokens: 10000, total_cost: 50 },
+      { id: 3, name: 'Reports Key', key_prefix: 'cr_report', key_type: 'normal', is_owner: true, is_system: true, enabled: true, permissions: ['usage:read'], total_requests: 4, total_tokens: 400, total_cost: 1 },
+    ];
+    if (path === '/oauth/authorizations') return { authorizations: [] };
+    if (path === '/api/user/key-tags') return [];
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'keys');
+  const data = await page.load(async () => ({}));
+  assert.deepEqual(data.sections[0].cards.map(card => card.value), ['12', '1.2K', '3.0000 积分'], 'shared Co-Key usage is excluded');
+  const keySection = data.sections.find(section => section.title === 'API Key');
+  assert.deepEqual(keySection.cards.filter(card => / · \d+$/.test(card.label)).map(card => card.label), ['Production · 1', 'Co-Key · 1', '无 AI 功能 · 1']);
+  const sharedRow = keySection.rows.find(row => row.label === 'Shared Key');
+  const sharedChoices = [];
+  await sharedRow.run({ choose: async (_title, options) => { sharedChoices.push(...options.map(option => option.value)); return 'detail'; }, show: async () => {} });
+  assert.deepEqual(sharedChoices, ['detail', 'options', 'signature', 'leave']);
+  const systemRow = keySection.rows.find(row => row.label === 'Reports Key');
+  let systemChoices;
+  await systemRow.run({ choose: async (_title, options) => { systemChoices = options.map(option => option.value); return 'detail'; }, show: async () => {} });
+  assert.deepEqual(systemChoices, ['detail', 'tags', 'members', 'permissions', 'config']);
+  await sharedRow.run({ choose: async () => 'leave', confirm: async () => true, notify() {}, refresh: async () => {} });
+  assert.ok(calls.some(call => call.method === 'DELETE' && call.path === '/api/user/api-keys/2/members/me'));
+});
+
 test('API Key page renders web-style Key cards with masked values and key metrics', { timeout: 15000 }, async () => {
   const runtime = makeRuntime(true).runtime;
   runtime.client.get = async path => path === '/api/user/api-keys' ? [{ id: 1, name: 'Main Key', key_prefix: 'cr_live_', enabled: true, current_model_name: 'Model One', total_requests: 1234, total_tokens: 5678, total_cost: 2.5, created_at: '2026-11-01T00:00:00Z', last_used_at: '2026-11-22T00:00:00Z', expires_at: null, is_owner: true, key_group: 'Production', permissions: ['gateway:invoke', 'usage:read'], signature_enabled: null, api_signature_enabled: true, swallow_images: true, quota_warning_enabled: true, crewrouter_commands: true, schedule_enabled: true, schedule_on_time: '08:00', schedule_off_time: '22:00', tags: [] }] : path === '/oauth/authorizations' ? { authorizations: [] } : [];

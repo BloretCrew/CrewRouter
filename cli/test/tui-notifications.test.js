@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { notificationSettingsPage } = require('../tui/pages-user-settings');
 
-test('notification settings never display saved Bark key and require a new key when enabled', async () => {
+test('notification settings keep saved Bark key when the secret field is left blank', async () => {
   const page = notificationSettingsPage({ client: {} });
   const calls = [];
   const api = async (path, options = {}) => {
@@ -16,10 +16,11 @@ test('notification settings never display saved Bark key and require a new key w
   const data = await page.load(api);
   assert.ok(!JSON.stringify(data.sections).includes('stored-secret'));
   const edit = data.actions.find(action => action.label === '编辑通知设置');
-  let shown = false;
-  await edit.run({ form: async () => ({ barkEnabled: true, barkServerKey: '', barkEndpoint: 'https://push.example', notifyQuota: true, notifyErrors: false }), show: async () => { shown = true; }, confirm: async () => true });
-  assert.equal(shown, true);
-  assert.equal(calls.some(call => call.options.method === 'PUT'), false);
+  let savedBody;
+  await edit.run({ form: async () => ({ barkEnabled: true, barkServerKey: '', clearBarkServerKey: false, barkEndpoint: 'https://push.example', notifyQuota: true, notifyErrors: false }), show: async () => {}, confirm: async () => true, notify() {}, refresh: async () => {} });
+  savedBody = calls.find(call => call.options.method === 'PUT')?.options.body;
+  assert.equal(savedBody.barkServerKey, 'stored-secret');
+  assert.equal(savedBody.barkEnabled, true);
 });
 
 test('notification settings allow disabling Bark and clearing its saved key', async () => {
@@ -29,7 +30,7 @@ test('notification settings allow disabling Bark and clearing its saved key', as
   const data = await page.load(api);
   let confirmation = '';
   await data.actions.find(action => action.label === '编辑通知设置').run({
-    form: async () => ({ barkEnabled: false, barkServerKey: '', barkEndpoint: 'https://push.example', notifyQuota: false, notifyErrors: true }),
+    form: async () => ({ barkEnabled: false, barkServerKey: '', clearBarkServerKey: true, barkEndpoint: 'https://push.example', notifyQuota: false, notifyErrors: true }),
     confirm: async (_title, message) => { confirmation = message; return true; }, notify() {}, refresh: async () => {},
   });
   assert.match(confirmation, /Bark 关闭.*清除已保存密钥/s);
