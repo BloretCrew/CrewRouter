@@ -3,7 +3,7 @@
 const { getStats, getStatsFilters, getLatencyStats, getMessageStats, getUsageLogs, statsSummary, listSessions, getSessionMessages, searchSessions } = require('../lib/api');
 const { ApiError } = require('../lib/client');
 const { formatBigNumber, formatCost, formatTime } = require('../lib/format');
-const { text } = require('./pages-common');
+const { text, modelIdentityLines } = require('./pages-common');
 const { progressSpans, barSpans, sparklineSpans, kpiCard, stackedBarSpans, verticalBarChartRows } = require('./graphics');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -542,6 +542,7 @@ function usagePage(runtime) {
           const modelName = log.model_name || log.model_id || '未知模型';
           const lines = [
             `调用时间：${formatTime(log.created_at)}`, `模型：${modelName}`, `上游模型 ID：${log.upstream_model_id || '未知'}`, `系列：${log.series || '无'}`,
+            ...modelIdentityLines(log),
             `供应商：${log.provider_name || '未知供应商'}`, `请求类型：${log.request_type || '未知'}`, `客户端：${clientDisplay(log.request_source)}`,
             `API Key：${log.key_prefix ? `${log.key_prefix}****` : '未知'}${log.key_name ? `（${log.key_name}）` : ''}`,
             `总 Token：${formatBigNumber(log.tokens_used || 0)}`, `输入 Token：${formatBigNumber(promptTokens)}`, `输出 Token：${formatBigNumber(log.completion_tokens || 0)}`,

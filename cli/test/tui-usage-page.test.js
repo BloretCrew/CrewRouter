@@ -142,6 +142,7 @@ test('usage tabs request latency, message and log data with shared filters', asy
   let detail = '';
   await logRow.run({ api: async (path, options) => runtime.client.get(path, options), show: async (_title, body) => { detail = body; } });
   assert.match(detail, /输入 Token：80/);
+  assert.match(detail, /模型身份核验：上游未提供/);
   assert.match(detail, /缓存命中 Token：30（37.5%）/);
   assert.match(detail, /每输出 Token 耗时（TPOT）：2.0 毫秒/);
   assert.doesNotMatch(detail, /"model_name"|"cached_tokens"/);

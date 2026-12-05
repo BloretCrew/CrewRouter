@@ -1,5 +1,6 @@
 'use strict';
 const { text, sparklineSpans, kpiCard, verticalBarChartRows, formatBigNumber, formatCost, formatTime, array, display, clientSourceLabel, fs, path } = require('./shared');
+const { modelIdentityLines, customInstructionsText } = require('../pages-common');
 
 async function saveExportFile(ctx, defaultName, description, fetchText) {
   const destination = String(await ctx.ask('导出文件保存路径', { defaultValue: path.resolve(process.cwd(), defaultName), description }) || '').trim();
@@ -443,6 +444,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             const prompt = Number(log.prompt_tokens || 0); const cached = Number(log.cached_tokens || 0);
             const details = [
               `时间：${formatTime(log.created_at)}`, `用户：${log.username || `用户 ${log.user_id}`}`, `模型：${log.model_name || log.model_id || '未知'}`,
+              ...modelIdentityLines(log),
               `上游模型 ID：${log.upstream_model_id || '未知'}`, `供应商：${log.provider_name || '未知'}`, `请求类型：${log.request_type || '未知'}`, `客户端：${log.request_source || '未知'}`,
               `API Key：${log.key_prefix ? `${log.key_prefix}****` : '未知'}${log.key_name ? `（${log.key_name}）` : ''}`,
               `总 Token：${formatBigNumber(log.tokens_used)}`, `输入 Token：${formatBigNumber(prompt)}`, `输出 Token：${formatBigNumber(log.completion_tokens)}`,
@@ -462,6 +464,8 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               if (observed.project_layout) details.push('项目结构：请求包含此区块');
               if (analysis.block_counts && Object.keys(analysis.block_counts).length) details.push(`消息区块：${Object.entries(analysis.block_counts).map(([key, count]) => `${key.replace(/_/g, ' ')} ${count} 次`).join('、')}`);
             }
+            const customInstructions = customInstructionsText(log);
+            if (customInstructions) details.push('', '自定义提示词：', customInstructions);
             if (log.messages) details.push('', '请求消息：', typeof log.messages === 'string' ? log.messages : JSON.stringify(log.messages, null, 2));
             if (log.response) details.push('', 'AI 回复：', String(log.response));
             await ctx.show(`调用记录 · ${log.model_name || log.model_id || log.id}`, details.join('\n'));
