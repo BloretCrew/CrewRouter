@@ -16,6 +16,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               { label: '查看详情', value: 'detail' },
               ...(member.team_id ? [{ label: '修改 团队 角色', value: 'role' }] : []),
               { label: suspended ? '恢复成员' : '暂停成员', value: 'suspension' },
+              { label: '离岗停用（永久暂停并禁用全部 Key）', value: 'offboard' },
               { label: member.policy_bypass ? '关闭策略豁免' : '开启策略豁免', value: 'bypass' },
               { label: '查看生效策略', value: 'effective' },
             ]);
@@ -45,6 +46,14 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               const values = await ctx.form('暂停成员', [{ name: 'duration_seconds', label: '暂停秒数（≥60，留空永久）' }, { name: 'reason', label: '暂停原因' }, { name: 'scope', label: '范围', value: 'all', options: [{ value: 'all', label: '全部访问' }, { value: 'api', label: '仅 API 请求' }] }, { name: 'notify', label: '通知该成员', type: 'boolean', value: true }]);
               if (!values || !await ctx.confirm('确认暂停成员', `${member.username}\n范围 ${values.scope}\n时长 ${values.duration_seconds || '永久'}\n原因 ${values.reason || '未填写'}\n通知成员：${values.notify ? '是' : '否'}`)) return;
               await api(`/api/admin/policy-members/${member.id}/suspend`, { method: 'POST', body: { ...(values.duration_seconds ? { duration_seconds: Number(values.duration_seconds) } : {}), reason: values.reason || '', scope: values.scope, notify: values.notify === true } }); ctx.notify('成员已暂停。'); await ctx.refresh();
+            }
+            if (choice === 'offboard') {
+              const reason = await ctx.ask('离岗原因（可选）', { defaultValue: '离岗/离职停用', description: '将永久暂停该成员并禁用其全部 API Key，且不可撤销。' });
+              if (reason === null) return;
+              const finalReason = String(reason).trim() || '离岗/离职停用';
+              if (!await ctx.confirm('离岗停用成员', `${member.username}\n原因：${finalReason}\n该操作会永久暂停成员并禁用其全部 API Key，不可撤销。`)) return;
+              const result = await api(`/api/admin/policy-members/${encodeURIComponent(member.id)}/offboard`, { method: 'POST', body: { reason: finalReason } });
+              ctx.notify(`已离岗停用${result.disabled_keys ? `，禁用 ${result.disabled_keys} 个 Key` : ''}。`); await ctx.refresh();
             }
             if (choice === 'bypass') {
               const enabled = !member.policy_bypass;

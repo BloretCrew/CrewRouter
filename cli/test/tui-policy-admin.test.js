@@ -100,3 +100,15 @@ test('policy client page creates deny policies and exposes template action', asy
   assert.deepEqual(write.options.body.conditions, { clients: ['claude_code'] });
   assert.equal(write.options.body.effect, 'deny');
 });
+
+test('policy member single offboarding requires confirmation and posts the reason', async () => {
+  const calls = [];
+  const api = async (path, options = {}) => { calls.push({ path, options }); if (path === '/api/admin/policy-members') return { page: 1, total: 1, items: [{ id: 7, username: 'alice', policy_count: 0 }] }; return { success: true, disabled_keys: 3 }; };
+  const result = await pageById('admin-policy-members').load(api);
+  const row = result.sections[0].rows[0];
+  await row.run({ choose: async () => 'offboard', ask: async () => '离职', confirm: async () => false });
+  assert.equal(calls.some(call => call.path.endsWith('/offboard')), false);
+  await row.run({ choose: async () => 'offboard', ask: async () => '离职', confirm: async () => true, notify() {}, refresh: async () => {} });
+  const write = calls.find(call => call.path === '/api/admin/policy-members/7/offboard');
+  assert.deepEqual(write.options.body, { reason: '离职' });
+});
