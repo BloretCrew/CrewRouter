@@ -461,44 +461,75 @@
         this._statsRefreshTimer = null;
       }
 
+      this._pageCacheTimes = this._pageCacheTimes || {};
+      const now = Date.now();
+      const CACHE_TTL_MS = 30000;
+      const runWithLocalCache = async (cacheKey, loader) => {
+        const lastLoaded = this._pageCacheTimes[cacheKey] || 0;
+        if (lastLoaded > 0) {
+          // 已有本地渲染内容：立即保持当前视图，仅在过期时后台静默刷新
+          if (now - lastLoaded >= CACHE_TTL_MS) {
+            this._pageCacheTimes[cacheKey] = now;
+            Promise.resolve(loader()).catch(() => {});
+          }
+          return;
+        }
+        this._pageCacheTimes[cacheKey] = now;
+        try {
+          await loader();
+        } catch (err) {
+          this._pageCacheTimes[cacheKey] = 0;
+          throw err;
+        }
+      };
+
       switch (page) {
         case 'home':
         case 'dashboard':
-        case 'modelLibrary': await this.loadModelLibrary(); window.ModelTrace?.sync(); break;
+        case 'modelLibrary':
+          await runWithLocalCache('modelLibrary', async () => {
+            await this.loadModelLibrary();
+            window.ModelTrace?.sync();
+          });
+          break;
         case 'myUpstream':
         case 'myProviders':
         case 'myTeamModels':
-          await this.loadMyUpstreamPage();
+          await runWithLocalCache('myUpstream', () => this.loadMyUpstreamPage());
           break;
         case 'apiKeys':
-          this._apiKeysStickySearchActive = false;
-          this._bindApiKeysSearch();
-          await this.loadApiKeys();
-          this.loadAuthorizations();
-          this._initApiKeysStickyBar();
+          await runWithLocalCache('apiKeys', async () => {
+            this._apiKeysStickySearchActive = false;
+            this._bindApiKeysSearch();
+            await this.loadApiKeys();
+            this.loadAuthorizations();
+            this._initApiKeysStickyBar();
+          });
           break;
         case 'stats':
-          await this.loadStats();
-          await this.loadLiveActivity();
+          await runWithLocalCache('stats', async () => {
+            await this.loadStats();
+            await this.loadLiveActivity();
+          });
           if (this._liveActivityTimer) clearInterval(this._liveActivityTimer);
           this._liveActivityTimer = setInterval(() => {
             this.loadLiveActivity();
           }, 30000);
           break;
         case 'projectWork':
-          await this.loadProjectWorkStats();
+          await runWithLocalCache('projectWork', () => this.loadProjectWorkStats());
           if (this._statsRefreshTimer) clearInterval(this._statsRefreshTimer);
           this._statsRefreshTimer = setInterval(() => {
             this.loadProjectWorkStats();
           }, 30000);
           break;
-        case 'leaderboard': await this.loadLeaderboard(); break;
-        case 'balance': await this.loadBalance(); break;
+        case 'leaderboard': await runWithLocalCache('leaderboard', () => this.loadLeaderboard()); break;
+        case 'balance': await runWithLocalCache('balance', () => this.loadBalance()); break;
         case 'settings': this.loadSettings(); break;
         case 'auditLogs': await this.loadAuditLogs(1); break;
-        case 'policyCenter': await this.loadPolicyCenter(); break;
+        case 'policyCenter': await runWithLocalCache('policyCenter', () => this.loadPolicyCenter()); break;
         case 'prompts': await Promise.all([this.loadInjectPrompts(), this.loadCustomPrompts(1)]); break;
-        case 'sessions': await this.loadSessions(this._sessionsPage || 1); break;
+        case 'sessions': await runWithLocalCache('sessions', () => this.loadSessions(this._sessionsPage || 1)); break;
         case 'bloraAgent':
           if (window.BloraAgentPage) await window.BloraAgentPage.open(this._agentMode || 'chat');
           break;

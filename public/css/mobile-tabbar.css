@@ -185,7 +185,7 @@
     margin-bottom: 10px;
   }
 
-  /* Native card & metric polish */
+  /* Native card, list virtualization & metric polish */
   .blora-page .content-section,
   .blora-page .stat-card,
   .blora-page .blora-card,
@@ -196,6 +196,11 @@
 
   .blora-page .content-section {
     padding: 14px;
+  }
+
+  .blora-page :is(.model-library-team, .model-library-item, .api-key-card, .session-card) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 112px;
   }
 
   /* Stats page: compact filter strip & 2x2 high-contrast metric grid */
@@ -216,25 +221,33 @@
   }
 
   .blora-page .stats-grid,
-  .blora-page .stats-overview-grid {
+  .blora-page #statsPage .stats-overview-grid,
+  .blora-page #statsPage .today-yesterday-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px;
   }
 
-  .blora-page .stat-card {
-    padding: 14px;
+  .blora-page .stat-card,
+  .blora-page #statsPage .stats-overview-card {
+    padding: 13px 14px;
+    border-radius: 18px;
   }
 
   .blora-page .stat-card .stat-value,
-  .blora-page .stat-card .stat-number {
-    font-size: 22px;
+  .blora-page .stat-card .stat-number,
+  .blora-page #statsPage .stats-overview-value {
+    font-size: 20px;
     font-weight: 700;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
 
-  /* API Keys page: compact 3-column summary strip */
+  .blora-page #statsPage .chart-container {
+    height: 200px;
+  }
+
+  /* API Keys page: compact 3-column summary strip & clean cards */
   .blora-page #apiKeysPage .ak-overview:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -242,19 +255,105 @@
     margin-bottom: 12px;
   }
 
-  .blora-page #apiKeysPage .ak-overview blora-statistic {
-    padding: 10px;
+  .blora-page #apiKeysPage .ak-overview > blora-statistic {
+    padding: 10px 8px;
     border-radius: 14px;
+    min-width: 0;
   }
 
-  /* Model Library page: streamlined top filter bar */
+  .blora-page #apiKeysPage .api-key-card {
+    padding: 14px;
+    border-radius: 18px;
+  }
+
+  /* Model Library page: compact mobile-first layout & horizontal action strip */
+  .blora-page #modelLibraryPage .model-library-sticky-bar {
+    top: calc(58px + env(safe-area-inset-top, 0px));
+    border-radius: 18px;
+  }
+
   .blora-page #modelLibraryPage .model-library-header {
+    padding: 12px 14px;
     margin-bottom: 10px;
     gap: 8px;
+    border-radius: 18px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-left h2,
+  .blora-page #modelLibraryPage .model-library-header-hint {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    width: 100%;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions > .blora-button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding-inline: 12px;
+    font-size: 13px;
+    border-radius: 9999px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-binding-bar {
+    padding: 12px 14px;
+    border-radius: 18px;
+    margin-bottom: 10px;
+  }
+
+  .blora-page #modelLibraryPage .ml-key-choice {
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 12px;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-quota-section {
+    padding: 12px;
+    border-radius: 18px;
+    margin-bottom: 10px;
   }
 
   .blora-page #modelLibraryPage .ml-model-filter-bar {
     gap: 8px;
+    padding: 8px;
+    border-radius: 18px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team {
+    padding: 10px;
+    border-radius: 18px;
+    gap: 10px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider .model-library-list {
+    padding: 2px 4px 6px;
+    gap: 8px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item {
+    padding: 12px 13px;
+    border-radius: 16px;
+    gap: 8px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-actions {
+    gap: 6px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-actions > .blora-button {
+    min-height: 36px;
+    font-size: 13px;
   }
 
   /* Mobile Browse ("更多") page */

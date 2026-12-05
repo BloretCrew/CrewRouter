@@ -11,39 +11,43 @@
     // ==================== CrewRouter 模型库 ====================
 
     async loadModelLibrary() {
-      setBloraState('modelLibraryContent', 'loading');
+      const hasExistingData = Boolean(this._libraryData);
+      if (!hasExistingData) {
+        setBloraState('modelLibraryContent', 'loading');
+      }
       try {
-        const libraryRes = await fetch('/api/user/model-library');
+        const [libraryRes, currentModelRes, , tagsRes] = await Promise.all([
+          fetch('/api/user/model-library'),
+          fetch('/api/user/current-model').catch(() => null),
+          this._loadLibraryKeys().catch(() => null),
+          fetch('/api/user/provider-tags').catch(() => null)
+        ]);
         if (!libraryRes.ok) throw new Error(t('模型库接口异常'));
         const libraryData = await libraryRes.json();
 
         let currentModel = null;
-        try {
-          const currentModelRes = await fetch('/api/user/current-model');
-          if (currentModelRes.ok) {
+        if (currentModelRes?.ok) {
+          try {
             const currentModelData = await currentModelRes.json();
             currentModel = currentModelData.currentModel;
+          } catch (e) {
+            console.warn(t('加载当前模型失败:'), e);
           }
-        } catch (e) {
-          console.warn(t('加载当前模型失败:'), e);
         }
 
         // 存储原始数据用于筛选
         this._libraryData = libraryData;
         this._libraryCurrentModel = currentModel;
 
-        // 加载用户的 API Keys 并渲染 Key 选择器
-        await this._loadLibraryKeys();
-
         // 填充供应商筛选下拉框
         this._populateProviderFilter(libraryData);
 
-        // 加载供应商标签（用于筛选下拉）
-        try {
-          const tagsRes = await fetch('/api/user/provider-tags');
-          if (tagsRes.ok) this._providerTags = await tagsRes.json();
-          else this._providerTags = [];
-        } catch (_) { this._providerTags = []; }
+        // 供应商标签（用于筛选下拉）
+        if (tagsRes?.ok) {
+          try { this._providerTags = await tagsRes.json(); } catch (_) { this._providerTags = []; }
+        } else {
+          this._providerTags = [];
+        }
         this._populateProviderTagFilter();
         this.loadTraceReports().catch(() => {});
 
