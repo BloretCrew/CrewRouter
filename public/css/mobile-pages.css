@@ -3901,17 +3901,29 @@
     padding-right: 92px;
   }
 
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview :is(.quota-summary, .quota-cycles, .quota-card) {
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview :is(.quota-summary, .quota-cycles, .quota-card, .quota-provider-card, .quota-cycle-summary) {
     background: transparent !important;
     border-color: var(--m-separator) !important;
     box-shadow: none !important;
   }
 
-  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-card {
-    padding: 10px 0 !important;
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-provider-card {
+    padding: 12px 0 !important;
+    margin: 0 !important;
     border: 0 !important;
     border-top: 0.5px solid var(--m-separator) !important;
     border-radius: 0 !important;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-provider-card > header {
+    margin-bottom: 6px;
+  }
+
+  .blora-admin-page #adminModelLibraryPage .aml-quota-overview .quota-cycle-summary {
+    border: 0 !important;
+    border-top: 0.5px solid var(--m-separator) !important;
+    border-radius: 0 !important;
+    padding: 10px 0 4px !important;
   }
 
   .blora-admin-page #adminModelLibraryPage .model-library-header-actions {
@@ -4009,6 +4021,169 @@
   .blora-admin-page #adminErrorLogsPage .m-filter-actions > .blora-button {
     flex: 1 1 0;
     min-height: 38px;
+  }
+
+  /* Admin Error Logs (#adminErrorLogsPage): compact iOS list cell instead of 9-row table dump */
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 12px 14px !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td {
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td::before {
+    display: none !important;
+  }
+
+  /* Row 1: Model (left) + Status Badge (right) */
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: var(--m-label);
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(5) {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end !important;
+  }
+
+  /* Row 2: User / Provider / Time / Latency compact metadata */
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 12px !important;
+    color: var(--m-label-2) !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-end !important;
+    font-size: 12px !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 3;
+    font-size: 11px !important;
+    color: var(--m-label-2) !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(8) {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: flex-end !important;
+    font-size: 11px !important;
+    color: var(--m-label-2) !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Row 4: Error type + 2-line error message summary */
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(6) {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    font-size: 12px !important;
+    color: var(--m-label-2) !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(7) {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    max-width: none !important;
+    white-space: normal !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 13px !important;
+    line-height: 1.4;
+    color: var(--m-label);
+  }
+
+  /* Hide redundant row detail button (tapping card opens detail) */
+  .blora-admin-page #adminErrorLogsPage #errorLogsList table.m-card-table > tbody > tr > td:nth-child(9) {
+    display: none !important;
+  }
+
+  /* Admin Prompts (#adminPromptsPage): compact iOS list cell */
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px;
+    padding: 12px 14px !important;
+  }
+
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td {
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    flex-direction: column;
+    align-items: flex-start !important;
+    text-align: left !important;
+    gap: 2px !important;
+  }
+
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td::before {
+    font-size: 11px !important;
+    max-width: none !important;
+  }
+
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td.m-card-title {
+    grid-column: 1 / -1;
+    padding-bottom: 6px !important;
+    border-bottom: 0.5px solid var(--m-separator) !important;
+  }
+
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td:nth-child(2) {
+    grid-column: 1 / -1;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td:nth-child(6),
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td:nth-child(7) {
+    grid-column: span 3;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    width: 100%;
+    font-size: 12px !important;
+  }
+
+  .blora-admin-page #adminPromptsPage #adminPromptsList table.m-card-table > tbody > tr > td.m-card-actions {
+    grid-column: 1 / -1;
+    padding-top: 6px !important;
+    border-top: 0.5px solid var(--m-separator) !important;
+  }
+
+  /* Admin Settings (#adminSettingsPage): Inset Grouped divider rhythm & transparent database outer wrapper */
+  .blora-admin-page #adminSettingsPage .admin-settings-section .settings-form .form-group + .form-group {
+    border-top: 0.5px solid var(--m-separator);
+    padding-top: 14px;
+  }
+
+  .blora-admin-page #adminSettingsPage .admin-settings-section .settings-form small {
+    color: var(--m-label-2) !important;
+    font-size: 12px !important;
+    line-height: 1.45 !important;
+  }
+
+  .blora-admin-page #adminSettingsPage #databaseStatsSection {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 
   /* Admin Plugins (#adminPluginsPage): compact horizontal KPI strip + clean iOS card header & buttons */
