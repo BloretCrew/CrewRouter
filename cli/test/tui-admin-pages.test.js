@@ -632,7 +632,7 @@ test('admin model actions create, edit, batch update, delete and export through 
   assert.equal(editCalls[0].options.body.id, 'm1');
   assert.equal(editCalls[0].options.body.reference_cached_output_price_per_1k_tokens, 0.06);
 
-  const bulkApi = async (endpoint, options = {}) => { calls.push({ endpoint, options }); if (endpoint === '/api/admin/models') return { items: [model], total: 1, providers: [], series: [] }; return { updated: 1, deleted: 1, cleared_keys: 0 }; };
+  const bulkApi = async (endpoint, options = {}) => { calls.push({ endpoint, options }); if (endpoint === '/api/admin/models') return { items: [model], total: 1, providers: [], series: [] }; if (endpoint === '/api/admin/models/batch-adjust-by-reference-preview') return { preview: [{ id: 'm1', name: 'Friendly', current_input: 0.1, current_output: 0.2, ref_input: 0.3, ref_output: 0.4, new_input: 0.24, new_output: 0.36 }] }; return { updated: 1, deleted: 1, cleared_keys: 0 }; };
   const selectable = await page.load(bulkApi);
   const choices = ['select', 'select'];
   await selectable.sections[0].rows[0].run({ choose: async () => choices.shift(), refresh: async () => {} });
@@ -640,6 +640,19 @@ test('admin model actions create, edit, batch update, delete and export through 
   const bulkChoices = ['prices', 'set', 'set'];
   await bulk.run({ choose: async (_title, options) => options.some(option => option.value === 'set' || option.value === 'multiply') ? bulkChoices.shift() : bulkChoices.shift(), form: async () => ({ input_price: '1', output_price: '2', cached_output_price: '0.5' }), confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.deepEqual(calls.find(call => call.endpoint === '/api/admin/models/batch-update-prices').options.body, { ids: ['m1'], mode: 'set', input_price: 1, output_price: 2, cached_output_price: 0.5 });
+
+  runtime.adminModelSelectedIds = ['m1'];
+  let referencePreview = '';
+  await (await page.load(bulkApi)).actions.find(action => action.label.startsWith('批量管理')).run({
+    choose: async (_title, options) => options.some(option => option.value === 'reference-adjust') ? 'reference-adjust' : null,
+    form: async () => ({ input_pct: '80', output_pct: '90' }),
+    confirm: async () => true,
+    show: async (_title, body) => { referencePreview = body; },
+    notify() {}, refresh: async () => {},
+  });
+  assert.match(referencePreview, /输入 ¥0\.1000 → ¥0\.2400/);
+  assert.match(referencePreview, /参考 ¥0\.3000/);
+  assert.deepEqual(calls.find(call => call.endpoint === '/api/admin/models/batch-adjust-by-reference').options.body, { ids: ['m1'], input_pct: 80, output_pct: 90 });
 
   const iconCalls = [];
   const iconApi = async (endpoint, options = {}) => {

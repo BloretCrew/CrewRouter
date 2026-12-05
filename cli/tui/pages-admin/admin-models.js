@@ -159,7 +159,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           } },
           { label: `批量管理${selectedIds.size ? `（已选 ${selectedIds.size}）` : ''}`, toolbar: 'page', run: async ctx => {
             if (!selectedIds.size) { await ctx.show('批量管理模型', '先在模型列表中打开模型操作菜单，选择“加入批量选择”。'); return; }
-            const operation = await ctx.choose('批量管理模型', [{ label: '启用所选模型', value: 'enable' }, { label: '禁用所选模型', value: 'disable' }, { label: '设置所选模型价格', value: 'prices' }, { label: '设置所选模型参考价格', value: 'reference-prices' }, { label: '同步缓存价格为输出价格', value: 'sync-cached' }, { label: '设置所选模型速率限制', value: 'limits' }, { label: '修改所选模型说明', value: 'description' }, { label: '设置所选模型系列', value: 'series' }, { label: '删除所选模型', value: 'delete' }, { label: '测试所选模型', value: 'test-selected' }, { label: '清空所选', value: 'clear' }]);
+            const operation = await ctx.choose('批量管理模型', [{ label: '启用所选模型', value: 'enable' }, { label: '禁用所选模型', value: 'disable' }, { label: '设置所选模型价格', value: 'prices' }, { label: '按参考价百分比设置价格（先预览）', value: 'reference-adjust' }, { label: '设置所选模型参考价格', value: 'reference-prices' }, { label: '同步缓存价格为输出价格', value: 'sync-cached' }, { label: '设置所选模型速率限制', value: 'limits' }, { label: '修改所选模型说明', value: 'description' }, { label: '设置所选模型系列', value: 'series' }, { label: '删除所选模型', value: 'delete' }, { label: '测试所选模型', value: 'test-selected' }, { label: '清空所选', value: 'clear' }]);
             if (!operation) return;
             const ids = [...selectedIds];
             if (operation === 'clear') { runtime.adminModelSelectedIds = []; await ctx.refresh(); return; }
@@ -184,6 +184,27 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               for (const key of Object.keys(values)) values[key] = Number(values[key] || 0);
               const result = await api('/api/admin/models/batch-update-prices', { method: 'POST', body: { ids, mode: 'set', ...values } });
               runtime.adminModelSelectedIds = []; ctx.notify(`已更新 ${result.updated || ids.length} 个模型价格。`); await ctx.refresh(); return;
+            }
+            if (operation === 'reference-adjust') {
+              const values = await ctx.form('按参考价百分比设置价格', [
+                { name: 'input_pct', label: '输入价 = 参考输入价 × 百分比（如 100 表示 100%）', value: '100' },
+                { name: 'output_pct', label: '输出价 = 参考输出价 × 百分比（如 100 表示 100%）', value: '100' },
+              ], { description: `将对所选 ${ids.length} 个模型生效；仅使用各模型已填写的参考价格。` });
+              if (!values) return;
+              const inputPct = Number(values.input_pct), outputPct = Number(values.output_pct);
+              if (!Number.isFinite(inputPct) || !Number.isFinite(outputPct) || inputPct < 0 || outputPct < 0) { await ctx.show('百分比无效', '请输入不小于 0 的有效百分比。'); return; }
+              const previewResult = await api('/api/admin/models/batch-adjust-by-reference-preview', { method: 'POST', body: { ids, input_pct: inputPct, output_pct: outputPct } });
+              const previewRows = array(previewResult.preview);
+              const fmt = value => value == null || !Number.isFinite(Number(value)) ? '—' : `¥${Number(value).toFixed(4)}`;
+              const previewLines = previewRows.slice(0, 20).map(item => `${item.name || item.id}：输入 ${fmt(item.current_input)} → ${fmt(item.new_input)}（参考 ${item.ref_input > 0 ? fmt(item.ref_input) : '—'}） · 输出 ${fmt(item.current_output)} → ${fmt(item.new_output)}（参考 ${item.ref_output > 0 ? fmt(item.ref_output) : '—'}）`);
+              await ctx.show('按参考价调价预览', [
+                `输入百分比：${inputPct}% · 输出百分比：${outputPct}% · 共 ${previewRows.length} 个模型`,
+                ...previewLines,
+                previewRows.length > previewLines.length ? `…另有 ${previewRows.length - previewLines.length} 个模型未展开` : '',
+              ].filter(Boolean).join('\n'));
+              if (!await ctx.confirm('确认按参考价调价', `将把 ${ids.length} 个模型的输入价设为参考输入价的 ${inputPct}%、输出价设为参考输出价的 ${outputPct}%。参考价为空或为 0 的模型价格会变成 0。`)) return;
+              const result = await api('/api/admin/models/batch-adjust-by-reference', { method: 'POST', body: { ids, input_pct: inputPct, output_pct: outputPct } });
+              runtime.adminModelSelectedIds = []; ctx.notify(`已按参考价调整 ${result.updated || ids.length} 个模型价格。`); await ctx.refresh(); return;
             }
             if (operation === 'reference-prices') {
               const values = await ctx.form('批量设置模型参考价格', [['in', '参考输入价格（元/千 Token）'], ['out', '参考输出价格（元/千 Token）']].map(([name, label]) => ({ name, label })));
