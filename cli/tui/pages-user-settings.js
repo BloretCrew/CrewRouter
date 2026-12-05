@@ -133,7 +133,7 @@ function notificationSettingsPage(runtime) {
             if (!parsedEndpoint || !['http:', 'https:'].includes(parsedEndpoint.protocol) || parsedEndpoint.username || parsedEndpoint.password || parsedEndpoint.search || parsedEndpoint.hash) {
               await ctx.show('Bark 服务地址无效', '请输入完整的 HTTP 或 HTTPS 地址，不要包含用户名、密码、查询参数或片段。'); return;
             }
-            const privateHttpNotice = parsedEndpoint.protocol === 'http:' ? 'HTTP 地址仅适用于本机/内网，并且必须已由管理员加入 CR_BARK_PRIVATE_ORIGINS 白名单；公网地址必须使用 HTTPS。服务器会执行最终校验。\\n' : '';
+            const privateHttpNotice = parsedEndpoint.protocol === 'http:' ? 'HTTP 地址仅适用于本机/内网，并且必须已由管理员加入 CR_BARK_PRIVATE_ORIGINS 白名单；公网地址必须使用 HTTPS。服务器会执行最终校验。\n' : '';
             const newServerKey = String(values.barkServerKey || '').trim();
             const clearServerKey = values.clearBarkServerKey === true;
             if (clearServerKey && values.barkEnabled) { await ctx.show('无法清除 Server Key', '清除 Server Key 前请先关闭 Bark 推送。'); return; }

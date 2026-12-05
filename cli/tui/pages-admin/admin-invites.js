@@ -19,7 +19,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               `创建人：${invite.created_by_name || '未知'}`, `创建时间：${formatTime(invite.created_at)}`,
               `最近使用者：${invite.used_by_name || '尚未使用'}`, invite.used_at && `使用时间：${formatTime(invite.used_at)}`,
               cached ? `本会话生成的链接：${cached.url || '未记录链接'}\ntoken：${cached.token || '未记录'}` : '原始 token 只在创建响应中出现；列表不会回显。',
-            ].filter(Boolean).join('\\n');
+            ].filter(Boolean).join('\n');
             const actions = [{ label: '查看详情', value: 'detail' }, ...(cached ? [{ label: '再次显示本会话链接', value: 'link' }] : []), ...(invite.status === 'active' ? [{ label: '撤销邀请', value: 'revoke' }] : [])];
             const choice = await ctx.choose(`邀请链接 · #${invite.id}`, actions);
             if (choice === 'detail') await ctx.show(`邀请链接详情 · #${invite.id}`, details);
@@ -48,7 +48,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             if (result && result.id != null) {
               runtime.generatedInviteLinks = { ...(runtime.generatedInviteLinks || {}), [String(result.id)]: { url: result.url, token: result.token, maxUses: result.max_uses ?? maxUses, generatedAt: new Date().toISOString() } };
             }
-            const content = [`邀请链接：${result.url || '服务器未返回链接'}`, `一次性 token：${result.token || '服务器未返回 token'}`, `使用人数：${result.max_uses ?? maxUses}`, `有效期至：${formatTime(result.expires_at)}`, `加入 Team：${result.team_name || '不指定'}`, '', '请立即保存链接与 token；列表不会回显，但本会话内可从邀请详情再次查看。'].join('\\n');
+            const content = [`邀请链接：${result.url || '服务器未返回链接'}`, `一次性 token：${result.token || '服务器未返回 token'}`, `使用人数：${result.max_uses ?? maxUses}`, `有效期至：${formatTime(result.expires_at)}`, `加入 Team：${result.team_name || '不指定'}`, '', '请立即保存链接与 token；列表不会回显，但本会话内可从邀请详情再次查看。'].join('\n');
             await ctx.show('邀请链接已生成', content);
             ctx.notify('邀请链接已生成；请从当前结果复制并安全发送。'); await ctx.refresh();
           } },

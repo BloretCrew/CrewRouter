@@ -44,7 +44,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               `操作：${actionLabel(item.action)}`, `目标：${resourceLabel(item.resource_type)}${item.resource_id ? ` #${item.resource_id}` : ''}`,
               item.description && `说明：${item.description}`, item.ip_address && `IP 地址：${item.ip_address}`, item.user_agent && `客户端：${item.user_agent}`,
               item.status != null && `结果：HTTP ${item.status}`, item.duration_ms != null && `耗时：${item.duration_ms} 毫秒`, item.details && `变更详情：${formatDetails(item.details)}`,
-            ].filter(Boolean).join('\\n')),
+            ].filter(Boolean).join('\n')),
           };
         });
         return { sections: [{

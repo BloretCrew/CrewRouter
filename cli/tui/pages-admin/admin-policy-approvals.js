@@ -13,7 +13,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             `申请人：${item.requested_by_name || '未知'}`, `状态：${item.status || '未知'}`, `申请时间：${formatTime(item.created_at)}`,
             preview.model && `模型：${preview.model}`, preview.provider && `供应商：${preview.provider}`, preview.reason && `申请原因：${preview.reason}`, preview.action && `请求动作：${preview.action}`,
             preview.team_id && `Team 编号：${preview.team_id}`, preview.user_id && `成员编号：${preview.user_id}`,
-          ].filter(Boolean).join('\\n')); return; }
+          ].filter(Boolean).join('\n')); return; }
           if (!decision) return;
           if (!await ctx.confirm(decision === 'approve' ? '通过审批' : '驳回审批', `${item.policy_name || item.kind}\n申请人 ${item.requested_by_name || '未知'}\n申请原因：${preview.reason || '未提供'}`)) return;
           await api(`/api/admin/policy-approvals/${item.id}/decide`, { method: 'POST', body: { decision } }); ctx.notify(decision === 'approve' ? '审批已通过。' : '审批已驳回。'); await ctx.refresh();

@@ -44,7 +44,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           { title: '运行环境与更新限制', rows: runtimeRows },
           { title: '更新任务', rows: statusRows },
         ], actions: [
-          { label: '检查官方更新', toolbar: true, run: async ctx => { if (!await ctx.confirm('检查官方版本', '将向配置的官方版本服务发起只读 HTTPS 请求；此操作不会安装更新或重启服务。继续？')) return; const result = await api('/api/admin/update/check'); await ctx.show('版本检查结果', [`当前版本：${result.currentVersion ? `v${result.currentVersion}` : '未知'}`, `最新版本：${result.latestVersion ? `v${result.latestVersion}` : '未返回'}`, `更新状态：${result.hasUpdate ? '发现新版本' : '已是最新'}`, `自动更新：${result.canApply ? '支持' : '不支持'}`, result.reason && `原因：${result.reason}`, result.lastCheckedAt && `检查时间：${formatTime(result.lastCheckedAt)}`].filter(Boolean).join('\\n')); await ctx.refresh(); } },
+          { label: '检查官方更新', toolbar: true, run: async ctx => { if (!await ctx.confirm('检查官方版本', '将向配置的官方版本服务发起只读 HTTPS 请求；此操作不会安装更新或重启服务。继续？')) return; const result = await api('/api/admin/update/check'); await ctx.show('版本检查结果', [`当前版本：${result.currentVersion ? `v${result.currentVersion}` : '未知'}`, `最新版本：${result.latestVersion ? `v${result.latestVersion}` : '未返回'}`, `更新状态：${result.hasUpdate ? '发现新版本' : '已是最新'}`, `自动更新：${result.canApply ? '支持' : '不支持'}`, result.reason && `原因：${result.reason}`, result.lastCheckedAt && `检查时间：${formatTime(result.lastCheckedAt)}`].filter(Boolean).join('\n')); await ctx.refresh(); } },
           { label: '刷新状态', run: ctx => ctx.refresh() },
         ] };
       },

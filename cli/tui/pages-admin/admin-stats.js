@@ -128,7 +128,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             const response = await api('/api/admin/stats/provider-quota/history', { query: { page: 1, limit: 50, days } });
             const rows = array(response.items || response.rows || response.history);
             const lines = rows.map(item => `${formatTime(item.observed_at || item.created_at)} · ${item.provider_name || item.provider_id || '未知供应商'} · ${item.label || item.account_id || '额度账户'} · ${item.kind || '额度'} · ${item.remaining == null ? '剩余未知' : Number(item.remaining).toLocaleString()}${item.unit ? ` ${item.unit}` : ''} · ${item.status || '未知'}`);
-            await ctx.show('供应商额度历史', lines.length ? lines.join('\\n') : `最近 ${days} 天没有额度历史记录。`);
+            await ctx.show('供应商额度历史', lines.length ? lines.join('\n') : `最近 ${days} 天没有额度历史记录。`);
           } };
           sections.push({ title: '统计概览', toolbar: true, actionLayout: 'chips', cards: summaryCards });
           sections.push({ title: '客户端识别', cards: sourceCards, rows: [{ label: `已识别 ${Number(sourceSummary.known_requests || 0).toLocaleString()} / ${Number(sourceSummary.total_requests || 0).toLocaleString()} 个请求` }] });
