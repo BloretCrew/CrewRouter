@@ -7,6 +7,8 @@ const {
 const { formatBigNumber, formatCost, formatTime } = require('../lib/format');
 const { text, enabledLabel } = require('./pages-common');
 const { kpiCard } = require('./graphics');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const display = (...values) => values.map(value => String(value || '').trim()).filter(Boolean).join(' · ');
 const API_FORMATS = [
   { value: 'openai', label: 'OpenAI 兼容格式' }, { value: 'anthropic', label: 'Anthropic Messages 格式' },
@@ -440,6 +442,37 @@ function providersPage(runtime) {
               await ctx.refresh();
             } },
             { label: '供应商标签管理', run: async ctx => ctx.navigate('provider-tags') },
+            { label: '导出供应商 CSV', run: async ctx => {
+              const all = []; let exportPage = 1;
+              while (true) {
+                const data = await runtime.client.get('/api/admin/providers', { query: { page: exportPage, limit: 200, q: search, status: enabledFilter, scope, key_mode: keyMode, tag_id: runtime.providerTagId || '' } });
+                const pageItems = Array.isArray(data) ? data : arrayOrEmpty(data && data.items);
+                all.push(...pageItems);
+                const total = Number(data && data.total != null ? data.total : all.length);
+                if (pageItems.length < 200 || all.length >= total) break;
+                exportPage++;
+              }
+              if (!all.length) { await ctx.show('暂无供应商数据', '当前筛选没有可导出的供应商。'); return; }
+              const headers = ['名称', 'Base URL', '格式', '密钥模式', '备注', '分组', '模型同步地址', '额度查询', '代理', '状态', '创建者', '创建时间'];
+              const rows = all.map(provider => {
+                const scriptKey = (provider.key_mode || 'fixed') === 'script';
+                const keyCount = Number(provider.api_key_count || 0);
+                const keyDisplay = scriptKey ? '脚本刷新' : keyCount > 1 ? `已配置 ${keyCount} 个${provider.api_key_select_mode === 'weight' ? ' · 权重' : ' · 顺序'}` : (provider.has_api_key || keyCount > 0 ? '已配置' : '未配置');
+                const proxy = !provider.proxy_enabled ? '关闭' : (provider.proxy_mode || 'pool') === 'single' ? (provider.proxy_use_system ? '系统代理' : provider.proxy_url ? '单代理' : '未配置') : '代理池';
+                return [provider.name || '', provider.base_url || '', provider.format || 'openai', keyDisplay, provider.notes || '', provider.grp || '', provider.models_url || '', provider.quota_enabled ? '启用' : '关闭', proxy, provider.enabled ? '启用' : '禁用', provider.username || (provider.created_by ? '用户' : '系统'), provider.created_at ? formatTime(provider.created_at) : ''];
+              });
+              const csv = [headers, ...rows].map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+              const destination = String(await ctx.ask('CSV 文件保存路径', { defaultValue: path.join(process.cwd(), `providers-${new Date().toISOString().slice(0, 10)}.csv`) }) || '').trim();
+              if (!destination) return;
+              if (!path.isAbsolute(destination)) { await ctx.show('导出失败', '请填写绝对路径。'); return; }
+              const absolutePath = path.resolve(destination);
+              if (await fs.access(absolutePath).then(() => true).catch(() => false)) {
+                if (!await ctx.confirm('覆盖已有文件', `${absolutePath} 已存在，是否覆盖？`)) return;
+              }
+              await fs.writeFile(absolutePath, `﻿${csv}`, { encoding: 'utf8', flag: 'w', mode: 0o600 });
+              await fs.chmod(absolutePath, 0o600);
+              ctx.notify(`已导出 ${all.length} 个供应商：${absolutePath}`);
+            } },
             ...[['', '全部供应商'], ['global', '全局供应商'], ['user', '用户供应商']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerScope = value; await ctx.refresh(); } })),
             ...[['', '全部状态'], ['enabled', '仅启用'], ['disabled', '仅停用']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerEnabled = value; await ctx.refresh(); } })),
             ...[['', '全部密钥模式'], ['fixed', '固定密钥'], ['script', '脚本密钥']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerKeyMode = value; await ctx.refresh(); } })),
