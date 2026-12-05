@@ -2630,4 +2630,356 @@
     flex: 1 1 0;
     min-height: 40px;
   }
+
+  /* ==========================================================================
+     Admin Console Mobile Adaptation (.blora-admin-page, <= 640px)
+     ========================================================================== */
+
+  /* Embedded provider/model manager inside iframe: suppress outer mobile chrome */
+  html.embedded-provider-manager .mobile-topbar,
+  html.embedded-provider-manager .mobile-bottom-tabbar,
+  html.embedded-provider-manager #mobileBrowsePage {
+    display: none !important;
+  }
+
+  html.embedded-provider-manager .blora-admin-page .main-content {
+    padding-top: 12px !important;
+    padding-bottom: 24px !important;
+  }
+
+  /* Shared Admin Stat Cards, Filter Bars, Headers & Tables */
+  .blora-admin-page .admin-stat-cards {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .blora-admin-page .admin-stat-cards > * {
+    border-radius: 16px !important;
+    padding: 12px !important;
+    min-width: 0;
+  }
+
+  .blora-admin-page .admin-page-header,
+  .blora-admin-page .section-header,
+  .blora-admin-page .policy-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .blora-admin-page .section-actions,
+  .blora-admin-page .policy-header-actions,
+  .blora-admin-page .provider-toolbar,
+  .blora-admin-page .model-library-header-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100%;
+  }
+
+  .blora-admin-page .admin-filter-bar {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 12px !important;
+    border-radius: 16px !important;
+  }
+
+  .blora-admin-page .admin-filter-bar > input,
+  .blora-admin-page .admin-filter-bar > select,
+  .blora-admin-page .admin-filter-bar > blora-select,
+  .blora-admin-page .admin-filter-bar > .blora-input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .blora-admin-page input,
+  .blora-admin-page select,
+  .blora-admin-page textarea {
+    font-size: 16px;
+  }
+
+  .blora-admin-page .page-sticky-bar {
+    top: calc(var(--mobile-topbar-h, 52px) + env(safe-area-inset-top, 0px) + 6px) !important;
+    border-radius: 16px !important;
+    padding: 10px 12px !important;
+  }
+
+  .blora-admin-page .page-sticky-tag-row {
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page .page-sticky-tag-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page .users-table,
+  .blora-admin-page .models-table,
+  .blora-admin-page .table-responsive,
+  .blora-admin-page .audit-table-wrap,
+  .blora-admin-page .chart-card .stats-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 16px;
+  }
+
+  /* Admin Stats Page (#adminStatsPage) */
+  .blora-admin-page #adminStatsPage .admin-stats-range {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .blora-admin-page #adminStatsPage .admin-stats-range > blora-select,
+  .blora-admin-page #adminStatsPage .admin-stats-range > select {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-tab-bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 6px !important;
+    padding: 4px !important;
+    margin: 0 -2px 14px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-tab-bar > .stats-tab,
+  .blora-admin-page #adminStatsPage .stats-tab-bar > button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    border-radius: 999px !important;
+    padding: 7px 13px !important;
+    font-size: 13px !important;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-overview-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-overview-card {
+    padding: 13px 12px !important;
+    border-radius: 18px !important;
+    min-width: 0;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-overview-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-overview-value {
+    font-size: 20px !important;
+  }
+
+  .blora-admin-page #adminStatsPage .today-yesterday-grid,
+  .blora-admin-page #adminStatsPage .responsive-grid-2,
+  .blora-admin-page #adminStatsPage .multi-stats-primary-grid,
+  .blora-admin-page #adminStatsPage .multi-stats-relation-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .blora-admin-page #adminStatsPage .today-yesterday-card,
+  .blora-admin-page #adminStatsPage .chart-card {
+    border-radius: 20px !important;
+    padding: 14px !important;
+    min-width: 0;
+  }
+
+  .blora-admin-page #adminStatsPage .multi-stats-intro {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminStatsPage .multi-dimension-actions {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminStatsPage .multi-dimension-actions > label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+  }
+
+  /* Admin Model Library, Teams, Models, Providers */
+  .blora-admin-page #adminModelLibraryPage .model-library-grid,
+  .blora-admin-page #adminTeamsPage .teams-grid,
+  .blora-admin-page #adminTeamsPage .model-library-grid,
+  .blora-admin-page #adminModelsPage .model-library-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .blora-admin-page #adminModelsPage .model-filter-selects,
+  .blora-admin-page #adminTeamsPage #teamModelFilters {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100%;
+  }
+
+  .blora-admin-page #adminModelsPage .admin-model-filter-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .blora-admin-page #adminTeamsPage #teamDetailPanel {
+    border-radius: 20px !important;
+    padding: 12px !important;
+  }
+
+  /* Provider Editor Modal: vertical 8-step sidebar -> top horizontal pills */
+  .blora-admin-page #providerEditorModal .provider-editor-layout,
+  .blora-admin-page .provider-editor-shell {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .blora-admin-page .provider-editor-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    gap: 6px !important;
+    padding: 4px 2px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border) !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page .provider-editor-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page .provider-editor-nav-item {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    padding: 6px 10px !important;
+    border-radius: 999px !important;
+  }
+
+  .blora-admin-page .provider-editor-nav-copy small {
+    display: none;
+  }
+
+  /* Admin Users, Policies, Plugins, ErrorLogs, AuditLogs, Prompts */
+  .blora-admin-page #adminPoliciesPage .policy-layout,
+  .blora-admin-page #adminPoliciesPage .policy-editor-grid,
+  .blora-admin-page #adminPluginsPage .plugins-grid,
+  .blora-admin-page #adminPromptsPage .prompts-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .blora-admin-page #adminErrorLogsPage .error-log-item,
+  .blora-admin-page #adminAuditLogsPage .audit-log-card,
+  .blora-admin-page #adminPromptsPage .prompt-card,
+  .blora-admin-page #adminPluginsPage .plugin-card {
+    border-radius: 16px !important;
+    padding: 13px !important;
+  }
+
+  /* Admin Settings Page (#adminSettingsPage) */
+  .blora-admin-page #adminSettingsPage .settings-layout,
+  .blora-admin-page #adminSettingsPage .admin-settings-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-nav,
+  .blora-admin-page #adminSettingsPage .admin-settings-tabs {
+    display: flex !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    gap: 6px !important;
+    padding-bottom: 6px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-nav::-webkit-scrollbar,
+  .blora-admin-page #adminSettingsPage .admin-settings-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-nav > *,
+  .blora-admin-page #adminSettingsPage .admin-settings-tabs > * {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    border-radius: 999px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-card,
+  .blora-admin-page #adminSettingsPage .settings-section,
+  .blora-admin-page #adminSettingsPage .content-section {
+    border-radius: 20px !important;
+    padding: 14px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .cr-admin-pn-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .database-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  /* Admin Modals & Library Manager */
+  .blora-admin-page .modal-content,
+  .blora-admin-page blora-dialog .modal-content {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 28px) !important;
+    border-radius: 22px !important;
+  }
+
+  .blora-admin-page .modal-footer {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page .modal-footer > .blora-button,
+  .blora-admin-page .modal-footer > button {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+
+  .blora-admin-page #adminLibraryManager .admin-library-manager-panel {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+  }
 }
