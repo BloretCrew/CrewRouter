@@ -381,6 +381,27 @@ module.exports = (runtime, adminOnly) => ({
         const modelCards = searchedModels.map(buildModelCard);
         const starredCards = stars.slice(0, 20).map(buildModelCard);
         const hiddenItems = teams.flatMap(team => array(team.providers)).reduce((count, provider) => count + Number(provider.is_hidden === true) + Number(provider.hidden_model_count || 0), 0);
+        const providerVisibilityAction = {
+          label: '隐藏 / 显示供应商',
+          run: async ctx => {
+            const entries = teams.flatMap(team => array(team.providers).map(provider => ({ team, provider })));
+            if (!entries.length) { await ctx.show('供应商隐藏', '当前没有可管理的供应商。'); return; }
+            const picked = await ctx.choose('选择供应商', entries.map(({ team, provider }) => ({
+              label: `${team.team_name || `团队 ${team.team_id}`} · ${provider.provider_name || provider.provider_id}${provider.is_hidden ? '（已隐藏）' : ''}`,
+              value: `${team.team_id}::${provider.provider_id}`,
+            })), { description: '隐藏后该供应商及其全部模型将从模型库中消失；开启“显示隐藏”后可在此恢复。' });
+            if (picked === null) return;
+            const entry = entries.find(({ team, provider }) => `${team.team_id}::${provider.provider_id}` === String(picked));
+            if (!entry) return;
+            const { team, provider } = entry;
+            const hidden = provider.is_hidden !== true;
+            await api('/api/user/model-library/hidden', { method: 'PUT', body: { scope: 'provider', teamId: team.team_id, providerId: provider.provider_id, hidden } });
+            runtime.libraryCache = null;
+            if (hidden && selectedProvider && String(selectedProvider.team_id) === String(team.team_id) && String(selectedProvider.provider_id) === String(provider.provider_id)) runtime.libraryProvider = null;
+            ctx.notify(hidden ? `已隐藏供应商：${provider.provider_name || provider.provider_id}` : `已取消隐藏：${provider.provider_name || provider.provider_id}`);
+            await ctx.refresh();
+          },
+        };
         const harnessLabels = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness' };
         const libraryStatus = `Key：${selectedKey?.name || selectedKey?.key_prefix || '未选择'} · 当前模型：${selectedKey?.current_model_name || selectedKey?.current_model_id || '未选择'}${showHidden ? ' · 含隐藏项' : ''}${runtime.librarySearch ? ` · 搜索：${runtime.librarySearch}` : ''}${runtime.librarySeries && runtime.librarySeries !== 'all' ? ` · 系列：${runtime.librarySeries}` : ''}${runtime.libraryTest && runtime.libraryTest !== 'all' ? ` · 测试：${runtime.libraryTest}` : ''}`;
 
@@ -689,7 +710,7 @@ module.exports = (runtime, adminOnly) => ({
           { title: '搜索与筛选', toolbar: true, actionLayout: 'chips', actions: filterControls },
           ...(globalSearch ? modelDirSection : []),
           ...(stars.length ? [{ title: '已收藏模型', cardColumns: 2, cards: starredCards }] : []),
-          { title: '供应商', cards: providerCards, toolbar: true, rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
+          { title: '供应商', cards: providerCards, toolbar: true, actionLayout: 'chips', actions: [providerVisibilityAction], rows: providerCards.length ? [] : [{ label: libraryResult.status === 'rejected' ? libraryResult.reason.message : '暂无可用供应商。' }] },
           ...(!globalSearch ? modelDirSection : []),
           ...(libraryResult.status === 'rejected' ? [{ title: '加载失败', rows: [{ label: libraryResult.reason.message || '模型目录不可用' }] }] : []),
         ];

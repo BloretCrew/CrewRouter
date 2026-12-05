@@ -132,6 +132,34 @@ function bindingApi(calls) {
   };
 }
 
+test('model library hides and unhides individual providers', async () => {
+  const calls = [];
+  const page = buildPages(makeRuntime()).find(item => item.id === 'model-library');
+  const data = await page.load(fixtureApi(calls));
+  const section = data.sections.find(item => item.title === '供应商');
+  const action = section.actions.find(item => item.label === '隐藏 / 显示供应商');
+  assert.ok(action, 'provider visibility action should be available');
+  await action.run({
+    choose: async (_title, options) => { assert.ok(options.some(option => option.value === '2::p1')); return '2::p1'; },
+    notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/user/model-library/hidden' && call.options.method === 'PUT');
+  assert.deepEqual(write.options.body, { scope: 'provider', teamId: 2, providerId: 'p1', hidden: true });
+  calls.length = 0;
+  const hiddenLibrary = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', is_hidden: true }] }], starred_models: [], available_series: [], total_models: 0 };
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', permissions: ['gateway.chat'], model_queue: [] }];
+    return {};
+  };
+  const hiddenData = await page.load(hiddenLibrary);
+  await hiddenData.sections.find(item => item.title === '供应商').actions[0].run({
+    choose: async (_title, options) => { assert.ok(options[0].label.includes('已隐藏')); return '2::p1'; },
+    notify() {}, refresh: async () => {},
+  });
+  assert.deepEqual(calls.find(call => call.path === '/api/user/model-library/hidden').options.body, { scope: 'provider', teamId: 2, providerId: 'p1', hidden: false });
+});
+
 test('model library sets harness-specific model bindings', async () => {
   const calls = [];
   const page = buildPages(makeRuntime()).find(item => item.id === 'model-library');
