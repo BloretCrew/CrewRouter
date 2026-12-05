@@ -1860,4 +1860,321 @@
   .blora-page #statsPage .chart-container {
     height: 220px;
   }
+
+  /* ==================================================================
+     API Keys (#apiKeysPage) — 2+1 overview grid & horizontal tags
+     ================================================================== */
+  .blora-page #apiKeysPage .content-section {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .blora-page #apiKeysPage .ak-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .blora-page #apiKeysPage .ak-overview > blora-statistic {
+    padding: 12px 14px;
+    border-radius: 16px;
+    min-width: 0;
+  }
+
+  .blora-page #apiKeysPage .ak-overview > blora-statistic:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .blora-page #apiKeysPage .key-tag-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .blora-page #apiKeysPage .key-tag-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #apiKeysPage .key-tag-chips > * {
+    flex: none;
+  }
+
+  .blora-page #apiKeysPage .api-key-card {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .blora-page #apiKeysPage .api-key-value-row,
+  .blora-page #apiKeysPage .api-key-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* ==================================================================
+     My Upstream (#myUpstreamPage) — 2-col provider stats & clean bar
+     ================================================================== */
+  .blora-page #myUpstreamPage .up-provider-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .blora-page #myUpstreamPage .up-provider-stats > * {
+    min-width: 0;
+    border-radius: 16px;
+  }
+
+  /* ==================================================================
+     Stats sub-tabs & Live Activity (#statsPage)
+     ================================================================== */
+  .blora-page #statsPage .live-activity-section {
+    padding: 14px 16px;
+    border-radius: 16px;
+    margin-bottom: 14px;
+  }
+
+  .blora-page #statsPage :is(.live-activity-row, .live-activity-sess) {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .blora-page #statsPage #latencySummaryCards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #statsPage #latencySummaryCards > * {
+    min-width: 0;
+    border-radius: 16px;
+  }
+
+  .blora-page #statsPage .admin-filter-bar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+    border-radius: 16px;
+  }
+
+  .blora-page #statsPage .admin-filter-bar > input {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .blora-page #statsPage .admin-filter-bar > :is(blora-select, .blora-button) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .blora-page #statsPage .admin-filter-bar > .filter-info {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+
+  /* ==================================================================
+     Project Work (#projectWorkPage) — 2-col filters/summary & stack
+     ================================================================== */
+  .blora-page #projectWorkPage .content-section {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .blora-page #projectWorkPage .project-work-heading {
+    padding: 14px;
+    border-radius: 16px;
+    gap: 8px;
+  }
+
+  .blora-page #projectWorkPage .project-work-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #projectWorkPage .project-work-filters > .stats-filter-group {
+    min-width: 0;
+  }
+
+  .blora-page #projectWorkPage .project-work-filters > .stats-filter-group:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .blora-page #projectWorkPage .project-work-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #projectWorkPage .project-work-summary > * {
+    min-width: 0;
+    border-radius: 16px;
+  }
+
+  .blora-page #projectWorkPage .project-work-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .blora-page #projectWorkPage :is(.project-work-chart-card, .project-work-focus-card, .project-work-list-card) {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .blora-page #projectWorkPage .project-work-chart {
+    height: 220px;
+  }
+
+  /* ==================================================================
+     Prompts (#promptsPage) — 2-col filter bar & clean cards
+     ================================================================== */
+  .blora-page #promptsPage .content-section {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .blora-page #promptsPage .admin-filter-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #promptsPage .admin-filter-bar > #promptSearchInput {
+    grid-column: 1 / -1;
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .blora-page #promptsPage .admin-filter-bar > blora-select {
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .blora-page #promptsPage .admin-filter-bar > .blora-button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .blora-page #promptsPage .admin-filter-bar > #promptCount {
+    grid-column: 1 / -1;
+  }
+
+  .blora-page #promptsPage :is(#injectPromptsList, #promptsList) > * {
+    border-radius: 16px;
+  }
+
+  /* ==================================================================
+     Blora Agent (#bloraAgentPage) — compact top bar, 2-col options
+     ================================================================== */
+  .blora-page #bloraAgentPage .ba-top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .blora-page #bloraAgentPage .ba-main {
+    border-radius: 20px;
+  }
+
+  .blora-page #bloraAgentPage .ba-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+
+  .blora-page #bloraAgentPage .ba-option--system {
+    grid-column: 1 / -1;
+  }
+
+  .blora-page #bloraAgentPage .ba-composer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .blora-page #bloraAgentPage .ba-composer textarea {
+    flex: 1 1 100%;
+  }
+
+  /* ==================================================================
+     Balance (#balancePage), Audit Logs (#auditLogsPage),
+     Policy Center (#policyCenterPage) & Settings (#settingsPage)
+     ================================================================== */
+  .blora-page :is(#balancePage, #auditLogsPage, #policyCenterPage) .content-section {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  .blora-page #balancePage .balance-current {
+    border-radius: 16px;
+  }
+
+  .blora-page #balancePage .limits-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .blora-page #balancePage .limits-grid > * {
+    border-radius: 16px;
+  }
+
+  .blora-page #auditLogsPage .section-header {
+    gap: 10px;
+  }
+
+  .blora-page #auditLogsPage .section-header > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .blora-page #auditLogsPage #auditLogActionFilter {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .blora-page #auditLogsPage #auditLogsList > * {
+    border-radius: 16px;
+  }
+
+  .blora-page #policyCenterPage .policy-center-status {
+    border-radius: 16px;
+  }
+
+  .blora-page #settingsPage .settings-version-card,
+  .blora-page #settingsPage .settings-section {
+    padding: 16px;
+    border-radius: 20px;
+  }
+
+  .blora-page #settingsPage .settings-link-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .blora-page #settingsPage .settings-category-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .blora-page #settingsPage .settings-category-card {
+    border-radius: 16px;
+  }
+
+  /* Dialog footer buttons wrap neatly */
+  .blora-page blora-dialog [slot="footer"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .blora-page blora-dialog [slot="footer"] > .blora-button {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
 }
