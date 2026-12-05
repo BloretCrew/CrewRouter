@@ -131,6 +131,38 @@ async function syncProviderModels(ctx, runtime, provider) {
   await ctx.refresh();
 }
 
+async function batchSyncProviders(runtime, providers, options) {
+  const successes = [];
+  const failures = [];
+  let added = 0, enabled = 0, disabled = 0;
+  for (const provider of providers) {
+    try {
+      const fetched = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(provider.id)}/fetch-models`);
+      const models = arrayOrEmpty(fetched.models);
+      const existingById = fetched.existingById || {};
+      const upstreamIds = new Set(models.map(model => model.id));
+      const enabledIds = new Set();
+      for (const model of models) {
+        const existing = existingById[model.id];
+        if (existing?.enabled) enabledIds.add(model.id);
+        else if (!existing && options.enableNew !== false) enabledIds.add(model.id);
+      }
+      if (!options.disableStale) for (const model of arrayOrEmpty(fetched.existingModels)) if (model.enabled && !upstreamIds.has(model.id)) enabledIds.add(model.id);
+      const result = models.length || options.disableStale
+        ? await runtime.client.post(`/api/admin/providers/${encodeURIComponent(provider.id)}/sync-models`, { enabledModelIds: [...enabledIds] })
+        : { added: 0, enabled: 0, disabled: 0 };
+      added += Number(result.added || 0);
+      enabled += Number(result.enabled || 0);
+      disabled += Number(result.disabled || 0);
+      const parts = [result.added ? `新增 ${result.added}` : '', result.enabled ? `启用 ${result.enabled}` : '', result.disabled ? `停用 ${result.disabled}` : ''].filter(Boolean);
+      successes.push(`${provider.name || provider.id}：${parts.join(' · ') || '无变化'}（上游 ${models.length} 个）`);
+    } catch (error) {
+      failures.push(`${provider.name || provider.id}：${error.message || '同步失败'}`);
+    }
+  }
+  return { successes, failures, added, enabled, disabled };
+}
+
 function describeQuota(quota) {
   if (!quota) return '无额度数据';
   return [
@@ -161,11 +193,14 @@ function providersPage(runtime) {
       const totalPages = Math.max(1, Math.ceil(Number(data.total || data.items.length) / 50));
       const query = String(search).toLowerCase();
       const visibleItems = data.items.filter(item => !query || data.scope === 'admin' || [item.name, item.id, item.base_url, item.format].some(value => String(value || '').toLowerCase().includes(query)));
+      const selectedProviders = new Set(runtime.providerSelectedIds || []);
+      const providerSelectionNames = runtime.providerSelectionNames || {};
       const rows = visibleItems.map(item => ({
-        label: `${item.name || item.id} · ${apiFormatLabel(item.format)} · ${enabledLabel(item.enabled)}${item.has_api_key === true ? ' · API Key 已配置' : ''}`,
+        label: `${selectedProviders.has(String(item.id)) ? '✓ ' : ''}${item.name || item.id} · ${apiFormatLabel(item.format)} · ${enabledLabel(item.enabled)}${item.has_api_key === true ? ' · API Key 已配置' : ''}`,
         detail: `${item.id}${item.base_url ? ` · ${item.base_url}` : ''}${Array.isArray(item.tags) && item.tags.length ? ` · 标签 ${item.tags.map(tag => tag.name).join('/')}` : ''}`,
         run: async ctx => {
           const actions = [
+            ...(data.scope === 'admin' ? [{ label: selectedProviders.has(String(item.id)) ? '取消批量同步选择' : '加入批量同步选择', value: 'select' }] : []),
             { label: '查看详情', value: 'detail' },
             ...(data.scope === 'admin' ? [
               { label: '编辑基本信息', value: 'edit' },
@@ -187,6 +222,16 @@ function providersPage(runtime) {
             ] : []),
           ];
           const choice = await ctx.choose('供应商操作', actions, { description: `${item.name || item.id}\n${item.base_url || ''}`.trim() });
+          if (choice === 'select') {
+            const id = String(item.id);
+            if (selectedProviders.has(id)) { selectedProviders.delete(id); delete providerSelectionNames[id]; }
+            else { selectedProviders.add(id); providerSelectionNames[id] = item.name || item.id; }
+            runtime.providerSelectedIds = [...selectedProviders];
+            runtime.providerSelectionNames = providerSelectionNames;
+            ctx.notify(selectedProviders.has(id) ? `已加入批量同步：${item.name || item.id}` : `已移出批量同步：${item.name || item.id}`);
+            await ctx.refresh();
+            return;
+          }
           if (choice === 'detail') {
             const detail = data.scope === 'admin'
               ? await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`).catch(() => item)
@@ -439,6 +484,45 @@ function providersPage(runtime) {
               if (!await ctx.confirm('快速解析添加', '服务端将解析粘贴内容并创建系统供应商。继续？')) return;
               const result = await runtime.client.post('/api/admin/providers/quick-add', { text: String(textValue).trim() });
               ctx.notify(`供应商已创建${result && result.name ? `：${result.name}` : ''}。`);
+              await ctx.refresh();
+            } },
+            { label: '选择本页供应商', run: async ctx => {
+              const ids = [...selectedProviders];
+              for (const item of visibleItems) if (!ids.includes(String(item.id))) ids.push(String(item.id));
+              runtime.providerSelectedIds = ids;
+              runtime.providerSelectionNames = { ...providerSelectionNames, ...Object.fromEntries(visibleItems.map(item => [String(item.id), item.name || item.id])) };
+              ctx.notify(`已选择本页 ${visibleItems.length} 个供应商。`);
+              await ctx.refresh();
+            } },
+            ...(selectedProviders.size ? [{ label: `清空批量选择（${selectedProviders.size}）`, run: async ctx => { runtime.providerSelectedIds = []; runtime.providerSelectionNames = {}; ctx.notify('已清空供应商批量选择。'); await ctx.refresh(); } }] : []),
+            { label: `批量同步模型${selectedProviders.size ? `（已选 ${selectedProviders.size}）` : ''}`, run: async ctx => {
+              const scopeChoice = await ctx.choose('批量同步范围', [
+                { label: `当前页（${visibleItems.length} 个）`, value: 'page' },
+                ...(selectedProviders.size ? [{ label: `已选供应商（${selectedProviders.size} 个）`, value: 'selected' }] : []),
+              ], { description: '将依次从上游拉取模型列表并同步到本地；同步期间请勿关闭 TUI。' });
+              if (!scopeChoice) return;
+              const providers = scopeChoice === 'selected'
+                ? [...selectedProviders].map(id => ({ id, name: providerSelectionNames[id] || id }))
+                : visibleItems.map(item => ({ id: item.id, name: item.name || item.id }));
+              if (!providers.length) { await ctx.show('没有可同步的供应商', '当前范围为空。'); return; }
+              const values = await ctx.form('批量同步选项', [
+                { name: 'enableNew', label: '上游新增模型默认启用', type: 'boolean', value: true },
+                { name: 'disableStale', label: '上游已下架的模型自动停用（默认保留）', type: 'boolean', value: false },
+              ], { description: `将同步 ${providers.length} 个供应商。` });
+              if (!values) return;
+              if (!await ctx.confirm('批量同步上游模型', `${providers.length} 个供应商\n新增模型：${values.enableNew ? '默认启用' : '保持停用'}\n上游已下架：${values.disableStale ? '自动停用' : '保留现有状态'}`)) return;
+              ctx.notify(`正在同步 ${providers.length} 个供应商…`);
+              const result = await batchSyncProviders(runtime, providers, { enableNew: values.enableNew === true, disableStale: values.disableStale === true });
+              const lines = [
+                `成功 ${result.successes.length} 个 · 失败 ${result.failures.length} 个 · 新增模型 ${result.added} · 启用 ${result.enabled} · 停用 ${result.disabled}`,
+                ...result.successes.slice(0, 12),
+                ...(result.successes.length > 12 ? [`…另有 ${result.successes.length - 12} 个供应商同步成功`] : []),
+                ...(result.failures.length ? ['失败：', ...result.failures.slice(0, 10), ...(result.failures.length > 10 ? [`…另有 ${result.failures.length - 10} 个失败`] : [])] : []),
+              ];
+              await ctx.show('批量同步完成', lines.join('\n'));
+              runtime.providerSelectedIds = [];
+              runtime.providerSelectionNames = {};
+              runtime.providerPage = 1;
               await ctx.refresh();
             } },
             { label: '密钥刷新状态', run: async ctx => {

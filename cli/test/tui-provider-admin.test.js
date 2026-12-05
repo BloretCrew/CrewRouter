@@ -89,6 +89,45 @@ test('provider sync enables upstream models but preserves locally disabled ones'
   assert.deepEqual(sync.options.body.enabledModelIds.sort(), ['gone', 'm1', 'm3']);
 });
 
+test('provider batch sync supports selected providers and stale-disabling options', async () => {
+  const calls = [];
+  const providers = [
+    { id: 'p1', name: 'Provider One', base_url: 'https://one.test', format: 'openai', enabled: true },
+    { id: 'p2', name: 'Provider Two', base_url: 'https://two.test', format: 'openai', enabled: true },
+  ];
+  const client = {
+    get: async (path) => {
+      calls.push({ path });
+      if (path === '/api/admin/providers') return { items: providers, total: 2, stats: {} };
+      if (path === '/api/admin/provider-tags') return [];
+      if (path === '/api/admin/providers/p1/fetch-models') return { models: [{ id: 'm1' }, { id: 'm2' }], existingById: { m2: { enabled: false } }, existingModels: [{ id: 'gone', enabled: true }] };
+      if (path === '/api/admin/providers/p2/fetch-models') return { models: [{ id: 'x1' }], existingById: { x1: { enabled: false } }, existingModels: [] };
+      return {};
+    },
+    post: async (path, body) => { calls.push({ path, options: { method: 'POST', body } }); return { added: 1, enabled: 2, disabled: 1 }; },
+  };
+  const runtime = makeRuntime(client);
+  const page = pageById('providers', runtime);
+  const first = await page.load(async () => ({}));
+  await first.sections[0].rows[0].run({ choose: async (_title, options) => options.some(option => option.value === 'select') ? 'select' : null, notify() {}, refresh: async () => {} });
+  assert.deepEqual(runtime.providerSelectedIds, ['p1']);
+  const data = await page.load(async () => ({}));
+  const action = data.actions.find(item => item.label.startsWith('批量同步模型'));
+  assert.match(action.label, /已选 1/);
+  let shown = '';
+  await action.run({
+    choose: async (_title, options) => { assert.ok(options.some(option => option.value === 'page')); return options.some(option => option.value === 'selected') ? 'selected' : null; },
+    form: async () => ({ enableNew: true, disableStale: true }),
+    confirm: async () => true,
+    show: async (_title, body) => { shown = body; },
+    notify() {}, refresh: async () => {},
+  });
+  assert.match(shown, /成功 1 个 · 失败 0 个 · 新增模型 1 · 启用 2 · 停用 1/);
+  const sync = calls.find(call => call.path === '/api/admin/providers/p1/sync-models');
+  assert.deepEqual(sync.options.body.enabledModelIds, ['m1']);
+  assert.equal(runtime.providerSelectedIds.length, 0);
+});
+
 test('provider basic edit preserves quota, key and proxy settings', async () => {
   const calls = [];
   const provider = {
