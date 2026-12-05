@@ -61,9 +61,9 @@
       const range = rangeSelect?.value || '30';
       if (customRange) customRange.style.display = range === 'custom' ? 'flex' : 'none';
 
-      // 加载筛选选项（仅首次）
+      // 并发加载筛选选项（不阻塞主统计请求）
       if (!this._statsFiltersLoaded) {
-        await this._loadStatsFilters();
+        this._loadStatsFilters();
       }
 
       const modelId = document.getElementById('statsModelFilter')?.value || '';

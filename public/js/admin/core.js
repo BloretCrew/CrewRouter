@@ -603,7 +603,6 @@
       switch (page) {
         case 'adminStats':
           await this.loadStats();
-          this.loadUsageLogs(1);
           // 启动自动刷新（间隔来自系统设置，默认 10s）
           this._startStatsRefreshTimer();
           break;

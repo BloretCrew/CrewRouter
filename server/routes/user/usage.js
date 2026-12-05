@@ -86,8 +86,10 @@ router.get('/stats/multi-dimension', requireAuth, (req, res, next) => {
 
 router.get('/stats/latency', requireAuth, async (req, res) => {
   try {
+    const { cachedStatsQuery } = require('../../utils/stats-cache');
     const { queryLatencyStats } = require('../../utils/latency-stats');
-    res.json(await queryLatencyStats(pool, req.query, 'user', req.authUser.id));
+    const cacheKey = `user:${req.authUser.id}:latency:${req.query.days || ''}:${req.query.start || ''}:${req.query.end || ''}:${req.query.model_id || ''}:${req.query.provider_id || ''}:${req.query.request_source || ''}`;
+    res.json(await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'user', req.authUser.id)));
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ error: error.message });
     if (error.status === 503) return res.status(503).json({ error: error.message });
@@ -108,76 +110,82 @@ router.get('/stats', requireAuth, async (req, res) => {
     const { normalizeRequestSource } = require('../../utils/usage-logs-filter');
     const filterSource = normalizeRequestSource(req.query.request_source);
 
-    let start_date, end_date;
-    if (startDate && endDate) {
-      start_date = startDate;
-      end_date = endDate;
-    } else {
-      // 业务日历日统一为 Asia/Shanghai（会话时区已对齐，墙钟即上海时间）
-      const range = shanghaiDateRange(days);
-      start_date = range.start;
-      end_date = range.end;
-    }
-    const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
-      const params = [userId];
-      const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, legacy: archive.legacy });
-      const filters = ['u.user_id = $1', dateFilter];
-      if (filterModel) filters.push(`u.model_id = $${params.push(filterModel)}`);
-      if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);
-      if (filterTeam) filters.push(`u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`);
-      if (filterSource) filters.push(usageSourceFilterSql('u.request_source', filterSource, params.push(filterSource)));
-      const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, {
-        user: true, limitSourceModels: !archive.bySourceModel.length,
-      });
-      return { archive, overview };
-    };
-
-    let result;
-    if (!filterProvider) {
-      try {
-        const agg = require('../../utils/usage-agg');
-        const plan = await agg.computeDualPlan(start_date, end_date);
-        result = await withReadSnapshot(pool, async client => {
-          const archived = await fetchArchivedUserOverview({ start: start_date, end: end_date, legacy: plan?.agg,
-            userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
-          return readOverview(client, archived);
+    const { cachedStatsQuery } = require('../../utils/stats-cache');
+    const cacheKey = `user:${userId}:stats:${days}:${startDate || ''}:${endDate || ''}:${filterModel}:${filterProvider}:${filterTeam}:${filterSource || ''}`;
+    const payload = await cachedStatsQuery(cacheKey, async () => {
+      let start_date, end_date;
+      if (startDate && endDate) {
+        start_date = startDate;
+        end_date = endDate;
+      } else {
+        // 业务日历日统一为 Asia/Shanghai（会话时区已对齐，墙钟即上海时间）
+        const range = shanghaiDateRange(days);
+        start_date = range.start;
+        end_date = range.end;
+      }
+      const readOverview = async (db, archive = { daily: [], sources: [], dailyBySource: [], byModel: [], byApiKey: [], bySourceModel: [] }) => {
+        const params = [userId];
+        const dateFilter = usageDetailDateFilter(params, { start: start_date, end: end_date, legacy: archive.legacy });
+        const filters = ['u.user_id = $1', dateFilter];
+        if (filterModel) filters.push(`u.model_id = $${params.push(filterModel)}`);
+        if (filterProvider) filters.push(`u.provider_id = $${params.push(filterProvider)}`);
+        if (filterTeam) filters.push(`u.model_id IN (SELECT model_id FROM team_models WHERE team_id = $${params.push(filterTeam)})`);
+        if (filterSource) filters.push(usageSourceFilterSql('u.request_source', filterSource, params.push(filterSource)));
+        const overview = await readUsageOverview(db, `WHERE ${filters.join(' AND ')}`, params, {
+          user: true, limitSourceModels: !archive.bySourceModel.length,
         });
-      } catch (error) {
-        Logger.warn('[stats] 双轨读取失败，回退全明细:', error.message);
+        return { archive, overview };
+      };
+
+      let result;
+      if (!filterProvider) {
+        try {
+          const agg = require('../../utils/usage-agg');
+          const plan = await agg.computeDualPlan(start_date, end_date);
+          result = await withReadSnapshot(pool, async client => {
+            const archived = await fetchArchivedUserOverview({ start: start_date, end: end_date, legacy: plan?.agg,
+              userId, modelId: filterModel, requestSource: filterSource, teamId: filterTeam }, client);
+            return readOverview(client, archived);
+          });
+        } catch (error) {
+          Logger.warn('[stats] 双轨读取失败，回退全明细:', error.message);
+        }
       }
-    }
-    const { archive, overview } = result ?? await readOverview(pool);
-    const archivedDaily = archive.daily;
+      const { archive, overview } = result ?? await readOverview(pool);
+      const archivedDaily = archive.daily;
 
-    const { buildSourceStats } = require('../../utils/source-stats');
-    const { bySource, sourceSummary, avgLatency } = buildSourceStats(overview.sources.concat(archive.sources));
-    const { summary } = overview;
-    summary.known_requests = sourceSummary.known_requests;
-    summary.unknown_requests = sourceSummary.unknown_requests;
-    summary.identified_rate = sourceSummary.identified_rate;
-    summary.active_sources = sourceSummary.active_sources;
+      const { buildSourceStats } = require('../../utils/source-stats');
+      const { bySource, sourceSummary, avgLatency } = buildSourceStats(overview.sources.concat(archive.sources));
+      const { summary } = overview;
+      summary.known_requests = sourceSummary.known_requests;
+      summary.unknown_requests = sourceSummary.unknown_requests;
+      summary.identified_rate = sourceSummary.identified_rate;
+      summary.active_sources = sourceSummary.active_sources;
 
-    const daily = mergeUsageDailyRows(overview.daily, archivedDaily);
-    if (archivedDaily.length) {
-      summary.avg_latency = avgLatency;
-      for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
-        const key = `total_${field}`;
-        summary[key] = archivedDaily.reduce((sum, row) => sum + (Number(row[field]) || 0), Number(summary[key]) || 0);
+      const daily = mergeUsageDailyRows(overview.daily, archivedDaily);
+      if (archivedDaily.length) {
+        summary.avg_latency = avgLatency;
+        for (const field of ['requests', 'tokens', 'cost', 'prompt_tokens', 'completion_tokens', 'cached_tokens']) {
+          const key = `total_${field}`;
+          summary[key] = archivedDaily.reduce((sum, row) => sum + (Number(row[field]) || 0), Number(summary[key]) || 0);
+        }
       }
-    }
 
-    res.json({
-      daily,
-      byModel: mergeUserModelUsage(overview.byModel, archive.byModel),
-      hourly: overview.hourly,
-      byApiKey: mergeUserApiKeyUsage(overview.byApiKey, archive.byApiKey),
-      bySource,
-      dailyBySource: mergeUsageDailyRows(overview.dailyBySource, archive.dailyBySource, { bySource: true }),
-      bySourceModel: mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel),
-      byPlugin: overview.byPlugin,
-      sourceSummary,
-      summary
+      return {
+        daily,
+        byModel: mergeUserModelUsage(overview.byModel, archive.byModel),
+        hourly: overview.hourly,
+        byApiKey: mergeUserApiKeyUsage(overview.byApiKey, archive.byApiKey),
+        bySource,
+        dailyBySource: mergeUsageDailyRows(overview.dailyBySource, archive.dailyBySource, { bySource: true }),
+        bySourceModel: mergeUserSourceModelUsage(overview.bySourceModel, archive.bySourceModel),
+        byPlugin: overview.byPlugin,
+        sourceSummary,
+        summary
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     Logger.error('[获取用户统计] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

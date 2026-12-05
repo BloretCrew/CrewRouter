@@ -45,41 +45,59 @@
       });
     },
 
+    _applyStatsData(data) {
+      this._statsData = data;
+      this._renderStatsOverview();
+      this._renderOverviewInsights();
+      this._renderDailyCharts();
+      this._renderHourlyChart();
+      this._renderModelCharts();
+      this._renderApiKeyChart();
+      this._renderSourceCharts();
+      this._renderDailyTable();
+      this._renderModelTable();
+      this._renderApiKeyTable();
+      this._renderSourceTable();
+      this._renderSourceModelTable();
+      if (this._mHealthMetric && this._mHealthMetric !== 'all') {
+        this._renderMobileHealthDetail(this._mHealthMetric);
+      }
+    },
+
     async _fetchStats(params) {
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
-      this._setStatsLoadingState(true);
+      if (!this._statsCache) this._statsCache = new Map();
+      const cacheEntry = this._statsCache.get(params);
+      const hasFreshCache = Boolean(cacheEntry && (Date.now() - cacheEntry.ts) < 15000);
       const details = document.getElementById('detailedStats');
-      if (details) {
-        details.setAttribute('aria-busy', 'true');
-        setHTML(details, pageLoadingHtml(t('正在加载统计数据...'), { compact: true }));
+
+      if (cacheEntry) {
+        this._applyStatsData(cacheEntry.data);
+      } else {
+        this._setStatsLoadingState(true);
+        if (details) {
+          details.setAttribute('aria-busy', 'true');
+          setHTML(details, pageLoadingHtml(t('正在加载统计数据...'), { compact: true }));
+        }
       }
+
+      if (hasFreshCache) return;
+
       try {
         const res = await fetch(`/api/user/stats?${params}`);
         if (!res.ok) throw new Error(t('加载失败'));
         const data = await res.json();
         if (seq !== this._statsLoadSeq) return; // 丢弃过期响应
-        this._statsData = data;
-        this._renderStatsOverview();
-        this._renderOverviewInsights();
-        this._renderDailyCharts();
-        this._renderHourlyChart();
-        this._renderModelCharts();
-        this._renderApiKeyChart();
-        this._renderSourceCharts();
-        this._renderDailyTable();
-        this._renderModelTable();
-        this._renderApiKeyTable();
-        this._renderSourceTable();
-        this._renderSourceModelTable();
-        if (this._mHealthMetric && this._mHealthMetric !== 'all') {
-          this._renderMobileHealthDetail(this._mHealthMetric);
-        }
+        this._statsCache.set(params, { data, ts: Date.now() });
+        this._applyStatsData(data);
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
-        if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
-        const mHost = document.getElementById('mStatsHealth');
-        if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
+        if (!cacheEntry) {
+          if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
+          const mHost = document.getElementById('mStatsHealth');
+          if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
+        }
       } finally {
         if (seq === this._statsLoadSeq) {
           details?.removeAttribute('aria-busy');

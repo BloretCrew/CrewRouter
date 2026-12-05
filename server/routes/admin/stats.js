@@ -70,8 +70,10 @@ router.get('/stats/multi', requireAuth, requireAdmin, async (req, res) => {
 // 获取系统统计
 router.get('/stats/latency', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const { cachedStatsQuery } = require('../../utils/stats-cache');
     const { queryLatencyStats } = require('../../utils/latency-stats');
-    res.json(await queryLatencyStats(pool, req.query, 'admin', null));
+    const cacheKey = `admin:latency:${req.query.days || ''}:${req.query.start || ''}:${req.query.end || ''}:${req.query.user_id || ''}:${req.query.model_id || ''}:${req.query.provider_id || ''}`;
+    res.json(await cachedStatsQuery(cacheKey, () => queryLatencyStats(pool, req.query, 'admin', null)));
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ error: error.message });
     if (error.status === 503) return res.status(503).json({ error: error.message });
@@ -87,39 +89,45 @@ router.get('/stats', requireAuth, requireAdmin, async (req, res) => {
     const endDate = req.query.end;
     const filterUserId = req.query.user_id ? parseInt(req.query.user_id, 10) : null;
 
-    const explicitRange = startDate && endDate;
-    const baseParams = explicitRange ? [startDate, endDate] : [days];
-    let whereUsage = explicitRange
-      ? `WHERE u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')`
-      : `WHERE u.created_at >= NOW() - ($1::int * INTERVAL '1 day')`;
-    if (filterUserId && Number.isFinite(filterUserId)) {
-      whereUsage += ` AND u.user_id = $${baseParams.push(filterUserId)}`;
-    }
+    const { cachedStatsQuery } = require('../../utils/stats-cache');
+    const cacheKey = `admin:stats:${days}:${startDate || ''}:${endDate || ''}:${filterUserId || ''}`;
+    const payload = await cachedStatsQuery(cacheKey, async () => {
+      const explicitRange = startDate && endDate;
+      const baseParams = explicitRange ? [startDate, endDate] : [days];
+      let whereUsage = explicitRange
+        ? `WHERE u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')`
+        : `WHERE u.created_at >= NOW() - ($1::int * INTERVAL '1 day')`;
+      if (filterUserId && Number.isFinite(filterUserId)) {
+        whereUsage += ` AND u.user_id = $${baseParams.push(filterUserId)}`;
+      }
 
-    const overview = await readUsageOverview(pool, whereUsage, baseParams, { admin: true });
-    const { catalogCounts, byModel, byProvider, bySourceModel, byUser, byTeam } = overview;
+      const overview = await readUsageOverview(pool, whereUsage, baseParams, { admin: true });
+      const { catalogCounts, byModel, byProvider, bySourceModel, byUser, byTeam } = overview;
 
-    const { buildSourceStats } = require('../../utils/source-stats');
-    const { bySource, sourceSummary } = buildSourceStats(overview.sources);
+      const { buildSourceStats } = require('../../utils/source-stats');
+      const { bySource, sourceSummary } = buildSourceStats(overview.sources);
 
-    const dailyWithAnomalies = markCompactionBoundaries(
-      overview.daily
-    ).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const dailyWithAnomalies = markCompactionBoundaries(
+        overview.daily
+      ).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-    res.json({
-      ...catalogCounts,
-      days: explicitRange ? null : days,
-      range: explicitRange ? { start: startDate, end: endDate } : { days },
-      daily: dailyWithAnomalies,
-      byModel,
-      byProvider,
-      bySource,
-      dailyBySource: overview.dailyBySource,
-      bySourceModel,
-      byUser,
-      byTeam,
-      sourceSummary
+      return {
+        ...catalogCounts,
+        days: explicitRange ? null : days,
+        range: explicitRange ? { start: startDate, end: endDate } : { days },
+        daily: dailyWithAnomalies,
+        byModel,
+        byProvider,
+        bySource,
+        dailyBySource: overview.dailyBySource,
+        bySourceModel,
+        byUser,
+        byTeam,
+        sourceSummary
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     Logger.error('[获取系统统计] 错误:', error);
     res.status(500).json({ error: '服务器错误' });
