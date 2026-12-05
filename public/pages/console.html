@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="CrewRouter">
@@ -77,7 +77,7 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-tabbar-20261205">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205b">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -88,7 +88,7 @@
     </button>
     <button class="mobile-back-btn" id="mobileBackBtn" type="button" aria-label="返回" data-i18n-title="返回" hidden>
       <span data-fluent-icon="chevron-left-20-regular" data-fluent-size="20" aria-hidden="true"></span>
-      <span data-i18n="返回">返回</span>
+      <span class="mobile-back-btn__label" data-i18n="返回">返回</span>
     </button>
     <div class="mobile-topbar-logo">
       <img src="https://img.bloret.net/img/1778334791692/7cf47c179900187457dc3abba0eaf918" alt="Logo">
@@ -200,6 +200,7 @@
 
     <!-- 主内容区 -->
     <main class="main-content">
+      <div class="mobile-large-title" id="mobileLargeTitle" aria-hidden="true"></div>
       <div class="content-header">
         <h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
         <div class="theme-toggle">
@@ -2850,7 +2851,17 @@
         sourceFooter?.querySelector('#logoutBtn')?.click();
       });
 
-      mobileBackBtn?.addEventListener('click', () => openMobileBrowse(true));
+      // Apple HIG: back always returns one level up the hierarchy (settings detail → settings → 更多)
+      mobileBackBtn?.addEventListener('click', () => {
+        const settingsDetail = document.getElementById('settingsDetail');
+        const settingsPage = document.getElementById('settingsPage');
+        if (settingsPage?.classList.contains('active') && settingsDetail && !settingsDetail.hidden) {
+          document.body.dataset.mobileNavDir = 'pop';
+          document.getElementById('settingsBackButton')?.click();
+          return;
+        }
+        openMobileBrowse(true);
+      });
 
       // iOS-style Interactive Left-Edge Swipe-Back Gesture
       (() => {
@@ -2982,6 +2993,13 @@
         document.addEventListener('touchcancel', finishSwipe, { passive: true });
       })();
 
+      // Light haptic tick where the platform supports it (Android); iOS Safari silently ignores.
+      const mobileHaptic = () => {
+        try { if (isMobileViewport() && typeof navigator.vibrate === 'function') navigator.vibrate(6); } catch (_) {}
+      };
+      const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const scrollToTopNative = () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
       let suppressNextTabClick = false;
       bottomTabs.forEach((tab) => {
         tab.addEventListener('click', () => {
@@ -2989,7 +3007,20 @@
             suppressNextTabClick = false;
             return;
           }
+          const tabbarMinimized = document.body.dataset.mobileTabbar === 'minimized';
+          if (tabbarMinimized) window.setMobileTabbarMinimized?.(false);
+          const isCurrent = tab.classList.contains('is-active');
           const page = tab.dataset.tabPage;
+          // Apple HIG: re-selecting the current tab pops to its root, then scrolls to top.
+          if (isCurrent) {
+            if (tab.dataset.tabAction === 'browse' && document.body.dataset.mobileNavDepth === 'sub') {
+              openMobileBrowse(true);
+            } else if (!tabbarMinimized) {
+              scrollToTopNative();
+            }
+            return;
+          }
+          mobileHaptic();
           if (page) {
             activatePrimaryTab(page);
             return;
@@ -3015,6 +3046,7 @@
 
         bottomTabList.addEventListener('pointerdown', (e) => {
           if (!isMobileViewport()) return;
+          if (document.body.dataset.mobileTabbar === 'minimized') return;
           dragging = true;
           moved = false;
           startX = e.clientX;
@@ -3042,6 +3074,7 @@
             suppressNextTabClick = true;
             const targetIdx = Math.max(0, Math.min(bottomTabs.length - 1, Math.round(scrubIndex)));
             const targetTab = bottomTabs[targetIdx];
+            if (!targetTab?.classList.contains('is-active')) mobileHaptic();
             if (targetTab?.dataset.tabPage) {
               activatePrimaryTab(targetTab.dataset.tabPage);
             } else if (targetTab?.dataset.tabAction === 'browse') {
@@ -3104,6 +3137,142 @@
           if (title && mobileTitle.textContent.trim() !== title) mobileTitle.textContent = title;
         }).observe(pageTitle, { subtree: true, childList: true, characterData: true });
       }
+      // Large title (root level) mirrors the inline navigation title, like UINavigationBar.prefersLargeTitles
+      const largeTitle = document.getElementById('mobileLargeTitle');
+      if (mobileTitle && largeTitle) {
+        const syncLargeTitle = () => {
+          const text = mobileTitle.textContent.trim();
+          if (largeTitle.textContent !== text) largeTitle.textContent = text;
+        };
+        syncLargeTitle();
+        new MutationObserver(syncLargeTitle).observe(mobileTitle, { subtree: true, childList: true, characterData: true });
+      }
+
+      // Scroll-driven chrome: scroll-edge effect, large-title collapse, tab bar minimize on scroll down
+      (() => {
+        const body = document.body;
+        let lastY = window.scrollY;
+        let travel = 0;
+        let ticking = false;
+        const setMinimized = (value) => {
+          const next = value ? 'minimized' : 'expanded';
+          if (body.dataset.mobileTabbar !== next) body.dataset.mobileTabbar = next;
+        };
+        window.setMobileTabbarMinimized = setMinimized;
+        const update = () => {
+          ticking = false;
+          if (!isMobileViewport()) {
+            delete body.dataset.mobileScrolled;
+            delete body.dataset.mobileTitleCollapsed;
+            setMinimized(false);
+            return;
+          }
+          const y = Math.max(0, window.scrollY);
+          const delta = y - lastY;
+          lastY = y;
+          const scrolled = y > 2 ? 'true' : 'false';
+          if (body.dataset.mobileScrolled !== scrolled) body.dataset.mobileScrolled = scrolled;
+          const collapsed = (y > 30 || body.dataset.mobileNavDepth === 'sub') ? 'true' : 'false';
+          if (body.dataset.mobileTitleCollapsed !== collapsed) body.dataset.mobileTitleCollapsed = collapsed;
+          const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
+          if (y < 80 || nearBottom) {
+            travel = 0;
+            setMinimized(false);
+            return;
+          }
+          travel = (Math.sign(delta) === Math.sign(travel)) ? travel + delta : delta;
+          if (travel > 28) setMinimized(true);
+          else if (travel < -18) setMinimized(false);
+        };
+        const requestUpdate = () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(update);
+        };
+        window.addEventListener('scroll', requestUpdate, { passive: true });
+        window.addEventListener('resize', requestUpdate, { passive: true });
+        // Navigation changes reset chrome state (new screen starts expanded with its large title)
+        new MutationObserver((records) => {
+          if (!records.some(r => r.oldValue !== body.getAttribute(r.attributeName))) return;
+          travel = 0;
+          lastY = window.scrollY;
+          setMinimized(false);
+          requestUpdate();
+        }).observe(body, { attributes: true, attributeOldValue: true, attributeFilter: ['data-mobile-nav-depth', 'data-mobile-nav-dir'] });
+        update();
+      })();
+
+      // Sheets: swipe down on the grabber/header to dismiss (iOS sheet interaction)
+      (() => {
+        let sheet = null;
+        let dialogEl = null;
+        let startY = 0;
+        let startTime = 0;
+        let dy = 0;
+        let dragging = false;
+        const closeDialog = (dlg) => {
+          const closeBtn = dlg.querySelector('.modal-close, [data-dismiss], [data-action="close"]');
+          if (closeBtn) closeBtn.click();
+          else if (typeof dlg.close === 'function') dlg.close();
+          else dlg.removeAttribute('open');
+        };
+        document.addEventListener('touchstart', (e) => {
+          if (!isMobileViewport() || e.touches.length !== 1) return;
+          const target = e.target instanceof Element ? e.target : null;
+          const content = target?.closest('blora-dialog[open] > .modal-content');
+          if (!content) return;
+          const header = target.closest('.modal-header');
+          const rect = content.getBoundingClientRect();
+          const inGrabZone = e.touches[0].clientY - rect.top < 28;
+          if (!header && !inGrabZone) return;
+          if (target.closest('button, a, input, textarea, select, blora-select, [contenteditable]')) return;
+          sheet = content;
+          dialogEl = content.parentElement;
+          startY = e.touches[0].clientY;
+          startTime = performance.now();
+          dy = 0;
+          dragging = false;
+        }, { passive: true });
+        document.addEventListener('touchmove', (e) => {
+          if (!sheet) return;
+          const raw = e.touches[0].clientY - startY;
+          if (!dragging) {
+            if (raw < 6) return;
+            dragging = true;
+            sheet.style.transition = 'none';
+          }
+          // Rubber-band resistance, like UISheetPresentationController
+          dy = raw > 0 ? raw : raw / 4;
+          sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+          if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+        const end = () => {
+          if (!sheet) return;
+          const el = sheet;
+          const dlg = dialogEl;
+          sheet = null;
+          dialogEl = null;
+          if (!dragging) return;
+          const velocity = dy / Math.max(1, performance.now() - startTime);
+          const dismiss = dy > Math.min(160, el.offsetHeight * 0.3) || (dy > 40 && velocity > 0.5);
+          el.style.transition = 'transform 0.32s cubic-bezier(0.32, 0.72, 0, 1)';
+          if (dismiss) {
+            el.style.transform = 'translate3d(0, 100%, 0)';
+            setTimeout(() => {
+              closeDialog(dlg);
+              el.style.transition = '';
+              el.style.transform = '';
+            }, 220);
+          } else {
+            el.style.transform = '';
+            setTimeout(() => { el.style.transition = ''; }, 340);
+          }
+          dragging = false;
+        };
+        document.addEventListener('touchend', end, { passive: true });
+        document.addEventListener('touchcancel', end, { passive: true });
+      })();
+
       toggle?.addEventListener('click', () => drawer?.open());
       document.getElementById('themeToggleMobile')?.addEventListener('click', () => {
         document.getElementById('themeToggle')?.click();

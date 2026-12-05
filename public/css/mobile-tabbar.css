@@ -1,4 +1,4 @@
-/* Mobile-only Apple HIG native tab bar, directional transitions & full-page adaptation (<= 640px) */
+/* Mobile-only Apple HIG / iOS Liquid Glass control layer, native navigation model & full-page adaptation (<= 640px) */
 
 .mobile-bottom-tabbar,
 .mobile-topbar-avatar,
@@ -38,50 +38,207 @@
     );
   }
 
-  /* Native mobile header */
-  .blora-page .mobile-topbar {
-    height: calc(54px + env(safe-area-inset-top, 0px));
-    padding-inline: 16px 14px;
-    gap: 8px;
-    border-bottom: 0;
-    background: color-mix(in srgb, var(--bg, #121318) 92%, transparent);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    box-shadow: none;
+  /* ------------------------------------------------------------------
+     Shared Liquid Glass tokens for the mobile control layer.
+     Apple HIG: glass belongs only to the navigation/control layer that
+     floats above content — never to content itself.
+     ------------------------------------------------------------------ */
+  body.blora-page {
+    --m-ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --m-ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+    --m-glass-bg: rgba(30, 30, 34, 0.56);
+    --m-glass-bg-strong: rgba(30, 30, 34, 0.74);
+    --m-glass-blur: blur(22px) saturate(185%);
+    --m-glass-rim:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
+      inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.06),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    --m-glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.18);
+    --m-glass-control: rgba(255, 255, 255, 0.1);
+    --m-glass-control-pressed: rgba(255, 255, 255, 0.18);
+    --m-label: rgba(255, 255, 255, 0.92);
+    --m-label-2: rgba(235, 235, 245, 0.6);
+    --m-label-3: rgba(235, 235, 245, 0.3);
+    --m-separator: rgba(84, 84, 88, 0.55);
+    --m-grouped-bg: rgba(28, 28, 30, 0.86);
+    --m-row-pressed: rgba(255, 255, 255, 0.08);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
-  html.light .blora-page .mobile-topbar {
-    background: color-mix(in srgb, var(--bg, #f2f3f5) 94%, transparent);
+  html.light body.blora-page {
+    --m-glass-bg: rgba(255, 255, 255, 0.58);
+    --m-glass-bg-strong: rgba(255, 255, 255, 0.8);
+    --m-glass-rim:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.95),
+      inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.5),
+      inset 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+    --m-glass-shadow: 0 8px 26px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
+    --m-glass-control: rgba(255, 255, 255, 0.62);
+    --m-glass-control-pressed: rgba(255, 255, 255, 0.9);
+    --m-label: rgba(0, 0, 0, 0.88);
+    --m-label-2: rgba(60, 60, 67, 0.6);
+    --m-label-3: rgba(60, 60, 67, 0.3);
+    --m-separator: rgba(60, 60, 67, 0.18);
+    --m-grouped-bg: rgba(255, 255, 255, 0.9);
+    --m-row-pressed: rgba(0, 0, 0, 0.05);
   }
 
-  .blora-page .mobile-back-btn:not([hidden]) {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    min-height: 44px;
-    padding: 4px 10px 4px 2px;
-    margin-inline-start: -6px;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--lg-accent, #3b82f6);
-    font-family: inherit;
-    font-size: 16px;
-    font-weight: 500;
-    cursor: pointer;
-    flex: none;
+  /* Native touch behavior: no 300ms delay, no grey tap flash, no callouts on chrome */
+  .blora-page :is(button, a, [role="button"], [role="tab"], label, summary, .blora-button) {
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 
-  .blora-page .mobile-back-btn:active {
-    opacity: 0.65;
+  .blora-page :is(.mobile-topbar, .mobile-bottom-tabbar, .mobile-large-title, .mobile-browse-row) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
+  /* iOS zooms into any focused field below 16px — keep text inputs at 16px */
+  :is(.lg-page, .lg-scope) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+    font-size: max(16px, 1em);
+  }
+
+  /* ------------------------------------------------------------------
+     Navigation bar — transparent at rest; a soft scroll-edge blur
+     appears only once content scrolls underneath (iOS 26 behavior).
+     ------------------------------------------------------------------ */
+  .blora-page .mobile-topbar {
+    height: calc(52px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-inline: max(14px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px));
+    gap: 8px;
+    border-bottom: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    isolation: isolate;
+  }
+
+  .blora-page .mobile-topbar::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -22px 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--bg, #121318) 78%, transparent) 0%,
+      color-mix(in srgb, var(--bg, #121318) 46%, transparent) 62%,
+      transparent 100%
+    );
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%);
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+
+  html.light .blora-page .mobile-topbar::before {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--bg, #f2f3f5) 82%, transparent) 0%,
+      color-mix(in srgb, var(--bg, #f2f3f5) 50%, transparent) 62%,
+      transparent 100%
+    );
+  }
+
+  body[data-mobile-scrolled="true"] .mobile-topbar::before,
+  body[data-mobile-nav-depth="sub"] .mobile-topbar::before {
+    opacity: 1;
+  }
+
+  /* Glass circular bar buttons (back, theme, account) */
+  .blora-page .mobile-topbar :is(.mobile-back-btn:not([hidden]), #themeToggleMobile, .mobile-topbar-avatar) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px !important;
+    height: 40px !important;
+    min-height: 40px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--m-glass-control);
+    -webkit-backdrop-filter: var(--m-glass-blur);
+    backdrop-filter: var(--m-glass-blur);
+    box-shadow: var(--m-glass-rim), 0 2px 10px rgba(0, 0, 0, 0.1);
+    color: var(--m-label);
+    flex: none;
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+    transition: transform 0.28s var(--m-ease-bounce), background-color 0.18s ease;
+  }
+
+  .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar):active {
+    transform: scale(0.88);
+    background: var(--m-glass-control-pressed);
+    opacity: 1;
+  }
+
+  .blora-page .mobile-back-btn:not([hidden]) {
+    margin-inline-start: 0;
+    color: var(--m-label);
+    font-size: 0;
+  }
+
+  .blora-page .mobile-back-btn .mobile-back-btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .blora-page .mobile-back-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .blora-page .mobile-topbar #themeToggleMobile {
+    margin-inline-start: auto;
+  }
+
+  /* The navigation bar back button already pops settings detail → settings root */
+  .blora-page #settingsBackButton {
+    display: none;
+  }
+
+  /* Inline title: centered like UINavigationBar; at root it fades in once the large title scrolls away */
   .blora-page .mobile-topbar-title {
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    text-align: left;
+    position: absolute;
+    top: env(safe-area-inset-top, 0px);
+    bottom: 0;
+    left: 108px;
+    right: 108px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--m-label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+    transition: opacity 0.2s ease, transform 0.28s var(--m-ease-spring);
+  }
+
+  body[data-mobile-title-collapsed="true"] .mobile-topbar-title,
+  body[data-mobile-nav-depth="sub"] .mobile-topbar-title {
+    opacity: 1;
+    transform: none;
   }
 
   body[data-mobile-nav-depth="sub"] .mobile-topbar-title {
@@ -91,30 +248,8 @@
   }
 
   .blora-page .mobile-topbar-avatar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--lg-accent, #3b82f6);
-    cursor: pointer;
     overflow: hidden;
-    flex: none;
-    transition: transform 0.15s ease, opacity 0.15s ease;
-  }
-
-  html.light .blora-page .mobile-topbar-avatar {
-    border-color: rgba(0, 0, 0, 0.08);
-    background: rgba(0, 0, 0, 0.04);
-    color: var(--lg-accent, #2563eb);
-  }
-
-  .blora-page .mobile-topbar-avatar:active {
-    transform: scale(0.92);
+    color: var(--lg-accent, #3b82f6);
   }
 
   .blora-page .mobile-topbar-avatar img {
@@ -144,37 +279,71 @@
     width: 100%;
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    background: linear-gradient(135deg, #5b9dff, #2563eb);
     color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 15px;
+    font-weight: 600;
     line-height: 1;
   }
 
-  /* Main content spacing */
+  /* ------------------------------------------------------------------
+     Large title (prefersLargeTitles) — root screens only
+     ------------------------------------------------------------------ */
+  .blora-page .mobile-large-title {
+    display: block;
+    margin: 0 4px 12px;
+    padding: 2px 2px 0;
+    font-family: var(--lg-font-display, -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif);
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--m-label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform-origin: left center;
+    transition: opacity 0.18s ease;
+  }
+
+  .blora-page .mobile-large-title:empty,
+  body[data-mobile-nav-depth="sub"] .mobile-large-title {
+    display: none;
+  }
+
+  body[data-mobile-title-collapsed="true"] .mobile-large-title {
+    opacity: 0;
+  }
+
+  /* Main content: edge-to-edge under the floating bars */
   .blora-page .main-content {
     position: relative;
     z-index: 1;
-    padding-inline: 14px;
-    padding-top: calc(62px + env(safe-area-inset-top, 0px));
-    padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    padding-top: calc(56px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Apple HIG Directional & Hierarchical GPU-composited Page Transitions */
-  @keyframes mobile-slide-forward {
-    from { opacity: 0.65; transform: translate3d(44px, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  body[data-mobile-nav-depth="sub"] .main-content {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px));
   }
 
-  @keyframes mobile-slide-backward {
-    from { opacity: 0.65; transform: translate3d(-44px, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  /* ------------------------------------------------------------------
+     Transitions — follow the app's navigation model:
+       • Tab switch: no lateral motion, quick cross-fade (UITabBarController)
+       • Push: new screen slides in from the trailing edge over a dimmed,
+         parallaxed parent (UINavigationController)
+       • Pop: parent slides back from -30% parallax
+     ------------------------------------------------------------------ */
+  @keyframes mobile-tab-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 
   @keyframes mobile-sub-push {
     from {
       transform: translate3d(100%, 0, 0);
-      box-shadow: -18px 0 38px rgba(0, 0, 0, 0.24);
+      box-shadow: -18px 0 38px rgba(0, 0, 0, 0.22);
     }
     to {
       transform: translate3d(0, 0, 0);
@@ -183,25 +352,22 @@
   }
 
   @keyframes mobile-sub-pop {
-    from { opacity: 0.78; transform: translate3d(-28%, 0, 0); }
+    from { opacity: 0.7; transform: translate3d(-30%, 0, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 
   .blora-page .lg-page.page.active {
-    will-change: transform, opacity;
-    animation: mobile-slide-forward 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  body[data-mobile-nav-dir="backward"] .lg-page.page.active {
-    animation: mobile-slide-backward 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mobile-tab-fade 0.2s ease-out;
   }
 
   body[data-mobile-nav-dir="push"] .lg-page.page.active {
-    animation: mobile-sub-push 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+    animation: mobile-sub-push 0.44s var(--m-ease-spring);
   }
 
   body[data-mobile-nav-dir="pop"] .lg-page.page.active {
-    animation: mobile-sub-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+    animation: mobile-sub-pop 0.4s var(--m-ease-spring);
   }
 
   body[data-mobile-nav-dir="none"] .lg-page.page.active {
@@ -209,16 +375,12 @@
   }
 
   /* Interactive Edge-Swipe Back Underlay */
-  .blora-page .main-content {
-    position: relative;
-  }
-
   .blora-page .mobile-browse-page.is-swipe-underlay {
     display: flex !important;
     flex-direction: column;
-    gap: 18px;
+    gap: 22px;
     position: fixed;
-    inset: calc(62px + env(safe-area-inset-top, 0px)) 14px 0 14px;
+    inset: calc(56px + env(safe-area-inset-top, 0px)) 16px 0 16px;
     z-index: 1;
     pointer-events: none;
     will-change: transform, opacity;
@@ -535,42 +697,45 @@
     padding: 12px 14px;
   }
 
-  /* Mobile Browse ("更多") page */
+  /* ------------------------------------------------------------------
+     "更多" — iOS Settings-style inset grouped list
+     ------------------------------------------------------------------ */
   .blora-page .mobile-browse-page.active:not([hidden]) {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 22px;
   }
 
   .mobile-browse-profile {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 14px 16px;
-    border-radius: 24px;
-    background: var(--lg-card-bg, rgba(28, 28, 32, 0.72));
-    border: 1px solid var(--lg-glass-border, rgba(255, 255, 255, 0.1));
-    box-shadow: var(--lg-shadow-card, 0 4px 16px rgba(0, 0, 0, 0.12));
+    gap: 14px;
+    min-height: 76px;
+    padding: 12px 14px 12px 16px;
+    border-radius: 26px;
+    background: var(--m-grouped-bg);
+    border: 0;
+    box-shadow: none;
   }
 
   .mobile-browse-profile__main {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     min-width: 0;
   }
 
   .mobile-browse-profile__avatar-wrap {
-    width: 44px;
-    height: 44px;
+    width: 56px;
+    height: 56px;
     border-radius: 9999px;
     overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: rgba(59, 130, 246, 0.14);
-    color: var(--lg-accent, #3b82f6);
+    background: rgba(118, 118, 128, 0.2);
+    color: var(--m-label-2);
     flex: none;
   }
 
@@ -594,24 +759,25 @@
     width: 100%;
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    background: linear-gradient(135deg, #5b9dff, #2563eb);
     color: #ffffff;
-    font-size: 17px;
-    font-weight: 700;
+    font-size: 22px;
+    font-weight: 600;
     line-height: 1;
   }
 
   .mobile-browse-profile__meta {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
 
   .mobile-browse-profile__meta strong {
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 600;
-    color: var(--lg-fg);
+    letter-spacing: -0.01em;
+    color: var(--m-label);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -621,101 +787,132 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
-    color: var(--lg-fg-secondary);
+    font-size: 13px;
+    color: var(--m-label-2);
   }
 
   .mobile-browse-logout-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
     border: 0;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--lg-fg-secondary);
+    background: rgba(118, 118, 128, 0.16);
+    color: #ff453a;
     cursor: pointer;
     flex: none;
+    transition: transform 0.28s var(--m-ease-bounce), background-color 0.15s ease;
   }
 
   html.light .mobile-browse-logout-btn {
-    background: rgba(0, 0, 0, 0.05);
+    background: rgba(118, 118, 128, 0.12);
+    color: #ff3b30;
   }
 
   .mobile-browse-logout-btn:active {
-    transform: scale(0.92);
+    transform: scale(0.88);
+    background: rgba(118, 118, 128, 0.26);
   }
 
   .mobile-browse-groups {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 22px;
   }
 
   .mobile-browse-group__title {
-    margin: 0 0 8px 8px;
+    margin: 0 0 7px 16px;
     font-size: 13px;
-    font-weight: 600;
-    color: var(--lg-fg-secondary);
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--m-label-2);
   }
 
   .mobile-browse-group__card {
     display: flex;
     flex-direction: column;
-    border-radius: 22px;
+    border-radius: 26px;
     overflow: hidden;
-    background: var(--lg-card-bg, rgba(28, 28, 32, 0.72));
-    border: 1px solid var(--lg-glass-border, rgba(255, 255, 255, 0.1));
+    background: var(--m-grouped-bg);
+    border: 0;
   }
 
   .mobile-browse-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
-    min-height: 50px;
-    padding: 12px 16px;
+    min-height: 52px;
+    padding: 10px 16px;
     border: 0;
     background: transparent;
-    color: var(--lg-fg);
+    color: var(--m-label);
     font-family: inherit;
-    font-size: 15px;
-    font-weight: 500;
+    font-size: 17px;
+    font-weight: 400;
+    letter-spacing: -0.01em;
     text-align: left;
     cursor: pointer;
     position: relative;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.15s ease;
+    transition: background-color 0.3s ease;
   }
 
+  /* Separators inset to the label, like UITableView inset-grouped */
   .mobile-browse-row:not(:last-child)::after {
     content: "";
     position: absolute;
-    left: 50px;
+    left: 60px;
     right: 0;
     bottom: 0;
-    height: 1px;
-    background: var(--lg-divider, rgba(255, 255, 255, 0.08));
+    height: 0.5px;
+    background: var(--m-separator);
   }
 
   .mobile-browse-row:active {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--m-row-pressed);
+    transition-duration: 0s;
   }
 
   html.light .mobile-browse-row:active {
-    background: rgba(0, 0, 0, 0.04);
+    background: var(--m-row-pressed);
   }
 
+  /* Colored rounded-square icon tiles (Settings.app) */
   .mobile-browse-row__icon {
-    width: 22px;
-    height: 22px;
+    --tile: #8e8e93;
+    width: 30px;
+    height: 30px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--lg-accent, #3b82f6);
+    border-radius: 8px;
+    background: var(--tile);
+    color: #ffffff;
     flex: none;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
   }
+
+  .mobile-browse-row__icon :is(svg, .sf-icon) {
+    width: 19px;
+    height: 19px;
+    color: #ffffff;
+    fill: currentColor;
+  }
+
+  .mobile-browse-row[data-browse-target="sessions"] .mobile-browse-row__icon { --tile: #0a84ff; }
+  .mobile-browse-row[data-browse-target="bloraAgent"] .mobile-browse-row__icon { --tile: #bf5af2; }
+  .mobile-browse-row[data-browse-target="myUpstream"] .mobile-browse-row__icon { --tile: #30b0c7; }
+  .mobile-browse-row[data-browse-target="balance"] .mobile-browse-row__icon { --tile: #34c759; }
+  .mobile-browse-row[data-browse-target="leaderboard"] .mobile-browse-row__icon { --tile: #ff9f0a; }
+  .mobile-browse-row[data-browse-target="projectWork"] .mobile-browse-row__icon { --tile: #5e5ce6; }
+  .mobile-browse-row[data-browse-target="auditLogs"] .mobile-browse-row__icon { --tile: #64748b; }
+  .mobile-browse-row[data-browse-target="prompts"] .mobile-browse-row__icon { --tile: #ff375f; }
+  .mobile-browse-row[data-browse-target="policyCenter"] .mobile-browse-row__icon { --tile: #ff453a; }
+  .mobile-browse-row[data-browse-target="settings"] .mobile-browse-row__icon { --tile: #8e8e93; }
+  .mobile-browse-row[data-browse-target="adminLink"] .mobile-browse-row__icon { --tile: #1c4ed8; }
 
   .mobile-browse-row__label {
     flex: 1 1 auto;
@@ -725,43 +922,90 @@
     text-overflow: ellipsis;
   }
 
+  /* Hairline disclosure chevron */
   .mobile-browse-row__chevron {
-    font-size: 18px;
-    line-height: 1;
-    color: var(--lg-fg-secondary);
-    opacity: 0.6;
+    position: relative;
+    width: 14px;
+    height: 14px;
+    font-size: 0;
+    color: var(--m-label-3);
     flex: none;
   }
 
-  /* Floating Liquid Glass Pill Bottom Tab Bar with Sliding Indicator */
+  .mobile-browse-row__chevron::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    border-top: 2px solid currentColor;
+    border-right: 2px solid currentColor;
+    border-radius: 1px;
+    transform: translate(-70%, -50%) rotate(45deg);
+  }
+
+  /* ------------------------------------------------------------------
+     Floating Liquid Glass tab bar
+       • inset capsule floating above content
+       • selection "lens" that swells while touching / scrubbing
+       • minimizes into a single glass button on scroll down
+         (tabBarMinimizeBehavior(.onScrollDown)), expands on scroll up
+     ------------------------------------------------------------------ */
   .mobile-bottom-tabbar {
     display: block;
     position: fixed;
     left: 50%;
-    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
     transform: translate3d(-50%, 0, 0);
     z-index: 40;
-    width: min(calc(100vw - 24px), 392px);
-    padding: 5px;
+    width: min(calc(100vw - 32px), 400px);
+    padding: 4px;
     border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(28, 28, 32, 0.84);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
-    backdrop-filter: blur(18px) saturate(160%);
-    box-shadow:
-      0 10px 28px rgba(0, 0, 0, 0.42),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    border: 0;
+    background: var(--m-glass-bg);
+    -webkit-backdrop-filter: var(--m-glass-blur);
+    backdrop-filter: var(--m-glass-blur);
+    box-shadow: var(--m-glass-rim), var(--m-glass-shadow);
     isolation: isolate;
     contain: layout style;
     touch-action: none;
+    transition:
+      width 0.5s var(--m-ease-spring),
+      left 0.5s var(--m-ease-spring),
+      transform 0.5s var(--m-ease-spring),
+      padding 0.5s var(--m-ease-spring);
   }
 
-  html.light .mobile-bottom-tabbar {
-    border-color: rgba(0, 0, 0, 0.08);
-    background: rgba(250, 250, 252, 0.88);
-    box-shadow:
-      0 10px 26px rgba(0, 0, 0, 0.12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  /* Specular edge highlight — light catching the glass rim */
+  .mobile-bottom-tabbar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.04) 38%,
+      rgba(255, 255, 255, 0) 62%,
+      rgba(255, 255, 255, 0.14) 100%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  html.light .mobile-bottom-tabbar::before {
+    background: linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 1) 0%,
+      rgba(255, 255, 255, 0.3) 40%,
+      rgba(255, 255, 255, 0) 62%,
+      rgba(255, 255, 255, 0.6) 100%
+    );
   }
 
   .mobile-bottom-tabbar__list {
@@ -779,22 +1023,46 @@
     left: 0;
     width: 25%;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.13);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.2),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
     transform: translate3d(calc(var(--tab-index, 0) * 100%), 0, 0);
     will-change: transform;
-    transition: transform 0.3s cubic-bezier(0.22, 1.15, 0.36, 1);
+    transition:
+      transform 0.42s var(--m-ease-bounce),
+      scale 0.32s var(--m-ease-bounce),
+      background-color 0.2s ease,
+      box-shadow 0.2s ease;
     pointer-events: none;
     z-index: 0;
   }
 
   html.light .mobile-bottom-tabbar__indicator {
-    background: rgba(0, 0, 0, 0.065);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    background: var(--selection-glass, rgba(0, 0, 0, 0.06));
+    box-shadow: var(--selection-glass-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.75));
+  }
+
+  /* Touching / scrubbing: the lens swells and brightens like a liquid droplet */
+  .mobile-bottom-tabbar__list:is(.is-scrubbing, :active) .mobile-bottom-tabbar__indicator {
+    scale: 1.1 1.14;
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.36),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+      0 6px 18px rgba(0, 0, 0, 0.22);
+  }
+
+  html.light .mobile-bottom-tabbar__list:is(.is-scrubbing, :active) .mobile-bottom-tabbar__indicator {
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow:
+      inset 0 1px 1px #ffffff,
+      inset 0 0 0 0.5px rgba(0, 0, 0, 0.05),
+      0 6px 18px rgba(15, 23, 42, 0.16);
   }
 
   .mobile-bottom-tabbar__list.is-scrubbing .mobile-bottom-tabbar__indicator {
-    transition: none;
+    transition: scale 0.32s var(--m-ease-bounce), background-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .mobile-bottom-tab {
@@ -804,36 +1072,23 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
-    min-height: 52px;
-    padding: 6px 8px;
+    min-height: 54px;
+    padding: 6px 6px 5px;
     border: 0;
     border-radius: 9999px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.78);
+    color: var(--m-label);
     font-family: inherit;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: color 0.2s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  html.light .mobile-bottom-tab {
-    color: rgba(17, 24, 39, 0.72);
-  }
-
-  .mobile-bottom-tab:active {
-    transform: scale(0.94);
+    transition: color 0.2s ease, min-height 0.5s var(--m-ease-spring);
   }
 
   .mobile-bottom-tab[aria-current="page"],
   .mobile-bottom-tab.is-active {
-    color: #3b82f6;
-  }
-
-  html.light .mobile-bottom-tab[aria-current="page"],
-  html.light .mobile-bottom-tab.is-active {
-    color: #2563eb;
+    color: var(--lg-accent, #0a84ff);
   }
 
   .mobile-bottom-tab__icon {
@@ -841,31 +1096,31 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     flex: none;
-    transition: transform 0.24s cubic-bezier(0.22, 1.25, 0.36, 1);
+    transition: transform 0.36s var(--m-ease-bounce);
   }
 
-  .mobile-bottom-tab[aria-current="page"] .mobile-bottom-tab__icon,
-  .mobile-bottom-tab.is-active .mobile-bottom-tab__icon {
-    transform: scale(1.06);
+  .mobile-bottom-tab:active .mobile-bottom-tab__icon {
+    transform: scale(0.9);
   }
 
   .mobile-bottom-tab__icon svg {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
   }
 
   .mobile-bottom-tab__label {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 500;
-    line-height: 1.1;
+    line-height: 1.2;
     letter-spacing: 0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
+    transition: opacity 0.2s ease;
   }
 
   .mobile-bottom-tab[aria-current="page"] .mobile-bottom-tab__label,
@@ -873,7 +1128,198 @@
     font-weight: 600;
   }
 
-  /* Fallback when translucency or effects are disabled */
+  /* Minimized: collapses into a single glass button holding the current tab */
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tabbar {
+    left: max(16px, env(safe-area-inset-left, 0px));
+    transform: translate3d(0, 0, 0);
+    width: 52px;
+    padding: 2px;
+  }
+
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tabbar__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tabbar__indicator,
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tab:not(.is-active) {
+    display: none;
+  }
+
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tab.is-active {
+    min-height: 48px;
+    padding: 0;
+  }
+
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tab__label {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* ------------------------------------------------------------------
+     Sheets — modals rise from the bottom as floating glass sheets with
+     a grabber; swipe down on the grabber/header to dismiss.
+     ------------------------------------------------------------------ */
+  blora-dialog.lg-scope::part(backdrop) {
+    align-items: flex-end;
+    justify-content: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 0;
+  }
+
+  blora-dialog.lg-scope::part(panel) {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
+  }
+
+  blora-dialog.lg-scope:not(:has(> .modal-content))::part(panel) {
+    width: calc(100% - 16px);
+    margin: 0 auto 8px;
+    border-radius: 34px;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 20px);
+    transition: translate 0.46s var(--m-ease-spring), opacity 0.2s ease;
+  }
+
+  @starting-style {
+    blora-dialog.lg-scope[open]:not(:has(> .modal-content))::part(panel) {
+      translate: 0 100%;
+    }
+  }
+
+  blora-dialog.lg-scope > .modal-content {
+    position: relative;
+    width: calc(100% - 16px) !important;
+    max-width: none !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 20px);
+    margin: 0 auto 8px !important;
+    padding-top: 14px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+    border-radius: 34px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scale: 1;
+    transition: translate 0.46s var(--m-ease-spring), opacity 0.2s ease;
+  }
+
+  @starting-style {
+    blora-dialog.lg-scope[open] > .modal-content {
+      opacity: 1;
+      scale: 1;
+      translate: 0 100%;
+    }
+  }
+
+  /* Grabber */
+  blora-dialog.lg-scope > .modal-content::before {
+    content: "";
+    position: sticky;
+    top: 0;
+    display: block;
+    width: 36px;
+    height: 5px;
+    margin: -8px auto 4px;
+    border-radius: 3px;
+    background: var(--m-label-3);
+    z-index: 2;
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-header {
+    align-items: center;
+    gap: 12px;
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-header h3 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-close {
+    --blora-button-height: 36px;
+    inline-size: 36px;
+    flex: none;
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-close:hover {
+    transform: none;
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-close:active {
+    transform: scale(0.88);
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  blora-dialog.lg-scope > .modal-content .modal-footer > .blora-button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    border-radius: 9999px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  /* ------------------------------------------------------------------
+     Accessibility: Reduce Motion / Reduce Transparency / Increase Contrast
+     ------------------------------------------------------------------ */
+  @media (prefers-reduced-motion: reduce) {
+    .blora-page .lg-page.page.active,
+    body[data-mobile-nav-dir] .lg-page.page.active {
+      animation: mobile-tab-fade 0.15s linear !important;
+    }
+
+    .mobile-bottom-tabbar,
+    .mobile-bottom-tabbar__indicator,
+    .mobile-bottom-tab,
+    .mobile-bottom-tab__icon,
+    .blora-page .mobile-topbar-title,
+    blora-dialog.lg-scope > .modal-content {
+      transition-duration: 0.01ms !important;
+    }
+
+    .mobile-bottom-tabbar__list:is(.is-scrubbing, :active) .mobile-bottom-tabbar__indicator {
+      scale: 1;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .mobile-bottom-tabbar,
+    .blora-page .mobile-topbar::before,
+    .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar) {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
+    .mobile-bottom-tabbar {
+      background: #1c1c1e;
+    }
+
+    html.light .mobile-bottom-tabbar {
+      background: #f9f9f9;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .mobile-bottom-tabbar {
+      box-shadow: inset 0 0 0 1px var(--m-label-2), var(--m-glass-shadow);
+    }
+
+    .mobile-bottom-tab:not(.is-active) {
+      color: var(--m-label);
+    }
+
+    .mobile-browse-row:not(:last-child)::after {
+      background: var(--m-label-3);
+    }
+  }
+
+  /* Fallback when translucency or effects are disabled in app settings */
   :root[data-translucency="off"] .mobile-bottom-tabbar,
   :root[data-reduce-effects="true"] .mobile-bottom-tabbar {
     -webkit-backdrop-filter: none;
