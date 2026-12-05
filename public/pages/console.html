@@ -2734,13 +2734,16 @@
         setActiveTabIndex(activeIdx);
       };
 
-      const openMobileBrowse = (fromSubpage = false) => {
+      const openMobileBrowse = (fromSubpage = false, instant = false) => {
         if (!browsePage) return;
         const prevIdx = lastActiveTabIndex;
         mobileBrowseActive = true;
         document.body.dataset.mobileNavDepth = 'root';
-        document.body.dataset.mobileNavDir = fromSubpage ? 'pop' : (3 >= prevIdx ? 'forward' : 'backward');
+        document.body.dataset.mobileNavDir = instant ? 'none' : (fromSubpage ? 'pop' : (3 >= prevIdx ? 'forward' : 'backward'));
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        browsePage.classList.remove('is-swipe-underlay');
+        browsePage.style.transform = '';
+        browsePage.style.opacity = '';
         browsePage.hidden = false;
         browsePage.classList.add('active');
         if (mobileBackBtn) mobileBackBtn.hidden = true;
@@ -2848,6 +2851,136 @@
       });
 
       mobileBackBtn?.addEventListener('click', () => openMobileBrowse(true));
+
+      // iOS-style Interactive Left-Edge Swipe-Back Gesture
+      (() => {
+        const mainEl = document.querySelector('.main-content');
+        if (!mainEl) return;
+        let activeSwipe = false;
+        let decided = false;
+        let startX = 0;
+        let startY = 0;
+        let startTime = 0;
+        let lastDx = 0;
+        let activePage = null;
+
+        const resetSwipeStyles = () => {
+          if (activePage) {
+            activePage.classList.remove('is-swipe-top');
+            activePage.style.transition = '';
+            activePage.style.transform = '';
+          }
+          if (browsePage) {
+            browsePage.classList.remove('is-swipe-underlay');
+            browsePage.style.transition = '';
+            browsePage.style.transform = '';
+            browsePage.style.opacity = '';
+            if (!mobileBrowseActive) browsePage.hidden = true;
+          }
+          activePage = null;
+          activeSwipe = false;
+          decided = false;
+          lastDx = 0;
+        };
+
+        document.addEventListener('touchstart', (e) => {
+          if (!isMobileViewport() || e.touches.length !== 1) return;
+          if (document.body.dataset.mobileNavDepth !== 'sub') return;
+          if (document.querySelector('blora-dialog[open], dialog[open]')) return;
+          const touch = e.touches[0];
+          if (touch.clientX > 32) return;
+          const pageEl = [...document.querySelectorAll('.lg-page.page.active')].find(p => p !== browsePage);
+          if (!pageEl) return;
+          activeSwipe = true;
+          decided = false;
+          startX = touch.clientX;
+          startY = touch.clientY;
+          startTime = performance.now();
+          lastDx = 0;
+          activePage = pageEl;
+        }, { passive: true });
+
+        document.addEventListener('touchmove', (e) => {
+          if (!activeSwipe || !activePage || e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const dx = touch.clientX - startX;
+          const dy = touch.clientY - startY;
+
+          if (!decided) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            if (Math.abs(dy) > Math.abs(dx) || dx <= 0) {
+              activeSwipe = false;
+              activePage = null;
+              return;
+            }
+            decided = true;
+            activePage.classList.add('is-swipe-top');
+            activePage.style.transition = 'none';
+            if (browsePage) {
+              browsePage.hidden = false;
+              browsePage.classList.add('is-swipe-underlay');
+              browsePage.style.transition = 'none';
+            }
+          }
+
+          lastDx = Math.max(0, dx);
+          const vw = window.innerWidth || 390;
+          const progress = Math.min(1, lastDx / vw);
+          activePage.style.transform = `translate3d(${lastDx}px, 0, 0)`;
+          if (browsePage) {
+            const parallaxX = -28 + progress * 28;
+            browsePage.style.transform = `translate3d(${parallaxX}%, 0, 0)`;
+            browsePage.style.opacity = String(0.72 + progress * 0.28);
+          }
+          if (e.cancelable) e.preventDefault();
+        }, { passive: false });
+
+        const finishSwipe = () => {
+          if (!activeSwipe || !activePage) return;
+          if (!decided) {
+            activeSwipe = false;
+            activePage = null;
+            return;
+          }
+          const vw = window.innerWidth || 390;
+          const elapsed = Math.max(1, performance.now() - startTime);
+          const velocityX = lastDx / elapsed;
+          const shouldPop = lastDx > vw * 0.28 || (lastDx > 48 && velocityX > 0.35);
+
+          activePage.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+          if (browsePage) {
+            browsePage.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease';
+          }
+
+          if (shouldPop) {
+            activePage.style.transform = `translate3d(${vw}px, 0, 0)`;
+            if (browsePage) {
+              browsePage.style.transform = 'translate3d(0, 0, 0)';
+              browsePage.style.opacity = '1';
+            }
+            const settingsDetail = document.getElementById('settingsDetail');
+            const isSettingsSub = activePage.id === 'settingsPage' && settingsDetail && !settingsDetail.hidden;
+            setTimeout(() => {
+              resetSwipeStyles();
+              if (isSettingsSub) {
+                document.getElementById('settingsBackButton')?.click();
+              } else {
+                openMobileBrowse(true, true);
+              }
+            }, 190);
+          } else {
+            activePage.style.transform = 'translate3d(0, 0, 0)';
+            if (browsePage) {
+              browsePage.style.transform = 'translate3d(-28%, 0, 0)';
+              browsePage.style.opacity = '0.72';
+            }
+            setTimeout(resetSwipeStyles, 210);
+          }
+        };
+
+        document.addEventListener('touchend', finishSwipe, { passive: true });
+        document.addEventListener('touchcancel', finishSwipe, { passive: true });
+      })();
 
       let suppressNextTabClick = false;
       bottomTabs.forEach((tab) => {

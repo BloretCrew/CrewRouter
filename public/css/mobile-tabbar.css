@@ -162,40 +162,74 @@
 
   /* Apple HIG Directional & Hierarchical GPU-composited Page Transitions */
   @keyframes mobile-slide-forward {
-    from { opacity: 0.72; transform: translate3d(20px, 0, 0); }
+    from { opacity: 0.65; transform: translate3d(44px, 0, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 
   @keyframes mobile-slide-backward {
-    from { opacity: 0.72; transform: translate3d(-20px, 0, 0); }
+    from { opacity: 0.65; transform: translate3d(-44px, 0, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 
   @keyframes mobile-sub-push {
-    from { opacity: 0.65; transform: translate3d(30px, 0, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    from {
+      transform: translate3d(100%, 0, 0);
+      box-shadow: -18px 0 38px rgba(0, 0, 0, 0.24);
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
   }
 
   @keyframes mobile-sub-pop {
-    from { opacity: 0.65; transform: translate3d(-26px, 0, 0); }
+    from { opacity: 0.78; transform: translate3d(-28%, 0, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 
   .blora-page .lg-page.page.active {
     will-change: transform, opacity;
-    animation: mobile-slide-forward 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mobile-slide-forward 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body[data-mobile-nav-dir="backward"] .lg-page.page.active {
-    animation: mobile-slide-backward 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mobile-slide-backward 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body[data-mobile-nav-dir="push"] .lg-page.page.active {
-    animation: mobile-sub-push 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mobile-sub-push 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body[data-mobile-nav-dir="pop"] .lg-page.page.active {
-    animation: mobile-sub-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mobile-sub-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body[data-mobile-nav-dir="none"] .lg-page.page.active {
+    animation: none;
+  }
+
+  /* Interactive Edge-Swipe Back Underlay */
+  .blora-page .main-content {
+    position: relative;
+  }
+
+  .blora-page .mobile-browse-page.is-swipe-underlay {
+    display: flex !important;
+    flex-direction: column;
+    gap: 18px;
+    position: fixed;
+    inset: calc(62px + env(safe-area-inset-top, 0px)) 14px 0 14px;
+    z-index: 1;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .blora-page .lg-page.page.is-swipe-top {
+    position: relative;
+    z-index: 3;
+    background: var(--bg, #121318);
+    box-shadow: -16px 0 36px rgba(0, 0, 0, 0.26);
+    will-change: transform;
   }
 
   /* Eliminate duplicate page titles & verbose filler text on mobile */
