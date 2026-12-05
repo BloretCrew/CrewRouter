@@ -494,15 +494,19 @@ function myUpstreamPage(runtime) {
       const selectModels = async ctx => {
         const available = new Map(visibleModels.map(item => [String(item.id), item]));
         const selected = new Set((runtime.myUpstreamSelectedModels || []).filter(id => available.has(String(id))).map(String));
+        let search = '';
         while (true) {
+          const matching = search ? visibleModels.filter(item => [item.alias, item.name, item.id, item.upstream_model_id, item.provider_name, item.series].some(value => String(value || '').toLowerCase().includes(search))) : visibleModels;
           const options = [
-            ...visibleModels.map(item => ({ label: `${selected.has(String(item.id)) ? '☑' : '☐'} ${item.alias || item.name || item.id} · ${item.provider_name || item.provider || '未知供应商'}`, value: String(item.id) })),
-            { label: `全选当前筛选的 ${visibleModels.length} 个模型`, value: '__all__' }, { label: '清空选择', value: '__clear__' }, { label: `完成选择（${selected.size} 个）`, value: '__done__' },
+            ...matching.map(item => ({ label: `${selected.has(String(item.id)) ? '☑' : '☐'} ${item.alias || item.name || item.id} · ${item.provider_name || item.provider || '未知供应商'}`, value: String(item.id) })),
+            { label: search ? `🔍 搜索：${search}（修改）` : '🔍 搜索模型', value: '__search__' },
+            { label: `全选当前筛选的 ${matching.length} 个模型`, value: '__all__' }, { label: '清空选择', value: '__clear__' }, { label: `完成选择（${selected.size} 个）`, value: '__done__' },
           ];
           const value = await ctx.choose('选择我的模型', options, { description: '重复选择模型可取消勾选；按“完成选择”继续批量操作。' });
           if (value === null) return [];
           if (value === '__done__') break;
-          if (value === '__all__') { visibleModels.forEach(item => selected.add(String(item.id))); continue; }
+          if (value === '__search__') { const text = await ctx.ask('搜索模型名称、ID、供应商或系列', { defaultValue: search }); if (text !== null) search = String(text).trim().toLowerCase(); continue; }
+          if (value === '__all__') { matching.forEach(item => selected.add(String(item.id))); continue; }
           if (value === '__clear__') { selected.clear(); continue; }
           if (selected.has(value)) selected.delete(value); else selected.add(value);
         }
@@ -563,15 +567,19 @@ function myUpstreamPage(runtime) {
       const manageProviderModels = async (ctx, provider) => {
         const modelItems = await runtime.client.get(`/api/user/providers/${encodeURIComponent(provider.id)}/models`);
         const selected = new Set();
+        let search = '';
         while (true) {
+          const matching = search ? modelItems.filter(model => [model.alias, model.name, model.id, model.series].some(value => String(value || '').toLowerCase().includes(search))) : modelItems;
           const options = [
-            ...modelItems.map(model => ({ label: `${selected.has(String(model.id)) ? '☑' : '☐'} ${model.alias || model.name || model.id} · ${model.series || '无系列'} · ${model.enabled === false ? '已停用' : '已启用'}`, value: String(model.id) })),
-            { label: `全选 ${modelItems.length} 个模型`, value: '__all__' }, { label: '清空选择', value: '__clear__' }, { label: `完成选择（${selected.size} 个）`, value: '__done__' },
+            ...matching.map(model => ({ label: `${selected.has(String(model.id)) ? '☑' : '☐'} ${model.alias || model.name || model.id} · ${model.series || '无系列'} · ${model.enabled === false ? '已停用' : '已启用'}`, value: String(model.id) })),
+            { label: search ? `🔍 搜索：${search}（修改）` : '🔍 搜索模型', value: '__search__' },
+            { label: `全选 ${matching.length} 个模型`, value: '__all__' }, { label: '清空选择', value: '__clear__' }, { label: `完成选择（${selected.size} 个）`, value: '__done__' },
           ];
-          const value = await ctx.choose(`管理模型 · ${provider.name}`, options, { description: `${modelItems.length} 个供应商模型；与网页模型管理对话框相同，支持批量启停、调价和删除。` });
+          const value = await ctx.choose(`管理模型 · ${provider.name}`, options, { description: `${modelItems.length} 个供应商模型；支持搜索、批量启停、调价和删除。` });
           if (value === null) return;
           if (value === '__done__') break;
-          if (value === '__all__') { modelItems.forEach(model => selected.add(String(model.id))); continue; }
+          if (value === '__search__') { const text = await ctx.ask('搜索模型名称、别名或系列', { defaultValue: search }); if (text !== null) search = String(text).trim().toLowerCase(); continue; }
+          if (value === '__all__') { matching.forEach(model => selected.add(String(model.id))); continue; }
           if (value === '__clear__') { selected.clear(); continue; }
           if (selected.has(value)) selected.delete(value); else selected.add(value);
         }
