@@ -72,11 +72,11 @@ test('API Key groups match web capability groups, enforce Co-Key/system ownershi
   const sharedRow = keySection.rows.find(row => row.label === 'Shared Key');
   const sharedChoices = [];
   await sharedRow.run({ choose: async (_title, options) => { sharedChoices.push(...options.map(option => option.value)); return 'detail'; }, show: async () => {} });
-  assert.deepEqual(sharedChoices, ['detail', 'models', 'usage', 'options', 'signature', 'leave']);
+  assert.deepEqual(sharedChoices, ['detail', 'models', 'usage', 'schedule', 'fusion', 'options', 'signature', 'leave']);
   const systemRow = keySection.rows.find(row => row.label === 'Reports Key');
   let systemChoices;
   await systemRow.run({ choose: async (_title, options) => { systemChoices = options.map(option => option.value); return 'detail'; }, show: async () => {} });
-  assert.deepEqual(systemChoices, ['detail', 'models', 'usage', 'tags', 'group', 'members', 'permissions', 'config']);
+  assert.deepEqual(systemChoices, ['detail', 'models', 'usage', 'tags', 'group', 'members', 'permissions', 'reveal', 'config']);
   await sharedRow.run({ choose: async () => 'leave', confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.ok(calls.some(call => call.method === 'DELETE' && call.path === '/api/user/api-keys/2/members/me'));
 });
@@ -253,6 +253,52 @@ test('API Key creation sends default gateway permissions from the server catalog
   }, confirm: async () => true, show: async () => {}, notify() {}, refresh: async () => {} });
   const createCall = calls.find(call => call.method === 'POST' && call.path === '/api/user/api-keys');
   assert.deepEqual(createCall.body.permissions, ['gateway.chat', 'gateway.messages']);
+  assert.equal(createCall.body.name, 'CLI');
+});
+
+test('API Key schedule and fusion configuration use web endpoints', async () => {
+  const { runtime, calls } = makeRuntime(true);
+  const baseGet = runtime.client.get;
+  runtime.client.get = async path => {
+    if (path === '/api/user/api-keys/1/schedule') return { schedule_enabled: true, schedule_on_time: '09:00:00', schedule_off_time: '18:00:00', schedule_days: [1, 2, 3, 4, 5], schedule_timezone: 'Asia/Shanghai' };
+    if (path === '/api/user/api-keys/1/fusion-config') return { panel_models: ['m1'], judge_model_id: '', outer_model_id: '', fusion_enabled: true, fusion_synthesis_prompt_enabled: true };
+    if (path === '/api/user/api-keys/1/models') return { models: [{ id: 'm1', name: 'Model One', provider: 'P' }, { id: 'm2', name: 'Model Two', provider: 'P' }], queue: [] };
+    return baseGet(path);
+  };
+  const page = buildPages(runtime).find(item => item.id === 'keys');
+  const data = await page.load(async () => ({}));
+  const row = data.sections.find(section => section.title === 'API Key').rows[0];
+  await row.run({
+    choose: async () => 'schedule',
+    form: async (_title, fields) => Object.fromEntries(fields.map(field => [field.name, field.name === 'schedule_enabled' ? true : String(field.value)])),
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  const scheduleWrite = calls.find(call => call.method === 'PUT' && call.path === '/api/user/api-keys/1/schedule');
+  assert.deepEqual(scheduleWrite.body, { schedule_enabled: true, schedule_on_time: '09:00', schedule_off_time: '18:00', schedule_days: [1, 2, 3, 4, 5], schedule_timezone: 'Asia/Shanghai' });
+  const fusionChoices = ['fusion', 'judge', 'm2', 'save'];
+  await row.run({
+    choose: async () => fusionChoices.shift(),
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  const fusionWrite = calls.find(call => call.method === 'PUT' && call.path === '/api/user/api-keys/1/fusion-config');
+  assert.deepEqual(fusionWrite.body, { panel_models: ['m1'], judge_model_id: 'm2', outer_model_id: '', fusion_enabled: true, fusion_synthesis_prompt_enabled: true });
+});
+
+test('API Key reveal and client config display plaintext only to owners after confirmation', async () => {
+  const { runtime } = makeRuntime(true);
+  const page = buildPages(runtime).find(item => item.id === 'keys');
+  const data = await page.load(async () => ({}));
+  const row = data.sections.find(section => section.title === 'API Key').rows[0];
+  const shown = [];
+  await row.run({ choose: async () => 'reveal', confirm: async () => true, show: async (title, body) => shown.push({ title, body }) });
+  assert.match(shown.at(-1).body, /secret-token/);
+  await row.run({
+    choose: async (_title, options) => options.some(option => option.value === 'codex') ? 'codex' : 'config',
+    confirm: async () => true, show: async (title, body) => shown.push({ title, body }),
+  });
+  assert.equal(shown.at(-1).title, 'Codex 配置（含密钥）');
+  assert.match(shown.at(-1).body, /secret-token/);
+  assert.match(shown.at(-1).body, /model_provider = "crewrouter"/);
 });
 
 test('API Key tag assignment is owner-only and sends tagIds after confirmation', async () => {

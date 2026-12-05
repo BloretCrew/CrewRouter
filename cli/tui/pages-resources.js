@@ -9,6 +9,17 @@ const { text, enabledLabel } = require('./pages-common');
 const { kpiCard } = require('./graphics');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+function clientConfigLib() {
+  if (!globalThis.CrewRouterClientConfig) require(path.join(__dirname, '../../public/js/client-config.js'));
+  if (!globalThis.CrewRouterClientConfig || typeof globalThis.CrewRouterClientConfig.generate !== 'function') throw new Error('客户端配置模块不可用');
+  return globalThis.CrewRouterClientConfig;
+}
+const CLIENT_CONFIG_TOOLS = [
+  ['claude', 'Claude Code'], ['claude_desktop', 'Claude Desktop'], ['codex', 'Codex'], ['opencode', 'OpenCode'],
+  ['grok', 'Grok Build'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'],
+  ['gemini_cli', 'Gemini CLI'], ['agy', 'Antigravity CLI (agy)'], ['pi', 'Pi'], ['kimi_code', 'Kimi Code'],
+  ['qoder_cli', 'Qoder CLI'], ['zcode', 'ZCode'], ['cursor', 'Cursor'], ['unify_chat_provider', 'Unify Chat Provider'],
+];
 const display = (...values) => values.map(value => String(value || '').trim()).filter(Boolean).join(' · ');
 const API_FORMATS = [
   { value: 'openai', label: 'OpenAI 兼容格式' }, { value: 'anthropic', label: 'Anthropic Messages 格式' },
@@ -924,7 +935,7 @@ async function chooseApiKeyPermissions(ctx, catalog, currentPermissions = []) {
     if (!selected || selected === '__done__') break;
     if (selected === '__selected__') {
       const chosen = all.filter(permission => enabled.has(permission.id));
-      await ctx.show('已选权限', chosen.length ? chosen.map(permission => `${permission.groupName} · ${permission.name}（${permission.id}）`).join('\\n') : '当前没有显式授权项。');
+      await ctx.show('已选权限', chosen.length ? chosen.map(permission => `${permission.groupName} · ${permission.name}（${permission.id}）`).join('\n') : '当前没有显式授权项。');
       continue;
     }
     const group = catalog.groups.find(item => selected === `group:${item.id}`);
@@ -947,7 +958,7 @@ function keysPage(runtime) {
   return {
     id: 'keys',
     label: 'API Key',
-    description: '管理 API Key；原始 Key 只在创建时显示一次。',
+    description: '管理 API Key；原始 Key 仅发起者可查看明文。',
     async load() {
       const [keysResult, authorizationsResult, tagsResult] = await Promise.allSettled([
         listApiKeys(runtime.client), runtime.client.get('/oauth/authorizations'), runtime.client.get('/api/user/key-tags'),
@@ -998,8 +1009,8 @@ function keysPage(runtime) {
             { label: `模型队列（${arrayOrEmpty(key.model_queue).length} 个）`, value: 'models' },
             { label: '用量详情', value: 'usage' },
             ...(key.is_owner === true ? [{ label: '设置标签', value: 'tags' }, { label: '设置分组', value: 'group' }, { label: `管理共同成员（${Array.isArray(key.members) ? key.members.length : 0}）`, value: 'members' }, { label: '管理 API Key 权限', value: 'permissions' }] : []),
-            ...(key.is_owner === true ? [{ label: '查看 Claude Code 配置（包含 Key 明文）', value: 'config' }] : []),
-            ...(!key.is_system ? [{ label: 'API Key 附加选项', value: 'options' }, { label: 'API Key 签名设置', value: 'signature' }] : []),
+            ...(key.is_owner === true ? [{ label: '显示完整 Key（明文）', value: 'reveal' }, { label: '生成客户端配置（包含 Key 明文）', value: 'config' }] : []),
+            ...(!key.is_system ? [{ label: '设置定时启停', value: 'schedule' }, { label: 'Fusion 配置', value: 'fusion' }, { label: 'API Key 附加选项', value: 'options' }, { label: 'API Key 签名设置', value: 'signature' }] : []),
             ...(key.is_owner === false ? (key.is_co_key ? [{ label: '退出 Co-Key', value: 'leave' }] : []) : key.is_system ? [] : [
               { label: key.enabled === false ? '启用 Key' : '停用 Key', value: 'toggle' },
               { label: '重命名', value: 'rename' },
@@ -1021,7 +1032,7 @@ function keysPage(runtime) {
               `创建时间：${formatTime(key.created_at)}`, `最后使用：${formatTime(key.last_used_at)}`, `有效期：${key.expires_at ? formatTime(key.expires_at) : '永不过期'}`,
               `标签：${Array.isArray(key.tags) && key.tags.length ? key.tags.map(tag => tag.name).join('、') : '无'}`,
               key.is_owner === true && `共同成员：${memberList.length ? memberList.map(member => `${member.username || '未知'}（${member.email || '无邮箱'}）`).join('、') : '无'}`,
-            ].filter(Boolean).join('\\n'));
+            ].filter(Boolean).join('\n'));
           }
           else if (choice === 'usage') {
             const usage = arrayOrEmpty(await runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/usage`));
@@ -1143,7 +1154,7 @@ function keysPage(runtime) {
             if (!values) return;
             const changed = fields.filter(field => values[field.name] !== current[field.name]);
             if (!changed.length) { await ctx.show('API Key 选项', '选项未发生变化。'); return; }
-            if (!await ctx.confirm('保存 API Key 选项', `${changed.map(field => `${field.label}：${values[field.name] ? '开启' : '关闭'}`).join('\\n')}\\n以上选项将立即影响此 Key 的请求处理。`)) return;
+            if (!await ctx.confirm('保存 API Key 选项', `${changed.map(field => `${field.label}：${values[field.name] ? '开启' : '关闭'}`).join('\n')}\n以上选项将立即影响此 Key 的请求处理。`)) return;
             const endpoints = { quota_warning_enabled: 'quota-warning', swallow_images: 'swallow-images', crewrouter_commands: 'crewrouter-commands' };
             for (const field of changed) await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/${endpoints[field.name]}`, { [field.name]: values[field.name] });
             ctx.notify('API Key 选项已更新。'); await ctx.refresh();
@@ -1162,7 +1173,7 @@ function keysPage(runtime) {
             if (template === null) return;
             if ([...template].length > 2000) { await ctx.show('签名模板过长', '签名模板最多 2000 个字符。'); return; }
             const enabled = mode === 'inherit' ? null : mode === 'enable';
-            if (!await ctx.confirm('保存 API Key 签名设置', `模式：${mode === 'inherit' ? '继承用户默认' : mode === 'enable' ? '强制启用' : '强制禁用'}\\n模板：${template.trim() || '使用用户默认模板'}`)) return;
+            if (!await ctx.confirm('保存 API Key 签名设置', `模式：${mode === 'inherit' ? '继承用户默认' : mode === 'enable' ? '强制启用' : '强制禁用'}\n模板：${template.trim() || '使用用户默认模板'}`)) return;
             await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/signature`, { enabled, template: template.trim() || null });
             ctx.notify('API Key 签名设置已保存。'); await ctx.refresh();
           } else if (choice === 'members') {
@@ -1207,21 +1218,133 @@ function keysPage(runtime) {
             await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/tags`, { tagIds });
             ctx.notify('API Key 标签已更新。'); await ctx.refresh();
           }
-          else if (choice === 'config') {
-            if (key.is_owner !== true) { await ctx.show('配置不可查看', '只有 API Key 发起者可读取包含密钥明文的配置。'); return; }
-            if (!await ctx.confirm('显示 Claude Code 配置', '即将显示包含 API Key 明文的环境变量。')) return;
+          else if (choice === 'reveal') {
+            if (key.is_owner !== true) { await ctx.show('Key 不可查看', '只有 API Key 发起者可读取密钥明文。'); return; }
+            if (!await ctx.confirm('显示完整 API Key', `${key.name || key.key_prefix}\n即将显示完整密钥明文；请确认屏幕未共享、周围无人。`)) return;
             const config = await getApiKeyConfig(runtime.client, key.id);
-            const env = config.env || {};
+            const value = config && config.env && config.env.ANTHROPIC_AUTH_TOKEN;
+            await ctx.show('完整 API Key', [
+              `名称：${key.name || '未命名'}`,
+              `完整密钥：${value || '服务器未返回明文'}`,
+              '请勿分享或写入公共配置；如已泄露，请停用并新建 Key。',
+            ].join('\n'));
+          } else if (choice === 'config') {
+            if (key.is_owner !== true) { await ctx.show('配置不可查看', '只有 API Key 发起者可读取包含密钥明文的配置。'); return; }
+            let lib;
+            try { lib = clientConfigLib(); }
+            catch (error) { await ctx.show('客户端配置不可用', error.message); return; }
+            const tool = await ctx.choose('生成客户端配置', CLIENT_CONFIG_TOOLS.map(([value, label]) => ({ label, value })), { description: '配置包含 Key 明文，请在可信终端查看并妥善保管。' });
+            if (tool === null) return;
+            const toolLabel = CLIENT_CONFIG_TOOLS.find(([value]) => value === tool)?.[1] || tool;
+            if (!await ctx.confirm(`生成 ${toolLabel} 配置`, `${key.name || key.key_prefix}\n即将读取包含 API Key 明文的连接配置。`)) return;
+            const config = await getApiKeyConfig(runtime.client, key.id);
+            const env = config && config.env ? config.env : {};
+            let generated;
+            try { generated = lib.generate(tool, { baseUrl: env.ANTHROPIC_BASE_URL, apiKey: env.ANTHROPIC_AUTH_TOKEN, model: lib.defaultModelFor(tool), claudeConfig: config }); }
+            catch (error) { await ctx.show('生成配置失败', error.message || '无法生成此客户端的配置。'); return; }
             const lines = [
-              `API 基础地址：${env.ANTHROPIC_BASE_URL || '未知'}`,
-              `API Key 明文：${env.ANTHROPIC_AUTH_TOKEN || '服务器未返回'}`,
-              `默认模型：${env.ANTHROPIC_MODEL || config.model || '未知'}`,
-              `Haiku 模型：${env.ANTHROPIC_DEFAULT_HAIKU_MODEL || '未设置'}`,
-              `Sonnet 模型：${env.ANTHROPIC_DEFAULT_SONNET_MODEL || '未设置'}`,
-              `Opus 模型：${env.ANTHROPIC_DEFAULT_OPUS_MODEL || '未设置'}`,
-              `思考强度：${config.effortLevel || '未设置'}`,
+              `工具：${generated.title || toolLabel}`,
+              `目标路径：${generated.path || '无'}`,
+              `状态：${generated.supported === false ? `需手动配置${generated.reason ? ` · ${generated.reason}` : ''}` : '可直接写入或粘贴'}`,
+              '',
+              generated.content || '（无配置内容）',
             ];
-            await ctx.show('Claude Code 环境变量（含密钥）', lines.join('\\n'));
+            await ctx.show(`${toolLabel} 配置（含密钥）`, lines.join('\n'));
+          } else if (choice === 'schedule') {
+            let schedule;
+            try { schedule = await runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/schedule`); }
+            catch (error) { await ctx.show('定时配置读取失败', error.message || '无法读取此 API Key 的定时配置。'); return; }
+            const values = await ctx.form('定时启停设置', [
+              { name: 'schedule_enabled', label: '启用定时启停', type: 'boolean', value: schedule.schedule_enabled === true },
+              { name: 'schedule_on_time', label: '每日启用时间（HH:MM）', value: schedule.schedule_on_time ? String(schedule.schedule_on_time).slice(0, 5) : '09:00' },
+              { name: 'schedule_off_time', label: '每日停用时间（HH:MM）', value: schedule.schedule_off_time ? String(schedule.schedule_off_time).slice(0, 5) : '18:00' },
+              { name: 'schedule_days', label: '生效日（0-6，0=周日，逗号分隔）', value: (Array.isArray(schedule.schedule_days) && schedule.schedule_days.length ? schedule.schedule_days : [0, 1, 2, 3, 4, 5, 6]).join(',') },
+              { name: 'schedule_timezone', label: '时区（IANA）', value: schedule.schedule_timezone || 'Asia/Shanghai' },
+            ], { description: '启用后 Key 只在设定时段可用；停用时段请求会被拒绝。' });
+            if (!values) return;
+            const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+            const onTime = String(values.schedule_on_time || '').trim();
+            const offTime = String(values.schedule_off_time || '').trim();
+            const days = [...new Set(String(values.schedule_days || '').split(',').map(item => item.trim()).filter(Boolean).map(Number))];
+            if (days.some(day => !Number.isInteger(day) || day < 0 || day > 6)) { await ctx.show('生效日无效', '请使用 0-6 的整数，0 表示周日，多个值用逗号分隔。'); return; }
+            if (values.schedule_enabled) {
+              if (!timePattern.test(onTime) || !timePattern.test(offTime)) { await ctx.show('时间格式无效', '启用和停用时间请使用 HH:MM 24 小时格式，例如 09:00。'); return; }
+              if (!days.length) { await ctx.show('未选择生效日', '启用定时启停时至少选择一个生效日。'); return; }
+            }
+            const body = {
+              schedule_enabled: values.schedule_enabled === true,
+              schedule_on_time: timePattern.test(onTime) ? onTime : null,
+              schedule_off_time: timePattern.test(offTime) ? offTime : null,
+              schedule_days: days.length ? days.sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6],
+              schedule_timezone: String(values.schedule_timezone || '').trim() || 'Asia/Shanghai',
+            };
+            if (!await ctx.confirm('保存定时启停', `${key.name || key.key_prefix}\n状态：${body.schedule_enabled ? '启用' : '关闭'}\n时段：${body.schedule_on_time || '未设置'} – ${body.schedule_off_time || '未设置'}\n生效日：${body.schedule_days.join(', ')}\n时区：${body.schedule_timezone}`)) return;
+            await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/schedule`, body);
+            ctx.notify('定时启停设置已保存。'); await ctx.refresh();
+          } else if (choice === 'fusion') {
+            let config;
+            let modelsPayload;
+            try {
+              [config, modelsPayload] = await Promise.all([
+                runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/fusion-config`),
+                runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/models`),
+              ]);
+            } catch (error) { await ctx.show('Fusion 配置读取失败', error.message || '无法读取 Fusion 配置或可用模型。'); return; }
+            const available = arrayOrEmpty(modelsPayload && modelsPayload.models);
+            const labelOf = id => available.find(model => String(model.id) === String(id))?.name || String(id);
+            const modelChoice = id => ({ label: `${available.find(model => String(model.id) === String(id))?.provider ? `[${available.find(model => String(model.id) === String(id)).provider}] ` : ''}${labelOf(id)}`, value: String(id) });
+            const panel = new Set(arrayOrEmpty(config && config.panel_models).map(String));
+            let judge = String(config?.judge_model_id || '');
+            let outer = String(config?.outer_model_id || '');
+            let fusionEnabled = config?.fusion_enabled !== false;
+            let synthesisPrompt = config?.fusion_synthesis_prompt_enabled !== false;
+            for (;;) {
+              const action = await ctx.choose(`Fusion 配置 · ${key.name || key.key_prefix}`, [
+                { label: `面板模型：${panel.size} 个`, value: 'panel' },
+                { label: `裁判模型：${judge ? labelOf(judge) : '未设置'}`, value: 'judge' },
+                { label: `外层模型：${outer ? labelOf(outer) : '未设置'}`, value: 'outer' },
+                { label: `Fusion：${fusionEnabled ? '启用' : '禁用'}`, value: 'enabled' },
+                { label: `综合提示净化：${synthesisPrompt ? '开启' : '关闭'}`, value: 'synthesis' },
+                { label: '保存 Fusion 配置', value: 'save' },
+                { label: '取消', value: 'cancel' },
+              ], { description: '面板模型最多 10 个；裁判与外层模型可留空。关闭综合提示净化会保留未经净化的面板内容，存在提示注入风险。' });
+              if (!action || action === 'cancel') return;
+              if (action === 'panel') {
+                if (!available.length) { await ctx.show('没有可用模型', '当前团队没有可用于 Fusion 的模型。'); continue; }
+                const picked = await ctx.choose('Fusion 面板模型（多选）', [
+                  ...available.map(model => ({ label: `${panel.has(String(model.id)) ? '✓' : '○'} ${model.provider ? `[${model.provider}] ` : ''}${model.name || model.id}`, value: String(model.id) })),
+                  { label: '完成面板选择', value: '__done__' },
+                ], { description: `已选 ${panel.size} 个，最多 10 个。` });
+                if (!picked || picked === '__done__') continue;
+                if (panel.has(picked)) panel.delete(picked);
+                else if (panel.size >= 10) { await ctx.show('面板已满', 'Fusion 面板最多 10 个模型。'); }
+                else panel.add(picked);
+                continue;
+              }
+              if (action === 'judge' || action === 'outer') {
+                const picked = await ctx.choose(action === 'judge' ? '选择裁判模型' : '选择外层模型', [
+                  { label: '不设置', value: '' },
+                  ...available.map(modelChoice),
+                ], { description: '留空时使用 Key 的默认路由模型。' });
+                if (picked === null) continue;
+                if (action === 'judge') judge = picked; else outer = picked;
+                continue;
+              }
+              if (action === 'enabled') { fusionEnabled = !fusionEnabled; continue; }
+              if (action === 'synthesis') { synthesisPrompt = !synthesisPrompt; continue; }
+              if (action === 'save') {
+                const body = {
+                  panel_models: [...panel],
+                  judge_model_id: judge,
+                  outer_model_id: outer,
+                  fusion_enabled: fusionEnabled,
+                  fusion_synthesis_prompt_enabled: synthesisPrompt,
+                };
+                if (!await ctx.confirm('保存 Fusion 配置', `${key.name || key.key_prefix}\nFusion：${fusionEnabled ? '启用' : '禁用'}\n面板：${body.panel_models.length ? body.panel_models.map(labelOf).join('、') : '无'}\n裁判：${judge ? labelOf(judge) : '未设置'}\n外层：${outer ? labelOf(outer) : '未设置'}\n综合提示净化：${synthesisPrompt ? '开启' : '关闭'}`)) continue;
+                await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/fusion-config`, body);
+                ctx.notify('Fusion 配置已保存。'); await ctx.refresh(); return;
+              }
+            }
           } else if (choice === 'toggle') {
             const enabled = key.enabled === false;
             if (!await ctx.confirm(enabled ? '启用 API Key' : '停用 API Key', `${key.name || key.key_prefix}\n停用后使用该 Key 的客户端将无法调用。`)) return;
@@ -1386,16 +1509,17 @@ function keysPage(runtime) {
           } },
           { label: '新建 API Key', toolbar: true, run: async ctx => {
             const values = await ctx.form('新建 API Key', [
+              { name: 'name', label: '名称', value: 'CrewRouter CLI' },
               { name: 'expiresIn', label: '有效小时数（留空永久）', value: '' },
               { name: 'customModelName', label: '自定义模型名（可选）', value: '' },
-            ], { description: '创建后原始 Key 只显示一次。默认权限与服务器一致，仅开放模型网关调用。', submitLabel: '继续' });
+            ], { description: '创建后原始 Key 只显示一次；默认权限与服务器一致，仅开放模型网关调用。', submitLabel: '继续' });
             if (!values) return;
             let permissions;
             try {
               const catalog = await loadPermissionCatalog(runtime);
               permissions = await chooseApiKeyPermissions(ctx, catalog, catalog.defaultPermissions);
             } catch (error) { await ctx.show('API Key 权限目录不可用', `无法安全读取服务器权限目录，未创建 Key：${error.message}`); return; }
-            if (!await ctx.confirm('确认创建 API Key', `名称：${values.name || 'CrewRouter CLI'}\\n有效期：${values.expiresIn ? `${values.expiresIn} 小时` : '永久'}\\n权限：${permissions.length} 项。原始 Key 只会显示一次，请安全保存。`)) return;
+            if (!await ctx.confirm('确认创建 API Key', `名称：${values.name || 'CrewRouter CLI'}\n有效期：${values.expiresIn ? `${values.expiresIn} 小时` : '永久'}\n权限：${permissions.length} 项。原始 Key 只会显示一次，请安全保存。`)) return;
             const result = await runtime.client.post('/api/user/api-keys', {
               name: values.name || 'CrewRouter CLI',
               ...(values.expiresIn ? { expiresIn: Number(values.expiresIn) } : {}),
