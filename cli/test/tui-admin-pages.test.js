@@ -986,3 +986,42 @@ test('admin model library batch operations enable all models matching current fi
   const write = calls.find(call => call.path === '/api/admin/models/batch-update');
   assert.deepEqual(write.options.body, { ids: ['m1'], enabled: true });
 });
+
+test('Team model batch supports provider/name filters and multi-member add', async () => {
+  const calls = [];
+  const runtime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test', adminSelectedTeamId: 7 };
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/teams') return [{ id: 7, name: 'Team Seven', member_count: 1, created_at: '2026-11-20T00:00:00Z' }];
+    if (path.endsWith('/members') && !options.method) return [{ id: 9, username: 'alice' }];
+    if (path.endsWith('/rules')) return [];
+    if (path.endsWith('/models') && !options.method) return [
+      { model_id: 'm1', name: 'Claude One', provider_id: 'p1', provider_name: 'Anthropic', enabled: true },
+      { model_id: 'm2', name: 'GPT Four', provider_id: 'p2', provider_name: 'OpenAI', enabled: false },
+    ];
+    if (path === '/api/admin/users') return { items: [{ id: 11, username: 'bob', email: 'b@example.test' }, { id: 12, username: 'carol' }] };
+    if (path.endsWith('/models/batch')) return { updated: 1, modelIds: ['m2'] };
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'admin-teams');
+  const detail = await page.load(api);
+  const section = detail.sections[0];
+  await section.actions.find(action => action.label === '按供应商批量授权模型').run({
+    choose: async title => title === '选择模型供应商' ? 'p2' : title === '批量设置供应商模型授权' ? false : null,
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  assert.deepEqual(calls.find(call => call.path.endsWith('/models/batch')).options.body, { enabled: false, provider: 'p2' });
+  await section.actions.find(action => action.label === '按名称批量授权模型').run({
+    ask: async () => 'gpt',
+    choose: async () => true,
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  assert.deepEqual(calls.filter(call => call.path.endsWith('/models/batch')).at(-1).options.body, { enabled: true, namePattern: 'gpt' });
+  const queue = ['11', '12', '__done__'];
+  await section.actions.find(action => action.label.startsWith('添加成员到团队')).run({
+    ask: async () => '', choose: async () => queue.shift(),
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  const addCall = calls.find(call => call.path.endsWith('/members') && call.options.method === 'POST');
+  assert.deepEqual(addCall.options.body, { userIds: ['11', '12'] });
+});
