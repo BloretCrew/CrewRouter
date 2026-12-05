@@ -394,7 +394,7 @@ test('user settings show readable profile/signature fields and edit the complete
 test('admin OAuth clients mirror web columns and support scoped client lifecycle actions', async () => {
   const calls = [];
   const scopeCatalog = [{ scope: 'gateway:invoke', description: '通过网关调用模型接口' }, { scope: 'events:report', description: '仅向 CrewRouter 上报客户端使用事件' }];
-  const clients = [{ client_id: 'custom-app', name: 'Custom App', type: 'confidential', source: 'database', editable: true, enabled: true, scopes: ['gateway:invoke'], redirect_uris: ['https://app.example/callback'], has_secret: true, secret_hint: 'abc123', description: 'Internal' }, { client_id: 'builtin-cli', name: 'Built-in CLI', type: 'public', source: 'builtin', editable: false, enabled: true, scopes: ['gateway:invoke'], redirect_uris: ['http://127.0.0.1/callback'], has_secret: false }];
+  const clients = [{ client_id: 'custom-app', name: 'Custom App', type: 'confidential', source: 'database', editable: true, enabled: true, scopes: ['gateway:invoke'], redirect_uris: ['https://app.example/callback'], has_secret: true, secret_hint: 'abc123', logo_uri: '/icons/custom.svg', description: 'Internal' }, { client_id: 'builtin-cli', name: 'Built-in CLI', type: 'public', source: 'builtin', editable: false, enabled: true, scopes: ['gateway:invoke'], redirect_uris: ['http://127.0.0.1/callback'], has_secret: false }];
   const api = async (path, options = {}) => {
     calls.push({ path, options });
     if (path === '/api/admin/oauth-clients') return { clients, scopes: scopeCatalog };
@@ -410,15 +410,18 @@ test('admin OAuth clients mirror web columns and support scoped client lifecycle
   assert.deepEqual(builtInOptions.map(option => option.value), ['detail']);
   assert.match(builtInDetail, /回调地址：http:\/\/127\.0\.0\.1\/callback/);
   const confidentialOptions = [];
-  await data.sections[0].rows[0].run({ choose: async (_title, options) => { confidentialOptions.push(...options); return null; } });
+  let customDetail = '';
+  await data.sections[0].rows[0].run({ choose: async (_title, options) => { confidentialOptions.push(...options); if (options.some(option => option.value === 'detail')) return null; }, show: async (_title, body) => { customDetail = body; } });
   assert.ok(confidentialOptions.some(option => option.value === 'rotate'));
+  await data.sections[0].rows[0].run({ choose: async () => 'detail', show: async (_title, body) => { customDetail = body; } });
+  assert.match(customDetail, /图标：\/icons\/custom\.svg/);
   const publicClient = { ...clients[0], client_id: 'public-app', type: 'public' };
   const publicData = await pageById('admin-oauth-clients').load(async () => ({ clients: [publicClient], scopes: scopeCatalog }));
   const publicOptions = [];
   await publicData.sections[0].rows[0].run({ choose: async (_title, options) => { publicOptions.push(...options); return null; } });
   assert.ok(!publicOptions.some(option => option.value === 'rotate'), 'public OAuth clients have no secret to rotate');
   const choices = ['events:report', '__done__'];
-  const formData = { name: 'New Client', clientId: '', type: 'public', redirects: 'https://client.example/cb', allowLoopbackAnyPath: false, description: '', enabled: true };
+  const formData = { name: 'New Client', clientId: '', type: 'public', redirects: 'https://client.example/cb', allowLoopbackAnyPath: false, logo_uri: '/icons/new.svg', description: '', enabled: true };
   await data.actions.find(action => action.label === '新建 OAuth 应用').run({
     choose: async () => choices.shift(),
     form: async () => formData,
@@ -430,6 +433,7 @@ test('admin OAuth clients mirror web columns and support scoped client lifecycle
   assert.deepEqual(create.options.body.scopes, ['gateway:invoke', 'events:report']);
   assert.deepEqual(create.options.body.redirectUris, ['https://client.example/cb']);
   assert.equal(create.options.body.type, 'public');
+  assert.equal(create.options.body.logo_uri, '/icons/new.svg');
 });
 
 test('admin retention page mirrors web thresholds, validates saves and runs preview tasks', async () => {

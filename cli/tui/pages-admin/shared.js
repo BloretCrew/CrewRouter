@@ -55,6 +55,7 @@ async function editOAuthClient(ctx, api, client, scopeOptions) {
     { name: 'type', label: '客户端类型', value: client?.type || 'public', options: [{ value: 'public', label: '公共客户端（原生应用 / CLI / SPA，无密钥，强制 PKCE）' }, { value: 'confidential', label: '机密客户端（服务端应用，需要密钥）' }] },
     { name: 'redirects', label: '回调地址（每行一个）', value: array(client?.redirect_uris).join('\n') },
     { name: 'allowLoopbackAnyPath', label: '允许任意回环路径', type: 'boolean', value: client?.allow_loopback_any_path === true },
+    { name: 'logo_uri', label: '应用图标路径（/icons/ 或 /assets/ 下，可空）', value: client?.logo_uri || '' },
     { name: 'description', label: '说明', value: client?.description || '' },
     { name: 'enabled', label: '启用该应用', type: 'boolean', value: client ? client.enabled === true : true },
     ...(client ? [{ name: 'rotateSecret', label: '同时轮换客户端密钥', type: 'boolean', value: false }] : []),
@@ -64,9 +65,9 @@ async function editOAuthClient(ctx, api, client, scopeOptions) {
   const name = String(values.name || '').trim();
   const redirectUris = String(values.redirects || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   if (!name || (!redirectUris.length && values.allowLoopbackAnyPath !== true)) { await ctx.show('应用信息无效', '名称不能为空；至少填写一个回调地址，或明确启用任意回环路径。'); return; }
-  const payload = { name, type: values.type, redirectUris, allowLoopbackAnyPath: values.allowLoopbackAnyPath === true, scopes: [...currentScopes], description: String(values.description || '').trim(), enabled: values.enabled === true, rotateSecret: values.rotateSecret === true };
+  const payload = { name, type: values.type, redirectUris, allowLoopbackAnyPath: values.allowLoopbackAnyPath === true, scopes: [...currentScopes], logo_uri: String(values.logo_uri || '').trim(), description: String(values.description || '').trim(), enabled: values.enabled === true, rotateSecret: values.rotateSecret === true };
   if (!client && String(values.clientId || '').trim()) payload.clientId = String(values.clientId).trim();
-  if (!await ctx.confirm(client ? '保存 OAuth 应用' : '创建 OAuth 应用', `${name}\n类型：${payload.type === 'confidential' ? '机密客户端' : '公共客户端'}\n权限：${payload.scopes.join('、')}\n回调：${redirectUris.length} 个${payload.allowLoopbackAnyPath ? ' · 允许任意回环路径' : ''}${payload.rotateSecret ? '\n同时轮换密钥，旧密钥及令牌会失效。' : ''}`)) return;
+  if (!await ctx.confirm(client ? '保存 OAuth 应用' : '创建 OAuth 应用', `${name}\n类型：${payload.type === 'confidential' ? '机密客户端' : '公共客户端'}\n权限：${payload.scopes.join('、')}\n回调：${redirectUris.length} 个${payload.allowLoopbackAnyPath ? ' · 允许任意回环路径' : ''}\n图标：${payload.logo_uri || '默认图标'}${payload.rotateSecret ? '\n同时轮换密钥，旧密钥及令牌会失效。' : ''}`)) return;
   const path = client ? `/api/admin/oauth-clients/${encodeURIComponent(client.client_id)}` : '/api/admin/oauth-clients';
   const result = await api(path, { method: client ? 'PUT' : 'POST', body: payload });
   if (result.client_secret) await ctx.show('客户端密钥（仅显示一次）', `${result.warning || '请立即安全保存此密钥。'}\n\n${result.client_secret}`);
