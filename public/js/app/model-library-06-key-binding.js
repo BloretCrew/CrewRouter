@@ -107,8 +107,13 @@
                 data-key-id="${key.id}"
                 onclick="app.selectLibraryKey(${key.id}, event)"
                 title="${t('再次点击打开菜单')}">${keyName}</button>`;
+      const switchBtn = keys.length > 1
+        ? `<button type="button" class="blora-button ml-mobile-key-switch-btn" data-variant="ghost" data-size="sm"
+                onclick="event.stopPropagation();app.openMobileLibraryKeyPicker()"
+                aria-label="${escapeHtml(t('切换 Key'))}">${escapeHtml(t('切换'))} (${keys.length})</button>`
+        : '';
       // 当前 Key 按钮与下方完整的 Key 切换列表分开，列表放在状态时间线后。
-      const keyValueHtml = `<span class="ml-binding-key-value">${keyBtn}</span>`;
+      const keyValueHtml = `<span class="ml-binding-key-value">${keyBtn}${switchBtn}</span>`;
       const keySwitchRow = `<div class="ml-binding-key-switch-row"><span id="libraryKeyChips" class="ml-key-switch"></span></div>`;
       const bindTarget = this._libraryBindTarget || 'default';
       const isHarnessMode = bindTarget !== 'default';
@@ -362,6 +367,81 @@
       this._renderLibraryKeySelector();
     },
 
+    openMobileLibraryKeyPicker() {
+      const keys = [...(this._libraryKeys || [])].sort((a, b) => {
+        const aTime = a.last_used_at ? new Date(a.last_used_at).getTime() : 0;
+        const bTime = b.last_used_at ? new Date(b.last_used_at).getTime() : 0;
+        return bTime - aTime;
+      });
+      if (!keys.length || typeof Dialog === 'undefined') return;
+      const selectedId = String(this._librarySelectedKeyId ?? keys[0]?.id ?? '');
+      const buildListHtml = (query = '') => {
+        const q = query.trim().toLowerCase();
+        const filtered = q
+          ? keys.filter(k => {
+              const name = (k.name || 'API Key').toLowerCase();
+              const model = (k.current_model_name || k.current_model_id || '').toLowerCase();
+              const group = (k.is_co_key ? t('Co-Key') : (k.key_group || '')).toLowerCase();
+              return name.includes(q) || model.includes(q) || group.includes(q);
+            })
+          : keys;
+        if (!filtered.length) {
+          return `<div class="m-key-picker__empty">${escapeHtml(t('没有匹配的 API Key'))}</div>`;
+        }
+        const groups = new Map();
+        for (const key of filtered) {
+          const groupName = key.is_co_key ? t('Co-Key') : (String(key.key_group || '').trim() || t('未分组'));
+          if (!groups.has(groupName)) groups.set(groupName, []);
+          groups.get(groupName).push(key);
+        }
+        return [...groups.entries()].map(([groupName, groupKeys]) => `
+          <div class="m-key-picker__group">
+            <div class="m-key-picker__group-title">${escapeHtml(groupName)}</div>
+            <div class="m-key-picker__card">
+              ${groupKeys.map(key => {
+                const isSelected = String(key.id) === selectedId;
+                const keyName = key.name || 'API Key';
+                const modelName = key.current_model_name || key.current_model_id || '';
+                const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
+                const isActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
+                return `<button type="button" class="m-key-picker__row${isSelected ? ' is-selected' : ''}" data-pick-key-id="${escapeHtml(String(key.id))}">
+                  <span class="m-key-picker__main">
+                    <span class="m-key-picker__name-row">
+                      ${isActive ? '<span class="ml-key-choice-activity" aria-hidden="true"></span>' : ''}
+                      <span class="m-key-picker__name">${escapeHtml(keyName)}</span>
+                    </span>
+                    <span class="m-key-picker__model${modelName ? '' : ' is-unbound'}">${escapeHtml(modelName || t('未绑定'))}</span>
+                  </span>
+                  ${isSelected ? '<span class="m-key-picker__check" aria-hidden="true">✓</span>' : ''}
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+        `).join('');
+      };
+
+      const searchHtml = keys.length > 5
+        ? `<div class="m-key-picker__search-wrap"><input type="search" class="blora-input m-key-picker__search" placeholder="${escapeHtml(t('搜索 API Key 或模型...'))}" aria-label="${escapeHtml(t('搜索 API Key'))}"></div>`
+        : '';
+      const dialog = Dialog.showModal({
+        title: `${escapeHtml(t('选择 API Key'))} (${keys.length})`,
+        width: 'min(480px, 96vw)',
+        content: `<div class="m-key-picker">${searchHtml}<div class="m-key-picker__list">${buildListHtml()}</div></div>`
+      });
+      const root = dialog.element;
+      const listEl = root.querySelector('.m-key-picker__list');
+      const searchEl = root.querySelector('.m-key-picker__search');
+      if (searchEl && listEl) {
+        searchEl.addEventListener('input', () => setHTML(listEl, buildListHtml(searchEl.value)));
+      }
+      listEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pick-key-id]');
+        if (!btn) return;
+        this.selectLibraryKey(btn.dataset.pickKeyId, null, { forceSelect: true });
+        dialog.close();
+      });
+    },
+
     selectLibraryKey(keyId, event, options = {}) {
       event?.stopPropagation?.();
       const id = Number(keyId);
@@ -459,6 +539,14 @@
       const hasBinding = bindTarget === 'default'
         ? !!(key.current_model_id || key.current_model_name)
         : !!this._getKeyHarnessBinding(key, bindTarget);
+      const switchKeyItem = (this._libraryKeys || []).length > 1
+        ? `<button type="button" class="library-key-bubble-item m-only-bubble-item" role="menuitem"
+                onclick="app.closeLibraryKeyBubble();app.openMobileLibraryKeyPicker()">
+          <span class="library-key-bubble-item-main">${escapeHtml(t('切换 API Key'))}</span>
+          <span class="library-key-bubble-item-meta">${(this._libraryKeys || []).length}</span>
+        </button>
+        <div class="expand-dropdown-divider m-only-bubble-item"></div>`
+        : '';
       setHTML(menu, submenu ? `
         <button type="button" class="library-key-bubble-item" role="menuitem" onclick="app.toggleLibraryKeyHarnessSubmenu(false)">
           <span class="library-key-bubble-item-main">← ${escapeHtml(t('返回 Key 菜单'))}</span>
@@ -467,6 +555,7 @@
         <div class="library-key-bubble-section-label">${escapeHtml(t('按 Harness 工具绑定'))}</div>
         ${harnessItems}
       ` : `
+        ${switchKeyItem}
         <button type="button" class="library-key-bubble-item" role="menuitem"
                 onclick="app.onLibraryKeyBubbleLocate()">
           <span class="library-key-bubble-item-main">跳转到绑定模型</span>
