@@ -234,6 +234,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             { label: '测试连通性', value: 'ping' },
             { label: '查询额度', value: 'quota' },
             { label: '前往供应商编辑', value: 'edit' },
+            { label: '模型归因（网页）', value: 'trace-provider' },
             { label: '前往 TEAM 管理', value: 'teams' },
           ], { description: `${pid}${p.base_url ? ` · ${p.base_url}` : ''}` });
           if (!action) return;
@@ -281,6 +282,12 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             await ctx.show('供应商额度', lines.join('\n') || '未返回额度数据。');
           } else if (action === 'edit') {
             await ctx.navigate('providers');
+          } else if (action === 'trace-provider') {
+            const url = `${runtime.client.baseUrl}/admin#adminModelLibrary`;
+            const opened = require('../../lib/context').openBrowser(url);
+            await ctx.show('供应商模型归因（网页）', opened
+              ? `已在浏览器打开管理端模型库，请在 ${name} 的“模型归因”面板中选择目标模型。`
+              : `供应商模型归因需要在网页端操作，请打开：\n${url}\n在 ${name} 的“模型归因”面板中选择目标模型。`);
           } else if (action === 'teams') {
             await ctx.navigate('admin-teams');
           }
@@ -337,6 +344,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             ...(teamId ? [{ label: teamOn ? '取消此 TEAM 授权' : '授权给此 TEAM', value: 'toggle-team' }] : []),
             { label: '测试模型', value: 'test' },
             { label: '查看 24h 调用状态', value: 'uptime' },
+            { label: '模型归因（网页）', value: 'trace' },
             { label: '查看详情', value: 'detail' },
             { label: '前往模型管理编辑', value: 'models' },
           ];
@@ -382,6 +390,12 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               detail.granularity ? `聚合粒度：${detail.granularity}` : '',
             ].filter(Boolean).join('\n'));
             return;
+          } else if (action === 'trace') {
+            const url = `${runtime.client.baseUrl}/admin#adminModelLibrary`;
+            const opened = require('../../lib/context').openBrowser(url);
+            await ctx.show('模型归因（网页）', opened
+              ? `已在浏览器打开管理端模型库，请在 ${name} 的“模型归因”面板中发起指纹检测。`
+              : `模型归因需要在网页端操作，请打开：\n${url}\n在 ${name} 的“模型归因”面板中发起检测。`);
           } else if (action === 'models') {
             await ctx.navigate('admin-models');
           }

@@ -1,6 +1,33 @@
 'use strict';
-const { text, formatTime, array, modelMultiplierLabel, itemsOf, display } = require('./shared');
+const { text, formatTime, array, modelMultiplierLabel, itemsOf, display, fs, path } = require('./shared');
 const { progressSpans, uptimeSpans } = require('../graphics');
+
+async function saveTraceReportExport(ctx, api, publicId, format) {
+  const destination = String(await ctx.ask('导出文件保存路径', { defaultValue: path.resolve(process.cwd(), `trace-${publicId}.${format}`) }) || '').trim();
+  if (!destination) return;
+  if (!path.isAbsolute(destination) || [...destination].some(character => { const code = character.charCodeAt(0); return code < 32 || code === 127; })) {
+    await ctx.show('导出路径无效', '请提供不含控制字符的绝对文件路径。');
+    return;
+  }
+  const target = path.resolve(destination);
+  let stat = null;
+  try { stat = await fs.lstat(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (stat && (!stat.isFile() || stat.isSymbolicLink())) { await ctx.show('无法导出到此路径', '目标必须是普通文件；为避免覆盖目录或符号链接，已取消导出。'); return; }
+  const response = await api(`/api/user/trace-sessions/${encodeURIComponent(publicId)}/export`, { query: { format }, raw: true, maxBytes: 64 * 1024 * 1024 });
+  if (Number(response.statusCode || 0) < 200 || Number(response.statusCode || 0) >= 300) { await ctx.show('导出失败', `跟踪报告导出失败（HTTP ${response.statusCode || '未知'}），未写入文件。`); return; }
+  const content = String(response.text || '');
+  if (format === 'json') {
+    try { JSON.parse(content); } catch (_) { await ctx.show('导出失败', '服务器返回的内容不是有效 JSON，已取消写入。'); return; }
+  } else if (!String(response.headers?.['content-type'] || '').toLowerCase().includes('text/csv')) {
+    await ctx.show('导出失败', '服务器未返回 CSV 文件，已取消写入。');
+    return;
+  }
+  if (stat && !await ctx.confirm('覆盖已有文件', `${target}\n现有文件将被替换，是否继续？`)) return;
+  if (stat) await fs.writeFile(target, content, { encoding: 'utf8', flag: 'w', mode: 0o600 });
+  else { const handle = await fs.open(target, 'wx', 0o600); try { await handle.writeFile(content, 'utf8'); } finally { await handle.close(); } }
+  await fs.chmod(target, 0o600).catch(() => {});
+  ctx.notify(`已导出跟踪报告：${target}`);
+}
 module.exports = (runtime, adminOnly) => ({
       id: 'model-library', label: '模型库', description: '',
       async load(api) {
@@ -167,7 +194,14 @@ module.exports = (runtime, adminOnly) => ({
             await ctx.refresh();
             return;
           }
-          if (choice === 'trace') { await ctx.show('模型归因', `请前往网页模型库打开 ${name} 查看「模型归因」追踪面板。`); return; }
+          if (choice === 'trace') {
+            const url = `${runtime.client.baseUrl}/console#modelLibrary`;
+            const opened = require('../../lib/context').openBrowser(url);
+            await ctx.show('模型归因（网页）', opened
+              ? `已在浏览器打开模型库，请在 ${name} 的“模型归因”面板中发起指纹检测。`
+              : `模型归因需要在网页端操作，请打开：\n${url}\n在 ${name} 的“模型归因”面板中发起检测。`);
+            return;
+          }
           if (choice === 'owner-edit') {
             await ctx.navigate('my-upstream');
             ctx.notify('请在「我的上游 · 模型」中编辑该模型。');
@@ -714,6 +748,50 @@ module.exports = (runtime, adminOnly) => ({
           ...(!globalSearch ? modelDirSection : []),
           ...(libraryResult.status === 'rejected' ? [{ title: '加载失败', rows: [{ label: libraryResult.reason.message || '模型目录不可用' }] }] : []),
         ];
-        return { sections, status: libraryStatus, actions: [] };
+        return { sections, status: libraryStatus, actions: [
+          { label: '跟踪报告', run: async ctx => {
+            const [unviewedSettled, allSettled] = await Promise.allSettled([
+              api('/api/user/trace-sessions', { query: { unviewed: 1 } }),
+              api('/api/user/trace-sessions'),
+            ]);
+            const allReports = array(allSettled.status === 'fulfilled' ? allSettled.value : []);
+            const unviewed = array(unviewedSettled.status === 'fulfilled' ? unviewedSettled.value : []);
+            if (!allReports.length) { await ctx.show('跟踪报告', '暂无已完成的跟踪报告。'); return; }
+            const unviewedIds = new Set(unviewed.map(report => String(report.public_id)));
+            const summaryText = report => {
+              const summary = report.summary || {};
+              return `${Number(summary.requests || 0)} 项请求 · 成功 ${Number(summary.succeeded || 0)} · 失败 ${Number(summary.failed || 0)} · ${Number(summary.tokens || 0).toLocaleString()} tokens`;
+            };
+            const publicId = await ctx.choose('跟踪报告', allReports.map(report => ({
+              label: `${unviewedIds.has(String(report.public_id)) ? '● ' : ''}${report.public_id} · ${report.api_key_name || '已删除 Key'} · ${summaryText(report)} · ${formatTime(report.started_at)}`,
+              value: String(report.public_id),
+            })), { description: `未查看 ${unviewed.length} 份 · 共 ${allReports.length} 份；打开报告后会标记为已查看。` });
+            if (!publicId) return;
+            const detail = await api(`/api/user/trace-sessions/${encodeURIComponent(publicId)}`);
+            const session = detail.session || allReports.find(report => String(report.public_id) === String(publicId)) || {};
+            const events = array(detail.events);
+            const summary = session.summary || {};
+            const lines = [
+              `报告：${session.public_id || publicId}`,
+              `API Key：${session.api_key_name || '已删除 Key'}`,
+              `开始时间：${formatTime(session.started_at)}${session.completed_at ? ` · 完成：${formatTime(session.completed_at)}` : ''}`,
+              `请求：${Number(summary.requests ?? events.length)} 项 · 成功 ${Number(summary.succeeded || 0)} · 失败 ${Number(summary.failed || 0)} · ${Number(summary.tokens || 0).toLocaleString()} tokens`,
+              events.length ? '事件：' : '暂无事件。',
+              ...events.slice(0, 20).map(event => {
+                const semantics = event.semantics ? (typeof event.semantics === 'string' ? event.semantics : JSON.stringify(event.semantics)) : '';
+                const model = event.response_model || event.resolved_model || event.requested_model || event.model_id || '—';
+                return `${formatTime(event.created_at)} · ${event.request_type || '请求'}${semantics ? ` · ${semantics}` : ''} · ${model} · ${event.ok === false ? `失败${event.http_status ? ` (${event.http_status})` : ''}` : '成功'} · ${Number(event.tokens_used || 0).toLocaleString()} tokens · ${event.latency_ms != null ? `${Math.round(Number(event.latency_ms))} ms` : '—'}`;
+              }),
+              events.length > 20 ? `…另有 ${events.length - 20} 条事件未展开` : '',
+            ].filter(Boolean);
+            await ctx.show(`跟踪报告 · ${session.public_id || publicId}`, lines.join('\n'));
+            const formatChoice = await ctx.choose('导出跟踪报告', [
+              { label: '导出 JSON', value: 'json' },
+              { label: '导出 CSV', value: 'csv' },
+              { label: '不导出', value: '' },
+            ], { description: '报告导出包含完整请求与响应内容，请妥善保管。' });
+            if (formatChoice) await saveTraceReportExport(ctx, api, publicId, formatChoice);
+          } },
+        ] };
       },
     });

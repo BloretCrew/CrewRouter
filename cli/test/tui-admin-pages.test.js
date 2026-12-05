@@ -1066,7 +1066,7 @@ test('admin model library shows 24h uptime bars and a full uptime timeline', asy
   const card = section.cards[0];
   assert.ok(card.lines.some(line => line.spans.some(span => span.text === '▇')), 'model card should render an uptime bar');
   let shown = '';
-  await card.run({ choose: async () => 'uptime', show: async (_title, body) => { shown = body; } });
+  await card.run({ choose: async (_title, options) => { assert.ok(options.some(option => option.value === 'trace')); return 'uptime'; }, show: async (_title, body) => { shown = body; } });
   assert.match(shown, /近 24 小时可用率：99\.50%/);
   assert.match(shown, /成功请求：20/);
   assert.ok(calls.some(call => call.path === '/api/admin/models/uptime' && call.options.query.ids === 'm1'));
@@ -1083,7 +1083,7 @@ test('admin model management exposes a 24h uptime timeline from the model menu',
   };
   const data = await pageById('admin-models').load(api);
   let shown = '';
-  await data.sections[0].rows[0].run({ choose: async (_title, options) => { assert.ok(options.some(option => option.value === 'uptime')); return 'uptime'; }, show: async (_title, body) => { shown = body; } });
+  await data.sections[0].rows[0].run({ choose: async (_title, options) => { assert.ok(options.some(option => option.value === 'uptime')); assert.ok(options.some(option => option.value === 'trace')); return 'uptime'; }, show: async (_title, body) => { shown = body; } });
   assert.match(shown, /近 24 小时可用率：98\.25%/);
   assert.match(shown, /Degraded/);
   assert.match(shown, /成功请求：100 · 失败请求：2/);

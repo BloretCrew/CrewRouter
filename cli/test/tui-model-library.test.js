@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const { buildPages } = require('../tui/pages');
 const { runPagedTui } = require('../tui/engine');
 const { terminal, tick, until, clickText } = require('./helpers/tty');
@@ -158,6 +161,50 @@ test('model library hides and unhides individual providers', async () => {
     notify() {}, refresh: async () => {},
   });
   assert.deepEqual(calls.find(call => call.path === '/api/user/model-library/hidden').options.body, { scope: 'provider', teamId: 2, providerId: 'p1', hidden: false });
+});
+
+test('model library lists unviewed trace reports and exports report JSON', async () => {
+  const calls = [];
+  const reports = [
+    { public_id: 'tr-new', api_key_name: 'Main Key', started_at: '2026-12-01T00:00:00Z', summary: { requests: 3, succeeded: 2, failed: 1, tokens: 1234 } },
+    { public_id: 'tr-old', api_key_name: 'Old Key', started_at: '2026-11-30T00:00:00Z', summary: { requests: 1, succeeded: 1, failed: 0, tokens: 20 } },
+  ];
+  const api = async (endpoint, options = {}) => {
+    calls.push({ endpoint, options });
+    if (endpoint === '/api/user/model-library') return { teams: [], starred_models: [], available_series: [], total_models: 0 };
+    if (endpoint === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', permissions: ['gateway.chat'], model_queue: [] }];
+    if (endpoint === '/api/user/provider-tags') return [];
+    if (endpoint === '/api/user/providers/quota') return { providers: [] };
+    if (endpoint === '/api/user/api-keys/1/models') return { queue: [] };
+    if (endpoint === '/api/user/trace-sessions' && options.query?.unviewed === 1) return [reports[0]];
+    if (endpoint === '/api/user/trace-sessions') return reports;
+    if (endpoint === '/api/user/trace-sessions/tr-new') return { session: reports[0], events: [{ created_at: '2026-12-01T00:00:01Z', request_type: 'messages', ok: false, http_status: 502, resolved_model: 'm1', tokens_used: 12, latency_ms: 30, semantics: { route: 'fallback' } }] };
+    if (endpoint === '/api/user/trace-sessions/tr-new/export') return { statusCode: 200, headers: { 'content-type': 'application/json' }, text: '{"session":{"public_id":"tr-new"},"events":[]}' };
+    return {};
+  };
+  const page = buildPages(makeRuntime()).find(item => item.id === 'model-library');
+  const data = await page.load(api);
+  const action = data.actions.find(item => item.label === '跟踪报告');
+  assert.ok(action, 'trace report action should be available');
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cr-trace-export-'));
+  const target = path.join(tempDir, 'trace.json');
+  let shown = '';
+  let stage = 'report';
+  await action.run({
+    choose: async (_title, options) => {
+      if (stage === 'report') { stage = 'format'; assert.ok(options[0].label.startsWith('● tr-new')); return 'tr-new'; }
+      assert.ok(options.some(option => option.value === 'json'));
+      return 'json';
+    },
+    show: async (_title, body) => { shown = body; },
+    ask: async () => target,
+    confirm: async () => true,
+    notify() {}, refresh: async () => {},
+  });
+  assert.match(shown, /请求：3 项 · 成功 2 · 失败 1 · 1,234 tokens/);
+  assert.match(shown, /messages · \{"route":"fallback"\} · m1 · 失败 \(502\)/);
+  assert.equal(await fs.readFile(target, 'utf8'), '{"session":{"public_id":"tr-new"},"events":[]}');
+  await fs.rm(tempDir, { recursive: true, force: true });
 });
 
 test('model library sets harness-specific model bindings', async () => {

@@ -47,9 +47,17 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             limits: `${Number(item.rate_limit_rpm || 0) || '不限'} 次/分 · ${Number(item.rate_limit_tpm || 0) || '不限'} Token/分`,
             state: `${item.enabled === false ? '已停用' : '已启用'} · ${testState}`,
           }, detail: `${selectedIds.has(String(item.id)) ? '已选中 · ' : ''}${details}`, run: async ctx => {
-            const choice = await ctx.choose('模型操作', [{ label: selectedIds.has(String(item.id)) ? '取消选择' : '加入批量选择', value: 'select' }, { label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '测试模型', value: 'test' }, { label: '查看 24h 调用状态', value: 'uptime' }, { label: '删除模型', value: 'delete' }]);
+            const choice = await ctx.choose('模型操作', [{ label: selectedIds.has(String(item.id)) ? '取消选择' : '加入批量选择', value: 'select' }, { label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '测试模型', value: 'test' }, { label: '查看 24h 调用状态', value: 'uptime' }, { label: '模型归因（网页）', value: 'trace' }, { label: '删除模型', value: 'delete' }]);
             if (choice === 'select') { if (selectedIds.has(String(item.id))) selectedIds.delete(String(item.id)); else selectedIds.add(String(item.id)); runtime.adminModelSelectedIds = [...selectedIds]; await ctx.refresh(); }
             if (choice === 'detail') await ctx.show(`模型详情 · ${item.alias || item.name || item.id}`, details);
+            if (choice === 'trace') {
+              const url = `${runtime.client.baseUrl}/admin#adminModelLibrary`;
+              const opened = require('../../lib/context').openBrowser(url);
+              await ctx.show('模型归因（网页）', opened
+                ? `已在浏览器打开管理端模型库，请在 ${item.alias || item.name || item.id} 的“模型归因”面板中发起指纹检测。`
+                : `模型归因需要在网页端操作，请打开：\n${url}\n在 ${item.alias || item.name || item.id} 的“模型归因”面板中发起检测。`);
+              return;
+            }
             if (choice === 'uptime') {
               const detail = await api(`/api/admin/models/${encodeURIComponent(item.id)}/uptime`, { query: { days: 1 } });
               const bar = uptimeSpans(detail, 48).map(span => span.text).join('');
