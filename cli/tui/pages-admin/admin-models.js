@@ -1,5 +1,6 @@
 'use strict';
 const { kpiCard, array, display, fs, path } = require('./shared');
+const { uptimeSpans } = require('../graphics');
 
 async function writeModelsCsv(ctx, all) {
   const columns = [['名称', 'name'], ['别名', 'alias'], ['模型 ID', 'id'], ['上游模型 ID', 'upstream_model_id'], ['供应商', 'provider_name'], ['系列', 'series'], ['输入价（元/千Token）', 'input_price_per_1k_tokens'], ['输出价（元/千Token）', 'output_price_per_1k_tokens'], ['缓存输出价（元/千Token）', 'cached_output_price_per_1k_tokens'], ['请求/分钟', 'rate_limit_rpm'], ['Token/分钟', 'rate_limit_tpm'], ['状态', 'enabled']];
@@ -46,9 +47,21 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             limits: `${Number(item.rate_limit_rpm || 0) || '不限'} 次/分 · ${Number(item.rate_limit_tpm || 0) || '不限'} Token/分`,
             state: `${item.enabled === false ? '已停用' : '已启用'} · ${testState}`,
           }, detail: `${selectedIds.has(String(item.id)) ? '已选中 · ' : ''}${details}`, run: async ctx => {
-            const choice = await ctx.choose('模型操作', [{ label: selectedIds.has(String(item.id)) ? '取消选择' : '加入批量选择', value: 'select' }, { label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '测试模型', value: 'test' }, { label: '删除模型', value: 'delete' }]);
+            const choice = await ctx.choose('模型操作', [{ label: selectedIds.has(String(item.id)) ? '取消选择' : '加入批量选择', value: 'select' }, { label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '测试模型', value: 'test' }, { label: '查看 24h 调用状态', value: 'uptime' }, { label: '删除模型', value: 'delete' }]);
             if (choice === 'select') { if (selectedIds.has(String(item.id))) selectedIds.delete(String(item.id)); else selectedIds.add(String(item.id)); runtime.adminModelSelectedIds = [...selectedIds]; await ctx.refresh(); }
             if (choice === 'detail') await ctx.show(`模型详情 · ${item.alias || item.name || item.id}`, details);
+            if (choice === 'uptime') {
+              const detail = await api(`/api/admin/models/${encodeURIComponent(item.id)}/uptime`, { query: { days: 1 } });
+              const bar = uptimeSpans(detail, 48).map(span => span.text).join('');
+              await ctx.show(`24h 调用状态 · ${item.alias || item.name || item.id}`, [
+                `模型：${item.alias || item.name || item.id}`,
+                `近 24 小时可用率：${detail.uptime_pct == null ? '暂无数据' : `${Number(detail.uptime_pct).toFixed(2)}%`} (${detail.label || 'No data'})`,
+                `时间线：${bar}`,
+                `成功请求：${detail.total_success ?? 0} · 失败请求：${detail.total_fail ?? 0}`,
+                detail.granularity ? `聚合粒度：${detail.granularity}` : '',
+              ].filter(Boolean).join('\n'));
+              return;
+            }
             if (choice === 'edit') {
               let providerTestUa = '';
               try { providerTestUa = (await api(`/api/admin/providers/${encodeURIComponent(item.provider)}`)).test_user_agent || ''; } catch (_) { /* 无法读取供应商时保留空值 */ }

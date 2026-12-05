@@ -1032,6 +1032,50 @@ test('admin model library batch operations enable all models matching current fi
   assert.deepEqual(write.options.body, { ids: ['m1'], enabled: true });
 });
 
+test('admin model library shows 24h uptime bars and a full uptime timeline', async () => {
+  const runtime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test', adminMLProvider: 'p1' };
+  const calls = [];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/teams') return [];
+    if (path === '/api/admin/model-library') {
+      if (options.query?.mode === 'providers') return { items: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 1 }], total: 1 };
+      if (options.query?.mode === 'models') return { items: [{ model_id: 'm1', alias: 'Model One', provider: 'p1', provider_name: 'Provider A' }], total: 1 };
+    }
+    if (path === '/api/admin/stats/provider-quota') return { accounts: [] };
+    if (path === '/api/admin/models/uptime') return { items: { m1: { uptime_pct: 99.5, label: 'Normal', total_success: 20, total_fail: 0, spark: Array(96).fill('ok') } } };
+    if (path === '/api/admin/models/m1/uptime') return { uptime_pct: 99.5, label: 'Normal', total_success: 20, total_fail: 0, granularity: '15m', days: [{ status: 'ok' }, { status: 'outage' }] };
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'admin-model-library');
+  const data = await page.load(api);
+  const section = data.sections.find(item => item.title.includes('模型目录'));
+  const card = section.cards[0];
+  assert.ok(card.lines.some(line => line.spans.some(span => span.text === '▇')), 'model card should render an uptime bar');
+  let shown = '';
+  await card.run({ choose: async () => 'uptime', show: async (_title, body) => { shown = body; } });
+  assert.match(shown, /近 24 小时可用率：99\.50%/);
+  assert.match(shown, /成功请求：20/);
+  assert.ok(calls.some(call => call.path === '/api/admin/models/uptime' && call.options.query.ids === 'm1'));
+});
+
+test('admin model management exposes a 24h uptime timeline from the model menu', async () => {
+  const model = { id: 'm1', name: 'Model One', alias: 'Friendly', provider: 'p1', provider_name: 'Provider One', enabled: true };
+  const calls = [];
+  const api = async (endpoint, options = {}) => {
+    calls.push({ endpoint, options });
+    if (endpoint === '/api/admin/models') return { items: [model], total: 1, providers: [{ id: 'p1', name: 'Provider One' }], series: [] };
+    if (endpoint === '/api/admin/models/m1/uptime') return { uptime_pct: 98.25, label: 'Degraded', total_success: 100, total_fail: 2, granularity: '15m', days: [{ status: 'ok' }, { status: 'degraded' }] };
+    return {};
+  };
+  const data = await pageById('admin-models').load(api);
+  let shown = '';
+  await data.sections[0].rows[0].run({ choose: async (_title, options) => { assert.ok(options.some(option => option.value === 'uptime')); return 'uptime'; }, show: async (_title, body) => { shown = body; } });
+  assert.match(shown, /近 24 小时可用率：98\.25%/);
+  assert.match(shown, /Degraded/);
+  assert.match(shown, /成功请求：100 · 失败请求：2/);
+});
+
 test('Team model batch supports provider/name filters and multi-member add', async () => {
   const calls = [];
   const runtime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test', adminSelectedTeamId: 7 };

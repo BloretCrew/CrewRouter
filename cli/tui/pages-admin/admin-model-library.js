@@ -1,7 +1,7 @@
 'use strict';
 
 const { kpiCard, itemsOf, array, display, formatTime, modelMultiplierLabel } = require('./shared');
-const { progressSpans } = require('../graphics');
+const { progressSpans, uptimeSpans } = require('../graphics');
 
 module.exports = (runtime, adminOnly) => (adminOnly({
   id: 'admin-model-library',
@@ -293,6 +293,19 @@ module.exports = (runtime, adminOnly) => (adminOnly({
     const expandedTotal = Number(modelsPayload?.total ?? expandedModels.length);
     const expandedPages = Math.max(1, Math.ceil(expandedTotal / 24));
 
+    const uptimeIds = expandedModels.map(model => String(model.model_id ?? model.id ?? '')).filter(Boolean).slice(0, 200);
+    let uptimeMap = {};
+    if (uptimeIds.length) {
+      const uptimeCache = runtime.adminMLUptimeCache;
+      if (uptimeCache && Date.now() - uptimeCache.fetchedAt < 60000 && uptimeIds.every(id => uptimeCache.items[id] !== undefined)) {
+        uptimeMap = uptimeCache.items;
+      } else {
+        const uptimeData = await api('/api/admin/models/uptime', { query: { ids: uptimeIds.join(','), days: 1 } }).catch(() => null);
+        uptimeMap = uptimeData?.items || {};
+        runtime.adminMLUptimeCache = { fetchedAt: Date.now(), items: uptimeMap };
+      }
+    }
+
     const modelCards = expandedModels.map(m => {
       const mid = String(m.model_id ?? m.id ?? '');
       const name = m.alias || m.name || mid;
@@ -314,6 +327,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         ],
         lines: [
           { spans: [testSpan, ...(m.series ? [{ text: `  [${m.series}]`, fg: 'dim' }] : []), { text: `  ×${Number(m.model_multiplier || 1).toFixed(2)}`, fg: 'amber' }] },
+          { spans: [{ text: '24h ', fg: 'dim' }, ...uptimeSpans(uptimeMap[mid], 18)] },
           { spans: [{ text: `输入价：${fmtPrice(m.input_price_per_1k_tokens)} · 输出：${fmtPrice(m.output_price_per_1k_tokens)} /1K`, fg: 'fg' }] },
         ],
         run: async ctx => {
@@ -322,6 +336,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             { label: sysOn ? '停用系统模型' : '启用系统模型', value: 'toggle-sys' },
             ...(teamId ? [{ label: teamOn ? '取消此 TEAM 授权' : '授权给此 TEAM', value: 'toggle-team' }] : []),
             { label: '测试模型', value: 'test' },
+            { label: '查看 24h 调用状态', value: 'uptime' },
             { label: '查看详情', value: 'detail' },
             { label: '前往模型管理编辑', value: 'models' },
           ];
@@ -344,6 +359,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             await ctx.show('模型测试结果', res.ok ? `测试通过 · ${Math.round(Number(res.latency_ms || 0))} ms` : `测试失败：${res.error || '未知错误'}`);
             await ctx.refresh();
           } else if (action === 'detail') {
+            const summary = uptimeMap[mid];
             await ctx.show(`模型详情 · ${name}`, [
               `模型 ID：${mid}`,
               `上游 ID：${m.upstream_model_id || m.name || mid}`,
@@ -353,7 +369,19 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               ...(teamId ? [`TEAM 授权：${teamOn ? '已授权' : '未授权'}`] : []),
               `计费倍率：${modelMultiplierLabel(m.model_multiplier)}`,
               `输入价：${fmtPrice(m.input_price_per_1k_tokens)} · 输出价：${fmtPrice(m.output_price_per_1k_tokens)} /1K`,
+              `24h 在线率：${summary?.uptime_pct == null ? '暂无数据' : `${Number(summary.uptime_pct).toFixed(2)}%`}${summary?.label ? ` (${summary.label})` : ''} · 成功 ${summary?.total_success ?? 0} / 失败 ${summary?.total_fail ?? 0}`,
             ].join('\n'));
+          } else if (action === 'uptime') {
+            const detail = await api(`/api/admin/models/${encodeURIComponent(mid)}/uptime`, { query: { days: 1 } });
+            const bar = uptimeSpans(detail, 48).map(span => span.text).join('');
+            await ctx.show(`24h 调用状态 · ${name}`, [
+              `模型：${name}`,
+              `近 24 小时可用率：${detail.uptime_pct == null ? '暂无数据' : `${Number(detail.uptime_pct).toFixed(2)}%`} (${detail.label || 'No data'})`,
+              `时间线：${bar}`,
+              `成功请求：${detail.total_success ?? 0} · 失败请求：${detail.total_fail ?? 0}`,
+              detail.granularity ? `聚合粒度：${detail.granularity}` : '',
+            ].filter(Boolean).join('\n'));
+            return;
           } else if (action === 'models') {
             await ctx.navigate('admin-models');
           }
