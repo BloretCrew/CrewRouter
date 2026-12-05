@@ -128,3 +128,38 @@ test('provider basic edit preserves quota, key and proxy settings', async () => 
   assert.equal(write.options.body.api_key_select_mode, 'weight');
   assert.equal(write.options.body.api_keys, undefined, 'basic edit must not resend stored keys');
 });
+
+test('provider key list management saves weights and enabled flags', async () => {
+  const calls = [];
+  const provider = {
+    id: 'p1', name: 'Provider', base_url: 'https://example.test', format: 'openai', enabled: true,
+    api_keys: [{ key: 'secret-one', weight: 2, enabled: false, label: 'Primary' }, { key: 'secret-two', weight: 1, enabled: true, label: 'Backup' }],
+  };
+  const client = {
+    get: async (path, options = {}) => {
+      calls.push({ path, options });
+      if (path === '/api/admin/providers') return { items: [provider], total: 1, stats: {} };
+      if (path === '/api/admin/provider-tags') return [];
+      if (path === '/api/admin/providers/p1') return provider;
+      return {};
+    },
+    post: async (path, body) => { calls.push({ path, options: { method: 'POST', body } }); return { success: true }; },
+  };
+  const data = await pageById('providers', makeRuntime(client)).load(async () => ({}));
+  await data.sections[0].rows[0].run({
+    choose: async (_title, options) => {
+      if (options.some(option => option.value === 'manage-keys')) return 'manage-keys';
+      if (options.some(option => option.value === 'save')) return 'save';
+      return null;
+    },
+    ask: async () => null,
+    confirm: async () => true,
+    show: async () => {},
+    notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/admin/providers' && call.options.method === 'POST');
+  assert.deepEqual(write.options.body.api_keys, [
+    { key: 'secret-one', weight: 2, enabled: false, label: 'Primary' },
+    { key: 'secret-two', weight: 1, enabled: true, label: 'Backup' },
+  ]);
+});

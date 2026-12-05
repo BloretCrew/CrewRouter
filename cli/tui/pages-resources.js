@@ -156,6 +156,7 @@ function providersPage(runtime) {
             ...(data.scope === 'admin' ? [
               { label: '编辑基本信息', value: 'edit' },
               { label: '密钥与刷新设置', value: 'keys' },
+              { label: '管理密钥列表', value: 'manage-keys' },
               { label: '额度设置', value: 'quota' },
               { label: '代理设置', value: 'proxy' },
               { label: '同步上游模型', value: 'sync' },
@@ -218,6 +219,58 @@ function providersPage(runtime) {
             if (!await ctx.confirm('保存密钥设置', `${values.key_mode === 'script' ? '脚本刷新' : '固定密钥'} · ${values.api_key_select_mode === 'weight' ? '按权重选择' : '按顺序选择'}\n脚本刷新间隔：${overrides.key_refresh_interval} 秒\n${keysText ? '将用新列表替换全部密钥。' : '密钥列表保持不变。'}`)) return;
             await runtime.client.post('/api/admin/providers', adminProviderPayload(detail, overrides));
             ctx.notify('密钥设置已保存。'); await ctx.refresh();
+          } else if (choice === 'manage-keys') {
+            const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            const maskKey = value => { const raw = String(value || ''); return raw.length <= 8 ? '••••' : `${raw.slice(0, 4)}…${raw.slice(-4)}`; };
+            const keys = arrayOrEmpty(detail.api_keys).map((entry, index) => ({
+              key: entry.key || entry.api_key || '',
+              weight: Number(entry.weight) || 1,
+              enabled: entry.enabled !== false,
+              label: entry.label || `Key ${index + 1}`,
+            })).filter(entry => entry.key);
+            for (;;) {
+              const selected = await ctx.choose(`密钥列表 · ${item.name || item.id}`, [
+                ...keys.map((entry, index) => ({ label: `${entry.enabled ? '☑' : '☐'} ${entry.label} · ${maskKey(entry.key)} · 权重 ${entry.weight}`, value: `key:${index}` })),
+                { label: '添加密钥', value: 'add' },
+                { label: `保存密钥列表（${keys.length} 个）`, value: 'save' },
+                { label: '取消', value: 'cancel' },
+              ], { description: '选择密钥可切换启用、调整权重或删除；保存时提交完整密钥列表。密钥只在本次会话内显示掩码。' });
+              if (!selected || selected === 'cancel') return;
+              if (selected === 'add') {
+                const value = String(await ctx.ask('新密钥') || '').trim();
+                if (!value) continue;
+                if (keys.some(entry => entry.key === value)) { await ctx.show('密钥已存在', '列表中已有相同密钥。'); continue; }
+                const weightText = await ctx.ask('权重（正整数，默认 1）', { defaultValue: '1' });
+                if (weightText === null) continue;
+                keys.push({ key: value, weight: Math.max(1, Number(weightText) || 1), enabled: true, label: `Key ${keys.length + 1}` });
+                continue;
+              }
+              if (selected === 'save') {
+                if (!keys.length) { await ctx.show('密钥列表为空', '至少保留一个密钥；如需清空请在网页端操作。'); continue; }
+                if (!await ctx.confirm('保存密钥列表', keys.map((entry, index) => `${index + 1}. ${entry.label} · ${maskKey(entry.key)} · 权重 ${entry.weight} · ${entry.enabled ? '启用' : '停用'}`).join('\n'))) continue;
+                await runtime.client.post('/api/admin/providers', adminProviderPayload(detail, { api_keys: keys.map(entry => ({ key: entry.key, weight: entry.weight, enabled: entry.enabled, label: entry.label })) }));
+                ctx.notify('密钥列表已保存。');
+                await ctx.refresh();
+                return;
+              }
+              const index = Number(String(selected).slice(4));
+              const entry = keys[index];
+              if (!entry) continue;
+              const action = await ctx.choose(`密钥 · ${entry.label}`, [
+                { label: entry.enabled ? '停用该密钥' : '启用该密钥', value: 'toggle' },
+                { label: '调整权重', value: 'weight' },
+                { label: '删除该密钥', value: 'remove' },
+                { label: '返回', value: 'back' },
+              ], { description: `${entry.label} · ${maskKey(entry.key)} · 权重 ${entry.weight} · ${entry.enabled ? '启用' : '停用'}` });
+              if (action === 'toggle') entry.enabled = !entry.enabled;
+              else if (action === 'weight') {
+                const weightText = await ctx.ask('权重（正整数）', { defaultValue: String(entry.weight) });
+                if (weightText !== null && Number(weightText) > 0) entry.weight = Math.max(1, Number(weightText));
+              } else if (action === 'remove') {
+                if (!await ctx.confirm('删除密钥', `从列表中删除「${entry.label}」？保存后生效。`)) continue;
+                keys.splice(index, 1);
+              }
+            }
           } else if (choice === 'quota') {
             const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
             const values = await ctx.form('额度查询设置', [
