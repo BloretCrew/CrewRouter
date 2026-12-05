@@ -234,28 +234,29 @@
     },
 
     _setStatsLoadingState(loading) {
+      const page = document.getElementById('adminStatsPage');
+      if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
       const overviewCards = document.querySelectorAll('#adminStatsPage #statsTabOverview .stats-overview-card');
       overviewCards.forEach(c => c.classList.toggle('is-stats-loading', Boolean(loading)));
+      if (!loading) return;
+      const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const healthHost = document.getElementById('mAdminStatsHealth');
-      if (!loading) {
-        if (healthHost) {
-          healthHost.classList.remove('is-refreshing');
-          if (healthHost.querySelector('.m-health-loading-card') && !healthHost.querySelector('.m-health-card')) {
-            setHTML(healthHost, `<div class="m-health-loading-card"><span>${escapeHtml(t('暂无统计数据'))}</span></div>`);
-          }
-        }
-        return;
-      }
-      if (healthHost) {
-        if (!healthHost.querySelector('.m-health-card')) {
-          setHTML(healthHost, `<div class="m-health-loading-card"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载统计数据...'))}</span></div>`);
-        } else {
-          healthHost.classList.add('is-refreshing');
-        }
+      if (healthHost && !healthHost.querySelector('.m-health-card')) {
+        setHTML(healthHost, `
+          <div class="m-health-list">
+            ${spinnerCard(t('正在加载置顶统计...'))}
+            <div class="m-health-skeleton-card"><div class="blora-skeleton" data-variant="text" style="width:36%"></div><div class="blora-skeleton" data-variant="text" style="width:62%;height:26px"></div></div>
+            <div class="m-health-skeleton-card"><div class="blora-skeleton" data-variant="text" style="width:42%"></div><div class="blora-skeleton" data-variant="text" style="width:55%;height:26px"></div></div>
+          </div>
+          <div class="m-health-section-head m-health-section-head--sub">
+            <h3 class="m-health-section-title">${escapeHtml(t('提要'))}</h3>
+          </div>
+          <div class="m-health-list">${spinnerCard(t('正在加载对比提要...'))}</div>
+        `);
       }
       const detailHost = document.getElementById('mAdminHealthDetailPage');
       if (detailHost && !detailHost.hidden && !detailHost.querySelector('.m-health-seg')) {
-        setHTML(detailHost, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载详情...'))}</span></div>`);
+        setHTML(detailHost, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在更新数据...'))}</span></div>`);
       }
     },
 

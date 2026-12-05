@@ -17,13 +17,7 @@
     _setStatsLoadingState(loading) {
       const page = document.getElementById('statsPage');
       if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
-      if (!loading) {
-        const mHost = document.getElementById('mStatsHealth');
-        if (mHost && mHost.querySelector('.m-health-loading-card') && !mHost.querySelector('.m-health-card')) {
-          setHTML(mHost, `<div class="m-health-loading-card"><span>${escapeHtml(t('暂无统计数据'))}</span></div>`);
-        }
-        return;
-      }
+      if (!loading) return;
       const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const mHost = document.getElementById('mStatsHealth');
       if (mHost) {
@@ -72,46 +66,24 @@
 
     async _fetchStats(params) {
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
-      if (!this._statsCache) this._statsCache = new Map();
-      const cacheEntry = this._statsCache.get(params);
-      const hasFreshCache = Boolean(cacheEntry && (Date.now() - cacheEntry.ts) < 15000);
+      this._setStatsLoadingState(true);
       const details = document.getElementById('detailedStats');
-
-      if (cacheEntry) {
-        this._applyStatsData(cacheEntry.data);
-      } else {
-        this._setStatsLoadingState(true);
-        if (details) {
-          details.setAttribute('aria-busy', 'true');
-          setHTML(details, pageLoadingHtml(t('正在加载统计数据...'), { compact: true }));
-        }
+      if (details) {
+        details.setAttribute('aria-busy', 'true');
+        setHTML(details, pageLoadingHtml(t('正在加载统计数据...'), { compact: true }));
       }
-
-      if (hasFreshCache) return;
-
       try {
-        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
-        const res = await fetch(`/api/user/stats?${params}`, ac ? { signal: ac.signal } : undefined);
-        if (timer) clearTimeout(timer);
+        const res = await fetch(`/api/user/stats?${params}`);
         if (!res.ok) throw new Error(t('加载失败'));
         const data = await res.json();
         if (seq !== this._statsLoadSeq) return; // 丢弃过期响应
-        this._statsCache.set(params, { data, ts: Date.now() });
         this._applyStatsData(data);
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
-        const msg = error?.name === 'AbortError' ? t('统计加载超时，请重试') : (error.message || t('加载统计数据失败'));
-        if (!cacheEntry) {
-          if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)} <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.loadStats()">${escapeHtml(t('重试'))}</button></p>`);
-          const mHost = document.getElementById('mStatsHealth');
-          if (mHost) setHTML(mHost, `<div class="m-health-loading-card" style="justify-content:space-between;"><span style="color:var(--destructive);">${escapeHtml(msg)}</span><button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.loadStats()">${escapeHtml(t('重试'))}</button></div>`);
-          ['topModelsList', 'topKeysList', 'topSourcesList'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) setHTML(el, `<div class="stats-insight-empty">${escapeHtml(t('加载失败'))}</div>`);
-          });
-        }
+        if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
+        const mHost = document.getElementById('mStatsHealth');
+        if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
       } finally {
         if (seq === this._statsLoadSeq) {
           details?.removeAttribute('aria-busy');

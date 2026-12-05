@@ -217,138 +217,127 @@
       setHTML(el, `<div class="blora-table-wrap multi-stats-combination-table-wrap"><table class="blora-table multi-stats-combination-table"><colgroup><col class="multi-stats-col-member"><col class="multi-stats-col-team"><col class="multi-stats-col-project"><col class="multi-stats-col-source"><col class="multi-stats-col-model"><col class="multi-stats-col-provider"><col class="multi-stats-col-requests"><col class="multi-stats-col-tokens"><col class="multi-stats-col-cost"><col class="multi-stats-col-latency"></colgroup><thead><tr><th>${t('成员')}</th><th>Team</th><th>项目</th><th>客户端</th><th>模型</th><th>供应商</th><th>请求</th><th>Token</th><th>积分</th><th>平均延迟</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.user_name || t('未知成员'))}</td><td>${escapeHtml(row.team_name || t('未分配 Team'))}</td><td>${escapeHtml(row.workspace_path === '__unknown__' ? t('未识别项目') : (row.workspace_path || t('未识别项目')))}</td><td>${escapeHtml(sourceLabel(row.request_source))}</td><td>${escapeHtml(row.model_name || t('未知模型'))}</td><td>${renderProviderNameTag(row.provider_name) || '<span class="model-provider-missing">' + t('未知供应商') + '</span>'}</td><td>${Number(row.requests || 0).toLocaleString()}</td><td title="${Number(row.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(row.tokens || 0))}</td><td>${Number(row.cost || 0).toFixed(4)}</td><td>${row.avg_latency == null ? '-' : `${Math.round(Number(row.avg_latency))}ms`}</td></tr>`).join('')}</tbody></table></div>`);
     },
 
-    _applyAdminStatsData(data) {
-      const signature = JSON.stringify(data);
-      if (signature === this._statsDataSignature) return;
-      this._statsDataSignature = signature;
-      this.stats = data;
-
-      this.renderStatsOverview();
-      this.renderCharts();
-      this.renderDailyBarCharts();
-      this.renderModelCharts();
-      this.renderProviderCharts();
-      this.renderSourceCharts();
-      this.renderMemberStatsCharts();
-      this.renderMemberStatsTables();
-      if (document.getElementById('statsTabLatency')?.style.display === 'block') {
-        this.loadLatencyStats();
-      }
-
-      const container = document.getElementById('detailedStats');
-      if (!container) return;
-      if (!this.stats.daily || this.stats.daily.length === 0) {
-        if (this._statsDailyTableSig !== 'empty') {
-          setHTML(container, '<p style="text-align: center; color: var(--muted-foreground); padding: 20px;">' + t('暂无使用数据') + '</p>');
-          this._statsDailyTableSig = 'empty';
-        }
-        this.renderModelStatsTable();
-        this.renderProviderStatsTable();
-        this.renderSourceStatsTable();
-        this.renderSourceModelStatsTable();
-        this.renderMemberStatsCharts();
-        this.renderMemberStatsTables();
-        return;
-      }
-
-      // 表格内容未变时不重写 DOM，避免滚动位置跳动
-      const tableSig = JSON.stringify(this.stats.daily.map(u => [
-        u.date, u.requests, u.tokens, u.cached_tokens, u.cost
-      ]));
-      if (tableSig !== this._statsDailyTableSig) {
-        this._statsDailyTableSig = tableSig;
-        setHTML(container, `
-          <div style="background:var(--muted);border-radius:12px;padding:20px;">
-            <h3 style="margin:0 0 16px 0;font-size:14px;">每日详细统计</h3>
-            <div style="overflow-x:auto;overflow-y:hidden;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>日期</th>
-                    <th>请求数</th>
-                    <th>Token使用量</th>
-                    <th>缓存命中</th>
-                    <th>积分</th>
-                    <th>平均Token/请求</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${this.stats.daily.map(usage => {
-                    const avgTokens = usage.requests > 0 ? Math.round(usage.tokens / usage.requests) : 0;
-                    const cachedTokens = parseInt(usage.cached_tokens || 0);
-                    const totalTokens = parseInt(usage.tokens || 0);
-                    const cacheRate = totalTokens > 0 ? (cachedTokens / totalTokens * 100).toFixed(1) : '0.0';
-                    const cacheDisplay = cachedTokens > 0
-                      ? `<span style="color:var(--success);" title="${cachedTokens.toLocaleString()}">${this._formatBigNumber(cachedTokens)}</span> <span style="font-size:11px;color:var(--muted-foreground);">(${cacheRate}%)</span>`
-                      : '<span style="color:var(--muted-foreground);">-</span>';
-                    return `
-                    <tr>
-                      <td>${CRTime.formatDate(usage.date)}</td>
-                      <td>${(usage.requests || 0).toLocaleString()}</td>
-                      <td title="${Number(usage.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(usage.tokens || 0))}</td>
-                      <td>${cacheDisplay}</td>
-                      <td>¥${parseFloat(usage.cost || 0).toFixed(4)}</td>
-                      <td title="${avgTokens.toLocaleString()}">${this._formatBigNumber(avgTokens)}</td>
-                    </tr>`;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `);
-      }
-
-      this.renderModelStatsTable();
-      this.renderProviderStatsTable();
-      this.renderSourceStatsTable();
-      this.renderSourceModelStatsTable();
-    },
-
     async loadStats() {
       window.CrewRouterQuotaStats?.refresh('admin');
       // 防止 3s 轮询与手动切换叠加时的乱序覆盖
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
-      const days = document.getElementById('adminStatsDays')?.value || '30';
-      if (!this._adminStatsCache) this._adminStatsCache = new Map();
-      const cacheEntry = this._adminStatsCache.get(days);
+      this._setStatsLoadingState?.(true);
       const details = document.getElementById('detailedStats');
-
-      if (cacheEntry) {
-        this._applyAdminStatsData(cacheEntry.data);
-      } else {
-        this._setStatsLoadingState?.(true);
-        if (details) {
-          details.setAttribute('aria-busy', 'true');
-          setHTML(details, pageLoadingHtml(t('加载统计数据...'), { compact: true }));
-        }
+      if (details) {
+        details.setAttribute('aria-busy', 'true');
+        setHTML(details, pageLoadingHtml(t('加载统计数据...'), { compact: true }));
       }
-
       try {
+        const days = document.getElementById('adminStatsDays')?.value || '30';
         if (document.getElementById('statsTabMulti')?.style.display === 'block') {
           window.CrewRouterMultiDimension?.load('admin');
         }
-        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
-        const response = await fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`, ac ? { signal: ac.signal } : undefined);
-        if (timer) clearTimeout(timer);
+        const response = await fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`);
         if (!response.ok) {
           const err = await response.json().catch(() => ({}));
           throw new Error(err.error || t('加载失败'));
         }
         const data = await response.json();
         if (seq !== this._statsLoadSeq) return; // 过期响应丢弃
-        this._adminStatsCache.set(days, { data, ts: Date.now() });
-        this._applyAdminStatsData(data);
+        const signature = JSON.stringify(data);
+        if (signature === this._statsDataSignature) {
+          const healthHost = document.getElementById('mAdminStatsHealth');
+          if (healthHost && !healthHost.querySelector('.m-health-card') && this._mHealthData) {
+            this._renderMobileHealthStats(this._mHealthData);
+          }
+          details?.removeAttribute('aria-busy');
+          return;
+        }
+        this._statsDataSignature = signature;
+        this.stats = data;
+
+        this.renderStatsOverview();
+        this.renderCharts();
+        this.renderDailyBarCharts();
+        this.renderModelCharts();
+        this.renderProviderCharts();
+        this.renderSourceCharts();
+        this.renderMemberStatsCharts();
+        this.renderMemberStatsTables();
+        if (document.getElementById('statsTabLatency')?.style.display === 'block') {
+          this.loadLatencyStats();
+        }
+
+        const container = document.getElementById('detailedStats');
+        if (!container) return;
+        if (!this.stats.daily || this.stats.daily.length === 0) {
+          if (this._statsDailyTableSig !== 'empty') {
+            setHTML(container, '<p style="text-align: center; color: var(--muted-foreground); padding: 20px;">' + t('暂无使用数据') + '</p>');
+            this._statsDailyTableSig = 'empty';
+          }
+          this.renderModelStatsTable();
+          this.renderProviderStatsTable();
+          this.renderSourceStatsTable();
+          this.renderSourceModelStatsTable();
+          this.renderMemberStatsCharts();
+          this.renderMemberStatsTables();
+          return;
+        }
+
+        // 表格内容未变时不重写 DOM，避免滚动位置跳动
+        const tableSig = JSON.stringify(this.stats.daily.map(u => [
+          u.date, u.requests, u.tokens, u.cached_tokens, u.cost
+        ]));
+        if (tableSig !== this._statsDailyTableSig) {
+          this._statsDailyTableSig = tableSig;
+          setHTML(container, `
+            <div style="background:var(--muted);border-radius:12px;padding:20px;">
+              <h3 style="margin:0 0 16px 0;font-size:14px;">每日详细统计</h3>
+              <div style="overflow-x:auto;overflow-y:hidden;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>日期</th>
+                      <th>请求数</th>
+                      <th>Token使用量</th>
+                      <th>缓存命中</th>
+                      <th>积分</th>
+                      <th>平均Token/请求</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${this.stats.daily.map(usage => {
+                      const avgTokens = usage.requests > 0 ? Math.round(usage.tokens / usage.requests) : 0;
+                      const cachedTokens = parseInt(usage.cached_tokens || 0);
+                      const totalTokens = parseInt(usage.tokens || 0);
+                      const cacheRate = totalTokens > 0 ? (cachedTokens / totalTokens * 100).toFixed(1) : '0.0';
+                      const cacheDisplay = cachedTokens > 0
+                        ? `<span style="color:var(--success);" title="${cachedTokens.toLocaleString()}">${this._formatBigNumber(cachedTokens)}</span> <span style="font-size:11px;color:var(--muted-foreground);">(${cacheRate}%)</span>`
+                        : '<span style="color:var(--muted-foreground);">-</span>';
+                      return `
+                      <tr>
+                        <td>${CRTime.formatDate(usage.date)}</td>
+                        <td>${(usage.requests || 0).toLocaleString()}</td>
+                        <td title="${Number(usage.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(usage.tokens || 0))}</td>
+                        <td>${cacheDisplay}</td>
+                        <td>¥${parseFloat(usage.cost || 0).toFixed(4)}</td>
+                        <td title="${avgTokens.toLocaleString()}">${this._formatBigNumber(avgTokens)}</td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `);
+        }
+
+        this.renderModelStatsTable();
+        this.renderProviderStatsTable();
+        this.renderSourceStatsTable();
+        this.renderSourceModelStatsTable();
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
-        const msg = error?.name === 'AbortError' ? t('统计加载超时，请重试') : (error.message || t('加载统计数据失败'));
-        if (!cacheEntry) {
-          const el = document.getElementById('detailedStats');
-          if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)} <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.loadStats()">${escapeHtml(t('重试'))}</button></p>`);
-          const healthHost = document.getElementById('mAdminStatsHealth');
-          if (healthHost) setHTML(healthHost, `<div class="m-health-loading-card" style="justify-content:space-between;"><span style="color:var(--destructive);">${escapeHtml(msg)}</span><button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.loadStats()">${escapeHtml(t('重试'))}</button></div>`);
-        }
+        const msg = error.message || t('加载统计数据失败');
+        const el = document.getElementById('detailedStats');
+        if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)}</p>`);
+        const healthHost = document.getElementById('mAdminStatsHealth');
+        if (healthHost) setHTML(healthHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(msg)}</span></div>`);
       } finally {
         if (seq === this._statsLoadSeq) {
           details?.removeAttribute('aria-busy');
