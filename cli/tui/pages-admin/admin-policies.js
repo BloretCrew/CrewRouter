@@ -44,13 +44,15 @@ async function parsePolicyAdvanced(values, ctx) {
 module.exports = (runtime, adminOnly) => (adminOnly({
       id: 'admin-policies', label: '策略管理', description: '管理员策略概览和策略列表。',
       async load(api) {
-        const [overview, health, list] = await Promise.allSettled([
+        const [overview, health, list, groupsResult] = await Promise.allSettled([
           api('/api/admin/policies/overview'), api('/api/admin/policies/health'),
           api('/api/admin/policies', { query: { page: runtime.adminPolicyPage || 1, limit: 30, ...(runtime.adminPolicyFilters || {}) } }),
+          api('/api/admin/policy-groups'),
         ]);
         const overviewData = overview.status === 'fulfilled' ? overview.value : {};
         const healthData = health.status === 'fulfilled' ? health.value : {};
         const result = list.status === 'fulfilled' ? list.value : {};
+        const groups = groupsResult.status === 'fulfilled' ? array(groupsResult.value) : [];
         const items = array(result.items);
         const totalPages = Math.max(1, Math.ceil(Number(result.total || 0) / Number(result.limit || 30)));
         return {
@@ -68,11 +70,12 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             kpiCard({ label: '待处理审批', value: Number(overviewData.pending?.approvals || 0), borderFg: Number(overviewData.pending?.approvals || 0) ? 'amber' : 'line', valueFg: Number(overviewData.pending?.approvals || 0) ? 'amber' : 'fg' }),
             kpiCard({ label: '待处理申诉', value: Number(overviewData.pending?.appeals || 0), borderFg: Number(overviewData.pending?.appeals || 0) ? 'rose' : 'line', valueFg: Number(overviewData.pending?.appeals || 0) ? 'rose' : 'fg' }),
           ], rows: [...array(overviewData.top_policies).map(item => ({ label: `高频策略：${item.policy_name || `策略 ${item.policy_id}`}`, detail: `近 24 小时 ${Number(item.hits || 0)} 次命中` })), ...array(overviewData.top_clients).map(item => ({ label: `高频客户端：${item.label || item.request_source || '未知'}`, detail: `近 24 小时 ${Number(item.hits || 0)} 次命中` })), ...array(healthData.items?.expiring).map(item => ({ label: `即将到期：${item.name || `策略 ${item.id}`}`, detail: `到期：${formatTime(item.ends_at)}` })), ...array(healthData.items?.zero_hits).map(item => ({ label: `近 30 天无命中：${item.name || `策略 ${item.id}`}`, detail: `${item.scope_type || '未知作用域'} · ${item.enabled ? '已启用' : '已停用'}` })), ...array(healthData.items?.orphans).map(item => ({ label: `失效作用域：${item.name || `策略 ${item.id}`}`, detail: item.orphan_team ? '关联 Team 不存在' : item.orphan_member ? '关联成员不存在' : '作用域异常' })), ...(overview.status === 'rejected' ? [{ label: `概览暂不可用：${overview.reason.message}` }] : []), ...(health.status === 'rejected' ? [{ label: `策略健康暂不可用：${health.reason.message}` }] : [])] },
-          { title: '策略列表', tableMinWidth: 64, columns: [
-            { key: 'name', label: '策略名称', ratio: 0.28 },
-            { key: 'scope', label: '作用域', ratio: 0.16 },
-            { key: 'action', label: '效果/动作', ratio: 0.24 },
-            { key: 'hits', label: '24h 命中', ratio: 0.16 },
+          { title: '策略列表', tableMinWidth: 68, columns: [
+            { key: 'name', label: '策略名称', ratio: 0.22 },
+            { key: 'group', label: '分组 / 标签', ratio: 0.17 },
+            { key: 'scope', label: '作用域', ratio: 0.13 },
+            { key: 'action', label: '效果/动作', ratio: 0.2 },
+            { key: 'hits', label: '24h 命中', ratio: 0.12 },
             { key: 'status', label: '状态', ratio: 0.16 },
           ], description: `第 ${result.page || runtime.adminPolicyPage || 1} 页 · 共 ${result.total || 0} 条`, rows: items.length ? items.map(item => ({
             label: display(item.name, item.scope_type, item.effect, item.action, item.enabled ? '启用' : '停用'),
@@ -80,6 +83,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             hideDetail: true,
             cellColors: {
               name: 'fg',
+              group: 'rose',
               scope: 'dim',
               action: item.effect === 'deny' ? 'danger' : 'amber',
               hits: 'rose',
@@ -87,6 +91,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             },
             cells: {
               name: item.name || `策略 ${item.id}`,
+              group: display(item.group_name || '未分组', array(item.tags).join('、')),
               scope: item.scope_type || '全局',
               action: `${item.effect || '—'} / ${item.action || '—'}`,
               hits: `${Number(item.hits_24h || 0).toLocaleString()} 次`,
@@ -107,7 +112,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
                 { label: '删除策略', value: 'delete' },
               ]);
               if (choice === 'detail') {
-                await ctx.show(`策略详情 · ${item.name}`, [`策略名称：${policy.name || item.name}`, `说明：${policy.description || '无'}`, `作用域：${policy.scope_type || item.scope_type}${policy.scope_id ? ` · 对象编号 ${policy.scope_id}` : ''}`, `效果与动作：${policy.effect || item.effect || '未知'} / ${policy.action || item.action || '未知'}`, `状态：${({ published: '已发布', draft: '草稿', archived: '已归档' })[policy.status] || policy.status || '未知'} · ${enabled ? '已启用' : '已停用'}`, `优先级：${policy.priority ?? '未设置'}`, `分类：${policy.category || '未分类'}`, `拦截状态码：${policy.status_code || 403} · 灰度比例：${policy.rollout_percent ?? 100}%`, `近 24 小时命中：${policy.hits_24h ?? item.hits_24h ?? 0} 次`, `条件摘要：${Object.entries(policy.conditions || {}).map(([key, value]) => `${key.replace(/_/g, ' ')}：${Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join('；') || '无额外条件'}`, array(policy.tags).length ? `标签：${array(policy.tags).join('、')}` : '', policy.action_options && Object.keys(policy.action_options).length ? `动作选项：${JSON.stringify(policy.action_options)}` : '', array(policy.ladder).length ? `阶梯动作：${policy.ladder.length} 级` : '', policy.starts_at && `开始时间：${formatTime(policy.starts_at)}`, policy.ends_at && `结束时间：${formatTime(policy.ends_at)}`, policy.message_template && `命中提示：${policy.message_template}`].filter(Boolean).join('\n'));
+                await ctx.show(`策略详情 · ${item.name}`, [`策略名称：${policy.name || item.name}`, `说明：${policy.description || '无'}`, `作用域：${policy.scope_type || item.scope_type}${policy.scope_id ? ` · 对象编号 ${policy.scope_id}` : ''}`, `效果与动作：${policy.effect || item.effect || '未知'} / ${policy.action || item.action || '未知'}`, `状态：${({ published: '已发布', draft: '草稿', archived: '已归档' })[policy.status] || policy.status || '未知'} · ${enabled ? '已启用' : '已停用'}`, `优先级：${policy.priority ?? '未设置'}`, `分类：${policy.category || '未分类'}`, `分组：${policy.group_name || '未分组'}${array(policy.tags).length ? ` · 标签 ${array(policy.tags).join('、')}` : ''}`, `拦截状态码：${policy.status_code || 403} · 灰度比例：${policy.rollout_percent ?? 100}%`, `近 24 小时命中：${policy.hits_24h ?? item.hits_24h ?? 0} 次`, `条件摘要：${Object.entries(policy.conditions || {}).map(([key, value]) => `${key.replace(/_/g, ' ')}：${Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join('；') || '无额外条件'}`, array(policy.tags).length ? `标签：${array(policy.tags).join('、')}` : '', policy.action_options && Object.keys(policy.action_options).length ? `动作选项：${JSON.stringify(policy.action_options)}` : '', array(policy.ladder).length ? `阶梯动作：${policy.ladder.length} 级` : '', policy.starts_at && `开始时间：${formatTime(policy.starts_at)}`, policy.ends_at && `结束时间：${formatTime(policy.ends_at)}`, policy.message_template && `命中提示：${policy.message_template}`].filter(Boolean).join('\n'));
               } else if (choice === 'edit') {
                 const scope = await choosePolicyScope(ctx, api, { scope_type: policy.scope_type || item.scope_type, scope_id: policy.scope_id ?? item.scope_id });
                 if (!scope) return;
@@ -118,6 +123,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
                   { name: 'action', label: '动作', value: policy.action || item.action || 'block', options: ['block', 'warn', 'shadow', 'throttle', 'queue', 'downgrade', 'suspend', 'notify', 'approval', 'step_up', 'revoke_key', 'custom'] },
                   { name: 'priority', label: '优先级', value: String(policy.priority ?? item.priority ?? 100) },
                   { name: 'category', label: '分类', value: policy.category || 'combined', options: [['combined', '组合'], ['client', '客户端'], ['identity', '身份'], ['model', '模型'], ['provider', '供应商'], ['network', '网络'], ['time', '时间'], ['usage', '用量'], ['capacity', '容量'], ['content', '内容'], ['session', '会话']] },
+                  { name: 'group_id', label: '分组', value: policy.group_id == null ? '' : String(policy.group_id), options: [['', '未分组'], ...groups.map(group => [String(group.id), group.name])] },
                   { name: 'status', label: '状态', value: policy.status || 'published', options: [['published', '发布'], ['draft', '草稿'], ['archived', '归档']] },
                   { name: 'scope_type', label: '作用域', value: scope.scope_type, options: [['global', '全局'], ['team', '团队'], ['member', '个人']] },
                   { name: 'scope_id', label: '作用对象 ID（全局留空）', value: scope.scope_id == null ? '' : String(scope.scope_id) },
@@ -137,7 +143,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
                 if (!advanced) return;
                 if (values.scope_type !== 'global' && !String(values.scope_id || '').trim()) { await ctx.show('缺少作用对象', '团队/个人作用域需要填写作用对象 ID。'); return; }
                 if (!await ctx.confirm('保存策略修改', `${values.name}\n状态：${values.status} · ${values.enabled ? '启用' : '停用'} · 灰度 ${advanced.rollout_percent}%\n作用域：${values.scope_type} ${values.scope_id || ''}\n效果：${values.effect} / ${values.action} · 状态码 ${advanced.status_code}\n生效：${advanced.starts_at ? formatTime(advanced.starts_at) : '立即'} 至 ${advanced.ends_at ? formatTime(advanced.ends_at) : '长期'}\n标签：${advanced.tags.join('、') || '无'}`)) return;
-                await api(`/api/admin/policies/${item.id}`, { method: 'PUT', body: { name: values.name, description: values.description, effect: values.effect, action: values.action, priority: Number(values.priority) || 0, category: values.category, status: values.status, scope_type: values.scope_type, scope_id: values.scope_type === 'global' ? null : Number(values.scope_id), ...advanced, enabled: values.enabled === true } });
+                await api(`/api/admin/policies/${item.id}`, { method: 'PUT', body: { name: values.name, description: values.description, effect: values.effect, action: values.action, priority: Number(values.priority) || 0, category: values.category, group_id: values.group_id ? Number(values.group_id) : null, status: values.status, scope_type: values.scope_type, scope_id: values.scope_type === 'global' ? null : Number(values.scope_id), ...advanced, enabled: values.enabled === true } });
                 ctx.notify('策略已保存。');
                 await ctx.refresh();
               } else if (choice === 'publish') {
@@ -187,7 +193,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             { name: 'effect', label: '效果', value: 'deny', options: [['deny', '阻止'], ['allow', '允许']] }, { name: 'action', label: '动作', value: 'block', options: [['block', '阻止'], ['warn', '警告'], ['shadow', '仅记录'], ['throttle', '限流'], ['queue', '排队'], ['downgrade', '降级'], ['suspend', '暂停成员'], ['notify', '通知'], ['approval', '人工审批'], ['step_up', '二次验证'], ['revoke_key', '吊销 Key'], ['custom', '自定义']] },
             { name: 'priority', label: '优先级', value: '100' },
             { name: 'category', label: '分类', value: 'combined', options: [['combined', '组合'], ['client', '客户端'], ['identity', '身份'], ['model', '模型'], ['provider', '供应商'], ['network', '网络'], ['time', '时间'], ['usage', '用量'], ['capacity', '容量'], ['content', '内容'], ['session', '会话']] },
-            { name: 'status', label: '状态', value: 'published', options: [['published', '发布（立即生效）'], ['draft', '草稿（不生效）'], ['archived', '归档']] },
+            { name: 'group_id', label: '分组', value: '', options: [['', '未分组'], ...groups.map(group => [String(group.id), group.name])] },
             { name: 'conditions', label: '条件 JSON', value: '{}' },
             { name: 'status_code', label: '拦截状态码', value: '403', options: [['403', '403 禁止'], ['429', '429 限流']] },
             { name: 'message_template', label: '拦截提示文案（可空）' },
@@ -201,7 +207,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           ], { description: '发布状态的策略会立即影响匹配请求；请仔细确认作用域、条件与灰度比例。' }); if (!values) return;
           const advanced = await parsePolicyAdvanced(values, ctx);
           if (!advanced) return;
-          const body = { name: values.name, description: values.description, scope_type: values.scope_type, effect: values.effect, action: values.action, category: values.category, scope_id: values.scope_type === 'global' || !values.scope_id ? null : Number(values.scope_id), priority: Number(values.priority) || 0, status: values.status || 'published', ...advanced, notify_channels: {}, enabled: values.enabled === true }; if (!await ctx.confirm('创建策略', `${body.name}\n状态：${({ published: '发布（立即生效）', draft: '草稿', archived: '归档' })[body.status] || body.status}\n作用域：${body.scope_type} ${body.scope_id || ''}\n效果：${body.effect} / ${body.action} · 状态码 ${body.status_code} · 灰度 ${body.rollout_percent}%\n生效：${body.starts_at ? formatTime(body.starts_at) : '立即'} 至 ${body.ends_at ? formatTime(body.ends_at) : '长期'}\n标签：${body.tags.join('、') || '无'}\n条件：${JSON.stringify(conditions)}`)) return; await api('/api/admin/policies', { method: 'POST', body }); ctx.notify(body.status === 'published' ? '策略已创建并发布。' : '策略已创建为草稿。'); await ctx.refresh(); } },
+          const body = { name: values.name, description: values.description, scope_type: values.scope_type, effect: values.effect, action: values.action, category: values.category, group_id: values.group_id ? Number(values.group_id) : null, scope_id: values.scope_type === 'global' || !values.scope_id ? null : Number(values.scope_id), priority: Number(values.priority) || 0, status: values.status || 'published', ...advanced, notify_channels: {}, enabled: values.enabled === true }; if (!await ctx.confirm('创建策略', `${body.name}\n状态：${({ published: '发布（立即生效）', draft: '草稿', archived: '归档' })[body.status] || body.status}\n作用域：${body.scope_type} ${body.scope_id || ''}\n效果：${body.effect} / ${body.action} · 状态码 ${body.status_code} · 灰度 ${body.rollout_percent}%\n生效：${body.starts_at ? formatTime(body.starts_at) : '立即'} 至 ${body.ends_at ? formatTime(body.ends_at) : '长期'}\n标签：${body.tags.join('、') || '无'}\n条件：${JSON.stringify(conditions)}`)) return; await api('/api/admin/policies', { method: 'POST', body }); ctx.notify(body.status === 'published' ? '策略已创建并发布。' : '策略已创建为草稿。'); await ctx.refresh(); } },
           { label: '策略模拟器', toolbar: true, run: async ctx => {
             const raw = await ctx.ask('策略条件 JSON', { defaultValue: '{"clients":["claude_code"]}' });
             if (!raw) return;
@@ -228,10 +234,11 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           { label: '搜索策略', toolbar: true, run: async ctx => { runtime.adminPolicyFilters = { ...(runtime.adminPolicyFilters || {}), q: String(await ctx.ask('策略名称或说明') || '').trim() }; runtime.adminPolicyPage = 1; await ctx.refresh(); } },
           { label: '策略筛选', toolbar: true, run: async ctx => { const current = runtime.adminPolicyFilters || {}; const values = await ctx.form('策略筛选', [
             { name: 'scope_type', label: '作用域', value: current.scope_type || '', options: [['', '全部作用域'], ['global', '全局'], ['team', '团队'], ['member', '个人']] },
+            { name: 'group_id', label: '分组', value: current.group_id || '', options: [['', '全部分组'], ...groups.map(group => [String(group.id), group.name])] },
             { name: 'effect', label: '效果', value: current.effect || '', options: [['', '全部效果'], ['deny', '阻止'], ['allow', '允许']] },
             { name: 'status', label: '发布状态', value: current.status || '', options: [['', '全部状态'], ['published', '已发布'], ['draft', '草稿'], ['archived', '已归档']] },
             { name: 'enabled', label: '启用状态', value: current.enabled == null ? '' : String(current.enabled), options: [['', '全部'], ['true', '已启用'], ['false', '已停用']] },
-          ]); if (!values) return; runtime.adminPolicyFilters = Object.fromEntries(Object.entries({ q: current.q, scope_type: values.scope_type, effect: values.effect, status: values.status, enabled: values.enabled === '' ? '' : values.enabled === 'true' }).filter(([, value]) => value !== '' && value != null)); runtime.adminPolicyPage = 1; await ctx.refresh(); } },
+          ]); if (!values) return; runtime.adminPolicyFilters = Object.fromEntries(Object.entries({ q: current.q, scope_type: values.scope_type, group_id: values.group_id, effect: values.effect, status: values.status, enabled: values.enabled === '' ? '' : values.enabled === 'true' }).filter(([, value]) => value !== '' && value != null)); runtime.adminPolicyPage = 1; await ctx.refresh(); } },
           { label: '清除策略筛选', toolbar: true, disabled: !Object.keys(runtime.adminPolicyFilters || {}).length, run: async ctx => { runtime.adminPolicyFilters = {}; runtime.adminPolicyPage = 1; await ctx.refresh(); } },
           { label: '批量操作本页', toolbar: true, disabled: !items.length, run: async ctx => {
             const operation = await ctx.choose('批量策略操作', [
