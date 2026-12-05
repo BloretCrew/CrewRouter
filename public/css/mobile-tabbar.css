@@ -1,0 +1,287 @@
+/* Mobile-only native tab bar & summary layout (<= 640px) */
+
+.mobile-bottom-tabbar,
+.mobile-topbar-avatar {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  /* Subtle atmospheric top glow inspired by native mobile summary views */
+  body.blora-page::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 220px;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(
+      ellipse 88% 65% at 50% -12%,
+      rgba(59, 130, 246, 0.16),
+      transparent 72%
+    );
+  }
+
+  html.light body.blora-page::before {
+    background: radial-gradient(
+      ellipse 88% 65% at 50% -12%,
+      rgba(37, 99, 235, 0.10),
+      transparent 72%
+    );
+  }
+
+  /* Clean mobile topbar with native title hierarchy and quick account button */
+  .blora-page .mobile-topbar {
+    height: calc(54px + env(safe-area-inset-top, 0px));
+    padding-inline: 12px;
+    gap: 8px;
+    border-bottom: 0;
+    background: color-mix(in srgb, var(--bg, #121318) 76%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    box-shadow: none;
+  }
+
+  html.light .blora-page .mobile-topbar {
+    background: color-mix(in srgb, var(--bg, #f2f3f5) 80%, transparent);
+  }
+
+  .blora-page .mobile-topbar-logo {
+    display: none;
+  }
+
+  .blora-page .mobile-topbar-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-align: left;
+    padding-inline-start: 2px;
+  }
+
+  .blora-page .mobile-topbar-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--lg-accent, #3b82f6);
+    cursor: pointer;
+    overflow: hidden;
+    flex: none;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+
+  html.light .blora-page .mobile-topbar-avatar {
+    border-color: rgba(0, 0, 0, 0.08);
+    background: rgba(0, 0, 0, 0.04);
+    color: var(--lg-accent, #2563eb);
+  }
+
+  .blora-page .mobile-topbar-avatar:active {
+    transform: scale(0.92);
+  }
+
+  .blora-page .mobile-topbar-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 9999px;
+  }
+
+  .blora-page .mobile-topbar-avatar img[hidden],
+  .blora-page .mobile-topbar-avatar img:not([src]),
+  .blora-page .mobile-topbar-avatar img[src=""] {
+    display: none;
+  }
+
+  .blora-page .mobile-topbar-avatar .mobile-topbar-avatar__fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Leave generous bottom space so content scrolls cleanly above the floating pill tab bar */
+  .blora-page .main-content {
+    position: relative;
+    z-index: 1;
+    padding-top: calc(64px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Native mobile card & metric polish */
+  .blora-page .content-section,
+  .blora-page .stat-card,
+  .blora-page .blora-card,
+  .blora-page .chart-card,
+  .blora-page .usage-card {
+    border-radius: 20px;
+  }
+
+  .blora-page .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .blora-page .stat-card {
+    padding: 14px 15px;
+  }
+
+  .blora-page .stat-card .stat-value,
+  .blora-page .stat-card .stat-number {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Floating Liquid Glass Pill Bottom Tab Bar */
+  .mobile-bottom-tabbar {
+    display: block;
+    position: fixed;
+    left: 50%;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 40;
+    width: min(calc(100vw - 24px), 392px);
+    padding: 5px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(28, 28, 32, 0.78);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.44),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    isolation: isolate;
+  }
+
+  html.light .mobile-bottom-tabbar {
+    border-color: rgba(0, 0, 0, 0.08);
+    background: rgba(250, 250, 252, 0.84);
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  .mobile-bottom-tabbar__list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px;
+  }
+
+  .mobile-bottom-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.78);
+    font-family: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.2s ease;
+  }
+
+  html.light .mobile-bottom-tab {
+    color: rgba(17, 24, 39, 0.72);
+  }
+
+  .mobile-bottom-tab:active {
+    transform: scale(0.94);
+  }
+
+  .mobile-bottom-tab[aria-current="page"],
+  .mobile-bottom-tab.is-active {
+    background: rgba(255, 255, 255, 0.13);
+    color: #3b82f6;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  html.light .mobile-bottom-tab[aria-current="page"],
+  html.light .mobile-bottom-tab.is-active {
+    background: rgba(0, 0, 0, 0.065);
+    color: #2563eb;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  .mobile-bottom-tab__icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+
+  .mobile-bottom-tab__icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .mobile-bottom-tab__label {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .mobile-bottom-tab[aria-current="page"] .mobile-bottom-tab__label,
+  .mobile-bottom-tab.is-active .mobile-bottom-tab__label {
+    font-weight: 600;
+  }
+
+  .mobile-bottom-tab__badge {
+    position: absolute;
+    top: -4px;
+    right: -8px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+  }
+
+  .mobile-bottom-tab__badge:empty {
+    display: none;
+  }
+
+  /* Fallback when translucency or effects are disabled */
+  :root[data-translucency="off"] .mobile-bottom-tabbar,
+  :root[data-reduce-effects="true"] .mobile-bottom-tabbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #1c1c20;
+  }
+
+  html.light:root[data-translucency="off"] .mobile-bottom-tabbar,
+  html.light:root[data-reduce-effects="true"] .mobile-bottom-tabbar {
+    background: #f8f9fb;
+  }
+}

@@ -77,6 +77,7 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-tabbar-20261205">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -93,6 +94,10 @@
       <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
       <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
       <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
+    </button>
+    <button id="mobileTopbarAvatar" class="mobile-topbar-avatar" type="button" aria-label="用户设置" data-i18n-title="用户设置">
+      <img id="mobileTopbarAvatarImg" src="" alt="" hidden>
+      <span class="mobile-topbar-avatar__fallback" data-fluent-icon="person-circle-20-regular" data-fluent-size="22" aria-hidden="true"></span>
     </button>
   </div>
   <blora-drawer id="mobileSidebarDrawer" class="mobile-sidebar-drawer lg-scope" position="left" title="主导航">
@@ -1767,6 +1772,36 @@
         </div>
       </div>
     </main>
+
+    <!-- 移动端底部悬浮 Tab 栏 -->
+    <nav id="mobileBottomTabBar" class="mobile-bottom-tabbar" aria-label="移动端底部导航">
+      <div class="mobile-bottom-tabbar__list">
+        <button type="button" class="mobile-bottom-tab" data-tab-page="modelLibrary">
+          <span class="mobile-bottom-tab__icon">
+            <span data-fluent-icon="library-20-regular" data-fluent-size="22" aria-hidden="true"></span>
+          </span>
+          <span class="mobile-bottom-tab__label" data-i18n="模型">模型</span>
+        </button>
+        <button type="button" class="mobile-bottom-tab" data-tab-page="apiKeys">
+          <span class="mobile-bottom-tab__icon">
+            <span data-fluent-icon="key-20-regular" data-fluent-size="22" aria-hidden="true"></span>
+          </span>
+          <span class="mobile-bottom-tab__label" data-i18n="密钥">密钥</span>
+        </button>
+        <button type="button" class="mobile-bottom-tab" data-tab-page="stats">
+          <span class="mobile-bottom-tab__icon">
+            <span data-fluent-icon="data-bar-vertical-20-regular" data-fluent-size="22" aria-hidden="true"></span>
+          </span>
+          <span class="mobile-bottom-tab__label" data-i18n="统计">统计</span>
+        </button>
+        <button type="button" class="mobile-bottom-tab" data-tab-action="drawer">
+          <span class="mobile-bottom-tab__icon">
+            <span data-fluent-icon="grid-20-regular" data-fluent-size="22" aria-hidden="true"></span>
+          </span>
+          <span class="mobile-bottom-tab__label" data-i18n="更多">更多</span>
+        </button>
+      </div>
+    </nav>
   </div>
 
   <!-- 创建API密钥模态框 -->
@@ -2575,6 +2610,21 @@
             mobileAvatar.alt = sourceAvatar.alt;
             mobileAvatar.classList.toggle('avatar-fallback', sourceAvatar.classList.contains('avatar-fallback'));
           }
+          const topbarAvatarImg = document.getElementById('mobileTopbarAvatarImg');
+          const topbarAvatarFallback = document.querySelector('#mobileTopbarAvatar .mobile-topbar-avatar__fallback');
+          if (sourceAvatar && topbarAvatarImg) {
+            const avatarSrc = sourceAvatar.getAttribute('src') || '';
+            const hasAvatar = Boolean(avatarSrc) && !sourceAvatar.classList.contains('avatar-fallback');
+            if (hasAvatar) {
+              topbarAvatarImg.setAttribute('src', avatarSrc);
+              topbarAvatarImg.hidden = false;
+              if (topbarAvatarFallback) topbarAvatarFallback.hidden = true;
+            } else {
+              topbarAvatarImg.removeAttribute('src');
+              topbarAvatarImg.hidden = true;
+              if (topbarAvatarFallback) topbarAvatarFallback.hidden = false;
+            }
+          }
           if (sourceUsername && mobileUsername) mobileUsername.textContent = sourceUsername.textContent;
         };
         window.syncMobileSidebarUserInfo = syncUserInfo;
@@ -2585,8 +2635,45 @@
       }
       if (sourceNavigation) sourceNavigation.hidden = true;
       const getSelectedPage = () => sourceNavigation?.querySelector('.nav-item.active')?.dataset.page || '';
+      const bottomTabBar = document.getElementById('mobileBottomTabBar');
+      const bottomTabs = [...(bottomTabBar?.querySelectorAll('.mobile-bottom-tab') || [])];
+      const primaryTabPages = new Set(bottomTabs.map(tab => tab.dataset.tabPage).filter(Boolean));
+      const syncBottomTabs = (selected) => {
+        if (!bottomTabs.length) return;
+        const activeIsPrimary = primaryTabPages.has(selected);
+        for (const tab of bottomTabs) {
+          const isCurrent = tab.dataset.tabPage
+            ? tab.dataset.tabPage === selected
+            : (tab.dataset.tabAction === 'drawer' && Boolean(selected) && !activeIsPrimary);
+          tab.classList.toggle('is-active', isCurrent);
+          if (isCurrent) tab.setAttribute('aria-current', 'page');
+          else tab.removeAttribute('aria-current');
+        }
+      };
+      bottomTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const page = tab.dataset.tabPage;
+          if (page) {
+            const item = sourceItems.find(candidate => candidate.dataset.page === page);
+            item?.click();
+            drawer?.close();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+          if (tab.dataset.tabAction === 'drawer') {
+            drawer?.open();
+          }
+        });
+      });
+      document.getElementById('mobileTopbarAvatar')?.addEventListener('click', () => {
+        const settingsItem = sourceItems.find(candidate => candidate.dataset.page === 'settings');
+        settingsItem?.click();
+        drawer?.close();
+      });
+
       const syncNavigation = () => {
         const selected = getSelectedPage();
+        syncBottomTabs(selected);
         for (const root of [desktopNavigation, mobileNavigation]) {
           if (!root) continue;
           updateNavigation(root, selected);
