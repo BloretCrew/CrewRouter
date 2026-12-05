@@ -101,6 +101,7 @@
     </button>
     <button id="mobileTopbarAvatar" class="mobile-topbar-avatar" type="button" aria-label="用户设置" data-i18n-title="用户设置">
       <img id="mobileTopbarAvatarImg" src="" alt="" hidden>
+      <span class="mobile-topbar-avatar__initial" id="mobileTopbarAvatarInitial" hidden></span>
       <span class="mobile-topbar-avatar__fallback" data-fluent-icon="person-circle-20-regular" data-fluent-size="22" aria-hidden="true"></span>
     </button>
   </div>
@@ -1781,6 +1782,7 @@
           <div class="mobile-browse-profile__main">
             <div class="mobile-browse-profile__avatar-wrap">
               <img id="mobileBrowseAvatarImg" src="" alt="" hidden>
+              <span class="mobile-browse-profile__initial" id="mobileBrowseAvatarInitial" hidden></span>
               <span class="mobile-browse-profile__avatar-fallback" data-fluent-icon="person-circle-20-regular" data-fluent-size="32" aria-hidden="true"></span>
             </div>
             <div class="mobile-browse-profile__meta">
@@ -2635,32 +2637,48 @@
             mobileAvatar.classList.toggle('avatar-fallback', sourceAvatar.classList.contains('avatar-fallback'));
           }
           const topbarAvatarImg = document.getElementById('mobileTopbarAvatarImg');
+          const topbarAvatarInitial = document.getElementById('mobileTopbarAvatarInitial');
           const topbarAvatarFallback = document.querySelector('#mobileTopbarAvatar .mobile-topbar-avatar__fallback');
           const browseAvatarImg = document.getElementById('mobileBrowseAvatarImg');
+          const browseAvatarInitial = document.getElementById('mobileBrowseAvatarInitial');
           const browseAvatarFallback = document.querySelector('.mobile-browse-profile__avatar-fallback');
           const browseUsername = document.getElementById('mobileBrowseUsername');
+          const rawUsername = (sourceUsername?.textContent || '').trim();
+          const initialChar = rawUsername ? rawUsername.charAt(0).toUpperCase() : '';
           if (sourceAvatar) {
             const avatarSrc = sourceAvatar.getAttribute('src') || '';
-            const hasAvatar = Boolean(avatarSrc) && !sourceAvatar.classList.contains('avatar-fallback');
-            for (const [imgEl, fallbackEl] of [
-              [topbarAvatarImg, topbarAvatarFallback],
-              [browseAvatarImg, browseAvatarFallback]
+            const hasAvatar = Boolean(avatarSrc)
+              && sourceAvatar.style.display !== 'none'
+              && !sourceAvatar.classList.contains('avatar-fallback');
+            for (const [imgEl, initialEl, fallbackEl] of [
+              [topbarAvatarImg, topbarAvatarInitial, topbarAvatarFallback],
+              [browseAvatarImg, browseAvatarInitial, browseAvatarFallback]
             ]) {
               if (!imgEl) continue;
               if (hasAvatar) {
                 imgEl.setAttribute('src', avatarSrc);
                 imgEl.hidden = false;
+                if (initialEl) initialEl.hidden = true;
+                if (fallbackEl) fallbackEl.hidden = true;
+              } else if (initialChar) {
+                imgEl.removeAttribute('src');
+                imgEl.hidden = true;
+                if (initialEl) {
+                  initialEl.textContent = initialChar;
+                  initialEl.hidden = false;
+                }
                 if (fallbackEl) fallbackEl.hidden = true;
               } else {
                 imgEl.removeAttribute('src');
                 imgEl.hidden = true;
+                if (initialEl) initialEl.hidden = true;
                 if (fallbackEl) fallbackEl.hidden = false;
               }
             }
           }
           if (sourceUsername) {
             if (mobileUsername) mobileUsername.textContent = sourceUsername.textContent;
-            if (browseUsername) browseUsername.textContent = sourceUsername.textContent.trim() || '—';
+            if (browseUsername) browseUsername.textContent = rawUsername || '—';
           }
         };
         window.syncMobileSidebarUserInfo = syncUserInfo;
@@ -2730,10 +2748,11 @@
           browsePage.hidden = true;
         }
         if (mobileBackBtn) mobileBackBtn.hidden = true;
+        syncBottomTabs(page);
         const item = sourceItems.find(candidate => candidate.dataset.page === page);
         item?.click();
         drawer?.close();
-        window.scrollTo(0, 0);
+        if (window.scrollY > 0) window.scrollTo(0, 0);
       };
 
       const activateSecondaryPage = (item) => {
@@ -2745,11 +2764,13 @@
           browsePage.hidden = true;
         }
         if (mobileBackBtn) mobileBackBtn.hidden = false;
+        syncBottomTabs(item.dataset.page || '');
         item.click();
         drawer?.close();
-        window.scrollTo(0, 0);
+        if (window.scrollY > 0) window.scrollTo(0, 0);
       };
 
+      let lastBrowseSignature = '';
       const syncMobileBrowseList = () => {
         if (!browseGroupsHost) return;
         const itemMap = new Map();
@@ -2757,6 +2778,16 @@
           const key = item.dataset.page || item.id;
           if (key) itemMap.set(key, item);
         });
+        const signature = BROWSE_GROUPS
+          .flatMap(g => g.keys)
+          .map(key => {
+            const item = itemMap.get(key);
+            const visible = Boolean(item && !item.hidden && item.style.display !== 'none');
+            return `${key}:${visible ? '1' : '0'}:${item ? item.textContent.trim() : ''}`;
+          })
+          .join('|');
+        if (signature === lastBrowseSignature) return;
+        lastBrowseSignature = signature;
         const frag = document.createDocumentFragment();
         for (const groupDef of BROWSE_GROUPS) {
           const visibleItems = groupDef.keys
