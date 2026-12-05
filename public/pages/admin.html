@@ -77,7 +77,7 @@
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261205f">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261205g">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page blora-admin-page">
@@ -3548,51 +3548,54 @@
         update();
       })();
 
-      // Mobile: reflow data tables into label/value cards (aligned with console.html)
+      // Mobile: reflow data tables into label/value cards (aligned with console.html; also covers #adminLibraryManagerBody)
       (() => {
-        const main = document.querySelector('.main-content');
-        if (!main) return;
+        const roots = [document.querySelector('.main-content'), document.getElementById('adminLibraryManagerBody')].filter(Boolean);
+        if (!roots.length) return;
         let queued = false;
         const labelTables = () => {
           queued = false;
           if (!isMobileViewport()) return;
-          main.querySelectorAll('.page table').forEach((table) => {
-            if (table.closest('[data-m-no-cards]')) return;
-            const headRow = table.tHead?.rows[0];
-            if (!headRow || headRow.cells.length < 2) return;
-            const heads = [];
-            for (const th of headRow.cells) {
-              const text = (th.textContent || '').replace(/\s+/g, ' ').trim();
-              for (let i = 0; i < (th.colSpan || 1); i++) heads.push(text);
-            }
-            table.classList.add('m-card-table');
-            const titleIdx = heads.findIndex((h, i) => h && !headRow.cells[i]?.querySelector('input, blora-checkbox'));
-            for (const body of table.tBodies) {
-              for (const tr of body.rows) {
-                if (tr.dataset.mLabeled === '1') continue;
-                tr.dataset.mLabeled = '1';
-                let col = 0;
-                for (const td of tr.cells) {
-                  const h = heads[col] || '';
-                  if (!td.hasAttribute('data-label')) td.setAttribute('data-label', h);
-                  const onlyCheckbox = !td.textContent.trim()
-                    && td.querySelector('input[type="checkbox"], blora-checkbox')
-                    && !td.querySelector('button, a, .blora-button');
-                  if (onlyCheckbox) td.classList.add('m-card-select');
-                  else if (col === titleIdx && tr.cells.length > 1) td.classList.add('m-card-title');
-                  else if (/操作|actions?/i.test(h) || (!h && td.querySelector('button, .blora-button, blora-dropdown'))) td.classList.add('m-card-actions');
-                  col += td.colSpan || 1;
+          for (const root of roots) {
+            root.querySelectorAll('.page table').forEach((table) => {
+              if (table.closest('[data-m-no-cards]')) return;
+              const headRow = table.tHead?.rows[0];
+              if (!headRow || headRow.cells.length < 2) return;
+              const heads = [];
+              for (const th of headRow.cells) {
+                const text = (th.textContent || '').replace(/\s+/g, ' ').trim();
+                for (let i = 0; i < (th.colSpan || 1); i++) heads.push(text);
+              }
+              table.classList.add('m-card-table');
+              const titleIdx = heads.findIndex((h, i) => h && !headRow.cells[i]?.querySelector('input, blora-checkbox'));
+              for (const body of table.tBodies) {
+                for (const tr of body.rows) {
+                  if (tr.dataset.mLabeled === '1') continue;
+                  tr.dataset.mLabeled = '1';
+                  let col = 0;
+                  for (const td of tr.cells) {
+                    const h = heads[col] || '';
+                    if (!td.hasAttribute('data-label')) td.setAttribute('data-label', h);
+                    const onlyCheckbox = !td.textContent.trim()
+                      && td.querySelector('input[type="checkbox"], blora-checkbox')
+                      && !td.querySelector('button, a, .blora-button');
+                    if (onlyCheckbox) td.classList.add('m-card-select');
+                    else if (col === titleIdx && tr.cells.length > 1) td.classList.add('m-card-title');
+                    else if (/操作|actions?/i.test(h) || (!h && td.querySelector('button, .blora-button, blora-dropdown'))) td.classList.add('m-card-actions');
+                    col += td.colSpan || 1;
+                  }
                 }
               }
-            }
-          });
+            });
+          }
         };
         const schedule = () => {
           if (queued) return;
           queued = true;
           requestAnimationFrame(labelTables);
         };
-        new MutationObserver(schedule).observe(main, { childList: true, subtree: true });
+        const obs = new MutationObserver(schedule);
+        for (const root of roots) obs.observe(root, { childList: true, subtree: true });
         window.addEventListener('resize', schedule, { passive: true });
         schedule();
       })();

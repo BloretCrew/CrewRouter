@@ -3670,22 +3670,37 @@
     width: 100%;
   }
 
-  /* 7) Align Admin Root Titles & Settings Chrome Exactly With User Console */
+  /* 7) Align Admin Root Titles, Subtitle Elimination & Settings Chrome Exactly With User Console */
   .blora-admin-page :is(
     #adminUsersPage > .content-section > h2,
     #adminPoliciesPage > .policy-header > div:first-child > h2,
+    #adminPoliciesPage .policy-subtitle,
     #adminTeamsListSection > h2,
     #adminModelsPage .model-library-header-left > h2,
     #adminProvidersPage > .content-section > .section-header > div:first-child > h2,
+    #adminProvidersPage > .content-section > .section-header > div:first-child > p,
     #adminPluginsPage > .content-section > .section-header > div:first-child > h2,
+    #adminPluginsPage > .content-section > .section-header > div:first-child > p,
     #adminErrorLogsPage > .content-section > .section-header > div:first-child > h2,
+    #adminErrorLogsPage > .content-section > .section-header > div:first-child > p,
     #adminAuditLogsPage > .content-section > .section-header > h2,
-    #adminPromptsPage > .content-section > .section-header > h2
+    #adminPromptsPage > .content-section > .section-header > h2,
+    #adminPromptsPage > .content-section > .section-header > p,
+    #adminSettingsOverview .settings-overview-hint
   ) {
     display: none !important;
   }
 
-  .blora-admin-page #adminSettingsPage .settings-version-card,
+  .blora-admin-page #adminLibraryManager .admin-library-manager-body {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-version-card {
+    padding: 16px !important;
+    border-radius: 24px !important;
+  }
+
   .blora-admin-page #adminSettingsPage .settings-section {
     padding: 16px !important;
     border-radius: 20px !important;
@@ -3705,7 +3720,9 @@
   }
 
   .blora-admin-page #adminSettingsPage .settings-category-card {
-    border-radius: 16px !important;
+    min-height: 56px !important;
+    border-radius: 20px !important;
+    padding: 12px 14px !important;
   }
 
   .blora-admin-page #adminSettingsPage .admin-settings-section .form-actions > .blora-button:only-child {
