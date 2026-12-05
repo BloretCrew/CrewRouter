@@ -603,7 +603,9 @@ function keysPage(runtime) {
         const runKeyActions = async ctx => {
           const actions = [
             { label: '查看详情', value: 'detail' },
-            ...(key.is_owner === true ? [{ label: '设置标签', value: 'tags' }, { label: `管理共同成员（${Array.isArray(key.members) ? key.members.length : 0}）`, value: 'members' }, { label: '管理 API Key 权限', value: 'permissions' }] : []),
+            { label: `模型队列（${arrayOrEmpty(key.model_queue).length} 个）`, value: 'models' },
+            { label: '用量详情', value: 'usage' },
+            ...(key.is_owner === true ? [{ label: '设置标签', value: 'tags' }, { label: '设置分组', value: 'group' }, { label: `管理共同成员（${Array.isArray(key.members) ? key.members.length : 0}）`, value: 'members' }, { label: '管理 API Key 权限', value: 'permissions' }] : []),
             ...(key.is_owner === true ? [{ label: '查看 Claude Code 配置（包含 Key 明文）', value: 'config' }] : []),
             ...(!key.is_system ? [{ label: 'API Key 附加选项', value: 'options' }, { label: 'API Key 签名设置', value: 'signature' }] : []),
             ...(key.is_owner === false ? (key.is_co_key ? [{ label: '退出 Co-Key', value: 'leave' }] : []) : key.is_system ? [] : [
@@ -628,6 +630,95 @@ function keysPage(runtime) {
               `标签：${Array.isArray(key.tags) && key.tags.length ? key.tags.map(tag => tag.name).join('、') : '无'}`,
               key.is_owner === true && `共同成员：${memberList.length ? memberList.map(member => `${member.username || '未知'}（${member.email || '无邮箱'}）`).join('、') : '无'}`,
             ].filter(Boolean).join('\\n'));
+          }
+          else if (choice === 'usage') {
+            const usage = arrayOrEmpty(await runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/usage`));
+            if (!usage.length) { await ctx.show(`密钥用量详情 · ${key.name || key.id}`, '暂无使用记录。'); return; }
+            const byDate = new Map();
+            for (const item of usage) {
+              const date = String(item.date || '未知日期');
+              if (!byDate.has(date)) byDate.set(date, { requests: 0, tokens: 0, cost: 0, models: new Map() });
+              const entry = byDate.get(date);
+              const requests = Number.parseInt(item.requests, 10) || 0;
+              entry.requests += requests;
+              entry.tokens += Number.parseInt(item.tokens, 10) || 0;
+              entry.cost += Number.parseFloat(item.cost) || 0;
+              const model = item.model_name || '（已删除）';
+              entry.models.set(model, (entry.models.get(model) || 0) + requests);
+            }
+            const lines = [...byDate.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(([date, entry]) => [
+              date,
+              `${entry.requests.toLocaleString()} 次请求`,
+              `${formatBigNumber(entry.tokens)} Token`,
+              `${formatCost(entry.cost)} 积分`,
+              [...entry.models.entries()].map(([model, count]) => `${model} (${count})`).join('、') || '无模型记录',
+            ].join(' · '));
+            await ctx.show(`密钥用量详情 · ${key.name || key.id}`, lines.join('\n'));
+          }
+          else if (choice === 'models') {
+            let payload;
+            try { payload = await runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/models`); }
+            catch (error) { await ctx.show('模型队列读取失败', error.message || '无法读取此 API Key 的模型队列。'); return; }
+            const available = arrayOrEmpty(payload && payload.models);
+            const queueNames = new Map(arrayOrEmpty(payload && payload.queue).map(item => [String(item.model_id || item.id), item.name || item.model_id || item.id]));
+            const availableById = new Map(available.map(model => [String(model.id), model]));
+            const modelLabel = id => availableById.get(String(id))?.name || queueNames.get(String(id)) || String(id);
+            let queue = arrayOrEmpty(payload && payload.queue).map(item => String(item.model_id || item.id)).filter(Boolean);
+            for (;;) {
+              const queueSummary = queue.length ? queue.map((id, index) => `${index + 1}. ${modelLabel(id)}`).join(' · ') : '队列为空';
+              const action = await ctx.choose(`模型队列 · ${key.name || key.key_prefix}`, [
+                { label: `查看当前队列（${queue.length} 个）`, value: 'list' },
+                { label: '添加模型到队列', value: 'add' },
+                ...(queue.length ? [{ label: '移除队列中的模型', value: 'remove' }, { label: '上移模型（提高优先级）', value: 'up' }, { label: '下移模型（降低优先级）', value: 'down' }, { label: '清空队列', value: 'clear' }] : []),
+                { label: '保存队列', value: 'save' },
+                { label: '取消', value: 'cancel' },
+              ], { description: `${queueSummary}${queue.length ? '\n请求失败时会按此顺序回退。' : ''}` });
+              if (!action || action === 'cancel') return;
+              if (action === 'list') { await ctx.show('当前模型队列', queue.length ? queue.map((id, index) => `${index + 1}. ${modelLabel(id)}`).join('\n') : '队列为空；请求将使用默认绑定模型。'); continue; }
+              if (action === 'add') {
+                if (queue.length >= 10) { await ctx.show('队列已满', '模型队列最多 10 个模型。'); continue; }
+                const candidates = available.filter(model => !queue.includes(String(model.id)));
+                if (!candidates.length) { await ctx.show('没有可选模型', '当前团队可用的模型都已在队列中。'); continue; }
+                const picked = await ctx.choose('选择要添加的模型', candidates.map((model, index) => ({ label: `${model.provider ? `[${model.provider}] ` : ''}${model.name || model.id}`, value: index })));
+                if (picked === null) continue;
+                queue.push(String(candidates[picked].id));
+                continue;
+              }
+              if (action === 'remove') {
+                const picked = await ctx.choose('选择要移除的模型', queue.map((id, index) => ({ label: `${index + 1}. ${modelLabel(id)}`, value: id })));
+                if (picked === null) continue;
+                queue = queue.filter(id => id !== String(picked));
+                continue;
+              }
+              if (action === 'clear') {
+                if (!await ctx.confirm('清空模型队列', `${key.name || key.key_prefix}\n清空后需保存才会生效，请求将回退到默认模型。`)) continue;
+                queue = [];
+                continue;
+              }
+              if (action === 'up' || action === 'down') {
+                const picked = await ctx.choose(action === 'up' ? '选择要上移的模型' : '选择要下移的模型', queue.map((id, index) => ({ label: `${index + 1}. ${modelLabel(id)}`, value: index })));
+                if (picked === null) continue;
+                const target = action === 'up' ? picked - 1 : picked + 1;
+                if (target < 0 || target >= queue.length) { await ctx.show('无法移动', action === 'up' ? '该模型已在队列最前。' : '该模型已在队列最后。'); continue; }
+                [queue[picked], queue[target]] = [queue[target], queue[picked]];
+                continue;
+              }
+              if (action === 'save') {
+                if (!await ctx.confirm('保存模型队列', `${key.name || key.key_prefix}\n${queue.length ? queue.map((id, index) => `${index + 1}. ${modelLabel(id)}`).join('\n') : '空队列（回退到默认模型）'}\n\n保存后立即生效。`)) continue;
+                await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/models`, { modelIds: queue });
+                ctx.notify('模型队列已保存。'); await ctx.refresh(); return;
+              }
+            }
+          }
+          else if (choice === 'group') {
+            if (key.is_owner !== true) return;
+            const answer = await ctx.ask('API Key 分组名称（留空表示未分组）', { defaultValue: key.key_group || '', description: '分组仅影响此账号查看 Key 时的归类，不改变权限。' });
+            if (answer === null || answer === undefined) return;
+            const group = String(answer).trim();
+            if ([...group].length > 100) { await ctx.show('分组名称过长', '分组名称最多 100 个字符。'); return; }
+            if (!await ctx.confirm('保存 API Key 分组', `${key.name || key.key_prefix}\n分组：${group || '未分组'}`)) return;
+            await runtime.client.put(`/api/user/api-keys/${encodeURIComponent(key.id)}/group`, { group });
+            ctx.notify('API Key 分组已保存。'); await ctx.refresh();
           }
           else if (choice === 'leave') {
             if (key.is_owner !== false || !key.is_co_key) return;
@@ -887,9 +978,22 @@ function keysPage(runtime) {
         actions: [
           { label: keySearch ? '清除 Key 搜索' : '搜索 API Key', toolbar: true, run: async ctx => { runtime.apiKeySearch = keySearch ? '' : String(await ctx.ask('搜索 Key 名称、模型、标签或成员', { defaultValue: runtime.apiKeySearch || '' }) || '').trim(); await ctx.refresh(); } },
           { label: '新建/编辑 Key 标签', run: async ctx => { const choice = await ctx.choose('API Key 标签管理', [{ label: '新建标签', value: 'create' }, ...tags.map(tag => ({ label: `编辑 ${tag.name}`, value: `edit:${tag.id}` })), ...tags.map(tag => ({ label: `删除 ${tag.name}`, value: `delete:${tag.id}` }))]); if (!choice) return; if (choice === 'create') { const values = await ctx.form('新建 Key 标签', [{ name: 'name', label: '名称' }, { name: 'color', label: '颜色', value: '#3b82f6' }]); if (!values || !String(values.name || '').trim()) return; await runtime.client.post('/api/user/key-tags', values); ctx.notify('标签已创建。'); await ctx.refresh(); return; } const [action, id] = choice.split(':'); const tag = tags.find(item => String(item.id) === id); if (action === 'edit') { const values = await ctx.form('编辑 Key 标签', [{ name: 'name', label: '名称', value: tag.name }, { name: 'color', label: '颜色', value: tag.color || '#3b82f6' }]); if (!values) return; await runtime.client.put(`/api/user/key-tags/${id}`, values); ctx.notify('标签已更新。'); await ctx.refresh(); } if (action === 'delete') { if (!await ctx.confirm('删除 Key 标签', `删除「${tag.name}」？关联的 Key 标签会一起移除。`)) return; await runtime.client.delete(`/api/user/key-tags/${id}`); ctx.notify('标签已删除。'); runtime.apiKeyTagFilter = ''; await ctx.refresh(); } } },
+          { label: '调整 Key 顺序', disabled: allKeys.length < 2, run: async ctx => {
+            const picked = await ctx.choose('选择要移动的 API Key', allKeys.map((key, index) => ({ label: `${index + 1}. ${key.name || key.key_prefix || key.id}`, value: key.id })));
+            if (picked === null) return;
+            const index = allKeys.findIndex(key => String(key.id) === String(picked));
+            if (index < 0) return;
+            const direction = await ctx.choose(`移动「${allKeys[index].name || allKeys[index].key_prefix || allKeys[index].id}」`, [{ label: '上移', value: 'up' }, { label: '下移', value: 'down' }]);
+            if (!direction) return;
+            const target = direction === 'up' ? index - 1 : index + 1;
+            if (target < 0 || target >= allKeys.length) { await ctx.show('无法移动', direction === 'up' ? '该 Key 已在列表最前。' : '该 Key 已在列表最后。'); return; }
+            const ordered = allKeys.map(key => key.id);
+            [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+            await runtime.client.put('/api/user/api-keys/reorder', { orderedIds: ordered });
+            ctx.notify('API Key 顺序已保存。'); await ctx.refresh();
+          } },
           { label: '新建 API Key', toolbar: true, run: async ctx => {
             const values = await ctx.form('新建 API Key', [
-              { name: 'name', label: '名称', value: 'CrewRouter CLI' },
               { name: 'expiresIn', label: '有效小时数（留空永久）', value: '' },
               { name: 'customModelName', label: '自定义模型名（可选）', value: '' },
             ], { description: '创建后原始 Key 只显示一次。默认权限与服务器一致，仅开放模型网关调用。', submitLabel: '继续' });

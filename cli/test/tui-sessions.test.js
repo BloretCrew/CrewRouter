@@ -59,13 +59,13 @@ test('session content search reads the web results array and renders matching ex
   const runtime = { client: { get: async (path, options = {}) => { calls.push({ path, options }); return { q: 'workflow', days: 7, totalSessions: 1, results: [{ sessionKey: 'session-search', harness: 'codex', matchCount: 3, firstSeen: '2026-11-20T00:00:00Z', lastSeen: '2026-11-21T00:00:00Z', previews: [{ ts: '2026-11-21T00:00:00Z', excerpt: 'before <<<MARK>>>workflow<<<END>>> after' }, { ts: '2026-11-20T00:00:00Z', excerpt: 'second workflow hit' }, { ts: '2026-11-19T00:00:00Z', excerpt: 'third workflow hit' }] }] }; } }, cfg: { tui: { days: 7 } }, profileName: 'test', sessionsSearch: 'workflow', sessionsDays: 30, sessionsSource: 'codex' };
   const page = buildPages(runtime).find(item => item.id === 'sessions');
   const data = await page.load();
-  assert.equal(data.sections[0].description, '最近 7 天 · 搜索“workflow” · 共 1 个匹配会话（最多显示 20 个）');
+  assert.equal(data.sections[0].description, '最近 30 天 · 搜索“workflow” · 共 1 个匹配会话（最多显示 20 个）');
   assert.equal(data.sections[0].rows[0].label, 'Codex · session-search · 3 条匹配消息');
   assert.match(data.sections[0].rows[0].detail, /命中时间：.* 至 .*/);
   assert.match(data.sections[0].rows[0].detail, /【命中：workflow】/);
   assert.match(data.sections[0].rows[0].detail, /second workflow hit/);
   assert.match(data.sections[0].rows[0].detail, /third workflow hit/);
-  assert.deepEqual(calls[0].options.query, { q: 'workflow', days: 7 });
+  assert.deepEqual(calls[0].options.query, { q: 'workflow', days: 30 });
   assert.equal(data.actions.some(action => action.label === '筛选客户端'), false, 'session search API does not accept source filter');
   assert.ok(data.actions.find(action => action.label === '清除搜索').toolbar === 'page');
 });

@@ -112,6 +112,44 @@ function usagePage(runtime) {
       const pluginMax = Math.max(1, ...pluginItems.map(row => Number(row.requests || 0)));
       const pluginRows = pluginItems.map(row => ({ label: row.plugin_dim || '未知插件', detail: `${Number(row.requests || 0).toLocaleString()} 次请求 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分`, hideDetail: true, spans: [{ text: `${row.plugin_dim || '未知插件'}  `, fg: 'fg', bold: true }, ...barSpans(row.requests, pluginMax, 12, 'rose'), { text: `  ${Number(row.requests || 0).toLocaleString()} 次 · ${formatBigNumber(row.tokens)} Token · ${formatCost(row.cost)} 积分`, fg: 'mute' }] }));
       sections.push({ title: '插件维度', rows: pluginRows.length ? pluginRows : [{ label: '暂无插件维度用量数据。' }] });
+      if (runtime.usageTab === 'overview') {
+        let providerQuota = null;
+        let providerQuotaError = '';
+        try { providerQuota = await api('/api/user/stats/provider-quota', { query: dateQuery }); }
+        catch (error) { providerQuotaError = error.statusCode === 403 ? '当前账号无权查看供应商额度（需所属 Team 可用且未隐藏供应商额度）。' : (error.message || '供应商额度暂不可用。'); }
+        const quota = providerQuota || {};
+        const quotaAccounts = arrayOrEmpty(quota.accounts);
+        const quotaSummary = quota.summary || {};
+        const quotaGroups = arrayOrEmpty(quota.groups);
+        const quotaStatus = account => account.status === 'success' || account.status === 'ok' ? 'success' : account.status === 'partial' ? 'partial' : account.status === 'stale' || account.stale ? 'stale' : account.status === 'failed' || account.status === 'error' ? 'failed' : 'unknown';
+        const quotaStatusCounts = Object.fromEntries(['success', 'partial', 'failed', 'stale', 'unknown'].map(status => [status, quotaAccounts.filter(account => quotaStatus(account) === status).length]));
+        const quotaRows = quotaAccounts.map(account => {
+          const windowQuota = account.kind === 'window' || account.unit === 'percent';
+          return {
+            label: `${account.provider_name || account.provider_id || '未知供应商'} · ${account.label || account.account_id || '额度账户'} · ${windowQuota ? '周期额度' : account.kind === 'status' ? '状态' : '余额额度'}${account.window_key ? ` · ${account.window_key}` : ''}`,
+            detail: [account.unit && account.unit !== 'unknown' && `单位 ${account.unit}`, windowQuota && account.used_percent != null && `已用 ${Number(account.used_percent).toFixed(1)}%`, !windowQuota && account.remaining != null && `剩余 ${Number(account.remaining).toLocaleString()}`, account.used != null && `已用 ${Number(account.used).toLocaleString()}`, account.total != null && `总额 ${Number(account.total).toLocaleString()}`, account.resets_at && `重置 ${formatTime(account.resets_at)}`, `状态 ${account.stale && account.status !== 'stale' ? `${account.status || '正常'} / 已过期` : account.status || '状态未提供'}`, account.observed_at && `观测 ${formatTime(account.observed_at)}`].filter(Boolean).join(' · '),
+          };
+        });
+        const quotaHistoryAction = { label: '查看额度历史', run: async ctx => {
+          const response = await ctx.api('/api/user/stats/provider-quota/history', { query: { page: 1, limit: 50, ...dateQuery } });
+          const historyRows = arrayOrEmpty(response && response.rows);
+          const lines = historyRows.map(item => `${formatTime(item.checked_at || item.observed_at)} · ${item.provider_name || item.provider_id || '未知供应商'} · ${item.label || item.account_id || '额度账户'} · ${item.kind || '额度'}${item.window_key ? ` · ${item.window_key}` : ''} · ${item.remaining == null ? '剩余未知' : Number(item.remaining).toLocaleString()}${item.unit && item.unit !== 'unknown' ? ` ${item.unit}` : ''} · ${item.status || '未知'}`);
+          await ctx.show('供应商额度历史', lines.length ? `${lines.join('\n')}\n\n共 ${Number(response.total || lines.length).toLocaleString()} 条记录（显示最近 50 条）` : '当前范围没有额度历史记录。');
+        } };
+        sections.push({ title: '供应商额度', tab: 'overview', toolbar: true, cards: [
+          kpiCard({ label: '额度账户', value: Number(quotaSummary.accounts ?? quotaAccounts.length), detail: `${Number(quotaSummary.providers || 0)} 个供应商` }),
+          kpiCard({ label: '正常', value: providerQuotaError ? '—' : quotaStatusCounts.success, detail: providerQuotaError ? '状态不可用' : '最近查询成功', valueFg: 'sage' }),
+          kpiCard({ label: '部分成功', value: providerQuotaError ? '—' : quotaStatusCounts.partial, detail: providerQuotaError ? '状态不可用' : '部分数据可用', valueFg: 'amber' }),
+          kpiCard({ label: '查询失败', value: providerQuotaError ? '—' : quotaStatusCounts.failed, detail: providerQuotaError ? '状态不可用' : '未取得有效额度', valueFg: 'danger' }),
+          kpiCard({ label: '已过期', value: providerQuotaError ? '—' : quotaStatusCounts.stale, detail: providerQuotaError ? '状态不可用' : '历史观测已过期', valueFg: 'amber' }),
+        ], rows: [
+          ...(providerQuotaError ? [{ label: providerQuotaError }] : []),
+          ...quotaGroups.map(group => ({ label: `${group.provider_name || group.provider_id || '未知供应商'} · ${group.label || group.name || '额度汇总'}`, detail: `${group.accounts || group.account_count || 0} 个账户 · ${group.aggregatable ? '可汇总' : '不可直接汇总'}${group.observed_consumption != null ? ` · 观测消耗 ${Number(group.observed_consumption).toLocaleString()}` : ''}` })),
+          ...quotaRows,
+          ...arrayOrEmpty(quota.coverage?.caveats).map(caveat => ({ label: `统计口径：${caveat}` })),
+          ...(!quotaRows.length && !providerQuotaError ? [{ label: '当前没有供应商额度观测数据。' }] : []),
+        ], actions: [quotaHistoryAction] });
+      }
       if (runtime.usageTab === 'multi') {
         const query = runtime.usageMultiQuery || null;
         const result = runtime.usageMultiResult || null;
@@ -155,7 +193,7 @@ function usagePage(runtime) {
         const maxRequests = Math.max(1, ...hourly.map(item => item.requests));
         const maxTokens = Math.max(1, ...hourly.map(item => item.tokens));
         sections.push({ title: '每小时请求分布（24 小时）', tab: 'hourly', toolbar: true, tableMinWidth: 92,
-          description: `最近 ${runtime.usageDays} 天 · 请求高峰 ${String(peakRequests.hour).padStart(2, '0')}:00（${peakRequests.requests.toLocaleString()} 次）· Token 高峰 ${String(peakTokens.hour).padStart(2, '0')}:00（${formatBigNumber(peakTokens.tokens)} Token）`,
+          description: `${periodLabel} · 请求高峰 ${String(peakRequests.hour).padStart(2, '0')}:00（${peakRequests.requests.toLocaleString()} 次）· Token 高峰 ${String(peakTokens.hour).padStart(2, '0')}:00（${formatBigNumber(peakTokens.tokens)} Token）`,
           columns: [
             { key: 'hour', label: '小时', ratio: 0.16 }, { key: 'requests', label: '请求数', ratio: 0.25 },
             { key: 'requests_bar', label: '请求分布', ratio: 0.29 }, { key: 'tokens', label: 'Token', ratio: 0.16 }, { key: 'tokens_bar', label: 'Token 分布', ratio: 0.14 },
@@ -216,7 +254,10 @@ function usagePage(runtime) {
           const requests = Number(row.requests || 0);
           const prompt = Number(row.prompt_tokens || 0);
           const cached = Number(row.cached_tokens || 0);
-          const percentage = Number(row.share_requests ?? (requests / Math.max(summary.requests, 1)) * 100);
+          const shareFraction = Number(row.share_requests);
+          const percentage = Number.isFinite(shareFraction) && row.share_requests != null
+            ? (shareFraction <= 1 ? shareFraction * 100 : shareFraction)
+            : (requests / Math.max(summary.requests, 1)) * 100;
           const barLength = Math.round(requests / maxRequests * 10);
           const sourceId = String(row.request_source || 'unknown');
           return { label: clientDisplay(sourceId), cells: { client: clientDisplay(sourceId), requests: requests.toLocaleString(), share: `${percentage.toFixed(1)}% [${'█'.repeat(barLength)}${'░'.repeat(10 - barLength)}]`, tokens: formatBigNumber(row.tokens), prompt: formatBigNumber(prompt), completion: formatBigNumber(row.completion_tokens), cached: formatBigNumber(cached), cost: formatCost(row.cost), latency: row.avg_latency == null ? '—' : `${Math.round(Number(row.avg_latency))} 毫秒`, actions: '筛选 / 记录' }, run: async ctx => { const selected = await ctx.choose(`客户端 · ${clientDisplay(sourceId)}`, [{ label: '按此客户端筛选统计', value: 'filter' }, { label: '查看此客户端调用记录', value: 'logs' }]); if (selected === 'filter') { runtime.usageFilters = { ...(runtime.usageFilters || {}), request_source: sourceId }; runtime.usageLogPage = 1; await ctx.refresh(); } if (selected === 'logs') { runtime.usageLogFilters = { ...(runtime.usageLogFilters || {}), request_source: sourceId }; runtime.usageLogPage = 1; runtime.usageTab = 'logs'; await ctx.refresh(); } } };
@@ -231,6 +272,13 @@ function usagePage(runtime) {
         sections.push({ title: '客户端 × 模型', tab: 'sources', toolbar: true, tableMinWidth: 64, columns: [
           { key: 'client', label: '客户端', ratio: 0.18 }, { key: 'model', label: '模型', ratio: 0.28 }, { key: 'requests', label: '请求数', ratio: 0.16 }, { key: 'requests_bar', label: '请求分布', ratio: 0.18 }, { key: 'tokens', label: 'Token', ratio: 0.1 }, { key: 'cost', label: '积分', ratio: 0.1 },
         ], rows: sourceModelRows.length ? sourceModelRows : [{ label: '暂无客户端与模型交叉数据。' }] });
+        const dailySourceRows = arrayOrEmpty(stats.dailyBySource).map(item => ({ label: `${item.date || '未知日期'} · ${clientDisplay(item.request_source)}`, cells: {
+          date: item.date || '未知日期', source: clientDisplay(item.request_source), requests: Number(item.requests || 0).toLocaleString(),
+          tokens: formatBigNumber(item.tokens), cost: formatCost(item.cost),
+        } }));
+        sections.push({ title: '各客户端请求趋势', tab: 'sources', toolbar: true, tableMinWidth: 55, columns: [
+          { key: 'date', label: '日期', ratio: 0.2 }, { key: 'source', label: '客户端', ratio: 0.18 }, { key: 'requests', label: '请求数', ratio: 0.2 }, { key: 'tokens', label: 'Token', ratio: 0.22 }, { key: 'cost', label: '积分', ratio: 0.2 },
+        ], rows: dailySourceRows.length ? dailySourceRows : [{ label: '当前范围没有按天的客户端趋势数据。' }] });
       }
       if (runtime.usageTab === 'latency') {
         const { team_id: _unsupportedLatencyTeamFilter, ...latencyFilters } = filters;
@@ -248,9 +296,21 @@ function usagePage(runtime) {
           ttft50: row.ttft?.p50 == null ? '未采集' : `${row.ttft.p50} 毫秒`, ttft95: row.ttft?.p95 == null ? '未采集' : `${row.ttft.p95} 毫秒`,
           tps50: row.outputTps?.p50 == null ? '未采集' : `${Number(row.outputTps.p50).toFixed(2)} Token/秒`, e2e95: row.e2e?.p95 == null ? '未采集' : `${row.e2e.p95} 毫秒`,
         } }));
-        const rateLimitRows = arrayOrEmpty(latency.rateLimits).map(row => ({ label: row.providerName || row.providerId || '未知供应商', detail: `采集时间：${row.observedAt ? formatTime(row.observedAt) : '未知'} · 服务层级：${row.serviceTier || '未提供'} · ${row.rateLimit ? Object.entries(row.rateLimit).map(([key, value]) => `${({ requests_remaining: '剩余请求', requests_limit: '请求上限', requests_reset: '请求重置', tokens_remaining: '剩余 Token', tokens_limit: 'Token 上限', tokens_reset: 'Token 重置' })[key] || key.replace(/_/g, ' ')} ${value}`).join(' · ') : '上游未返回限流数据'}` }));
+        const rateLimitRows = arrayOrEmpty(latency.rateLimits).map(row => {
+          const fields = row.rateLimit?.headers || row.rateLimit || {};
+          const findHeader = patterns => { const key = Object.keys(fields).find(name => patterns.some(pattern => pattern.test(name))); return key ? fields[key] : null; };
+          const remainingRequests = findHeader([/requests?.*(remaining|left)/i, /(remaining|left).*requests?/i]);
+          const remainingTokens = findHeader([/tokens?.*(remaining|left)/i, /(remaining|left).*tokens?/i]);
+          const reset = findHeader([/reset/i]) ?? row.rateLimit?.retry_after;
+          const summary = [
+            remainingRequests == null ? '' : `剩余请求 ${remainingRequests}`,
+            remainingTokens == null ? '' : `剩余 Token ${remainingTokens}`,
+            reset == null ? '' : `重置 ${reset}`,
+          ].filter(Boolean).join(' · ');
+          return { label: row.providerName || row.providerId || '未知供应商', detail: `采集时间：${row.observedAt ? formatTime(row.observedAt) : '未知'} · 服务层级：${row.serviceTier || '未提供'} · ${summary || '上游未返回限流数据'}` };
+        });
         sections.push(
-          { title: '延迟指标说明', tab: 'latency', rows: [{ label: '以下为网关实际采集的首字延迟（TTFT）、每 Token 生成耗时（TPOT）、输出速度和端到端延迟（E2E）。' }, { label: `当前范围：${latency.window?.start || '未知'} 至 ${latency.window?.end || '未知'} · 时区 ${latency.window?.timezone || 'Asia/Shanghai'}` }, { label: `已采集 ${Number(latencySummary.measuredRequests || 0).toLocaleString()} / ${Number(latencySummary.requests || 0).toLocaleString()} 条请求（${(Number(latencySummary.coverage || 0) * 100).toFixed(1)}%）` }, { label: `已应用延迟筛选：${[filters.model_id && '模型', filters.provider_id && '供应商', filters.request_source && '客户端'].filter(Boolean).join('、') || '无额外筛选'}` }, ...(filters.team_id ? [{ label: '注意：Team 筛选不适用于延迟与吞吐统计；此结果未按 Team 限定。' }] : [])] },
+          { title: '延迟指标说明', tab: 'latency', rows: [{ label: '以下为网关实际采集的首字延迟（TTFT）、每 Token 生成耗时（TPOT）、输出速度和端到端延迟（E2E）。' }, { label: `当前范围：${latency.window?.start || '未知'} 至 ${latency.window?.end || '未知'} · 时区 ${latency.window?.timezone || 'Asia/Shanghai'}` }, ...(latency.window?.clipped ? [{ label: `请求范围超过 ${latency.window?.maxDays || 90} 天，已限制为最近 ${latency.window?.maxDays || 90} 天。` }] : []), { label: `已采集 ${Number(latencySummary.measuredRequests || 0).toLocaleString()} / ${Number(latencySummary.requests || 0).toLocaleString()} 条请求（${(Number(latencySummary.coverage || 0) * 100).toFixed(1)}%）` }, { label: `限流状态：${latency.rateLimitNote || (rateLimitRows.length ? `${rateLimitRows.length} 个供应商返回上游限流信息。` : '上游未返回限流数据。')}` }, { label: `已应用延迟筛选：${[filters.model_id && '模型', filters.provider_id && '供应商', filters.request_source && '客户端'].filter(Boolean).join('、') || '无额外筛选'}` }, ...(filters.team_id ? [{ label: '注意：Team 筛选不适用于延迟与吞吐统计；此结果未按 Team 限定。' }] : [])] },
           { title: '延迟与吞吐摘要', tab: 'latency', cards: [
             { label: 'TTFT P50', value: latencySummary.ttft?.p50 == null ? '未采集' : `${latencySummary.ttft.p50} 毫秒` },
             { label: 'TTFT P95', value: latencySummary.ttft?.p95 == null ? '未采集' : `${latencySummary.ttft.p95} 毫秒` },
@@ -323,7 +383,9 @@ function usagePage(runtime) {
         ], description: `第 ${logPage}/${logPages} 页 · 共 ${logs.total || 0} 条 · 每页 50 条${Object.keys(runtime.usageLogFilters || {}).length ? ` · 已应用 ${Object.keys(runtime.usageLogFilters).length} 项筛选` : ''}`, rows: items.map(item => ({ label: formatTime(item.created_at), cells: {
           time: formatTime(item.created_at), model: item.model_name || item.model_id || '未知模型', series: item.series || '无系列',
           source: clientDisplay(item.request_source), key: `${item.key_prefix ? `${item.key_prefix}••••` : '无前缀'}${item.key_name ? `（${item.key_name}）` : ''}`,
-          tokens: `${formatBigNumber(item.tokens_used || item.tokens)} Token`, cached: `${formatBigNumber(item.cached_tokens || 0)} Token`, cost: `${formatCost(item.cost)} 积分`,
+          tokens: `${formatBigNumber(item.tokens_used || item.tokens)} Token`,
+          cached: Number(item.cached_tokens || 0) > 0 ? `${formatBigNumber(item.cached_tokens)} (${Number(item.prompt_tokens || 0) > 0 ? (Number(item.cached_tokens) / Number(item.prompt_tokens) * 100).toFixed(1) : '0.0'}%)` : '—',
+          cost: Number(item.cost || 0) === 0 && Number(item.tokens_used || item.tokens || 0) > 0 ? '0（配额内）' : `${formatCost(item.cost)} 积分`,
         }, run: async ctx => {
           const data = item.id != null ? await ctx.api(`/api/user/usage-logs/${encodeURIComponent(item.id)}`) : { log: item };
           const log = data.log || item;
@@ -346,7 +408,8 @@ function usagePage(runtime) {
             `输出速度：${log.output_tps == null ? '未知' : `${Number(log.output_tps).toFixed(1)} Token/秒`}`,
             `端到端延迟：${log.e2e_ms == null ? '未知' : `${log.e2e_ms} 毫秒`}`,
             `上游处理时间：${log.upstream_processing_ms == null ? '未知' : `${log.upstream_processing_ms} 毫秒`}`,
-            `服务层级：${log.service_tier || '未知'}`, `限流状态：${log.rate_limit ? JSON.stringify(log.rate_limit) : '无'}`, `IP 地址：${log.ip_address || '未知'}`,
+            `服务层级：${log.service_tier || '未知'}`, `限流状态：${log.rate_limit ? (() => { const fields = log.rate_limit.headers || log.rate_limit; const find = patterns => { const key = Object.keys(fields).find(name => patterns.some(pattern => pattern.test(name))); return key ? fields[key] : null; }; return [find([/requests?.*(remaining|left)/i, /(remaining|left).*requests?/i]) == null ? '' : `剩余请求 ${find([/requests?.*(remaining|left)/i, /(remaining|left).*requests?/i])}`, find([/tokens?.*(remaining|left)/i, /(remaining|left).*tokens?/i]) == null ? '' : `剩余 Token ${find([/tokens?.*(remaining|left)/i, /(remaining|left).*tokens?/i])}`, (find([/reset/i]) ?? log.rate_limit.retry_after) == null ? '' : `重置 ${find([/reset/i]) ?? log.rate_limit.retry_after}`].filter(Boolean).join(' · ') || '已返回限流信息'; })() : '无'}`,
+            ...(log.user_agent ? [`User-Agent：${log.user_agent}`] : []), `IP 地址：${log.ip_address || '未知'}`,
           ];
           if (log.messages) lines.push('', '请求消息：', typeof log.messages === 'string' ? log.messages : JSON.stringify(log.messages, null, 2));
           if (log.response) lines.push('', 'AI 回复：', String(log.response));
@@ -553,7 +616,7 @@ function sessionsPage(runtime) {
       const search = runtime.sessionsSearch || '';
       const source = runtime.sessionsSource || '';
       const data = search
-        ? await searchSessions(runtime.client, { q: search, days: 7 })
+        ? await searchSessions(runtime.client, { q: search, days })
         : await listSessions(runtime.client, { days, page: runtime.sessionsPageNumber, pageSize: 20, source });
       const items = search
         ? (Array.isArray(data.results) ? data.results : [])
@@ -561,9 +624,15 @@ function sessionsPage(runtime) {
       const rows = items.map(item => {
         const pressureFg = item.pressureLevel === 'critical' ? 'danger' : item.pressureLevel === 'warning' ? 'amber' : 'sage';
         const runSession = async ctx => {
-          const choice = await ctx.choose(`会话 · ${item.sessionKey}`, [{ label: '查看消息', value: 'messages' }, { label: '查看已缓存摘要', value: 'summary' }]);
+          const choice = await ctx.choose(`会话 · ${item.sessionKey}`, [{ label: '查看消息', value: 'messages' }, { label: '查看已缓存摘要', value: 'summary' }, { label: '生成/重新生成摘要', value: 'generate' }]);
           if (choice === 'messages') await showSessionMessages(ctx, runtime, item);
-          if (choice === 'summary') { const cached = await runtime.client.get(`/api/user/sessions/${encodeURIComponent(item.sessionKey)}/summary`); if (cached.summary) await ctx.show('会话摘要', `${cached.summary}\n\n更新时间：${formatTime(cached.createdAt)}`); else await ctx.show('暂无会话摘要', '请先在网页会话详情中生成摘要。'); }
+          if (choice === 'summary') { const cached = await runtime.client.get(`/api/user/sessions/${encodeURIComponent(item.sessionKey)}/summary`); if (cached.summary) await ctx.show('会话摘要', `${cached.summary}\n\n更新时间：${formatTime(cached.createdAt)}`); else await ctx.show('暂无会话摘要', '可以在此页面选择「生成/重新生成摘要」由服务器生成。'); }
+          if (choice === 'generate') {
+            if (!await ctx.confirm('生成会话摘要', `${item.sessionKey}\n服务器将读取此会话的消息并调用模型生成摘要，可能需要几十秒。已有摘要会被覆盖。`)) return;
+            const generated = await runtime.client.post(`/api/user/sessions/${encodeURIComponent(item.sessionKey)}/summary`, {});
+            if (!generated || !generated.summary) { await ctx.show('摘要生成失败', JSON.stringify(generated || {}, null, 2)); return; }
+            await ctx.show('会话摘要', `${generated.summary}\n\n更新时间：${formatTime(generated.createdAt)}`);
+          }
         };
         const previewSnippet = search
           ? (arrayOrEmpty(item.previews)[0]?.excerpt ? String(arrayOrEmpty(item.previews)[0].excerpt).replace(/<<<MARK>>>(.*?)<<<END>>>/g, '【$1】').slice(0, 72) : '暂无摘录')
@@ -622,12 +691,11 @@ function sessionsPage(runtime) {
           title: '会话',
           hideRows: true,
           cardPickTitle: '选择会话',
-          description: search ? `最近 7 天 · 搜索“${search}” · 共 ${data.totalSessions ?? items.length} 个匹配会话（最多显示 20 个）` : `最近 ${days} 天 · 第 ${data.page || runtime.sessionsPageNumber} / ${Math.ceil(Number(data.total || items.length) / Number(data.pageSize || 20)) || 1} 页 · 共 ${data.total || items.length} 个会话`,
+          description: search ? `最近 ${days} 天 · 搜索“${search}” · 共 ${data.totalSessions ?? items.length} 个匹配会话（最多显示 20 个）` : `最近 ${days} 天 · 第 ${data.page || runtime.sessionsPageNumber} / ${Math.ceil(Number(data.total || items.length) / Number(data.pageSize || 20)) || 1} 页 · 共 ${data.total || items.length} 个会话`,
           cards: rows.length ? rows.map(row => row.card) : [{ label: '暂无会话记录', detail: '当前时间范围或筛选条件下没有经过网关的会话记录。', borderFg: 'line' }],
           rows: rows.length ? rows : [{ label: '暂无会话记录。' }],
         }],
         pageToolbar: true,
-        pageToolbarLayout: 'chips',
         pageToolbarLayout: 'chips',
         actions: [
           { label: search ? '清除搜索' : '搜索会话内容', toolbar: 'page', run: async ctx => { runtime.sessionsSearch = search ? '' : String(await ctx.ask('搜索经由网关的消息全文或模型回复', { defaultValue: runtime.sessionsSearch || '' }) || '').trim(); runtime.sessionsPageNumber = 1; await ctx.refresh(); } },

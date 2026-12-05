@@ -72,13 +72,55 @@ test('API Key groups match web capability groups, enforce Co-Key/system ownershi
   const sharedRow = keySection.rows.find(row => row.label === 'Shared Key');
   const sharedChoices = [];
   await sharedRow.run({ choose: async (_title, options) => { sharedChoices.push(...options.map(option => option.value)); return 'detail'; }, show: async () => {} });
-  assert.deepEqual(sharedChoices, ['detail', 'options', 'signature', 'leave']);
+  assert.deepEqual(sharedChoices, ['detail', 'models', 'usage', 'options', 'signature', 'leave']);
   const systemRow = keySection.rows.find(row => row.label === 'Reports Key');
   let systemChoices;
   await systemRow.run({ choose: async (_title, options) => { systemChoices = options.map(option => option.value); return 'detail'; }, show: async () => {} });
-  assert.deepEqual(systemChoices, ['detail', 'tags', 'members', 'permissions', 'config']);
+  assert.deepEqual(systemChoices, ['detail', 'models', 'usage', 'tags', 'group', 'members', 'permissions', 'config']);
   await sharedRow.run({ choose: async () => 'leave', confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.ok(calls.some(call => call.method === 'DELETE' && call.path === '/api/user/api-keys/2/members/me'));
+});
+
+test('API Key model queue, group and ordering follow the web endpoints', async () => {
+  const { runtime, calls } = makeRuntime(true);
+  runtime.client.get = async path => {
+    if (path === '/api/user/api-keys') return [
+      { id: 1, name: 'Main', key_prefix: 'cr_x', enabled: true, is_owner: true, key_group: 'Production', permissions: ['gateway.chat'], total_requests: 2, model_queue: [{ model_id: 10, name: 'Model A' }] },
+      { id: 2, name: 'Second', key_prefix: 'cr_y', enabled: true, is_owner: true, permissions: ['gateway.chat'], total_requests: 0 },
+      { id: 3, name: 'Third', key_prefix: 'cr_z', enabled: true, is_owner: true, permissions: ['gateway.chat'], total_requests: 0 },
+    ];
+    if (path === '/api/user/api-keys/1/models') return { models: [{ id: 10, name: 'Model A', provider: 'p1' }, { id: 11, name: 'Model B', provider: 'p1' }], queue: [{ model_id: 10, name: 'Model A' }] };
+    if (path === '/oauth/authorizations') return { authorizations: [] };
+    if (path === '/api/user/key-tags') return [];
+    return {};
+  };
+  const page = buildPages(runtime).find(item => item.id === 'keys');
+  const data = await page.load(async () => ({}));
+  const keySection = data.sections.find(section => section.title === 'API Key');
+  const mainRow = keySection.rows.find(row => row.label === 'Main');
+
+  const queueChoices = ['models', 'add', 0, 'save'];
+  await mainRow.run({
+    choose: async () => queueChoices.shift(),
+    confirm: async () => true,
+    notify() {}, refresh: async () => {}, show: async () => {},
+  });
+  assert.deepEqual(calls.find(call => call.method === 'PUT' && call.path === '/api/user/api-keys/1/models').body, { modelIds: ['10', '11'] });
+
+  const groupChoices = ['group'];
+  await mainRow.run({
+    choose: async () => groupChoices.shift(),
+    ask: async () => 'New Group',
+    confirm: async () => true,
+    notify() {}, refresh: async () => {}, show: async () => {},
+  });
+  assert.deepEqual(calls.find(call => call.method === 'PUT' && call.path === '/api/user/api-keys/1/group').body, { group: 'New Group' });
+
+  const reorder = data.actions.find(action => action.label === '调整 Key 顺序');
+  assert.equal(reorder.disabled, false);
+  const reorderChoices = [3, 'up'];
+  await reorder.run({ choose: async () => reorderChoices.shift(), notify() {}, refresh: async () => {}, show: async () => {} });
+  assert.deepEqual(calls.find(call => call.method === 'PUT' && call.path === '/api/user/api-keys/reorder').body, { orderedIds: [1, 3, 2] });
 });
 
 test('API Key page renders web-style Key cards with masked values and key metrics', { timeout: 15000 }, async () => {
