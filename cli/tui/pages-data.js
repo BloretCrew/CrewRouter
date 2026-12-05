@@ -734,8 +734,8 @@ async function showSessionMessages(ctx, runtime, item) {
         if (!event || typeof event !== 'object') continue;
         if (event.type === 'text' && event.text) {
           lines.push(`${event.role === 'user' ? '用户' : event.role === 'assistant' ? '模型回复' : '系统信息'}：${String(event.text).slice(0, 2000)}`);
-          const imageAttachments = arrayOrEmpty(event.attachments).filter(attachment => attachment && attachment.kind === 'image');
-          if (imageAttachments.length) lines.push(`包含 ${imageAttachments.length} 个图片附件（请在网页端查看）。`);
+          const imageAttachments = arrayOrEmpty(event.attachments).filter(attachment => attachment && (attachment.kind || attachment.type) === 'image');
+          if (imageAttachments.length) lines.push(`包含 ${imageAttachments.length} 个图片附件（网页端可查看原图）。`);
         } else if (event.type === 'thinking' && event.preview) lines.push(`思考摘要：${String(event.preview).slice(0, 300)}`);
         else if (event.type === 'tool_call') lines.push(`调用工具：${event.name || '未知工具'}${event.argsPreview ? ` · 参数摘要 ${String(event.argsPreview).slice(0, 500)}` : ''}`);
         else if (event.type === 'tool_result') lines.push(`${event.is_error ? '工具执行失败' : '工具返回'}${event.name ? ` · ${event.name}` : ''}：${String(event.resultPreview || '无详细内容').slice(0, 800)}`);
