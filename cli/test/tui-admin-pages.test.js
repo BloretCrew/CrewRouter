@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { buildPages } = require('../tui/pages');
+const { formatTime } = require('../lib/format');
 
 const runtime = { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test' };
 const pageById = id => buildPages(runtime).find(page => page.id === id);
@@ -912,7 +913,7 @@ test('admin invite page renders readable rows, confirms revoke and creates a one
   const page = pageById('admin-invites');
   const data = await page.load(api);
   assert.deepEqual(data.sections[0].columns.map(column => column.label), ['编号', '状态', '使用人数', '有效期', 'Team', '创建人', '创建时间', '最近使用', '操作']);
-  assert.deepEqual(data.sections[0].rows[0].cells, { id: '#4', status: '有效', usage: '2 / 5', expires: data.sections[0].rows[0].cells.expires, team: 'Team Two', creator: 'admin', created: data.sections[0].rows[0].cells.created, last_used: 'alice · 2026/11/21 08:00:00', actions: 'Enter 管理' });
+  assert.deepEqual(data.sections[0].rows[0].cells, { id: '#4', status: '有效', usage: '2 / 5', expires: data.sections[0].rows[0].cells.expires, team: 'Team Two', creator: 'admin', created: data.sections[0].rows[0].cells.created, last_used: `alice · ${formatTime('2026-11-21T00:00:00Z')}`, actions: 'Enter 管理' });
   assert.equal(data.sections[0].rows[1].cells.status, '已撤销');
   assert.match(data.sections[0].rows[0].detail, /Team：Team Two.*使用 2\/5 次/);
   let inviteDetails = '';
