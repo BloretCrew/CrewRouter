@@ -162,15 +162,15 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             const picked = await ctx.choose('额度周期', cycles.map(cycle => ({ label: `${cycleLabel(cycle)} · ${formatTime(cycle.started_at)} – ${cycle.ended_at ? formatTime(cycle.ended_at) : '进行中'}`, value: cycle.id })), { description: `共 ${response.total || cycles.length} 个周期 · 显示最近 ${cycles.length} 个` });
             return picked === null ? null : cycles.find(cycle => String(cycle.id) === String(picked));
           };
-          const readQuotaCycleReport = async (cycle, ctx) => {
-            try { return await api(`/api/admin/stats/provider-quota/cycles/${encodeURIComponent(cycle.id)}`); }
+          const readQuotaCycleReport = async (cycle, ctx, query = {}) => {
+            try { return await api(`/api/admin/stats/provider-quota/cycles/${encodeURIComponent(cycle.id)}`, { query }); }
             catch (error) { await ctx.show('周期报告读取失败', error.message || '无法读取额度周期报告。'); return null; }
           };
           const cycleNumber = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString();
           const quotaCyclesAction = { label: '查看额度周期', run: async ctx => {
             const cycle = await pickQuotaCycle(ctx);
             if (!cycle) return;
-            const report = await readQuotaCycleReport(cycle, ctx);
+            const report = await readQuotaCycleReport(cycle, ctx, { days });
             if (!report) return;
             const summary = report.summary || {};
             const coverage = report.coverage || {};
@@ -192,9 +192,34 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           const quotaCycleExportAction = { label: '导出额度周期 JSON', run: async ctx => {
             const cycle = await pickQuotaCycle(ctx);
             if (!cycle) return;
-            const report = await readQuotaCycleReport(cycle, ctx);
+            const report = await readQuotaCycleReport(cycle, ctx, { days });
             if (!report) return;
-            await saveExportFile(ctx, 'quota-cycle.json', `额度周期报告：${cycleLabel(cycle)}`, async () => JSON.stringify(report, null, 2));
+            const version = Number(report.report_version ?? report.cycle?.version);
+            if (!Number.isSafeInteger(version) || version < 1) { await ctx.show('导出失败', '服务器未返回可绑定的报告版本，请刷新后重试。'); return; }
+            await saveExportFile(ctx, 'quota-cycle.json', `额度周期报告与全部相关请求：${cycleLabel(cycle)}`, async () => {
+              const collected = [];
+              const seen = new Set();
+              let total;
+              for (let page = 1; total === undefined || collected.length < total; page += 1) {
+                let data;
+                try { data = await api(`/api/admin/stats/provider-quota/cycles/${encodeURIComponent(cycle.id)}/requests`, { query: { page, limit: 200, days, expected_version: version } }); }
+                catch (error) { await ctx.show('导出失败', error.message || '读取周期请求失败，未写入文件。'); return null; }
+                const rows = array(data && data.rows);
+                if (page === 1) {
+                  total = Number(data && data.total);
+                  if (!Number.isSafeInteger(total) || total < 0 || total > 40000) { await ctx.show('导出范围过大', '单次导出最多 40000 条请求，请缩小日期范围。'); return null; }
+                }
+                const expected = Math.min(200, total - collected.length);
+                if (Number(data && data.page) !== page || Number(data && data.limit) !== 200 || Number(data && data.total) !== total || rows.length !== expected) { await ctx.show('导出期间数据变化', '周期请求已变化，请重试。'); return null; }
+                for (const row of rows) {
+                  const id = row && (row.attempt_id || row.snapshot?.id);
+                  if (id && seen.has(id)) { await ctx.show('导出期间数据变化', '周期请求出现重复记录，请重试。'); return null; }
+                  if (id) seen.add(id);
+                  collected.push(row);
+                }
+              }
+              return JSON.stringify({ ...report, requests: { rows: collected, total, page: 1, limit: total }, export_paged: false, export_complete: true }, null, 2);
+            });
           } };
           sections.push({ title: '统计概览', toolbar: true, actionLayout: 'chips', cards: summaryCards });
           sections.push({ title: '客户端识别', cards: sourceCards, rows: [{ label: `已识别 ${Number(sourceSummary.known_requests || 0).toLocaleString()} / ${Number(sourceSummary.total_requests || 0).toLocaleString()} 个请求` }] });

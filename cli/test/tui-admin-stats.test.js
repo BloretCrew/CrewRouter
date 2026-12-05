@@ -222,7 +222,8 @@ test('admin quota cycle report opens and exports JSON', async () => {
       if (endpoint === '/api/admin/stats') return { daily: [] };
       if (endpoint === '/api/admin/stats/provider-quota') return { summary: { accounts: 1, providers: 1 }, accounts: [{ account_id: 'a1', provider_name: 'Provider One', label: 'Main' }] };
       if (endpoint === '/api/admin/stats/provider-quota/cycles') return { rows: [cycle], total: 1 };
-      if (endpoint === `/api/admin/stats/provider-quota/cycles/${cycle.id}`) return { cycle, summary: { observed_consumption: 12, requests: 3, tokens: 100, cost: 1.5, success: 3 }, coverage: { sample_count: 4, gap_count: 1, platform_requests_complete: true }, quota: { percent_change: 70 } };
+      if (endpoint === `/api/admin/stats/provider-quota/cycles/${cycle.id}`) return { report_version: 3, cycle, summary: { observed_consumption: 12, requests: 3, tokens: 100, cost: 1.5, success: 3 }, coverage: { sample_count: 4, gap_count: 1, platform_requests_complete: true }, quota: { percent_change: 70 } };
+      if (endpoint === `/api/admin/stats/provider-quota/cycles/${cycle.id}/requests`) return { rows: [{ attempt_id: 'a1' }, { attempt_id: 'a2' }], total: 2, page: options.query.page, limit: 200 };
       return {};
     };
     const page = buildPages(runtime).find(item => item.id === 'admin-stats');
@@ -236,7 +237,11 @@ test('admin quota cycle report opens and exports JSON', async () => {
     await quotaSection.actions.find(action => action.label === '导出额度周期 JSON').run({ choose: async () => cycle.id, ask: async () => destination, confirm: async () => true, notify() {}, refresh: async () => {} });
     const exported = JSON.parse(fs.readFileSync(destination, 'utf8'));
     assert.equal(exported.summary.requests, 3);
+    assert.equal(exported.requests.total, 2);
+    assert.equal(exported.requests.rows.length, 2);
+    assert.equal(exported.export_complete, true);
     assert.ok(calls.some(call => call.endpoint === '/api/admin/stats/provider-quota/cycles'));
+    assert.ok(calls.some(call => call.endpoint === `/api/admin/stats/provider-quota/cycles/${cycle.id}/requests` && call.options.query.expected_version === 3));
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
