@@ -686,7 +686,7 @@
   }
 
   /* Team = section with large header, no panel */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team {
     margin: 0 0 26px;
     padding: 0;
     border: 0;
@@ -695,63 +695,63 @@
     box-shadow: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-header {
     flex-wrap: nowrap !important;
     gap: 8px;
     min-height: 40px;
     padding: 0 4px 0 4px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header h3 {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-header h3 {
     font-size: 22px;
     font-weight: 700;
     letter-spacing: -0.01em;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header > .ml-collapse-icon {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-header > .ml-collapse-icon {
     order: 10;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header .blora-badge {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-header .blora-badge {
     flex: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header .ml-library-more-menu {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-header .ml-library-more-menu {
     flex: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-content {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-content {
     gap: 14px;
     margin-top: 8px;
   }
 
   /* Provider = grouped card */
   /* No overflow clipping here: row ⋯ menus are absolutely positioned popups */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider {
     border-radius: 26px;
     background: var(--m-grouped-bg);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-header {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-header {
     border-top-left-radius: 26px !important;
     border-top-right-radius: 26px !important;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed .model-library-provider-header {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider.collapsed .model-library-provider-header {
     border-radius: 26px !important;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-list > .model-library-item:last-child {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-list > .model-library-item:last-child {
     border-bottom-left-radius: 26px;
     border-bottom-right-radius: 26px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred .model-library-list > .model-library-item:first-child {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-starred .model-library-list > .model-library-item:first-child {
     border-top-left-radius: 26px;
     border-top-right-radius: 26px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-header {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -762,11 +762,11 @@
     border-bottom: 0.5px solid var(--m-separator);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider.collapsed .model-library-provider-header {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider.collapsed .model-library-provider-header {
     border-bottom: 0;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-title {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-title {
     flex: none !important;
     flex-wrap: wrap;
     gap: 6px;
@@ -775,23 +775,23 @@
     font-weight: 600;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-title > .blora-tag {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-title > .blora-tag {
     font-size: 11px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-actions {
     width: auto !important;
     flex-wrap: nowrap;
     gap: 4px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-provider-model-count {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .ml-provider-model-count {
     order: -1;
     color: var(--m-label-2);
     font-size: 13px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions .model-action-icon {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-actions .model-action-icon {
     min-width: 36px !important;
     min-height: 36px !important;
     width: 36px;
@@ -799,24 +799,24 @@
   }
 
   /* Model list = rows with inset separators */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.model-library-provider, .model-library-starred) .model-library-list {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.model-library-provider, .model-library-starred) .model-library-list {
     display: flex !important;
     flex-direction: column;
     gap: 0 !important;
     padding: 0 !important;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-starred {
     margin-bottom: 26px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-starred .model-library-list {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-starred .model-library-list {
     margin-top: 8px;
     border-radius: 26px;
     background: var(--m-grouped-bg);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -831,39 +831,39 @@
     transition: background-color 0.3s ease;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item + .model-library-item {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item + .model-library-item {
     box-shadow: inset 0 0.5px 0 var(--m-separator);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:hover {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item:hover {
     border: 0;
     background: transparent;
     box-shadow: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item + .model-library-item:hover {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item + .model-library-item:hover {
     box-shadow: inset 0 0.5px 0 var(--m-separator);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) {
     transform: none;
     background: var(--m-row-pressed);
     transition-duration: 0s;
   }
 
   /* Bound model: iOS trailing checkmark instead of a glowing border */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item.selected {
     border: 0;
     background: color-mix(in srgb, var(--lg-accent, #0a84ff) 8%, transparent);
     box-shadow: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected + .model-library-item,
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item + .model-library-item.selected {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item.selected + .model-library-item,
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item + .model-library-item.selected {
     box-shadow: inset 0 0.5px 0 var(--m-separator);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected::after {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item.selected::after {
     position: static;
     grid-column: 2;
     grid-row: 1;
@@ -873,16 +873,16 @@
     box-shadow: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected .model-library-item-name {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item.selected .model-library-item-name {
     padding-inline-end: 0;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item.selected .model-library-item-actions {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item.selected .model-library-item-actions {
     grid-column: 2;
     grid-row: 2;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-info {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-info {
     grid-column: 1;
     grid-row: 1 / span 2;
     display: flex;
@@ -891,7 +891,7 @@
     min-width: 0;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-name {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-name {
     gap: 6px;
     font-size: 16px;
     font-weight: 600;
@@ -899,7 +899,7 @@
     min-width: 0;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-name, .model-library-item-name > span:not([class])) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-name, .model-library-item-name > span:not([class])) {
     display: block;
     flex: 1 1 auto;
     min-width: 0;
@@ -909,21 +909,21 @@
     -webkit-line-clamp: unset;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-star-btn, .model-star-btn) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-star-btn, .model-star-btn) {
     --blora-button-height: 28px;
     width: 28px;
     min-width: 28px;
     margin-inline-start: -6px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-series-icon {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .ml-model-series-icon {
     width: 22px;
     height: 22px;
     border-radius: 6px;
   }
 
   /* Meta line: tags in one swipeable row, never wrapping the card taller */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-item-badges, .model-item-badges) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-item-badges, .model-item-badges) {
     display: flex;
     flex-wrap: nowrap;
     gap: 5px;
@@ -934,21 +934,21 @@
     mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-item-badges, .model-item-badges)::-webkit-scrollbar {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-item-badges, .model-item-badges)::-webkit-scrollbar {
     display: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-item-badges, .model-item-badges):empty {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-item-badges, .model-item-badges):empty {
     display: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-item-badges, .model-item-badges) > * {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-item-badges, .model-item-badges) > * {
     flex: none;
     max-width: 60vw;
     font-size: 11px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-desc {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-desc {
     font-size: 13px;
     line-height: 1.4;
     color: var(--m-label-2);
@@ -956,44 +956,44 @@
     line-clamp: 1;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-price {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-price {
     padding: 0;
     border: 0;
     font-size: 13px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-price-item, .model-price-item) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-price-item, .model-price-item) {
     flex: none;
     justify-content: flex-start;
     gap: 4px;
     color: var(--m-label-2);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-model-price-value, .model-price-value) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) :is(.ml-model-price-value, .model-price-value) {
     color: var(--m-label-2);
     font-weight: 500;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item .ml-model-uptime,
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item .model-uptime {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item .ml-model-uptime,
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item .model-uptime {
     padding-top: 2px;
     border: 0;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item .ml-uptime-track {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item .ml-uptime-track {
     height: 6px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item :is(.ml-uptime-axis, .ml-uptime-meta) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item :is(.ml-uptime-axis, .ml-uptime-meta) {
     display: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item :is(.ml-trace-latest, .trace-latest):empty {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item :is(.ml-trace-latest, .trace-latest):empty {
     display: none;
   }
 
   /* Trailing accessory: ⋯ button (and queue button in key picker) */
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-actions {
     display: flex;
     flex-wrap: nowrap !important;
     align-items: center;
@@ -1003,7 +1003,7 @@
     grid-row: 1 / span 2;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > .blora-button {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-actions > .blora-button {
     flex: none !important;
     min-height: 32px !important;
     padding-inline: 12px;
@@ -1011,13 +1011,13 @@
     font-size: 13px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions > blora-dropdown {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-actions > blora-dropdown {
     min-height: 0 !important;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-item-actions .ml-library-more-trigger,
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-provider-actions .ml-library-more-trigger,
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-team-header .ml-library-more-trigger {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-item-actions .ml-library-more-trigger,
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-provider-actions .ml-library-more-trigger,
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-team-header .ml-library-more-trigger {
     --blora-button-height: 32px;
     width: 32px;
     min-width: 32px;
@@ -1029,23 +1029,23 @@
     color: var(--m-label-2);
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-more-trigger:not([data-icon-only]) > :not(.ml-more-ellipsis) {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .ml-library-more-trigger:not([data-icon-only]) > :not(.ml-more-ellipsis) {
     display: none;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .ml-library-more-trigger > .ml-more-ellipsis {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .ml-library-more-trigger > .ml-more-ellipsis {
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-placeholder {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-placeholder {
     padding: 16px;
     color: var(--m-label-2);
     font-size: 14px;
   }
 
-  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-count {
+  .blora-page :is(#modelLibraryPage, #adminModelLibraryPage, #adminModelsPage, #adminTeamsPage) .model-library-count {
     margin: 0 4px 8px;
     color: var(--m-label-2);
     font-size: 13px;
@@ -3474,10 +3474,10 @@
   }
 
   .blora-admin-page #adminErrorLogsPage #errorLogsList {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    border-radius: 16px;
-    background: var(--m-grouped-bg);
+    overflow: visible;
+    background: transparent;
+    padding: 0;
+    border: 0;
   }
 
   /* 3) Audit Logs (#adminAuditLogsPage) */
@@ -3528,10 +3528,10 @@
   }
 
   .blora-admin-page #adminPromptsPage #adminPromptsList {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    border-radius: 16px;
-    background: var(--m-grouped-bg);
+    overflow: visible;
+    background: transparent;
+    padding: 0;
+    border: 0;
   }
 
   /* 5) Admin Models (#adminModelsPage) & Providers (#adminProvidersPage) */
@@ -3606,7 +3606,15 @@
     gap: 8px !important;
   }
 
-  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList) {
+  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList, #usageLogsList, #adminProvidersList):has(> table.m-card-table) {
+    overflow: visible !important;
+    background: transparent !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList, #usageLogsList):not(:has(> table.m-card-table)) {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     max-width: 100%;
@@ -3662,17 +3670,42 @@
     width: 100%;
   }
 
-  /* 7) Admin Settings All Subpages Fine-Tuning */
-  .blora-admin-page #adminSettingsPage .settings-link-list {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-    width: 100%;
+  /* 7) Align Admin Root Titles & Settings Chrome Exactly With User Console */
+  .blora-admin-page :is(
+    #adminUsersPage > .content-section > h2,
+    #adminPoliciesPage > .policy-header > div:first-child > h2,
+    #adminTeamsListSection > h2,
+    #adminModelsPage .model-library-header-left > h2,
+    #adminProvidersPage > .content-section > .section-header > div:first-child > h2,
+    #adminPluginsPage > .content-section > .section-header > div:first-child > h2,
+    #adminErrorLogsPage > .content-section > .section-header > div:first-child > h2,
+    #adminAuditLogsPage > .content-section > .section-header > h2,
+    #adminPromptsPage > .content-section > .section-header > h2
+  ) {
+    display: none !important;
   }
 
-  .blora-admin-page #adminSettingsPage .settings-link-button {
-    justify-content: center;
-    min-height: 36px;
+  .blora-admin-page #adminSettingsPage .settings-version-card,
+  .blora-admin-page #adminSettingsPage .settings-section {
+    padding: 16px !important;
+    border-radius: 20px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-link-list {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    width: auto;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-category-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-category-card {
+    border-radius: 16px !important;
   }
 
   .blora-admin-page #adminSettingsPage .admin-settings-section .form-actions > .blora-button:only-child {
