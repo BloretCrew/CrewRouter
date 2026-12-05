@@ -3,9 +3,9 @@
   'use strict';
   Object.assign(parts, {
     renderStatsOverview() {
-      if (!this.stats || !this.stats.daily) return;
+      if (!this.stats) return;
 
-      const daily = [...this.stats.daily].reverse();
+      const daily = Array.isArray(this.stats.daily) ? [...this.stats.daily].reverse() : [];
       const totalRequests = daily.reduce((sum, d) => sum + parseInt(d.requests || 0, 10), 0);
       const totalTokens = daily.reduce((sum, d) => sum + parseInt(d.tokens || 0, 10), 0);
       const totalCost = daily.reduce((sum, d) => sum + parseFloat(d.cost || 0), 0);
@@ -236,8 +236,16 @@
     _setStatsLoadingState(loading) {
       const overviewCards = document.querySelectorAll('#adminStatsPage #statsTabOverview .stats-overview-card');
       overviewCards.forEach(c => c.classList.toggle('is-stats-loading', Boolean(loading)));
-      if (!loading) return;
       const healthHost = document.getElementById('mAdminStatsHealth');
+      if (!loading) {
+        if (healthHost) {
+          healthHost.classList.remove('is-refreshing');
+          if (healthHost.querySelector('.m-health-loading-card') && !healthHost.querySelector('.m-health-card')) {
+            setHTML(healthHost, `<div class="m-health-loading-card"><span>${escapeHtml(t('暂无统计数据'))}</span></div>`);
+          }
+        }
+        return;
+      }
       if (healthHost) {
         if (!healthHost.querySelector('.m-health-card')) {
           setHTML(healthHost, `<div class="m-health-loading-card"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载统计数据...'))}</span></div>`);

@@ -17,7 +17,13 @@
     _setStatsLoadingState(loading) {
       const page = document.getElementById('statsPage');
       if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
-      if (!loading) return;
+      if (!loading) {
+        const mHost = document.getElementById('mStatsHealth');
+        if (mHost && mHost.querySelector('.m-health-loading-card') && !mHost.querySelector('.m-health-card')) {
+          setHTML(mHost, `<div class="m-health-loading-card"><span>${escapeHtml(t('暂无统计数据'))}</span></div>`);
+        }
+        return;
+      }
       const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
       const mHost = document.getElementById('mStatsHealth');
       if (mHost) {
@@ -84,7 +90,10 @@
       if (hasFreshCache) return;
 
       try {
-        const res = await fetch(`/api/user/stats?${params}`);
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+        const res = await fetch(`/api/user/stats?${params}`, ac ? { signal: ac.signal } : undefined);
+        if (timer) clearTimeout(timer);
         if (!res.ok) throw new Error(t('加载失败'));
         const data = await res.json();
         if (seq !== this._statsLoadSeq) return; // 丢弃过期响应
@@ -93,10 +102,15 @@
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
+        const msg = error?.name === 'AbortError' ? t('统计加载超时，请重试') : (error.message || t('加载统计数据失败'));
         if (!cacheEntry) {
-          if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
+          if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)} <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.loadStats()">${escapeHtml(t('重试'))}</button></p>`);
           const mHost = document.getElementById('mStatsHealth');
-          if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
+          if (mHost) setHTML(mHost, `<div class="m-health-loading-card" style="justify-content:space-between;"><span style="color:var(--destructive);">${escapeHtml(msg)}</span><button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.loadStats()">${escapeHtml(t('重试'))}</button></div>`);
+          ['topModelsList', 'topKeysList', 'topSourcesList'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) setHTML(el, `<div class="stats-insight-empty">${escapeHtml(t('加载失败'))}</div>`);
+          });
         }
       } finally {
         if (seq === this._statsLoadSeq) {
@@ -661,36 +675,43 @@
 
       // 最常用模型 Top 3
       const topModelsContainer = document.getElementById('topModelsList');
-      if (topModelsContainer && d.byModel && d.byModel.length > 0) {
-        const top3 = d.byModel.slice(0, 3);
-        setHTML(topModelsContainer, top3.map((m, i) => {
-          const modelName = m.model_name || t('(已删除)');
-          const requests = parseInt(m.requests || 0);
-          const cost = parseFloat(m.cost || 0);
-          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉';
-          return `<div class="stats-insight-item">
-            <span class="stats-insight-rank">${medal}</span>
-            <span class="stats-insight-name">${modelName}</span>
-            <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
-          </div>`;
-        }).join(''));
+      if (topModelsContainer) {
+        if (d.byModel && d.byModel.length > 0) {
+          const top3 = d.byModel.slice(0, 3);
+          setHTML(topModelsContainer, top3.map((m, i) => {
+            const modelName = m.model_name || t('(已删除)');
+            const requests = parseInt(m.requests || 0);
+            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉';
+            return `<div class="stats-insight-item">
+              <span class="stats-insight-rank">${medal}</span>
+              <span class="stats-insight-name">${modelName}</span>
+              <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
+            </div>`;
+          }).join(''));
+        } else {
+          setHTML(topModelsContainer, '<div class="stats-insight-empty">' + t('暂无数据') + '</div>');
+        }
       }
 
       // 高峰时段
       const peakHoursContainer = document.getElementById('peakHoursList');
-      if (peakHoursContainer && d.hourly && d.hourly.length > 0) {
-        const sortedHours = [...d.hourly].sort((a, b) => parseInt(b.requests || 0) - parseInt(a.requests || 0));
-        const top3Hours = sortedHours.slice(0, 3);
-        setHTML(peakHoursContainer, top3Hours.map((h, i) => {
-          const hour = parseInt(h.hour);
-          const requests = parseInt(h.requests || 0);
-          const timeRange = `${hour}:00 - ${hour + 1}:00`;
-          return `<div class="stats-insight-item">
-            <span class="stats-insight-rank">${i === 0 ? '<span data-fluent-icon="trophy-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : i === 1 ? '<span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="data-bar-vertical-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</span>
-            <span class="stats-insight-name">${timeRange}</span>
-            <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
-          </div>`;
-        }).join(''));
+      if (peakHoursContainer) {
+        if (d.hourly && d.hourly.length > 0) {
+          const sortedHours = [...d.hourly].sort((a, b) => parseInt(b.requests || 0) - parseInt(a.requests || 0));
+          const top3Hours = sortedHours.slice(0, 3);
+          setHTML(peakHoursContainer, top3Hours.map((h, i) => {
+            const hour = parseInt(h.hour);
+            const requests = parseInt(h.requests || 0);
+            const timeRange = `${hour}:00 - ${hour + 1}:00`;
+            return `<div class="stats-insight-item">
+              <span class="stats-insight-rank">${i === 0 ? '<span data-fluent-icon="trophy-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : i === 1 ? '<span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="data-bar-vertical-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</span>
+              <span class="stats-insight-name">${timeRange}</span>
+              <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
+            </div>`;
+          }).join(''));
+        } else {
+          setHTML(peakHoursContainer, '<div class="stats-insight-empty">' + t('暂无数据') + '</div>');
+        }
       }
 
       // 客户端来源（有数据的全部列出 + 占比条）

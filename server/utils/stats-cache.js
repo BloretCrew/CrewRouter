@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_TTL_MS = 8000;
+const CACHE_TTL_MS = 15000;
 const MAX_CACHE_ENTRIES = 64;
 
 const responseCache = new Map();

@@ -327,7 +327,10 @@
         if (document.getElementById('statsTabMulti')?.style.display === 'block') {
           window.CrewRouterMultiDimension?.load('admin');
         }
-        const response = await fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`);
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 25000) : null;
+        const response = await fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`, ac ? { signal: ac.signal } : undefined);
+        if (timer) clearTimeout(timer);
         if (!response.ok) {
           const err = await response.json().catch(() => ({}));
           throw new Error(err.error || t('加载失败'));
@@ -339,9 +342,12 @@
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
+        const msg = error?.name === 'AbortError' ? t('统计加载超时，请重试') : (error.message || t('加载统计数据失败'));
         if (!cacheEntry) {
           const el = document.getElementById('detailedStats');
-          if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
+          if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(msg)} <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.loadStats()">${escapeHtml(t('重试'))}</button></p>`);
+          const healthHost = document.getElementById('mAdminStatsHealth');
+          if (healthHost) setHTML(healthHost, `<div class="m-health-loading-card" style="justify-content:space-between;"><span style="color:var(--destructive);">${escapeHtml(msg)}</span><button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.loadStats()">${escapeHtml(t('重试'))}</button></div>`);
         }
       } finally {
         if (seq === this._statsLoadSeq) {
