@@ -10,6 +10,24 @@ const path = require('node:path');
 
 const arrayOrEmpty = value => Array.isArray(value) ? value : [];
 
+async function saveJsonFile(ctx, defaultName, description, fetchText) {
+  const destination = String(await ctx.ask('导出文件保存路径', { defaultValue: path.resolve(process.cwd(), defaultName), description }) || '').trim();
+  if (!destination) return;
+  if (!path.isAbsolute(destination) || [...destination].some(character => { const code = character.charCodeAt(0); return code < 32 || code === 127; })) { await ctx.show('导出路径无效', '请提供不含控制字符的绝对文件路径。'); return; }
+  const target = path.resolve(destination);
+  let stat = null;
+  try { stat = await fs.lstat(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (stat && (!stat.isFile() || stat.isSymbolicLink())) { await ctx.show('无法导出到此路径', '目标必须是普通文件；为避免覆盖目录或符号链接，已取消导出。'); return; }
+  if (stat && !await ctx.confirm('覆盖已有文件', `${target}\n现有文件将被替换，是否继续？`)) return;
+  if (!await ctx.confirm('确认导出', `将写入：\n${target}`)) return;
+  const content = await fetchText();
+  if (content == null) return;
+  if (stat) await fs.writeFile(target, content, { encoding: 'utf8', flag: 'w', mode: 0o600 });
+  else { const handle = await fs.open(target, 'wx', 0o600); try { await handle.writeFile(content, 'utf8'); } finally { await handle.close(); } }
+  await fs.chmod(target, 0o600).catch(() => {});
+  ctx.notify(`已导出：${target}`);
+}
+
 function usagePage(runtime) {
   if (!runtime.usageDays) runtime.usageDays = runtime.cfg.tui ? runtime.cfg.tui.days : 30;
   if (!runtime.usageTab) runtime.usageTab = 'overview';
@@ -136,6 +154,76 @@ function usagePage(runtime) {
           const lines = historyRows.map(item => `${formatTime(item.checked_at || item.observed_at)} · ${item.provider_name || item.provider_id || '未知供应商'} · ${item.label || item.account_id || '额度账户'} · ${item.kind || '额度'}${item.window_key ? ` · ${item.window_key}` : ''} · ${item.remaining == null ? '剩余未知' : Number(item.remaining).toLocaleString()}${item.unit && item.unit !== 'unknown' ? ` ${item.unit}` : ''} · ${item.status || '未知'}`);
           await ctx.show('供应商额度历史', lines.length ? `${lines.join('\n')}\n\n共 ${Number(response.total || lines.length).toLocaleString()} 条记录（显示最近 50 条）` : '当前范围没有额度历史记录。');
         } };
+        const cycleStateLabels = { active: '进行中', complete: '完整周期', partial: '部分周期', pending_reconciliation: '待对账', exhausted_pending_reconciliation: '待对账', reset_before_exhaustion: '重置前未耗尽', adjusted: '额度调整', invalidated: '报告失效' };
+        const cycleLabel = cycle => {
+          const account = quotaAccounts.find(item => String(item.account_id) === String(cycle.account_id));
+          return `${account?.provider_name || cycle.provider_name || '供应商'} · ${account?.label || cycle.account_label || cycle.account_id || '额度账户'} · ${cycleStateLabels[cycle.state] || cycle.state || '状态未知'}`;
+        };
+        const pickQuotaCycle = async ctx => {
+          const response = await ctx.api('/api/user/stats/provider-quota/cycles', { query: { page: 1, limit: 20, ...dateQuery } });
+          const cycles = arrayOrEmpty(response && response.rows);
+          if (!cycles.length) { await ctx.show('额度周期', `${periodLabel}没有额度周期记录。`); return null; }
+          const picked = await ctx.choose('额度周期', cycles.map(cycle => ({ label: `${cycleLabel(cycle)} · ${formatTime(cycle.started_at)} – ${cycle.ended_at ? formatTime(cycle.ended_at) : '进行中'}`, value: cycle.id })), { description: `共 ${response.total || cycles.length} 个周期 · 显示最近 ${cycles.length} 个` });
+          return picked === null ? null : cycles.find(cycle => String(cycle.id) === String(picked));
+        };
+        const readCycleReport = async (cycle, ctx) => {
+          try { return await ctx.api(`/api/user/stats/provider-quota/cycles/${encodeURIComponent(cycle.id)}`, { query: dateQuery }); }
+          catch (error) { await ctx.show('周期报告读取失败', error.message || '无法读取额度周期报告。'); return null; }
+        };
+        const quotaCyclesAction = { label: '查看额度周期', run: async ctx => {
+          const cycle = await pickQuotaCycle(ctx);
+          if (!cycle) return;
+          const report = await readCycleReport(cycle, ctx);
+          if (!report) return;
+          const summary = report.summary || {};
+          const coverage = report.coverage || {};
+          const quotaInfo = report.quota || {};
+          const cycleNumber = value => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString();
+          await ctx.show(`额度周期报告 · ${cycleLabel(cycle)}`, [
+            `周期开始：${formatTime(cycle.started_at)}`,
+            `周期结束：${cycle.ended_at ? formatTime(cycle.ended_at) : '进行中'}`,
+            `额度窗口：${cycle.window_key || cycle.unit || '未知'}`,
+            `使用率：${cycle.start_percent == null ? '—' : `${Number(cycle.start_percent).toFixed(1)}%`} → ${cycle.end_percent == null ? '—' : `${Number(cycle.end_percent).toFixed(1)}%`}${quotaInfo.percent_change == null ? '' : `（变化 ${Number(quotaInfo.percent_change).toFixed(1)} 个百分点）`}`,
+            `观测消耗：${cycleNumber(summary.observed_consumption ?? quotaInfo.observed_consumption)}`,
+            `相关请求：${cycleNumber(summary.requests ?? summary.attempt_count ?? summary.attempts)}`,
+            `Token：${formatBigNumber(summary.tokens ?? summary.total_tokens)} · 积分：${formatCost(summary.cost ?? summary.points)}`,
+            `样本：${cycleNumber(coverage.sample_count ?? coverage.samples)} · 采样缺口：${cycleNumber(coverage.gap_count ?? coverage.gaps)}`,
+            `平台请求覆盖：${coverage.platform_requests_complete ? '完整' : '未确认'} · 周期边界：${cycle.inferred ? '推断' : '观测'}`,
+            '观测额度变化不是精确请求成本；平台外使用、采样缺口与重置会影响归因。',
+          ].join('\n'));
+        } };
+        const quotaCycleExportAction = { label: '导出额度周期 JSON', run: async ctx => {
+          const cycle = await pickQuotaCycle(ctx);
+          if (!cycle) return;
+          const report = await readCycleReport(cycle, ctx);
+          if (!report) return;
+          const version = Number(report.report_version ?? report.cycle?.version);
+          if (!Number.isSafeInteger(version) || version < 1) { await ctx.show('导出失败', '服务器未返回可绑定的报告版本，请刷新后重试。'); return; }
+          await saveJsonFile(ctx, 'quota-cycle.json', `额度周期报告与全部相关请求：${cycleLabel(cycle)}`, async () => {
+            const collected = [];
+            const seen = new Set();
+            let total;
+            for (let page = 1; total === undefined || collected.length < total; page += 1) {
+              let data;
+              try { data = await ctx.api(`/api/user/stats/provider-quota/cycles/${encodeURIComponent(cycle.id)}/requests`, { query: { page, limit: 200, ...dateQuery, expected_version: version } }); }
+              catch (error) { await ctx.show('导出失败', error.message || '读取周期请求失败，未写入文件。'); return null; }
+              const rows = arrayOrEmpty(data && data.rows);
+              if (page === 1) {
+                total = Number(data && data.total);
+                if (!Number.isSafeInteger(total) || total < 0 || total > 40000) { await ctx.show('导出范围过大', '单次导出最多 40000 条请求，请缩小日期范围。'); return null; }
+              }
+              const expected = Math.min(200, total - collected.length);
+              if (Number(data && data.page) !== page || Number(data && data.limit) !== 200 || Number(data && data.total) !== total || rows.length !== expected) { await ctx.show('导出期间数据变化', '周期请求已变化，请重试。'); return null; }
+              for (const row of rows) {
+                const id = row && (row.attempt_id || row.snapshot?.id);
+                if (id && seen.has(id)) { await ctx.show('导出期间数据变化', '周期请求出现重复记录，请重试。'); return null; }
+                if (id) seen.add(id);
+                collected.push(row);
+              }
+            }
+            return JSON.stringify({ ...report, requests: { rows: collected, total, page: 1, limit: total }, export_paged: false, export_complete: true }, null, 2);
+          });
+        } };
         sections.push({ title: '供应商额度', tab: 'overview', toolbar: true, cards: [
           kpiCard({ label: '额度账户', value: Number(quotaSummary.accounts ?? quotaAccounts.length), detail: `${Number(quotaSummary.providers || 0)} 个供应商` }),
           kpiCard({ label: '正常', value: providerQuotaError ? '—' : quotaStatusCounts.success, detail: providerQuotaError ? '状态不可用' : '最近查询成功', valueFg: 'sage' }),
@@ -148,7 +236,7 @@ function usagePage(runtime) {
           ...quotaRows,
           ...arrayOrEmpty(quota.coverage?.caveats).map(caveat => ({ label: `统计口径：${caveat}` })),
           ...(!quotaRows.length && !providerQuotaError ? [{ label: '当前没有供应商额度观测数据。' }] : []),
-        ], actions: [quotaHistoryAction] });
+        ], actions: [quotaHistoryAction, quotaCyclesAction, quotaCycleExportAction] });
       }
       if (runtime.usageTab === 'multi') {
         const query = runtime.usageMultiQuery || null;

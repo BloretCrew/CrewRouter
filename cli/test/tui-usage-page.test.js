@@ -247,3 +247,36 @@ test('usage filter action mirrors web model, provider, team and client filters',
   await refreshed.actions.find(item => item.label === '时间范围与筛选').run({ choose: async () => picksClear.shift(), refresh: async () => {} });
   assert.deepEqual(runtime.usageFilters, {});
 });
+
+test('usage overview quota cycles report and export JSON', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'cr-user-cycle-test-'));
+  try {
+    const runtime = makeRuntime();
+    const cycle = { id: '123e4567-e89b-12d3-a456-426614174000', account_id: 'a1', state: 'complete', started_at: '2026-11-01T00:00:00Z', ended_at: '2026-11-15T00:00:00Z', start_percent: 20, end_percent: 60, window_key: 'monthly', unit: 'percent' };
+    const calls = [];
+    runtime.client.get = async (endpoint, options = {}) => {
+      calls.push({ endpoint, options });
+      if (endpoint === '/api/user/stats') return { summary: {}, daily: [], byModel: [], byApiKey: [], byProvider: [], bySource: [] };
+      if (endpoint === '/api/user/stats/provider-quota') return { summary: { accounts: 1, providers: 1 }, accounts: [{ account_id: 'a1', provider_name: 'Provider One', label: 'Main' }] };
+      if (endpoint === '/api/user/stats/provider-quota/cycles') return { rows: [cycle], total: 1 };
+      if (endpoint === `/api/user/stats/provider-quota/cycles/${cycle.id}`) return { report_version: 2, cycle, summary: { observed_consumption: 5, requests: 2, tokens: 40, cost: 0.5 }, coverage: { sample_count: 3, gap_count: 0, platform_requests_complete: true }, quota: { percent_change: 40 } };
+      if (endpoint === `/api/user/stats/provider-quota/cycles/${cycle.id}/requests`) return { rows: [{ attempt_id: 'a1' }], total: 1, page: options.query.page, limit: 200 };
+      return {};
+    };
+    const usage = page(runtime);
+    const data = await usage.load();
+    const quotaSection = data.sections.find(section => section.title === '供应商额度');
+    let detail = '';
+    await quotaSection.actions.find(action => action.label === '查看额度周期').run({ api: runtime.client.get, choose: async () => cycle.id, show: async (_title, body) => { detail = body; } });
+    assert.match(detail, /观测消耗：5/);
+    assert.match(detail, /20\.0% → 60\.0%/);
+    const destination = path.join(directory, 'user-cycle.json');
+    await quotaSection.actions.find(action => action.label === '导出额度周期 JSON').run({ api: runtime.client.get, choose: async () => cycle.id, ask: async () => destination, confirm: async () => true, notify() {}, refresh: async () => {} });
+    const exported = JSON.parse(await fs.readFile(destination, 'utf8'));
+    assert.equal(exported.requests.total, 1);
+    assert.equal(exported.export_complete, true);
+    assert.ok(calls.some(call => call.endpoint === `/api/user/stats/provider-quota/cycles/${cycle.id}/requests` && call.options.query.expected_version === 2));
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
