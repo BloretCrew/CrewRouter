@@ -1,0 +1,919 @@
+/* =========================================================================
+   Mobile pages (<= 640px) — iOS-native content layout
+   • Model library as an inset-grouped list (Settings / App Store style)
+   • Data tables reflow into label/value cards
+   • Global text-overflow guards
+   • Rendering performance: no backdrop blur on content (HIG: glass is for
+     the control layer only), no lensing, cheaper shadows
+   Depends on the --m-* tokens defined in mobile-tabbar.css.
+   ========================================================================= */
+
+.ml-more-ellipsis { display: none; }
+
+@media (max-width: 640px) {
+  /* ------------------------------------------------------------------
+     Performance
+     ------------------------------------------------------------------ */
+  /* Content is not glass: drop every backdrop filter inside the page except
+     the floating sticky bars, which belong to the control layer. */
+  .blora-page .main-content *:not(.model-library-sticky-bar):not(#apiKeysStickyBar):not(.up-toolbar-slot):not([class*="menu"]):not([class*="dropdown"]):not([class*="popover"]):not([class*="popup"]):not([role="menu"]):not([role="dialog"]) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .blora-page .main-content :is(.model-library-sticky-bar, #apiKeysStickyBar) {
+    -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+    backdrop-filter: blur(18px) saturate(180%) !important;
+  }
+
+  /* Heavy entrance animations & hover lifts are desktop affordances */
+  .blora-page .main-content :is(.model-library-team, .model-library-item, .api-key-card, .session-card, .stat-card, .blora-card) {
+    animation: none !important;
+  }
+
+  .blora-page .main-content :is(.model-library-item, .api-key-card, .session-card, .blora-card, .stat-card):hover {
+    transform: none !important;
+  }
+
+  /* (No content-visibility on list rows: its paint containment would clip
+     the absolutely positioned ⋯ action menus inside each row.) */
+
+  /* ------------------------------------------------------------------
+     Text overflow guards
+     ------------------------------------------------------------------ */
+  .blora-page .main-content {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .blora-page .main-content :is(.lg-page, .content-section, .blora-card, .chart-card, .stat-card) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .blora-page .main-content :is(.blora-tag, .blora-badge, .tag, .badge) {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .blora-page .main-content .blora-button {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .blora-page .main-content .blora-button > span:not([data-fluent-icon]) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .blora-page .main-content :is(pre, code, kbd, samp) {
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .blora-page .main-content :is(img, svg, video, canvas) {
+    max-width: 100%;
+  }
+
+  .blora-page .main-content :is(.stat-value, .stat-number, .stats-overview-value, .statistic-value) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------
+     Tables → label/value cards (labels injected by console.html script)
+     ------------------------------------------------------------------ */
+  .blora-page .main-content :is(.blora-table-wrap, .table-scroll):has(> table.m-card-table) {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .blora-page table.m-card-table,
+  .blora-page table.m-card-table > tbody,
+  .blora-page table.m-card-table > tbody > tr,
+  .blora-page table.m-card-table > tbody > tr > td {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .blora-page table.m-card-table {
+    border: 0;
+    background: transparent;
+    table-layout: auto;
+  }
+
+  .blora-page table.m-card-table > thead {
+    display: none;
+  }
+
+  .blora-page table.m-card-table > tbody > tr {
+    position: relative;
+    margin: 0 0 10px;
+    padding: 4px 16px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page table.m-card-table > tbody > tr:hover {
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 40px;
+    padding: 9px 0;
+    border: 0;
+    border-bottom: 0.5px solid var(--m-separator);
+    background: transparent;
+    color: var(--m-label);
+    font-size: 15px;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td:last-child {
+    border-bottom: 0;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 42%;
+    color: var(--m-label-2);
+    font-size: 14px;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td[data-label=""]::before,
+  .blora-page table.m-card-table > tbody > tr > td:not([data-label])::before,
+  .blora-page table.m-card-table > tbody > tr > td[colspan]::before {
+    display: none;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td[data-label=""],
+  .blora-page table.m-card-table > tbody > tr > td[colspan] {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  /* Primary column reads as the card title */
+  .blora-page table.m-card-table > tbody > tr > td.m-card-title {
+    justify-content: flex-start;
+    min-height: 48px;
+    font-size: 17px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td.m-card-title::before {
+    display: none;
+  }
+
+  /* Selection checkbox column floats into the card corner */
+  .blora-page table.m-card-table > tbody > tr > td.m-card-select {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .blora-page table.m-card-table > tbody > tr:has(> td.m-card-select) > td.m-card-title {
+    padding-right: 36px;
+  }
+
+  /* Action column: full-width row of tappable buttons */
+  .blora-page table.m-card-table > tbody > tr > td.m-card-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td.m-card-actions::before {
+    display: none;
+  }
+
+  .blora-page table.m-card-table > tbody > tr > td.m-card-actions :is(.blora-button, button) {
+    min-height: 36px;
+  }
+
+  /* ------------------------------------------------------------------
+     Model library — inset grouped list
+     ------------------------------------------------------------------ */
+
+  /* Header: just a horizontally scrolling row of action pills */
+  .blora-page #modelLibraryPage .model-library-header {
+    padding: 0;
+    margin: 0 -16px 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-left {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 8px;
+    width: 100%;
+    padding: 0 16px 2px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions > :is(.blora-button, .model-library-header-more) {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+
+  .blora-page #modelLibraryPage .model-library-header-actions .blora-button {
+    min-height: 36px;
+    padding-inline: 14px;
+    border-radius: 9999px;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  /* Binding card: grouped rows "Key › 供应商 › 模型" */
+  .blora-page #modelLibraryPage .model-library-binding-bar {
+    margin-bottom: 22px;
+    padding: 4px 16px 14px;
+    border: 0;
+    border-radius: 26px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .binding-active {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .blora-page #modelLibraryPage .binding-key-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0 !important;
+  }
+
+  .blora-page #modelLibraryPage .binding-key-row .binding-arrow {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .ml-binding-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 46px;
+    padding: 8px 0;
+    border-bottom: 0.5px solid var(--m-separator);
+    min-width: 0;
+  }
+
+  .blora-page #modelLibraryPage .ml-binding-item:last-child {
+    border-bottom: 0;
+  }
+
+  .blora-page #modelLibraryPage .ml-binding-item-label {
+    flex: none;
+    color: var(--m-label-2);
+    font-size: 15px;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  .blora-page #modelLibraryPage .ml-binding-item-value {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+    font-size: 15px;
+    text-align: right;
+  }
+
+  .blora-page #modelLibraryPage .ml-binding-model-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+
+  .blora-page #modelLibraryPage :is(.binding-model-name, .binding-key-name) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .blora-page #modelLibraryPage .binding-key-button {
+    max-width: 62vw;
+    min-height: 34px;
+    border-radius: 9999px;
+  }
+
+  .blora-page #modelLibraryPage .binding-hint {
+    font-size: 13px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #modelLibraryPage .binding-active > .blora-button {
+    align-self: stretch;
+    min-height: 40px;
+    border-radius: 9999px;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-key-switch, .binding-harness-chips) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-inline: -16px;
+    padding: 2px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-key-switch, .binding-harness-chips)::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-key-choice, .binding-harness-chip) {
+    flex: 0 0 auto;
+    max-width: 72vw;
+  }
+
+  /* Quota overview */
+  .blora-page #modelLibraryPage .ml-model-quota-section {
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 26px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+  }
+
+  /* Search & filters: search field on its own row, filters as chips below */
+  .blora-page #modelLibraryPage .ml-model-filter-bar {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-bar[style*="display:none"],
+  .blora-page #modelLibraryPage .ml-model-filter-bar[style*="display: none"] {
+    display: none !important;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-bar > #librarySearchInput {
+    order: -1;
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-bar > #libraryProviderFilter {
+    flex: 1 1 0;
+    inline-size: auto;
+    min-width: 0;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-bar > #libraryMoreFiltersBtn {
+    flex: 0 0 auto;
+    min-height: 40px;
+    border-radius: 9999px;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-advanced {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-advanced[style*="display:none"],
+  .blora-page #modelLibraryPage .ml-model-filter-advanced[style*="display: none"] {
+    display: none !important;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-filter-advanced blora-select {
+    inline-size: auto;
+    min-width: 0;
+  }
+
+  /* Floating sticky bar: compact glass capsule (search + filter icon + key) */
+  .blora-page #modelLibraryPage .model-library-sticky-bar {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    padding: 6px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--m-glass-bg-strong);
+    box-shadow: var(--m-glass-rim), var(--m-glass-shadow);
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-inner {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-inner > #libraryStickyProviderFilter {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-search {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-more-btn {
+    flex: none;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 9999px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-more-btn > span:not([data-fluent-icon]) {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-key {
+    max-width: 34vw;
+    min-height: 38px;
+    border-radius: 9999px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-sticky-advanced {
+    border-radius: 22px;
+  }
+
+  /* Team = section with large header, no panel */
+  .blora-page #modelLibraryPage .model-library-team {
+    margin: 0 0 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team-header {
+    flex-wrap: nowrap !important;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 4px 0 4px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team-header h3 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team-header > .ml-collapse-icon {
+    order: 10;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team-header .blora-badge {
+    flex: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team-header .ml-library-more-menu {
+    flex: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-team-content {
+    gap: 14px;
+    margin-top: 8px;
+  }
+
+  /* Provider = grouped card */
+  /* No overflow clipping here: row ⋯ menus are absolutely positioned popups */
+  .blora-page #modelLibraryPage .model-library-provider {
+    border-radius: 26px;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider-header {
+    border-top-left-radius: 26px !important;
+    border-top-right-radius: 26px !important;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider.collapsed .model-library-provider-header {
+    border-radius: 26px !important;
+  }
+
+  .blora-page #modelLibraryPage .model-library-list > .model-library-item:last-child {
+    border-bottom-left-radius: 26px;
+    border-bottom-right-radius: 26px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-starred .model-library-list > .model-library-item:first-child {
+    border-top-left-radius: 26px;
+    border-top-right-radius: 26px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 54px;
+    padding: 10px 10px 10px 16px;
+    border-radius: 0;
+    border-bottom: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider.collapsed .model-library-provider-header {
+    border-bottom: 0;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider-title {
+    flex: none !important;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider-title > .blora-tag {
+    font-size: 11px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider-actions {
+    width: auto !important;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .blora-page #modelLibraryPage .ml-provider-model-count {
+    order: -1;
+    color: var(--m-label-2);
+    font-size: 13px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-provider-actions .model-action-icon {
+    min-width: 36px !important;
+    min-height: 36px !important;
+    width: 36px;
+    border-radius: 9999px;
+  }
+
+  /* Model list = rows with inset separators */
+  .blora-page #modelLibraryPage :is(.model-library-provider, .model-library-starred) .model-library-list {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0 !important;
+    padding: 0 !important;
+  }
+
+  .blora-page #modelLibraryPage .model-library-starred {
+    margin-bottom: 26px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-starred .model-library-list {
+    margin-top: 8px;
+    border-radius: 26px;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page #modelLibraryPage .model-library-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    min-height: 60px;
+    margin: 0;
+    padding: 11px 10px 11px 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transition: background-color 0.3s ease;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item + .model-library-item {
+    box-shadow: inset 0 0.5px 0 var(--m-separator);
+  }
+
+  .blora-page #modelLibraryPage .model-library-item:hover {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item + .model-library-item:hover {
+    box-shadow: inset 0 0.5px 0 var(--m-separator);
+  }
+
+  .blora-page #modelLibraryPage .model-library-item:active:not(:has(button:active, .blora-dropdown[data-open])) {
+    transform: none;
+    background: var(--m-row-pressed);
+    transition-duration: 0s;
+  }
+
+  /* Bound model: iOS trailing checkmark instead of a glowing border */
+  .blora-page #modelLibraryPage .model-library-item.selected {
+    border: 0;
+    background: color-mix(in srgb, var(--lg-accent, #0a84ff) 8%, transparent);
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item.selected + .model-library-item,
+  .blora-page #modelLibraryPage .model-library-item + .model-library-item.selected {
+    box-shadow: inset 0 0.5px 0 var(--m-separator);
+  }
+
+  .blora-page #modelLibraryPage .model-library-item.selected::after {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    width: 22px;
+    height: 22px;
+    box-shadow: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item.selected .model-library-item-name {
+    padding-inline-end: 0;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item.selected .model-library-item-actions {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-info {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-name {
+    gap: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    min-width: 0;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-name, .model-library-item-name > span:not([class])) {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -webkit-line-clamp: unset;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-star-btn, .model-star-btn) {
+    --blora-button-height: 28px;
+    width: 28px;
+    min-width: 28px;
+    margin-inline-start: -6px;
+  }
+
+  .blora-page #modelLibraryPage .ml-model-series-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  /* Meta line: tags in one swipeable row, never wrapping the card taller */
+  .blora-page #modelLibraryPage :is(.ml-model-item-badges, .model-item-badges) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-item-badges, .model-item-badges)::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-item-badges, .model-item-badges):empty {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-item-badges, .model-item-badges) > * {
+    flex: none;
+    max-width: 60vw;
+    font-size: 11px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-desc {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--m-label-2);
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-price {
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-price-item, .model-price-item) {
+    flex: none;
+    justify-content: flex-start;
+    gap: 4px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #modelLibraryPage :is(.ml-model-price-value, .model-price-value) {
+    color: var(--m-label-2);
+    font-weight: 500;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item .ml-model-uptime,
+  .blora-page #modelLibraryPage .model-library-item .model-uptime {
+    padding-top: 2px;
+    border: 0;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item .ml-uptime-track {
+    height: 6px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item :is(.ml-uptime-axis, .ml-uptime-meta) {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item :is(.ml-trace-latest, .trace-latest):empty {
+    display: none;
+  }
+
+  /* Trailing accessory: ⋯ button (and queue button in key picker) */
+  .blora-page #modelLibraryPage .model-library-item-actions {
+    display: flex;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    justify-content: flex-end !important;
+    gap: 6px;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-actions > .blora-button {
+    flex: none !important;
+    min-height: 32px !important;
+    padding-inline: 12px;
+    border-radius: 9999px;
+    font-size: 13px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-actions > blora-dropdown {
+    min-height: 0 !important;
+  }
+
+  .blora-page #modelLibraryPage .model-library-item-actions .ml-library-more-trigger,
+  .blora-page #modelLibraryPage .model-library-provider-actions .ml-library-more-trigger,
+  .blora-page #modelLibraryPage .model-library-team-header .ml-library-more-trigger {
+    --blora-button-height: 32px;
+    width: 32px;
+    min-width: 32px;
+    min-height: 32px !important;
+    padding: 0 !important;
+    border-radius: 9999px;
+    justify-content: center;
+    background: rgba(118, 118, 128, 0.16);
+    color: var(--m-label-2);
+  }
+
+  .blora-page #modelLibraryPage .ml-library-more-trigger:not([data-icon-only]) > :not(.ml-more-ellipsis) {
+    display: none;
+  }
+
+  .blora-page #modelLibraryPage .ml-library-more-trigger > .ml-more-ellipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .blora-page #modelLibraryPage .model-library-placeholder {
+    padding: 16px;
+    color: var(--m-label-2);
+    font-size: 14px;
+  }
+
+  .blora-page #modelLibraryPage .model-library-count {
+    margin: 0 4px 8px;
+    color: var(--m-label-2);
+    font-size: 13px;
+  }
+
+  /* Reorder toolbar: scrollable pills */
+  .blora-page #modelLibraryPage .ml-library-reorder-toolbar {
+    border-radius: 22px;
+  }
+
+  .blora-page #modelLibraryPage .ml-library-reorder-toolbar-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .blora-page #modelLibraryPage .ml-library-reorder-toolbar-actions > button {
+    flex: none;
+    min-height: 36px;
+    border-radius: 9999px;
+  }
+
+  /* ------------------------------------------------------------------
+     My Upstream: toolbar becomes search row + action row
+     ------------------------------------------------------------------ */
+  .blora-page #myUpstreamPage .up-hint {
+    font-size: 13px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #myUpstreamPage .up-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .blora-page #myUpstreamPage .up-toolbar > .up-search {
+    flex: 1 1 100%;
+  }
+
+  .blora-page #myUpstreamPage .up-toolbar > :is(.blora-button, blora-select) {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+  }
+
+  .blora-page #myUpstreamPage .blora-table-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* ------------------------------------------------------------------
+     Generic section toolbars: wrap rather than overflow
+     ------------------------------------------------------------------ */
+  .blora-page .main-content :is(.section-header, .section-actions, .page-toolbar, .toolbar) {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .blora-page .main-content blora-tabs::part(nav),
+  .blora-page .main-content .blora-tabs__nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}

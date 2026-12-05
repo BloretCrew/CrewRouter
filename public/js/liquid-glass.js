@@ -15,6 +15,7 @@
   const LENS = /Chrome\/\d/.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent);
   const reduced = () => ROOT.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const reduceTransparency = () => matchMedia('(prefers-reduced-transparency: reduce)').matches;
+  const compactQuery = matchMedia('(max-width: 640px), (pointer: coarse)');
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -345,8 +346,10 @@
     });
   }
 
+  // SVG displacement lenses run per-frame on the GPU and are the main scroll-jank
+  // source on phones; touch/narrow viewports fall back to plain blur.
   function lensesDisabled() {
-    return !LENS || reduceTransparency() || appearance.reduceEffects || appearance.glassIntensity <= 0;
+    return !LENS || compactQuery.matches || reduceTransparency() || appearance.reduceEffects || appearance.glassIntensity <= 0;
   }
 
   function clearLenses() {
@@ -923,6 +926,10 @@
       attributeFilter: ['data-blora-color-scheme'],
     });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onTheme);
+    compactQuery.addEventListener('change', () => {
+      if (lensesDisabled()) clearLenses();
+      else scheduleScan();
+    });
 
     const watchNav = () => {
       $$('.business-sidebar-navigation, .mobile-sidebar-drawer-content').forEach(host => {

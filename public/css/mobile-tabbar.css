@@ -54,8 +54,8 @@
       inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.06),
       inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
     --m-glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.18);
-    --m-glass-control: rgba(255, 255, 255, 0.1);
-    --m-glass-control-pressed: rgba(255, 255, 255, 0.18);
+    --m-glass-control: rgba(58, 58, 64, 0.62);
+    --m-glass-control-pressed: rgba(84, 84, 92, 0.72);
     --m-label: rgba(255, 255, 255, 0.92);
     --m-label-2: rgba(235, 235, 245, 0.6);
     --m-label-3: rgba(235, 235, 245, 0.3);
@@ -74,8 +74,8 @@
       inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.5),
       inset 0 0 0 0.5px rgba(0, 0, 0, 0.06);
     --m-glass-shadow: 0 8px 26px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
-    --m-glass-control: rgba(255, 255, 255, 0.62);
-    --m-glass-control-pressed: rgba(255, 255, 255, 0.9);
+    --m-glass-control: rgba(255, 255, 255, 0.82);
+    --m-glass-control-pressed: rgba(255, 255, 255, 0.96);
     --m-label: rgba(0, 0, 0, 0.88);
     --m-label-2: rgba(60, 60, 67, 0.6);
     --m-label-3: rgba(60, 60, 67, 0.3);
@@ -165,8 +165,8 @@
     border: 0;
     border-radius: 9999px;
     background: var(--m-glass-control);
-    -webkit-backdrop-filter: var(--m-glass-blur);
-    backdrop-filter: var(--m-glass-blur);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: var(--m-glass-rim), 0 2px 10px rgba(0, 0, 0, 0.1);
     color: var(--m-label);
     flex: none;
@@ -420,11 +420,6 @@
     border-radius: var(--lg-radius-group, 20px);
   }
 
-  .blora-page :is(.model-library-team, .model-library-item, .api-key-card, .session-card) {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 112px;
-  }
-
   /* Touch-friendly controls (Apple HIG 44pt target) */
   .blora-page :is(.section-actions, .admin-filter-bar, .filter-bar) .blora-button,
   .blora-page :is(.section-actions, .admin-filter-bar, .filter-bar) blora-select,
@@ -495,96 +490,7 @@
     border-radius: 22px;
   }
 
-  /* Model Library page: concentric radii & horizontal action pills */
-  .blora-page #modelLibraryPage .model-library-sticky-bar {
-    top: calc(58px + env(safe-area-inset-top, 0px));
-    border-radius: 24px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-header {
-    padding: 12px 14px;
-    margin-bottom: 10px;
-    gap: 8px;
-    border-radius: 24px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-header-left h2,
-  .blora-page #modelLibraryPage .model-library-header-hint {
-    display: none;
-  }
-
-  .blora-page #modelLibraryPage .model-library-header-actions {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 8px;
-    width: 100%;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .blora-page #modelLibraryPage .model-library-header-actions::-webkit-scrollbar {
-    display: none;
-  }
-
-  .blora-page #modelLibraryPage .model-library-header-actions > .blora-button {
-    flex: 0 0 auto;
-    min-height: 38px;
-    padding-inline: 14px;
-    font-size: 13px;
-    border-radius: 9999px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-binding-bar {
-    padding: 14px;
-    border-radius: 24px;
-    margin-bottom: 10px;
-  }
-
-  .blora-page #modelLibraryPage .ml-key-choice {
-    min-height: 38px;
-    padding: 6px 12px;
-    border-radius: 9999px;
-  }
-
-  .blora-page #modelLibraryPage .ml-model-quota-section {
-    padding: 14px;
-    border-radius: 24px;
-    margin-bottom: 10px;
-  }
-
-  .blora-page #modelLibraryPage .ml-model-filter-bar {
-    gap: 8px;
-    padding: 8px;
-    border-radius: 24px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-team {
-    padding: 12px;
-    border-radius: 24px;
-    gap: 10px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-provider .model-library-list {
-    padding: 2px 4px 6px;
-    gap: 10px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-item {
-    padding: 14px;
-    border-radius: 20px;
-    gap: 8px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-item-actions {
-    gap: 8px;
-  }
-
-  .blora-page #modelLibraryPage .model-library-item-actions > .blora-button {
-    min-height: 38px;
-    font-size: 13px;
-    border-radius: 9999px;
-  }
+  /* Model Library page: see mobile-pages.css */
 
   /* My Upstream page */
   .blora-page #myUpstreamPage .up-tabs,

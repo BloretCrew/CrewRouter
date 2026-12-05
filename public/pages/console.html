@@ -41,7 +41,7 @@
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/my-upstream.css?v=lg-3">
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
-  <script src="/js/liquid-glass.js?v=lg-23" defer></script>
+  <script src="/js/liquid-glass.js?v=lg-24" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=lg-3">
   <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
@@ -77,7 +77,8 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205b">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -2551,9 +2552,9 @@
   <script src="/js/app/model-library-03-quota.js?v=refactor-20261129"></script>
   <script src="/js/app/model-library-04-render.js?v=refactor-20261129"></script>
   <script src="/js/app/model-library-04-render-1.js?v=refactor-20261130"></script>
-  <script src="/js/app/model-library-04-render-2.js?v=refactor-20261130"></script>
+  <script src="/js/app/model-library-04-render-2.js?v=mobile-20261205"></script>
   <script src="/js/app/model-library-04-render-3.js?v=refactor-20261130"></script>
-  <script src="/js/app/model-library-05-provider-key-picker.js?v=refactor-20261129"></script>
+  <script src="/js/app/model-library-05-provider-key-picker.js?v=mobile-20261205"></script>
   <script src="/js/app/model-library-06-key-binding.js?v=route-parameters"></script>
   <script src="/js/app/model-library-07-sticky-selection.js?v=refactor-20261129"></script>
   <script src="/js/app.js?v=refactor-20261129"></script>
@@ -2828,8 +2829,20 @@
             row.dataset.browseTarget = key;
             const iconWrap = document.createElement('span');
             iconWrap.className = 'mobile-browse-row__icon';
-            const srcIcon = item.querySelector('.sf-icon, svg');
-            if (srcIcon) iconWrap.append(srcIcon.cloneNode(true));
+            const srcIconHost = item.querySelector('[data-fluent-icon]');
+            if (srcIconHost) {
+              // Re-declare the icon instead of cloning its SVG: the sidebar may not
+              // have been mounted by FluentIcons yet when this list is built.
+              const icon = document.createElement('span');
+              icon.setAttribute('data-fluent-icon', srcIconHost.getAttribute('data-fluent-icon').replace(/-(16|20|24)-/, '-20-'));
+              icon.setAttribute('data-fluent-size', '20');
+              icon.setAttribute('aria-hidden', 'true');
+              iconWrap.append(icon);
+              window.FluentIcons?.mount(icon);
+            } else {
+              const srcIcon = item.querySelector('.sf-icon, svg');
+              if (srcIcon) iconWrap.append(srcIcon.cloneNode(true));
+            }
             const label = document.createElement('span');
             label.className = 'mobile-browse-row__label';
             label.textContent = item.textContent.trim();
@@ -3120,10 +3133,18 @@
               const label = document.createElement('span');
               label.className = 'business-nav-label';
               label.textContent = item.textContent.trim();
-              const icon = item.querySelector('.sf-icon, svg');
+              const iconHost = item.querySelector('[data-fluent-icon]');
+              const icon = iconHost
+                ? Object.assign(document.createElement('span'), { ariaHidden: 'true' })
+                : item.querySelector('.sf-icon, svg')?.cloneNode(true);
+              if (iconHost && icon) {
+                icon.setAttribute('data-fluent-icon', iconHost.getAttribute('data-fluent-icon'));
+                icon.setAttribute('data-fluent-size', iconHost.getAttribute('data-fluent-size') || '20');
+              }
               link.replaceChildren();
-              if (icon) link.append(icon.cloneNode(true));
+              if (icon) link.append(icon);
               link.append(label);
+              if (iconHost && icon) window.FluentIcons?.mount(icon);
             }
           });
         }
@@ -3200,6 +3221,55 @@
           requestUpdate();
         }).observe(body, { attributes: true, attributeOldValue: true, attributeFilter: ['data-mobile-nav-depth', 'data-mobile-nav-dir'] });
         update();
+      })();
+
+      // Mobile: reflow data tables into label/value cards (labels come from <thead>)
+      (() => {
+        const main = document.querySelector('.main-content');
+        if (!main) return;
+        let queued = false;
+        const labelTables = () => {
+          queued = false;
+          if (!isMobileViewport()) return;
+          main.querySelectorAll('.page table').forEach((table) => {
+            if (table.closest('[data-m-no-cards]')) return;
+            const headRow = table.tHead?.rows[0];
+            if (!headRow || headRow.cells.length < 2) return;
+            const heads = [];
+            for (const th of headRow.cells) {
+              const text = (th.textContent || '').replace(/\s+/g, ' ').trim();
+              for (let i = 0; i < (th.colSpan || 1); i++) heads.push(text);
+            }
+            table.classList.add('m-card-table');
+            const titleIdx = heads.findIndex((h, i) => h && !headRow.cells[i]?.querySelector('input, blora-checkbox'));
+            for (const body of table.tBodies) {
+              for (const tr of body.rows) {
+                if (tr.dataset.mLabeled === '1') continue;
+                tr.dataset.mLabeled = '1';
+                let col = 0;
+                for (const td of tr.cells) {
+                  const h = heads[col] || '';
+                  if (!td.hasAttribute('data-label')) td.setAttribute('data-label', h);
+                  const onlyCheckbox = !td.textContent.trim()
+                    && td.querySelector('input[type="checkbox"], blora-checkbox')
+                    && !td.querySelector('button, a, .blora-button');
+                  if (onlyCheckbox) td.classList.add('m-card-select');
+                  else if (col === titleIdx && tr.cells.length > 1) td.classList.add('m-card-title');
+                  else if (/操作|actions?/i.test(h) || (!h && td.querySelector('button, .blora-button, blora-dropdown'))) td.classList.add('m-card-actions');
+                  col += td.colSpan || 1;
+                }
+              }
+            }
+          });
+        };
+        const schedule = () => {
+          if (queued) return;
+          queued = true;
+          requestAnimationFrame(labelTables);
+        };
+        new MutationObserver(schedule).observe(main, { childList: true, subtree: true });
+        window.addEventListener('resize', schedule, { passive: true });
+        schedule();
       })();
 
       // Sheets: swipe down on the grabber/header to dismiss (iOS sheet interaction)
