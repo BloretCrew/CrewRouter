@@ -3617,13 +3617,26 @@
   }
 
   /* 6) Admin Users (#adminUsersPage), Policies (#adminPoliciesPage), Teams (#adminTeamsPage) */
-  .blora-admin-page #adminUsersPage .admin-stat-cards,
-  .blora-admin-page #adminTeamsPage .admin-stat-cards,
-  .blora-admin-page #adminModelsPage .admin-stat-cards,
-  .blora-admin-page #adminProvidersPage .admin-stat-cards {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+  .blora-admin-page :is(#adminUsersPage, #adminTeamsPage, #adminModelsPage, #adminProvidersPage) .admin-stat-cards {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 8px !important;
+    padding-bottom: 4px;
+    margin-bottom: 12px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page :is(#adminUsersPage, #adminTeamsPage, #adminModelsPage, #adminProvidersPage) .admin-stat-cards::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-admin-page :is(#adminUsersPage, #adminTeamsPage, #adminModelsPage, #adminProvidersPage) .admin-stat-cards > * {
+    flex: 0 0 auto !important;
+    min-width: 96px !important;
+    padding: 10px 12px !important;
+    border-radius: 14px !important;
   }
 
   .blora-admin-page #adminUsersPage .admin-filter-bar {
@@ -4184,6 +4197,41 @@
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
+  }
+
+  /* Flatten outer .content-section shell on list-based admin pages (Apple HIG: avoid nested card-in-card) */
+  .blora-admin-page :is(
+    #adminUsersPage,
+    #adminErrorLogsPage,
+    #adminAuditLogsPage,
+    #adminPromptsPage,
+    #adminPluginsPage,
+    #adminProvidersPage,
+    #adminModelsPage
+  ) > .content-section {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin-top: 0 !important;
+  }
+
+  /* Ensure sticky bars & filter bars keep clean pill/card surfaces after flattening outer shell */
+  .blora-admin-page :is(
+    #adminUsersPage,
+    #adminErrorLogsPage,
+    #adminAuditLogsPage,
+    #adminPromptsPage,
+    #adminPluginsPage
+  ) .admin-filter-bar,
+  .blora-admin-page #adminPluginsPage .msearch {
+    background: var(--m-grouped-bg) !important;
+    border: 0.5px solid var(--m-separator) !important;
+  }
+
+  /* Ensure 44pt minimum touch target on primary action buttons in toolbars */
+  .blora-admin-page :is(#adminUsersPage, #adminTeamsPage, #adminPoliciesPage, #adminAuditLogsPage) .blora-button {
+    min-height: 38px;
   }
 
   /* Admin Plugins (#adminPluginsPage): compact horizontal KPI strip + clean iOS card header & buttons */
