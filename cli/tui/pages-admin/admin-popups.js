@@ -25,7 +25,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               ]);
               if (!values) return;
               if (!String(values.title || '').trim() || [...String(values.title)].length > 200 || [...String(values.body || '')].length > 4000 || [...String(values.closeText || '')].length > 40) { await ctx.show('弹窗通知内容无效', '标题必填且最多 200 字符；正文最多 4000 字符；关闭按钮文字最多 40 字符。'); return; }
-              if (!await ctx.confirm('保存弹窗通知', `${values.title.trim()}\n状态：${values.enabled ? '启用' : '停用'}\n修改正文不会自动重置用户的已读记录。`)) return;
+              if (!await ctx.confirm('预览并保存弹窗通知', `预览\n────────\n标题：${values.title.trim()}\n正文：${String(values.body || '').trim() || '（空）'}\n按钮：${String(values.closeText || '知道了').trim()}\n────────\n状态：${values.enabled ? '启用' : '停用'}\n修改正文不会自动重置用户的已读记录。确认保存？`)) return;
               await api(`/api/admin/popup-notices/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { title: values.title.trim(), body: String(values.body || '').trim(), closeText: String(values.closeText || '').trim(), enabled: values.enabled === true } });
               ctx.notify('弹窗通知已更新。'); await ctx.refresh(); return;
             }
@@ -58,7 +58,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             ]);
             if (!values) return;
             if (!String(values.title || '').trim() || [...String(values.title)].length > 200 || [...String(values.body || '')].length > 4000 || [...String(values.closeText || '')].length > 40) { await ctx.show('弹窗通知内容无效', '标题必填且最多 200 字符；正文最多 4000 字符；关闭按钮文字最多 40 字符。'); return; }
-            if (!await ctx.confirm('创建弹窗通知', `${values.title.trim()}\n状态：${values.enabled ? '启用' : '停用'}\n启用时会向尚未读过的用户展示。`)) return;
+            if (!await ctx.confirm('预览并创建弹窗通知', `预览\n────────\n标题：${values.title.trim()}\n正文：${String(values.body || '').trim() || '（空）'}\n按钮：${String(values.closeText || '知道了').trim()}\n────────\n状态：${values.enabled ? '启用' : '停用'}\n启用时会向尚未读过的用户展示。确认创建？`)) return;
             await api('/api/admin/popup-notices', { method: 'POST', body: { title: values.title.trim(), body: String(values.body || '').trim(), closeText: String(values.closeText || '').trim(), enabled: values.enabled === true } });
             ctx.notify('弹窗通知已创建。'); await ctx.refresh();
           } },

@@ -94,7 +94,7 @@ test('user console pages query matching endpoints and expose equivalent controls
     if (path === '/api/user/custom-instructions') return { items: [{ file: 'CLAUDE.md', source: 'claude_code', chars: 4, occurrence_count: 2, fingerprint: 'fp', preview: 'hint' }], total: 1, page: 1 };
     if (path === '/api/user/inject-prompts') return [];
     if (path === '/api/user/model-library') return { models: [{ id: 'm1', name: 'Model One' }] };
-    if (path === '/api/user/api-keys') return [{ id: 8, name: 'Main Key' }];
+    if (path === '/api/user/api-keys') return [{ id: 8, name: 'Main Key', permissions: ['gateway.chat'] }];
     if (path === '/api/user/provider-tags') return [{ id: 2, name: 'Featured' }];
     if (path.endsWith('/models')) return { models: [{ id: 'm1', name: 'Model One' }], queue: [] };
     return {};
@@ -130,7 +130,7 @@ test('model library requires confirmation and sends the ordered key model queue'
   const api = async (path, options = {}) => {
     calls.push({ path, options });
     if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 1, visible_model_count: 1, tags: [{ id: 2, name: 'Featured' }] }] }], starred_models: [], available_series: [], total_models: 1 };
-    if (path === '/api/user/api-keys') return [{ id: 8, name: 'Main Key' }];
+    if (path === '/api/user/api-keys') return [{ id: 8, name: 'Main Key', permissions: ['gateway.chat'] }];
     if (path === '/api/user/provider-tags') return [{ id: 2, name: 'Featured' }];
     if (path.endsWith('/models')) return { models: [{ id: 'm1', name: 'Model One' }], queue: [] };
     if (path === '/api/user/team/2/provider/p1/models') return { models: [{ model_id: 'm1', name: 'Model One', provider: 'p1', provider_name: 'Provider A', team_id: 2 }], pagination: { page: 1, total: 1, limit: 30, total_pages: 1, has_prev: false, has_next: false } };

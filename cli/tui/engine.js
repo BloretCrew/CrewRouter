@@ -1134,9 +1134,15 @@ async function runPagedTui({
     return dialog({ type: 'input', title: question, description, value: String(defaultValue ?? ''), secret });
   }
   async function form(question, fields, { description = '', submitLabel = '保存' } = {}) {
-    const values = fields.map(field => field.value ?? (field.type === 'boolean' ? false : ''));
-    const result = await dialog({ type: 'form', title: question, description, fields, values, submitLabel });
-    return result === null ? null : Object.fromEntries(fields.map((field, index) => [field.name, result[index]]));
+    const normalizeOption = option => {
+      if (typeof option === 'string' || typeof option === 'number' || typeof option === 'boolean') return { value: option, label: String(option) };
+      if (Array.isArray(option)) return { value: option[0], label: option[1] == null ? String(option[0]) : String(option[1]) };
+      return option;
+    };
+    const spec = fields.map(field => field && Array.isArray(field.options) ? { ...field, options: field.options.map(normalizeOption) } : field);
+    const values = spec.map(field => field.value ?? (field.type === 'boolean' ? false : ''));
+    const result = await dialog({ type: 'form', title: question, description, fields: spec, values, submitLabel });
+    return result === null ? null : Object.fromEntries(spec.map((field, index) => [field.name, result[index]]));
   }
   async function confirm(question, description) {
     return (await dialog({ type: 'confirm', title: question, description: text(description) })) === true;

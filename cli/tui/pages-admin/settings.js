@@ -13,7 +13,7 @@ module.exports = (runtime, adminOnly) => ({
         const notifications = notificationsResult.status === 'fulfilled' ? array(notificationsResult.value) : [];
         const unreadNotifications = notifications.filter(item => !item.read_at).length;
         const harnessNames = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness' };
-        const hookEventNames = { session_start: '会话开始', session_end: '会话结束', tool_use: '工具调用' };
+        const hookEventNames = { session_start: '会话开始', session_end: '会话结束', prompt_submit: '用户提问', tool_use: '工具调用', tool_use_failure: '工具失败', permission_denied: '权限拒绝', notification: '客户端通知', response_stop: '回复完成', response_stop_failure: '回复中断', subagent_start: '子代理开始', subagent_stop: '子代理结束', pre_compact: '即将压缩', post_compact: '压缩完成' };
         const togglePluginOptinAction = { label: pluginOptedIn ? '关闭插件偏好授权' : '允许插件读取我的偏好', disabled: pluginOptinResult.status === 'rejected', run: async ctx => { if (pluginOptinResult.status === 'rejected') return; const enabled = !pluginOptedIn; if (!await ctx.confirm(enabled ? '允许插件读取偏好' : '撤销插件偏好授权', enabled ? '拥有 preferences:read 权限的已安装插件将可以读取你的界面偏好。' : '插件将立即失去读取界面偏好的权限。')) return; await api('/api/user/plugin-pref-optin', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '插件偏好读取已授权。' : '插件偏好授权已撤销。'); await ctx.refresh(); } };
         const toggleHookPushAction = { label: hookSettings.pushEnabled ? '关闭事件推送' : '开启事件推送', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const enabled = hookSettings.pushEnabled !== true; if (!await ctx.confirm(enabled ? '开启事件推送' : '关闭事件推送', enabled ? '已选择的客户端事件将推送到站内通知；Bark 推送还需配置并开启 Bark。' : '客户端上报事件将不再触发通知。')) return; await api('/api/user/hook-notify-rules/push-enabled', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '事件推送已开启。' : '事件推送已关闭。'); await ctx.refresh(); } };
         const editNotificationAction = { label: notificationResult.status === 'rejected' ? '编辑通知设置（不可用）' : '编辑通知设置', toolbar: 'page', disabled: notificationResult.status === 'rejected', run: async ctx => {
@@ -79,6 +79,20 @@ module.exports = (runtime, adminOnly) => ({
             hideDetail: true,
             cellColors: { state: item.read_at ? 'dim' : 'amber', title: item.read_at ? 'dim' : 'fg', body: 'mute', time: 'dim' },
             cells: { state: item.read_at ? '已读' : '● 未读', title: item.title || '通知', body: item.body || '—', time: item.created_at ? formatTime(item.created_at) : '—' },
+            run: async ctx => {
+              const choice = await ctx.choose('通知操作', [
+                ...(item.read_at ? [] : [{ label: '标记已读', value: 'read' }]),
+                { label: '删除通知', value: 'delete' },
+              ]);
+              if (!choice) return;
+              if (choice === 'read') await api(`/api/user/notifications/${encodeURIComponent(item.id)}/read`, { method: 'PUT', body: {} });
+              if (choice === 'delete') {
+                if (!await ctx.confirm('删除通知', `删除「${item.title || '通知'}」？`)) return;
+                await api(`/api/user/notifications/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+              }
+              ctx.notify(choice === 'read' ? '通知已标记为已读。' : '通知已删除。');
+              await ctx.refresh();
+            },
           })) : [{ label: notificationsResult.status === 'rejected' ? '站内通知暂不可用。' : '暂无通知。' }] },
           { title: 'API 签名', description: '签名会按用户设置注入 AI 回复；API Key 可单独继承或覆盖。', hideRows: true, cardPickTitle: 'API 签名', cards: [
             { ...kpiCard({ label: 'AI 回复签名', value: signatureData.enabled ? '已启用' : '已关闭', detail: `模板：${text(signatureData.template, '未设置模板')}`, borderFg: signatureData.enabled ? 'sage' : 'line', valueFg: signatureData.enabled ? 'sage' : 'mute', extraLines: [{ spans: [{ text: '[ Enter 编辑签名 ]', fg: 'rose' }] }] }), run: editSignatureAction.run },
@@ -102,7 +116,7 @@ module.exports = (runtime, adminOnly) => ({
           ], rows: [
             { label: `事件推送总开关：${hookSettings.pushEnabled === true ? '已开启' : '已关闭'}` },
             { label: `客户端：${harnessLabel}` },
-            { label: `事件：${hookEventsLabel}`, detail: 'TUI 当前支持配置：会话开始、会话结束、工具调用；留空表示全部。' },
+            { label: `事件：${hookEventsLabel}`, detail: '支持：会话开始/结束、用户提问、工具调用、客户端通知、回复完成、子代理结束、即将压缩；留空表示全部。' },
             ...(hookResult.status === 'rejected' ? [{ label: `事件通知设置读取失败：${hookResult.reason.message || '未知错误'}` }] : []),
           ] },
           { title: '安全设置', description: '双重认证（2FA）与通行密钥管理。', rows: [{ label: '打开独立安全设置页面', run: async ctx => { await ctx.navigate('security-settings'); } }] },
@@ -118,11 +132,18 @@ module.exports = (runtime, adminOnly) => ({
         ], actions: [
           togglePluginOptinAction,
           toggleHookPushAction,
-          { label: '选择事件推送范围', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const harnesses = ['claude_code', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek_harness']; const events = ['session_start', 'session_end', 'tool_use']; const selectedHarnesses = new Set(hookSelection.harnesses || []); const selectedEvents = new Set(hookSelection.eventTypes || []); const selectSet = async (title, values, selected, labels) => { while (true) { const value = await ctx.choose(title, [...values.map(id => ({ label: `${selected.has(id) ? '☑' : '☐'} ${labels[id] || id}`, value: id })), { label: `完成选择（${selected.size} 项）`, value: '__done__' }], { description: '不选择任何项表示全部。' }); if (value === null) return false; if (value === '__done__') return true; if (selected.has(value)) selected.delete(value); else selected.add(value); } }; if (!await selectSet('选择接收事件的客户端', harnesses, selectedHarnesses, harnessNames)) return; if (!await selectSet('选择要推送的事件', events, selectedEvents, hookEventNames)) return; const nextHarnesses = [...selectedHarnesses]; const nextEvents = [...selectedEvents]; if (!await ctx.confirm('保存事件推送范围', `客户端：${nextHarnesses.length ? nextHarnesses.map(value => harnessNames[value]).join('、') : '全部'}\n事件：${nextEvents.length ? nextEvents.map(value => hookEventNames[value]).join('、') : '全部支持事件'}`)) return; await api('/api/user/hook-notify-rules/selection', { method: 'PUT', body: { harnesses: nextHarnesses, eventTypes: nextEvents } }); ctx.notify('事件推送范围已保存。'); await ctx.refresh(); } },
+          { label: '选择事件推送范围', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const harnesses = ['claude_code', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek_harness']; const events = ['session_start', 'session_end', 'prompt_submit', 'tool_use', 'notification', 'response_stop', 'subagent_stop', 'pre_compact']; const selectedHarnesses = new Set(hookSelection.harnesses || []); const selectedEvents = new Set(hookSelection.eventTypes || []); const selectSet = async (title, values, selected, labels) => { while (true) { const value = await ctx.choose(title, [...values.map(id => ({ label: `${selected.has(id) ? '☑' : '☐'} ${labels[id] || id}`, value: id })), { label: `完成选择（${selected.size} 项）`, value: '__done__' }], { description: '不选择任何项表示全部。' }); if (value === null) return false; if (value === '__done__') return true; if (selected.has(value)) selected.delete(value); else selected.add(value); } }; if (!await selectSet('选择接收事件的客户端', harnesses, selectedHarnesses, harnessNames)) return; if (!await selectSet('选择要推送的事件', events, selectedEvents, hookEventNames)) return; const nextHarnesses = [...selectedHarnesses]; const nextEvents = [...selectedEvents]; if (!await ctx.confirm('保存事件推送范围', `客户端：${nextHarnesses.length ? nextHarnesses.map(value => harnessNames[value]).join('、') : '全部'}\n事件：${nextEvents.length ? nextEvents.map(value => hookEventNames[value]).join('、') : '全部支持事件'}`)) return; await api('/api/user/hook-notify-rules/selection', { method: 'PUT', body: { harnesses: nextHarnesses, eventTypes: nextEvents } }); ctx.notify('事件推送范围已保存。'); await ctx.refresh(); } },
           editNotificationAction,
           { label: '发送测试 Bark 通知', disabled: notificationResult.status === 'rejected' || notificationSettings.barkEnabled !== true || !notificationSettings.barkServerKey, run: async ctx => { if (!await ctx.confirm('发送测试 Bark 通知', `将通过已配置的 Bark 服务发送一条测试消息到设备。\n服务地址：${notificationSettings.barkEndpoint || 'https://api.day.app'}`)) return; const result = await api('/api/user/notification-settings/test', { method: 'POST' }); await ctx.show('测试 Bark 通知', result.message || '测试通知已发送。'); } },
           { label: '清空站内通知', disabled: notifications.length === 0 || notificationsResult.status === 'rejected', run: async ctx => { if (!await ctx.confirm('清空站内通知', `将删除服务器保存的站内通知（当前最近 50 条中 ${notifications.length} 条）。此操作不可恢复。`)) return; await api('/api/user/notifications', { method: 'DELETE' }); ctx.notify('站内通知已清空。'); await ctx.refresh(); } },
           editSignatureAction,
+          { label: '恢复默认签名模板', disabled: !signatureData.defaults || !signatureData.defaults.template, run: async ctx => {
+            const template = String(signatureData.defaults?.template || '');
+            if (!template) { await ctx.show('默认模板不可用', '服务器未返回默认签名模板。'); return; }
+            if (!await ctx.confirm('恢复默认签名模板', `将把签名模板恢复为服务器默认值：\n${template}`)) return;
+            await api('/api/user/signature', { method: 'PUT', body: { enabled: signatureData.enabled === true, template } });
+            ctx.notify('签名模板已恢复为默认值。'); await ctx.refresh();
+          } },
           editEmailAction,
           openBrowserAction,
           { label: '刷新', run: ctx => ctx.refresh() },

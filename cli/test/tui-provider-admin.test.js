@@ -45,7 +45,7 @@ test('provider assignment uses the confirmed replacement tag id list', async () 
   const data = await page.load(api);
   let choices = 0;
   await data.sections[0].rows[0].run({
-    choose: async (_title, options) => { choices++; return choices === 1 ? 'tags' : options.find(item => item.label.includes('Featured')).value; },
+    choose: async (_title, options) => { choices++; return choices === 1 ? 'tags' : choices === 2 ? options.find(item => item.label.includes('Featured')).value : '__save__'; },
     confirm: async () => true, notify() {}, refresh: async () => {},
   });
   const write = calls.find(call => call.path === '/api/admin/providers/p1/tags');

@@ -13,6 +13,7 @@ test('model library binding summary separates default queue, Harness models and 
     if (path === '/api/user/api-keys') return [{
       id: 9,
       name: 'Main Key',
+      permissions: ['gateway.chat'],
       current_model_name: 'Default Model',
       current_model_provider_name: 'Provider One',
       model_queue: [{ model_id: 'm1', name: 'Default Model', sort_order: 0 }],

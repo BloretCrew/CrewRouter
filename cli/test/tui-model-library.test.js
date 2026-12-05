@@ -11,7 +11,7 @@ function fixtureApi(calls = []) {
   return async (path, options = {}) => {
     calls.push({ path, options });
     if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 2, visible_model_count: 2, test_summary: { tested: 2, success: 1, avg_latency_ms: 42 } }] }], starred_models: [], available_series: ['S'], total_models: 2 };
-    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', current_model_name: 'Bound Model', model_queue: [] }];
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', permissions: ['gateway.chat'], current_model_name: 'Bound Model', model_queue: [] }];
     if (path === '/api/user/team/2/provider/p1/models') return { models: [{ model_id: 'm1', name: 'Model One', alias: 'Model One Alias', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', series: 'S', model_multiplier: 1.2, input_price_per_1k_tokens: 0.1, output_price_per_1k_tokens: 0.2, description: 'A useful model', test_ok: true, test_latency_ms: 21, is_starred: true, tags: [{ name: 'Featured' }] }, { model_id: 'm2', name: 'Model Two', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', test_ok: false, test_error: 'Unavailable' }], pagination: { page: 1, total: 2, limit: 30, total_pages: 1, has_prev: false, has_next: false } };
     return {};
   };
@@ -59,7 +59,7 @@ test('model library renders graphical uptime bars, quota progress bars, inline c
   runtime.libraryProvider = { team_id: 2, provider_id: 'p1', provider_name: 'Provider A' };
   const api = async path => {
     if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 2, visible_model_count: 2, test_summary: { tested: 2, success: 1, avg_latency_ms: 42 } }] }], starred_models: [], available_series: ['S'], total_models: 2 };
-    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', current_model_id: 'm1', current_model_name: 'Model One Alias', current_model_provider_name: 'Provider A', model_queue: [] }];
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', permissions: ['gateway.chat'], current_model_id: 'm1', current_model_name: 'Model One Alias', current_model_provider_name: 'Provider A', model_queue: [] }];
     if (path === '/api/user/providers/quota') return { providers: [{ id: 'p1', name: 'Provider A', status: 'ok', quota: { periods: [{ key: 'five_hour', percent: 60 }] } }] };
     if (path === '/api/user/models/uptime') return { items: { m1: { uptime_pct: 99.5, label: 'Normal', spark: Array(96).fill('ok') }, m2: { uptime_pct: 80.0, label: 'Outage', spark: [...Array(80).fill('ok'), ...Array(16).fill('outage')] } } };
     if (path === '/api/user/team/2/provider/p1/models') return { models: [{ model_id: 'm1', name: 'Model One', alias: 'Model One Alias', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', series: 'S', model_multiplier: 1.2, input_price_per_1k_tokens: 0.1, output_price_per_1k_tokens: 0.2, test_ok: true, test_latency_ms: 21, is_starred: true }, { model_id: 'm2', name: 'Model Two', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', test_ok: false, test_error: 'Unavailable' }], pagination: { page: 1, total: 2, limit: 30, total_pages: 1, has_prev: false, has_next: false } };
@@ -100,7 +100,7 @@ test('model library shows key switcher chips and preserves scroll when expanding
   const runtime = makeRuntime();
   const api = async path => {
     if (path === '/api/user/model-library') return { teams: [{ team_id: 2, team_name: 'Team A', providers: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 1, visible_model_count: 1, test_summary: { tested: 1, success: 1, avg_latency_ms: 20 } }] }], starred_models: [], available_series: [], total_models: 1 };
-    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', current_model_name: 'Model One', model_queue: [] }, { id: 2, name: 'Backup Key', current_model_name: 'Model Two', model_queue: [] }];
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', permissions: ['gateway.chat'], current_model_name: 'Model One', model_queue: [] }, { id: 2, name: 'Backup Key', permissions: ['gateway.messages'], current_model_name: 'Model Two', model_queue: [] }];
     if (path === '/api/user/team/2/provider/p1/models') return { models: [{ model_id: 'm1', name: 'Model One', provider: 'p1', team_id: 2, team_name: 'Team A', provider_name: 'Provider A', test_ok: true, test_latency_ms: 20 }], pagination: { page: 1, total: 1, limit: 30, total_pages: 1, has_prev: false, has_next: false } };
     return {};
   };

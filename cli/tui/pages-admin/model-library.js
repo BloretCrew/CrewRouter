@@ -22,9 +22,24 @@ module.exports = (runtime, adminOnly) => ({
         const teams = array(library && library.teams);
         const stars = array(library && library.starred_models).filter(item => showHidden || item.is_hidden !== true);
         const tags = tagsResult.status === 'fulfilled' ? itemsOf(tagsResult.value) : [];
-        const keys = keysResult.status === 'fulfilled' ? itemsOf(keysResult.value) : [];
+        const rawKeys = keysResult.status === 'fulfilled' ? itemsOf(keysResult.value) : [];
+        const hasAiCapability = key => array(key.permissions).some(permission => ['gateway.chat', 'gateway.messages', 'gateway.responses', 'gateway.gemini'].includes(permission));
+        const aiKeys = rawKeys.filter(hasAiCapability);
+        const keys = aiKeys.filter(key => key.enabled !== false);
+        const noAiKeys = rawKeys.length > 0 && aiKeys.length === 0;
+        const allKeysClosed = aiKeys.length > 0 && keys.length === 0;
         const quotaProviders = quotaResult.status === 'fulfilled' ? array(quotaResult.value?.providers) : [];
-        const keyId = runtime.libraryKeyId || (keys[0] && keys[0].id);
+        let currentModel = runtime.libraryCurrentModel || null;
+        if (!currentModel) {
+          try { currentModel = (await api('/api/user/current-model'))?.currentModel || null; runtime.libraryCurrentModel = currentModel; }
+          catch (_) { currentModel = null; }
+        }
+        const previousKeyId = runtime.libraryKeyId;
+        const previousKeyValid = previousKeyId && keys.some(key => String(key.id) === String(previousKeyId));
+        const keyId = previousKeyValid
+          ? previousKeyId
+          : (currentModel ? (keys.find(key => String(key.current_model_id) === String(currentModel.id))?.id ?? keys[0]?.id) : keys[0]?.id);
+        runtime.libraryKeyId = keyId;
         const selectedProvider = runtime.libraryProvider || null;
         const canSaveLibraryOrder = !selectedProvider && !runtime.librarySearch && (!runtime.libraryTag || runtime.libraryTag === 'all') && (!runtime.librarySeries || runtime.librarySeries === 'all') && (!runtime.libraryTest || runtime.libraryTest === 'all') && (!runtime.librarySort || runtime.librarySort === 'default');
         const globalSearch = !selectedProvider && Boolean(runtime.librarySearch || (runtime.libraryTag && runtime.libraryTag !== 'all') || (runtime.librarySeries && runtime.librarySeries !== 'all') || (runtime.libraryTest && runtime.libraryTest !== 'all') || (runtime.librarySort && runtime.librarySort === 'default' ? false : runtime.librarySort));
@@ -84,6 +99,7 @@ module.exports = (runtime, adminOnly) => ({
           const name = item.alias || item.name || id;
           const isBound = (selectedKey && String(selectedKey.current_model_id) === id) || assignedIds.has(id);
           const choice = await ctx.choose(`模型 · ${name}`, [
+            ...(isBound ? [{ label: '移除当前 Key 的模型绑定', value: 'unbind' }] : []),
             { label: isBound ? '✓ 已绑定到当前 Key（重新绑定）' : '绑定到当前 Key', value: 'bind' },
             { label: item.is_starred ? '取消星标' : '星标此模型', value: 'star' },
             { label: item.is_hidden ? '取消隐藏' : '隐藏此模型', value: 'hide' },
@@ -91,7 +107,7 @@ module.exports = (runtime, adminOnly) => ({
             { label: '查看 24h 调用状态', value: 'uptime' },
             { label: '查看详情', value: 'detail' },
             { label: '模型归因（网页）', value: 'trace' },
-          ], { description: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider}` });
+          ], { description: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider}${item.provider_enabled === false ? ' · 供应商已禁用' : ''}` });
           if (!choice) return;
           if (choice === 'detail') {
             const details = [
@@ -146,10 +162,19 @@ module.exports = (runtime, adminOnly) => ({
             return;
           }
           if (choice === 'bind') {
-            if (!keyId) { await ctx.show('模型绑定', '请先创建 API Key。'); return; }
+            if (!keyId) { await ctx.show('模型绑定', '没有可用的 API Key，请先创建具备模型网关权限的 Key。'); return; }
+            if (item.provider_enabled === false) { await ctx.show('供应商已禁用', '该模型所属供应商当前已禁用，无法绑定。'); return; }
             await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelId: id } });
             runtime.libraryCache = null;
             ctx.notify(`已绑定：${name}`);
+            await ctx.refresh();
+          }
+          if (choice === 'unbind') {
+            if (!keyId) return;
+            if (!await ctx.confirm('移除当前 Key 的模型绑定', `清除当前 API Key 的默认模型队列？清除后请求将回退到默认路由。`)) return;
+            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/models`, { method: 'PUT', body: { modelIds: [] } });
+            runtime.libraryCache = null;
+            ctx.notify('已移除当前 Key 的模型绑定。');
             await ctx.refresh();
           }
         };
@@ -432,7 +457,7 @@ module.exports = (runtime, adminOnly) => ({
               keySelectAction,
               routeParamsAction,
             ]
-          : [{ label: '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }, keySelectAction];
+          : [{ label: noAiKeys ? '没有具备模型网关权限的 API Key' : allKeysClosed ? '模型网关 Key 均已停用' : '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }, keySelectAction];
         const quotaRefreshAction = { label: '↻ 刷新额度', run: async ctx => { runtime.libraryCache = null; const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
         const hasAdvancedFilters = Boolean(
           runtime.libraryMoreFilters

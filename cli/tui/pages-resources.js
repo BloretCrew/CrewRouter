@@ -37,8 +37,13 @@ function providersPage(runtime) {
       const scope = runtime.providerScope || '';
       const enabledFilter = runtime.providerEnabled || '';
       const keyMode = runtime.providerKeyMode || '';
-      const data = await listProviders(runtime.client, { search, scope, status: enabledFilter, keyMode, tagId: runtime.providerTagId || '' });
+      const page = runtime.providerPage || 1;
+      const data = await listProviders(runtime.client, { search, scope, status: enabledFilter, keyMode, tagId: runtime.providerTagId || '', page, limit: 50 });
       const stats = data.stats || {};
+      const providerTags = data.scope === 'admin'
+        ? (await runtime.client.get('/api/admin/provider-tags').then(value => Array.isArray(value) ? value : [], () => []))
+        : [];
+      const totalPages = Math.max(1, Math.ceil(Number(data.total || data.items.length) / 50));
       const query = String(search).toLowerCase();
       const visibleItems = data.items.filter(item => !query || data.scope === 'admin' || [item.name, item.id, item.base_url, item.format].some(value => String(value || '').toLowerCase().includes(query)));
       const rows = visibleItems.map(item => ({
@@ -54,17 +59,25 @@ function providersPage(runtime) {
           const choice = await ctx.choose('供应商操作', actions, { description: `${item.name || item.id}\n${item.base_url || ''}`.trim() });
           if (choice === 'detail') await ctx.show(`供应商 · ${item.name || item.id}`, providerDetail(item));
           else if (choice === 'tags') {
-            const [allTags, provider] = await Promise.all([runtime.client.get('/api/admin/provider-tags'), runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`)]);
-            const current = new Set((provider.tags || []).map(tag => String(tag.id)));
-            const selected = await ctx.choose(`设置标签 · ${item.name || item.id}`, [
-              ...allTags.map(tag => ({ label: `${current.has(String(tag.id)) ? '✓ ' : ''}${tag.name}（#${tag.id}）`, value: String(tag.id) })),
-              { label: '清空所有标签', value: '__clear__' },
-            ]);
-            if (selected === null) return;
-            const next = selected === '__clear__' ? [] : [...new Set([...current, selected])];
-            if (!await ctx.confirm('保存供应商标签', `${item.name || item.id}\n标签 ID：${next.join(', ') || '无'}`)) return;
-            await runtime.client.put(`/api/admin/providers/${encodeURIComponent(item.id)}/tags`, { tagIds: next.map(Number) });
-            ctx.notify('供应商标签已更新。'); await ctx.refresh();
+            const allTags = providerTags.length ? providerTags : (await runtime.client.get('/api/admin/provider-tags').then(value => Array.isArray(value) ? value : [], () => []));
+            if (!allTags.length) { await ctx.show('暂无供应商标签', '请先在「供应商标签管理」页创建标签。'); return; }
+            const provider = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            const current = new Set((arrayOrEmpty(provider.tags)).map(tag => String(tag.id)));
+            for (;;) {
+              const selected = await ctx.choose(`设置标签 · ${item.name || item.id}`, [
+                ...allTags.map(tag => ({ label: `${current.has(String(tag.id)) ? '☑ ' : '☐ '}${tag.name}（#${tag.id}）`, value: String(tag.id) })),
+                { label: `保存标签（已选 ${current.size} 个）`, value: '__save__' },
+                { label: '取消', value: '__cancel__' },
+              ], { description: '选择标签即切换勾选；保存时以完整列表替换现有标签。' });
+              if (selected === null || selected === '__cancel__') return;
+              if (selected === '__save__') {
+                const next = [...current].map(Number);
+                if (!await ctx.confirm('保存供应商标签', `${item.name || item.id}\n标签：${next.length ? next.map(id => allTags.find(tag => String(tag.id) === String(id))?.name || `#${id}`).join('、') : '无'}`)) continue;
+                await runtime.client.put(`/api/admin/providers/${encodeURIComponent(item.id)}/tags`, { tagIds: next });
+                ctx.notify('供应商标签已更新。'); await ctx.refresh(); return;
+              }
+              if (current.has(selected)) current.delete(selected); else current.add(selected);
+            }
           } else if (choice === 'ping') {
             ctx.notify('正在检测连通性…');
             const result = await pingProvider(runtime.client, item.id);
@@ -84,7 +97,7 @@ function providersPage(runtime) {
         sections: [{
           title: '供应商',
           actionLayout: 'chips',
-          description: `${data.scope === 'admin' ? '管理员视图，包含全局与用户供应商。' : '当前账号可见的供应商。'} · ${visibleItems.length}/${data.total} 项${query ? ` · 搜索 ${query}` : ''}`,
+          description: `${data.scope === 'admin' ? '管理员视图，包含全局与用户供应商。' : '当前账号可见的供应商。'} · 第 ${page}/${totalPages} 页 · ${visibleItems.length}/${data.total} 项${query ? ` · 搜索 ${query}` : ''}`,
           cards: data.scope === 'admin' ? [
             kpiCard({ label: '总数', value: text(stats.total, data.total), detail: '全部供应商', borderFg: 'line', valueFg: 'fg' }),
             kpiCard({ label: '启用', value: text(stats.enabledCount), detail: '当前启用', borderFg: 'sage', valueFg: 'sage' }),
@@ -100,9 +113,11 @@ function providersPage(runtime) {
             ...[['', '全部供应商'], ['global', '全局供应商'], ['user', '用户供应商']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerScope = value; await ctx.refresh(); } })),
             ...[['', '全部状态'], ['enabled', '仅启用'], ['disabled', '仅停用']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerEnabled = value; await ctx.refresh(); } })),
             ...[['', '全部密钥模式'], ['fixed', '固定密钥'], ['script', '脚本密钥']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerKeyMode = value; await ctx.refresh(); } })),
-            ...(Array.isArray(stats.tags) ? stats.tags.map(tag => ({ label: `标签：${tag.name}`, run: async ctx => { runtime.providerTagId = String(tag.id); await ctx.refresh(); } })) : []),
+            ...(Array.isArray(providerTags) ? providerTags.map(tag => ({ label: `${String(tag.id) === String(runtime.providerTagId) ? '● ' : '○ '}标签：${tag.name}`, run: async ctx => { runtime.providerTagId = String(tag.id) === String(runtime.providerTagId) ? '' : String(tag.id); runtime.providerPage = 1; await ctx.refresh(); } })) : []),
+            { label: '上一页', disabled: page <= 1, run: async ctx => { runtime.providerPage = Math.max(1, page - 1); await ctx.refresh(); } },
+            { label: '下一页', disabled: page >= totalPages, run: async ctx => { runtime.providerPage = Math.min(totalPages, page + 1); await ctx.refresh(); } },
           ] : []),
-          { label: '清除筛选', run: async ctx => { runtime.providerSearch = ''; runtime.providerScope = ''; runtime.providerEnabled = ''; runtime.providerKeyMode = ''; runtime.providerTagId = ''; await ctx.refresh(); } },
+          { label: '清除筛选', run: async ctx => { runtime.providerSearch = ''; runtime.providerScope = ''; runtime.providerEnabled = ''; runtime.providerKeyMode = ''; runtime.providerTagId = ''; runtime.providerPage = 1; await ctx.refresh(); } },
           { label: '刷新', run: ctx => ctx.refresh() },
         ],
       };

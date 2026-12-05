@@ -8,6 +8,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         const page = runtime.policyMemberPage || 1;
         const data = await api('/api/admin/policy-members', { query: { q: query, status, page, limit: 50 } });
         const members = array(data && data.items);
+        const totalPages = Math.max(1, Math.ceil(Number(data && data.total || members.length) / 50));
         return { sections: [{ title: '策略成员', description: `第 ${data.page || page} 页 · 共 ${data.total || members.length} 位成员 · ${status || '全部状态'}`, rows: members.map(member => {
           const suspended = Boolean(member.suspended_at && (!member.suspended_until || new Date(member.suspended_until) > new Date()));
           return { label: display(member.username, member.email, member.team_name, suspended ? '暂停中' : '正常', member.policy_bypass ? '豁免' : ''), detail: display(`角色 ${member.team_role || 'member'}`, `${member.policy_count || 0} 条成员策略`, `${member.hits_24h || 0} 次/24h 命中`, member.suspended_until && `暂停至 ${formatTime(member.suspended_until)}`), run: async ctx => {
@@ -18,13 +19,19 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               { label: member.policy_bypass ? '关闭策略豁免' : '开启策略豁免', value: 'bypass' },
               { label: '查看生效策略', value: 'effective' },
             ]);
-            if (choice === 'detail') await ctx.show(`成员详情 · ${member.username}`, [
-              `用户名：${member.username || '未知'}`, `邮箱：${member.email || '未知'}`, `Team：${member.team_name || (member.team_id ? `Team ${member.team_id}` : '未分配')}`,
-              `管理员：${member.is_admin ? '是' : '否'}`, `团队角色：${member.team_role || 'member'}`, `成员策略数：${Number(member.policy_count || 0)} 条`,
-              `近 24 小时策略命中：${Number(member.hits_24h || 0)} 次`, `最后一次命中：${member.last_hit_at ? formatTime(member.last_hit_at) : '无记录'}`,
-              `策略豁免：${member.policy_bypass ? '已开启' : '未开启'}`, member.policy_bypass_until && `豁免到期：${formatTime(member.policy_bypass_until)}`,
-              `账号状态：${suspended ? `暂停中${member.suspended_reason ? ` · ${member.suspended_reason}` : ''}` : '正常'}`, member.suspended_until && `暂停至：${formatTime(member.suspended_until)}`,
-            ].filter(Boolean).join('\n'));
+            if (choice === 'detail') {
+              const loginEvents = await api('/api/admin/policy-login-events', { query: { user_id: member.id, limit: 30 } }).then(value => array(value), () => []);
+              await ctx.show(`成员详情 · ${member.username}`, [
+                `用户名：${member.username || '未知'}`, `邮箱：${member.email || '未知'}`, `Team：${member.team_name || (member.team_id ? `Team ${member.team_id}` : '未分配')}`,
+                `管理员：${member.is_admin ? '是' : '否'}`, `团队角色：${member.team_role || 'member'}`, `成员策略数：${Number(member.policy_count || 0)} 条`,
+                `近 24 小时策略命中：${Number(member.hits_24h || 0)} 次`, `最后一次命中：${member.last_hit_at ? formatTime(member.last_hit_at) : '无记录'}`,
+                `策略豁免：${member.policy_bypass ? '已开启' : '未开启'}`, member.policy_bypass_until && `豁免到期：${formatTime(member.policy_bypass_until)}`,
+                `账号状态：${suspended ? `暂停中${member.suspended_reason ? ` · ${member.suspended_reason}` : ''}` : '正常'}`, member.suspended_until && `暂停至：${formatTime(member.suspended_until)}`,
+                '',
+                `最近登录事件（${loginEvents.length} 条）：`,
+                ...(loginEvents.length ? loginEvents.map(event => `${formatTime(event.created_at)} · ${event.success ? '成功' : '失败'} · ${event.ip_address || 'IP 未知'}${event.user_agent ? ` · ${String(event.user_agent).slice(0, 60)}` : ''}${event.reason ? ` · ${event.reason}` : ''}`) : ['暂无登录事件。']),
+              ].filter(Boolean).join('\n'));
+            }
             if (choice === 'role') {
               const role = await ctx.choose('团队 角色', ['owner', 'admin', 'member', 'viewer'].map(value => ({ label: value, value })));
               if (!role || !await ctx.confirm('更新成员角色', `${member.username}\n${member.team_name}: ${role}`)) return;
@@ -35,9 +42,9 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               if (!await ctx.confirm('恢复成员', `恢复 ${member.username} 的访问权限？`)) return;
               await api(`/api/admin/policy-members/${member.id}/resume`, { method: 'POST', body: {} }); ctx.notify('成员已恢复。'); await ctx.refresh();
             } else if (choice === 'suspension') {
-              const values = await ctx.form('暂停成员', [{ name: 'duration_seconds', label: '暂停秒数（≥60，留空永久）' }, { name: 'reason', label: '暂停原因' }, { name: 'scope', label: '范围', value: 'all', options: ['all', 'api'] }]);
-              if (!values || !await ctx.confirm('确认暂停成员', `${member.username}\n范围 ${values.scope}\n时长 ${values.duration_seconds || '永久'}\n原因 ${values.reason || '未填写'}`)) return;
-              await api(`/api/admin/policy-members/${member.id}/suspend`, { method: 'POST', body: { ...(values.duration_seconds ? { duration_seconds: Number(values.duration_seconds) } : {}), reason: values.reason || '', scope: values.scope } }); ctx.notify('成员已暂停。'); await ctx.refresh();
+              const values = await ctx.form('暂停成员', [{ name: 'duration_seconds', label: '暂停秒数（≥60，留空永久）' }, { name: 'reason', label: '暂停原因' }, { name: 'scope', label: '范围', value: 'all', options: [{ value: 'all', label: '全部访问' }, { value: 'api', label: '仅 API 请求' }] }, { name: 'notify', label: '通知该成员', type: 'boolean', value: true }]);
+              if (!values || !await ctx.confirm('确认暂停成员', `${member.username}\n范围 ${values.scope}\n时长 ${values.duration_seconds || '永久'}\n原因 ${values.reason || '未填写'}\n通知成员：${values.notify ? '是' : '否'}`)) return;
+              await api(`/api/admin/policy-members/${member.id}/suspend`, { method: 'POST', body: { ...(values.duration_seconds ? { duration_seconds: Number(values.duration_seconds) } : {}), reason: values.reason || '', scope: values.scope, notify: values.notify === true } }); ctx.notify('成员已暂停。'); await ctx.refresh();
             }
             if (choice === 'bypass') {
               const enabled = !member.policy_bypass;
@@ -59,8 +66,23 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         }) }], actions: [
           { label: '搜索成员', run: async ctx => { runtime.policyMemberQuery = String(await ctx.ask('用户名或邮箱', { defaultValue: query }) || '').trim(); runtime.policyMemberPage = 1; await ctx.refresh(); } },
           ...[['', '全部状态'], ['active', '正常成员'], ['suspended', '暂停成员']].map(([value, label]) => ({ label, run: async ctx => { runtime.policyMemberStatus = value; runtime.policyMemberPage = 1; await ctx.refresh(); } })),
-          { label: '上一页', run: async ctx => { runtime.policyMemberPage = Math.max(1, page - 1); await ctx.refresh(); } },
-          { label: '下一页', run: async ctx => { runtime.policyMemberPage = page + 1; await ctx.refresh(); } },
+          { label: '批量操作本页成员', disabled: !members.length, run: async ctx => {
+            const operation = await ctx.choose('批量成员操作', [
+              { label: '暂停本页成员（24 小时）', value: 'suspend' },
+              { label: '恢复本页成员', value: 'resume' },
+              { label: '离岗停用本页成员（永久暂停并禁用全部 Key）', value: 'offboard' },
+            ], { description: `将处理本页 ${members.length} 位成员。` });
+            if (!operation) return;
+            const ids = members.map(member => member.id);
+            if (!await ctx.confirm('批量成员操作', `操作：${({ suspend: '暂停 24 小时', resume: '恢复', offboard: '离岗停用' })[operation]}\n成员数量：${ids.length}${operation === 'offboard' ? '\n离岗将永久暂停成员并禁用其全部 API Key，此操作不可撤销。' : ''}`)) return;
+            const result = await api('/api/admin/policy-members/bulk', { method: 'POST', body: { ids, operation, ...(operation === 'suspend' ? { duration_seconds: 86400 } : {}), reason: '批量操作' } });
+            const failures = array(result.results).filter(item => !item.ok).length;
+            ctx.notify(failures ? `批量操作完成，${failures} 位成员失败。` : `已批量处理 ${ids.length} 位成员。`);
+            if (failures) await ctx.show('批量成员操作结果', array(result.results).filter(item => !item.ok).map(item => `用户 #${item.id || item.user_id || '未知'}：${item.error || '失败'}`).join('\n'));
+            await ctx.refresh();
+          } },
+          { label: '上一页', disabled: page <= 1, run: async ctx => { runtime.policyMemberPage = Math.max(1, page - 1); await ctx.refresh(); } },
+          { label: '下一页', disabled: page >= totalPages, run: async ctx => { runtime.policyMemberPage = Math.min(totalPages, page + 1); await ctx.refresh(); } },
           { label: '刷新', run: ctx => ctx.refresh() },
         ] };
       },

@@ -393,7 +393,20 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         fixedCardColumns: true,
         cards: quotaCards,
         actionLayout: 'chips',
-        actions: [{ label: '↻ 刷新额度', run: async ctx => { await api('/api/admin/providers/quota/refresh', { method: 'POST', body: {} }); ctx.notify('已触发额度刷新。'); await ctx.refresh(); } }],
+        actions: [{ label: '↻ 刷新额度', run: async ctx => {
+          const list = array(await api('/api/admin/providers'));
+          const targets = list.filter(provider => provider.quota_enabled === true);
+          if (!targets.length) { await ctx.show('没有启用额度查询的供应商', '请先在供应商管理中为供应商开启额度查询。'); return; }
+          if (!await ctx.confirm('刷新供应商额度', `将逐个查询 ${targets.length} 个已启用额度查询的供应商，可能需要一些时间。`)) return;
+          const failures = [];
+          for (const provider of targets) {
+            try { await api(`/api/admin/providers/${encodeURIComponent(provider.id)}/check-quota`); }
+            catch (error) { failures.push(`${provider.name || provider.id}：${error.message || '查询失败'}`); }
+          }
+          ctx.notify(`额度刷新完成：成功 ${targets.length - failures.length}，失败 ${failures.length}。`);
+          if (failures.length) await ctx.show('部分供应商额度刷新失败', failures.join('\n'));
+          await ctx.refresh();
+        } }],
       }] : []),
       {
         title: '搜索与筛选',
