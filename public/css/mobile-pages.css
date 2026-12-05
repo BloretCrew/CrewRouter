@@ -3189,4 +3189,175 @@
     align-items: stretch;
     gap: 8px;
   }
+
+  /* ==========================================================================
+     Admin Settings Subpages (all 9 categories) & Database Stats
+     ========================================================================== */
+  .blora-admin-page #adminSettingsPage .admin-settings-section {
+    padding: 16px !important;
+    border-radius: 20px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-back-button,
+  .blora-page #settingsPage .settings-back-button {
+    min-height: 36px;
+    padding: 6px 12px 6px 8px;
+    border-radius: 999px;
+    background: var(--m-grouped-bg);
+    font-size: 14px;
+  }
+
+  .blora-admin-page #adminSettingsPage .settings-detail-title,
+  .blora-page #settingsPage .settings-detail-title {
+    font-size: 21px !important;
+    margin: 10px 0 14px !important;
+  }
+
+  /* 1) Database Status (#databaseStatsSection) */
+  .blora-admin-page #databaseStatsSection .database-stats-heading {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-heading h2 {
+    font-size: 18px;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-grid.database-stats-split {
+    grid-template-columns: 1fr !important;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-panel {
+    padding: 13px !important;
+    border-radius: 16px !important;
+    min-width: 0;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-panel > strong {
+    font-size: 18px !important;
+    line-height: 1.25;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px 12px !important;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-tables {
+    margin: 0 -4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-tables td:first-child {
+    min-width: 130px !important;
+    max-width: 180px;
+  }
+
+  .blora-admin-page #databaseStatsSection .database-stats-tables th,
+  .blora-admin-page #databaseStatsSection .database-stats-tables td {
+    padding: 8px 8px !important;
+    font-size: 12px !important;
+  }
+
+  /* 2) Updates (#updateSection) */
+  .blora-admin-page #updateSection .stats-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .blora-admin-page #updateSection .stat-card {
+    padding: 12px !important;
+    border-radius: 16px !important;
+    min-width: 0;
+  }
+
+  .blora-admin-page #updateSection .stat-value {
+    font-size: 16px !important;
+    word-break: break-word;
+  }
+
+  /* 3) Retention (.admin-settings-category-retention) */
+  .blora-admin-page .retention-threshold-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .blora-admin-page .retention-threshold-control {
+    padding: 13px !important;
+    border-radius: 16px !important;
+  }
+
+  .blora-admin-page .retention-range-value .input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* 4) Network / Proxy Pool & General Model List inline flex rows */
+  .blora-admin-page #adminSettingsPage .form-group div[style*="display:flex"],
+  .blora-admin-page #adminSettingsPage .form-actions {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .form-group div[style*="display:flex"] > input.input,
+  .blora-admin-page #adminSettingsPage .form-group div[style*="display:flex"] > textarea.input {
+    flex: 1 1 200px !important;
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .blora-admin-page #adminSettingsPage .form-actions > .blora-button {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 40px;
+  }
+
+  /* 5) Popup Notices & Auth Tables */
+  .blora-admin-page #adminSettingsPage .cr-admin-pn-card {
+    border-radius: 16px !important;
+    padding: 13px !important;
+  }
+
+  .blora-admin-page #adminSettingsPage .cr-admin-pn-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .blora-admin-page #adminSettingsPage #inviteList,
+  .blora-admin-page #adminSettingsPage #oauthClientsList {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 14px;
+  }
+
+  /* 6) Shared User & Admin Settings inner sections (Wallpaper picker, Security, Profile, Signature) */
+  .blora-page :is(#settingsPage, #adminSettingsPage) .lg-wallpaper-grid,
+  .blora-page :is(#settingsPage, #adminSettingsPage) .wallpaper-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .blora-page #settingsPage .settings-section .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .blora-page #settingsPage .settings-section .form-actions > .blora-button {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
 }
