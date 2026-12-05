@@ -77,7 +77,7 @@
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261205a">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-admin-20261205b">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page blora-admin-page">
@@ -685,6 +685,20 @@
 
           <!-- 插件插槽：管理统计页顶部 -->
           <div data-cr-slot="admin-stats:top"></div>
+
+          <!-- 移动端 Apple Health 摘要视图（仅 <= 640px 显示，默认主视图） -->
+          <div class="m-health-section-head">
+            <h3 class="m-health-section-title" data-i18n="置顶">置顶</h3>
+            <button type="button" class="m-health-edit-btn" onclick="document.getElementById('adminStatsPage')?.classList.toggle('m-show-filters')">
+              <span data-i18n="时间范围">时间范围</span>
+            </button>
+          </div>
+          <div id="mAdminStatsHealth" class="m-stats-health">
+            <div class="m-health-loading-card"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span data-i18n="正在加载统计数据...">正在加载统计数据...</span></div>
+          </div>
+
+          <!-- 移动端 Apple Health 风格二级子页面（桌面端隐藏，点击置顶/提要卡片推入） -->
+          <div id="mAdminHealthDetailPage" class="m-health-detail" hidden></div>
 
           <!-- Tab 导航 -->
           <div class="stats-tab-bar">
@@ -2853,7 +2867,7 @@
   <script src="/js/admin/teams-02-models.js?v=refactor-20261129"></script>
   <script src="/js/admin/testing.js?v=refactor-20261129"></script>
   <script src="/js/admin/stats-00-multidimension.js?v=refactor-20261129"></script>
-  <script src="/js/admin/stats-01-overview.js?v=refactor-20261129"></script>
+  <script src="/js/admin/stats-01-overview.js?v=mobile-health-20261205"></script>
   <script src="/js/admin/stats-02-message-latency.js?v=refactor-20261129"></script>
   <script src="/js/admin/stats-03-chart-engine.js?v=refactor-20261129"></script>
   <script src="/js/admin/stats-04-chart-tables.js?v=refactor-20261129"></script>
@@ -3196,6 +3210,12 @@
       });
 
       mobileBackBtn?.addEventListener('click', () => {
+        const adminStatsPage = document.getElementById('adminStatsPage');
+        if (adminStatsPage?.classList.contains('active') && adminStatsPage.classList.contains('m-health-sub')) {
+          document.body.dataset.mobileNavDir = 'pop';
+          window.adminApp?.closeMobileStatsDetail?.();
+          return;
+        }
         const teamDetail = document.getElementById('teamDetailPanel');
         const teamsPage = document.getElementById('adminTeamsPage');
         if (teamsPage?.classList.contains('active') && teamDetail && teamDetail.style.display !== 'none') {
@@ -3309,9 +3329,18 @@
               browsePage.style.transform = 'translate3d(0, 0, 0)';
               browsePage.style.opacity = '1';
             }
+            const teamDetail = document.getElementById('teamDetailPanel');
+            const isAdminStatsSub = activePage.id === 'adminStatsPage' && activePage.classList.contains('m-health-sub');
+            const isTeamSub = activePage.id === 'adminTeamsPage' && teamDetail && teamDetail.style.display !== 'none';
             setTimeout(() => {
               resetSwipeStyles();
-              openMobileBrowse(true, true);
+              if (isAdminStatsSub) {
+                window.adminApp?.closeMobileStatsDetail?.();
+              } else if (isTeamSub) {
+                window.adminApp?.closeTeamDetail?.();
+              } else {
+                openMobileBrowse(true, true);
+              }
             }, 190);
           } else {
             activePage.style.transform = 'translate3d(0, 0, 0)';

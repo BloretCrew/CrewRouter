@@ -221,6 +221,7 @@
       window.CrewRouterQuotaStats?.refresh('admin');
       // 防止 3s 轮询与手动切换叠加时的乱序覆盖
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
+      this._setStatsLoadingState?.(true);
       const details = document.getElementById('detailedStats');
       if (details) {
         details.setAttribute('aria-busy', 'true');
@@ -328,7 +329,10 @@
         const el = document.getElementById('detailedStats');
         if (el) setHTML(el, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
       } finally {
-        if (seq === this._statsLoadSeq) details?.removeAttribute('aria-busy');
+        if (seq === this._statsLoadSeq) {
+          details?.removeAttribute('aria-busy');
+          this._setStatsLoadingState?.(false);
+        }
       }
     },
   });

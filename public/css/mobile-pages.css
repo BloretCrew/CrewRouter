@@ -1821,7 +1821,7 @@
     width: 100%;
   }
 
-  .blora-page #statsPage .m-health-section-head {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1829,11 +1829,11 @@
     margin: 2px 0 10px;
   }
 
-  .blora-page #statsPage .m-health-section-head--sub {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-section-head--sub {
     margin-top: 22px;
   }
 
-  .blora-page #statsPage .m-health-section-title {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-section-title {
     margin: 0;
     font-size: 21px;
     font-weight: 700;
@@ -1841,7 +1841,7 @@
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-edit-btn {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-edit-btn {
     border: 0;
     background: transparent;
     padding: 4px 2px;
@@ -1853,18 +1853,18 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  .blora-page #statsPage .m-stats-health {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-stats-health {
     display: block;
     margin-bottom: 18px;
   }
 
-  .blora-page #statsPage .m-health-list {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-list {
     display: flex;
     flex-direction: column;
     gap: 10px;
   }
 
-  .blora-page #statsPage .m-health-card {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1881,12 +1881,12 @@
     transition: transform 0.16s ease, background-color 0.16s ease;
   }
 
-  .blora-page #statsPage .m-health-card:active {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card:active {
     transform: scale(0.985);
     background: var(--m-row-pressed);
   }
 
-  .blora-page #statsPage .m-health-card__top {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1894,7 +1894,7 @@
     width: 100%;
   }
 
-  .blora-page #statsPage .m-health-card__cat {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__cat {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1903,7 +1903,7 @@
     font-weight: 600;
   }
 
-  .blora-page #statsPage .m-health-card__meta {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__meta {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1912,13 +1912,13 @@
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-card__chev {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__chev {
     font-size: 17px;
     line-height: 1;
     opacity: 0.6;
   }
 
-  .blora-page #statsPage .m-health-card__bottom {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__bottom {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -1926,12 +1926,12 @@
     width: 100%;
   }
 
-  .blora-page #statsPage .m-health-card__metric {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__metric {
     min-width: 0;
     flex: 1 1 auto;
   }
 
-  .blora-page #statsPage .m-health-card__sub {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__sub {
     display: block;
     margin-bottom: 2px;
     font-size: 12px;
@@ -1941,14 +1941,14 @@
     text-overflow: ellipsis;
   }
 
-  .blora-page #statsPage .m-health-card__val-row {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__val-row {
     display: flex;
     align-items: baseline;
     gap: 4px;
     min-width: 0;
   }
 
-  .blora-page #statsPage .m-health-card__val {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__val {
     font-size: 26px;
     font-weight: 700;
     line-height: 1.1;
@@ -1957,27 +1957,27 @@
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-card__unit {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__unit {
     font-size: 13.5px;
     font-weight: 500;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-card__spark {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-card__spark {
     flex: none;
     width: 88px;
     height: 32px;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-spark-svg {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-spark-svg {
     display: block;
     width: 100%;
     height: 100%;
   }
 
   /* Highlights comparison card (Apple Health year comparison style) */
-  .blora-page #statsPage .m-health-compare__insight {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__insight {
     margin: 0;
     padding-bottom: 10px;
     border-bottom: 0.5px solid var(--m-separator);
@@ -1987,26 +1987,26 @@
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-compare__rows {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__rows {
     display: flex;
     flex-direction: column;
     gap: 10px;
     padding-top: 2px;
   }
 
-  .blora-page #statsPage .m-health-compare__row {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__row {
     display: flex;
     flex-direction: column;
     gap: 5px;
   }
 
-  .blora-page #statsPage .m-health-compare__num {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__num {
     display: flex;
     align-items: baseline;
     gap: 4px;
   }
 
-  .blora-page #statsPage .m-health-compare__num strong {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__num strong {
     font-size: 22px;
     font-weight: 700;
     line-height: 1.1;
@@ -2014,12 +2014,12 @@
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-compare__num span {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__num span {
     font-size: 13px;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-compare__bar {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__bar {
     display: flex;
     align-items: center;
     height: 26px;
@@ -2030,13 +2030,13 @@
     font-weight: 600;
   }
 
-  .blora-page #statsPage .m-health-compare__bar--muted {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-compare__bar--muted {
     background: rgba(120, 120, 128, 0.28);
     color: var(--m-label);
   }
 
   /* Segmented Control style tab bar */
-  .blora-page #statsPage .stats-tab-bar {
+  .blora-page :is(#statsPage, #adminStatsPage) .stats-tab-bar {
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -2049,11 +2049,11 @@
     background: rgba(118, 118, 128, 0.14);
   }
 
-  .blora-page #statsPage .stats-tab-bar::-webkit-scrollbar {
+  .blora-page :is(#statsPage, #adminStatsPage) .stats-tab-bar::-webkit-scrollbar {
     display: none;
   }
 
-  .blora-page #statsPage .stats-tab-bar > button {
+  .blora-page :is(#statsPage, #adminStatsPage) .stats-tab-bar > button {
     flex: none;
     white-space: nowrap;
     min-height: 32px;
@@ -2066,14 +2066,14 @@
     font-weight: 500;
   }
 
-  .blora-page #statsPage .stats-tab-bar > button.active {
+  .blora-page :is(#statsPage, #adminStatsPage) .stats-tab-bar > button.active {
     background: var(--m-grouped-bg);
     font-weight: 600;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
   }
 
   /* Chart & insight cards: clean Apple Health card surface */
-  .blora-page #statsPage :is(.stats-insight-card, .chart-card, .multi-dimension-panel, .stats-table-card) {
+  .blora-page :is(#statsPage, #adminStatsPage) :is(.stats-insight-card, .chart-card, .multi-dimension-panel, .stats-table-card) {
     padding: 14px 16px;
     border: 0;
     border-radius: 16px;
@@ -2081,29 +2081,29 @@
     box-shadow: none;
   }
 
-  .blora-page #statsPage .chart-container {
+  .blora-page :is(#statsPage, #adminStatsPage) .chart-container {
     height: 220px;
   }
 
   /* Summary root vs subpage switching (Apple Health navigation model) */
-  .blora-page #statsPage:not(.m-health-sub) :is(.stats-tab-bar, .stats-tab-content) {
+  .blora-page :is(#statsPage, #adminStatsPage):not(.m-health-sub) :is(.stats-tab-bar, .stats-tab-content) {
     display: none !important;
   }
 
-  .blora-page #statsPage.m-health-sub :is(.m-health-section-head, #mStatsHealth, .stats-filters, #statsCustomDateRange) {
+  .blora-page :is(#statsPage, #adminStatsPage).m-health-sub :is(.m-health-section-head, #mStatsHealth, #mAdminStatsHealth, .stats-filters, #statsCustomDateRange) {
     display: none !important;
   }
 
-  .blora-page #statsPage.m-health-sub:not(.m-health-sub--all) :is(.stats-tab-bar, .stats-tab-content) {
+  .blora-page :is(#statsPage, #adminStatsPage).m-health-sub:not(.m-health-sub--all) :is(.stats-tab-bar, .stats-tab-content) {
     display: none !important;
   }
 
-  .blora-page #statsPage.m-health-sub--all .m-health-detail {
+  .blora-page :is(#statsPage, #adminStatsPage).m-health-sub--all .m-health-detail {
     display: none !important;
   }
 
-  .blora-page #statsPage .m-health-loading-card,
-  .blora-page #statsPage .m-health-skeleton-card {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-loading-card,
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-skeleton-card {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2114,18 +2114,18 @@
     font-size: 14px;
   }
 
-  .blora-page #statsPage .m-health-skeleton-card {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-skeleton-card {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
   }
 
-  .blora-page #statsPage .m-health-loading-card--tall {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-loading-card--tall {
     justify-content: center;
     min-height: 200px;
   }
 
-  .blora-page #statsPage .m-health-all-link {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-all-link {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2143,22 +2143,22 @@
     cursor: pointer;
   }
 
-  .blora-page #statsPage .m-health-all-link:active {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-all-link:active {
     background: var(--m-row-pressed);
   }
 
   /* Subpage: Apple Health detail view (matching health_heart_rate.jpg) */
-  .blora-page #statsPage .m-health-detail {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail {
     display: flex;
     flex-direction: column;
     gap: 14px;
   }
 
-  .blora-page #statsPage .m-health-detail[hidden] {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail[hidden] {
     display: none !important;
   }
 
-  .blora-page #statsPage .m-health-seg {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-seg {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
@@ -2167,7 +2167,7 @@
     background: rgba(118, 118, 128, 0.16);
   }
 
-  .blora-page #statsPage .m-health-seg__btn {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-seg__btn {
     min-height: 30px;
     padding: 0 4px;
     border: 0;
@@ -2180,31 +2180,31 @@
     cursor: pointer;
   }
 
-  .blora-page #statsPage .m-health-seg__btn.is-active {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-seg__btn.is-active {
     background: var(--m-grouped-bg);
     font-weight: 600;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
   }
 
-  .blora-page #statsPage .m-health-detail-summary {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-summary {
     padding: 2px 2px 0;
   }
 
-  .blora-page #statsPage .m-health-detail-summary__kicker {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-summary__kicker {
     display: block;
     font-size: 13px;
     font-weight: 600;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-detail-summary__val {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-summary__val {
     display: flex;
     align-items: baseline;
     gap: 5px;
     margin: 2px 0;
   }
 
-  .blora-page #statsPage .m-health-detail-summary__val strong {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-summary__val strong {
     font-size: 32px;
     font-weight: 700;
     line-height: 1.1;
@@ -2213,56 +2213,56 @@
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-detail-summary__val span {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-summary__val span {
     font-size: 16px;
     font-weight: 600;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-detail-summary__date {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-summary__date {
     display: block;
     font-size: 13.5px;
     font-weight: 600;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-detail-chart {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-chart {
     padding: 12px 10px 8px;
     border-radius: 16px;
     background: var(--m-grouped-bg);
   }
 
-  .blora-page #statsPage .m-health-detail-svg {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-svg {
     display: block;
     width: 100%;
     height: auto;
   }
 
-  .blora-page #statsPage .m-health-grid-line {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-grid-line {
     stroke: var(--m-separator);
     stroke-width: 1;
   }
 
-  .blora-page #statsPage .m-health-axis-text {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-axis-text {
     fill: var(--m-label-2);
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;
   }
 
-  .blora-page #statsPage .m-health-detail-empty {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-empty {
     padding: 40px 12px;
     text-align: center;
     font-size: 13.5px;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-detail-rows {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-rows {
     border-radius: 16px;
     overflow: hidden;
     background: var(--m-grouped-bg);
   }
 
-  .blora-page #statsPage .m-health-detail-row {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2272,17 +2272,17 @@
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-detail-row + .m-health-detail-row {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-row + .m-health-detail-row {
     border-top: 0.5px solid var(--m-separator);
   }
 
-  .blora-page #statsPage .m-health-detail-row strong {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-row strong {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     color: var(--m-label-2);
   }
 
-  .blora-page #statsPage .m-health-detail-more {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-more {
     border: 0;
     background: transparent;
     padding: 4px 0;
@@ -2294,20 +2294,20 @@
     cursor: pointer;
   }
 
-  .blora-page #statsPage .m-health-detail-about {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-about {
     padding: 16px;
     border-radius: 16px;
     background: var(--m-grouped-bg);
   }
 
-  .blora-page #statsPage .m-health-detail-about h4 {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-about h4 {
     margin: 0 0 8px;
     font-size: 18px;
     font-weight: 700;
     color: var(--m-label);
   }
 
-  .blora-page #statsPage .m-health-detail-about p {
+  .blora-page :is(#statsPage, #adminStatsPage) .m-health-detail-about p {
     margin: 0;
     font-size: 14.5px;
     line-height: 1.55;
@@ -2981,5 +2981,73 @@
     height: 100dvh !important;
     max-height: 100dvh !important;
     border-radius: 0 !important;
+  }
+
+  /* Admin Stats Apple Health root refinement & clean outer canvas */
+  .blora-admin-page #adminStatsPage > .content-section {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .blora-admin-page #adminStatsPage > .content-section > .section-header {
+    display: none !important;
+    margin-bottom: 12px !important;
+    padding: 12px !important;
+    border-radius: 16px !important;
+    background: var(--m-grouped-bg) !important;
+  }
+
+  .blora-admin-page #adminStatsPage > .content-section > .section-header > div:first-child {
+    display: none !important;
+  }
+
+  .blora-admin-page #adminStatsPage.m-show-filters:not(.m-health-sub) > .content-section > .section-header {
+    display: flex !important;
+  }
+
+  .blora-admin-page #adminStatsPage #mAdminStatsHealth.is-refreshing {
+    opacity: 0.72;
+    transition: opacity 0.2s ease;
+  }
+
+  .blora-admin-page #adminStatsPage .stats-overview-card.is-stats-loading {
+    opacity: 0.55;
+    animation: mHealthPulse 1.15s ease-in-out infinite;
+  }
+
+  /* Flatten heavy outer desktop shells on admin list/log pages to prevent double card nesting */
+  .blora-admin-page :is(#adminUsersPage, #adminPoliciesPage, #adminTeamsPage, #adminModelsPage, #adminProvidersPage, #adminErrorLogsPage, #adminAuditLogsPage, #adminPromptsPage, #adminPluginsPage) > .content-section {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .blora-admin-page :is(#adminUsersPage, #adminErrorLogsPage, #adminAuditLogsPage, #adminPromptsPage) > .content-section > .section-header > div:first-child > h2,
+  .blora-admin-page #adminPoliciesPage > .content-section.policy-header > div:first-child > h2 {
+    display: none;
+  }
+
+  /* Admin Model Library sticky bar & compact cards */
+  .blora-admin-page #adminModelLibraryPage .model-library-sticky-bar {
+    top: calc(var(--mobile-topbar-h, 52px) + env(safe-area-inset-top, 0px) + 6px) !important;
+    border-radius: 16px !important;
+  }
+
+  /* Admin Team detail panel header & collapsible sections */
+  .blora-admin-page #adminTeamsPage .team-detail-section-header {
+    padding: 12px 14px !important;
+    border-radius: 14px !important;
+    background: var(--m-grouped-bg) !important;
+  }
+
+  /* Admin Error/Audit Logs readable wrapping */
+  .blora-admin-page :is(#adminErrorLogsPage, #adminAuditLogsPage, #adminPromptsPage) pre,
+  .blora-admin-page :is(#adminErrorLogsPage, #adminAuditLogsPage, #adminPromptsPage) code {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 12px;
   }
 }
