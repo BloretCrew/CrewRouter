@@ -100,7 +100,7 @@ test('my upstream provider detail uses readable labels without exposing the API 
   let detail = '';
   await row.run({ choose: async () => 'detail', show: async (_title, body) => { detail = body; } });
   assert.match(detail, /接口格式：Anthropic Messages 格式/);
-  assert.match(detail, /API Key：已配置（不显示密钥）/);
+  assert.match(detail, /API Key：已配置（1 个，不显示密钥）/);
   assert.match(detail, /备用接口（openai，已停用）/);
   assert.doesNotMatch(detail, /api_key/);
 });

@@ -13,6 +13,46 @@ module.exports = (runtime, adminOnly) => (adminOnly({
     const page = runtime.adminMLPage || 1;
     const expandedProvider = runtime.adminMLProvider || '';
     const modelPage = runtime.adminMLModelPage || 1;
+    const selected = new Set(runtime.adminMLSelectedIds || []);
+
+    const modelQuery = (extra = {}) => ({
+      mode: 'models',
+      view: 'models',
+      ...(teamId ? { teamId } : {}),
+      ...(filters.q ? { q: filters.q } : {}),
+      ...(filters.provider ? { provider: filters.provider } : {}),
+      ...(filters.series ? { series: filters.series } : {}),
+      ...(filters.tag ? { tag: filters.tag } : {}),
+      ...(filters.test ? { test: filters.test } : {}),
+      ...(filters.systemEnabled ? { systemEnabled: filters.systemEnabled } : {}),
+      ...(teamId && filters.teamEnabled ? { teamEnabled: filters.teamEnabled } : {}),
+      ...(filters.sort ? { sort: filters.sort } : {}),
+      ...extra,
+    });
+
+    const collectFilteredModelIds = async () => {
+      const ids = [];
+      for (let collectPage = 1; ; collectPage++) {
+        const data = await api('/api/admin/model-library', { query: modelQuery({ page: collectPage, limit: 200 }) });
+        const pageItems = array(data.items || data.models);
+        ids.push(...pageItems.map(model => String(model.model_id ?? model.id ?? '')));
+        const total = Number(data.total ?? ids.length);
+        if (!pageItems.length || ids.length >= total || pageItems.length < 200) break;
+      }
+      return [...new Set(ids.filter(Boolean))];
+    };
+
+    const setModelsEnabled = async (ctx, ids, enabled) => {
+      if (!ids.length) { await ctx.show('批量操作没有目标', '当前选择或筛选结果为空。'); return; }
+      const label = teamId ? 'TEAM 授权' : '系统启用';
+      if (!await ctx.confirm(`${enabled ? '开启' : '关闭'} ${ids.length} 个模型`, `将${enabled ? '开启' : '关闭'} ${ids.length} 个模型的${label}${!teamId && !enabled ? '；关闭后可能清除没有其他 TEAM 授权的 Key 当前模型绑定' : ''}。`)) return;
+      const result = teamId
+        ? await api(`/api/admin/teams/${encodeURIComponent(teamId)}/models/batch`, { method: 'POST', body: { modelIds: ids, enabled } })
+        : await api('/api/admin/models/batch-update', { method: 'POST', body: { ids, enabled } });
+      runtime.adminMLSelectedIds = [];
+      ctx.notify(`已${enabled ? '开启' : '关闭'} ${result.updated ?? ids.length} 个模型的${label}${result.cleared_keys ? `，清理 ${result.cleared_keys} 个 Key 绑定` : ''}。`);
+      await ctx.refresh();
+    };
 
     const query = {
       mode: 'providers',
@@ -187,13 +227,63 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           ...(tagNames ? [{ spans: [{ text: tagNames, fg: 'rose' }] }] : []),
         ],
         run: async ctx => {
-          if (isExpanded) {
-            runtime.adminMLProvider = '';
-          } else {
-            runtime.adminMLProvider = pid;
+          const action = await ctx.choose(`供应商 · ${name}`, [
+            { label: isExpanded ? '收起模型目录' : '展开模型目录', value: 'expand' },
+            { label: p.enabled === false ? '启用供应商' : '停用供应商', value: 'toggle' },
+            { label: '同步上游模型', value: 'sync' },
+            { label: '测试连通性', value: 'ping' },
+            { label: '查询额度', value: 'quota' },
+            { label: '前往供应商编辑', value: 'edit' },
+            { label: '前往 TEAM 管理', value: 'teams' },
+          ], { description: `${pid}${p.base_url ? ` · ${p.base_url}` : ''}` });
+          if (!action) return;
+          if (action === 'expand') {
+            runtime.adminMLProvider = isExpanded ? '' : pid;
             runtime.adminMLModelPage = 1;
+            await ctx.refresh();
+          } else if (action === 'toggle') {
+            const enabled = p.enabled === false;
+            if (!await ctx.confirm(enabled ? '启用供应商' : '停用供应商', `${name}\n停用后该供应商下模型可能不可用。`)) return;
+            await api(`/api/admin/providers/${encodeURIComponent(pid)}/toggle-enabled`, { method: 'POST', body: { enabled } });
+            ctx.notify(`供应商已${enabled ? '启用' : '停用'}。`);
+            await ctx.refresh();
+          } else if (action === 'sync') {
+            const fetched = await api(`/api/admin/providers/${encodeURIComponent(pid)}/fetch-models`);
+            const models = array(fetched.models);
+            if (!models.length) { await ctx.show('上游没有模型', '该供应商上游未返回任何模型。'); return; }
+            const existingById = fetched.existingById || {};
+            const upstreamIds = new Set(models.map(model => model.id));
+            const enabledIds = models.filter(model => !existingById[model.id] || existingById[model.id].enabled).map(model => model.id);
+            for (const model of array(fetched.existingModels)) if (model.enabled && !upstreamIds.has(model.id)) enabledIds.push(model.id);
+            if (!await ctx.confirm('同步上游模型', `上游 ${models.length} 个模型，将启用 ${enabledIds.length} 个；已下架但本地仍启用的模型会保留。`)) return;
+            const result = await api(`/api/admin/providers/${encodeURIComponent(pid)}/sync-models`, { method: 'POST', body: { enabledModelIds: enabledIds } });
+            await ctx.show('模型同步完成', `新增 ${result.added || 0} 个 · 启用 ${result.enabled || 0} 个 · 停用 ${result.disabled || 0} 个。`);
+            await ctx.refresh();
+          } else if (action === 'ping') {
+            ctx.notify('正在检测连通性…');
+            const result = await api(`/api/admin/providers/${encodeURIComponent(pid)}/ping`);
+            await ctx.show('连通性检测', result && result.ok
+              ? `成功 · 响应时间 ${result.latency_ms != null ? `${result.latency_ms} 毫秒` : '未知'}${result.note ? `\n${result.note}` : ''}`
+              : `失败：${result && result.error ? result.error : '未知错误'}`);
+          } else if (action === 'quota') {
+            ctx.notify('正在查询额度…');
+            const result = await api(`/api/admin/providers/${encodeURIComponent(pid)}/check-quota`);
+            const quota = result.aggregated || result.quota || {};
+            const lines = [
+              result.keyCount != null && `Key 数：${result.keyCount}`,
+              quota.kind === 'balance' ? `余额：${quota.remaining ?? '—'}${quota.currency ? ` ${quota.currency}` : ''}` : quota.used_percent != null ? `已用：${quota.used_percent}%` : '',
+              quota.total != null && `总额：${quota.total}`,
+              quota.used != null && `已用：${quota.used}`,
+              quota.remaining != null && `剩余：${quota.remaining}`,
+              quota.resets_at && `重置时间：${formatTime(quota.resets_at)}`,
+              ...array(result.keys).slice(0, 5).map((key, index) => `Key ${key.index ?? index + 1}：${key.ok === false ? `失败 · ${key.error || '未知错误'}` : key.quota?.used_percent != null ? `已用 ${key.quota.used_percent}%` : '查询成功'}`),
+            ].filter(Boolean);
+            await ctx.show('供应商额度', lines.join('\n') || '未返回额度数据。');
+          } else if (action === 'edit') {
+            await ctx.navigate('providers');
+          } else if (action === 'teams') {
+            await ctx.navigate('admin-teams');
           }
-          await ctx.refresh();
         },
       };
     });
@@ -217,6 +307,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         label: name,
         borderFg: !sysOn ? 'danger' : 'line',
         titleSpans: [
+          ...(selected.has(mid) ? [{ text: '✓ ', fg: 'sage', bold: true }] : []),
           { text: name, fg: sysOn ? 'fg' : 'dim', bold: true },
           { text: sysOn ? '  [系统开]' : '  [系统关]', fg: sysOn ? 'sage' : 'danger' },
           ...(teamId ? [{ text: teamOn ? ' [TEAM开]' : ' [TEAM关]', fg: teamOn ? 'rose' : 'mute' }] : []),
@@ -227,6 +318,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         ],
         run: async ctx => {
           const choices = [
+            { label: selected.has(mid) ? '取消批量选择' : '加入批量选择', value: 'select' },
             { label: sysOn ? '停用系统模型' : '启用系统模型', value: 'toggle-sys' },
             ...(teamId ? [{ label: teamOn ? '取消此 TEAM 授权' : '授权给此 TEAM', value: 'toggle-team' }] : []),
             { label: '测试模型', value: 'test' },
@@ -235,7 +327,11 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           ];
           const action = await ctx.choose(`模型 · ${name}`, choices);
           if (!action) return;
-          if (action === 'toggle-sys') {
+          if (action === 'select') {
+            if (selected.has(mid)) selected.delete(mid); else selected.add(mid);
+            runtime.adminMLSelectedIds = [...selected];
+            await ctx.refresh();
+          } else if (action === 'toggle-sys') {
             await api(`/api/admin/models/${encodeURIComponent(mid)}`, { method: 'PUT', body: { enabled: !sysOn } });
             ctx.notify(`系统模型已${sysOn ? '停用' : '启用'}。`);
             await ctx.refresh();
@@ -448,6 +544,46 @@ module.exports = (runtime, adminOnly) => (adminOnly({
       actions: [
         { label: '供应商管理', toolbar: 'page', run: ctx => ctx.navigate('providers') },
         { label: '模型管理', toolbar: 'page', run: ctx => ctx.navigate('admin-models') },
+        { label: `批量操作${selected.size ? `（已选 ${selected.size}）` : ''}`, toolbar: 'page', run: async ctx => {
+          const operation = await ctx.choose('模型批量操作', [
+            { label: '选择已加载模型', value: 'select-loaded' },
+            { label: '清空选择', value: 'clear' },
+            { label: teamId ? '授权选中模型给当前 TEAM' : '启用选中模型', value: 'enable' },
+            { label: teamId ? '取消选中模型的 TEAM 授权' : '关闭选中模型', value: 'disable' },
+            { label: '测试选中模型', value: 'test' },
+            { label: '启用当前筛选匹配的全部模型', value: 'enable-filtered' },
+            { label: '关闭当前筛选匹配的全部模型', value: 'disable-filtered' },
+          ], { description: selected.size ? `已选择 ${selected.size} 个模型（跨分页保留）` : '尚未选择模型' });
+          if (!operation) return;
+          if (operation === 'select-loaded') {
+            const ids = expandedModels.map(model => String(model.model_id ?? model.id ?? '')).filter(Boolean);
+            if (!ids.length) { await ctx.show('没有可选择的模型', '请先展开供应商模型目录。'); return; }
+            for (const id of ids) selected.add(id);
+            runtime.adminMLSelectedIds = [...selected];
+            ctx.notify(`已选择 ${ids.length} 个已加载模型。`);
+            await ctx.refresh();
+            return;
+          }
+          if (operation === 'clear') { runtime.adminMLSelectedIds = []; ctx.notify('已清空选择。'); await ctx.refresh(); return; }
+          if (operation === 'enable' || operation === 'disable') { await setModelsEnabled(ctx, [...selected], operation === 'enable'); return; }
+          if (operation === 'test') {
+            const ids = [...selected];
+            if (!ids.length) { await ctx.show('没有选中的模型', '请先选择要测试的模型。'); return; }
+            if (!await ctx.confirm('测试选中模型', `将对 ${ids.length} 个模型发起真实测试请求。继续？`)) return;
+            ctx.notify(`正在测试 ${ids.length} 个模型…`);
+            const result = await api('/api/admin/models/test-batch', { method: 'POST', body: { modelIds: ids } });
+            const results = array(result.results);
+            const passed = results.filter(item => item.ok).length;
+            const failures = results.filter(item => !item.ok).slice(0, 5);
+            await ctx.show('批量测试结果', `共 ${results.length} 个 · 通过 ${passed} 个 · 失败 ${results.length - passed} 个${failures.length ? `\n${failures.map(item => `失败：${item.modelId || item.id || '未知'} · ${String(item.error || '未知错误').replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}` : ''}`);
+            await ctx.refresh();
+            return;
+          }
+          if (operation === 'enable-filtered' || operation === 'disable-filtered') {
+            const ids = await collectFilteredModelIds();
+            await setModelsEnabled(ctx, ids, operation === 'enable-filtered');
+          }
+        } },
         { label: 'TEAM 管理', toolbar: 'page', run: ctx => ctx.navigate('admin-teams') },
         { label: '创建 TEAM', toolbar: 'page', run: async ctx => {
           const values = await ctx.form('创建团队', [{ name: 'name', label: 'TEAM 名称' }, { name: 'description', label: '描述（可选）' }]);

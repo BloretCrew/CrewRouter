@@ -35,6 +35,8 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             if (choice === 'select') { if (selectedIds.has(String(item.id))) selectedIds.delete(String(item.id)); else selectedIds.add(String(item.id)); runtime.adminModelSelectedIds = [...selectedIds]; await ctx.refresh(); }
             if (choice === 'detail') await ctx.show(`模型详情 · ${item.alias || item.name || item.id}`, details);
             if (choice === 'edit') {
+              let providerTestUa = '';
+              try { providerTestUa = (await api(`/api/admin/providers/${encodeURIComponent(item.provider)}`)).test_user_agent || ''; } catch (_) { /* 无法读取供应商时保留空值 */ }
               const values = await ctx.form('编辑模型', [
                 { name: 'upstream_model_id', label: '上游模型 ID', value: item.upstream_model_id || item.name || item.id },
                 { name: 'alias', label: '显示名称', value: item.alias || '' },
@@ -42,6 +44,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
                 { name: 'series', label: '模型系列', value: item.series || '' }, { name: 'description', label: '模型说明', value: item.description || '' },
                 { name: 'enabled', label: '启用模型', type: 'boolean', value: item.enabled !== false },
                 { name: 'forward_reasoning_effort', label: '透传思考强度参数', type: 'boolean', value: item.forward_reasoning_effort === true },
+                { name: 'test_user_agent', label: '测试 User-Agent（写入供应商）', value: providerTestUa },
                 ...[['input_price_per_1k_tokens', '输入价格（元/千 Token）'], ['output_price_per_1k_tokens', '输出价格（元/千 Token）'], ['cached_output_price_per_1k_tokens', '缓存输出价格（元/千 Token）'], ['reference_input_price_per_1k_tokens', '参考输入价格（元/千 Token）'], ['reference_output_price_per_1k_tokens', '参考输出价格（元/千 Token）'], ['reference_cached_output_price_per_1k_tokens', '参考缓存输出价格（元/千 Token）'], ['rate_limit_rpm', '每分钟最大请求数（不限制填 0）'], ['rate_limit_tpm', '每分钟最大 Token 数（不限制填 0）'], ['model_multiplier', '计费倍率'], ['completion_multiplier', '输出倍率']].map(([name, label]) => ({ name, label, value: String(item[name] ?? (name.includes('multiplier') ? 1 : 0)) })),
                 { name: 'thinking_model_id', label: '思考模式模型 ID', value: item.thinking_model_id || '', options: [{ label: '使用自身', value: '' }, ...items.map(model => ({ label: model.alias || model.name || model.id, value: model.id }))] }, { name: 'non_thinking_model_id', label: '非思考模式模型 ID', value: item.non_thinking_model_id || '', options: [{ label: '使用自身', value: '' }, ...items.map(model => ({ label: model.alias || model.name || model.id, value: model.id }))] },
               ]);
@@ -83,6 +86,8 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               { name: 'upstream_model_id', label: '上游模型 ID（必填）' }, { name: 'alias', label: '显示名称（可空）' },
               { name: 'provider', label: '供应商', options: providers.map(provider => ({ label: provider.name, value: provider.id })) },
               { name: 'series', label: '模型系列' }, { name: 'description', label: '模型说明' }, { name: 'enabled', label: '启用模型', type: 'boolean', value: true },
+              { name: 'forward_reasoning_effort', label: '透传思考强度参数', type: 'boolean', value: false },
+              { name: 'test_user_agent', label: '测试 User-Agent（写入供应商，可空）', value: '' },
               ...[['input_price_per_1k_tokens', '输入价格（元/千 Token）'], ['output_price_per_1k_tokens', '输出价格（元/千 Token）'], ['cached_output_price_per_1k_tokens', '缓存输出价格（元/千 Token）'], ['reference_input_price_per_1k_tokens', '参考输入价格（元/千 Token）'], ['reference_output_price_per_1k_tokens', '参考输出价格（元/千 Token）'], ['reference_cached_output_price_per_1k_tokens', '参考缓存输出价格（元/千 Token）'], ['rate_limit_rpm', '每分钟最大请求数（不限制填 0）'], ['rate_limit_tpm', '每分钟最大 Token 数（不限制填 0）'], ['model_multiplier', '计费倍率'], ['completion_multiplier', '输出倍率']].map(([name, label]) => ({ name, label, value: name.includes('multiplier') ? '1' : '0' })),
               { name: 'thinking_model_id', label: '思考模式模型 ID（可空）' }, { name: 'non_thinking_model_id', label: '非思考模式模型 ID（可空）' },
             ]);
@@ -90,13 +95,14 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             if (!await ctx.confirm('创建模型', `${values.alias || values.upstream_model_id}\n供应商：${providers.find(provider => String(provider.id) === String(values.provider))?.name || values.provider}\n该模型将自动加入适用的前沿团队。`)) return;
             const numberFields = ['input_price_per_1k_tokens', 'output_price_per_1k_tokens', 'cached_output_price_per_1k_tokens', 'reference_input_price_per_1k_tokens', 'reference_output_price_per_1k_tokens', 'reference_cached_output_price_per_1k_tokens', 'rate_limit_rpm', 'rate_limit_tpm', 'model_multiplier', 'completion_multiplier'];
             const body = { ...values };
+            if (!String(body.test_user_agent || '').trim()) delete body.test_user_agent;
             for (const field of numberFields) body[field] = Number(values[field] || 0);
             await api('/api/admin/models', { method: 'POST', body });
             runtime.adminModelPage = 1; ctx.notify('模型已创建。'); await ctx.refresh();
           } },
           { label: `批量管理${selectedIds.size ? `（已选 ${selectedIds.size}）` : ''}`, toolbar: 'page', run: async ctx => {
             if (!selectedIds.size) { await ctx.show('批量管理模型', '先在模型列表中打开模型操作菜单，选择“加入批量选择”。'); return; }
-            const operation = await ctx.choose('批量管理模型', [{ label: '启用所选模型', value: 'enable' }, { label: '禁用所选模型', value: 'disable' }, { label: '设置所选模型价格', value: 'prices' }, { label: '设置所选模型参考价格', value: 'reference-prices' }, { label: '同步缓存价格为输出价格', value: 'sync-cached' }, { label: '设置所选模型速率限制', value: 'limits' }, { label: '修改所选模型说明', value: 'description' }, { label: '设置所选模型系列', value: 'series' }, { label: '删除所选模型', value: 'delete' }, { label: '清空所选', value: 'clear' }]);
+            const operation = await ctx.choose('批量管理模型', [{ label: '启用所选模型', value: 'enable' }, { label: '禁用所选模型', value: 'disable' }, { label: '设置所选模型价格', value: 'prices' }, { label: '设置所选模型参考价格', value: 'reference-prices' }, { label: '同步缓存价格为输出价格', value: 'sync-cached' }, { label: '设置所选模型速率限制', value: 'limits' }, { label: '修改所选模型说明', value: 'description' }, { label: '设置所选模型系列', value: 'series' }, { label: '删除所选模型', value: 'delete' }, { label: '测试所选模型', value: 'test-selected' }, { label: '清空所选', value: 'clear' }]);
             if (!operation) return;
             const ids = [...selectedIds];
             if (operation === 'clear') { runtime.adminModelSelectedIds = []; await ctx.refresh(); return; }
@@ -142,11 +148,32 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               runtime.adminModelSelectedIds = []; ctx.notify('模型限额已更新。'); await ctx.refresh(); return;
             }
             if (operation === 'description' || operation === 'series') {
-              const field = operation === 'description' ? 'description' : 'series';
-              const value = await ctx.ask(operation === 'description' ? '新的模型说明' : '新的模型系列');
-              if (value === null || !await ctx.confirm(operation === 'description' ? '确认修改模型说明' : '确认修改模型系列', `将更新 ${ids.length} 个模型。`)) return;
-              await api(operation === 'description' ? '/api/admin/models/batch-update-description' : '/api/admin/models/batch-update-series', { method: 'POST', body: { ids, [field]: value } });
+              const isDescription = operation === 'description';
+              let mode = 'replace';
+              if (isDescription) {
+                const selectedMode = await ctx.choose('模型说明修改方式', [
+                  { label: '替换现有说明', value: 'replace' },
+                  { label: '在现有说明后追加', value: 'append' },
+                  { label: '在现有说明前插入', value: 'prepend' },
+                ]);
+                if (!selectedMode) return;
+                mode = selectedMode;
+              }
+              const value = await ctx.ask(isDescription
+                ? mode === 'append' ? '要追加到现有说明后的内容' : mode === 'prepend' ? '要插入到现有说明前的内容' : '新的模型说明'
+                : '新的模型系列');
+              if (value === null || !await ctx.confirm(isDescription ? '确认修改模型说明' : '确认修改模型系列', `将以${isDescription && mode !== 'replace' ? (mode === 'append' ? '追加' : '前置') : '替换'}方式更新 ${ids.length} 个模型。`)) return;
+              await api(isDescription ? '/api/admin/models/batch-update-description' : '/api/admin/models/batch-update-series', { method: 'POST', body: isDescription ? { ids, description: value, mode } : { ids, series: value } });
               runtime.adminModelSelectedIds = []; ctx.notify('所选模型已更新。'); await ctx.refresh(); return;
+            }
+            if (operation === 'test-selected') {
+              if (!await ctx.confirm('批量测试所选模型', `将对 ${ids.length} 个模型发起真实测试请求。继续？`)) return;
+              const result = await api('/api/admin/models/test-batch', { method: 'POST', body: { modelIds: ids } });
+              const results = array(result.results);
+              const passed = results.filter(item => item.ok).length;
+              const failures = results.filter(item => !item.ok).slice(0, 5);
+              await ctx.show('批量测试结果', `共 ${results.length} 个 · 通过 ${passed} 个 · 失败 ${results.length - passed} 个${failures.length ? `\n${failures.map(item => `失败：${item.modelId || item.id || '未知'} · ${String(item.error || '未知错误').replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}` : ''}`);
+              runtime.adminModelSelectedIds = []; await ctx.refresh(); return;
             }
             if (operation === 'delete') {
               if (!await ctx.confirm('批量删除模型并清理关联', `将永久删除 ${ids.length} 个模型及其团队授权、API Key 绑定等关联数据。此操作不可撤销。`)) return;
@@ -163,16 +190,23 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           { label: '测试当前筛选模型', toolbar: 'page', run: async ctx => {
             const total = Number(data.total || items.length);
             if (!total) { await ctx.show('批量测试模型', '当前筛选结果没有模型。'); return; }
-            if (!await ctx.confirm('测试当前筛选模型', `将逐个对当前筛选的 ${total} 个模型发起真实测试请求；每个测试都可能调用上游服务。继续？`)) return;
-            let completed = 0; let testPage = 1;
+            if (!await ctx.confirm('测试当前筛选模型', `将对当前筛选的 ${total} 个模型发起真实测试请求；每个测试都可能调用上游服务。继续？`)) return;
+            const modelIds = []; let testPage = 1;
             while (true) {
               const result = await api('/api/admin/models', { query: { page: testPage, limit: 200, q: runtime.adminModelSearch || '', ...filters } });
               const pageItems = array(result.items || result);
-              for (const item of pageItems) { await api(`/api/admin/models/${encodeURIComponent(item.id)}/test`, { method: 'POST', body: {} }); completed++; }
-              if (!pageItems.length || completed >= total || pageItems.length < 200) break;
+              modelIds.push(...pageItems.map(item => item.id));
+              if (!pageItems.length || modelIds.length >= total || pageItems.length < 200) break;
               testPage++;
             }
-            ctx.notify(`已完成 ${completed} 个筛选模型的测试。`); await ctx.refresh();
+            if (!modelIds.length) { await ctx.show('批量测试模型', '没有可测试的模型。'); return; }
+            ctx.notify(`正在测试 ${modelIds.length} 个模型…`);
+            const testResult = await api('/api/admin/models/test-batch', { method: 'POST', body: { modelIds } });
+            const results = array(testResult.results);
+            const passed = results.filter(item => item.ok).length;
+            const failures = results.filter(item => !item.ok).slice(0, 5);
+            await ctx.show('批量测试结果', `共 ${results.length} 个 · 通过 ${passed} 个 · 失败 ${results.length - passed} 个${failures.length ? `\n${failures.map(item => `失败：${item.modelId || item.id || '未知'} · ${String(item.error || '未知错误').replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}` : ''}`);
+            await ctx.refresh();
           } },
           { label: '导出当前筛选 CSV', toolbar: 'page', run: async ctx => {
             const all = []; let exportPage = 1;
@@ -194,6 +228,28 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             await fs.writeFile(absolutePath, `﻿${csv}`, { encoding: 'utf8', flag: 'w', mode: 0o600 });
             await fs.chmod(absolutePath, 0o600);
             ctx.notify(`已导出 ${all.length} 个模型：${absolutePath}`);
+          } },
+          { label: 'JSON 批量定价', toolbar: 'page', run: async ctx => {
+            const raw = await ctx.ask('粘贴 JSON 定价（{ "模型ID": { "in": 1.0, "out": 2.0 } }）', { defaultValue: '{"模型ID":{"in":1.0,"out":2.0}}' });
+            if (!String(raw || '').trim()) return;
+            let prices;
+            try { prices = JSON.parse(raw); } catch (error) { await ctx.show('JSON 格式错误', String(error.message || error)); return; }
+            if (!prices || typeof prices !== 'object' || Array.isArray(prices) || !Object.keys(prices).length) { await ctx.show('JSON 格式错误', '需要 { "模型ID": { "in": 价格, "out": 价格 } } 形式的对象。'); return; }
+            if (!await ctx.confirm('JSON 批量定价', `将按模型 ID 更新 ${Object.keys(prices).length} 个模型的价格；未填写的价格项保持原值。`)) return;
+            const result = await api('/api/admin/models/batch-set-prices', { method: 'POST', body: { prices } });
+            await ctx.show('批量定价完成', `已更新 ${result.updated || 0} 个模型${array(result.notFound).length ? `\n未找到：${array(result.notFound).slice(0, 10).join('、')}` : ''}`);
+            await ctx.refresh();
+          } },
+          { label: 'JSON 批量定参考价', toolbar: 'page', run: async ctx => {
+            const raw = await ctx.ask('粘贴 JSON 参考价（{ "模型ID": { "in": 1.0, "out": 2.0 } }）', { defaultValue: '{"模型ID":{"in":1.0,"out":2.0}}' });
+            if (!String(raw || '').trim()) return;
+            let prices;
+            try { prices = JSON.parse(raw); } catch (error) { await ctx.show('JSON 格式错误', String(error.message || error)); return; }
+            if (!prices || typeof prices !== 'object' || Array.isArray(prices) || !Object.keys(prices).length) { await ctx.show('JSON 格式错误', '需要 { "模型ID": { "in": 价格, "out": 价格 } } 形式的对象。'); return; }
+            if (!await ctx.confirm('JSON 批量定参考价', `将按模型 ID 更新 ${Object.keys(prices).length} 个模型的参考价格。`)) return;
+            const result = await api('/api/admin/models/batch-set-reference-prices', { method: 'POST', body: { prices } });
+            await ctx.show('参考价更新完成', `已更新 ${result.updated || 0} 个模型${array(result.notFound).length ? `\n未找到：${array(result.notFound).slice(0, 10).join('、')}` : ''}`);
+            await ctx.refresh();
           } },
           { label: '上一页', run: async ctx => { runtime.adminModelPage = Math.max(1, (runtime.adminModelPage || 1) - 1); await ctx.refresh(); } },
           { label: '下一页', run: async ctx => { runtime.adminModelPage = (runtime.adminModelPage || 1) + 1; await ctx.refresh(); } },

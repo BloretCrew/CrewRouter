@@ -1,7 +1,7 @@
 'use strict';
 const { array } = require('./shared');
 module.exports = (runtime, adminOnly) => (adminOnly({
-      id: 'admin-policy-settings', label: '策略设置', description: '管理执行模式、失败模式、命中保留与通知偏好。紧急停止需在网页端操作。',
+      id: 'admin-policy-settings', label: '策略设置', description: '管理执行模式、失败模式、命中保留、通知偏好与策略紧急停止。',
       async load(api) {
         const data = await api('/api/admin/policy-settings');
         const settings = data.global || {};
@@ -37,6 +37,13 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             if (!await ctx.confirm('保存策略设置', `范围：${body.team_id === null ? '全局' : `团队 #${body.team_id}`}\n执行 ${body.enforcement_mode} · 失败 ${body.fail_mode}\n白名单维度：${allowlist_dimensions.join(', ') || '无'}\n注意：未匹配 allow 的请求可能被拦截。`)) return;
             await api('/api/admin/policy-settings', { method: 'PUT', body }); ctx.notify('策略设置已保存。'); await ctx.refresh();
           } },
+          ...(runtime.client.isAdmin === true ? [{ label: settings.kill_switch ? '解除紧急停止' : '紧急停止全部策略', run: async ctx => {
+            const enabled = !settings.kill_switch;
+            if (enabled && !await ctx.confirm('紧急停止全部策略', '会立即放行所有请求，绕过全部策略。确认继续？')) return;
+            await api('/api/admin/policy-settings/kill-switch', { method: 'POST', body: { enabled } });
+            ctx.notify(enabled ? '已紧急停止全部策略。' : '已恢复策略执行。');
+            await ctx.refresh();
+          } }] : []),
           { label: '刷新', run: ctx => ctx.refresh() },
         ] };
       },

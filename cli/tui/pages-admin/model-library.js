@@ -42,6 +42,7 @@ module.exports = (runtime, adminOnly) => ({
         runtime.libraryKeyId = keyId;
         const selectedProvider = runtime.libraryProvider || null;
         const canSaveLibraryOrder = !selectedProvider && !runtime.librarySearch && (!runtime.libraryTag || runtime.libraryTag === 'all') && (!runtime.librarySeries || runtime.librarySeries === 'all') && (!runtime.libraryTest || runtime.libraryTest === 'all') && (!runtime.librarySort || runtime.librarySort === 'default');
+        const noLibraryFilters = !runtime.librarySearch && (!runtime.libraryTag || runtime.libraryTag === 'all') && (!runtime.librarySeries || runtime.librarySeries === 'all') && (!runtime.libraryTest || runtime.libraryTest === 'all') && (!runtime.librarySort || runtime.librarySort === 'default');
         const globalSearch = !selectedProvider && Boolean(runtime.librarySearch || (runtime.libraryTag && runtime.libraryTag !== 'all') || (runtime.librarySeries && runtime.librarySeries !== 'all') || (runtime.libraryTest && runtime.libraryTest !== 'all') || (runtime.librarySort && runtime.librarySort === 'default' ? false : runtime.librarySort));
 
         const cachedAssigned = keyId && runtime.libraryCache?.assignedByKey?.[String(keyId)];
@@ -72,6 +73,8 @@ module.exports = (runtime, adminOnly) => ({
         if (searchSettled.status === 'rejected') throw searchSettled.reason;
         const searchData = searchSettled.value;
         const searchedModels = searchData ? array(searchData.models || searchData.items) : [];
+        const modelOrderTotal = Number(searchData?.pagination?.total ?? searchData?.total ?? searchedModels.length);
+        const canReorderModels = Boolean(selectedProvider && noLibraryFilters && searchedModels.length === modelOrderTotal);
 
         const selectedKey = keys.find(key => String(key.id) === String(keyId));
         const uptimeIds = [...new Set([
@@ -101,14 +104,34 @@ module.exports = (runtime, adminOnly) => ({
           const choice = await ctx.choose(`模型 · ${name}`, [
             ...(isBound ? [{ label: '移除当前 Key 的模型绑定', value: 'unbind' }] : []),
             { label: isBound ? '✓ 已绑定到当前 Key（重新绑定）' : '绑定到当前 Key', value: 'bind' },
+            ...(canReorderModels ? [{ label: '上移排序', value: 'move-up' }, { label: '下移排序', value: 'move-down' }] : []),
             { label: item.is_starred ? '取消星标' : '星标此模型', value: 'star' },
             { label: item.is_hidden ? '取消隐藏' : '隐藏此模型', value: 'hide' },
             { label: '测试模型（真实请求，可能扣费）', value: 'test' },
             { label: '查看 24h 调用状态', value: 'uptime' },
             { label: '查看详情', value: 'detail' },
             { label: '模型归因（网页）', value: 'trace' },
+            ...(item.created_by != null ? [
+              { label: '编辑所属模型（前往我的上游）', value: 'owner-edit' },
+              { label: '发布模型到默认 Team', value: 'owner-publish' },
+              { label: '删除所属模型', value: 'owner-delete' },
+            ] : []),
           ], { description: `${item.team_name || `团队 ${item.team_id}`} · ${item.provider_name || item.provider}${item.provider_enabled === false ? ' · 供应商已禁用' : ''}` });
           if (!choice) return;
+          if (choice === 'move-up' || choice === 'move-down') {
+            if (!canReorderModels) { await ctx.show('暂不支持排序', '请先清除搜索、系列、测试与排序筛选，并确保模型目录未分页。'); return; }
+            const index = searchedModels.findIndex(model => String(model.model_id || model.id) === id);
+            const direction = choice === 'move-up' ? -1 : 1;
+            if (index < 0 || index + direction < 0 || index + direction >= searchedModels.length) { ctx.notify('已到边界，无法移动。'); return; }
+            const orderedIds = searchedModels.map(model => String(model.model_id || model.id));
+            const [moved] = orderedIds.splice(index, 1);
+            orderedIds.splice(index + direction, 0, moved);
+            await api('/api/user/model-library/order', { method: 'PUT', body: { scope: 'model', teamId: selectedProvider.team_id, providerId: selectedProvider.provider_id, orderedIds } });
+            runtime.libraryCache = null;
+            ctx.notify('模型顺序已保存。');
+            await ctx.refresh();
+            return;
+          }
           if (choice === 'detail') {
             const details = [
               `名称：${name}`, `内部模型编号：${item.model_id || item.id}`, `上游模型 ID：${item.upstream_model_id || item.name || id}`,
@@ -145,6 +168,27 @@ module.exports = (runtime, adminOnly) => ({
             return;
           }
           if (choice === 'trace') { await ctx.show('模型归因', `请前往网页模型库打开 ${name} 查看「模型归因」追踪面板。`); return; }
+          if (choice === 'owner-edit') {
+            await ctx.navigate('my-upstream');
+            ctx.notify('请在「我的上游 · 模型」中编辑该模型。');
+            return;
+          }
+          if (choice === 'owner-publish') {
+            if (!await ctx.confirm('发布模型到默认 Team', `发布「${name}」后，模型会进入默认 Team，你将失去对此模型的管理权限。确定发布？`)) return;
+            await api(`/api/user/models/${encodeURIComponent(id)}/publish`, { method: 'POST', body: {} });
+            runtime.libraryCache = null;
+            ctx.notify('模型已发布到默认 Team。');
+            await ctx.refresh();
+            return;
+          }
+          if (choice === 'owner-delete') {
+            if (!await ctx.confirm('删除所属模型', `确定删除「${name}」？删除会同步清除关联团队和 API Key 模型授权，且不可恢复。`)) return;
+            await api(`/api/user/models/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            runtime.libraryCache = null;
+            ctx.notify('模型已删除。');
+            await ctx.refresh();
+            return;
+          }
           if (choice === 'star') {
             const starred = item.is_starred !== true;
             await api('/api/user/model-library/star', { method: 'PUT', body: { teamId: item.team_id, providerId: item.provider, modelId: id, starred } });
@@ -446,6 +490,72 @@ module.exports = (runtime, adminOnly) => ({
             await ctx.refresh();
           },
         };
+        const harnessAction = {
+          label: 'Harness 专属模型',
+          disabled: !keyId,
+          run: async ctx => {
+            if (!keyId) { await ctx.show('Harness 专属模型', '请先选择 API Key。'); return; }
+            const data = await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/harness-models`);
+            const current = array(data?.harness_models);
+            const harnesses = array(data?.available_harnesses);
+            const choice = await ctx.choose('Harness 专属模型', [
+              ...current.map(item => ({ label: `清除 ${item.label || harnessLabels[item.harness] || item.harness} → ${item.name || item.model_id}`, value: `clear:${item.harness}` })),
+              ...harnesses.map(item => ({ label: `设置 ${item.label || harnessLabels[item.id] || item.id} 专属模型`, value: `set:${item.id}` })),
+            ], { description: current.length ? current.map(item => `${item.label || item.harness} → ${item.name || item.model_id}${item.provider_name ? ` · ${item.provider_name}` : ''}`).join('\n') : '尚未绑定 Harness 专属模型。' });
+            if (!choice) return;
+            if (String(choice).startsWith('clear:')) {
+              await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/harness-models`, { method: 'PUT', body: { harness: String(choice).slice(6), modelId: null } });
+              runtime.libraryCache = null;
+              ctx.notify('Harness 专属模型已清除。');
+              await ctx.refresh();
+              return;
+            }
+            const harness = String(choice).slice(4);
+            const modelData = await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/request-model-bindings`);
+            const models = array(modelData?.models);
+            if (!models.length) { await ctx.show('没有可用模型', '当前账号没有可作为映射目标的模型。'); return; }
+            const modelId = await ctx.choose(`选择 ${harnessLabels[harness] || harness} 专属模型`, models.map(model => ({ label: `${model.alias || model.name || model.id}${model.upstream_model_id ? ` · ${model.upstream_model_id}` : ''}`, value: model.id })));
+            if (!modelId) return;
+            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/harness-models`, { method: 'PUT', body: { harness, modelId } });
+            runtime.libraryCache = null;
+            ctx.notify('Harness 专属模型已保存。');
+            await ctx.refresh();
+          },
+        };
+        const requestMappingAction = {
+          label: '请求名映射',
+          disabled: !keyId,
+          run: async ctx => {
+            if (!keyId) { await ctx.show('请求名映射', '请先选择 API Key。'); return; }
+            const data = await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/request-model-bindings`);
+            const bindings = array(data?.bindings);
+            const models = array(data?.models);
+            const harnesses = array(data?.available_harnesses);
+            const choice = await ctx.choose('请求名映射', [
+              { label: '新增映射规则', value: 'add' },
+              ...bindings.map((item, index) => ({ label: `删除：${item.request_model_name}${item.harness ? ` · ${harnessLabels[item.harness] || item.harness}` : ' · 所有 Harness'} → ${item.name || item.model_id}`, value: `del:${index}` })),
+            ], { description: bindings.length ? bindings.map(item => `${item.request_model_name}${item.harness ? `（${item.harness}）` : '（所有 Harness）'} → ${item.name || item.model_id}`).join('\n') : '还没有规则。' });
+            if (!choice) return;
+            const next = bindings.map(item => ({ requestModelName: item.request_model_name, harness: item.harness || null, modelId: item.model_id }));
+            if (choice === 'add') {
+              if (!models.length) { await ctx.show('没有可用模型', '当前账号没有可作为映射目标的模型。'); return; }
+              const values = await ctx.form('新增请求名映射', [
+                { name: 'request_model_name', label: '客户端请求的模型名' },
+                { name: 'harness', label: '适用 Harness（留空表示所有）', options: [{ label: '所有 Harness', value: '' }, ...harnesses.map(item => ({ label: item.label || harnessLabels[item.id] || item.id, value: item.id }))] },
+              ]);
+              if (!values || !String(values.request_model_name || '').trim()) return;
+              const modelId = await ctx.choose('选择目标模型', models.map(model => ({ label: `${model.alias || model.name || model.id}${model.upstream_model_id ? ` · ${model.upstream_model_id}` : ''}`, value: model.id })));
+              if (!modelId) return;
+              next.push({ requestModelName: String(values.request_model_name).trim(), harness: String(values.harness || '').trim() || null, modelId });
+            } else {
+              next.splice(Number(String(choice).slice(4)), 1);
+            }
+            await api(`/api/user/api-keys/${encodeURIComponent(keyId)}/request-model-bindings`, { method: 'PUT', body: { bindings: next } });
+            runtime.libraryCache = null;
+            ctx.notify('请求名映射已保存。');
+            await ctx.refresh();
+          },
+        };
         const keySwitchChips = keys.length
           ? [
               ...keys.slice(0, 5).map(key => ({
@@ -456,8 +566,10 @@ module.exports = (runtime, adminOnly) => ({
               ...(keys.length > 5 ? [{ label: `展开余下 ${keys.length - 5} 个 Key`, run: keySwitchAction.run }] : []),
               keySelectAction,
               routeParamsAction,
+              harnessAction,
+              requestMappingAction,
             ]
-          : [{ label: noAiKeys ? '没有具备模型网关权限的 API Key' : allKeysClosed ? '模型网关 Key 均已停用' : '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }, keySelectAction];
+          : [{ label: noAiKeys ? '没有具备模型网关权限的 API Key' : allKeysClosed ? '模型网关 Key 均已停用' : '暂无可用 API Key（请前往 API Key 页创建）', disabled: true }, keySelectAction, harnessAction, requestMappingAction];
         const quotaRefreshAction = { label: '↻ 刷新额度', run: async ctx => { runtime.libraryCache = null; const result = await api('/api/user/providers/quota/refresh', { method: 'POST' }); ctx.notify(`已刷新 ${array(result.providers).length} 个供应商额度。`); await ctx.refresh(); } };
         const hasAdvancedFilters = Boolean(
           runtime.libraryMoreFilters
@@ -471,7 +583,59 @@ module.exports = (runtime, adminOnly) => ({
           ...(providerEntries.length ? [{ label: '选择供应商展开模型', active: Boolean(selectedProvider), run: async ctx => { const choice = await ctx.choose('选择团队供应商', [...providerEntries.map(({ team, provider }, index) => ({ label: `${team.team_name} · ${provider.provider_name} · ${provider.visible_model_count || 0}/${provider.model_count || 0} 个模型`, value: index })), ...(selectedProvider ? [{ label: '全部供应商（清除选择）', value: -1 }] : [])]); if (choice === null) return; if (choice === -1) { runtime.libraryProvider = null; } else { const entry = providerEntries[choice]; runtime.libraryProvider = { team_id: entry.team.team_id, provider_id: entry.provider.provider_id, provider_name: entry.provider.provider_name }; } runtime.libraryPage = 1; await ctx.refresh(); } }] : []),
           { label: runtime.librarySearch ? `🔍 ${runtime.librarySearch}` : '🔍 搜索模型、供应商、Team...', toolbar: true, active: Boolean(runtime.librarySearch), run: async ctx => { runtime.librarySearch = String(await ctx.ask('搜索模型、供应商、Team 或上游 ID', { defaultValue: runtime.librarySearch || '' }) || '').trim(); runtime.libraryPage = 1; await ctx.refresh(); } },
           { label: hasAdvancedFilters ? '⚙ 收起筛选' : '⚙ 更多筛选', active: Boolean(runtime.libraryMoreFilters), run: async ctx => { runtime.libraryMoreFilters = !runtime.libraryMoreFilters; await ctx.refresh(); } },
+          ...(providerEntries.length > 1 ? [{ label: '调整供应商顺序', run: async ctx => {
+            if (!noLibraryFilters) { await ctx.show('暂不能调整顺序', '请先清除搜索、系列、测试与排序筛选。'); return; }
+            const picked = await ctx.choose('选择要移动的供应商', providerEntries.map(({ team, provider }) => ({ label: `${team.team_name} · ${provider.provider_name}${provider.is_hidden ? '（已隐藏）' : ''}`, value: `${team.team_id}::${provider.provider_id}` })));
+            if (!picked) return;
+            const [teamKey, providerKey] = String(picked).split('::');
+            const team = teams.find(item => String(item.team_id) === teamKey);
+            const list = array(team?.providers);
+            const index = list.findIndex(item => String(item.provider_id) === providerKey);
+            if (index < 0) return;
+            const directionValue = await ctx.choose(`移动 ${list[index]?.provider_name || providerKey}`, [{ label: '上移', value: '-1' }, { label: '下移', value: '1' }]);
+            if (!directionValue) return;
+            const target = index + Number(directionValue);
+            if (target < 0 || target >= list.length) { ctx.notify('已到边界，无法移动。'); return; }
+            const orderedIds = list.map(item => String(item.provider_id));
+            const [moved] = orderedIds.splice(index, 1);
+            orderedIds.splice(target, 0, moved);
+            await api('/api/user/model-library/order', { method: 'PUT', body: { scope: 'provider', teamId: team.team_id, orderedIds } });
+            runtime.libraryCache = null;
+            ctx.notify('供应商顺序已保存。');
+            await ctx.refresh();
+          } }] : []),
           { label: '我的上游', run: ctx => ctx.navigate('my-upstream') },
+          { label: '批量测试模型', run: async ctx => {
+            const scope = await ctx.choose('批量测试范围', [
+              ...(selectedProvider ? [{ label: `当前供应商（${selectedProvider.provider_name}）`, value: 'provider' }] : []),
+              { label: '当前筛选的全部模型', value: 'filtered' },
+            ]);
+            if (!scope) return;
+            const ids = [];
+            for (let testPage = 1; ; testPage++) {
+              const data = await api('/api/user/model-library/search', { query: {
+                page: testPage, limit: 200, q: runtime.librarySearch || '',
+                provider: scope === 'provider' ? selectedProvider.provider_id : 'all',
+                tag: runtime.libraryTag || 'all', series: runtime.librarySeries || 'all', test: runtime.libraryTest || 'all',
+                include_hidden: showHidden ? '1' : '', sort: 'default',
+              } });
+              const pageItems = array(data.models || data.items);
+              ids.push(...pageItems.map(model => model.model_id || model.id));
+              const total = Number(data.pagination?.total ?? data.total ?? ids.length);
+              if (!pageItems.length || ids.length >= total || pageItems.length < 200) break;
+            }
+            const modelIds = [...new Set(ids.filter(Boolean))];
+            if (!modelIds.length) { await ctx.show('没有可测试的模型', '当前范围没有模型。'); return; }
+            if (!await ctx.confirm('批量测试模型', `将对 ${modelIds.length} 个模型发起真实测试请求，并按正常用量扣除积分。继续？`)) return;
+            ctx.notify(`正在测试 ${modelIds.length} 个模型…`);
+            const result = await api('/api/user/models/test-batch', { method: 'POST', body: { modelIds } });
+            const results = array(result.results);
+            const passed = results.filter(item => item.ok).length;
+            const failures = results.filter(item => !item.ok).slice(0, 5);
+            await ctx.show('批量测试结果', `共 ${results.length} 个 · 通过 ${passed} 个 · 失败 ${results.length - passed} 个${failures.length ? `\n${failures.map(item => `失败：${item.modelId || item.id || '未知'} · ${String(item.error || '未知错误').replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}` : ''}`);
+            runtime.libraryCache = null;
+            await ctx.refresh();
+          } },
           { label: '+ 添加供应商', run: async ctx => {
             let directory = [];
             try { directory = await api('/api/user/providers/lookup-index'); } catch (_) {}

@@ -52,3 +52,79 @@ test('provider assignment uses the confirmed replacement tag id list', async () 
   assert.equal(write.options.method, 'PUT');
   assert.deepEqual(write.options.body.tagIds.sort(), [1, 2]);
 });
+
+test('provider sync enables upstream models but preserves locally disabled ones', async () => {
+  const calls = [];
+  const provider = { id: 'p1', name: 'Provider', base_url: 'https://example.test', format: 'openai', enabled: true };
+  const client = {
+    get: async (path, options = {}) => {
+      calls.push({ path, options });
+      if (path === '/api/admin/providers') return { items: [provider], total: 1, stats: {} };
+      if (path === '/api/admin/provider-tags') return [];
+      if (path === '/api/admin/providers/p1') return provider;
+      if (path === '/api/admin/providers/p1/fetch-models') return {
+        models: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }],
+        existingById: { m1: { enabled: true }, m2: { enabled: false } },
+        existingModels: [{ id: 'm1', enabled: true }, { id: 'm2', enabled: false }, { id: 'gone', enabled: true }],
+      };
+      return {};
+    },
+    post: async (path, body) => { calls.push({ path, options: { method: 'POST', body } }); return { added: 1, enabled: 1, disabled: 1 }; },
+  };
+  const page = pageById('providers', makeRuntime(client));
+  const data = await page.load(async () => ({}));
+  let mode = '';
+  await data.sections[0].rows[0].run({
+    choose: async (_title, options) => {
+      if (options.some(option => option.value === 'sync')) { mode = 'action'; return 'sync'; }
+      if (options.some(option => option.value === 'keep')) { mode = 'sync'; return 'keep'; }
+      return null;
+    },
+    confirm: async () => true,
+    show: async () => {},
+    notify() {}, refresh: async () => {},
+  });
+  assert.equal(mode, 'sync');
+  const sync = calls.find(call => call.path === '/api/admin/providers/p1/sync-models');
+  assert.deepEqual(sync.options.body.enabledModelIds.sort(), ['gone', 'm1', 'm3']);
+});
+
+test('provider basic edit preserves quota, key and proxy settings', async () => {
+  const calls = [];
+  const provider = {
+    id: 'p1', name: 'Provider', base_url: 'https://example.test', format: 'openai', enabled: true,
+    quota_enabled: true, quota_mode: 'newapi', proxy_enabled: true, proxy_mode: 'single', proxy_url: 'http://proxy.test:8080',
+    key_mode: 'script', key_script: 'return token', key_refresh_interval: 120, api_key_select_mode: 'weight',
+    api_keys: [{ key: 'secret-one', weight: 1 }],
+  };
+  const client = {
+    get: async (path, options = {}) => {
+      calls.push({ path, options });
+      if (path === '/api/admin/providers') return { items: [provider], total: 1, stats: {} };
+      if (path === '/api/admin/provider-tags') return [];
+      if (path === '/api/admin/providers/p1') return provider;
+      return {};
+    },
+    post: async (path, body) => { calls.push({ path, options: { method: 'POST', body } }); return { success: true }; },
+  };
+  const page = pageById('providers', makeRuntime(client));
+  const data = await page.load(async () => ({}));
+  await data.sections[0].rows[0].run({
+    choose: async (_title, options) => options.some(option => option.value === 'edit') ? 'edit' : null,
+    form: async (_title, fields) => Object.fromEntries(fields.map(field => [field.name, field.value])),
+    confirm: async () => true,
+    notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/admin/providers' && call.options.method === 'POST');
+  assert.equal(write.options.body.enabled, true);
+  assert.equal(write.options.body.quota_enabled, true);
+  assert.equal(write.options.body.quota_mode, 'newapi');
+  assert.equal(write.options.body.proxy_enabled, true);
+  assert.equal(write.options.body.proxy_mode, 'single');
+  assert.equal(write.options.body.proxy_url, 'http://proxy.test:8080');
+  assert.equal(write.options.body.key_mode, 'script');
+  assert.equal(write.options.body.key_script, 'return token');
+  assert.equal(write.options.body.key_refresh_interval, 120);
+  assert.equal(write.options.body.api_key_select_mode, 'weight');
+  assert.equal(write.options.body.api_keys, undefined, 'basic edit must not resend stored keys');
+});

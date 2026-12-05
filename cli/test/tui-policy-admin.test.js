@@ -80,11 +80,23 @@ test('policy settings preserve current allowlist defaults and send complete sett
   assert.ok(confirmation.includes('未匹配 allow'));
 });
 
-test('policy client page is read-only and warns before high-impact block action', async () => {
+test('policy client page creates deny policies and exposes template action', async () => {
   const calls = [];
   const api = async (path, options = {}) => { calls.push({ path, options }); return { items: [{ label: 'Claude Code', request_source: 'claude_code', requests: 10, tokens: 100, hits: 2, blocked: 1 }] }; };
   const result = await pageById('admin-policy-clients', true).load(api);
   assert.equal(calls[0].path, '/api/admin/policy-clients');
-  assert.ok(result.sections[0].rows[0].label.includes('claude_code'));
-  assert.ok(result.actions.find(action => action.label === '禁止客户端策略'));
+  assert.ok(result.sections[0].rows[0].label.includes('Claude Code'));
+  assert.ok(result.actions.some(action => action.label === '从策略模板创建'));
+  let formTitle = '';
+  await result.sections[0].rows[0].run({
+    choose: async () => 'deny',
+    form: async (title, fields) => { formTitle = title; return Object.fromEntries(fields.map(field => [field.name, field.name === 'scope_type' ? 'global' : ''])); },
+    confirm: async () => true,
+    notify() {}, refresh: async () => {},
+  });
+  assert.match(formTitle, /禁止客户端/);
+  const write = calls.find(call => call.path === '/api/admin/policies' && call.options.method === 'POST');
+  assert.equal(write.options.body.scope_type, 'global');
+  assert.deepEqual(write.options.body.conditions, { clients: ['claude_code'] });
+  assert.equal(write.options.body.effect, 'deny');
 });

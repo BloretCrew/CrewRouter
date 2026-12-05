@@ -14,24 +14,125 @@ const API_FORMATS = [
 ];
 const apiFormatLabel = value => API_FORMATS.find(item => item.value === String(value || '').toLowerCase())?.label || '未指定格式';
 
+const PROVIDER_FORMAT_OPTIONS = API_FORMATS.map(item => [item.value, item.label]);
+const PROVIDER_QUOTA_MODES = [
+  ['script', '自定义脚本'], ['opencode_go', 'OpenCode Go'], ['codex_wham', 'Codex WHAM'], ['grok_billing', 'Grok Billing'],
+  ['ark_inference', '火山 Ark 推理'], ['ark_afp', '火山 Ark AFP'], ['commandcode', 'CommandCode'], ['newapi', 'New API'],
+  ['deepseek', 'DeepSeek'], ['openrouter', 'OpenRouter'], ['moonshot', 'Moonshot'], ['siliconflow', 'SiliconFlow'],
+  ['cursor', 'Cursor'], ['cpa', 'CPA'],
+];
+
 function providerDetail(provider) {
   const item = provider || {};
   const format = ({ openai: 'OpenAI 兼容格式', anthropic: 'Anthropic Messages 格式', responses: 'Responses 格式', gemini: 'Gemini 格式' })[item.format] || item.format || '未指定';
+  const keyCount = item.api_key_count ?? (Array.isArray(item.api_keys) ? item.api_keys.length : (item.has_api_key ? 1 : 0));
   return [
     `名称：${item.name || '未命名'}`, `状态：${item.enabled === false ? '已停用' : '已启用'}`, `接口格式：${format}`,
-    `Base URL：${item.base_url || '未设置'}`, item.models_url && `模型列表地址：${item.models_url}`,
+    `Base URL：${item.base_url || '未设置'}`, item.grp && `分组：${item.grp}`, item.models_url && `模型列表地址：${item.models_url}`,
     item.model_count !== undefined && `已配置模型：${item.model_count} 个`,
-    item.has_api_key !== undefined && `API Key：${item.has_api_key ? '已配置（不显示密钥）' : '未配置'}`,
+    item.has_api_key !== undefined && `API Key：${item.has_api_key ? `已配置（${keyCount} 个，不显示密钥）` : '未配置'}`,
+    `密钥模式：${item.key_mode === 'script' ? `脚本刷新（每 ${item.key_refresh_interval || 3600} 秒）` : '固定密钥'}${item.api_key_select_mode === 'weight' ? ' · 多 Key 按权重选择' : ''}`,
+    `额度查询：${item.quota_enabled ? `已启用（${item.quota_mode || 'script'}${item.quota_schedule_enabled ? ` · 每 ${item.quota_schedule_interval || 3600} 秒自动查询` : ' · 手动查询'}）` : '未启用'}`,
+    item.quota_last_checked_at && `最近额度查询：${formatTime(item.quota_last_checked_at)}${item.quota_last_ok === false ? '（失败）' : ''}`,
+    item.proxy_enabled ? `代理：${item.proxy_mode === 'single' ? `单代理 ${item.proxy_url || '未填写'}` : '代理池'}${item.proxy_use_system ? ' · 允许系统代理' : ''}` : '',
+    Array.isArray(item.tags) && item.tags.length && `标签：${item.tags.map(tag => tag.name).join('、')}`,
     Array.isArray(item.endpoints) && item.endpoints.length ? `附加接口：${item.endpoints.map(endpoint => `${endpoint.label || endpoint.url}（${endpoint.format || format}，${endpoint.enabled === false ? '已停用' : '已启用'}）`).join('\n  ')}` : '',
     item.notes && `备注：${item.notes}`, item.id && `内部编号：${item.id}`,
   ].filter(Boolean).join('\n');
+}
+
+function adminProviderPayload(detail, overrides = {}) {
+  const p = detail || {};
+  const arkParams = p.ark_usage_params;
+  return {
+    id: p.id,
+    name: overrides.name ?? p.name ?? '',
+    base_url: overrides.base_url ?? p.base_url ?? '',
+    format: overrides.format ?? p.format ?? 'openai',
+    enabled: overrides.enabled ?? (p.enabled !== false),
+    grp: overrides.grp ?? p.grp ?? '',
+    models_url: overrides.models_url ?? p.models_url ?? '',
+    quota_enabled: overrides.quota_enabled ?? (p.quota_enabled === true),
+    quota_mode: overrides.quota_mode ?? p.quota_mode ?? 'script',
+    notes: overrides.notes ?? p.notes ?? '',
+    key_mode: overrides.key_mode ?? p.key_mode ?? 'fixed',
+    key_script: overrides.key_script ?? p.key_script ?? '',
+    key_refresh_interval: Number(overrides.key_refresh_interval ?? p.key_refresh_interval ?? 3600) || 3600,
+    api_key_select_mode: overrides.api_key_select_mode ?? p.api_key_select_mode ?? 'order',
+    proxy_enabled: overrides.proxy_enabled ?? (p.proxy_enabled === true),
+    proxy_mode: overrides.proxy_mode ?? p.proxy_mode ?? 'pool',
+    proxy_url: overrides.proxy_url ?? p.proxy_url ?? '',
+    proxy_use_system: overrides.proxy_use_system ?? (p.proxy_use_system === true),
+    content_type_mode: p.content_type_mode || 'hardcoded',
+    forward_headers: p.forward_headers !== false,
+    test_user_agent: overrides.test_user_agent ?? p.test_user_agent ?? '',
+    quota_schedule_enabled: overrides.quota_schedule_enabled ?? (p.quota_schedule_enabled === true),
+    quota_schedule_interval: Number(overrides.quota_schedule_interval ?? p.quota_schedule_interval ?? 3600) || 3600,
+    ark_region: p.ark_region || 'cn-north-1',
+    ark_service: p.ark_service || 'ark',
+    ark_usage_action: p.ark_usage_action || (p.quota_mode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'),
+    ark_usage_params: typeof arkParams === 'string' ? arkParams : JSON.stringify(arkParams || {}),
+    ...(p.cpa_management_url !== undefined || overrides.cpa_management_url !== undefined
+      ? { cpa_management_url: overrides.cpa_management_url ?? p.cpa_management_url ?? '' } : {}),
+    ...(overrides.cpa_management_key ? { cpa_management_key: overrides.cpa_management_key } : {}),
+    ...(overrides.quota_script !== undefined ? { quota_script: overrides.quota_script } : {}),
+    ...(overrides.api_keys !== undefined ? { api_keys: overrides.api_keys } : {}),
+    ...(overrides.api_key !== undefined ? { api_key: overrides.api_key } : {}),
+  };
+}
+
+async function syncProviderModels(ctx, runtime, provider) {
+  const providerId = provider.id;
+  const fetched = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(providerId)}/fetch-models`);
+  const models = arrayOrEmpty(fetched.models);
+  if (!models.length) {
+    if (!await ctx.confirm('上游没有模型', `${provider.name || providerId}\n上游未返回任何模型。是否将本地全部模型停用？`)) return;
+    await runtime.client.post(`/api/admin/providers/${encodeURIComponent(providerId)}/sync-models`, { enabledModelIds: [] });
+    ctx.notify('本地模型已全部停用。');
+    await ctx.refresh();
+    return;
+  }
+  const existingById = fetched.existingById || {};
+  const upstreamIds = new Set(models.map(model => model.id));
+  const enabled = new Set();
+  let newCount = 0;
+  let disabledLocal = 0;
+  for (const model of models) {
+    const existing = existingById[model.id];
+    if (!existing) { enabled.add(model.id); newCount++; }
+    else if (existing.enabled) enabled.add(model.id);
+    else disabledLocal++;
+  }
+  const stale = arrayOrEmpty(fetched.existingModels).filter(model => model.enabled && !upstreamIds.has(model.id));
+  for (const model of stale) enabled.add(model.id);
+  const choice = await ctx.choose('同步上游模型', [
+    { label: '同步并保留已下架模型', value: 'keep' },
+    { label: '同步并停用已下架模型', value: 'stale' },
+    { label: '取消', value: 'cancel' },
+  ], { description: `上游 ${models.length} 个模型 · 新增 ${newCount} · 本地已停用 ${disabledLocal} · 上游已下架但本地仍启用 ${stale.length}` });
+  if (!choice || choice === 'cancel') return;
+  const selected = choice === 'stale' ? [...enabled].filter(id => upstreamIds.has(id)) : [...enabled];
+  const result = await runtime.client.post(`/api/admin/providers/${encodeURIComponent(providerId)}/sync-models`, { enabledModelIds: selected });
+  await ctx.show('模型同步完成', `新增 ${result.added || 0} 个 · 启用 ${result.enabled || 0} 个 · 停用 ${result.disabled || 0} 个。`);
+  await ctx.refresh();
+}
+
+function describeQuota(quota) {
+  if (!quota) return '无额度数据';
+  return [
+    quota.kind === 'balance' ? `余额 ${quota.remaining ?? '—'}${quota.currency ? ` ${quota.currency}` : ''}` : `已用 ${quota.used_percent != null ? `${quota.used_percent}%` : '—'}`,
+    quota.total != null && `总额 ${quota.total}`,
+    quota.used != null && `已用 ${quota.used}`,
+    quota.remaining != null && `剩余 ${quota.remaining}`,
+    quota.resets_at && `重置 ${formatTime(quota.resets_at)}`,
+  ].filter(Boolean).join(' · ');
 }
 
 function providersPage(runtime) {
   return {
     id: 'providers',
     label: '供应商',
-    description: '查看供应商状态、筛选目录并检测连通性；管理员可启停。',
+    description: '管理员可管理供应商信息、密钥、额度、代理与模型同步，并筛选目录、检测连通性。',
     async load() {
       const search = runtime.providerSearch || '';
       const scope = runtime.providerScope || '';
@@ -52,13 +153,146 @@ function providersPage(runtime) {
         run: async ctx => {
           const actions = [
             { label: '查看详情', value: 'detail' },
-            ...(data.scope === 'admin' ? [{ label: '设置供应商标签', value: 'tags' }] : []),
+            ...(data.scope === 'admin' ? [
+              { label: '编辑基本信息', value: 'edit' },
+              { label: '密钥与刷新设置', value: 'keys' },
+              { label: '额度设置', value: 'quota' },
+              { label: '代理设置', value: 'proxy' },
+              { label: '同步上游模型', value: 'sync' },
+              { label: '清理失效模型', value: 'cleanup' },
+              ...(item.key_mode === 'script' ? [{ label: '立即刷新密钥', value: 'refresh-key' }] : []),
+              { label: '查询额度', value: 'check-quota' },
+              { label: item.quota_enabled ? '停用额度查询' : '启用额度查询', value: 'toggle-quota' },
+              { label: '设置供应商标签', value: 'tags' },
+            ] : []),
             { label: '检测连通性', value: 'ping' },
-            ...(data.scope === 'admin' ? [{ label: item.enabled === false ? '启用供应商' : '停用供应商', value: 'toggle' }] : []),
+            ...(data.scope === 'admin' ? [
+              { label: item.enabled === false ? '启用供应商' : '停用供应商', value: 'toggle' },
+              { label: '删除供应商（含模型）', value: 'delete' },
+            ] : []),
           ];
           const choice = await ctx.choose('供应商操作', actions, { description: `${item.name || item.id}\n${item.base_url || ''}`.trim() });
-          if (choice === 'detail') await ctx.show(`供应商 · ${item.name || item.id}`, providerDetail(item));
-          else if (choice === 'tags') {
+          if (choice === 'detail') {
+            const detail = data.scope === 'admin'
+              ? await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`).catch(() => item)
+              : item;
+            await ctx.show(`供应商 · ${item.name || item.id}`, providerDetail({ ...item, ...detail }));
+          } else if (choice === 'edit') {
+            const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            const values = await ctx.form('编辑供应商基本信息', [
+              { name: 'name', label: '名称', value: detail.name || '' },
+              { name: 'base_url', label: 'Base URL', value: detail.base_url || '' },
+              { name: 'format', label: '接口格式', value: detail.format || 'openai', options: PROVIDER_FORMAT_OPTIONS },
+              { name: 'enabled', label: '启用', type: 'boolean', value: detail.enabled !== false },
+              { name: 'grp', label: '分组', value: detail.grp || '' },
+              { name: 'models_url', label: '模型列表地址', value: detail.models_url || '' },
+              { name: 'test_user_agent', label: '测试 User-Agent', value: detail.test_user_agent || '' },
+              { name: 'notes', label: '备注', value: detail.notes || '' },
+            ], { description: `内部编号：${detail.id}\n密钥、额度、代理等其他配置保持不变。` });
+            if (!values) return;
+            if (!String(values.name || '').trim() || !String(values.base_url || '').trim()) { await ctx.show('供应商信息不完整', '名称和 Base URL 为必填项。'); return; }
+            if (!await ctx.confirm('保存供应商', `${values.name}\n${values.base_url}\n${apiFormatLabel(values.format)} · ${values.enabled ? '启用' : '停用'}`)) return;
+            await runtime.client.post('/api/admin/providers', adminProviderPayload(detail, values));
+            ctx.notify('供应商已保存。'); await ctx.refresh();
+          } else if (choice === 'keys') {
+            const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            const keyCount = Array.isArray(detail.api_keys) ? detail.api_keys.length : (detail.has_api_key ? 1 : 0);
+            const values = await ctx.form('密钥与刷新设置', [
+              { name: 'key_mode', label: '密钥模式', value: detail.key_mode || 'fixed', options: [['fixed', '固定密钥'], ['script', '脚本自动刷新']] },
+              { name: 'api_key_select_mode', label: '多 Key 选择方式', value: detail.api_key_select_mode || 'order', options: [['order', '按顺序'], ['weight', '按权重']] },
+              { name: 'key_refresh_interval', label: '脚本刷新间隔（秒）', value: String(detail.key_refresh_interval || 3600) },
+              { name: 'api_keys', label: '完整密钥列表（逗号分隔，留空保留）', secret: true },
+              { name: 'key_script', label: '密钥刷新脚本（留空保留）', secret: true },
+            ], { description: `当前 ${keyCount} 个密钥（不显示明文）。脚本模式需填写能返回新密钥的脚本。` });
+            if (!values) return;
+            const overrides = {
+              key_mode: values.key_mode,
+              api_key_select_mode: values.api_key_select_mode,
+              key_refresh_interval: Number(values.key_refresh_interval) || 3600,
+            };
+            const script = String(values.key_script || '').trim();
+            if (script) overrides.key_script = script;
+            if (values.key_mode === 'script' && !script && !String(detail.key_script || '').trim()) { await ctx.show('密钥脚本为空', '脚本刷新模式需要填写密钥刷新脚本。'); return; }
+            const keysText = String(values.api_keys || '').trim();
+            if (keysText) overrides.api_keys = keysText.split(/[\n,]+/).map(value => value.trim()).filter(Boolean).map(key => ({ key, weight: 1 }));
+            if (!await ctx.confirm('保存密钥设置', `${values.key_mode === 'script' ? '脚本刷新' : '固定密钥'} · ${values.api_key_select_mode === 'weight' ? '按权重选择' : '按顺序选择'}\n脚本刷新间隔：${overrides.key_refresh_interval} 秒\n${keysText ? '将用新列表替换全部密钥。' : '密钥列表保持不变。'}`)) return;
+            await runtime.client.post('/api/admin/providers', adminProviderPayload(detail, overrides));
+            ctx.notify('密钥设置已保存。'); await ctx.refresh();
+          } else if (choice === 'quota') {
+            const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            const values = await ctx.form('额度查询设置', [
+              { name: 'quota_enabled', label: '启用额度查询', type: 'boolean', value: detail.quota_enabled === true },
+              { name: 'quota_mode', label: '额度来源', value: detail.quota_mode || 'script', options: PROVIDER_QUOTA_MODES },
+              { name: 'quota_schedule_enabled', label: '定时自动查询', type: 'boolean', value: detail.quota_schedule_enabled === true },
+              { name: 'quota_schedule_interval', label: '自动查询间隔（秒）', value: String(detail.quota_schedule_interval || 3600) },
+              { name: 'quota_script', label: '额度脚本 / CPA 配置（留空保留）', value: '' },
+              { name: 'cpa_management_url', label: 'CPA 管理地址（仅 cpa 模式）', value: detail.cpa_management_url || '' },
+              { name: 'cpa_management_key', label: 'CPA 管理密钥（仅首次配置）', secret: true },
+            ], { description: '自定义脚本需包含 request 与 extractor 字段；CPA 模式需填写管理地址。' });
+            if (!values) return;
+            if (values.quota_mode === 'cpa' && !String(values.cpa_management_url || '').trim()) { await ctx.show('缺少 CPA 管理地址', 'CPA 模式需要填写有效的 HTTP(S) 管理地址。'); return; }
+            const overrides = {
+              quota_enabled: values.quota_enabled,
+              quota_mode: values.quota_mode,
+              quota_schedule_enabled: values.quota_schedule_enabled,
+              quota_schedule_interval: Number(values.quota_schedule_interval) || 3600,
+              cpa_management_url: String(values.cpa_management_url || '').trim(),
+            };
+            const script = String(values.quota_script || '').trim();
+            if (values.quota_mode === 'cpa' && script) overrides.quota_script = script;
+            if (String(values.cpa_management_key || '').trim()) overrides.cpa_management_key = String(values.cpa_management_key).trim();
+            if (!await ctx.confirm('保存额度设置', `${values.quota_enabled ? '启用' : '停用'}额度查询 · 来源 ${values.quota_mode}${values.quota_schedule_enabled ? ` · 每 ${overrides.quota_schedule_interval} 秒自动查询` : ' · 仅手动查询'}`)) return;
+            await runtime.client.post('/api/admin/providers', adminProviderPayload(detail, overrides));
+            if (script && values.quota_mode !== 'cpa') await runtime.client.post(`/api/admin/providers/${encodeURIComponent(item.id)}/quota-script`, { script });
+            ctx.notify('额度设置已保存。'); await ctx.refresh();
+          } else if (choice === 'proxy') {
+            const detail = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            const values = await ctx.form('代理设置', [
+              { name: 'proxy_enabled', label: '启用代理', type: 'boolean', value: detail.proxy_enabled === true },
+              { name: 'proxy_mode', label: '代理模式', value: detail.proxy_mode || 'pool', options: [['pool', '代理池'], ['single', '单代理']] },
+              { name: 'proxy_url', label: '单代理地址', value: detail.proxy_url || '' },
+              { name: 'proxy_use_system', label: '允许系统代理', type: 'boolean', value: detail.proxy_use_system === true },
+            ], { description: '代理池明细请在控制台供应商表单中维护；此处调整开关与单代理。' });
+            if (!values) return;
+            if (values.proxy_enabled && values.proxy_mode === 'single' && !String(values.proxy_url || '').trim()) { await ctx.show('缺少代理地址', '单代理模式需要填写代理地址。'); return; }
+            if (!await ctx.confirm('保存代理设置', `${values.proxy_enabled ? '启用代理' : '停用代理'} · ${values.proxy_mode === 'single' ? `单代理 ${values.proxy_url || '未填写'}` : '代理池'}${values.proxy_use_system ? ' · 允许系统代理' : ''}`)) return;
+            await runtime.client.post(`/api/admin/providers/${encodeURIComponent(item.id)}/proxy-pool`, { proxy_enabled: values.proxy_enabled, proxy_mode: values.proxy_mode, proxy_url: values.proxy_url, proxy_use_system: values.proxy_use_system });
+            ctx.notify('代理设置已保存。'); await ctx.refresh();
+          } else if (choice === 'sync') {
+            await syncProviderModels(ctx, runtime, item);
+          } else if (choice === 'cleanup') {
+            if (!await ctx.confirm('清理失效模型', `${item.name || item.id}\n将先拉取上游模型列表，仅删除上游已不存在的本地模型；拉取失败时会取消。`)) return;
+            const result = await runtime.client.post(`/api/admin/providers/${encodeURIComponent(item.id)}/cleanup-stale-models`, {});
+            await ctx.show('清理完成', result.message || `已删除 ${result.deleted || 0} 个失效模型（上游 ${result.upstreamCount ?? '—'} 个）。`);
+            await ctx.refresh();
+          } else if (choice === 'refresh-key') {
+            if (!await ctx.confirm('立即刷新密钥', `${item.name || item.id}\n将执行密钥刷新脚本并替换当前密钥。`)) return;
+            const result = await runtime.client.post(`/api/admin/providers/${encodeURIComponent(item.id)}/refresh-key`, {});
+            await ctx.show('密钥刷新完成', result.expiresAt ? `新密钥已生效，过期时间：${formatTime(result.expiresAt)}` : '密钥已刷新。');
+            await ctx.refresh();
+          } else if (choice === 'check-quota') {
+            ctx.notify('正在查询额度…');
+            const result = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}/check-quota`);
+            const keys = arrayOrEmpty(result.keys);
+            const lines = [
+              result.aggregated && `汇总：${describeQuota(result.aggregated)}`,
+              ...keys.slice(0, 10).map((entry, index) => `Key ${entry.index ?? index + 1}${entry.label ? `（${entry.label}）` : ''}：${entry.ok ? describeQuota(entry.quota) : `失败 · ${entry.error || '未知错误'}`}`),
+              !result.aggregated && !keys.length && `结果：${describeQuota(result.quota)}`,
+              result.keyCount != null && `共 ${result.keyCount} 个 Key`,
+              result.history && result.history.recorded === false && '注意：额度历史写入失败。',
+            ].filter(Boolean);
+            await ctx.show('供应商额度', lines.join('\n') || '未返回额度数据。');
+          } else if (choice === 'toggle-quota') {
+            const enabled = item.quota_enabled !== true;
+            if (!await ctx.confirm(enabled ? '启用额度查询' : '停用额度查询', `${item.name || item.id}\n${enabled ? '将按当前额度来源定期查询额度。' : '停用后不再自动查询额度。'}`)) return;
+            await runtime.client.post(`/api/admin/providers/${encodeURIComponent(item.id)}/toggle-quota`, { enabled });
+            ctx.notify(`额度查询已${enabled ? '启用' : '停用'}。`); await ctx.refresh();
+          } else if (choice === 'delete') {
+            if (!await ctx.confirm('删除供应商', `删除「${item.name || item.id}」将同时删除其全部模型（${item.model_count || 0} 个），并清理 Team 绑定与 Key 模型绑定。此操作不可撤销。`)) return;
+            const result = await runtime.client.delete(`/api/admin/providers/${encodeURIComponent(item.id)}`);
+            ctx.notify(`供应商已删除${result && result.deletedModels ? `，清理 ${result.deletedModels} 个模型` : ''}。`);
+            await ctx.refresh();
+          } else if (choice === 'tags') {
             const allTags = providerTags.length ? providerTags : (await runtime.client.get('/api/admin/provider-tags').then(value => Array.isArray(value) ? value : [], () => []));
             if (!allTags.length) { await ctx.show('暂无供应商标签', '请先在「供应商标签管理」页创建标签。'); return; }
             const provider = await runtime.client.get(`/api/admin/providers/${encodeURIComponent(item.id)}`);
@@ -109,6 +343,49 @@ function providersPage(runtime) {
         actions: [
           { label: '搜索供应商', run: async ctx => { runtime.providerSearch = String(await ctx.ask('供应商名称、ID 或地址', { defaultValue: runtime.providerSearch || '' }) || '').trim(); await ctx.refresh(); } },
           ...(data.scope === 'admin' ? [
+            { label: '新建供应商', run: async ctx => {
+              const values = await ctx.form('新建供应商', [
+                { name: 'name', label: '名称' }, { name: 'base_url', label: 'Base URL' },
+                { name: 'format', label: '接口格式', value: 'openai', options: PROVIDER_FORMAT_OPTIONS },
+                { name: 'api_key', label: 'API Key（可空）', secret: true },
+                { name: 'grp', label: '分组' }, { name: 'models_url', label: '模型列表地址' },
+                { name: 'enabled', label: '启用', type: 'boolean', value: true },
+                { name: 'quota_enabled', label: '启用额度查询', type: 'boolean', value: false },
+                { name: 'notes', label: '备注' },
+              ], { description: '创建后可立即拉取并同步上游模型。' });
+              if (!values) return;
+              if (!String(values.name || '').trim() || !String(values.base_url || '').trim()) { await ctx.show('供应商信息不完整', '名称和 Base URL 为必填项。'); return; }
+              if (!await ctx.confirm('创建供应商', `${values.name}\n${values.base_url}\n${apiFormatLabel(values.format)} · ${values.enabled ? '启用' : '停用'}${values.quota_enabled ? ' · 启用额度查询' : ''}`)) return;
+              const result = await runtime.client.post('/api/admin/providers', {
+                name: String(values.name).trim(), base_url: String(values.base_url).trim(), format: values.format,
+                enabled: values.enabled, grp: values.grp, models_url: values.models_url, notes: values.notes,
+                quota_enabled: values.quota_enabled,
+                ...(String(values.api_key || '').trim() ? { api_key: String(values.api_key).trim() } : {}),
+              });
+              ctx.notify('供应商已创建。');
+              if (result && result.id && await ctx.confirm('同步上游模型', '是否立即拉取并同步该供应商的上游模型？')) await syncProviderModels(ctx, runtime, { id: result.id, name: values.name });
+              else await ctx.refresh();
+            } },
+            { label: '快速解析添加', run: async ctx => {
+              const textValue = await ctx.ask('粘贴供应商信息（名称、Base URL、API Key）');
+              if (!String(textValue || '').trim()) return;
+              if (!await ctx.confirm('快速解析添加', '服务端将解析粘贴内容并创建系统供应商。继续？')) return;
+              const result = await runtime.client.post('/api/admin/providers/quick-add', { text: String(textValue).trim() });
+              ctx.notify(`供应商已创建${result && result.name ? `：${result.name}` : ''}。`);
+              await ctx.refresh();
+            } },
+            { label: '密钥刷新状态', run: async ctx => {
+              const statuses = arrayOrEmpty(await runtime.client.get('/api/admin/providers/refresh-status'));
+              await ctx.show('密钥刷新状态', statuses.length ? statuses.map(status => `${status.providerName || status.providerId}：${status.lastError ? `失败 · ${status.lastError}` : `过期 ${status.expiresAt ? formatTime(status.expiresAt) : '未知'}${status.isExpired ? '（已过期）' : ''}`} · 每 ${status.refreshInterval || 3600} 秒`).join('\n') : '暂无脚本模式的启用供应商。');
+            } },
+            { label: '清理全部失效模型', run: async ctx => {
+              if (!await ctx.confirm('清理全部失效模型', '将逐个拉取所有供应商的上游模型列表，删除上游已不存在的本地模型；拉取失败的供应商会被跳过。')) return;
+              ctx.notify('正在清理失效模型…');
+              const result = await runtime.client.post('/api/admin/providers/cleanup-stale-models', {});
+              const skipped = arrayOrEmpty(result.details).filter(detail => detail.ok === false);
+              await ctx.show('清理完成', `供应商 ${result.providerCount || 0} 个 · 成功 ${result.successProviders || 0} · 跳过 ${result.skippedProviders || 0} · 删除模型 ${result.deleted || 0} 个${skipped.length ? `\n跳过：${skipped.slice(0, 5).map(detail => detail.provider_name || detail.provider_id).join('、')}` : ''}`);
+              await ctx.refresh();
+            } },
             { label: '供应商标签管理', run: async ctx => ctx.navigate('provider-tags') },
             ...[['', '全部供应商'], ['global', '全局供应商'], ['user', '用户供应商']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerScope = value; await ctx.refresh(); } })),
             ...[['', '全部状态'], ['enabled', '仅启用'], ['disabled', '仅停用']].map(([value, label]) => ({ label, run: async ctx => { runtime.providerEnabled = value; await ctx.refresh(); } })),
@@ -386,7 +663,7 @@ function myUpstreamPage(runtime) {
             cells: { name: item.alias || item.name || item.id, upstream_id: item.upstream_model_id || item.name || item.id, provider: item.provider_name || item.provider || '—', series: item.series || '—', multiplier: `×${Number(item.model_multiplier || 1).toFixed(2)}`, status: item.enabled === false ? '已停用' : '已启用', description: item.description || '—', actions: '编辑 / 删除' },
             detail: item.description,
             run: async ctx => {
-            const choice = await ctx.choose(`模型 · ${item.alias || item.name || item.id}`, [{ label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '删除模型', value: 'delete' }]);
+            const choice = await ctx.choose(`模型 · ${item.alias || item.name || item.id}`, [{ label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '发布到默认 Team', value: 'publish' }, { label: '删除模型', value: 'delete' }]);
             if (choice === 'detail') await ctx.show(`模型详情 · ${item.alias || item.name || item.id}`, personalModelDetail(item));
             if (choice === 'edit') {
               const values = await ctx.form('编辑个人模型', [
@@ -410,6 +687,12 @@ function myUpstreamPage(runtime) {
               if (!await ctx.confirm('保存个人模型更改', `${item.alias || item.name || item.id}\n${body.enabled ? '启用' : '停用'} · 系列 ${body.series || '无'} · ${modelMultiplierLabel(body.model_multiplier)}\n${rates}\n停用或改价可能影响 API Key 用户及计费。`)) return;
               await runtime.client.put(`/api/user/models/${encodeURIComponent(item.id)}`, body);
               ctx.notify('个人模型已更新。'); await ctx.refresh();
+            }
+            if (choice === 'publish') {
+              if (!await ctx.confirm('发布模型到默认 Team', `发布「${item.alias || item.name || item.id}」后，模型会进入默认 Team，你将失去对此模型的管理权限。确定发布？`)) return;
+              await runtime.client.post(`/api/user/models/${encodeURIComponent(item.id)}/publish`, {});
+              ctx.notify('模型已发布到默认 Team。');
+              await ctx.refresh();
             }
             if (choice === 'delete') {
               if (!await ctx.confirm('删除个人模型', `确定删除「${item.alias || item.name || item.id}」？删除会同步清除关联团队和 API Key 模型授权，且不可恢复。`)) return;

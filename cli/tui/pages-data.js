@@ -485,9 +485,10 @@ function usagePage(runtime) {
             const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
             if (!validDate(values.start) || !validDate(values.end) || values.start > values.end) { await ctx.show('日期范围无效', '请输入真实存在的 YYYY-MM-DD 日期，且开始日期不能晚于结束日期。'); return; }
             runtime.usageCustomRange = { start: values.start, end: values.end };
+            runtime.usageMultiResult = null;
             runtime.usageLogPage = 1; await ctx.refresh();
           } },
-          { label: '重置筛选与日期', toolbar: 'page', run: async ctx => { runtime.usageFilters = {}; runtime.usageCustomRange = null; runtime.usageDays = runtime.cfg.tui?.days || 30; runtime.usageLogPage = 1; await ctx.refresh(); } },
+          { label: '重置筛选与日期', toolbar: 'page', run: async ctx => { runtime.usageFilters = {}; runtime.usageCustomRange = null; runtime.usageDays = runtime.cfg.tui?.days || 30; runtime.usageMultiResult = null; runtime.usageLogPage = 1; await ctx.refresh(); } },
           { label: '时间范围与筛选', toolbar: 'page', run: async ctx => {
             const filtersData = await getStatsFilters(runtime.client);
             const pick = async (title, values, current, idKey = 'id') => {
@@ -502,6 +503,7 @@ function usagePage(runtime) {
             const team_id = await pick('Team 筛选', teams, filters.team_id || ''); if (team_id === null) return;
             const request_source = await pick('客户端筛选', filtersData.sources || [], filters.request_source || ''); if (request_source === null) return;
             runtime.usageFilters = Object.fromEntries(Object.entries({ model_id, provider_id, team_id, request_source, ...(filters.q ? { q: filters.q } : {}) }).filter(([, value]) => value !== ''));
+            runtime.usageMultiResult = null;
             runtime.usageLogPage = 1; await ctx.refresh();
           } },
           { label: '筛选调用记录', tab: 'logs', toolbar: 'page', run: async ctx => {

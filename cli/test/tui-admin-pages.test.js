@@ -137,7 +137,7 @@ test('admin settings overview follows web categories and routes standalone pages
   const api = async () => ({});
   const data = await page.load(api);
   assert.deepEqual(data.sections[0].columns.map(column => column.label), ['设置类别', '包含内容', '操作']);
-  assert.deepEqual(data.sections[0].rows.map(row => row.cells.category), ['常规', '外观', '版本与更新', '数据保留', '登录与认证', '网络', 'Blora Agent 资料', '弹窗通知']);
+  assert.deepEqual(data.sections[0].rows.map(row => row.cells.category), ['常规', '外观', '版本与更新', '数据保留', '登录与认证', '网络', 'Blora Agent 资料', '数据库', '弹窗通知']);
   assert.deepEqual(data.actions.map(action => action.label), ['刷新']);
   for (const [category, target] of [['版本与更新', 'admin-updates'], ['弹窗通知', 'admin-popups']]) {
     await data.sections[0].rows.find(row => row.cells.category === category).run({ navigate: async id => { runtime.navigatedTo = id; } });
@@ -960,4 +960,29 @@ test('project recent workspace opens a safely quoted terminal copy command', asy
   assert.match(detail, /项目：\/work\/O'Brien/);
   assert.match(detail, /cd -- '\/work\/O'\\''Brien'/);
   assert.match(detail, /CLI 不会调用系统剪贴板/);
+});
+
+test('admin model library batch operations enable all models matching current filters', async () => {
+  const calls = [];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/teams') return [];
+    if (path === '/api/admin/model-library') {
+      if (options.query?.mode === 'providers') return { items: [{ provider_id: 'p1', provider_name: 'Provider A', model_count: 1 }], total: 1 };
+      if (options.query?.mode === 'models') return { items: [{ model_id: 'm1' }], total: 1, limit: 200 };
+    }
+    if (path === '/api/admin/stats/provider-quota') return { accounts: [] };
+    if (path === '/api/admin/models/batch-update') return { updated: 1 };
+    return {};
+  };
+  const data = await pageById('admin-model-library').load(api);
+  const action = data.actions.find(item => item.label.startsWith('批量操作'));
+  assert.ok(action, 'batch action should be available');
+  await action.run({
+    choose: async (_title, options) => options.some(option => option.value === 'enable-filtered') ? 'enable-filtered' : null,
+    confirm: async () => true,
+    notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/admin/models/batch-update');
+  assert.deepEqual(write.options.body, { ids: ['m1'], enabled: true });
 });

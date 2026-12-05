@@ -117,3 +117,48 @@ test('model library shows key switcher chips and preserves scroll when expanding
     assert.ok(tty.screen().includes('Provider A · 模型目录'), 'expanded models appear below providers without jumping to top');
   } finally { tty.input.write('q'); await task; }
 });
+
+function bindingApi(calls) {
+  return async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/user/model-library') return { teams: [], starred_models: [], available_series: [], total_models: 0 };
+    if (path === '/api/user/api-keys') return [{ id: 1, name: 'Main Key', permissions: ['gateway.chat'], model_queue: [] }];
+    if (path === '/api/user/provider-tags') return [];
+    if (path === '/api/user/providers/quota') return { providers: [] };
+    if (path === '/api/user/api-keys/1/models') return { queue: [] };
+    if (path === '/api/user/api-keys/1/harness-models') return { harness_models: [], available_harnesses: [{ id: 'claude_code', label: 'Claude Code' }] };
+    if (path === '/api/user/api-keys/1/request-model-bindings') return { bindings: [], models: [{ id: 'm2', name: 'Model Two' }], available_harnesses: [{ id: 'claude_code', label: 'Claude Code' }] };
+    return {};
+  };
+}
+
+test('model library sets harness-specific model bindings', async () => {
+  const calls = [];
+  const page = buildPages(makeRuntime()).find(item => item.id === 'model-library');
+  const data = await page.load(bindingApi(calls));
+  const section = data.sections.find(item => item.title === '当前 Key 绑定');
+  const action = section.actions.find(item => item.label === 'Harness 专属模型');
+  assert.ok(action, 'harness binding action should be available');
+  await action.run({
+    choose: async (_title, options) => options.some(option => option.value === 'set:claude_code') ? 'set:claude_code' : 'm2',
+    notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/user/api-keys/1/harness-models' && call.options.method === 'PUT');
+  assert.deepEqual(write.options.body, { harness: 'claude_code', modelId: 'm2' });
+});
+
+test('model library saves request-name mappings for the selected key', async () => {
+  const calls = [];
+  const page = buildPages(makeRuntime()).find(item => item.id === 'model-library');
+  const data = await page.load(bindingApi(calls));
+  const section = data.sections.find(item => item.title === '当前 Key 绑定');
+  const action = section.actions.find(item => item.label === '请求名映射');
+  assert.ok(action, 'request-name mapping action should be available');
+  await action.run({
+    choose: async (_title, options) => options.some(option => option.value === 'add') ? 'add' : 'm2',
+    form: async () => ({ request_model_name: 'reasoning', harness: 'claude_code' }),
+    notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/user/api-keys/1/request-model-bindings' && call.options.method === 'PUT');
+  assert.deepEqual(write.options.body, { bindings: [{ requestModelName: 'reasoning', harness: 'claude_code', modelId: 'm2' }] });
+});

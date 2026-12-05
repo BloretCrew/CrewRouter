@@ -1,10 +1,11 @@
 'use strict';
-const { kpiCard, array } = require('./shared');
+const { kpiCard, array, formatTime } = require('./shared');
 module.exports = (runtime, adminOnly) => (adminOnly({
       id: 'admin-settings', label: '系统设置', description: '常规、请求采集、Agent 资料与认证配置。',
       async load(api) {
-        const [generalResult, quotaResult, agentResult, retentionResult, feishuResult] = await Promise.allSettled([
+        const [generalResult, quotaResult, agentResult, retentionResult, feishuResult, databaseResult] = await Promise.allSettled([
           api('/api/admin/settings'), api('/api/admin/request-quota-config'), api('/api/admin/agent-web'), api('/api/admin/retention-config'), api('/api/admin/feishu-login'),
+          (runtime.adminSettingsCategory || '') === 'database' ? api('/api/admin/database-stats') : Promise.resolve(null),
         ]);
         const general = generalResult.status === 'fulfilled' ? generalResult.value : {};
         const quota = quotaResult.status === 'fulfilled' ? quotaResult.value : {};
@@ -15,6 +16,15 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         const agent = agentResult.status === 'fulfilled' ? agentResult.value : {};
         const retention = retentionResult.status === 'fulfilled' ? retentionResult.value : {};
         const feishu = feishuResult.status === 'fulfilled' ? feishuResult.value : {};
+        const database = databaseResult.status === 'fulfilled' ? databaseResult.value : null;
+        const formatBytes = bytes => {
+          if (bytes == null || !Number.isFinite(Number(bytes))) return '—';
+          let value = Number(bytes);
+          const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+          let unit = 0;
+          while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+          return `${Number(value.toFixed(unit ? 2 : 0))} ${units[unit]}`;
+        };
         const toRows = (object, error) => error ? [{ label: error.message || '读取失败' }] : Object.entries(object || {}).map(([key, value]) => ({ label: `${key}：${typeof value === 'object' ? JSON.stringify(value) : String(value)}` }));
         const quotaDefaults = { enabled: true, mode: 'async', reconciliation_seconds: 60, max_tries: 5, worker_interval_ms: 2000, batch_size: 10, lease_seconds: 120 };
         const quotaValues = { ...quotaDefaults, ...quota };
@@ -78,15 +88,29 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             { label: 'OAuth 回调地址', detail: feishu.redirectUri || '未生成', run: async ctx => { if (!feishu.redirectUri) return; await ctx.show('飞书 OAuth 回调地址', `${feishu.redirectUri}\n请将此地址配置到飞书开放平台应用的重定向 URL 中；TUI 不访问系统剪贴板。`); } },
             ...(feishuResult.status === 'rejected' ? [{ label: `飞书配置读取失败：${feishuResult.reason.message || '未知错误'}` }] : []),
           ] },
+          { title: '数据库状态', description: 'PostgreSQL 实例容量、缓存命中、连接与表占用（按占用排序，最多 10 张表）。', cards: [
+            { label: '数据库', value: database?.name || '—', detail: database?.version ? `PostgreSQL ${database.version}` : '版本未知' },
+            { label: '总大小', value: formatBytes(database?.size_bytes) },
+            { label: '连接', value: `${database?.connections?.instance_total ?? '—'} / ${database?.connections?.max ?? '—'}`, detail: '实例连接数 / 上限' },
+            { label: '缓存命中率', value: database?.activity?.cache_hit_ratio == null ? '—' : `${(Number(database.activity.cache_hit_ratio) * 100).toFixed(1)}%` },
+          ], rows: [
+            { label: `运行中 ${database?.connections?.running ?? 0} · 空闲 ${database?.connections?.idle ?? 0} · 事务内空闲 ${database?.connections?.idle_in_transaction ?? 0} · 等待锁 ${database?.connections?.waiting_on_lock ?? 0}` },
+            { label: `事务提交 ${database?.activity?.commits ?? '—'} · 回滚 ${database?.activity?.rollbacks ?? '—'} · 死锁 ${database?.activity?.deadlocks ?? '—'}` },
+            { label: `实例启动：${database?.started_at ? formatTime(database.started_at) : '未知'} · 统计重置：${database?.activity?.stats_reset ? formatTime(database.activity.stats_reset) : '无记录'}` },
+            ...(array(database?.tables).length ? array(database.tables).slice(0, 10).map(table => ({
+              label: `${table.schema}.${table.name}`,
+              detail: `总占用 ${formatBytes(table.size_bytes)} · 索引 ${formatBytes(table.index_bytes)} · 估算行 ${Number(table.estimated_rows || 0).toLocaleString()} · 死元组 ${Number(table.estimated_dead_rows || 0).toLocaleString()}${table.last_vacuum_at ? ` · 上次清理 ${formatTime(table.last_vacuum_at)}` : ' · 未清理'}`,
+            })) : [{ label: databaseResult.status === 'rejected' ? `数据库状态读取失败：${databaseResult.reason.message || '未知错误'}` : '选择「数据库」类别以加载状态。' }]),
+          ] },
         ];
         const category = runtime.adminSettingsCategory || '';
         const categories = [
           ['general', '常规', '系统名称、积分与模型列表'], ['appearance', '外观', '默认主题与界面外观'],
           ['updates', '版本与更新', '检查版本与一键更新'], ['retention', '数据保留', '压缩、清理与聚合策略'],
           ['auth', '登录与认证', '飞书登录、OAuth 应用与邀请链接'], ['network', '网络', '代理地址与代理池'],
-          ['agent', 'Blora Agent 资料', '联网搜索与链接抓取'], ['popups', '弹窗通知', '向用户广播一次性弹窗'],
+          ['agent', 'Blora Agent 资料', '联网搜索与链接抓取'], ['database', '数据库', 'PostgreSQL 容量、缓存与连接状态'], ['popups', '弹窗通知', '向用户广播一次性弹窗'],
         ];
-        const categorySections = { general: ['常规设置'], network: ['网络与代理池'], agent: ['Agent Web 资料设置'], retention: ['数据保留', '请求额度采集'], auth: ['飞书登录'] };
+        const categorySections = { general: ['常规设置'], network: ['网络与代理池'], agent: ['Agent Web 资料设置'], retention: ['数据保留', '请求额度采集'], auth: ['飞书登录'], database: ['数据库状态'] };
         const categoryActions = { general: ['编辑常规设置'], network: ['编辑代理池', '添加手动代理', '从公网 URL 导入代理列表', '检测订阅地址', '保存代理池设置'], agent: ['编辑 Agent Web 设置', '测试 Agent Web 搜索'], retention: ['编辑请求额度采集'], auth: ['编辑飞书登录'] };
         const selectedCategory = categories.find(([id]) => id === category);
         const selectedSections = selectedCategory ? settingsSections.filter(section => (categorySections[category] || []).includes(section.title)) : [];

@@ -113,6 +113,37 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           { label: '客户端管控', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-clients') },
           { label: '通知渠道', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-notifications') },
           { label: '策略设置', toolbar: 'page', run: ctx => ctx.navigate('admin-policy-settings') },
+          { label: '新建策略', toolbar: true, run: async ctx => { const values = await ctx.form('新建策略', [
+            { name: 'name', label: '名称' }, { name: 'description', label: '说明' }, { name: 'scope_type', label: '作用域', value: 'team', options: [['global', '全局'], ['team', '团队'], ['member', '个人']] }, { name: 'scope_id', label: '作用对象 ID（全局留空）' },
+            { name: 'effect', label: '效果', value: 'deny', options: [['deny', '阻止'], ['allow', '允许']] }, { name: 'action', label: '动作', value: 'block', options: [['block', '阻止'], ['warn', '警告'], ['shadow', '仅记录'], ['throttle', '限流'], ['queue', '排队'], ['downgrade', '降级'], ['suspend', '暂停成员'], ['notify', '通知'], ['approval', '人工审批'], ['step_up', '二次验证'], ['revoke_key', '吊销 Key'], ['custom', '自定义']] },
+            { name: 'priority', label: '优先级', value: '100' },
+            { name: 'category', label: '分类', value: 'combined', options: [['combined', '组合'], ['client', '客户端'], ['identity', '身份'], ['model', '模型'], ['provider', '供应商'], ['network', '网络'], ['time', '时间'], ['usage', '用量'], ['capacity', '容量'], ['content', '内容'], ['session', '会话']] },
+            { name: 'status', label: '状态', value: 'published', options: [['published', '发布（立即生效）'], ['draft', '草稿（不生效）'], ['archived', '归档']] },
+            { name: 'conditions', label: '条件 JSON', value: '{}' }, { name: 'enabled', label: '启用', type: 'boolean', value: true },
+          ], { description: '发布状态的策略会立即影响匹配请求；请仔细确认作用域与条件。' }); if (!values) return; let conditions; try { conditions = JSON.parse(values.conditions || '{}'); } catch (_) { await ctx.show('条件 JSON 无效', '请提供合法 JSON。'); return; } const body = { name: values.name, description: values.description, scope_type: values.scope_type, effect: values.effect, action: values.action, category: values.category, scope_id: values.scope_type === 'global' || !values.scope_id ? null : Number(values.scope_id), priority: Number(values.priority) || 0, status: values.status || 'published', status_code: 403, conditions, action_options: {}, ladder: [], notify_channels: {}, tags: [], enabled: values.enabled === true }; if (!await ctx.confirm('创建策略', `${body.name}\n状态：${({ published: '发布（立即生效）', draft: '草稿', archived: '归档' })[body.status] || body.status}\n作用域：${body.scope_type} ${body.scope_id || ''}\n效果：${body.effect} / ${body.action}\n条件：${JSON.stringify(conditions)}`)) return; await api('/api/admin/policies', { method: 'POST', body }); ctx.notify(body.status === 'published' ? '策略已创建并发布。' : '策略已创建为草稿。'); await ctx.refresh(); } },
+          { label: '策略模拟器', toolbar: true, run: async ctx => {
+            const raw = await ctx.ask('策略条件 JSON', { defaultValue: '{"clients":["claude_code"]}' });
+            if (!raw) return;
+            let conditions;
+            try { conditions = JSON.parse(raw); } catch (_) { await ctx.show('条件 JSON 无效', '请提供合法 JSON。'); return; }
+            const sample = await ctx.form('模拟请求样本', [
+              { name: 'client', label: '客户端', value: 'claude_code' },
+              { name: 'model', label: '模型', value: 'claude-fable-5' },
+              { name: 'ip', label: '来源 IP', value: '203.0.113.9' },
+              { name: 'prompt', label: '提示词（可空）' },
+            ], { description: '仅做匹配预览，不会写入命中记录。' });
+            if (!sample) return;
+            const result = await api('/api/admin/policies/preview', { method: 'POST', body: {
+              policy: { name: '模拟策略', conditions, effect: 'deny', action: 'block', category: 'combined' },
+              sample: { client: sample.client, model: sample.model, ip: sample.ip, prompt: sample.prompt },
+            } });
+            const reasons = array(result.reasons).map(reason => typeof reason === 'string' ? reason : JSON.stringify(reason));
+            await ctx.show('策略模拟结果', [
+              `匹配：${result.match === true ? '是' : '否'}`,
+              ...reasons.slice(0, 10).map(reason => `原因：${reason}`),
+              `判定：${result.decision?.effect || '—'} / ${result.decision?.action || '—'}`,
+            ].join('\n'));
+          } },
           { label: '搜索策略', toolbar: true, run: async ctx => { runtime.adminPolicyFilters = { ...(runtime.adminPolicyFilters || {}), q: String(await ctx.ask('策略名称或说明') || '').trim() }; runtime.adminPolicyPage = 1; await ctx.refresh(); } },
           { label: '策略筛选', toolbar: true, run: async ctx => { const current = runtime.adminPolicyFilters || {}; const values = await ctx.form('策略筛选', [
             { name: 'scope_type', label: '作用域', value: current.scope_type || '', options: [['', '全部作用域'], ['global', '全局'], ['team', '团队'], ['member', '个人']] },
