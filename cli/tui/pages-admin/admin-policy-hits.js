@@ -16,8 +16,30 @@ module.exports = (runtime, adminOnly) => (adminOnly({
         const rows = items.map(item => ({ label: display(`#${item.id}`, item.policy_name || (item.reason === 'member_suspended' ? '成员暂停' : `策略 ${item.policy_id}`), item.username || `用户 ${item.user_id || '未知'}`, item.request_source || '未知客户端', item.requested_model || '未知模型'), detail: display(`时间：${formatTime(item.created_at)}`, `IP：${item.ip || '未知'}`, `动作：${item.action || '未知'} · 结果：${item.decision === 'block' ? '拦截' : '放行'}`, item.reason && `原因：${item.reason}`), run: async ctx => {
           const choice = await ctx.choose(`策略命中 · #${item.id}`, [{ label: '查看详情', value: 'detail' }]);
           if (choice === 'detail') {
-            const details = [`命中编号：${item.id}`, `时间：${formatTime(item.created_at)}`, `成员：${item.username || item.user_id || '未知'}`, `策略：${item.policy_name || (item.reason === 'member_suspended' ? '成员暂停' : item.policy_id || '未知')}`, `客户端：${item.request_source || '未知'}`, `模型：${item.requested_model || '未知'}`, `IP 地址：${item.ip || '未知'}`, `执行动作：${item.action || '未知'}`, `决策结果：${item.decision === 'block' ? '拦截' : item.decision === 'allow' ? '放行' : item.decision || '未知'}`, `原因：${item.reason || '未提供'}`].join('\n');
-            await ctx.show(`策略命中详情 · #${item.id}`, details);
+            let hit = item;
+            try { hit = await api(`/api/admin/policy-hits/${encodeURIComponent(item.id)}`) || item; }
+            catch (error) { await ctx.show('命中详情读取失败', error.message || '无法读取完整命中记录。'); return; }
+            const matched = hit.matched_conditions && Object.keys(hit.matched_conditions).length ? JSON.stringify(hit.matched_conditions) : '';
+            const metadata = hit.metadata && Object.keys(hit.metadata).length ? JSON.stringify(hit.metadata) : '';
+            const details = [
+              `命中编号：${hit.id}`, `时间：${formatTime(hit.created_at)}`,
+              `成员：${hit.username || (hit.user_id ? `用户 ${hit.user_id}` : '未知')}`,
+              `策略：${hit.policy_name || (hit.reason === 'member_suspended' ? '成员暂停' : hit.policy_id || '未知')}${hit.policy_version ? ` · v${hit.policy_version}` : ''}`,
+              `作用域：${hit.scope_type || '全局'}${hit.scope_id ? ` · 对象编号 ${hit.scope_id}` : ''}${hit.team_id ? ` · Team ${hit.team_id}` : ''}`,
+              `效果/动作：${hit.effect || '未知'} / ${hit.action || '未知'}`,
+              `决策结果：${hit.decision === 'block' ? '拦截' : hit.decision === 'allow' ? '放行' : hit.decision || '未知'}`,
+              `状态码：${hit.status_code ?? '—'} · 评估耗时：${hit.eval_ms == null ? '未知' : `${hit.eval_ms} 毫秒`}`,
+              `客户端：${hit.request_source || '未知'}${hit.request_semantics ? ` · ${hit.request_semantics}` : ''}${hit.protocol ? ` · ${hit.protocol}` : ''}`,
+              `请求模型：${hit.requested_model || '未知'}${hit.resolved_model ? ` → ${hit.resolved_model}` : ''}${hit.provider_id ? ` · 供应商 ${hit.provider_id}` : ''}`,
+              `API Key 编号：${hit.api_key_id ?? '未知'}`,
+              `网络：${hit.ip || 'IP 未知'}${hit.method ? ` · ${hit.method}` : ''}${hit.path ? ` ${hit.path}` : ''}`,
+              hit.user_agent ? `User-Agent：${hit.user_agent}` : '',
+              `原因：${hit.reason === 'member_suspended' ? '成员暂停' : hit.reason || '未提供'}`,
+              hit.request_id ? `请求编号：${hit.request_id}` : '',
+              matched ? `匹配条件：${matched}` : '',
+              metadata ? `元数据：${metadata}` : '',
+            ].filter(Boolean).join('\n');
+            await ctx.show(`策略命中详情 · #${hit.id}`, details);
           }
         } }));
         return { pageToolbar: true, sections: [{ title: '策略命中记录', description: `共 ${data.total || items.length} 条 · 最多显示 ${query.limit} 条`, rows: rows.length ? rows : [{ label: '没有匹配的策略命中记录。' }] }], actions: [

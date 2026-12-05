@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { buildPages } = require('../tui/pages');
 
 function makeRuntime() { return { client: { isAdmin: true }, cfg: { tui: { days: 30 } }, profileName: 'test' }; }
@@ -172,4 +175,37 @@ test('admin stats date selection is explicit and includes 365 days', async () =>
   const data = await page.load(api);
   assert.ok(data.actions.some(action => action.label === '最近 1 年'));
   assert.equal(data.actions.some(action => action.label === '最近 365 天'), false);
+});
+
+test('admin stats log tab exports filtered CSV and aggregate JSON', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-stats-test-'));
+  try {
+    const runtime = makeRuntime();
+    runtime.adminStatsTab = 'logs';
+    runtime.adminStatsLogFilters = { model_q: 'm1' };
+    const calls = [];
+    const api = async (endpoint, options = {}) => {
+      calls.push({ endpoint, options });
+      if (endpoint === '/api/admin/stats') return { daily: [] };
+      if (endpoint === '/api/admin/usage-logs') return { page: 1, limit: 50, total: 0, logs: [] };
+      if (endpoint === '/api/admin/usage-logs/export') return { statusCode: 200, headers: { 'content-type': 'text/csv; charset=utf-8' }, text: '﻿时间,模型\n今天,Model One' };
+      if (endpoint === '/api/admin/export-usage') return { statusCode: 200, headers: { 'content-type': 'application/json' }, text: '{"days":7}' };
+      return {};
+    };
+    const page = buildPages(runtime).find(item => item.id === 'admin-stats');
+    const data = await page.load(api);
+    const csvPath = path.join(directory, 'logs.csv');
+    await data.actions.find(action => action.label === '导出调用记录 CSV').run({ ask: async () => csvPath, confirm: async () => true, notify() {}, refresh: async () => {} });
+    assert.match(fs.readFileSync(csvPath, 'utf8'), /今天,Model One/);
+    const csvCall = calls.find(call => call.endpoint === '/api/admin/usage-logs/export');
+    assert.equal(csvCall.options.raw, true);
+    assert.equal(csvCall.options.query.model_q, 'm1');
+    const jsonPath = path.join(directory, 'usage.json');
+    await data.actions.find(action => action.label === '导出用量聚合 JSON').run({ choose: async () => 'day', ask: async () => jsonPath, confirm: async () => true, notify() {}, refresh: async () => {} });
+    assert.deepEqual(JSON.parse(fs.readFileSync(jsonPath, 'utf8')), { days: 7 });
+    const aggregateCall = calls.find(call => call.endpoint === '/api/admin/export-usage');
+    assert.deepEqual(aggregateCall.options.query, { days: 30, groupBy: 'day' });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });

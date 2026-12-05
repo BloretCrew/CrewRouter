@@ -174,3 +174,22 @@ test('policy templates, JSON export and import follow the web endpoints', async 
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('policy hit detail reads the full hit record from the web endpoint', async () => {
+  const calls = [];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/policy-hits') return { total: 1, items: [{ id: 7, policy_name: 'Policy Seven', user_id: 9 }] };
+    if (path === '/api/admin/policy-hits/7') return { id: 7, policy_name: 'Policy Seven', policy_version: 2, effect: 'deny', action: 'block', decision: 'block', scope_type: 'team', scope_id: 2, user_id: 9, username: 'alice', request_source: 'codex', request_semantics: 'chat', protocol: 'openai', requested_model: 'model-a', resolved_model: 'model-b', provider_id: 'p1', ip: '127.0.0.1', method: 'POST', path: '/v1/chat', status_code: 403, reason: 'matched', matched_conditions: { clients: ['codex'] }, metadata: { route: 'gateway' }, eval_ms: 3, request_id: 'req-1', created_at: '2026-11-25T00:00:00Z' };
+    if (path === '/api/admin/policy-clients') return { items: [] };
+    return {};
+  };
+  const data = await pageById('admin-policy-hits').load(api);
+  let detail = '';
+  await data.sections[0].rows[0].run({ choose: async () => 'detail', show: async (_title, body) => { detail = body; } });
+  assert.match(detail, /v2/);
+  assert.match(detail, /匹配条件：\{"clients":\["codex"\]\}/);
+  assert.match(detail, /请求编号：req-1/);
+  assert.match(detail, /POST \/v1\/chat/);
+  assert.ok(calls.some(call => call.path === '/api/admin/policy-hits/7'));
+});

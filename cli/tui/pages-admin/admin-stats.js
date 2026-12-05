@@ -1,5 +1,23 @@
 'use strict';
-const { text, sparklineSpans, kpiCard, verticalBarChartRows, formatBigNumber, formatCost, formatTime, array, display, clientSourceLabel } = require('./shared');
+const { text, sparklineSpans, kpiCard, verticalBarChartRows, formatBigNumber, formatCost, formatTime, array, display, clientSourceLabel, fs, path } = require('./shared');
+
+async function saveExportFile(ctx, defaultName, description, fetchText) {
+  const destination = String(await ctx.ask('导出文件保存路径', { defaultValue: path.resolve(process.cwd(), defaultName), description }) || '').trim();
+  if (!destination) return;
+  if (!path.isAbsolute(destination) || [...destination].some(character => { const code = character.charCodeAt(0); return code < 32 || code === 127; })) { await ctx.show('导出路径无效', '请提供不含控制字符的绝对文件路径。'); return; }
+  const target = path.resolve(destination);
+  let stat = null;
+  try { stat = await fs.lstat(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (stat && (!stat.isFile() || stat.isSymbolicLink())) { await ctx.show('无法导出到此路径', '目标必须是普通文件；为避免覆盖目录或符号链接，已取消导出。'); return; }
+  if (stat && !await ctx.confirm('覆盖已有文件', `${target}\n现有文件将被替换，是否继续？`)) return;
+  if (!await ctx.confirm('确认导出', `将写入：\n${target}`)) return;
+  const content = await fetchText();
+  if (content == null) return;
+  if (stat) await fs.writeFile(target, content, { encoding: 'utf8', flag: 'w', mode: 0o600 });
+  else { const handle = await fs.open(target, 'wx', 0o600); try { await handle.writeFile(content, 'utf8'); } finally { await handle.close(); } }
+  await fs.chmod(target, 0o600).catch(() => {});
+  ctx.notify(`已导出：${target}`);
+}
 module.exports = (runtime, adminOnly) => (adminOnly({
       id: 'admin-stats', label: '统计信息', description: '管理员全局请求、成本与模型分析。',
       onTabChange(tab) { runtime.adminStatsTab = tab?.id || 'overview'; },
@@ -607,6 +625,28 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               runtime.adminStatsLogFilters = next; runtime.adminStatsLogPage = 1; await ctx.refresh();
             } },
             { label: '清除调用记录筛选', toolbar: 'page', run: async ctx => { runtime.adminStatsLogFilters = {}; runtime.adminStatsLogPage = 1; await ctx.refresh(); } },
+            { label: '导出调用记录 CSV', tab: 'logs', toolbar: 'page', run: async ctx => {
+              await saveExportFile(ctx, 'admin-usage-logs.csv', '按当前筛选导出最多 50000 条调用记录。', async () => {
+                const response = await api('/api/admin/usage-logs/export', { query: { ...(runtime.adminStatsLogFilters || {}), limit: 50000 }, raw: true, maxBytes: 64 * 1024 * 1024 });
+                if (Number(response.statusCode || 0) < 200 || Number(response.statusCode || 0) >= 300) { await ctx.show('导出失败', `CSV 导出失败（HTTP ${response.statusCode || '未知'}），未写入文件。`); return null; }
+                const contentType = String(response.headers?.['content-type'] || '');
+                if (!contentType.toLowerCase().includes('text/csv')) { await ctx.show('导出失败', '服务器未返回 CSV 文件，已取消写入。'); return null; }
+                const csv = String(response.text || '');
+                if (!csv || csv.trimStart().startsWith('{')) { await ctx.show('导出失败', '服务器返回的 CSV 内容无效，已取消写入。'); return null; }
+                return csv;
+              });
+            } },
+            { label: '导出用量聚合 JSON', tab: 'logs', toolbar: 'page', run: async ctx => {
+              const groupBy = await ctx.choose('聚合维度', [{ label: '按模型聚合', value: 'model_id' }, { label: '按日期聚合', value: 'day' }], { description: '导出近 1-90 天的字段白名单聚合数据，不含消息与凭证。' });
+              if (groupBy === null) return;
+              await saveExportFile(ctx, 'usage-export.json', `聚合范围：近 ${Math.min(Math.max(days, 1), 90)} 天 · ${groupBy === 'day' ? '按日期' : '按模型'}。`, async () => {
+                const response = await api('/api/admin/export-usage', { query: { days: Math.min(Math.max(days, 1), 90), groupBy }, raw: true });
+                if (Number(response.statusCode || 0) < 200 || Number(response.statusCode || 0) >= 300) { await ctx.show('导出失败', `聚合导出失败（HTTP ${response.statusCode || '未知'}），未写入文件。`); return null; }
+                const body = String(response.text || '');
+                try { JSON.parse(body); } catch (_) { await ctx.show('导出失败', '服务器返回的聚合内容不是有效 JSON，已取消写入。'); return null; }
+                return body;
+              });
+            } },
             { label: '调用记录上一页', toolbar: 'page', disabled: (runtime.adminStatsLogPage || 1) <= 1, run: async ctx => { runtime.adminStatsLogPage = Math.max(1, (runtime.adminStatsLogPage || 1) - 1); await ctx.refresh(); } },
             { label: '调用记录下一页', toolbar: 'page', disabled: logPage * 50 >= logTotal, run: async ctx => { runtime.adminStatsLogPage = logPage + 1; await ctx.refresh(); } },
           ] : []),
