@@ -7,6 +7,7 @@ const {
 const { formatBigNumber, formatCost, formatTime } = require('../lib/format');
 const { text, enabledLabel } = require('./pages-common');
 const { kpiCard } = require('./graphics');
+const { buildUsageScript } = require('./client-usage-script');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 function clientConfigLib() {
@@ -18,7 +19,7 @@ const CLIENT_CONFIG_TOOLS = [
   ['claude', 'Claude Code'], ['claude_desktop', 'Claude Desktop'], ['codex', 'Codex'], ['opencode', 'OpenCode'],
   ['grok', 'Grok Build'], ['qwen_code', 'Qwen Code'], ['hermes', 'Hermes'], ['openclaw', 'OpenClaw'],
   ['gemini_cli', 'Gemini CLI'], ['agy', 'Antigravity CLI (agy)'], ['pi', 'Pi'], ['kimi_code', 'Kimi Code'],
-  ['qoder_cli', 'Qoder CLI'], ['zcode', 'ZCode'], ['cursor', 'Cursor'], ['unify_chat_provider', 'Unify Chat Provider'],
+  ['qoder_cli', 'Qoder CLI'], ['zcode', 'ZCode'], ['cursor', 'Cursor'], ['unify_chat_provider', 'Unify Chat Provider'], ['deepseek', 'DeepSeek Harness'],
 ];
 const display = (...values) => values.map(value => String(value || '').trim()).filter(Boolean).join(' · ');
 const API_FORMATS = [
@@ -1009,7 +1010,7 @@ function keysPage(runtime) {
             { label: `模型队列（${arrayOrEmpty(key.model_queue).length} 个）`, value: 'models' },
             { label: '用量详情', value: 'usage' },
             ...(key.is_owner === true ? [{ label: '设置标签', value: 'tags' }, { label: '设置分组', value: 'group' }, { label: `管理共同成员（${Array.isArray(key.members) ? key.members.length : 0}）`, value: 'members' }, { label: '管理 API Key 权限', value: 'permissions' }] : []),
-            ...(key.is_owner === true ? [{ label: '显示完整 Key（明文）', value: 'reveal' }, { label: '生成客户端配置（包含 Key 明文）', value: 'config' }] : []),
+            ...(key.is_owner === true ? [{ label: '显示完整 Key（明文）', value: 'reveal' }, { label: '生成客户端配置（包含 Key 明文）', value: 'config' }, { label: '生成额度脚本（cc-switch，包含 Key 明文）', value: 'usage-script' }] : []),
             ...(!key.is_system ? [{ label: '设置定时启停', value: 'schedule' }, { label: 'Fusion 配置', value: 'fusion' }, { label: 'API Key 附加选项', value: 'options' }, { label: 'API Key 签名设置', value: 'signature' }] : []),
             ...(key.is_owner === false ? (key.is_co_key ? [{ label: '退出 Co-Key', value: 'leave' }] : []) : key.is_system ? [] : [
               { label: key.enabled === false ? '启用 Key' : '停用 Key', value: 'toggle' },
@@ -1250,6 +1251,14 @@ function keysPage(runtime) {
               generated.content || '（无配置内容）',
             ];
             await ctx.show(`${toolLabel} 配置（含密钥）`, lines.join('\n'));
+          } else if (choice === 'usage-script') {
+            if (key.is_owner !== true) { await ctx.show('脚本不可生成', '只有 API Key 发起者可读取包含密钥明文的脚本。'); return; }
+            if (!await ctx.confirm('生成 cc-switch 额度脚本', `${key.name || key.key_prefix}\n将生成包含 API Key 明文的用量查询脚本，请仅在可信终端查看。`)) return;
+            const config = await getApiKeyConfig(runtime.client, key.id);
+            const baseUrl = config && config.env ? config.env.ANTHROPIC_BASE_URL : '';
+            const apiKey = config && config.env ? config.env.ANTHROPIC_AUTH_TOKEN : '';
+            if (!baseUrl || !apiKey) { await ctx.show('无法生成脚本', '服务器未返回完整的基础地址或密钥明文。'); return; }
+            await ctx.show('cc-switch 用量查询脚本（含密钥）', buildUsageScript(baseUrl, apiKey));
           } else if (choice === 'schedule') {
             let schedule;
             try { schedule = await runtime.client.get(`/api/user/api-keys/${encodeURIComponent(key.id)}/schedule`); }

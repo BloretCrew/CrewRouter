@@ -76,7 +76,7 @@ test('API Key groups match web capability groups, enforce Co-Key/system ownershi
   const systemRow = keySection.rows.find(row => row.label === 'Reports Key');
   let systemChoices;
   await systemRow.run({ choose: async (_title, options) => { systemChoices = options.map(option => option.value); return 'detail'; }, show: async () => {} });
-  assert.deepEqual(systemChoices, ['detail', 'models', 'usage', 'tags', 'group', 'members', 'permissions', 'reveal', 'config']);
+  assert.deepEqual(systemChoices, ['detail', 'models', 'usage', 'tags', 'group', 'members', 'permissions', 'reveal', 'config', 'usage-script']);
   await sharedRow.run({ choose: async () => 'leave', confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.ok(calls.some(call => call.method === 'DELETE' && call.path === '/api/user/api-keys/2/members/me'));
 });
@@ -299,6 +299,16 @@ test('API Key reveal and client config display plaintext only to owners after co
   assert.equal(shown.at(-1).title, 'Codex 配置（含密钥）');
   assert.match(shown.at(-1).body, /secret-token/);
   assert.match(shown.at(-1).body, /model_provider = "crewrouter"/);
+  await row.run({ choose: async () => 'usage-script', confirm: async () => true, show: async (title, body) => shown.push({ title, body }) });
+  assert.equal(shown.at(-1).title, 'cc-switch 用量查询脚本（含密钥）');
+  assert.match(shown.at(-1).body, /https:\/\/router\.example\/api\/user\/usage/);
+  assert.match(shown.at(-1).body, /Bearer secret-token/);
+  await row.run({
+    choose: async (_title, options) => options.some(option => option.value === 'deepseek') ? 'deepseek' : 'config',
+    confirm: async () => true, show: async (title, body) => shown.push({ title, body }),
+  });
+  assert.equal(shown.at(-1).title, 'DeepSeek Harness 配置（含密钥）');
+  assert.match(shown.at(-1).body, /deepseek-harness/);
 });
 
 test('API Key tag assignment is owner-only and sends tagIds after confirmation', async () => {
