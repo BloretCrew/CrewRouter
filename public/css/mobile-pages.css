@@ -1473,26 +1473,133 @@
   }
 
   /* ------------------------------------------------------------------
-     Sessions (#sessionsPage) — keep Liquid Glass cards, fix cramped layout
+     Sessions (#sessionsPage) — clean canvas, compact filter bar & full-width timeline
      ------------------------------------------------------------------ */
   .blora-page #sessionsPage .session-panel {
-    padding: 14px;
-    border-radius: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    background-image: none;
+    box-shadow: none;
+  }
+
+  .blora-page #sessionsPage #sessionsListWrap > .session-panel__header {
+    margin-bottom: 10px;
+    padding: 0 2px;
+  }
+
+  .blora-page #sessionsPage #sessionsListWrap > .session-panel__header h2 {
+    display: none;
+  }
+
+  .blora-page #sessionsPage #sessionsListWrap > .session-panel__header p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--m-label-2);
+  }
+
+  /* Filter bar: Search row on top, 2-col filters, compact count + action pills */
+  .blora-page #sessionsPage .session-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    margin-bottom: 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > #sessionsSearchInput {
+    order: 1;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    min-inline-size: 0 !important;
+    margin-inline-start: 0 !important;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > #sessionsSearchInput input {
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > button[onclick*="runSessionsSearch"] {
+    order: 2;
+    flex: 0 0 auto !important;
+    min-height: 40px;
+    padding-inline: 16px;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > blora-select {
+    order: 3;
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 0 !important;
+    min-inline-size: 0 !important;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > blora-select::part(trigger) {
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > #sessionsCountInfo {
+    order: 4;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 2px;
+    font-size: 12.5px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > #sessionsCountInfo:empty {
+    display: none;
+  }
+
+  .blora-page #sessionsPage .session-filter-bar > button[onclick*="loadSessions"] {
+    order: 5;
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    min-height: 36px;
+    padding-inline: 14px;
+  }
+
+  .blora-page #sessionsPage .session-search-results__bar {
+    padding: 0 2px;
+    margin-bottom: 10px;
+  }
+
+  /* Session cards: clean 16px rounded cards with clear hierarchy */
+  .blora-page #sessionsPage .session-list {
+    gap: 10px;
   }
 
   .blora-page #sessionsPage .session-card {
-    padding: 13px 14px;
+    padding: 14px 16px;
+    border: 0;
     border-radius: 16px;
-    gap: 8px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+    gap: 6px;
+    transition: transform 0.16s ease, background-color 0.16s ease;
+  }
+
+  .blora-page #sessionsPage .session-card:active {
+    transform: scale(0.985);
+    background: var(--m-row-pressed);
   }
 
   .blora-page #sessionsPage .session-card__title {
     flex-wrap: nowrap;
     gap: 6px;
+    font-size: 15px;
   }
 
   .blora-page #sessionsPage .session-card__harness {
     flex: none;
+    color: var(--m-label);
   }
 
   .blora-page #sessionsPage .session-card__key {
@@ -1501,9 +1608,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 12px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #sessionsPage .session-card__cwd {
+    font-size: 12px;
+    color: var(--m-label-2);
   }
 
   .blora-page #sessionsPage .session-card__preview {
+    font-size: 14px;
+    color: var(--m-label);
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -1511,11 +1627,20 @@
     line-height: 1.45;
   }
 
+  .blora-page #sessionsPage .session-card-meta {
+    gap: 4px 10px;
+    font-size: 12px;
+    color: var(--m-label-2);
+  }
+
   .blora-page #sessionsPage .session-card__badges {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    padding-top: 8px;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 0;
+    border-top: 0;
   }
 
   .blora-page #sessionsPage .session-card__badges::-webkit-scrollbar {
@@ -1526,50 +1651,19 @@
     flex: none;
   }
 
-  .blora-page #sessionsPage .session-filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+  .blora-page #sessionsPage .session-list__notice {
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
   }
 
-  .blora-page #sessionsPage .session-filter-bar > blora-select {
-    flex: 1 1 calc(50% - 4px) !important;
-    min-width: 0 !important;
-    min-inline-size: 0 !important;
-  }
-
-  .blora-page #sessionsPage .session-filter-bar > button[onclick*="loadSessions"] {
-    flex: 1 1 calc(50% - 4px) !important;
-    min-width: 0 !important;
-  }
-
-  .blora-page #sessionsPage .session-filter-bar > #sessionsSearchInput {
-    flex: 1 1 0 !important;
-    min-width: 0 !important;
-    min-inline-size: 0 !important;
-    margin-inline-start: 0 !important;
-  }
-
-  .blora-page #sessionsPage .session-filter-bar > button[onclick*="runSessionsSearch"] {
-    flex: 0 0 auto !important;
-  }
-
-  .blora-page #sessionsPage .session-filter-bar > #sessionsCountInfo {
-    flex: 1 1 100%;
-    order: 10;
-  }
-
-  .blora-page #sessionsPage .session-filter-bar > #sessionsCountInfo:empty {
-    display: none;
-  }
-
+  /* Session detail: compact bar, meta card, full-width timeline without double boxes */
   .blora-page #sessionsPage .session-detail__header {
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    margin-bottom: 10px;
   }
 
   .blora-page #sessionsPage .session-detail__title {
@@ -1580,30 +1674,107 @@
   }
 
   .blora-page #sessionsPage .session-detail__title h2 {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: none;
   }
 
-  .blora-page #sessionsPage .session-detail__header > .blora-button {
+  .blora-page #sessionsPage .session-detail__header > .blora-button,
+  .blora-page #sessionsPage .session-detail__title > .blora-button {
     flex: none;
+    min-height: 36px;
+    border-radius: 9999px;
+  }
+
+  .blora-page #sessionsPage .session-detail__meta {
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    gap: 6px 8px;
+    font-size: 12.5px;
+  }
+
+  .blora-page #sessionsPage .session-summary-inline {
+    border: 0;
+    border-left: 3px solid var(--lg-accent, #0a84ff);
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
+    padding: 12px 14px;
+  }
+
+  .blora-page #sessionsPage .summary-inline-body {
+    max-height: none;
+    overflow-y: visible;
   }
 
   .blora-page #sessionsPage .session-timeline {
-    padding-left: 12px;
+    padding-left: 0;
+    border-left: 0;
+    gap: 10px;
+  }
+
+  .blora-page #sessionsPage .timeline-record-head {
+    margin: 8px 0 4px;
+    padding: 8px 2px 0;
+    border-top-color: var(--m-separator);
+    gap: 4px 10px;
+    font-size: 11.5px;
   }
 
   .blora-page #sessionsPage .timeline-event {
-    padding: 12px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    box-shadow: none;
   }
 
   .blora-page #sessionsPage .timeline-event::before {
-    left: -17px;
+    display: none;
   }
 
   .blora-page #sessionsPage .timeline-event-text {
     max-height: none;
     overflow-y: visible;
+    font-size: 14.5px;
+    line-height: 1.55;
+  }
+
+  .blora-page #sessionsPage :is(.role-user-text, .role-assistant-text) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .blora-page #sessionsPage .timeline-event.role-user {
+    border-left: 3px solid var(--lg-accent, #0a84ff);
+  }
+
+  .blora-page #sessionsPage .timeline-event.role-assistant {
+    border-left: 3px solid var(--lg-green, #30d158);
+  }
+
+  .blora-page #sessionsPage .tool-args {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .blora-page #sessionsPage .tool-result-block {
+    margin-left: 0;
+    padding-left: 10px;
+  }
+
+  .blora-page #sessionsPage .session-more-actions {
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .blora-page #sessionsPage .session-more-actions > .blora-button {
+    flex: 1 1 0;
+    min-height: 40px;
+    border-radius: 9999px;
   }
 
   /* Prevent iOS Safari auto-zoom on form inputs */
