@@ -2705,10 +2705,17 @@
         { title: '偏好与管理', keys: ['policyCenter', 'settings', 'adminLink'] }
       ];
 
+      let lastActiveTabIndex = 0;
       const setActiveTabIndex = (index) => {
         if (!bottomTabList) return;
         const clamped = Math.max(0, Math.min(bottomTabs.length - 1, Number(index) || 0));
         bottomTabList.style.setProperty('--tab-index', String(clamped));
+        lastActiveTabIndex = clamped;
+      };
+
+      const getTabIndexForPage = (page) => {
+        const idx = bottomTabs.findIndex(tab => tab.dataset.tabPage === page);
+        return idx >= 0 ? idx : 3;
       };
 
       const syncBottomTabs = (selected) => {
@@ -2727,22 +2734,27 @@
         setActiveTabIndex(activeIdx);
       };
 
-      const openMobileBrowse = () => {
+      const openMobileBrowse = (fromSubpage = false) => {
         if (!browsePage) return;
+        const prevIdx = lastActiveTabIndex;
         mobileBrowseActive = true;
         document.body.dataset.mobileNavDepth = 'root';
+        document.body.dataset.mobileNavDir = fromSubpage ? 'pop' : (3 >= prevIdx ? 'forward' : 'backward');
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         browsePage.hidden = false;
         browsePage.classList.add('active');
         if (mobileBackBtn) mobileBackBtn.hidden = true;
         if (mobileTitle) mobileTitle.textContent = '更多';
         syncBottomTabs('');
-        window.scrollTo(0, 0);
+        if (window.scrollY > 0) window.scrollTo(0, 0);
       };
 
       const activatePrimaryTab = (page) => {
+        const nextIdx = getTabIndexForPage(page);
+        const prevIdx = lastActiveTabIndex;
         mobileBrowseActive = false;
         document.body.dataset.mobileNavDepth = 'root';
+        document.body.dataset.mobileNavDir = nextIdx >= prevIdx ? 'forward' : 'backward';
         if (browsePage) {
           browsePage.classList.remove('active');
           browsePage.hidden = true;
@@ -2759,6 +2771,7 @@
         if (!item) return;
         mobileBrowseActive = false;
         document.body.dataset.mobileNavDepth = 'sub';
+        document.body.dataset.mobileNavDir = 'push';
         if (browsePage) {
           browsePage.classList.remove('active');
           browsePage.hidden = true;
@@ -2834,7 +2847,7 @@
         sourceFooter?.querySelector('#logoutBtn')?.click();
       });
 
-      mobileBackBtn?.addEventListener('click', openMobileBrowse);
+      mobileBackBtn?.addEventListener('click', () => openMobileBrowse(true));
 
       let suppressNextTabClick = false;
       bottomTabs.forEach((tab) => {

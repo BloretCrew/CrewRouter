@@ -1,4 +1,4 @@
-/* Mobile-only native tab bar, browse page & summary layout (<= 640px) */
+/* Mobile-only Apple HIG native tab bar, directional transitions & full-page adaptation (<= 640px) */
 
 .mobile-bottom-tabbar,
 .mobile-topbar-avatar,
@@ -58,14 +58,15 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 4px 8px 4px 2px;
+    min-height: 44px;
+    padding: 4px 10px 4px 2px;
     margin-inline-start: -6px;
     border: 0;
     border-radius: 9999px;
     background: transparent;
     color: var(--lg-accent, #3b82f6);
     font-family: inherit;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 500;
     cursor: pointer;
     flex: none;
@@ -93,8 +94,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     padding: 0;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 9999px;
@@ -156,21 +157,45 @@
     z-index: 1;
     padding-inline: 14px;
     padding-top: calc(62px + env(safe-area-inset-top, 0px));
-    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Instant root tab switch (zero heavy-DOM animation lag); subtle push for subpages */
+  /* Apple HIG Directional & Hierarchical GPU-composited Page Transitions */
+  @keyframes mobile-slide-forward {
+    from { opacity: 0.72; transform: translate3d(20px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes mobile-slide-backward {
+    from { opacity: 0.72; transform: translate3d(-20px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
   @keyframes mobile-sub-push {
-    from { transform: translate3d(14px, 0, 0); }
-    to { transform: translate3d(0, 0, 0); }
+    from { opacity: 0.65; transform: translate3d(30px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes mobile-sub-pop {
+    from { opacity: 0.65; transform: translate3d(-26px, 0, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 
   .blora-page .lg-page.page.active {
-    animation: none;
+    will-change: transform, opacity;
+    animation: mobile-slide-forward 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  body[data-mobile-nav-depth="sub"] .lg-page.page.active {
-    animation: mobile-sub-push 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  body[data-mobile-nav-dir="backward"] .lg-page.page.active {
+    animation: mobile-slide-backward 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body[data-mobile-nav-dir="push"] .lg-page.page.active {
+    animation: mobile-sub-push 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body[data-mobile-nav-dir="pop"] .lg-page.page.active {
+    animation: mobile-sub-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Eliminate duplicate page titles & verbose filler text on mobile */
@@ -185,22 +210,30 @@
     margin-bottom: 10px;
   }
 
-  /* Native card, list virtualization & metric polish */
+  /* Apple HIG Concentric Radii & Touch Targets */
   .blora-page .content-section,
-  .blora-page .stat-card,
-  .blora-page .blora-card,
   .blora-page .chart-card,
-  .blora-page .usage-card {
-    border-radius: 20px;
+  .blora-page .multi-dimension-panel {
+    border-radius: var(--lg-radius-panel, 28px);
+    padding: 16px;
   }
 
-  .blora-page .content-section {
-    padding: 14px;
+  .blora-page .stat-card,
+  .blora-page .blora-card,
+  .blora-page .usage-card {
+    border-radius: var(--lg-radius-group, 20px);
   }
 
   .blora-page :is(.model-library-team, .model-library-item, .api-key-card, .session-card) {
     content-visibility: auto;
     contain-intrinsic-size: auto 112px;
+  }
+
+  /* Touch-friendly controls (Apple HIG 44pt target) */
+  .blora-page :is(.section-actions, .admin-filter-bar, .filter-bar) .blora-button,
+  .blora-page :is(.section-actions, .admin-filter-bar, .filter-bar) blora-select,
+  .blora-page :is(.section-actions, .admin-filter-bar, .filter-bar) blora-search {
+    min-height: 40px;
   }
 
   /* Stats page: compact filter strip & 2x2 high-contrast metric grid */
@@ -230,8 +263,8 @@
 
   .blora-page .stat-card,
   .blora-page #statsPage .stats-overview-card {
-    padding: 13px 14px;
-    border-radius: 18px;
+    padding: 14px;
+    border-radius: var(--lg-radius-group, 20px);
   }
 
   .blora-page .stat-card .stat-value,
@@ -247,7 +280,7 @@
     height: 200px;
   }
 
-  /* API Keys page: compact 3-column summary strip & clean cards */
+  /* API Keys page: compact 3-column summary strip & concentric cards */
   .blora-page #apiKeysPage .ak-overview:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -256,27 +289,27 @@
   }
 
   .blora-page #apiKeysPage .ak-overview > blora-statistic {
-    padding: 10px 8px;
-    border-radius: 14px;
+    padding: 12px 10px;
+    border-radius: var(--lg-radius-group, 20px);
     min-width: 0;
   }
 
   .blora-page #apiKeysPage .api-key-card {
-    padding: 14px;
-    border-radius: 18px;
+    padding: 14px 16px;
+    border-radius: 22px;
   }
 
-  /* Model Library page: compact mobile-first layout & horizontal action strip */
+  /* Model Library page: concentric radii & horizontal action pills */
   .blora-page #modelLibraryPage .model-library-sticky-bar {
     top: calc(58px + env(safe-area-inset-top, 0px));
-    border-radius: 18px;
+    border-radius: 24px;
   }
 
   .blora-page #modelLibraryPage .model-library-header {
     padding: 12px 14px;
     margin-bottom: 10px;
     gap: 8px;
-    border-radius: 18px;
+    border-radius: 24px;
   }
 
   .blora-page #modelLibraryPage .model-library-header-left h2,
@@ -300,60 +333,172 @@
 
   .blora-page #modelLibraryPage .model-library-header-actions > .blora-button {
     flex: 0 0 auto;
-    min-height: 36px;
-    padding-inline: 12px;
+    min-height: 38px;
+    padding-inline: 14px;
     font-size: 13px;
     border-radius: 9999px;
   }
 
   .blora-page #modelLibraryPage .model-library-binding-bar {
-    padding: 12px 14px;
-    border-radius: 18px;
+    padding: 14px;
+    border-radius: 24px;
     margin-bottom: 10px;
   }
 
   .blora-page #modelLibraryPage .ml-key-choice {
-    min-height: 36px;
-    padding: 6px 10px;
-    border-radius: 12px;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 9999px;
   }
 
   .blora-page #modelLibraryPage .ml-model-quota-section {
-    padding: 12px;
-    border-radius: 18px;
+    padding: 14px;
+    border-radius: 24px;
     margin-bottom: 10px;
   }
 
   .blora-page #modelLibraryPage .ml-model-filter-bar {
     gap: 8px;
     padding: 8px;
-    border-radius: 18px;
+    border-radius: 24px;
   }
 
   .blora-page #modelLibraryPage .model-library-team {
-    padding: 10px;
-    border-radius: 18px;
+    padding: 12px;
+    border-radius: 24px;
     gap: 10px;
   }
 
   .blora-page #modelLibraryPage .model-library-provider .model-library-list {
     padding: 2px 4px 6px;
-    gap: 8px;
+    gap: 10px;
   }
 
   .blora-page #modelLibraryPage .model-library-item {
-    padding: 12px 13px;
-    border-radius: 16px;
+    padding: 14px;
+    border-radius: 20px;
     gap: 8px;
   }
 
   .blora-page #modelLibraryPage .model-library-item-actions {
-    gap: 6px;
+    gap: 8px;
   }
 
   .blora-page #modelLibraryPage .model-library-item-actions > .blora-button {
-    min-height: 36px;
+    min-height: 38px;
     font-size: 13px;
+    border-radius: 9999px;
+  }
+
+  /* My Upstream page */
+  .blora-page #myUpstreamPage .up-tabs,
+  .blora-page #myUpstreamPage .stats-tab-bar {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+
+  .blora-page #myUpstreamPage .up-tabs::-webkit-scrollbar,
+  .blora-page #myUpstreamPage .stats-tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  :is(#addProviderModal, #editProviderModal) .edit-provider-editor {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+  }
+
+  :is(#addProviderModal, #editProviderModal) .edit-provider-pages {
+    flex-direction: row;
+    overflow-x: auto;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--lg-divider);
+  }
+
+  /* Sessions page */
+  .blora-page #sessionsPage .sessions-filters,
+  .blora-page #sessionsPage .sessions-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .blora-page #sessionsPage .sessions-filters > :first-child,
+  .blora-page #sessionsPage .sessions-toolbar > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .blora-page #sessionsPage .session-card {
+    padding: 14px;
+    border-radius: 20px;
+  }
+
+  /* Blora Agent page: keep composer clear of floating bottom tabbar */
+  .blora-page #bloraAgentPage {
+    min-height: calc(100dvh - 160px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding-bottom: 8px;
+  }
+
+  .blora-page #bloraAgentPage .ba-shell,
+  .blora-page #bloraAgentPage .ba-main {
+    border-radius: 24px;
+  }
+
+  .blora-page #bloraAgentPage .ba-composer {
+    border-radius: 22px;
+    padding: 10px 12px;
+  }
+
+  /* Balance, Leaderboard, Audit Logs, Prompts, Project Work, Policy Center */
+  .blora-page #balancePage .balance-current {
+    text-align: center;
+    padding-block: 8px;
+  }
+
+  .blora-page #balancePage .balance-actions,
+  .blora-page #balancePage .recharge-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .blora-page #balancePage .balance-actions > .blora-button,
+  .blora-page #balancePage .recharge-actions > .blora-button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .blora-page #leaderboardPage .leaderboard-card,
+  .blora-page #auditLogsPage .audit-log-card,
+  .blora-page #promptsPage .prompt-card,
+  .blora-page #projectWorkPage .project-card,
+  .blora-page #policyCenterPage .policy-card {
+    border-radius: 20px;
+    padding: 14px;
+  }
+
+  .blora-page :is(#auditLogsPage, #promptsPage, #projectWorkPage, #policyCenterPage, #leaderboardPage, #myUpstreamPage) .blora-table-wrap,
+  .blora-page :is(#auditLogsPage, #promptsPage, #projectWorkPage, #policyCenterPage, #leaderboardPage, #myUpstreamPage) .table-scroll {
+    border-radius: 20px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Settings page: Apple HIG single-column grouped list */
+  .blora-page #settingsPage .settings-version-card {
+    border-radius: 24px;
+    padding: 16px;
+  }
+
+  .blora-page #settingsPage .settings-category-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .blora-page #settingsPage .settings-category-card {
+    min-height: 56px;
+    border-radius: 20px;
+    padding: 12px 14px;
   }
 
   /* Mobile Browse ("更多") page */
@@ -369,7 +514,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 14px 16px;
-    border-radius: 20px;
+    border-radius: 24px;
     background: var(--lg-card-bg, rgba(28, 28, 32, 0.72));
     border: 1px solid var(--lg-glass-border, rgba(255, 255, 255, 0.1));
     box-shadow: var(--lg-shadow-card, 0 4px 16px rgba(0, 0, 0, 0.12));
@@ -450,8 +595,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border: 0;
     border-radius: 9999px;
     background: rgba(255, 255, 255, 0.08);
@@ -475,7 +620,7 @@
   }
 
   .mobile-browse-group__title {
-    margin: 0 0 8px 6px;
+    margin: 0 0 8px 8px;
     font-size: 13px;
     font-weight: 600;
     color: var(--lg-fg-secondary);
@@ -484,7 +629,7 @@
   .mobile-browse-group__card {
     display: flex;
     flex-direction: column;
-    border-radius: 18px;
+    border-radius: 22px;
     overflow: hidden;
     background: var(--lg-card-bg, rgba(28, 28, 32, 0.72));
     border: 1px solid var(--lg-glass-border, rgba(255, 255, 255, 0.1));
@@ -495,8 +640,8 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 48px;
-    padding: 12px 14px;
+    min-height: 50px;
+    padding: 12px 16px;
     border: 0;
     background: transparent;
     color: var(--lg-fg);
@@ -513,7 +658,7 @@
   .mobile-browse-row:not(:last-child)::after {
     content: "";
     position: absolute;
-    left: 46px;
+    left: 50px;
     right: 0;
     bottom: 0;
     height: 1px;
