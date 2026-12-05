@@ -10,7 +10,7 @@ const blora = require(path.join(root, 'node_modules/@bloret-crew/blora-design/pa
 assert.strictEqual(pkg.dependencies['@bloret-crew/blora-design'], '2.1.0');
 assert.ok(!pkg.dependencies['@fluentui/web-components']);
 assert.ok(!lock.packages[''].dependencies?.['@fluentui/web-components']);
-assert.ok(!Object.keys(lock.packages).some((name) => name.includes('@fluentui/')));
+assert.ok(!Object.keys(lock.packages).some((name) => name.includes('@fluentui/web-components')));
 assert.strictEqual(lock.packages[''].dependencies['@bloret-crew/blora-design'], '2.1.0');
 assert.strictEqual(blora.version, '2.1.0');
 assert.strictEqual(blora.exports['./auto'].import, './dist/auto.js');
@@ -37,12 +37,11 @@ for (const name of pageNames) {
 }
 assert.match(fs.readFileSync(path.join(root, 'public/css/layers.css'), 'utf8'), /^@layer legacy, blora;\s*$/);
 const services = fs.readFileSync(path.join(root, 'public/js/blora-services.js'), 'utf8');
-assert.match(services, /import '\/blora\/icons-full\.js\?v=2\.1\.0'/);
+assert.doesNotMatch(services, /icons-full\.js/);
 assert.match(services, /import \{ createFormController, createTableController, message, hydrateIcons \} from '\/blora\/index\.js\?v=2\.1\.0'/);
 const publicApi = fs.readFileSync(path.join(root, 'node_modules/@bloret-crew/blora-design/dist/index.js'), 'utf8');
 for (const api of ['createFormController', 'createTableController', 'message']) assert.ok(publicApi.includes(api), `missing official public API ${api}`);
 assert.match(services, /hydrateIcons\(document\)/);
-assert.ok(services.indexOf("icons-full.js") < services.indexOf('hydrateIcons(document)'), 'register full icons before hydrating existing markup');
 // SidebarNav owns aria-current; the consumer selects through its public value.
 assert.match(services, /document\.createElement\('blora-sidebar-nav'\)/);
 assert.match(services, /navigation\.value = selectedPage/);

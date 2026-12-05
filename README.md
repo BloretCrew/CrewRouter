@@ -266,6 +266,10 @@ npm start          # 开发可用 npm run dev
 - 衍生作品须同样以 GPL-3.0 发布
 - 详见 [LICENSE](./LICENSE)
 
+### 第三方图标
+
+界面图标统一使用 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)（© Microsoft Corporation，MIT License）。构建时仅打包清单中引用的图标，运行时生成于 `public/js/vendor/fluent-icons.js` 与 `public/css/fluent-icons.css`。
+
 ## 星标历史
 
 <a href="https://www.star-history.com/?repos=BloretCrew%2FCrewRouter&type=date&legend=top-left">

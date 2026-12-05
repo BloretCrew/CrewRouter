@@ -117,7 +117,10 @@
     "test:blora-agent-pricing-ui": "node scripts/test-blora-agent-pricing-ui.js",
     "test:blora-agent-pricing-browser": "node scripts/test-blora-agent-pricing-browser.js",
     "test:agent-e2e": "node server/scripts/test-agent-e2e.js",
-    "sdk:coverage": "node sdk/codegen/test-operation-coverage.mjs"
+    "sdk:coverage": "node sdk/codegen/test-operation-coverage.mjs",
+    "icons:build": "node scripts/build-fluent-icons.js",
+    "icons:check": "node scripts/build-fluent-icons.js --check",
+    "prebuild": "node scripts/build-fluent-icons.js"
   },
   "dependencies": {
     "@bloret-crew/blora-design": "2.1.0",
@@ -142,6 +145,7 @@
     "uuid": "^14.0.0"
   },
   "devDependencies": {
+    "@fluentui/svg-icons": "1.1.347",
     "acorn": "^8.19.0",
     "esbuild": "^0.25.0",
     "javascript-obfuscator": "^4.1.1",
