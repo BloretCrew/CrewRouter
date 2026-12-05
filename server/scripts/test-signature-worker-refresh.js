@@ -44,6 +44,7 @@ test('independent warm workers refresh inherited and explicit signature policy a
       enabled BOOLEAN, expires_at TIMESTAMPTZ, signature_enabled BOOLEAN, signature_template TEXT);
     CREATE TABLE api_key_models(id SERIAL PRIMARY KEY,api_key_id INTEGER,model_id TEXT,enabled BOOLEAN,sort_order INTEGER);
     CREATE TABLE api_key_harness_models(api_key_id INTEGER,harness TEXT,model_id TEXT);
+    CREATE TABLE api_key_model_route_parameters(api_key_id INTEGER,model_id TEXT,settings JSONB);
     INSERT INTO users VALUES(7,TRUE,'user-template');
     INSERT INTO api_keys(id,user_id,enabled) VALUES(11,7,TRUE)`);
   const workers = [worker(pool), worker(pool)];

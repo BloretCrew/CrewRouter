@@ -26,7 +26,8 @@ const moduleContext = { module: { exports: {} }, Buffer, require(id) {
 vm.runInNewContext(fs.readFileSync(path.join(root, 'utils/api-signature.js'), 'utf8'), moduleContext);
 const { finalizeStreamSignature, canAppendStreamSignature } = moduleContext.module.exports;
 const { source, extract } = require('./test-support/gateway-source');
-const start = source.indexOf('async function relayBridgeStream(');
+const helperStart = source.indexOf('function bridgeTokenUsage(');
+const start = helperStart >= 0 ? helperStart : source.indexOf('async function relayBridgeStream(');
 const end = source.indexOf('\n}', source.indexOf('async function proxyViaBridge('));
 assert(start >= 0 && end > start, '提取实际 proxyViaBridge 函数');
 const declaration = source.slice(start, end + 2);

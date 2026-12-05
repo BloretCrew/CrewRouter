@@ -83,6 +83,10 @@ function fixture({ failWrite = false, failCommit = false, access = true, demo = 
         }
       };
       if (name === '../utils/api-signature') return core;
+      if (name === '../utils/usage-logs-export') return { sendUsageLogsCsv() {} };
+      if (name === '../utils/request-source') return { HARNESS_SOURCES: [], isHarnessSource: () => false, sourceLabel: value => String(value || '') };
+      if (name === '../utils/request-model-bindings') return { normalizeRequestModelBindings: value => value };
+      if (name === '../utils/route-parameters') return { routeParameterOptions: () => [], parseRouteParameters: () => ({}) };
       throw new Error(`unexpected import ${name}`);
     };
     context.module = { exports: {} };
@@ -247,6 +251,10 @@ test('加载演示路由/默认数据不加载签名核心及生产连接', () =
     require(name) {
       if (name === 'express') return { Router: () => router };
       if (name === './data') return module.exports;
+      if (name === '../utils/usage-logs-export') return { sendUsageLogsCsv() {} };
+      if (name === '../utils/request-source') return { HARNESS_SOURCES: [], isHarnessSource: () => false, sourceLabel: value => String(value || '') };
+      if (name === '../utils/request-model-bindings') return { normalizeRequestModelBindings: value => value };
+      if (name === '../utils/route-parameters') return { routeParameterOptions: () => [], parseRouteParameters: () => ({}) };
       throw new Error(`演示路由初始化不应加载 ${name}`);
     }
   });
