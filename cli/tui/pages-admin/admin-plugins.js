@@ -100,6 +100,16 @@ module.exports = (runtime, adminOnly) => (adminOnly({
               await ctx.show(`插件数据 · ${plugin.name || plugin.id}`, rows.length
                 ? rows.map(item => `${item.key} = ${JSON.stringify(item.value)} · 更新 ${formatTime(item.updatedAt)}`).join('\n')
                 : '暂无插件私有数据。');
+              if (!rows.length) return;
+              const picked = await ctx.choose('删除插件私有数据', [
+                { label: '不删除，返回', value: '' },
+                ...rows.map(item => ({ label: `删除键 ${item.key}`, value: item.key })),
+              ], { description: '插件将在下次读取时看不到已删除的数据；此操作不可撤销。' });
+              if (!picked) return;
+              if (!await ctx.confirm('删除插件私有数据', `插件：${plugin.name || plugin.id}\n数据键：${picked}\n删除后不可恢复，且可能影响插件运行。`)) return;
+              await api(`/api/admin/plugins/${encodeURIComponent(plugin.id)}/data/${encodeURIComponent(picked)}`, { method: 'DELETE' });
+              ctx.notify(`插件数据键 ${picked} 已删除。`);
+              await ctx.refresh();
             }
             if (choice === 'tasks') {
               const data = await api(`/api/admin/plugins/${encodeURIComponent(plugin.id)}/tasks`);

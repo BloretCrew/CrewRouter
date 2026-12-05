@@ -523,6 +523,23 @@ test('admin plugins show web status and capability summaries with readable non-J
   });
   assert.equal(frontendCalls.at(-1).path, '/api/admin/plugins/sample-plugin/toggle');
   assert.deepEqual(frontendCalls.at(-1).options.body, {}, 'pure frontend plugins toggle without trustInProcess');
+  const dataCalls = [];
+  const dataApi = async (path, options = {}) => {
+    dataCalls.push({ path, options });
+    if (path === '/api/admin/plugins') return { plugins: [plugin] };
+    if (path.endsWith('/data')) return { keys: [{ key: 'token', value: 'secret-value', updatedAt: '2026-01-01T00:00:00Z' }, { key: 'a/b', value: { nested: true }, updatedAt: '2026-01-02T00:00:00Z' }] };
+    return { ok: true };
+  };
+  const dataPage = await page.load(dataApi);
+  let dataBody = '';
+  await dataPage.sections[0].rows[0].run({
+    choose: async title => title.startsWith('删除插件私有数据') ? 'a/b' : 'data',
+    show: async (_title, body) => { dataBody = body; },
+    confirm: async () => true,
+    notify() {}, refresh: async () => {},
+  });
+  assert.match(dataBody, /token = "secret-value"/);
+  assert.equal(dataCalls.find(call => call.options.method === 'DELETE').path, '/api/admin/plugins/sample-plugin/data/a%2Fb');
   assert.equal(calls[0].path, '/api/admin/plugins');
 });
 
