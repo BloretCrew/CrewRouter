@@ -78,7 +78,7 @@
   <script src="/js/oauth-client-icon.js"></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261205c">
-  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205g">
+  <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261205h">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page">
@@ -597,6 +597,9 @@
 
           <!-- 移动端 Apple Health 风格摘要与提要卡片（桌面端隐藏） -->
           <div id="mStatsHealth" class="m-stats-health"></div>
+
+          <!-- 移动端 Apple Health 风格二级子页面（桌面端隐藏，点击置顶/提要卡片推入） -->
+          <div id="mHealthDetailPage" class="m-health-detail" hidden></div>
 
           <!-- 概览卡片 -->
           <div class="stats-overview-grid">
@@ -2544,7 +2547,7 @@
   <script src="/js/app/stats-00-project-work.js?v=refactor-20261129"></script>
   <script src="/js/app/stats-01-overview.js?v=refactor-20261129"></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205"></script>
-  <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261205"></script>
+  <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261205b"></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129"></script>
   <script src="/js/app/testing.js?v=refactor-20261129"></script>
   <script src="/js/app/usage-logs.js?v=refactor-20261129"></script>
@@ -2877,6 +2880,12 @@
 
       // Apple HIG: back always returns one level up the hierarchy (settings detail → settings → 更多)
       mobileBackBtn?.addEventListener('click', () => {
+        const statsPage = document.getElementById('statsPage');
+        if (statsPage?.classList.contains('active') && statsPage.classList.contains('m-health-sub')) {
+          document.body.dataset.mobileNavDir = 'pop';
+          window.app?.closeMobileStatsDetail?.();
+          return;
+        }
         const sessionsPage = document.getElementById('sessionsPage');
         const sessionDetailWrap = document.getElementById('sessionDetailWrap');
         if (sessionsPage?.classList.contains('active') && sessionDetailWrap && sessionDetailWrap.style.display !== 'none') {
@@ -3002,9 +3011,12 @@
             }
             const settingsDetail = document.getElementById('settingsDetail');
             const isSettingsSub = activePage.id === 'settingsPage' && settingsDetail && !settingsDetail.hidden;
+            const isStatsSub = activePage.id === 'statsPage' && activePage.classList.contains('m-health-sub');
             setTimeout(() => {
               resetSwipeStyles();
-              if (isSettingsSub) {
+              if (isStatsSub) {
+                window.app?.closeMobileStatsDetail?.();
+              } else if (isSettingsSub) {
                 document.getElementById('settingsBackButton')?.click();
               } else {
                 openMobileBrowse(true, true);

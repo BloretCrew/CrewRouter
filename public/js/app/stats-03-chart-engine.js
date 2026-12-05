@@ -14,8 +14,40 @@
       return Number(num).toLocaleString();
     },
 
+    _setStatsLoadingState(loading) {
+      const page = document.getElementById('statsPage');
+      if (page) page.classList.toggle('is-stats-loading', Boolean(loading));
+      if (!loading) return;
+      const spinnerCard = (text) => `<div class="m-health-loading-card"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(text)}</span></div>`;
+      const mHost = document.getElementById('mStatsHealth');
+      if (mHost) {
+        setHTML(mHost, `
+          <div class="m-health-list">
+            ${spinnerCard(t('正在加载置顶统计...'))}
+            <div class="m-health-skeleton-card"><div class="blora-skeleton" data-variant="text" style="width:36%"></div><div class="blora-skeleton" data-variant="text" style="width:62%;height:26px"></div></div>
+            <div class="m-health-skeleton-card"><div class="blora-skeleton" data-variant="text" style="width:42%"></div><div class="blora-skeleton" data-variant="text" style="width:55%;height:26px"></div></div>
+          </div>
+          <div class="m-health-section-head m-health-section-head--sub">
+            <h3 class="m-health-section-title">${escapeHtml(t('提要'))}</h3>
+          </div>
+          <div class="m-health-list">${spinnerCard(t('正在加载对比提要...'))}</div>
+        `);
+      }
+      if (this._mHealthMetric && this._mHealthMetric !== 'all') {
+        const detailHost = document.getElementById('mHealthDetailPage');
+        if (detailHost && !detailHost.hidden) {
+          setHTML(detailHost, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在更新数据...'))}</span></div>`);
+        }
+      }
+      ['topModelsList', 'topKeysList', 'topSourcesList'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) setHTML(el, pageLoadingHtml(t('加载中...'), { compact: true }));
+      });
+    },
+
     async _fetchStats(params) {
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
+      this._setStatsLoadingState(true);
       const details = document.getElementById('detailedStats');
       if (details) {
         details.setAttribute('aria-busy', 'true');
@@ -39,12 +71,20 @@
         this._renderApiKeyTable();
         this._renderSourceTable();
         this._renderSourceModelTable();
+        if (this._mHealthMetric && this._mHealthMetric !== 'all') {
+          this._renderMobileHealthDetail(this._mHealthMetric);
+        }
       } catch (error) {
         if (seq !== this._statsLoadSeq) return;
         console.error(t('加载统计数据失败:'), error);
         if (details) setHTML(details, `<p style="text-align:center;color:var(--destructive);padding:20px;">${escapeHtml(error.message || t('加载统计数据失败'))}</p>`);
+        const mHost = document.getElementById('mStatsHealth');
+        if (mHost) setHTML(mHost, `<div class="m-health-loading-card"><span style="color:var(--destructive);">${escapeHtml(error.message || t('加载统计数据失败'))}</span></div>`);
       } finally {
-        if (seq === this._statsLoadSeq) details?.removeAttribute('aria-busy');
+        if (seq === this._statsLoadSeq) {
+          details?.removeAttribute('aria-busy');
+          this._setStatsLoadingState(false);
+        }
       }
     },
 
@@ -131,8 +171,247 @@
 
     _jumpMobileStatsTab(tabName) {
       if (typeof this.switchStatsTab === 'function') this.switchStatsTab(tabName);
-      const tabBar = document.querySelector('#statsPage .stats-tab-bar');
-      tabBar?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      this.openMobileStatsDetail('all', tabName);
+    },
+
+    openMobileStatsDetail(metricKey, tabHint) {
+      const statsPage = document.getElementById('statsPage');
+      const detailHost = document.getElementById('mHealthDetailPage');
+      if (!statsPage || !detailHost) return;
+      this._mHealthMetric = metricKey || 'requests';
+      const titleMap = {
+        requests: t('总请求数'),
+        tokens: t('总 Token 消耗'),
+        cost: t('总积分消耗'),
+        latency: t('平均延迟'),
+        cache: t('Prompt 缓存命中'),
+        source: t('客户端识别率'),
+        all: t('所有统计与明细')
+      };
+      statsPage.classList.add('m-health-sub');
+      statsPage.classList.toggle('m-health-sub--all', this._mHealthMetric === 'all');
+      detailHost.hidden = this._mHealthMetric === 'all';
+      document.body.dataset.mobileNavDepth = 'sub';
+      document.body.dataset.mobileNavDir = 'push';
+      const backBtn = document.getElementById('mobileBackBtn');
+      const titleEl = document.getElementById('mobilePageTitle');
+      if (backBtn) backBtn.hidden = false;
+      if (titleEl) titleEl.textContent = titleMap[this._mHealthMetric] || t('统计详情');
+      if (this._mHealthMetric === 'all') {
+        if (tabHint && typeof this.switchStatsTab === 'function') this.switchStatsTab(tabHint);
+      } else {
+        this._renderMobileHealthDetail(this._mHealthMetric);
+      }
+      window.scrollTo({ top: 0 });
+    },
+
+    closeMobileStatsDetail() {
+      const statsPage = document.getElementById('statsPage');
+      const detailHost = document.getElementById('mHealthDetailPage');
+      this._mHealthMetric = null;
+      if (statsPage) {
+        statsPage.classList.remove('m-health-sub', 'm-health-sub--all');
+      }
+      if (detailHost) detailHost.hidden = true;
+      document.body.dataset.mobileNavDepth = 'root';
+      document.body.dataset.mobileNavDir = 'pop';
+      const backBtn = document.getElementById('mobileBackBtn');
+      const titleEl = document.getElementById('mobilePageTitle');
+      if (backBtn) backBtn.hidden = true;
+      if (titleEl) titleEl.textContent = t('使用统计');
+      window.scrollTo({ top: 0 });
+    },
+
+    _setMobileStatsRange(daysValue) {
+      const rangeSelect = document.getElementById('statsTimeRange');
+      if (!rangeSelect) return;
+      rangeSelect.value = String(daysValue);
+      this.loadStats();
+    },
+
+    _healthDetailChartSvg(points, color) {
+      const list = Array.isArray(points) ? points : [];
+      if (!list.length) {
+        return `<div class="m-health-detail-empty">${escapeHtml(t('当前时间范围内暂无每日数据'))}</div>`;
+      }
+      const w = 320;
+      const h = 170;
+      const padL = 8;
+      const padR = 36;
+      const padT = 14;
+      const padB = 24;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxVal = Math.max(...list.map(p => p.val), 1);
+      const midVal = maxVal / 2;
+      const fmtY = (v) => v >= 1000 ? this._formatBigNumber(Math.round(v)) : (Number.isInteger(v) ? String(v) : v.toFixed(1));
+      const barStep = plotW / Math.max(list.length, 1);
+      const barW = Math.max(3, Math.min(10, barStep * 0.55));
+      const bars = list.map((p, idx) => {
+        const bh = Math.max(4, Math.round((p.val / maxVal) * plotH));
+        const x = (padL + idx * barStep + (barStep - barW) / 2).toFixed(1);
+        const y = (padT + plotH - bh).toFixed(1);
+        return `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${bh}" rx="${(barW / 2).toFixed(1)}" fill="${color}" opacity="${idx === list.length - 1 ? '1' : '0.82'}"/>`;
+      }).join('');
+      const xLabelsIdx = [0, Math.floor((list.length - 1) / 2), list.length - 1].filter((v, i, a) => a.indexOf(v) === i && list[v]);
+      const xLabels = xLabelsIdx.map(idx => {
+        const x = (padL + idx * barStep + barStep / 2).toFixed(1);
+        const label = String(list[idx].date || '').slice(5);
+        return `<text x="${x}" y="${h - 5}" text-anchor="middle" class="m-health-axis-text">${escapeHtml(label)}</text>`;
+      }).join('');
+      return `
+        <svg viewBox="0 0 ${w} ${h}" class="m-health-detail-svg" role="img" aria-label="${escapeHtml(t('趋势图'))}">
+          <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" class="m-health-grid-line"/>
+          <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}" class="m-health-grid-line"/>
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" class="m-health-grid-line"/>
+          <text x="${w - padR + 6}" y="${padT + 4}" class="m-health-axis-text">${escapeHtml(fmtY(maxVal))}</text>
+          <text x="${w - padR + 6}" y="${padT + plotH / 2 + 4}" class="m-health-axis-text">${escapeHtml(fmtY(midVal))}</text>
+          <text x="${w - padR + 6}" y="${padT + plotH + 4}" class="m-health-axis-text">0</text>
+          ${bars}
+          ${xLabels}
+        </svg>`;
+    },
+
+    _renderMobileHealthDetail(metricKey) {
+      const host = document.getElementById('mHealthDetailPage');
+      const d = this._statsData;
+      if (!host) return;
+      if (!d) {
+        setHTML(host, `<div class="m-health-loading-card m-health-loading-card--tall"><span class="blora-spinner" data-size="md" aria-hidden="true"></span><span>${escapeHtml(t('正在加载数据...'))}</span></div>`);
+        return;
+      }
+      const s = d.summary || {};
+      const daily = Array.isArray(d.daily) ? d.daily : [];
+      const curRange = document.getElementById('statsTimeRange')?.value || '30';
+      const ranges = [
+        { val: '7', label: t('7天') },
+        { val: '30', label: t('30天') },
+        { val: '90', label: t('90天') },
+        { val: '180', label: t('6个月') },
+        { val: '365', label: t('年') }
+      ];
+      const totalReqs = parseInt(s.total_requests || 0);
+      const totalTokens = parseInt(s.total_tokens || 0);
+      const totalPrompt = parseInt(s.total_prompt_tokens || 0);
+      const totalCached = parseInt(s.total_cached_tokens || 0);
+      const totalCost = parseFloat(s.total_cost || 0);
+      const avgLatency = Math.round(parseFloat(s.avg_latency || 0));
+      const identifiedRate = parseFloat(s.identified_rate != null ? s.identified_rate : (d.sourceSummary?.identified_rate || 0));
+      const days = daily.length || 1;
+      const firstDate = daily[0]?.date || '-';
+      const lastDate = daily[daily.length - 1]?.date || '-';
+      const dateSpan = daily.length ? `${firstDate} — ${lastDate}` : t('所选时间范围');
+
+      const configs = {
+        requests: {
+          color: '#0a84ff',
+          kicker: t('总计'),
+          bigVal: totalReqs.toLocaleString(),
+          unit: t('次'),
+          points: daily.map(r => ({ date: r.date, val: parseInt(r.requests || 0) })),
+          latestLabel: daily.length ? `${t('最新')}：${lastDate}` : t('最新'),
+          latestVal: daily.length ? `${parseInt(daily[daily.length - 1].requests || 0).toLocaleString()} ${t('次')}` : '-',
+          avgVal: `${Math.round(totalReqs / days).toLocaleString()} ${t('次/天')}`,
+          moreLabel: t('显示更多请求数据'),
+          moreTab: 'daily',
+          aboutTitle: t('关于总请求数'),
+          aboutBody: t('统计所选时间范围内经过 CrewRouter 网关的 API 请求总次数，帮助你观察日常调用频率与峰值波动。')
+        },
+        tokens: {
+          color: '#32ade6',
+          kicker: t('总计'),
+          bigVal: this._formatBigNumber(totalTokens),
+          unit: 'Token',
+          points: daily.map(r => ({ date: r.date, val: parseInt(r.tokens || 0) })),
+          latestLabel: daily.length ? `${t('最新')}：${lastDate}` : t('最新'),
+          latestVal: daily.length ? `${this._formatBigNumber(parseInt(daily[daily.length - 1].tokens || 0))} Token` : '-',
+          avgVal: `${this._formatBigNumber(Math.round(totalTokens / days))} Token/${t('天')}`,
+          moreLabel: t('显示更多 Token 数据'),
+          moreTab: 'daily',
+          aboutTitle: t('关于 Token 消耗'),
+          aboutBody: t('汇总输入（Prompt）与输出（Completion）的 Token 总量。结合缓存命中可有效降低长上下文场景的重复开销。')
+        },
+        cost: {
+          color: '#ff9500',
+          kicker: t('总计'),
+          bigVal: totalCost.toFixed(4),
+          unit: t('积分'),
+          points: daily.map(r => ({ date: r.date, val: parseFloat(r.cost || 0) })),
+          latestLabel: daily.length ? `${t('最新')}：${lastDate}` : t('最新'),
+          latestVal: daily.length ? `${parseFloat(daily[daily.length - 1].cost || 0).toFixed(4)} ${t('积分')}` : '-',
+          avgVal: `${(totalCost / days).toFixed(4)} ${t('积分/天')}`,
+          moreLabel: t('显示更多积分数据'),
+          moreTab: 'model',
+          aboutTitle: t('关于积分消耗'),
+          aboutBody: t('按模型费率与实际消耗 Token 计算的网关积分花费。可在模型分析中查看各模型花费占比。')
+        },
+        latency: {
+          color: '#ff375f',
+          kicker: t('平均延迟'),
+          bigVal: String(avgLatency),
+          unit: 'ms',
+          points: daily.map(r => ({ date: r.date, val: parseInt(r.requests || 0) })),
+          latestLabel: t('平均每次请求'),
+          latestVal: `${totalReqs > 0 ? this._formatBigNumber(Math.round(totalTokens / totalReqs)) : 0} Token`,
+          avgVal: `${avgLatency} ms`,
+          moreLabel: t('显示更多延迟与吞吐数据'),
+          moreTab: 'latency',
+          aboutTitle: t('关于平均延迟'),
+          aboutBody: t('统计请求从到达网关到完成响应的平均耗时。进入「延迟与吞吐」可查看 TTFT、TPOT 与各模型速度对比。')
+        },
+        cache: {
+          color: '#30d158',
+          kicker: t('命中率'),
+          bigVal: (totalPrompt > 0 ? (totalCached / totalPrompt * 100) : 0).toFixed(1),
+          unit: '%',
+          points: daily.map(r => ({ date: r.date, val: parseInt(r.tokens || 0) })),
+          latestLabel: t('缓存命中 Token'),
+          latestVal: this._formatBigNumber(totalCached),
+          avgVal: `${this._formatBigNumber(totalPrompt)} ${t('总输入')}`,
+          moreLabel: t('显示更多概览数据'),
+          moreTab: 'overview',
+          aboutTitle: t('关于 Prompt 缓存命中'),
+          aboutBody: t('命中的 Prompt 缓存 Token 无需按全价重复计费，可显著节省长系统提示词与多轮会话成本。')
+        },
+        source: {
+          color: '#5ac8fa',
+          kicker: t('识别率'),
+          bigVal: (identifiedRate * 100).toFixed(1),
+          unit: '%',
+          points: daily.map(r => ({ date: r.date, val: parseInt(r.requests || 0) })),
+          latestLabel: t('活跃客户端类型'),
+          latestVal: `${parseInt(s.active_sources || d.sourceSummary?.active_sources || 0, 10)} ${t('种')}`,
+          avgVal: `${parseInt(s.unknown_requests || d.sourceSummary?.unknown_requests || 0, 10).toLocaleString()} ${t('次未知')}`,
+          moreLabel: t('显示更多客户端数据'),
+          moreTab: 'source',
+          aboutTitle: t('关于客户端识别率'),
+          aboutBody: t('统计能够识别出明确客户端（如 Claude Code、Codex、OpenCode 等）的请求占比。')
+        }
+      };
+
+      const cfg = configs[metricKey] || configs.requests;
+      setHTML(host, `
+        <div class="m-health-seg" role="tablist" aria-label="${escapeHtml(t('时间范围'))}">
+          ${ranges.map(r => `<button type="button" class="m-health-seg__btn ${curRange === r.val ? 'is-active' : ''}" onclick="app._setMobileStatsRange('${r.val}')">${escapeHtml(r.label)}</button>`).join('')}
+        </div>
+        <div class="m-health-detail-summary">
+          <span class="m-health-detail-summary__kicker">${escapeHtml(cfg.kicker)}</span>
+          <div class="m-health-detail-summary__val"><strong>${escapeHtml(cfg.bigVal)}</strong><span>${escapeHtml(cfg.unit)}</span></div>
+          <span class="m-health-detail-summary__date">${escapeHtml(dateSpan)}</span>
+        </div>
+        <div class="m-health-detail-chart">
+          ${this._healthDetailChartSvg(cfg.points, cfg.color)}
+        </div>
+        <div class="m-health-detail-rows">
+          <div class="m-health-detail-row"><span>${escapeHtml(cfg.latestLabel)}</span><strong>${escapeHtml(cfg.latestVal)}</strong></div>
+          <div class="m-health-detail-row"><span>${escapeHtml(t('日均水平'))}</span><strong>${escapeHtml(cfg.avgVal)}</strong></div>
+        </div>
+        <button type="button" class="m-health-detail-more" onclick="app._jumpMobileStatsTab('${cfg.moreTab}')">${escapeHtml(cfg.moreLabel)}</button>
+        <div class="m-health-detail-about">
+          <h4>${escapeHtml(cfg.aboutTitle)}</h4>
+          <p>${escapeHtml(cfg.aboutBody)}</p>
+        </div>
+      `);
     },
 
     _healthSparkSvg(values, toneColor) {
@@ -173,6 +452,7 @@
 
       const pinnedCards = [
         {
+          key: 'requests',
           tone: 'blue',
           color: '#0a84ff',
           icon: 'pulse-20-regular',
@@ -180,10 +460,10 @@
           sub: `${t('日均 ')}${avgDailyReqs}`,
           value: m.totalReqs.toLocaleString(),
           unit: t('次'),
-          spark: this._healthSparkSvg(reqSeries, '#0a84ff'),
-          tab: 'daily'
+          spark: this._healthSparkSvg(reqSeries, '#0a84ff')
         },
         {
+          key: 'tokens',
           tone: 'teal',
           color: '#32ade6',
           icon: 'data-histogram-20-regular',
@@ -191,10 +471,10 @@
           sub: `${t('输入')} ${this._formatBigNumber(m.totalPrompt)} · ${t('输出')} ${this._formatBigNumber(m.totalCompletion)}`,
           value: this._formatBigNumber(m.totalTokens),
           unit: 'Token',
-          spark: this._healthSparkSvg(tokSeries, '#32ade6'),
-          tab: 'daily'
+          spark: this._healthSparkSvg(tokSeries, '#32ade6')
         },
         {
+          key: 'cost',
           tone: 'orange',
           color: '#ff9500',
           icon: 'flame-20-regular',
@@ -202,10 +482,10 @@
           sub: `${t('日均 ')}${avgDailyCost} ${t('积分')}`,
           value: m.totalCost.toFixed(4),
           unit: t('积分'),
-          spark: this._healthSparkSvg(costSeries, '#ff9500'),
-          tab: 'daily'
+          spark: this._healthSparkSvg(costSeries, '#ff9500')
         },
         {
+          key: 'latency',
           tone: 'pink',
           color: '#ff375f',
           icon: 'heart-pulse-20-regular',
@@ -213,10 +493,10 @@
           sub: `${t('平均 ')}${avgTokPerReq} Token/${t('请求')}`,
           value: String(Math.round(m.avgLatency)),
           unit: 'ms',
-          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><line x1="8" y1="16" x2="72" y2="16" stroke="#ff375f" stroke-width="2.5" stroke-linecap="round" opacity="0.35"/><circle cx="76" cy="16" r="4" fill="#ff375f"/></svg>`,
-          tab: 'latency'
+          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><line x1="8" y1="16" x2="72" y2="16" stroke="#ff375f" stroke-width="2.5" stroke-linecap="round" opacity="0.35"/><circle cx="76" cy="16" r="4" fill="#ff375f"/></svg>`
         },
         (m.totalCached > 0 || m.totalPrompt > 0) ? {
+          key: 'cache',
           tone: 'green',
           color: '#30d158',
           icon: 'checkmark-circle-20-regular',
@@ -224,9 +504,9 @@
           sub: `${t('节省')} ${this._formatBigNumber(m.totalCached)} Token`,
           value: cacheHitRate.toFixed(1),
           unit: '%',
-          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><rect x="8" y="13" width="74" height="6" rx="3" fill="currentColor" opacity="0.18"/><rect x="8" y="13" width="${Math.max(8, Math.round(cacheHitRate / 100 * 74))}" height="6" rx="3" fill="#30d158"/></svg>`,
-          tab: 'overview'
+          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><rect x="8" y="13" width="74" height="6" rx="3" fill="currentColor" opacity="0.18"/><rect x="8" y="13" width="${Math.max(8, Math.round(cacheHitRate / 100 * 74))}" height="6" rx="3" fill="#30d158"/></svg>`
         } : {
+          key: 'source',
           tone: 'cyan',
           color: '#5ac8fa',
           icon: 'people-20-regular',
@@ -234,8 +514,7 @@
           sub: `${t('活跃')}${m.activeSources}${t('种 · 未知')}${m.unknownReqs.toLocaleString()}${t('次')}`,
           value: (m.identifiedRate * 100).toFixed(1),
           unit: '%',
-          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><rect x="8" y="13" width="74" height="6" rx="3" fill="currentColor" opacity="0.18"/><rect x="8" y="13" width="${Math.max(8, Math.round(m.identifiedRate * 74))}" height="6" rx="3" fill="#5ac8fa"/></svg>`,
-          tab: 'source'
+          spark: `<svg viewBox="0 0 88 32" class="m-health-spark-svg" aria-hidden="true"><rect x="8" y="13" width="74" height="6" rx="3" fill="currentColor" opacity="0.18"/><rect x="8" y="13" width="${Math.max(8, Math.round(m.identifiedRate * 74))}" height="6" rx="3" fill="#5ac8fa"/></svg>`
         }
       ];
 
@@ -258,7 +537,7 @@
           : t('今天的 Token 消耗与昨天持平。');
 
       const renderPinned = (c) => `
-        <button type="button" class="m-health-card" data-tone="${c.tone}" onclick="app._jumpMobileStatsTab('${c.tab}')">
+        <button type="button" class="m-health-card" data-tone="${c.tone}" onclick="app.openMobileStatsDetail('${c.key}')">
           <div class="m-health-card__top">
             <span class="m-health-card__cat" style="color:${c.color};">
               <span data-fluent-icon="${c.icon}" data-fluent-size="16" aria-hidden="true"></span>
@@ -281,11 +560,11 @@
           </div>
         </button>`;
 
-      const renderCompare = ({ tone, color, icon, title, insight, curVal, curText, prevVal, prevText, unit, max, tab }) => {
+      const renderCompare = ({ key, tone, color, icon, title, insight, curVal, curText, prevVal, prevText, unit, max }) => {
         const curPct = curVal > 0 ? Math.max(18, Math.round((curVal / max) * 100)) : 14;
         const prevPct = prevVal > 0 ? Math.max(18, Math.round((prevVal / max) * 100)) : 14;
         return `
-          <button type="button" class="m-health-card m-health-compare" data-tone="${tone}" onclick="app._jumpMobileStatsTab('${tab}')">
+          <button type="button" class="m-health-card m-health-compare" data-tone="${tone}" onclick="app.openMobileStatsDetail('${key}')">
             <div class="m-health-card__top">
               <span class="m-health-card__cat" style="color:${color};">
                 <span data-fluent-icon="${icon}" data-fluent-size="16" aria-hidden="true"></span>
@@ -314,20 +593,24 @@
         </div>
         <div class="m-health-list">
           ${renderCompare({
-            tone: 'orange', color: '#ff9500', icon: 'flame-20-regular',
+            key: 'requests', tone: 'orange', color: '#ff9500', icon: 'flame-20-regular',
             title: t('请求对比'), insight: reqInsight,
             curVal: todayReqs, curText: todayReqs.toLocaleString(),
             prevVal: yesterdayReqs, prevText: yesterdayReqs.toLocaleString(),
-            unit: t('次'), max: reqMax, tab: 'daily'
+            unit: t('次'), max: reqMax
           })}
           ${renderCompare({
-            tone: 'blue', color: '#0a84ff', icon: 'data-histogram-20-regular',
+            key: 'tokens', tone: 'blue', color: '#0a84ff', icon: 'data-histogram-20-regular',
             title: t('Token 对比'), insight: tokInsight,
             curVal: todayTok, curText: this._formatBigNumber(todayTok),
             prevVal: yesterdayTok, prevText: this._formatBigNumber(yesterdayTok),
-            unit: 'Token', max: tokMax, tab: 'daily'
+            unit: 'Token', max: tokMax
           })}
         </div>
+        <button type="button" class="m-health-all-link" onclick="app.openMobileStatsDetail('all', 'overview')">
+          <span>${escapeHtml(t('显示所有统计与明细'))}</span>
+          <span class="m-health-card__chev" aria-hidden="true">›</span>
+        </button>
       `);
     },
 

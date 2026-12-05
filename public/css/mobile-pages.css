@@ -13,7 +13,13 @@
 .m-only-bubble-item,
 .m-leaderboard,
 .m-health-section-head,
-.m-stats-health { display: none; }
+.m-stats-health,
+.m-health-detail { display: none; }
+
+#statsPage.is-stats-loading :is(.stats-overview-value, .today-yesterday-metric-value) {
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
 
 @media (max-width: 640px) {
   /* ------------------------------------------------------------------
@@ -1859,6 +1865,235 @@
 
   .blora-page #statsPage .chart-container {
     height: 220px;
+  }
+
+  /* Summary root vs subpage switching (Apple Health navigation model) */
+  .blora-page #statsPage:not(.m-health-sub) :is(.stats-tab-bar, .stats-tab-content) {
+    display: none !important;
+  }
+
+  .blora-page #statsPage.m-health-sub :is(.m-health-section-head, #mStatsHealth, .stats-filters, #statsCustomDateRange) {
+    display: none !important;
+  }
+
+  .blora-page #statsPage.m-health-sub:not(.m-health-sub--all) :is(.stats-tab-bar, .stats-tab-content) {
+    display: none !important;
+  }
+
+  .blora-page #statsPage.m-health-sub--all .m-health-detail {
+    display: none !important;
+  }
+
+  .blora-page #statsPage .m-health-loading-card,
+  .blora-page #statsPage .m-health-skeleton-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    color: var(--m-label-2);
+    font-size: 14px;
+  }
+
+  .blora-page #statsPage .m-health-skeleton-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .blora-page #statsPage .m-health-loading-card--tall {
+    justify-content: center;
+    min-height: 200px;
+  }
+
+  .blora-page #statsPage .m-health-all-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+    color: var(--lg-accent, #0a84ff);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .blora-page #statsPage .m-health-all-link:active {
+    background: var(--m-row-pressed);
+  }
+
+  /* Subpage: Apple Health detail view (matching health_heart_rate.jpg) */
+  .blora-page #statsPage .m-health-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .blora-page #statsPage .m-health-detail[hidden] {
+    display: none !important;
+  }
+
+  .blora-page #statsPage .m-health-seg {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(118, 118, 128, 0.16);
+  }
+
+  .blora-page #statsPage .m-health-seg__btn {
+    min-height: 30px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--m-label);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .blora-page #statsPage .m-health-seg__btn.is-active {
+    background: var(--m-grouped-bg);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  }
+
+  .blora-page #statsPage .m-health-detail-summary {
+    padding: 2px 2px 0;
+  }
+
+  .blora-page #statsPage .m-health-detail-summary__kicker {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-detail-summary__val {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    margin: 2px 0;
+  }
+
+  .blora-page #statsPage .m-health-detail-summary__val strong {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-detail-summary__val span {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-detail-summary__date {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-detail-chart {
+    padding: 12px 10px 8px;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page #statsPage .m-health-detail-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .blora-page #statsPage .m-health-grid-line {
+    stroke: var(--m-separator);
+    stroke-width: 1;
+  }
+
+  .blora-page #statsPage .m-health-axis-text {
+    fill: var(--m-label-2);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page #statsPage .m-health-detail-empty {
+    padding: 40px 12px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-detail-rows {
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page #statsPage .m-health-detail-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+    font-size: 15px;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-detail-row + .m-health-detail-row {
+    border-top: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page #statsPage .m-health-detail-row strong {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page #statsPage .m-health-detail-more {
+    border: 0;
+    background: transparent;
+    padding: 4px 0;
+    color: var(--lg-accent, #0a84ff);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .blora-page #statsPage .m-health-detail-about {
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--m-grouped-bg);
+  }
+
+  .blora-page #statsPage .m-health-detail-about h4 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--m-label);
+  }
+
+  .blora-page #statsPage .m-health-detail-about p {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--m-label-2);
   }
 
   /* ==================================================================
