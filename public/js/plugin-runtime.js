@@ -90,7 +90,7 @@
       const item = document.createElement('div');
       item.className = 'nav-item';
       item.setAttribute('data-page', p.pageId);
-      item.innerHTML = `<img src="https://img.bloret.net/SF/puzzlepiece?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="puzzlepiece">
+      item.innerHTML = `<span data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span>
         <span><span>${esc(p.title)}</span></span>`;
       item.addEventListener('click', () => {
         if (area === 'admin' && (window.adminApp || (typeof adminApp !== 'undefined' && adminApp))) adminApp.navigateTo(p.pageId);

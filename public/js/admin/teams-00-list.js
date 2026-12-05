@@ -170,7 +170,7 @@
         setHTML(statsContainer, `
           <div class="admin-stat-card">
             <div class="admin-stat-card-icon blue">
-              <img src="https://img.bloret.net/SF/person.2?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="person.2">
+              <span data-fluent-icon="people-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${all.length}</span>
@@ -179,7 +179,7 @@
           </div>
           <div class="admin-stat-card">
             <div class="admin-stat-card-icon amber">
-              <img src="https://img.bloret.net/SF/star.fill?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="star.fill">
+              <span data-fluent-icon="star-20-filled" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${defaultCount}</span>
@@ -188,7 +188,7 @@
           </div>
           <div class="admin-stat-card">
             <div class="admin-stat-card-icon purple">
-              <img src="https://img.bloret.net/SF/bolt.fill?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="bolt.fill">
+              <span data-fluent-icon="flash-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${frontierCount}</span>
@@ -197,7 +197,7 @@
           </div>
           <div class="admin-stat-card">
             <div class="admin-stat-card-icon green">
-              <img src="https://img.bloret.net/SF/person.2.badge.plus?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="person.2.badge.plus">
+              <span data-fluent-icon="person-add-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${totalMembers}</span>
@@ -236,7 +236,7 @@
           <p class="team-description">${escapeHtml(team.description || t('暂无描述'))}</p>
           <div class="team-card-footer">
             <span class="text-muted">${CRTime.formatDate(team.created_at)}</span>
-            <button class="blora-button" onclick="adminApp.showTeamDetail(${team.id})" data-variant="secondary" data-size="sm"><span>${t('管理')}</span><img src="https://img.bloret.net/SF/chevron.right?color=white" alt="" width="14" height="14" class="sf-icon" data-sf-name="chevron.right"></button>
+            <button class="blora-button" onclick="adminApp.showTeamDetail(${team.id})" data-variant="secondary" data-size="sm"><span>${t('管理')}</span><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
           </div>
         </div>
       `;
@@ -250,7 +250,7 @@
           <button type="button" class="section-header" style="width:100%;border:0;background:transparent;padding:16px;cursor:pointer;text-align:left;"
             onclick="adminApp.togglePersonalTeams()" aria-expanded="${(!personalCollapsed).toString()}">
             <h3 style="margin:0;display:flex;align-items:center;gap:8px;">
-              <img class="collapse-icon sf-icon" style="transition:transform .2s;transform:rotate(${personalCollapsed ? '-90deg' : '0deg'});" src="https://img.bloret.net/SF/chevron.down?color=white" alt="" width="16" height="16" data-sf-name="chevron.down">
+              <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="transition:transform .2s;transform:rotate(${personalCollapsed ? '-90deg' : '0deg'});" aria-hidden="true"></span>
               个人 Team
               <span class="blora-badge" data-variant="neutral">${personalTeams.length}</span>
             </h3>

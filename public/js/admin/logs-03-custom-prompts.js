@@ -116,7 +116,7 @@
               ${data.items.map((item, idx) => `
                 <tr style="cursor:pointer;" data-admin-prompt-idx="${idx}" title="${t('点击查看详情')}">
                   <td class="cell-clip" style="max-width:280px;">
-                    <div style="font-weight:500;display:flex;align-items:center;gap:6px;">📄 ${escapeHtml(item.file || t('(未知文件)'))}${item.truncated ? `<span style="font-size:11px;color:var(--muted-foreground);">(${t('截断存储')})</span>` : ''}</div>
+                    <div style="font-weight:500;display:flex;align-items:center;gap:6px;"><span data-fluent-icon="document-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${escapeHtml(item.file || t('(未知文件)'))}${item.truncated ? `<span style="font-size:11px;color:var(--muted-foreground);">(${t('截断存储')})</span>` : ''}</div>
                     <div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.preview || '')}</div>
                   </td>
                   <td>${this._usageRequestSourceBadge(item.source)}</td>

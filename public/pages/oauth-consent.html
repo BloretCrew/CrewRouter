@@ -38,6 +38,8 @@
   <script src="/js/liquid-glass.js?v=lg-23" defer></script>
   <link rel="stylesheet" href="/css/liquid-glass-pages.css?v=lg-6">
   <script src="/js/oauth-client-icon.js"></script>
+  <link rel="stylesheet" href="/css/fluent-icons.css">
+  <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page lg-scope">
   <main class="auth-page login-container">
@@ -75,8 +77,8 @@
       </form>
 
       <footer class="auth-card__footer">
-        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><img class="sf-icon" src="https://img.bloret.net/SF/globe?color=white" alt="" width="16" height="16" data-sf-name="globe"><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="?lang=en">EN</blora-dropdown-item></blora-dropdown>
-        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题"><img class="icon-sun sf-icon" src="https://img.bloret.net/SF/sun.max?color=white" alt="" width="18" height="18" data-sf-name="sun.max"><img class="icon-moon sf-icon" src="https://img.bloret.net/SF/moon?color=white" alt="" width="18" height="18" data-sf-name="moon" style="display:none"><img class="icon-system sf-icon" src="https://img.bloret.net/SF/desktopcomputer?color=white" alt="" width="18" height="18" data-sf-name="desktopcomputer" style="display:none"></button>
+        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="?lang=en">EN</blora-dropdown-item></blora-dropdown>
+        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
       </footer>
     </section>
   </main>

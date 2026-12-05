@@ -102,11 +102,7 @@
       if (!all.length) {
         setHTML(container, `
           <div class="empty-state model-library-empty" style="padding:48px 20px;text-align:center;">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" style="margin-bottom:16px;opacity:0.5;">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-              <line x1="12" y1="22.08" x2="12" y2="12"/>
-            </svg>
+            <span data-fluent-icon="box-32-regular" data-fluent-size="32" style="margin-bottom:16px;opacity:0.5;color:var(--muted-foreground)" aria-hidden="true"></span>
             <p style="font-size:15px;color:var(--muted-foreground);margin:0;">暂无已启用模型</p>
             <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">请先在「模型管理」中启用模型</p>
           </div>`);
@@ -194,7 +190,7 @@
                      data-provider-key="${escapeHtml(group.key)}">
                   <div class="model-library-provider-header" onclick="adminApp.toggleTeamModelProvider('${safeCollapsedKey}')">
                     <div class="model-library-provider-title">
-                      <svg class="collapse-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                      <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                       ${renderProviderNameTag(group.label)}
                       ${!group.providerEnabled ? '<span style="color:var(--destructive);font-size:11px;font-weight:500;">' + t('供应商已禁用') + '</span>' : ''}
                     </div>

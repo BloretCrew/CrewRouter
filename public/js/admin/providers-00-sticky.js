@@ -58,7 +58,7 @@
       else if (label === 'Outage') checkClass = 'bad';
       const checkSvg = label === 'No data'
         ? ''
-        : `<span class="model-uptime-check ${checkClass}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+        : `<span class="model-uptime-check ${checkClass}" title="${escapeHtml(label)}"><span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span></span>`;
       return `<div class="model-uptime" data-uptime-model="${escapeHtml(modelId)}" data-uptime-name="${escapeHtml(modelName || modelId || '')}" title="${t('近 24 小时调用可用率（每 15 分钟）· 点击查看详情')}" role="button" tabindex="0">
         <div class="model-uptime-spark">${barHtml}</div>
         <span class="model-uptime-pct">${escapeHtml(pct)}</span>
@@ -166,7 +166,7 @@
       else if (label === 'Outage') checkClass = 'bad';
       const check = label === 'No data'
         ? ''
-        : `<span class="model-uptime-check ${checkClass}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+        : `<span class="model-uptime-check ${checkClass}"><span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span></span>`;
       const rangeLeft = timeMode ? t('24 小时前') : t('开始');
       const rangeRight = timeMode ? t('现在') : t('今天');
       return `

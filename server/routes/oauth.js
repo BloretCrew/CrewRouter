@@ -660,6 +660,8 @@ function renderDeviceShell(body, subtitle = '设备授权') {
     .od-select { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: var(--blora-radius-md, 10px); }
     .od-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
   </style>
+  <link rel="stylesheet" href="/css/fluent-icons.css">
+  <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page lg-scope">
   <main class="auth-page login-container">
@@ -672,7 +674,7 @@ function renderDeviceShell(body, subtitle = '设备授权') {
       ${body}
       <footer class="auth-card__footer">
         <a class="blora-button" data-variant="ghost" data-size="sm" href="/console">控制台</a>
-        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" aria-label="切换主题"><img class="icon-sun sf-icon" src="https://img.bloret.net/SF/sun.max?color=white" alt="" width="18" height="18" data-sf-name="sun.max"><img class="icon-moon sf-icon" src="https://img.bloret.net/SF/moon?color=white" alt="" width="18" height="18" data-sf-name="moon" style="display:none"><img class="icon-system sf-icon" src="https://img.bloret.net/SF/desktopcomputer?color=white" alt="" width="18" height="18" data-sf-name="desktopcomputer" style="display:none"></button>
+        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
       </footer>
     </section>
   </main>

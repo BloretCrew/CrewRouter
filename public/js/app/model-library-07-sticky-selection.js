@@ -289,7 +289,7 @@
         ${modelName
           ? `<span class="blora-tag" data-variant="neutral">${escapeHtml(modelName)}</span>`
           : `<span class="blora-tag" data-variant="danger">${t('未绑定')}</span>`}
-        <span class="ml-sticky-key-chevron" data-icon="chevron-down" aria-hidden="true"></span>
+        <span class="ml-sticky-key-chevron" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
       `);
     },
 

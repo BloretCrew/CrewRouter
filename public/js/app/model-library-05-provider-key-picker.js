@@ -122,9 +122,9 @@
       return `
         <blora-dropdown class="ml-library-more-menu${extraClass}" align="end" onclick="event.stopPropagation()">
           ${options.iconOnly
-            ? `<button slot="trigger" type="button" class="blora-button ml-library-more-trigger" data-variant="ghost" data-size="sm" data-icon-only aria-label="${escapeHtml(triggerLabel)}" title="${escapeHtml(triggerLabel)}"><span data-icon="more-horizontal" aria-hidden="true"></span></button>`
-            : `<button slot="trigger" type="button" class="blora-button ml-library-more-trigger" data-variant="${options.variant || 'secondary'}" data-size="sm" data-icon="chevron-down" data-icon-position="end" aria-label="${escapeHtml(triggerLabel)}">
-            <span>${escapeHtml(triggerLabel)}</span>
+            ? `<button slot="trigger" type="button" class="blora-button ml-library-more-trigger" data-variant="ghost" data-size="sm" data-icon-only aria-label="${escapeHtml(triggerLabel)}" title="${escapeHtml(triggerLabel)}"><span data-fluent-icon="more-horizontal-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`
+            : `<button slot="trigger" type="button" class="blora-button ml-library-more-trigger" data-variant="${options.variant || 'secondary'}" data-size="sm" aria-label="${escapeHtml(triggerLabel)}">
+            <span>${escapeHtml(triggerLabel)}</span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
           </button>`}
           ${menuItems}
         </blora-dropdown>`;
@@ -167,9 +167,10 @@
       span.classList.add('ml-more-filters-label');
       span.removeAttribute('data-i18n');
       span.textContent = label;
-      if (!btn.querySelector('[data-icon="sliders-horizontal"], svg')) {
+      if (!btn.querySelector('[data-fluent-icon="options-16-regular"], svg')) {
         const icon = document.createElement('span');
-        icon.dataset.icon = 'sliders-horizontal';
+        icon.dataset.fluentIcon = 'options-16-regular';
+        icon.dataset.fluentSize = '16';
         icon.setAttribute('aria-hidden', 'true');
         btn.insertBefore(icon, span);
       }

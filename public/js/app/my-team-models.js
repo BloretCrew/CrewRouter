@@ -32,7 +32,7 @@
         setHTML(container, filtered
           ? this._upTableEmpty(t('没有符合条件的模型'), '')
           : this._upTableEmpty(t('暂无模型'), t('通过供应商刷新导入模型后会自动出现在这里')));
-        if (window.bloraHydrateIcons) window.bloraHydrateIcons(container);
+        window.FluentIcons?.mount(container);
         return;
       }
 
@@ -68,8 +68,8 @@
                   : `<span class="blora-tag" data-variant="neutral">${t('禁用')}</span>`}</td>
                 <td data-blora-fixed="right">
                   <div class="up-row-actions">
-                    ${this._upIconAction('square-pen', t('编辑'), `app.editMyTeamModel('${this._jsString(m.id)}')`)}
-                    ${this._upIconAction('trash-2', t('删除'), `app.deleteMyTeamModel('${this._jsString(m.id)}')`)}
+                    ${this._upIconAction('edit-16-regular', t('编辑'), `app.editMyTeamModel('${this._jsString(m.id)}')`)}
+                    ${this._upIconAction('delete-16-regular', t('删除'), `app.deleteMyTeamModel('${this._jsString(m.id)}')`)}
                   </div>
                 </td>
               </tr>
@@ -78,16 +78,16 @@
         </table>
         </div>
       `);
-      if (window.bloraHydrateIcons) window.bloraHydrateIcons(container);
+      window.FluentIcons?.mount(container);
     },
 
     // page2-step4：「我的上游」表格的行操作和空状态
     _upIconAction(icon, label, onclick) {
-      return `<span class="blora-tooltip"><button type="button" class="blora-button" data-variant="ghost" data-size="icon" aria-label="${escapeHtml(label)}" onclick="${onclick}"><span data-icon="${icon}" aria-hidden="true"></span></button><span class="blora-tooltip__bubble" role="tooltip">${escapeHtml(label)}</span></span>`;
+      return `<span class="blora-tooltip"><button type="button" class="blora-button" data-variant="ghost" data-size="icon" aria-label="${escapeHtml(label)}" onclick="${onclick}"><span data-fluent-icon="${icon}" data-fluent-size="16" aria-hidden="true"></span></button><span class="blora-tooltip__bubble" role="tooltip">${escapeHtml(label)}</span></span>`;
     },
 
     _upTableEmpty(title, desc) {
-      return `<div class="blora-table-wrap" data-empty><table class="blora-table"></table><div class="blora-table-empty blora-empty" role="status"><div class="blora-empty__icon"><span data-icon="inbox" aria-hidden="true"></span></div><div class="blora-empty__title">${escapeHtml(title)}</div>${desc ? `<div class="blora-empty__desc">${escapeHtml(desc)}</div>` : ''}</div></div>`;
+      return `<div class="blora-table-wrap" data-empty><table class="blora-table"></table><div class="blora-table-empty blora-empty" role="status"><div class="blora-empty__icon"><span data-fluent-icon="mail-inbox-32-regular" data-fluent-size="32" aria-hidden="true"></span></div><div class="blora-empty__title">${escapeHtml(title)}</div>${desc ? `<div class="blora-empty__desc">${escapeHtml(desc)}</div>` : ''}</div></div>`;
     },
 
     filterMyTeamModels(keyword) {

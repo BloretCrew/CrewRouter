@@ -107,6 +107,8 @@
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
   <script src="/js/liquid-glass.js?v=lg-23" defer></script>
   <link rel="stylesheet" href="/css/liquid-glass-pages.css?v=lg-6">
+  <link rel="stylesheet" href="/css/fluent-icons.css">
+  <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page lg-scope">
   <nav class="data-nav">
@@ -122,15 +124,9 @@
         <option value="en">EN</option>
       </select>
       <button id="themeToggle" title="切换主题" data-i18n-title="切换主题" class="blora-button">
-        <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-        </svg>
-        <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-        </svg>
-        <svg class="icon-system" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
-          <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
-        </svg>
+        <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+        <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+        <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
       </button>
     </div>
   </nav>

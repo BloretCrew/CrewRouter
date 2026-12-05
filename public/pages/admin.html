@@ -22,44 +22,6 @@
   <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.css?v=console-design-20261018b">
   <link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css?v=console-design-20261018b">
   <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
-  <script type="module">
-    import { createBloraIcon, isBloraIconName } from '/vendor/blora-2.0.8/index.js?v=restore-0930-20261003';
-    import '/vendor/blora-2.0.8/icons-full.js?v=restore-0930-20261003';
-    const hydrateAdminIcons = (root) => {
-      if (!root || !root.querySelectorAll) return;
-      if (root.matches && root.matches('[data-icon]')) {
-        const name = root.getAttribute('data-icon');
-        if (name && isBloraIconName(name) && !root.querySelector(':scope > svg')) {
-          root.append(createBloraIcon(name));
-        }
-      }
-      root.querySelectorAll('[data-icon]').forEach((element) => {
-        const name = element.getAttribute('data-icon');
-        if (name && isBloraIconName(name) && !element.querySelector(':scope > svg')) {
-          element.append(createBloraIcon(name));
-        }
-      });
-    };
-    hydrateAdminIcons(document);
-    const pendingIconRoots = new Set();
-    let iconRaf = 0;
-    const flushAdminIcons = () => {
-      iconRaf = 0;
-      const batch = [...pendingIconRoots];
-      pendingIconRoots.clear();
-      batch.forEach((node) => { if (node.isConnected) hydrateAdminIcons(node); });
-    };
-    new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') {
-            pendingIconRoots.add(node);
-          }
-        }
-      }
-      if (pendingIconRoots.size && !iconRaf) iconRaf = requestAnimationFrame(flushAdminIcons);
-    }).observe(document.documentElement, { childList: true, subtree: true });
-  </script>
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <script src="/js/blora-dialog.js?v=lg-5"></script>
   <link rel="stylesheet" href="/css/themes.css?v=restore-0930-20261003">
@@ -113,29 +75,23 @@
   <link rel="stylesheet" href="/css/provider-quota-stats.css?v=request-cycles-20261012">
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js"></script>
+  <link rel="stylesheet" href="/css/fluent-icons.css">
+  <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page blora-admin-page">
   <!-- 移动端顶部导航栏 -->
   <div class="mobile-topbar">
     <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
-      </svg>
+      <span data-fluent-icon="navigation-20-regular" data-fluent-size="20" aria-hidden="true"></span>
     </button>
     <div class="mobile-topbar-logo">
       <img src="https://img.bloret.net/img/1778334791692/7cf47c179900187457dc3abba0eaf918" alt="Logo">
     </div>
     <div class="mobile-topbar-title" id="mobilePageTitle"><span data-i18n="统计信息">统计信息</span></div>
     <button id="themeToggleMobile" class="blora-button" title="切换主题" data-i18n-title="切换主题" style="width:32px;height:32px;" data-variant="secondary" data-size="icon">
-      <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-      </svg>
-      <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-      </svg>
-      <svg class="icon-system" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
-        <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
-      </svg>
+      <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+      <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
+      <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
     </button>
   </div>
   <blora-drawer id="mobileSidebarDrawer" class="mobile-sidebar-drawer lg-scope" position="left" title="管理后台导航">
@@ -156,39 +112,39 @@
       <nav class="sidebar-nav" hidden>
         <div class="nav-section">
           <div class="nav-item" data-page="adminUsers" data-capability="multiUser">
-            <img src="https://img.bloret.net/SF/person.2?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="person.2" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="people-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span><span data-i18n="用户管理">用户管理</span></span>
           </div>
           <div class="nav-item" data-page="adminPolicies" data-capability="teamPolicies">
-            <img src="https://img.bloret.net/SF/shield.lefthalf.filled?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="shield.lefthalf.filled" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="策略">策略</span></span>
           </div>
           <div class="nav-item" data-page="adminModelLibrary">
-            <img src="https://img.bloret.net/SF/cpu?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="cpu">
+            <span data-fluent-icon="developer-board-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span data-i18n="模型库">模型库</span>
           </div>
           <div class="nav-item active" data-page="adminStats" data-capability="adminStats">
-            <img src="https://img.bloret.net/SF/chart.bar?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="chart.bar" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="data-bar-vertical-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span><span data-i18n="统计信息">统计信息</span></span>
           </div>
           <div class="nav-item" data-page="adminErrorLogs">
-            <img src="https://img.bloret.net/SF/exclamationmark.triangle?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="exclamationmark.triangle" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span><span data-i18n="调用错误">调用错误</span></span>
           </div>
           <div class="nav-item" data-page="adminAuditLogs" data-capability="teamAuditLogs">
-            <img src="https://img.bloret.net/SF/list.bullet.clipboard?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="list.bullet.clipboard" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="clipboard-task-list-ltr-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="操作日志">操作日志</span></span>
           </div>
           <div class="nav-item" data-page="adminPrompts">
-            <img src="https://img.bloret.net/SF/text.quote?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="text.quote" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="text-quote-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="提示词">提示词</span></span>
           </div>
           <div class="nav-item" data-page="adminPlugins">
-            <img src="https://img.bloret.net/SF/puzzlepiece.extension?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="puzzlepiece.extension" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="插件管理">插件管理</span></span>
           </div>
           <div class="nav-item" onclick="window.open('https://crewrouter.bloret.net/store', '_blank')">
-            <img src="https://img.bloret.net/SF/bag?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="bag" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="shopping-bag-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span><span data-i18n="插件商店">插件商店</span></span>
           </div>
         </div>
@@ -197,14 +153,14 @@
         <div class="nav-section">
           <div class="nav-section-title"><span data-i18n="系统">系统</span></div>
           <div class="nav-item" data-page="adminSettings">
-            <img src="https://img.bloret.net/SF/gearshape?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="gearshape" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="settings-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span><span data-i18n="系统设置">系统设置</span></span>
           </div>
         </div>
 
         <div class="nav-section">
           <div class="nav-item" onclick="window.location.href='/console'">
-            <img src="https://img.bloret.net/SF/arrow.backward?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="arrow.backward" style="display:inline-block;vertical-align:middle;">
+            <span data-fluent-icon="arrow-left-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span><span data-i18n="返回用户控制台">返回用户控制台</span></span>
           </div>
         </div>
@@ -216,7 +172,7 @@
           <span id="username"></span>
         </div>
         <button id="logoutBtn" class="blora-button" title="登出" data-i18n-title="登出" data-variant="secondary" data-size="icon" aria-label="登出" data-i18n-aria-label="登出">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M21 3v18"/></svg>
+          <span data-fluent-icon="sign-out-20-regular" data-fluent-size="20" aria-hidden="true"></span>
         </button>
       </div>
     </aside>
@@ -231,16 +187,9 @@
             <blora-option value="en">EN</blora-option>
           </blora-select>
           <button id="themeToggle" class="blora-button" title="切换主题" data-i18n-title="切换主题" data-variant="secondary" data-size="icon">
-            <svg class="icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="5"/>
-              <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-            </svg>
-            <svg class="icon-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-            </svg>
-            <svg class="icon-system" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
-              <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
-            </svg>
+            <span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
+            <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
           </button>
         </div>
       </div>
@@ -254,7 +203,7 @@
           <div id="userStatsCards" class="admin-stat-cards"></div>
           <div class="admin-filter-bar">
             <input type="search" id="userSearchInput" class="blora-input input" placeholder="搜索用户名或邮箱..." data-i18n-placeholder="搜索用户名或邮箱..." oninput="adminApp.filterUsers(this.value)">
-            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.openInviteDialog()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07.07l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.15"/><path d="M14 11a5 5 0 0 0-7.07-.07l-2 2A5 5 0 0 0 12 20l1.15-1.15"/></svg><span data-i18n="生成邀请链接">生成邀请链接</span></button>
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.openInviteDialog()"><span data-fluent-icon="link-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="生成邀请链接">生成邀请链接</span></button>
           </div>
           <div id="usersList" class="users-table">
             <!-- 用户列表将通过JS动态加载 -->
@@ -297,7 +246,7 @@
           <div class="model-library-sticky-inner">
             <span class="page-sticky-title"><span data-i18n="Team 管理">Team 管理</span></span>
             <div class="model-search-box model-library-sticky-search">
-              <img src="https://img.bloret.net/SF/magnifyingglass?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="magnifyingglass">
+              <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminTeamsStickySearch" class="model-search-input" placeholder="搜索 Team 名称或描述..." data-i18n-placeholder="搜索 Team 名称或描述..." autocomplete="off" oninput="adminApp.onAdminTeamFilterInput(this.value, 'sticky')">
             </div>
             <span id="adminTeamsStickyCount" class="filter-info"></span>
@@ -310,7 +259,7 @@
           <div class="model-library-sticky-inner">
             <span class="page-sticky-title"><span data-i18n="模型权限">模型权限</span></span>
             <div class="model-search-box model-library-sticky-search">
-              <img src="https://img.bloret.net/SF/magnifyingglass?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="magnifyingglass">
+              <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminTeamModelsStickySearch" class="model-search-input" placeholder="搜索模型名称、上游 ID、系列或供应商..." data-i18n-placeholder="搜索模型名称、上游 ID、系列或供应商..." autocomplete="off" oninput="adminApp.onAdminTeamModelFilterInput('search', this.value, 'sticky')">
             </div>
             <blora-select id="adminTeamModelsStickyProvider" class="select model-library-sticky-select" aria-label="供应商筛选" data-i18n-title="供应商筛选" onchange="adminApp.onAdminTeamModelFilterInput('provider', this.value, 'sticky')">
@@ -333,7 +282,7 @@
           <div id="teamStatsCards" class="admin-stat-cards"></div>
           <div class="admin-page-header">
             <div class="section-actions">
-              <button type="button" id="createTeamBtn" class="blora-button" data-variant="secondary" data-size="sm"><img src="https://img.bloret.net/SF/plus.circle?color=white" alt="" width="14" height="14" class="sf-icon" data-sf-name="plus"><span data-i18n="创建 Team">创建 Team</span></button>
+              <button type="button" id="createTeamBtn" class="blora-button" data-variant="secondary" data-size="sm"><span data-fluent-icon="add-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="创建 Team">创建 Team</span></button>
             </div>
           </div>
           <div class="admin-filter-bar" id="adminTeamsFilters">
@@ -363,7 +312,7 @@
           <div class="content-section team-detail-section collapsed" id="teamMembersSection" data-team-section="members">
             <div class="section-header team-detail-section-header" role="button" tabindex="0" aria-expanded="false" aria-controls="teamMembersSectionBody" onclick="adminApp.toggleTeamDetailSection('members')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();adminApp.toggleTeamDetailSection('members');}">
               <h3 class="team-detail-section-title">
-                <img class="collapse-icon sf-icon" src="https://img.bloret.net/SF/chevron.down?color=white" alt="" width="16" height="16" data-sf-name="chevron.down">
+                <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                 <span><span data-i18n="成员管理">成员管理</span></span>
               </h3>
               <button type="button" id="addTeamMemberBtn" class="blora-button" onclick="event.stopPropagation();" title="添加成员" data-i18n-title="添加成员" data-variant="primary" data-size="sm"><span data-i18n="添加成员">添加成员</span></button>
@@ -382,7 +331,7 @@
           <div class="content-section team-detail-section" id="teamModelsSection" data-team-section="models">
             <div class="section-header team-detail-section-header" role="button" tabindex="0" aria-expanded="true" aria-controls="teamModelsSectionBody" onclick="adminApp.toggleTeamDetailSection('models')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();adminApp.toggleTeamDetailSection('models');}">
               <h3 class="team-detail-section-title">
-                <img class="collapse-icon sf-icon" src="https://img.bloret.net/SF/chevron.down?color=white" alt="" width="16" height="16" data-sf-name="chevron.down">
+                <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                 <span><span data-i18n="模型权限">模型权限</span></span>
               </h3>
               <div class="section-actions team-detail-section-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" onclick="event.stopPropagation();">
@@ -397,7 +346,7 @@
               <p style="font-size:13px;color:var(--muted-foreground);margin:0 0 12px;"><span data-i18n="展示模型管理中已启用的全部模型；对本 Team 启用后，成员方可在模型库中使用。前沿 Team 会在系统加入新模型时自动启用。">展示模型管理中已启用的全部模型；对本 Team 启用后，成员方可在模型库中使用。前沿 Team 会在系统加入新模型时自动启用。</span></p>
               <div class="admin-filter-bar model-filter-bar" id="teamModelFilters" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                 <div class="model-search-box" style="flex:1;min-width:200px;">
-                  <img src="https://img.bloret.net/SF/magnifyingglass?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="magnifyingglass">
+                  <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                   <input type="text" id="teamModelListSearchInput" class="model-search-input" placeholder="搜索模型名称、上游 ID、系列或供应商..." data-i18n-placeholder="搜索模型名称、上游 ID、系列或供应商..." oninput="adminApp.onAdminTeamModelFilterInput('search', this.value, 'main')">
                 </div>
                 <blora-select id="teamModelProviderFilter" onchange="adminApp.onAdminTeamModelFilterInput('provider', this.value, 'main')">
@@ -430,7 +379,7 @@
         <div id="adminModelsStickyBar" class="model-library-sticky-bar" aria-hidden="true">
           <div class="model-library-sticky-inner">
             <div class="model-search-box model-library-sticky-search">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminModelsStickySearch" class="model-search-input" placeholder="搜索模型名称、上游 ID、系列..." data-i18n-placeholder="搜索模型名称、上游 ID、系列..." autocomplete="off" oninput="adminApp.onAdminModelFilterInput('search', this.value, 'sticky')">
             </div>
             <blora-select id="adminModelsStickyProvider" placeholder="全部供应商" data-i18n-placeholder="全部供应商" class="model-library-sticky-select" aria-label="供应商筛选" data-i18n-title="供应商筛选" onchange="adminApp.onAdminModelFilterInput('provider', this.value, 'sticky')">
@@ -472,7 +421,7 @@
             <div class="model-library-header-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <div id="batchActionsGroup" class="admin-action-dropdown" style="display:none;">
                 <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.toggleBatchDropdown(event)"><span data-i18n="批量操作">
-                  批量操作 </span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left:4px;"><polyline points="6 9 12 15 18 9"/></svg>
+                  批量操作 </span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="margin-left:4px;" aria-hidden="true"></span>
                 </button>
                 <div class="dropdown-menu" id="batchDropdownMenu">
                   <button class="dropdown-item" id="batchEnableModelsBtn" onclick="adminApp.toggleBatchDropdown(event);adminApp.batchUpdateModels(true)"><span data-i18n="启用所选">启用所选</span></button>
@@ -491,9 +440,9 @@
               </div>
               <div class="model-test-batch-btn expand-dropdown" id="adminTestDropdown" style="display:inline-block;position:relative;">
                 <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.toggleTestDropdown(event)">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span data-i18n="一键测试">
+                  <span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="一键测试">
                   一键测试
-                  </span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left:2px;"><path d="m6 9 6 6 6-6"/></svg>
+                  </span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="margin-left:2px;" aria-hidden="true"></span>
                 </button>
                 <div id="adminTestDropdownMenu" class="dropdown-menu" style="display:none;">
                   <div class="dropdown-item" onclick="adminApp.testAllFilteredModels()"><span data-i18n="测试当前筛选模型">测试当前筛选模型</span></div>
@@ -510,7 +459,7 @@
           <!-- 筛选器（模型库风格） -->
           <div class="model-filter-bar admin-models-filter-bar" id="adminModelsFilters">
             <div class="model-search-box">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="search" id="modelSearchInput" class="blora-input model-search-input" placeholder="搜索模型名称、上游 ID、系列..." data-i18n-placeholder="搜索模型名称、上游 ID、系列..." oninput="adminApp.onAdminModelFilterInput('search', this.value, 'main')">
             </div>
             <div class="model-filter-selects admin-models-filter-selects">
@@ -551,7 +500,7 @@
         <div id="adminProvidersStickyBar" class="model-library-sticky-bar" aria-hidden="true">
           <div class="model-library-sticky-inner">
             <div class="model-search-box model-library-sticky-search">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminProvidersStickySearch" class="model-search-input" placeholder="搜索供应商名称、Base URL 或备注..." data-i18n-placeholder="搜索供应商名称、Base URL 或备注..." autocomplete="off" oninput="adminApp.onAdminProviderFilterInput('search', this.value, 'sticky')">
             </div>
             <blora-select id="adminProvidersStickyStatus" class="model-library-sticky-select" placeholder="所有状态" data-i18n-placeholder="所有状态" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminProviderFilterInput('status', this.value, 'sticky')">
@@ -599,31 +548,31 @@
               <div class="provider-more-menu" id="providerMoreMenu">
                 <button type="button" class="blora-button" id="providerMoreMenuBtn" onclick="adminApp.toggleProviderMoreMenu(event)" title="更多操作" data-i18n-title="更多操作" aria-haspopup="true" aria-expanded="false" data-variant="secondary"><span data-i18n="更多">
                   更多
-                  </span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left:4px;"><polyline points="6 9 12 15 18 9"/></svg>
+                  </span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="margin-left:4px;" aria-hidden="true"></span>
                 </button>
                 <div class="provider-more-dropdown" id="providerMoreDropdown" style="display:none;" role="menu">
                   <button type="button" class="provider-more-item" id="pingAllProvidersBtn" onclick="adminApp.pingAllProviders();adminApp.hideProviderMoreMenu();" role="menuitem">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><span data-i18n="检测本页连通性">
+                    <span data-fluent-icon="checkmark-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="检测本页连通性">
                     检测本页连通性
                   </span></button>
                   <button type="button" class="provider-more-item" onclick="adminApp.exportProvidersCsv();adminApp.hideProviderMoreMenu();" role="menuitem">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span data-i18n="导出 CSV">
+                    <span data-fluent-icon="arrow-download-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="导出 CSV">
                     导出 CSV
                   </span></button>
                   <button type="button" class="provider-more-item" onclick="adminApp.refreshPageQuotas();adminApp.hideProviderMoreMenu();" role="menuitem">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span data-i18n="刷新本页额度">
+                    <span data-fluent-icon="money-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="刷新本页额度">
                     刷新本页额度
                   </span></button>
                   <button type="button" class="provider-more-item" onclick="adminApp.batchSyncPageProviders();adminApp.hideProviderMoreMenu();" role="menuitem">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg><span data-i18n="同步本页模型">
+                    <span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="同步本页模型">
                     同步本页模型
                   </span></button>
                   <button type="button" class="provider-more-item" onclick="adminApp.batchSyncSelectedProviders();adminApp.hideProviderMoreMenu();" role="menuitem">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span data-i18n="批量同步选中">
+                    <span data-fluent-icon="checkbox-checked-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="批量同步选中">
                     批量同步选中
                   </span></button>
                   <button type="button" class="provider-more-item provider-more-item-danger" onclick="adminApp.cleanupAllStaleModels();adminApp.hideProviderMoreMenu();" role="menuitem">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span data-i18n="清理所有已下架模型">
+                    <span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="清理所有已下架模型">
                     清理所有已下架模型
                   </span></button>
                 </div>
@@ -637,10 +586,10 @@
               <button type="button" id="addProviderBtn" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="添加供应商">添加供应商</span></button>
               <div class="provider-view-toggle">
                 <button class="blora-button" id="providerViewTableBtn" onclick="adminApp.setProviderView('table')" title="表格视图" data-i18n-title="表格视图" style="padding:6px 8px;" data-variant="secondary" data-size="sm">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                  <span data-fluent-icon="grid-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                 </button>
                 <button class="blora-button" id="providerViewCardBtn" onclick="adminApp.setProviderView('card')" title="卡片视图" data-i18n-title="卡片视图" style="padding:6px 8px;" data-variant="secondary" data-size="sm">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                  <span data-fluent-icon="board-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -729,43 +678,43 @@
           <!-- Tab 导航 -->
           <div class="stats-tab-bar">
             <button class="active" onclick="adminApp.switchStatsTab('overview')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg><span data-i18n="总览">
+              <span data-fluent-icon="grid-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="总览">
               总览
             </span></button>
             <button onclick="adminApp.switchStatsTab('latency')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg><span data-i18n="延迟与吞吐">
+              <span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="延迟与吞吐">
               延迟与吞吐
             </span></button>
             <button onclick="adminApp.switchStatsTab('multi')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 7l3.5 8M17 7l-3.5 8M7 6h10"/></svg><span data-i18n="多维分析">
+              <span data-fluent-icon="share-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="多维分析">
               多维分析
             </span></button>
             <button onclick="adminApp.switchStatsTab('daily')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span data-i18n="每日统计">
+              <span data-fluent-icon="data-line-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="每日统计">
               每日统计
             </span></button>
             <button onclick="adminApp.switchStatsTab('models')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg><span data-i18n="模型分析">
+              <span data-fluent-icon="cube-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="模型分析">
               模型分析
             </span></button>
             <button onclick="adminApp.switchStatsTab('providers')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg><span data-i18n="供应商分析">
+              <span data-fluent-icon="briefcase-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="供应商分析">
               供应商分析
             </span></button>
             <button onclick="adminApp.switchStatsTab('clients')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span data-i18n="客户端">
+              <span data-fluent-icon="people-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="客户端">
               客户端
             </span></button>
             <button onclick="adminApp.switchStatsTab('members')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 11a4 4 0 1 0 0-8"/><path d="M18 21a6 6 0 0 0-4-5.65"/></svg><span data-i18n="成员 / Team">
+              <span data-fluent-icon="people-team-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="成员 / Team">
               成员 / Team
             </span></button>
             <button onclick="adminApp.switchStatsTab('messages')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H5l-1 4V4z"/><path d="M8 8h8M8 12h5"/></svg><span data-i18n="消息分析">
+              <span data-fluent-icon="chat-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="消息分析">
               消息分析
             </span></button>
             <button onclick="adminApp.switchStatsTab('logs')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg><span data-i18n="调用记录">
+              <span data-fluent-icon="document-text-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="调用记录">
               调用记录
             </span></button>
           </div>
@@ -776,7 +725,7 @@
             <div class="stats-overview-grid" style="margin-bottom:24px;">
               <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--info),#2563eb);">
                 <div class="stats-overview-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                  <span data-fluent-icon="pulse-24-regular" data-fluent-size="24" aria-hidden="true"></span>
                 </div>
                 <div class="stats-overview-content">
                   <span class="stats-overview-label"><span data-i18n="总请求数">总请求数</span></span>
@@ -786,7 +735,7 @@
               </div>
               <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--purple),#7c3aed);">
                 <div class="stats-overview-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span data-fluent-icon="arrow-upload-24-regular" data-fluent-size="24" aria-hidden="true"></span>
                 </div>
                 <div class="stats-overview-content">
                   <span class="stats-overview-label"><span data-i18n="总 Token 消耗">总 Token 消耗</span></span>
@@ -796,7 +745,7 @@
               </div>
               <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--success),#059669);">
                 <div class="stats-overview-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                  <span data-fluent-icon="money-20-regular" data-fluent-size="20" aria-hidden="true"></span>
                 </div>
                 <div class="stats-overview-content">
                   <span class="stats-overview-label"><span data-i18n="总积分消耗">总积分消耗</span></span>
@@ -806,7 +755,7 @@
               </div>
               <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--warning),#d97706);">
                 <div class="stats-overview-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                  <span data-fluent-icon="cube-20-regular" data-fluent-size="20" aria-hidden="true"></span>
                 </div>
                 <div class="stats-overview-content">
                   <span class="stats-overview-label"><span data-i18n="活跃模型">活跃模型</span></span>
@@ -816,7 +765,7 @@
               </div>
               <div class="stats-overview-card" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);" title="已识别 harness 请求占比" data-i18n-title="已识别 harness 请求占比">
                 <div class="stats-overview-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span data-fluent-icon="people-20-regular" data-fluent-size="20" aria-hidden="true"></span>
                 </div>
                 <div class="stats-overview-content">
                   <span class="stats-overview-label"><span data-i18n="客户端识别率">客户端识别率</span></span>
@@ -832,7 +781,7 @@
             <div class="today-yesterday-grid">
               <div class="today-yesterday-card">
                 <div class="today-yesterday-header">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                  <span data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" style="color:var(--warning)" aria-hidden="true"></span>
                   <span><span data-i18n="今日">今日</span></span>
                 </div>
                 <div class="today-yesterday-metrics">
@@ -855,7 +804,7 @@
               </div>
               <div class="today-yesterday-card">
                 <div class="today-yesterday-header">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  <span data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="color:var(--info)" aria-hidden="true"></span>
                   <span><span data-i18n="昨日">昨日</span></span>
                 </div>
                 <div class="today-yesterday-metrics">
@@ -1360,24 +1309,24 @@
               <strong>CrewRouter</strong>
               <span id="adminSettingsVersionLabel">-</span>
               <div class="settings-link-list">
-                <a href="https://crewrouter.bloret.net/" target="_blank" rel="noopener" class="settings-link-button"><img class="settings-link-icon sf-icon" src="https://img.bloret.net/SF/globe?color=black" alt="" data-sf-name="globe">Website</a>
+                <a href="https://crewrouter.bloret.net/" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span>Website</a>
                 <a href="https://github.com/BloretCrew/CrewRouter" target="_blank" rel="noopener" class="settings-link-button"><img class="settings-link-icon" src="https://img.bloret.net/img/1787928611714/4aa14a030498aaa1900006568a1f5163" alt="">Github</a>
-                <a href="https://www.npmjs.com/package/@bloret-crew/crewrouter-helper" target="_blank" rel="noopener" class="settings-link-button"><img class="settings-link-icon sf-icon" src="https://img.bloret.net/SF/cube?color=black" alt="" data-sf-name="cube">CrewRouterHelper</a>
+                <a href="https://www.npmjs.com/package/@bloret-crew/crewrouter-helper" target="_blank" rel="noopener" class="settings-link-button"><span class="settings-link-icon" data-fluent-icon="cube-16-regular" data-fluent-size="16" aria-hidden="true"></span>CrewRouterHelper</a>
                 <a href="https://qm.qq.com/q/kEt8fb41wc" target="_blank" rel="noopener" class="settings-link-button"><img src="https://img.bloret.net/img/1787927888716/0e4652ca34221ddf50433f4127aa9f68" alt="">QQ Discuss</a>
               </div>
             </div>
           </div>
           <p class="settings-overview-hint"><span data-i18n="选择一个类别以管理相关设置">选择一个类别以管理相关设置</span></p>
           <div class="settings-category-grid">
-            <button type="button" class="settings-category-card" data-admin-settings-category="general"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/gearshape?color=black" alt="" data-sf-name="gearshape"><span><strong><span data-i18n="常规">常规</span></strong><small><span data-i18n="系统名称、积分与模型列表">系统名称、积分与模型列表</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="appearance"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/paintpalette?color=black" alt="" data-sf-name="paintpalette"><span><strong><span data-i18n="外观">外观</span></strong><small><span data-i18n="默认主题与界面外观">默认主题与界面外观</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="updates"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/arrow.clockwise?color=black" alt="" data-sf-name="arrow.clockwise"><span><strong><span data-i18n="版本与更新">版本与更新</span></strong><small><span data-i18n="检查版本与一键更新">检查版本与一键更新</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="retention"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/archivebox?color=black" alt="" data-sf-name="archivebox"><span><strong><span data-i18n="数据保留">数据保留</span></strong><small><span data-i18n="压缩、清理与聚合策略">压缩、清理与聚合策略</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="database"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/cylinder?color=black" alt="" data-sf-name="cylinder"><span><strong data-i18n="数据库状态">数据库状态</strong><small data-i18n="数据库容量、表占用与运行指标">数据库容量、表占用与运行指标</small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="auth"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/person.badge.key?color=black" alt="" data-sf-name="person.badge.key"><span><strong><span data-i18n="登录与认证">登录与认证</span></strong><small><span data-i18n="飞书登录、OAuth 应用与邀请链接">飞书登录、OAuth 应用与邀请链接</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="network"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/globe?color=black" alt="" data-sf-name="globe"><span><strong><span data-i18n="网络">网络</span></strong><small><span data-i18n="代理地址与代理池">代理地址与代理池</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="agent"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/sparkles?color=black" alt="" data-sf-name="sparkles"><span><strong><span data-i18n="Blora Agent 资料">Blora Agent 资料</span></strong><small><span data-i18n="联网搜索与链接抓取">联网搜索与链接抓取</span></small></span><span class="settings-category-arrow">›</span></button>
-            <button type="button" class="settings-category-card" data-admin-settings-category="popups"><img class="settings-category-icon sf-icon" src="https://img.bloret.net/SF/bell?color=black" alt="" data-sf-name="bell"><span><strong><span data-i18n="弹窗通知">弹窗通知</span></strong><small><span data-i18n="向用户广播一次性弹窗">向用户广播一次性弹窗</span></small></span><span class="settings-category-arrow">›</span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="general"><span class="settings-category-icon" data-fluent-icon="settings-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="常规">常规</span></strong><small><span data-i18n="系统名称、积分与模型列表">系统名称、积分与模型列表</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="appearance"><span class="settings-category-icon" data-fluent-icon="color-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="外观">外观</span></strong><small><span data-i18n="默认主题与界面外观">默认主题与界面外观</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="updates"><span class="settings-category-icon" data-fluent-icon="arrow-clockwise-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="版本与更新">版本与更新</span></strong><small><span data-i18n="检查版本与一键更新">检查版本与一键更新</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="retention"><span class="settings-category-icon" data-fluent-icon="archive-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="数据保留">数据保留</span></strong><small><span data-i18n="压缩、清理与聚合策略">压缩、清理与聚合策略</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="database"><span class="settings-category-icon" data-fluent-icon="database-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong data-i18n="数据库状态">数据库状态</strong><small data-i18n="数据库容量、表占用与运行指标">数据库容量、表占用与运行指标</small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="auth"><span class="settings-category-icon" data-fluent-icon="person-key-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="登录与认证">登录与认证</span></strong><small><span data-i18n="飞书登录、OAuth 应用与邀请链接">飞书登录、OAuth 应用与邀请链接</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="network"><span class="settings-category-icon" data-fluent-icon="globe-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="网络">网络</span></strong><small><span data-i18n="代理地址与代理池">代理地址与代理池</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="agent"><span class="settings-category-icon" data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="Blora Agent 资料">Blora Agent 资料</span></strong><small><span data-i18n="联网搜索与链接抓取">联网搜索与链接抓取</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="settings-category-card" data-admin-settings-category="popups"><span class="settings-category-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="弹窗通知">弹窗通知</span></strong><small><span data-i18n="向用户广播一次性弹窗">向用户广播一次性弹窗</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
           </div>
         </div>
         <div id="adminSettingsDetail" class="settings-detail" hidden>
@@ -2033,7 +1982,7 @@
                 <div style="margin-top:12px;padding:12px;background:var(--background);border:1px solid var(--border);border-radius:10px;">
                   <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
                     <button type="button" class="blora-button" onclick="adminApp.copyKeyScriptDoc()" style="font-size:12px;" data-variant="secondary" data-size="sm">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span data-i18n="复制文档">
+                      <span data-fluent-icon="copy-16-regular" data-fluent-size="16" style="margin-right:4px;" aria-hidden="true"></span><span data-i18n="复制文档">
                       复制文档
                     </span></button>
                   </div>

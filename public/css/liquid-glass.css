@@ -596,13 +596,13 @@ body.blora-page::before { content: none; }
 :is(.lg-page, .lg-scope) blora-select::part(trigger):focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
 :is(.lg-page, .lg-scope) blora-select::part(trigger)::after {
   inset-inline-end: 0.95em;
-  width: 8px;
+  width: 12px;
   height: 12px;
   border: 0;
   background: currentColor;
   opacity: 0.5;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.4 4 1.5l3 2.9M1 7.6l3 2.9 3-2.9' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.4 4 1.5l3 2.9M1 7.6l3 2.9 3-2.9' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23000' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7'/%3E%3C/svg%3E") center / 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23000' d='M3.15 5.65c.2-.2.5-.2.7 0L8 9.79l4.15-4.14a.5.5 0 0 1 .7.7l-4.5 4.5a.5.5 0 0 1-.7 0l-4.5-4.5a.5.5 0 0 1 0-.7'/%3E%3C/svg%3E") center / 12px no-repeat;
   transform: translateY(-50%);
 }
 :is(.lg-page, .lg-scope) blora-select::part(popup) {
@@ -832,11 +832,11 @@ body.blora-page::before { content: none; }
 :is(.lg-page, .lg-scope) input[type="checkbox"]:not(.pg-toggle input):not(.toggle-switch input):not(.blora-checkbox > input):not(.blora-switch input):not([role="switch"]):hover { border-color: var(--lg-fg-secondary); }
 :is(.lg-page, .lg-scope) input[type="checkbox"]:not(.pg-toggle input):not(.toggle-switch input):not(.blora-checkbox > input):not(.blora-switch input):not([role="switch"]):is(:checked, :indeterminate) {
   border-color: transparent;
-  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.3 4.9 8.7 9.6 3.6' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23fff' d='M9.85 3.15c.2.2.2.5 0 .7l-4.5 4.5a.5.5 0 0 1-.7 0l-2-2a.5.5 0 1 1 .7-.7L5 7.29l4.15-4.14c.2-.2.5-.2.7 0'/%3E%3C/svg%3E") center / 12px no-repeat;
   box-shadow: none;
 }
 :is(.lg-page, .lg-scope) input[type="checkbox"]:not(.pg-toggle input):not(.toggle-switch input):not(.blora-checkbox > input):not(.blora-switch input):not([role="switch"]):indeterminate {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='%23fff' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23fff' d='M2 6c0-.28.22-.5.5-.5h7a.5.5 0 0 1 0 1h-7A.5.5 0 0 1 2 6'/%3E%3C/svg%3E");
 }
 :is(.lg-page, .lg-scope) input[type="checkbox"]:not(.pg-toggle input):not(.toggle-switch input):not(.blora-checkbox > input):not(.blora-switch input):not([role="switch"]):focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
 :is(.lg-page, .lg-scope) input[type="checkbox"]:not(.pg-toggle input):not(.toggle-switch input):not(.blora-checkbox > input):not(.blora-switch input):not([role="switch"]):disabled { opacity: 0.4; cursor: not-allowed; }
@@ -1969,6 +1969,7 @@ blora-drawer.mobile-sidebar-drawer::part(panel) {
 
 /* 图标钮 / 关闭 / 标签：抄 liquid.css .topbar-icon / .wc / .launcher-item */
 :is(.lg-page, .lg-scope) .blora-button[data-icon]:active:not(:disabled),
+:is(.lg-page, .lg-scope) .blora-button[data-size="icon"]:active:not(:disabled),
 :is(.lg-page, .lg-scope) .blora-button.btn-icon:active:not(:disabled),
 :is(.lg-page, .lg-scope) .blora-icon-button:active:not(:disabled) { scale: .9; }
 :is(.lg-page, .lg-scope) .blora-tag {

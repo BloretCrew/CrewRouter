@@ -24,7 +24,7 @@
         if (!providers.length) {
           setBloraState('myProvidersTable', 'empty');
           setHTML(container, this._upTableEmpty(t('暂无供应商'), t('点击上方「添加供应商」开始')));
-          if (window.bloraHydrateIcons) window.bloraHydrateIcons(container);
+          window.FluentIcons?.mount(container);
           return;
         }
 
@@ -57,14 +57,14 @@
                   <td>${p.enabled === false ? `<span class="blora-tag" data-variant="neutral">${t('禁用')}</span>` : `<span class="blora-tag" data-variant="success">${t('启用')}</span>`}</td>
                   <td><div id="user-ping-page-${escapeHtml(String(p.id))}" class="up-cell-sub">—</div></td>
                   <td>
-                    <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.showManageModelsModal('${this._jsString(p.id)}')"><span data-icon="list" aria-hidden="true"></span>${Number(p.model_count || 0)} ${t('个模型')}</button>
+                    <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.showManageModelsModal('${this._jsString(p.id)}')"><span data-fluent-icon="list-16-regular" data-fluent-size="16" aria-hidden="true"></span>${Number(p.model_count || 0)} ${t('个模型')}</button>
                   </td>
                   <td data-blora-fixed="right">
                     <div class="up-row-actions">
-                      ${this._upIconAction('heart-pulse', t('检测连通性'), `app.pingUserProvider('${this._jsString(p.id)}')`)}
-                      ${this._upIconAction('refresh-cw', t('同步模型'), `app.refreshProviderModels('${this._jsString(p.id)}')`)}
-                      ${this._upIconAction('square-pen', t('编辑'), `app.editMyProvider('${this._jsString(p.id)}')`)}
-                      ${this._upIconAction('trash-2', t('删除'), `app.deleteMyProvider('${this._jsString(p.id)}')`)}
+                      ${this._upIconAction('data-line-16-regular', t('检测连通性'), `app.pingUserProvider('${this._jsString(p.id)}')`)}
+                      ${this._upIconAction('arrow-sync-16-regular', t('同步模型'), `app.refreshProviderModels('${this._jsString(p.id)}')`)}
+                      ${this._upIconAction('edit-16-regular', t('编辑'), `app.editMyProvider('${this._jsString(p.id)}')`)}
+                      ${this._upIconAction('delete-16-regular', t('删除'), `app.deleteMyProvider('${this._jsString(p.id)}')`)}
                     </div>
                   </td>
                 </tr>
@@ -74,7 +74,7 @@
           <div id="myProvidersNoMatch" class="blora-table-empty blora-empty" role="status" hidden><div class="blora-empty__title">${t('没有符合条件的供应商')}</div></div>
           </div>
         `);
-        if (window.bloraHydrateIcons) window.bloraHydrateIcons(container);
+        window.FluentIcons?.mount(container);
         this.filterMyProviders(document.getElementById('myProvidersSearch')?.value || '');
         this.updateBatchButtons();
       } catch (error) {
@@ -183,7 +183,7 @@
       bindSearch(providerSearch, (v) => this.filterMyProviders(v));
       document.getElementById('myProviderStatusFilter')?.addEventListener('change', () => this.filterMyProviders(providerSearch?.value || ''));
       bindSearch(modelSearch, (v) => this.filterMyTeamModels(v));
-      if (window.bloraHydrateIcons) window.bloraHydrateIcons(document.getElementById('myUpstreamPage'));
+      window.FluentIcons?.mount(document.getElementById('myUpstreamPage'));
     },
 
     async batchDeleteProviders() {

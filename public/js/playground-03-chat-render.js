@@ -304,9 +304,7 @@
     if (this.messages.length === 0) {
       setHTML(container, `
         <div class="pg-welcome">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--brand-blue)" stroke-width="1.5" style="margin-bottom:16px;opacity:0.6;">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
+          <span data-fluent-icon="chat-32-regular" data-fluent-size="32" style="margin-bottom:16px;opacity:0.6;color:var(--brand-blue)" aria-hidden="true"></span>
           <h2>Crant AI Playground</h2>
           <p>选择模型，开始对话。按 Enter 发送，Shift+Enter 换行。</p>
         </div>`);
@@ -355,9 +353,7 @@
       thinkingHtml = `
         <div class="pg-thinking pg-thinking-collapsed">
           <div class="pg-thinking-toggle" onclick="this.parentElement.classList.toggle('pg-thinking-expanded')">
-            <svg class="pg-thinking-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
+            <span class="pg-thinking-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span>思考过程</span>
             <span class="pg-thinking-status">已完成</span>
           </div>
@@ -497,9 +493,7 @@
     return `
       <div class="pg-thinking pg-thinking-expanded">
         <div class="pg-thinking-toggle" onclick="this.parentElement.classList.toggle('pg-thinking-expanded')">
-          <svg class="pg-thinking-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="6 9 12 15 18 9"/>
-          </svg>
+          <span class="pg-thinking-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
           <span>思考过程</span>
           <span class="pg-thinking-status">思考中...</span>
         </div>
@@ -548,29 +542,29 @@
     menu.className = 'pg-context-menu';
     setHTML(menu, `
       <div class="pg-context-menu-item" data-action="copy-text">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
         复制纯文本
       </div>
       <div class="pg-context-menu-item" data-action="copy-rich">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
         复制富文本
       </div>
       <div class="pg-context-menu-item" data-action="copy-md">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
         复制 Markdown
       </div>
       <div class="pg-context-menu-separator"></div>
       <div class="pg-context-menu-item" data-action="reply">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
+        <span data-fluent-icon="arrow-reply-16-regular" data-fluent-size="16" aria-hidden="true"></span>
         回复
       </div>
       <div class="pg-context-menu-item" data-action="fork">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg>
+        <span data-fluent-icon="branch-16-regular" data-fluent-size="16" aria-hidden="true"></span>
         Fork 对话
       </div>
       <div class="pg-context-menu-separator"></div>
       <div class="pg-context-menu-item pg-context-menu-danger" data-action="delete">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        <span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span>
         删除消息
       </div>
     `);

@@ -102,7 +102,7 @@
       if (isNeutral) {
         setHTML(element, '<span class="trend-neutral">' + t('持平') + '</span>');
       } else {
-        const arrow = isUp ? '↑' : '↓';
+        const arrow = isUp ? '<span data-fluent-icon="arrow-up-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="arrow-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>';
         const colorClass = isUp ? 'trend-up' : 'trend-down';
         setHTML(element, `<span class="${colorClass}">${arrow} ${Math.abs(change)}%</span>`);
       }

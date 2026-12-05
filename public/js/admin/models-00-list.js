@@ -249,7 +249,7 @@
           setHTML(statsContainer, `
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon blue">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/></svg>
+                <span data-fluent-icon="developer-board-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${this.modelsTotal}</span>
@@ -258,7 +258,7 @@
             </div>
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon green">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                <span data-fluent-icon="checkmark-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${enabledCount}</span>
@@ -267,7 +267,7 @@
             </div>
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon purple">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v6M12 17v6M4.22 4.22l4.24 4.24M15.54 15.54l4.24 4.24M1 12h6M17 12h6M4.22 19.78l4.24-4.24M15.54 8.46l4.24-4.24"/></svg>
+                <span data-fluent-icon="server-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${providerCount}</span>
@@ -276,7 +276,7 @@
             </div>
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon amber">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                <span data-fluent-icon="money-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">¥${Number(avgInputPrice).toFixed(4)}</span>
@@ -545,7 +545,7 @@
             <div class="model-library-item-name">
               <span class="admin-add-model-check ${selected ? 'checked' : ''}" aria-hidden="true">
                 ${selected
-                  ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>'
+                  ? '<span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span>'
                   : ''}
               </span>
               ${model.icon_url ? `<img src="${escapeHtml(model.icon_url)}" onerror="this.style.display='none'" alt="">` : ''}
@@ -617,11 +617,7 @@
       if (!shell.length) {
         setHTML(container, `
           <div class="empty-state model-library-empty" style="padding:48px 20px;text-align:center;">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" style="margin-bottom:16px;opacity:0.5;">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
-              <line x1="12" y1="22.08" x2="12" y2="12"/>
-            </svg>
+            <span data-fluent-icon="box-32-regular" data-fluent-size="32" style="margin-bottom:16px;opacity:0.5;color:var(--muted-foreground)" aria-hidden="true"></span>
             <p style="font-size:15px;color:var(--muted-foreground);margin:0;">暂无匹配的模型</p>
             <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">可调整筛选条件，或点击「添加模型」</p>
           </div>`);
@@ -666,7 +662,7 @@
                      data-admin-provider-key="${keyAttr}">
                   <div class="model-library-provider-header" style="cursor:pointer;">
                     <div class="model-library-provider-title">
-                      <svg class="collapse-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                      <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                       ${renderProviderNameTag(p.name || key)}
                       ${selectedCount > 0 ? `${'<span class="blora-badge model-item-badge owner" data-variant="info">' + t('已选')}${selectedCount}</span>` : ''}
                     </div>
@@ -892,7 +888,7 @@
         if (check) {
           check.classList.toggle('checked', selected);
           setHTML(check, selected
-            ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>'
+            ? '<span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span>'
             : '');
         }
         const badges = card.querySelector('.model-item-badges');

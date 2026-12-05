@@ -132,7 +132,7 @@
     if (!list) return;
 
     if (records.length === 0) {
-      setHTML(list, '<div class="pg-history-detail-empty"><img src="https://img.bloret.net/SF/clock?color=white" alt="" width="32" height="32" class="sf-icon" data-sf-name="clock" style="display:inline-block;vertical-align:middle;opacity:0.3;margin-bottom:8px;"><span>' + t('暂无历史记录') + '</span></div>');
+      setHTML(list, '<div class="pg-history-detail-empty"><span data-fluent-icon="clock-32-regular" data-fluent-size="32" style="opacity:0.3;margin-bottom:8px;" aria-hidden="true"></span><span>' + t('暂无历史记录') + '</span></div>');
       return;
     }
 

@@ -958,13 +958,12 @@
 
   /* ---------- Toast: copied from scaffold.js + liquid.css .app-toast ---------- */
   const TOAST_TITLE = { info: '提示', success: '已完成', warning: '需要注意', error: '操作结果尚未确认' };
-  const toastSvg = (body) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   const TOAST_ICO = {
-    success: toastSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
-    info: toastSvg('<circle cx="12" cy="12" r="8.5"/><path d="M12 16v-4.5M12 8h.01"/>'),
-    warning: toastSvg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5M12 16h.01"/>'),
-    error: toastSvg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5M12 16h.01"/>'),
-    x: toastSvg('<path d="M17 7 7 17M7 7l10 10"/>'),
+    success: window.FluentIcons ? FluentIcons.svg('checkmark-circle-20-regular', 20) : '',
+    info: window.FluentIcons ? FluentIcons.svg('info-20-regular', 20) : '',
+    warning: window.FluentIcons ? FluentIcons.svg('warning-20-regular', 20) : '',
+    error: window.FluentIcons ? FluentIcons.svg('error-circle-20-regular', 20) : '',
+    x: window.FluentIcons ? FluentIcons.svg('dismiss-20-regular', 20) : '',
   };
   function escToast(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

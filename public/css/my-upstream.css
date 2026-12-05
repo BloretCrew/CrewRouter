@@ -45,7 +45,6 @@
     padding-inline: 16px;
     font-size: 13.5px;
   }
-  & .up-toolbar .blora-button [data-icon] { display: inline-flex; inline-size: 16px; block-size: 16px; }
   & .up-search { display: block; flex: 0 1 340px; inline-size: auto; min-width: 0; }
   & .up-count { margin-inline-start: auto; color: var(--lg-fg-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
   & .up-provider-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0 0 16px; }
@@ -64,7 +63,6 @@
   & .up-row-actions { display: flex; gap: 2px; }
   & .up-row-actions .blora-button[data-size="icon"] { --blora-button-height: 32px; inline-size: 32px; padding: 0; }
   & .blora-table .blora-button[data-size="sm"] { --blora-button-height: 30px; min-height: 30px; padding-inline: 12px; font-size: 12.5px; }
-  & .blora-table .blora-button[data-size="sm"] [data-icon] { display: inline-flex; inline-size: 14px; block-size: 14px; }
   & .blora-table-wrap { animation: up-glass-in 0.36s var(--lg-ease-out) backwards; }
 }
 

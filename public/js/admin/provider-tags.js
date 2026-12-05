@@ -217,7 +217,7 @@
           const color = tag.color || 'var(--info)';
           return `<div class="provider-tag-assign-item ${has ? 'is-on' : ''}"
                        onclick="adminApp.toggleProviderTagFromDropdown('${safePid}',${tag.id})">
-            <span style="color:${color};">${has ? '✓' : '○'}</span>
+            <span style="color:${color};">${has ? '<span data-fluent-icon="checkmark-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="circle-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</span>
             <span>${escapeHtml(tag.name)}</span>
           </div>`;
         }).join(''));

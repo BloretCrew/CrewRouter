@@ -209,7 +209,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
         return `
           <div class="model-library-team" data-picker-team-index="${teamIndex}" data-team-id="${escapeHtml(String(team.team_id))}">
             <div class="model-library-team-header" onclick="app.toggleKeyModelPickerTeam(${teamIndex})">
-              <svg class="collapse-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <h3>${escapeHtml(team.team_name)}</h3>
               ${team.is_personal ? '<span class="blora-badge team-badge" data-variant="info">' + t('个人') + '</span>' : ''}
               ${team.is_default ? '<span class="blora-badge team-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
@@ -236,7 +236,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
           ${isProviderDisabled ? '<div class="provider-disabled-overlay"></div>' : ''}
           <div class="model-library-provider-header" onclick="app.toggleKeyModelPickerProvider(${teamIndex}, ${providerIndex})">
             <div class="model-library-provider-title">
-              <svg class="collapse-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               ${renderProviderNameTag(provider.provider_name)}
               ${this._renderProviderTestSummary(provider)}
               ${(provider.tags || []).map(t =>

@@ -117,10 +117,10 @@
                   ${fullKey ? `onclick="app.toggleKeyVisibility(this)" title="${t('点击显示/隐藏完整密钥')}"` : ''}>${escapeHtml(maskedKey)}</code>
             ${fullKey ? `<div class="api-key-secret-actions">
               <button type="button" class="blora-button copy-btn" data-variant="ghost" data-size="icon" aria-label="${t('显示/隐藏')}" onclick="app.toggleKeyVisibility(this.closest('.api-key-prefix').querySelector('.api-key-value'))" title="${t('显示/隐藏')}">
-                <span data-icon="eye" aria-hidden="true"></span>
+                <span data-fluent-icon="eye-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               </button>
               <button type="button" class="blora-button copy-btn" data-variant="ghost" data-size="sm" onclick="app.copyFullKey(this.closest('.api-key-prefix').querySelector('.api-key-value').dataset.fullkey, this)" title="${t('复制密钥')}">
-                <span data-icon="copy" aria-hidden="true"></span>
+                <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                 <span>复制</span>
               </button>
             </div>` : ''}

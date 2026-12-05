@@ -150,7 +150,7 @@ handleApiKeySortOver(event) {
         const eyeBtn = prefix.querySelector('.copy-btn[title="显示/隐藏"], .copy-btn[data-i18n-title="显示/隐藏"]');
         if (eyeBtn) {
           const iconName = el.dataset.visible === 'true' ? 'eye-off' : 'eye';
-          setHTML(eyeBtn, `<span data-icon="${iconName}" aria-hidden="true"></span>`);
+          setHTML(eyeBtn, `<span data-fluent-icon="${iconName}-16-regular" data-fluent-size="16" aria-hidden="true"></span>`);
         }
       }
     }

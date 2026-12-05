@@ -132,12 +132,16 @@
     if (mask) mask.addEventListener('click', function (event) { if (event.target === mask) mask.remove(); });
   }
 
+  function starIcon(on) {
+    return window.FluentIcons ? FluentIcons.svg(on ? 'star-16-filled' : 'star-16-regular', 16) : '';
+  }
+
   function starHtml(score) {
     var cls = ['', 'store-stars'];
     var html = '<span class="' + cls[1] + '">';
     for (var i = 1; i <= 5; i++) {
       var on = i <= score ? ' on' : '';
-      html += '<span class="star' + on + '">★</span>';
+      html += '<span class="star' + on + '">' + starIcon(i <= score) + '</span>';
     }
     html += '</span>';
     return html;
@@ -147,7 +151,7 @@
     var score = Number(initialScore) || 0;
     var html = '<span class="store-stars" data-star-picker="1" data-value="' + score + '">';
     for (var i = 1; i <= 5; i++) {
-      html += '<span class="star' + (i <= score ? ' on' : '') + '" data-star="' + i + '">★</span>';
+      html += '<span class="star' + (i <= score ? ' on' : '') + '" data-star="' + i + '">' + starIcon(i <= score) + '</span>';
     }
     html += '</span>';
     return html;

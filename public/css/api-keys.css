@@ -234,7 +234,6 @@
   & .api-key-secret-actions { display: flex; gap: 2px; }
   & .api-key-secret-actions .blora-button { --blora-button-height: 30px; min-height: 30px; font-size: 12.5px; }
   & .api-key-secret-actions .blora-button[data-size="icon"] { inline-size: 30px; padding: 0; }
-  & .api-key-secret-actions .blora-button [data-icon] { display: inline-flex; inline-size: 15px; block-size: 15px; }
   & .api-key-secret-actions .blora-button:hover { --blora-button-bg: var(--lg-surface); }
 
   /* 底部：路由胶囊 + 模型队列 + 更多 */

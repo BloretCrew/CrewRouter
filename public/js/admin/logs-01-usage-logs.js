@@ -50,7 +50,7 @@
     _customInstructionsBadge(count) {
       const n = parseInt(count || 0, 10);
       if (!(n > 0)) return '';
-      return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;margin-left:6px;background:color-mix(in srgb, var(--success) 15%, transparent);color:var(--status-success);" title="${n} ${t('个自定义提示词文件')}">📄 ${n}</span>`;
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;margin-left:6px;background:color-mix(in srgb, var(--success) 15%, transparent);color:var(--status-success);" title="${n} ${t('个自定义提示词文件')}"><span data-fluent-icon="document-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${n}</span>`;
     },
 
     _customInstructionsSectionHtml(log) {
@@ -74,7 +74,7 @@
         const contentPre = `<pre style="background:var(--background);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:8px 0 0;max-height:220px;overflow-y:auto;${truncated ? 'display:none;' : ''}" data-custom-inst-content="${idx}">${escapeHtml(String(item && item.content || ''))}</pre>`;
         const toggleBtn = truncated ? `<button type="button" class="blora-button" data-custom-inst-toggle="${idx}" style="margin-top:8px;" data-variant="secondary" data-size="sm">${t('查看全部')}</button>` : '';
         return `<div style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:8px;">
-          <div style="font-size:13px;font-weight:600;word-break:break-all;">📄 ${file}</div>
+          <div style="font-size:13px;font-weight:600;word-break:break-all;"><span data-fluent-icon="document-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${file}</div>
           <div style="margin-top:2px;">${detail}</div>
           ${contentPre}${toggleBtn}
         </div>`;

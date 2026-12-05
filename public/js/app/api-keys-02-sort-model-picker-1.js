@@ -26,7 +26,7 @@ showTagAssignDropdown(keyId, btnEl) {
           const has = currentTagIds.has(Number(tag.id));
           return `<div class="api-key-tag-assign-item${has ? ' is-on' : ''}"
                        onclick="app.toggleTagInDropdown(${keyId},${tag.id})">
-            <span style="color:${escapeHtml(tag.color)};">${has ? '✓' : '○'}</span>
+            <span style="color:${escapeHtml(tag.color)};">${has ? '<span data-fluent-icon="checkmark-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="circle-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</span>
             <span>${escapeHtml(tag.name)}</span>
           </div>`;
         }).join(''));

@@ -57,8 +57,7 @@
   }
 
   function scopeCheckIcon() {
-    var color = (window.themeManager && window.themeManager.resolvedTheme) === 'light' ? 'black' : 'white';
-    return '<img src="https://img.bloret.net/SF/checkmark?color=' + color + '" alt="" width="14" height="14" class="sf-icon" data-sf-name="checkmark">';
+    return window.FluentIcons ? FluentIcons.sf('checkmark', 16) : '';
   }
 
   function renderScopes(scopes) {

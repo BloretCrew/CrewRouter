@@ -64,13 +64,7 @@ class ThemeManager {
   }
 
   updateSFIcons() {
-    const color = this.resolvedTheme === 'dark' ? 'white' : 'black';
-    document.querySelectorAll('.sf-icon').forEach(img => {
-      const name = img.dataset.sfName;
-      if (name) {
-        img.src = `https://img.bloret.net/SF/${name}?color=${color}`;
-      }
-    });
+    // Fluent icons use currentColor; no per-theme URL rewriting is needed.
   }
 
   toggle() {
@@ -96,9 +90,7 @@ class ThemeManager {
 
 // Helper: create SF icon img element
 function sfIcon(name, size, className) {
-  const color = (window.themeManager?.resolvedTheme || 'dark') === 'dark' ? 'white' : 'black';
-  const cls = className ? `sf-icon ${className}` : 'sf-icon';
-  return `<img src="https://img.bloret.net/SF/${name}?color=${color}" alt="" width="${size || 20}" height="${size || 20}" class="${cls}" data-sf-name="${name}" style="display:inline-block;vertical-align:middle;">`;
+  return window.FluentIcons ? FluentIcons.sf(name, size, className) : '';
 }
 
 // Initialize theme manager

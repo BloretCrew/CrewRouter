@@ -534,16 +534,12 @@
     },
 
     getSFIcon(name, size) {
-      const color = (window.themeManager?.resolvedTheme || 'dark') === 'dark' ? 'white' : 'black';
-      return `<img src="https://img.bloret.net/SF/${name}?color=${color}" alt="" width="${size || 18}" height="${size || 18}" class="sf-icon" data-sf-name="${name}" style="display:inline-block;vertical-align:middle;">`;
+      return window.FluentIcons ? FluentIcons.sf(name, size) : '';
     },
 
-    // 模型库用 SF 图标（随主题换色，可附加 class，例如 collapse-icon）
+    // 模型库图标统一走 Fluent；className 会附加到 svg 上。
     _libIcon(name, size, className) {
-      const color = (window.themeManager?.resolvedTheme || 'dark') === 'dark' ? 'white' : 'black';
-      const s = Number(size) || 14;
-      const cls = className ? `sf-icon ${className}` : 'sf-icon';
-      return `<img src="https://img.bloret.net/SF/${encodeURIComponent(name)}?color=${color}" alt="" width="${s}" height="${s}" class="${cls}" data-sf-name="${escapeHtml(name)}" aria-hidden="true">`;
+      return window.FluentIcons ? FluentIcons.sf(name, size, className) : '';
     },
 
     async loadPersonalHome() {

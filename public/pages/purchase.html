@@ -131,6 +131,8 @@
   <script src="/js/liquid-glass.js?v=lg-23" defer></script>
   <link rel="stylesheet" href="/css/liquid-glass-pages.css?v=lg-6">
   <link rel="stylesheet" href="/css/auth-shell.css?v=lg-6">
+  <link rel="stylesheet" href="/css/fluent-icons.css">
+  <script src="/js/vendor/fluent-icons.js"></script>
 </head>
 <body class="blora-page lg-scope">
 <div style="position:absolute;top:10px;right:12px;z-index:99;"><select id="langToggle" class="btn btn-icon blora-input" title="Language" style="width:auto;height:28px;padding:0 6px;font-size:12px;cursor:pointer;">
@@ -148,7 +150,7 @@
       <nav class="sidebar-nav">
         <div class="nav-section">
           <div class="nav-item" onclick="window.location.href='/console'">
-            <img src="https://img.bloret.net/SF/arrow.backward?color=white" alt="" width="16" height="16" class="sf-icon" data-sf-name="arrow.backward">
+            <span data-fluent-icon="arrow-left-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             <span><span data-i18n="返回控制台">返回控制台</span></span>
           </div>
         </div>
@@ -194,7 +196,7 @@
 
         container.innerHTML = `
           <a href="/console" class="back-link">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            <span data-fluent-icon="arrow-left-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             返回余额
           </a>
           <div class="purchase-card">

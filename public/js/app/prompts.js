@@ -56,7 +56,7 @@
               ${data.items.map((item, idx) => `
                 <tr style="cursor:pointer;" data-prompt-idx="${idx}" title="${t('点击查看详情')}">
                   <td class="cell-clip" style="max-width:280px;">
-                    <div style="font-weight:500;display:flex;align-items:center;gap:6px;">📄 ${escapeHtml(item.file || t('(未知文件)'))}${item.truncated ? `<span style="font-size:11px;color:var(--muted-foreground);">(${t('截断存储')})</span>` : ''}</div>
+                    <div style="font-weight:500;display:flex;align-items:center;gap:6px;"><span data-fluent-icon="document-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${escapeHtml(item.file || t('(未知文件)'))}${item.truncated ? `<span style="font-size:11px;color:var(--muted-foreground);">(${t('截断存储')})</span>` : ''}</div>
                     <div style="font-size:11px;color:var(--muted-foreground);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.preview || '')}</div>
                   </td>
                   <td>${this._usageRequestSourceBadge(item.source)}</td>
@@ -161,7 +161,7 @@
             <span style="color:var(--muted-foreground);font-size:13px;">${t('完整内容')}</span>
             <pre id="promptFullContent" style="background:var(--background);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:0;max-height:360px;overflow-y:auto;">${escapeHtml(data.content || '')}</pre>
           </div>
-          <div style="padding:8px 0;"><button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.copyPromptContent(this)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>${t('复制内容')}</span></button></div>
+          <div style="padding:8px 0;"><button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.copyPromptContent(this)"><span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('复制内容')}</span></button></div>
           ${refsHtml}
         `);
       } catch (error) {

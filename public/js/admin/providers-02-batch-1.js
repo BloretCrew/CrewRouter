@@ -49,7 +49,7 @@ setProviderView(mode) {
                   <span class="admin-card-row-label">密钥模式</span>
                   <span class="admin-card-row-value">
                     ${isScriptKey
-                      ? `${'<span style="color:var(--warning);">' + t('⚡ 脚本')}${hasError ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}">⚠️</span>` : ''}</span>`
+                      ? `${'<span style="color:var(--warning);"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ' + t('脚本')}${hasError ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}" data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>` : ''}</span>`
                       : ((provider.api_key_count || 0) > 1
                         ? `${'<span>' + t('固定 ·')}${provider.api_key_count} Key${provider.api_key_select_mode === 'weight' ? t(' · 权重') : ''}</span>`
                         : '<span style="color:var(--muted-foreground);">' + t('固定') + '</span>')}

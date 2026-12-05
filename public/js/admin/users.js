@@ -37,7 +37,7 @@
           setHTML(statsContainer, `
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon blue">
-                <img src="https://img.bloret.net/SF/person.2?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="person.2">
+                <span data-fluent-icon="people-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${totalUsers}</span>
@@ -46,7 +46,7 @@
             </div>
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon purple">
-                <img src="https://img.bloret.net/SF/shield?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="shield">
+                <span data-fluent-icon="shield-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${adminCount}</span>
@@ -55,7 +55,7 @@
             </div>
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon green">
-                <img src="https://img.bloret.net/SF/checkmark.seal?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="checkmark.seal">
+                <span data-fluent-icon="certificate-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${verifiedCount}</span>
@@ -64,7 +64,7 @@
             </div>
             <div class="admin-stat-card">
               <div class="admin-stat-card-icon amber">
-                <img src="https://img.bloret.net/SF/plus.circle?color=white" alt="" width="20" height="20" class="sf-icon" data-sf-name="plus.circle">
+                <span data-fluent-icon="add-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${Number(totalBalance).toFixed(0)}</span>

@@ -1,4 +1,3 @@
-import '/blora/icons-full.js?v=2.1.0';
 import { createFormController, createTableController, message, hydrateIcons } from '/blora/index.js?v=2.1.0';
 
 hydrateIcons(document);

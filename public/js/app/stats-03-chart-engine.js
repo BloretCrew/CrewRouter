@@ -138,7 +138,7 @@
       if (isNeutral) {
         setHTML(element, '<span class="trend-neutral">' + t('持平') + '</span>');
       } else {
-        const arrow = isUp ? '↑' : '↓';
+        const arrow = isUp ? '<span data-fluent-icon="arrow-up-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="arrow-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>';
         const colorClass = isUp ? 'trend-up' : 'trend-down';
         setHTML(element, `<span class="${colorClass}">${arrow} ${Math.abs(change)}%</span>`);
       }
@@ -176,7 +176,7 @@
           const requests = parseInt(h.requests || 0);
           const timeRange = `${hour}:00 - ${hour + 1}:00`;
           return `<div class="stats-insight-item">
-            <span class="stats-insight-rank">${i === 0 ? '🔥' : i === 1 ? '⚡' : '📊'}</span>
+            <span class="stats-insight-rank">${i === 0 ? '<span data-fluent-icon="trophy-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : i === 1 ? '<span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="data-bar-vertical-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</span>
             <span class="stats-insight-name">${timeRange}</span>
             <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
           </div>`;

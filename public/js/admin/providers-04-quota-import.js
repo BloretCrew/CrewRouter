@@ -22,7 +22,7 @@ renderGlobalProxyPoolList() {
         div.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--card);border:1px solid var(--border);border-radius:6px;margin-bottom:4px;font-size:13px;';
         setHTML(div, `
           <code style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.url.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code>
-          <button type="button" class="blora-button" title="${t('删除')}" style="font-size:14px;color:var(--destructive);" data-variant="secondary" data-size="icon">🗑️</button>`);
+          <button type="button" class="blora-button" title="${t('删除')}" style="font-size:14px;color:var(--destructive);" data-variant="secondary" data-size="icon"><span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`);
         div.querySelector('button').onclick = () => this.removeGlobalProxy(p.id);
         fragment.appendChild(div);
       }

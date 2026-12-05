@@ -485,8 +485,8 @@
           <div class="ak-member-row">
             <div class="ak-member-id"><span class="ak-member-name">${escapeHtml(member.username || '—')}</span><span class="ak-member-email">${escapeHtml(member.email || '—')}</span></div>
             <button type="button" class="blora-button" onclick="app.removeKeyMember(${member.id})" data-variant="secondary" data-size="sm">${t('移除')}</button>
-          </div>`).join('') : `<div class="blora-empty" role="status"><div class="blora-empty__icon"><span data-icon="inbox"></span></div><div class="blora-empty__title">${t('暂无共同成员')}</div></div>`);
-        window.bloraHydrateIcons?.(list);
+          </div>`).join('') : `<div class="blora-empty" role="status"><div class="blora-empty__icon"><span data-fluent-icon="mail-inbox-32-regular" data-fluent-size="32"></span></div><div class="blora-empty__title">${t('暂无共同成员')}</div></div>`);
+        window.FluentIcons?.mount(list);
       } catch (error) {
         setHTML(list, `<div class="ak-dialog-error" role="alert">${escapeHtml(error.message)}</div>`);
       }

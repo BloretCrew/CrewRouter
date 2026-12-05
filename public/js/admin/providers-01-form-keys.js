@@ -46,9 +46,7 @@
     _providerEmptyStateHtml() {
       return `
         <div class="admin-empty-state provider-empty-state">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
-          </svg>
+          <span data-fluent-icon="briefcase-32-regular" data-fluent-size="32" aria-hidden="true"></span>
           <p class="provider-empty-title">还没有供应商</p>
           <p class="provider-empty-desc">连接上游 API，导入模型后即可在模型管理中启用。</p>
           <ol class="provider-empty-steps">
@@ -110,7 +108,7 @@
         setHTML(statsContainer, `
           <div class="admin-stat-card admin-stat-card-clickable ${scopeVal === 'global' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('global')" title="${t('筛选全局供应商')}">
             <div class="admin-stat-card-icon blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              <span data-fluent-icon="pulse-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${globalCount}</span>
@@ -119,7 +117,7 @@
           </div>
           <div class="admin-stat-card admin-stat-card-clickable ${scopeVal === 'user' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('user')" title="${t('筛选用户供应商')}">
             <div class="admin-stat-card-icon purple">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span data-fluent-icon="people-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${userCount}</span>
@@ -128,7 +126,7 @@
           </div>
           <div class="admin-stat-card admin-stat-card-clickable ${statusVal === 'enabled' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('enabled')" title="${t('筛选已启用')}">
             <div class="admin-stat-card-icon green">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              <span data-fluent-icon="checkmark-circle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${enabledCount}</span>
@@ -137,7 +135,7 @@
           </div>
           <div class="admin-stat-card admin-stat-card-clickable ${keyModeVal === 'script' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('script')" title="${t('筛选脚本模式')}">
             <div class="admin-stat-card-icon amber">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              <span data-fluent-icon="code-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${scriptCount}</span>
@@ -243,7 +241,7 @@
           <button class="blora-button" title="${t('同步模型')}" onclick="adminApp.fetchProviderModels('${pid}')" data-variant="secondary" data-size="sm">同步模型</button>
           <button class="blora-button" title="${t('编辑')}" onclick="adminApp.editProviderById('${pid}')" data-variant="secondary" data-size="sm">编辑</button>
           <div class="provider-row-more-wrap">
-            <button type="button" class="blora-button" data-row-menu-btn="${pid}" title="${t('更多操作')}" onclick="adminApp.toggleProviderRowMenu('${pid}', event)" data-variant="secondary" data-size="sm">更多 ▾</button>
+            <button type="button" class="blora-button" data-row-menu-btn="${pid}" title="${t('更多操作')}" onclick="adminApp.toggleProviderRowMenu('${pid}', event)" data-variant="secondary" data-size="sm">更多 <span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
             <div class="provider-row-dropdown" id="provider-row-menu-${pid}" style="display:none;" role="menu">
               <button type="button" class="provider-more-item" data-trace-provider="${pid}" role="menuitem">${t('模型归因')}</button>
               <button type="button" class="provider-more-item" id="${pingBtnId}" onclick="adminApp.pingProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">检测连通性</button>
@@ -288,11 +286,11 @@
               const lastError = provider.key_last_error;
               const hasError = isScriptKey && lastError && lastError.trim();
               const errorIcon = hasError
-                ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}">⚠️</span>`
+                ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}" data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>`
                 : '';
               const keyCount = provider.api_key_count || 0;
               const keyModeDisplay = isScriptKey
-                ? `<span style="color:var(--warning);font-size:12px;" title="${t('脚本刷新模式')}${hasError ? '\n上次错误: ' + escapeHtml(lastError) : ''}">⚡ ${t('脚本')}${errorIcon}</span>`
+                ? `<span style="color:var(--warning);font-size:12px;" title="${t('脚本刷新模式')}${hasError ? '\n上次错误: ' + escapeHtml(lastError) : ''}"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('脚本')}${errorIcon}</span>`
                 : (keyCount > 1
                   ? `<span style="font-size:12px;" title="${provider.api_key_select_mode === 'weight' ? t('权重模式') : t('顺序模式')}">${t('固定 ·')}${keyCount} Key${provider.api_key_select_mode === 'weight' ? t(' · 权重') : ''}</span>`
                   : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('固定') + '</span>');
@@ -462,8 +460,8 @@
               <button type="button" class="provider-api-key-toggle" data-key-index="${index}"
                 onclick="adminApp.toggleProviderApiKeyVisibility(${index}, this)"
                 title="${t('显示 Key')}" aria-label="${t('显示 Key')}">
-                <svg class="provider-api-key-eye-show" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                <svg class="provider-api-key-eye-hide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                <span class="provider-api-key-eye-show" data-fluent-icon="eye-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+                <span class="provider-api-key-eye-hide" data-fluent-icon="eye-off-16-regular" data-fluent-size="16" style="display:none;" aria-hidden="true"></span>
               </button>
             </div>
             <div class="provider-api-key-main-badge-wrap">${mainBadge}</div>

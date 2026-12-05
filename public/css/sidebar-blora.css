@@ -160,7 +160,7 @@
   text-decoration: none;
 }
 .business-sidebar-navigation .blora-sidebar-nav__link > .sf-icon,
-.business-sidebar-navigation .blora-sidebar-nav__link > svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.business-sidebar-navigation .blora-sidebar-nav__link > svg { width: 1rem; height: 1rem; flex: none; }
 .business-sidebar-navigation .blora-sidebar-nav__group-label {
   padding: var(--blora-space-4) var(--blora-space-3) var(--blora-space-1);
   color: var(--blora-color-text-muted);

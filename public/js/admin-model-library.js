@@ -95,7 +95,7 @@
       this.renderSelection();
       this.bindMoreFilters();
       this.bindSticky();
-      window.bloraHydrateIcons?.(this.container);
+      window.FluentIcons?.mount(this.container);
       window.CrewRouterLiquid?.scan?.();
       if (focusFilter) {
         const control = this.container.querySelector(`[data-filter="${focusFilter}"]`);
@@ -167,7 +167,7 @@
               <h3>${html('供应商额度')}</h3>
               <p>${html('最后有效观测，非实时余额；查询失败时可能保留旧值。')}</p>
             </div>
-            <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html('刷新额度')}" aria-label="${html('刷新额度')}"><span data-icon="refresh-cw" aria-hidden="true"></span></button>
+            <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html('刷新额度')}" aria-label="${html('刷新额度')}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
           </div>
           <div class="aml-quota-host" data-quota-scope="admin" data-quota-context="overview"></div>
         </div>
@@ -211,7 +211,7 @@
       this.syncControls();
       this.loadQuotaOverview();
       this.loadTeams();
-      window.bloraHydrateIcons?.(container);
+      window.FluentIcons?.mount(container);
       window.CrewRouterLiquid?.scan?.();
       return this;
     }
@@ -487,7 +487,7 @@
       const directory = this.container.querySelector('.aml-directory');
       directory.innerHTML = this.providers.map(provider => window.AdminLibraryConsoleView.provider(this, provider)).join('') || `<div class="aml-empty"><strong>${html('没有符合条件的供应商')}</strong><p>${html('清空筛选，或进入供应商管理添加供应商。')}</p>${button('reset', '清空筛选')}${button('manage-providers', '供应商管理')}</div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
-      window.bloraHydrateIcons?.(directory);
+      window.FluentIcons?.mount(directory);
     }
 
     providerElement(id) {
@@ -528,7 +528,7 @@
       if (!group || !element) return;
       element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。')}</div>`;
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
-      window.bloraHydrateIcons?.(element);
+      window.FluentIcons?.mount(element);
       this.renderSelection();
     }
 

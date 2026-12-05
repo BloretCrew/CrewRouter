@@ -295,7 +295,7 @@ async loadProviderQuota() {
         return `
           <div class="model-library-team" data-team-index="${teamIndex}" data-team-id="${escapeHtml(String(team.team_id))}">
             <div class="model-library-team-header" onclick="app.toggleTeam(${teamIndex})">
-              <span class="ml-collapse-icon" data-icon="chevron-down" aria-hidden="true"></span>
+              <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <h3>${escapeHtml(team.team_name)}</h3>
               ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
               ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
@@ -339,7 +339,7 @@ async loadProviderQuota() {
                 ${isProviderDisabled ? '<div class="provider-disabled-overlay"></div>' : ''}
                 <div class="model-library-provider-header" onclick="app.toggleProvider(${teamIndex}, ${providerIndex})">
                   <div class="model-library-provider-title">
-                    <span class="ml-collapse-icon" data-icon="chevron-down" aria-hidden="true"></span>
+                    <span class="ml-collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
                     ${this._mlClass(renderProviderNameTag(provider.provider_name, { tag: false }))}
                     ${this._renderLibraryTestSummaryTag(provider)}
                     ${(provider.tags || []).map(t =>
@@ -352,7 +352,7 @@ async loadProviderQuota() {
                   <div class="model-library-provider-actions">
                     ${this._providerHasFailures(provider) ? `<span class="ml-provider-fail-text">${t('失败')}</span>` : ''}
                     <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
-                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" data-icon="radio-tower" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"></button>
+                    <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
                     ${this._renderLibraryMoreMenu(providerMoreItems)}
                     <span class="ml-provider-model-count">${displayCount} 个模型</span>
                   </div>
@@ -372,8 +372,8 @@ async loadProviderQuota() {
           </div>
         `;
       }).join(''));
-      // data-icon 按钮（测速等）在动态渲染后补上 Blora 图标
-      window.bloraHydrateIcons?.(container);
+      // 动态渲染后补齐 Fluent 图标
+      window.FluentIcons?.mount(container);
       // page2-step2b：供应商默认展开，进页即加载模型卡片
       this._expandLibraryProvidersInitial(container);
     }

@@ -23,7 +23,7 @@ copyFullKey(key, btnEl) {
           const btn = btnEl || event?.target?.closest('.copy-btn');
           if (btn) {
             const origChildren = [...btn.childNodes].map(node => node.cloneNode(true));
-            setHTML(btn, raw(`<span data-icon="check" aria-hidden="true"></span><span>${t('已复制')}</span>`));
+            setHTML(btn, raw(`<span data-fluent-icon="checkmark-16-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('已复制')}</span>`));
             setTimeout(() => {
               clearChildren(btn);
               origChildren.forEach(node => btn.appendChild(node.cloneNode(true)));
