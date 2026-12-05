@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { buildPages } = require('../tui/pages');
 
 const runtime = isAdmin => ({ client: { isAdmin }, cfg: { tui: { days: 30 } }, profileName: 'test' });
@@ -111,4 +114,63 @@ test('policy member single offboarding requires confirmation and posts the reaso
   await row.run({ choose: async () => 'offboard', ask: async () => '离职', confirm: async () => true, notify() {}, refresh: async () => {} });
   const write = calls.find(call => call.path === '/api/admin/policy-members/7/offboard');
   assert.deepEqual(write.options.body, { reason: '离职' });
+});
+
+test('policy version history rolls back through the web endpoint after confirmation', async () => {
+  const calls = [];
+  const api = async (path, options = {}) => {
+    calls.push({ path, options });
+    if (path === '/api/admin/policies') return { items: [{ id: 5, name: 'Policy Five', scope_type: 'team', effect: 'deny', action: 'block', enabled: true, status: 'published' }], total: 1, page: 1, limit: 30 };
+    if (path === '/api/admin/policies/5') return { policy: { id: 5, name: 'Policy Five', scope_type: 'team', scope_id: 2, effect: 'deny', action: 'block', status: 'published', version: 3, enabled: true } };
+    if (path === '/api/admin/policies/5/versions') return [{ version: 3, change_summary: 'current', created_at: '2026-11-20T00:00:00Z' }, { version: 2, change_summary: 'before edit', created_at: '2026-11-19T00:00:00Z' }];
+    return {};
+  };
+  const result = await pageById('admin-policies').load(api);
+  const queue = ['versions', '2'];
+  await result.sections.find(section => section.title === '策略列表').rows[0].run({
+    choose: async () => queue.shift(),
+    confirm: async () => true, notify() {}, refresh: async () => {},
+  });
+  const write = calls.find(call => call.path === '/api/admin/policies/5/rollback/2');
+  assert.equal(write.options.method, 'POST');
+});
+
+test('policy templates, JSON export and import follow the web endpoints', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-policy-test-'));
+  try {
+    const calls = [];
+    const api = async (path, options = {}) => {
+      calls.push({ path, options });
+      if (path === '/api/admin/policies') return { items: [], total: 0, page: 1, limit: 30 };
+      if (path === '/api/admin/policies/templates') return [{ key: 'work-hours-block', name: '工作时段禁止使用', description: '工作日拦截', scope_type: 'team' }];
+      if (path === '/api/admin/policy-teams') return [{ id: 2, name: 'Team Two' }];
+      if (path === '/api/admin/policy-users') return { items: [] };
+      if (path === '/api/admin/policies/export') return { version: 1, exported_at: '2026-11-25T00:00:00Z', policies: [{ name: 'Exported', scope_type: 'global', effect: 'deny', action: 'block', conditions: {} }] };
+      if (path === '/api/admin/policies/import') return { dry_run: options.body.dry_run, results: [{ index: 0, name: 'Imported', ok: true }] };
+      return {};
+    };
+    const result = await pageById('admin-policies').load(api);
+    await result.actions.find(action => action.label === '从模板创建策略').run({
+      choose: async title => ({ '选择策略模板': 'work-hours-block', '选择策略作用域': 'team', '选择团队': '2' })[title] ?? null,
+      ask: async () => '模板策略',
+      confirm: async () => true, notify() {}, refresh: async () => {},
+    });
+    const templateCall = calls.find(call => call.path === '/api/admin/policies/from-template');
+    assert.deepEqual(templateCall.options.body, { key: 'work-hours-block', name: '模板策略', scope_type: 'team', scope_id: 2 });
+    const exportPath = path.join(directory, 'policies.json');
+    await result.actions.find(action => action.label === '导出策略 JSON').run({
+      ask: async () => exportPath, confirm: async () => true, notify() {}, refresh: async () => {},
+    });
+    const exported = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+    assert.equal(exported.policies[0].name, 'Exported');
+    const importPath = path.join(directory, 'import.json');
+    fs.writeFileSync(importPath, JSON.stringify({ policies: [{ name: 'Imported', scope_type: 'global', effect: 'deny', action: 'block', conditions: {} }] }));
+    await result.actions.find(action => action.label === '从 JSON 导入策略').run({
+      ask: async () => importPath, confirm: async () => true, show: async () => {}, notify() {}, refresh: async () => {},
+    });
+    const imports = calls.filter(call => call.path === '/api/admin/policies/import');
+    assert.deepEqual(imports.map(call => call.options.body.dry_run), [true, false]);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
