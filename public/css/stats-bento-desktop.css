@@ -1,7 +1,6 @@
 /* =========================================================================
-   CrewRouter Desktop Statistics — Modular Bento Dashboard
-   Inspired by macOS glassmorphic widget grids, adapted strictly to
-   CrewRouter's LLM routing & usage domain (Desktop > 640px only).
+   CrewRouter Desktop Statistics — Modular Bento Layout (> 640px)
+   Clean, restrained glassmorphic grid using real CrewRouter metrics only.
    ========================================================================= */
 
 .cr-bento-root {
@@ -9,8 +8,6 @@
 }
 
 @media (min-width: 641px) {
-  /* When Bento is active on desktop, hide legacy scattered overview blocks
-     while keeping DOM nodes intact for any legacy ID readers & mobile views. */
   :is(#statsPage, #adminStatsPage).cr-bento-enabled .stats-overview-grid,
   :is(#statsPage, #adminStatsPage).cr-bento-enabled #cacheHitSection,
   :is(#statsPage, #adminStatsPage).cr-bento-enabled .today-yesterday-grid,
@@ -21,23 +18,21 @@
   .cr-bento-root {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     margin-block-end: 20px;
   }
 
-  /* ---------- Top Row: 1fr (Status/Spectrum) + 2fr (Hourly/Live Strip) ---------- */
   .cr-bento-top {
     display: grid;
-    grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
-    gap: 14px;
+    grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr);
+    gap: 12px;
     align-items: stretch;
   }
 
-  /* ---------- Bottom Grid: 3 Columns (10-Day Range | Pulse+2x2 | Distribution) ---------- */
   .cr-bento-main {
     display: grid;
-    grid-template-columns: minmax(260px, 1.05fr) minmax(300px, 1.2fr) minmax(270px, 1.05fr);
-    gap: 14px;
+    grid-template-columns: minmax(250px, 1fr) minmax(290px, 1.15fr) minmax(260px, 1fr);
+    gap: 12px;
     align-items: stretch;
   }
 
@@ -53,23 +48,19 @@
     }
   }
 
-  /* ---------- Base Bento Glass Card ---------- */
   .cr-bento-card {
-    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
     padding: 16px 18px;
     border: 1px solid var(--lg-glass-border, var(--border));
-    border-radius: 20px;
+    border-radius: 18px;
     background-color: var(--lg-card-bg, var(--card));
     background-image: var(--lg-sheen, none);
-    box-shadow: var(--lg-rim, none), var(--lg-shadow-card, 0 2px 12px rgba(0, 0, 0, 0.08));
+    box-shadow: var(--lg-rim, none), var(--lg-shadow-card, 0 1px 8px rgba(0, 0, 0, 0.06));
     backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     color: var(--lg-fg, var(--foreground));
-    transition: transform var(--lg-dur-fast, 0.15s) var(--lg-ease, ease),
-                box-shadow var(--lg-dur-fast, 0.15s) var(--lg-ease, ease);
   }
 
   .cr-bento-card-head {
@@ -85,8 +76,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    font-weight: 500;
     color: var(--lg-fg-secondary, var(--muted-foreground));
     min-width: 0;
     white-space: nowrap;
@@ -98,91 +88,62 @@
     flex: none;
     width: 14px;
     height: 14px;
-    opacity: 0.85;
+    opacity: 0.75;
   }
 
   .cr-bento-card-action {
     border: 0;
     background: transparent;
     padding: 2px 6px;
-    border-radius: 8px;
-    font-size: 11.5px;
+    border-radius: 6px;
+    font-size: 12px;
     font-weight: 500;
-    color: var(--lg-accent-ink, var(--lg-accent, var(--info)));
+    color: var(--lg-fg-secondary, var(--muted-foreground));
     cursor: pointer;
     white-space: nowrap;
-    transition: background-color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
   }
 
   .cr-bento-card-action:hover {
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.12));
+    color: var(--lg-fg, var(--foreground));
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.1));
   }
 
-  /* ---------- Top-Left: Efficiency / Health Spectrum Card ---------- */
-  .cr-bento-spectrum-main {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    margin-block-end: 4px;
-  }
-
+  /* ---------- Top-Left: Primary Ratio Card ---------- */
   .cr-bento-big-num {
     font-family: var(--lg-font-display, inherit);
-    font-size: 32px;
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -0.025em;
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     color: var(--lg-fg, var(--foreground));
   }
 
-  .cr-bento-status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 8px;
+  .cr-bento-bar-track {
+    height: 6px;
+    margin-block: 14px 10px;
     border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--cr-pill-tint, var(--lg-green, #10b981)) 16%, transparent);
-    color: var(--cr-pill-tint, var(--lg-green-ink, #10b981));
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.15));
+    overflow: hidden;
   }
 
-  .cr-bento-spectrum-track {
-    position: relative;
-    height: 7px;
-    margin-block: 14px 12px;
+  .cr-bento-bar-fill {
+    height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg,
-      #ef4444 0%,
-      #f59e0b 32%,
-      #10b981 65%,
-      #0ea5e9 85%,
-      #8b5cf6 100%
-    );
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
-  }
-
-  .cr-bento-spectrum-dot {
-    position: absolute;
-    top: 50%;
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    background: #ffffff;
-    border: 2.5px solid var(--lg-fg, #111827);
-    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
-    transform: translate(-50%, -50%);
-    transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    background: var(--lg-accent, #3b82f6);
+    transition: width 0.3s ease;
   }
 
   .cr-bento-subline {
     margin-top: auto;
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.45;
     color: var(--lg-fg-secondary, var(--muted-foreground));
+    font-variant-numeric: tabular-nums;
   }
 
-  /* ---------- Top-Right: 24h Rhythm Strip / Provider Strip ---------- */
+  /* ---------- Top-Right: Horizontal Strip (Hourly / Providers) ---------- */
   .cr-bento-strip {
     display: flex;
     align-items: stretch;
@@ -193,35 +154,26 @@
   }
 
   .cr-bento-strip-item {
-    flex: 1 0 46px;
+    flex: 1 0 42px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 4px;
-    border-radius: 12px;
+    padding: 6px 4px;
+    border-radius: 10px;
     text-align: center;
-    transition: background-color 0.15s ease;
   }
 
   .cr-bento-strip-item:hover {
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.1));
-  }
-
-  .cr-bento-strip-item.is-now {
-    background: color-mix(in srgb, var(--lg-accent, #3b82f6) 14%, transparent);
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.08));
   }
 
   .cr-bento-strip-time {
-    font-size: 11.5px;
-    font-weight: 600;
+    font-size: 11px;
     color: var(--lg-fg-secondary, var(--muted-foreground));
     white-space: nowrap;
-  }
-
-  .cr-bento-strip-item.is-now .cr-bento-strip-time {
-    color: var(--lg-accent-ink, var(--lg-accent, #3b82f6));
+    font-variant-numeric: tabular-nums;
   }
 
   .cr-bento-strip-bar-wrap {
@@ -233,27 +185,31 @@
   }
 
   .cr-bento-strip-bar {
-    width: 8px;
-    min-height: 4px;
+    width: 6px;
+    min-height: 3px;
     border-radius: 999px;
-    background: linear-gradient(180deg, var(--lg-accent, #3b82f6), color-mix(in srgb, var(--lg-accent, #3b82f6) 45%, transparent));
-    transition: height 0.3s ease;
+    background: var(--lg-accent, #3b82f6);
+    opacity: 0.72;
   }
 
-  .cr-bento-strip-item.is-peak .cr-bento-strip-bar {
-    background: linear-gradient(180deg, var(--lg-orange, #f59e0b), var(--lg-red, #ef4444));
-    box-shadow: 0 0 8px color-mix(in srgb, var(--lg-orange, #f59e0b) 45%, transparent);
+  .cr-bento-strip-item.is-now .cr-bento-strip-time {
+    color: var(--lg-fg, var(--foreground));
+    font-weight: 600;
+  }
+
+  .cr-bento-strip-item.is-now .cr-bento-strip-bar {
+    opacity: 1;
   }
 
   .cr-bento-strip-val {
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--lg-fg, var(--foreground));
     white-space: nowrap;
   }
 
-  /* ---------- Left Column: 10-Day Usage Range List ---------- */
+  /* ---------- Left Column: Daily List ---------- */
   .cr-bento-col-daily {
     height: 100%;
   }
@@ -261,16 +217,15 @@
   .cr-bento-range-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
     flex: 1;
   }
 
   .cr-bento-range-row {
     display: grid;
-    grid-template-columns: 52px 54px minmax(64px, 1fr) 58px;
+    grid-template-columns: 48px 54px minmax(52px, 1fr) 56px;
     align-items: center;
     gap: 8px;
-    padding: 7px 4px;
+    padding: 8px 2px;
     border-bottom: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.14));
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
@@ -281,7 +236,7 @@
   }
 
   .cr-bento-range-day {
-    font-weight: 600;
+    font-weight: 500;
     color: var(--lg-fg, var(--foreground));
     white-space: nowrap;
   }
@@ -295,7 +250,7 @@
 
   .cr-bento-range-track {
     position: relative;
-    height: 6px;
+    height: 5px;
     border-radius: 999px;
     background: var(--lg-chip-bg, rgba(127, 127, 127, 0.14));
     overflow: hidden;
@@ -307,147 +262,73 @@
     top: 0;
     bottom: 0;
     border-radius: 999px;
-    background: linear-gradient(90deg, var(--lg-teal, #14b8a6), var(--lg-accent, #3b82f6));
-  }
-
-  .cr-bento-range-fill.is-high {
-    background: linear-gradient(90deg, var(--lg-accent, #3b82f6), var(--lg-orange, #f59e0b));
+    background: var(--lg-accent, #3b82f6);
+    opacity: 0.78;
   }
 
   .cr-bento-range-right {
+    text-align: right;
+    font-weight: 500;
+    color: var(--lg-fg, var(--foreground));
+    white-space: nowrap;
+  }
+
+  /* ---------- Middle Column: Today vs Yesterday + 2x2 Tiles ---------- */
+  .cr-bento-col-mid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .cr-bento-compare-table {
+    display: grid;
+    grid-template-columns: minmax(60px, 1fr) repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    align-items: center;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cr-bento-compare-head {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--lg-fg-tertiary, var(--muted-foreground));
+    text-align: right;
+  }
+
+  .cr-bento-compare-label {
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-bento-compare-val {
     text-align: right;
     font-weight: 600;
     color: var(--lg-fg, var(--foreground));
     white-space: nowrap;
   }
 
-  /* ---------- Middle Column: Pulse + Radial Gauge & 2x2 Tiles ---------- */
-  .cr-bento-col-mid {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .cr-bento-pulse-body {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-  }
-
-  .cr-bento-kv-list {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .cr-bento-kv-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.14));
-    font-size: 12.5px;
-  }
-
-  .cr-bento-kv-row:last-child {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .cr-bento-kv-label {
+  .cr-bento-compare-val.is-muted {
+    font-weight: 500;
     color: var(--lg-fg-secondary, var(--muted-foreground));
-    white-space: nowrap;
-  }
-
-  .cr-bento-kv-val {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--lg-fg, var(--foreground));
-    white-space: nowrap;
-  }
-
-  .cr-bento-delta {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 1px 6px;
-    border-radius: 999px;
-  }
-
-  .cr-bento-delta.is-up {
-    background: color-mix(in srgb, var(--lg-green, #10b981) 15%, transparent);
-    color: var(--lg-green-ink, #10b981);
-  }
-
-  .cr-bento-delta.is-down {
-    background: color-mix(in srgb, var(--lg-red, #ef4444) 15%, transparent);
-    color: var(--lg-red-ink, #ef4444);
-  }
-
-  .cr-bento-gauge {
-    flex: none;
-    width: 96px;
-    height: 96px;
-    display: grid;
-    place-items: center;
-    position: relative;
-  }
-
-  .cr-bento-gauge svg {
-    width: 96px;
-    height: 96px;
-    display: block;
-  }
-
-  .cr-bento-gauge-center {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    pointer-events: none;
-  }
-
-  .cr-bento-gauge-num {
-    font-family: var(--lg-font-display, inherit);
-    font-size: 17px;
-    font-weight: 700;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-    color: var(--lg-fg, var(--foreground));
-  }
-
-  .cr-bento-gauge-sub {
-    font-size: 10px;
-    color: var(--lg-fg-tertiary, var(--muted-foreground));
-    margin-top: 2px;
   }
 
   .cr-bento-tiles {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    gap: 12px;
     flex: 1;
   }
 
   .cr-bento-tile {
     padding: 14px 16px;
     justify-content: space-between;
-    min-height: 122px;
+    min-height: 112px;
   }
 
   .cr-bento-tile-val {
     font-family: var(--lg-font-display, inherit);
     font-size: 24px;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.15;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -460,62 +341,39 @@
     color: var(--lg-fg-secondary, var(--muted-foreground));
     margin-top: 6px;
     line-height: 1.35;
+    font-variant-numeric: tabular-nums;
   }
 
-  .cr-bento-mini-bar {
-    display: flex;
-    height: 5px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.16));
-    margin-top: 8px;
-  }
-
-  .cr-bento-mini-bar-in {
-    background: var(--lg-purple, #8b5cf6);
-  }
-
-  .cr-bento-mini-bar-out {
-    background: var(--lg-teal, #14b8a6);
-  }
-
-  /* ---------- Right Column: Visual Distribution Cluster + Breakdown ---------- */
+  /* ---------- Right Column: Model & Client Breakdown ---------- */
   .cr-bento-col-dist {
     height: 100%;
   }
 
-  .cr-bento-cluster-canvas {
-    position: relative;
-    height: 184px;
-    border-radius: 14px;
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.08));
-    border: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.12));
-    overflow: hidden;
-    margin-block-end: 12px;
-  }
-
-  .cr-bento-cluster-canvas svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-
-  .cr-bento-dist-list {
+  .cr-bento-dist-group {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    flex: 1;
+  }
+
+  .cr-bento-dist-group + .cr-bento-dist-group {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.14));
+  }
+
+  .cr-bento-dist-subhead {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--lg-fg-tertiary, var(--muted-foreground));
   }
 
   .cr-bento-dist-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 5px 6px;
-    border-radius: 10px;
+    flex-direction: column;
+    gap: 4px;
+    padding: 3px 4px;
+    border-radius: 8px;
     font-size: 12.5px;
-    transition: background-color 0.15s ease;
   }
 
   .cr-bento-dist-row.is-clickable {
@@ -523,13 +381,17 @@
   }
 
   .cr-bento-dist-row.is-clickable:hover {
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.1));
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.08));
+  }
+
+  .cr-bento-dist-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
   .cr-bento-dist-name {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -538,27 +400,34 @@
     color: var(--lg-fg, var(--foreground));
   }
 
-  .cr-bento-dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
   .cr-bento-dist-val {
     flex: none;
     font-variant-numeric: tabular-nums;
-    font-weight: 600;
     color: var(--lg-fg-secondary, var(--muted-foreground));
     font-size: 12px;
+  }
+
+  .cr-bento-dist-bar {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.14));
+    overflow: hidden;
+  }
+
+  .cr-bento-dist-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--lg-accent, #3b82f6);
+    opacity: 0.78;
   }
 
   .cr-bento-empty {
     display: grid;
     place-items: center;
     height: 100%;
-    min-height: 80px;
-    font-size: 12.5px;
+    min-height: 72px;
+    font-size: 12px;
     color: var(--lg-fg-tertiary, var(--muted-foreground));
   }
 }
