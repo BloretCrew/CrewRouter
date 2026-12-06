@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=lg-3">
   <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
-  <link rel="stylesheet" href="/css/config-dialog-blora.css?v=shell-cmd-20260326">
+  <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
   <link rel="stylesheet" href="/css/stats-blora.css?v=lg-10">
   <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=20261206b">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
@@ -2197,182 +2197,265 @@
   </blora-dialog>
 
   <!-- 配置工具选择模态框 -->
-  <blora-dialog id="configToolSelectModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="configToolSelectTitle">
+  <blora-dialog id="configToolSelectModal" class="lg-scope" size="lg" style="--blora-dialog-max-width:740px;" role="dialog" aria-modal="true" aria-labelledby="configToolSelectTitle">
     <span slot="title" id="configToolSelectTitle"><span data-i18n="生成配置">生成配置</span></span>
-    <div class="modal-content" style="max-width:420px;">
-      <div class="modal-header"></div>
-      <div class="modal-body">
-        <p style="color:var(--muted-foreground);margin-bottom:16px;font-size:13px;"><span data-i18n="选择你要配置的工具：">选择你要配置的工具：</span></p>
-        <div class="config-tool-list">
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('claude')">
+    <div class="cfg-stack">
+      <div class="cfg-toolbar">
+        <div class="cfg-search-wrap">
+          <input type="search" id="configToolSearch" class="blora-input cfg-search-input" placeholder="搜索客户端或配置文件路径…" data-i18n-placeholder="搜索客户端或配置文件路径…" oninput="app.filterConfigTools(this.value)" autocomplete="off" spellcheck="false">
+          <button type="button" id="configToolSearchClear" class="cfg-search-clear" onclick="app.filterConfigTools('')" aria-label="清除搜索" hidden>×</button>
+        </div>
+      </div>
+
+      <section class="cfg-tool-group" data-cfg-group>
+        <h4 class="cfg-group-title"><span data-i18n="命令行与终端工具">命令行与终端工具</span></h4>
+        <div class="config-tool-list config-tool-grid">
+          <button type="button" class="config-tool-option" data-keywords="claude code anthropic settings.json" onclick="app.generateToolConfig('claude')">
             <img src="https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1" alt="" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Claude Code</span>
-            <span class="config-tool-option-path">~/.claude/settings.json</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Claude Code</span>
+              <span class="config-tool-option-path">~/.claude/settings.json</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('claude_desktop')">
-            <img src="https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1" alt="" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Claude Desktop</span>
-            <span class="config-tool-option-path">Claude-3p/configLibrary</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('codex')">
+          <button type="button" class="config-tool-option" data-keywords="codex openai config.toml" onclick="app.generateToolConfig('codex')">
             <img src="https://img.bloret.net/img/1781951439833/5dd31c41da3d9ba8d8c63c41ba899d52" alt="" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Codex</span>
-            <span class="config-tool-option-path">~/.codex/config.toml</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Codex</span>
+              <span class="config-tool-option-path">~/.codex/config.toml</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('opencode')">
+          <button type="button" class="config-tool-option" data-keywords="opencode opencode.json" onclick="app.generateToolConfig('opencode')">
             <img src="https://img.bloret.net/img/1781951398735/6d800bec66c4599b4f8e8e42bb9331d6" alt="" class="config-tool-option-icon">
-            <span class="config-tool-option-label">OpenCode</span>
-            <span class="config-tool-option-path">opencode.json</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">OpenCode</span>
+              <span class="config-tool-option-path">opencode.json</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('grok')">
-            <img src="https://media.x.ai/v1/website/spacexai-symbol-black-transparent-6435cf42.png" alt="Grok Build" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Grok Build</span>
-            <span class="config-tool-option-path">~/.grok/config.toml</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('deepseek')">
-            <img src="https://img.bloret.net/img/1786632261665/ef60a8b9b5a3da93259ffb7b024fd80f" alt="DeepSeek Harness" class="config-tool-option-icon">
-            <span class="config-tool-option-label">DeepSeek Harness</span>
-            <span class="config-tool-option-path">~/.dsh/settings.yaml</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('qwen_code')">
-            <img src="https://img.bloret.net/img/1783300468869/0e65783456053817af53fe8e72836b5d" alt="Qwen Code" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Qwen Code</span>
-            <span class="config-tool-option-path">~/.qwen/settings.json</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('hermes')">
-            <img src="https://raw.githubusercontent.com/NousResearch/hermes-agent/main/assets/icon-master.svg" alt="Hermes Agent" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Hermes</span>
-            <span class="config-tool-option-path">~/.hermes/config.yaml</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('openclaw')">
-            <img src="https://img.bloret.net/img/1783300468566/b085d548a9a6683cc47d4dc104e93d7a" alt="OpenClaw" class="config-tool-option-icon">
-            <span class="config-tool-option-label">OpenClaw</span>
-            <span class="config-tool-option-path">openclaw.json</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('gemini_cli')">
+          <button type="button" class="config-tool-option" data-keywords="gemini cli google .env" onclick="app.generateToolConfig('gemini_cli')">
             <img src="https://img.bloret.net/img/1781991757737/4589a05ed1f724de155c9916b5f9dcdd" alt="Gemini CLI" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Gemini CLI</span>
-            <span class="config-tool-option-path">~/.gemini/.env</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Gemini CLI</span>
+              <span class="config-tool-option-path">~/.gemini/.env</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('agy')">
-            <img src="/icons/antigravity.svg" alt="Antigravity CLI" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Antigravity CLI (agy)</span>
-            <span class="config-tool-option-path">~/.crewrouter/agy/antigravity-cli/settings.json</span>
+          <button type="button" class="config-tool-option" data-keywords="qwen code alibaba settings.json" onclick="app.generateToolConfig('qwen_code')">
+            <img src="https://img.bloret.net/img/1783300468869/0e65783456053817af53fe8e72836b5d" alt="Qwen Code" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Qwen Code</span>
+              <span class="config-tool-option-path">~/.qwen/settings.json</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('claude_desktop')">
-            <img src="/icons/claude-desktop.svg" alt="Claude Desktop" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Claude Desktop</span>
-            <span class="config-tool-option-path">Claude-3p/configLibrary</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('pi')">
-            <img src="/icons/pi.svg" alt="Pi" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Pi</span>
-            <span class="config-tool-option-path">~/.pi/agent/models.json</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('kimi_code')">
+          <button type="button" class="config-tool-option" data-keywords="kimi code moonshot config.toml" onclick="app.generateToolConfig('kimi_code')">
             <img src="/icons/kimi-code.svg" alt="Kimi Code" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Kimi Code</span>
-            <span class="config-tool-option-path">~/.kimi-code/config.toml</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Kimi Code</span>
+              <span class="config-tool-option-path">~/.kimi-code/config.toml</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('qoder_cli')">
+          <button type="button" class="config-tool-option" data-keywords="grok build xai config.toml" onclick="app.generateToolConfig('grok')">
+            <img src="https://media.x.ai/v1/website/spacexai-symbol-black-transparent-6435cf42.png" alt="Grok Build" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Grok Build</span>
+              <span class="config-tool-option-path">~/.grok/config.toml</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="deepseek harness dsh settings.yaml" onclick="app.generateToolConfig('deepseek')">
+            <img src="https://img.bloret.net/img/1786632261665/ef60a8b9b5a3da93259ffb7b024fd80f" alt="DeepSeek Harness" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">DeepSeek Harness</span>
+              <span class="config-tool-option-path">~/.dsh/settings.yaml</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="hermes agent config.yaml" onclick="app.generateToolConfig('hermes')">
+            <img src="https://raw.githubusercontent.com/NousResearch/hermes-agent/main/assets/icon-master.svg" alt="Hermes Agent" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Hermes</span>
+              <span class="config-tool-option-path">~/.hermes/config.yaml</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="openclaw openclaw.json" onclick="app.generateToolConfig('openclaw')">
+            <img src="https://img.bloret.net/img/1783300468566/b085d548a9a6683cc47d4dc104e93d7a" alt="OpenClaw" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">OpenClaw</span>
+              <span class="config-tool-option-path">openclaw.json</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="pi agent models.json" onclick="app.generateToolConfig('pi')">
+            <img src="/icons/pi.svg" alt="Pi" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Pi</span>
+              <span class="config-tool-option-path">~/.pi/agent/models.json</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="qoder cli settings.json" onclick="app.generateToolConfig('qoder_cli')">
             <img src="/icons/qoder.svg" alt="Qoder CLI" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Qoder CLI</span>
-            <span class="config-tool-option-path">~/.qoder/settings.json</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Qoder CLI</span>
+              <span class="config-tool-option-path">~/.qoder/settings.json</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('zcode')">
+          <button type="button" class="config-tool-option" data-keywords="zcode provider_config.json" onclick="app.generateToolConfig('zcode')">
             <img src="/icons/zcode.svg" alt="ZCode" class="config-tool-option-icon">
-            <span class="config-tool-option-label">ZCode</span>
-            <span class="config-tool-option-path">~/.zcode/v2/provider_config.json</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">ZCode</span>
+              <span class="config-tool-option-path">~/.zcode/v2/provider_config.json</span>
+            </span>
           </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('cursor')">
-            <img src="/icons/cursor.svg" alt="Cursor" class="config-tool-option-icon">
-            <span class="config-tool-option-label">Cursor</span>
-            <span class="config-tool-option-path">Settings → Models</span>
-          </button>
-          <button type="button" class="config-tool-option" onclick="app.generateToolConfig('unify_chat_provider')">
-            <span class="config-tool-option-icon" aria-hidden="true">U</span>
-            <span class="config-tool-option-label">Unify Chat Provider</span>
-            <span class="config-tool-option-path">VS Code → Import From Config Content</span>
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.showCcSwitchSubmenu()" data-variant="secondary">
-            <img src="https://img.bloret.net/img/1782959477140/73ea67d49cd40c9b00b85de08e5ee534" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            CC Switch
-            <span style="margin-left:auto;font-size:12px;color:var(--muted-foreground);font-weight:400;"><span data-i18n="ccswitch:// 一键导入">ccswitch:// 一键导入</span></span>
+          <button type="button" class="config-tool-option" data-keywords="antigravity cli agy settings.json" onclick="app.generateToolConfig('agy')">
+            <img src="/icons/antigravity.svg" alt="Antigravity CLI" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Antigravity CLI (agy)</span>
+              <span class="config-tool-option-path">~/.crewrouter/agy/antigravity-cli/settings.json</span>
+            </span>
           </button>
         </div>
+      </section>
+
+      <section class="cfg-tool-group" data-cfg-group>
+        <h4 class="cfg-group-title"><span data-i18n="桌面应用与编辑器">桌面应用与编辑器</span></h4>
+        <div class="config-tool-list config-tool-grid">
+          <button type="button" class="config-tool-option" data-keywords="claude desktop 3p configlibrary" onclick="app.generateToolConfig('claude_desktop')">
+            <img src="/icons/claude-desktop.svg" alt="Claude Desktop" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Claude Desktop</span>
+              <span class="config-tool-option-path">Claude-3p/configLibrary</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="cursor ide editor settings models" onclick="app.generateToolConfig('cursor')">
+            <img src="/icons/cursor.svg" alt="Cursor" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Cursor</span>
+              <span class="config-tool-option-path">Settings → Models</span>
+            </span>
+          </button>
+          <button type="button" class="config-tool-option" data-keywords="unify chat provider vscode extension" onclick="app.generateToolConfig('unify_chat_provider')">
+            <span class="config-tool-option-badge" aria-hidden="true">U</span>
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">Unify Chat Provider</span>
+              <span class="config-tool-option-path">VS Code → Import From Config Content</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section class="cfg-tool-group" data-cfg-group>
+        <h4 class="cfg-group-title"><span data-i18n="一键导入">一键导入</span></h4>
+        <div class="config-tool-list">
+          <button type="button" class="config-tool-option config-tool-option--featured" data-keywords="cc switch ccswitch deep link 一键导入" onclick="app.showCcSwitchSubmenu()">
+            <img src="https://img.bloret.net/img/1782959477140/73ea67d49cd40c9b00b85de08e5ee534" alt="" class="config-tool-option-icon">
+            <span class="config-tool-option-meta">
+              <span class="config-tool-option-label">CC Switch</span>
+              <span class="config-tool-option-path"><span data-i18n="生成 ccswitch:// 深链接，一键导入到已安装客户端">生成 ccswitch:// 深链接，一键导入到已安装客户端</span></span>
+            </span>
+            <span class="config-tool-option-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </section>
+
+      <p id="configToolSearchEmpty" class="cfg-empty-state" hidden><span data-i18n="未找到匹配的客户端">未找到匹配的客户端</span></p>
+    </div>
+    <div slot="footer" class="cfg-dialog-actions">
+      <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="关闭">关闭</span></button>
+    </div>
+  </blora-dialog>
+
+  <!-- CC Switch 子菜单模态框 -->
+  <blora-dialog id="ccSwitchSubmenuModal" class="lg-scope" size="lg" style="--blora-dialog-max-width:660px;" role="dialog" aria-modal="true" aria-labelledby="ccSwitchSubmenuTitle">
+    <span slot="title" id="ccSwitchSubmenuTitle"><span data-i18n="CC Switch 一键导入">CC Switch 一键导入</span></span>
+    <div class="cfg-stack">
+      <p class="cfg-lead"><span data-i18n="选择要导入的目标应用，将生成 ccswitch:// 深链接并尝试唤起 CC Switch。">选择要导入的目标应用，将生成 ccswitch:// 深链接并尝试唤起 CC Switch。</span></p>
+      <div class="config-tool-list config-tool-grid">
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('claude')">
+          <img src="https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Claude Code</span>
+            <span class="config-tool-option-path">Anthropic JSON</span>
+          </span>
+        </button>
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('codex')">
+          <img src="https://img.bloret.net/img/1781951439833/5dd31c41da3d9ba8d8c63c41ba899d52" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Codex</span>
+            <span class="config-tool-option-path">OpenAI TOML</span>
+          </span>
+        </button>
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('gemini')">
+          <img src="https://img.bloret.net/img/1781991757737/4589a05ed1f724de155c9916b5f9dcdd" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Gemini CLI</span>
+            <span class="config-tool-option-path">Gemini ENV</span>
+          </span>
+        </button>
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('agy')">
+          <img src="/icons/antigravity.svg" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Antigravity CLI (agy)</span>
+            <span class="config-tool-option-path">Gemini ENV</span>
+          </span>
+        </button>
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('claude-desktop')">
+          <img src="/icons/claude-desktop.svg" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Claude Desktop</span>
+            <span class="config-tool-option-path">Anthropic JSON</span>
+          </span>
+        </button>
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('pi')">
+          <img src="/icons/pi.svg" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Pi</span>
+            <span class="config-tool-option-path">OpenAI Completions</span>
+          </span>
+        </button>
+        <button type="button" class="config-tool-option" onclick="app.generateCcSwitchLink('kimi')">
+          <img src="/icons/kimi-code.svg" alt="" class="config-tool-option-icon">
+          <span class="config-tool-option-meta">
+            <span class="config-tool-option-label">Kimi Code</span>
+            <span class="config-tool-option-path">OpenAI Compatible</span>
+          </span>
+        </button>
+      </div>
+    </div>
+    <div slot="footer" class="cfg-dialog-actions cfg-dialog-actions--split">
+      <button type="button" class="blora-button" data-variant="ghost" onclick="app.backToConfigToolSelect()"><span data-i18n="← 返回工具列表">← 返回工具列表</span></button>
+      <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="关闭">关闭</span></button>
+    </div>
+  </blora-dialog>
+
+  <!-- CC Switch 链接结果模态框 -->
+  <blora-dialog id="ccSwitchResultModal" class="lg-scope" style="--blora-dialog-max-width:560px;" role="dialog" aria-modal="true" aria-labelledby="ccSwitchResultTitle">
+    <span slot="title" id="ccSwitchResultTitle">CC Switch</span>
+    <div class="cfg-stack">
+      <p id="ccSwitchResultDesc" class="cfg-lead"></p>
+      <textarea id="ccSwitchResultLink" class="blora-textarea cfg-link-textarea" rows="4" readonly spellcheck="false"></textarea>
+      <p class="cfg-warning-banner"><span data-i18n="导入链接包含当前 API Key，请勿分享给他人。如果浏览器未自动唤起 CC Switch，可复制链接后手动导入。">导入链接包含当前 API Key，请勿分享给他人。如果浏览器未自动唤起 CC Switch，可复制链接后手动导入。</span></p>
+    </div>
+    <div slot="footer" class="cfg-dialog-actions cfg-dialog-actions--split">
+      <button type="button" class="blora-button" data-variant="ghost" onclick="app.showCcSwitchSubmenu()"><span data-i18n="← 重新选择">← 重新选择</span></button>
+      <div class="cfg-dialog-actions-end">
+        <button type="button" id="ccSwitchCopyBtn" class="blora-button" data-variant="secondary" onclick="app.copyCcSwitchLink()"><span data-i18n="复制链接">复制链接</span></button>
+        <button type="button" class="blora-button" data-variant="primary" onclick="app.openCcSwitchLink()"><span data-i18n="打开 CC Switch">打开 CC Switch</span></button>
       </div>
     </div>
   </blora-dialog>
 
   <!-- 配置生成结果模态框 -->
-
-  <!-- CC Switch 子菜单模态框 -->
-  <blora-dialog id="ccSwitchSubmenuModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="ccSwitchSubmenuTitle">
-    <span slot="title" id="ccSwitchSubmenuTitle"><span data-i18n="CC Switch 一键导入">CC Switch 一键导入</span></span>
-    <div class="modal-content" style="max-width:420px;">
-      <div class="modal-body">
-        <p style="color:var(--muted-foreground);margin-bottom:16px;font-size:13px;"><span data-i18n="选择要导入的目标应用：">选择要导入的目标应用：</span></p>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('claude')" data-variant="secondary">
-            <img src="https://img.bloret.net/img/1781951398824/8e0b0a829f4bc5d09a90eeaf37adccf1" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Claude Code
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('codex')" data-variant="secondary">
-            <img src="https://img.bloret.net/img/1781951439833/5dd31c41da3d9ba8d8c63c41ba899d52" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Codex
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('gemini')" data-variant="secondary">
-            <img src="https://img.bloret.net/img/1781991757737/4589a05ed1f724de155c9916b5f9dcdd" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Gemini CLI
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('agy')" data-variant="secondary">
-            <img src="/icons/antigravity.svg" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Antigravity CLI (agy)
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('claude-desktop')" data-variant="secondary">
-            <img src="/icons/claude-desktop.svg" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Claude Desktop
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('pi')" data-variant="secondary">
-            <img src="/icons/pi.svg" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Pi
-          </button>
-          <button type="button" class="blora-button" style="justify-content:flex-start;padding:14px 16px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-weight:500;" onclick="app.generateCcSwitchLink('kimi')" data-variant="secondary">
-            <img src="/icons/kimi-code.svg" alt="" width="20" height="20" style="margin-right:10px;border-radius:4px;">
-            Kimi Code
-          </button>
-        </div>
-      </div>
-    </div>
-  </blora-dialog>
-
-  <!-- CC Switch 链接结果模态框 -->
-  <blora-dialog id="ccSwitchResultModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="ccSwitchResultTitle">
-    <span slot="title" id="ccSwitchResultTitle">CC Switch</span>
-    <div class="modal-content" style="max-width:500px;">
-      <div class="modal-body">
-        <p id="ccSwitchResultDesc" style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"></p>
-        <div style="position:relative;">
-          <textarea id="ccSwitchResultLink" class="blora-textarea textarea" rows="3" readonly style="width:100%;font-family:monospace;font-size:12px;resize:none;padding-right:56px;"></textarea>
-          <button type="button" class="blora-button" onclick="app.copyCcSwitchLink()" style="position:absolute;top:8px;right:8px;" data-variant="primary" data-size="sm"><span data-i18n="复制">复制</span></button>
-        </div>
-        <div id="ccSwitchDeepLinkBtn" style="margin-top:12px;text-align:center;"></div>
-      </div>
-    </div>
-  </blora-dialog>
-  <blora-dialog id="configOutputModal" class="lg-scope" size="lg" role="dialog" aria-modal="true" aria-labelledby="configOutputTitle">
+  <blora-dialog id="configOutputModal" class="lg-scope" size="lg" style="--blora-dialog-max-width:740px;" role="dialog" aria-modal="true" aria-labelledby="configOutputTitle">
     <span slot="title" id="configOutputTitle"><span data-i18n="配置">配置</span></span>
-    <div class="modal-content">
-      <div class="modal-body">
-        <section id="desktopConfigWrite" hidden>
-          <p id="desktopConfigWriteIntro" data-i18n="将配置写入当前电脑，保留其他设置并自动备份已有文件。">将配置写入当前电脑，保留其他设置并自动备份已有文件。</p>
-          <code id="desktopConfigPath" class="desktop-config-path"></code>
-          <p id="desktopConfigNotice" class="desktop-config-notice"></p>
-          <label id="desktopConfigProjectOption" hidden><input id="desktopConfigProject" type="checkbox"> <span data-i18n="选择项目目录写入 OpenCode 配置">选择项目目录写入 OpenCode 配置</span></label>
-        </section>
-        <output id="desktopConfigStatus" class="desktop-config-status" role="status" aria-live="polite"></output>
-        <details id="configManualDetails" open>
-          <summary id="configManualSummary" hidden data-i18n="备用选项：手动配置">备用选项：手动配置</summary>
+    <div class="cfg-stack">
+      <section id="desktopConfigWrite" class="cfg-card" hidden>
+        <p id="desktopConfigWriteIntro" class="cfg-card-title" data-i18n="将配置写入当前电脑，保留其他设置并自动备份已有文件。">将配置写入当前电脑，保留其他设置并自动备份已有文件。</p>
+        <code id="desktopConfigPath" class="desktop-config-path"></code>
+        <p id="desktopConfigNotice" class="desktop-config-notice"></p>
+        <label id="desktopConfigProjectOption" class="cfg-checkbox-row" hidden>
+          <input id="desktopConfigProject" type="checkbox">
+          <span data-i18n="选择项目目录写入 OpenCode 配置">选择项目目录写入 OpenCode 配置</span>
+        </label>
+      </section>
+      <output id="desktopConfigStatus" class="desktop-config-status" role="status" aria-live="polite"></output>
+      <details id="configManualDetails" open>
+        <summary id="configManualSummary" hidden data-i18n="备用选项：手动配置">备用选项：手动配置</summary>
+        <div class="cfg-manual-body">
           <p id="configOutputDesc" class="config-output-desc"></p>
           <div id="configOutputModeWrap" class="config-output-mode" hidden>
             <blora-segmented id="configOutputMode" value="content" aria-label="配置展示方式">
@@ -2380,14 +2463,19 @@
               <blora-segment value="shell" label="终端命令" data-i18n-label="终端命令"></blora-segment>
             </blora-segmented>
           </div>
-          <p id="configShellHint" class="config-shell-hint" hidden data-i18n="将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。">将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。</p>
-          <button id="configShellCopyButton" type="button" class="blora-button" onclick="app.copyConfigOutput('shell')" data-variant="secondary" hidden><span data-i18n="复制终端命令">复制终端命令</span></button>
-          <textarea id="configOutputContent" class="blora-textarea config-output-content" rows="18" readonly spellcheck="false"></textarea>
-          <textarea id="configShellContent" class="blora-textarea config-output-content" rows="18" readonly spellcheck="false" hidden></textarea>
-          <button id="configManualCopy" type="button" class="blora-button" onclick="app.copyConfigOutput()" data-variant="secondary" hidden><span data-i18n="复制配置">复制配置</span></button>
-        </details>
-      </div>
-      <div class="modal-footer config-output-footer">
+          <p id="configShellHint" class="cfg-warning-banner" hidden data-i18n="将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。">将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。</p>
+          <textarea id="configOutputContent" class="blora-textarea config-output-content" rows="16" readonly spellcheck="false"></textarea>
+          <textarea id="configShellContent" class="blora-textarea config-output-content" rows="16" readonly spellcheck="false" hidden></textarea>
+          <div class="cfg-manual-actions">
+            <button id="configManualCopy" type="button" class="blora-button" onclick="app.copyConfigOutput()" data-variant="secondary" hidden><span data-i18n="复制配置">复制配置</span></button>
+          </div>
+        </div>
+      </details>
+    </div>
+    <div slot="footer" class="cfg-dialog-actions cfg-dialog-actions--split">
+      <button type="button" class="blora-button" data-variant="ghost" onclick="app.backToConfigToolSelect()"><span data-i18n="← 更换工具">← 更换工具</span></button>
+      <div class="cfg-dialog-actions-end">
+        <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="关闭">关闭</span></button>
         <button id="desktopConfigWriteButton" type="button" class="blora-button" onclick="app.writeDesktopClientConfig()" data-variant="primary" hidden><span data-i18n="写入配置">写入配置</span></button>
         <button id="configCopyButton" type="button" class="blora-button" onclick="app.copyConfigOutput()" data-variant="primary"><span data-i18n="复制配置">复制配置</span></button>
       </div>
@@ -2534,7 +2622,7 @@
   <script src="/js/app/api-keys-03-options-permissions.js?v=refactor-20261129"></script>
   <script src="/js/app/api-keys-04-members.js?v=refactor-20261129"></script>
   <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129"></script>
-  <script src="/js/app/client-config.js?v=refactor-20261129"></script>
+  <script src="/js/app/client-config.js?v=lg-20261206"></script>
   <script src="/js/app/stats-00-project-work.js?v=refactor-20261129"></script>
   <script src="/js/app/stats-01-overview.js?v=refactor-20261129"></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205"></script>

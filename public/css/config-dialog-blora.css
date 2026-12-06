@@ -1,107 +1,299 @@
-/* Blora dialog migration for API Key client configuration flows. */
-#configToolSelectModal .modal-content,
-#ccSwitchSubmenuModal .modal-content,
-#ccSwitchResultModal .modal-content {
-  width: min(92vw, 700px);
+/* Liquid Glass styling for API Key client configuration & CC Switch dialogs. */
+
+#configToolSelectModal [hidden],
+#ccSwitchSubmenuModal [hidden],
+#ccSwitchResultModal [hidden],
+#configOutputModal [hidden] {
+  display: none !important;
 }
 
-/* 面板外观（玻璃面板）由 liquid-glass.css 的 blora-dialog.lg-scope > .modal-content 提供 */
-#configToolSelectModal .modal-content,
-#ccSwitchSubmenuModal .modal-content,
-#ccSwitchResultModal .modal-content,
-#configOutputModal .modal-content {
-  max-height: min(88dvh, 760px);
-  overflow: hidden;
-}
-
-#configToolSelectModal .modal-body,
-#ccSwitchSubmenuModal .modal-body,
-#ccSwitchResultModal .modal-body,
-#configOutputModal .modal-body {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-#configToolSelectModal .modal-header,
-#ccSwitchSubmenuModal .modal-header,
-#ccSwitchResultModal .modal-header,
-#configOutputModal .modal-header {
-  flex-shrink: 0;
-  border-bottom: 0;
-}
-
-#configToolSelectModal .config-tool-list,
-#ccSwitchSubmenuModal .config-tool-list {
+.cfg-stack {
   display: grid;
-  gap: var(--blora-space-2);
+  gap: 16px;
 }
 
-#configToolSelectModal .config-tool-option,
-#ccSwitchSubmenuModal .config-tool-option {
+.cfg-lead,
+.config-output-desc {
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Search bar in tool selector */
+.cfg-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--blora-space-3);
+  gap: 10px;
+}
+
+.cfg-search-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cfg-search-input {
   width: 100%;
-  min-height: 3.5rem;
-  padding: var(--blora-space-3) var(--blora-space-4);
-  border: var(--blora-border-subtle);
-  border-radius: var(--blora-radius-lg);
-  background: var(--blora-color-surface-default);
-  color: var(--blora-color-text-primary);
+  box-sizing: border-box;
+  padding-inline-end: 34px;
+}
+
+.cfg-search-clear {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 8px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), color var(--lg-dur-fast) var(--lg-ease);
+}
+
+.cfg-search-clear:hover {
+  background: var(--lg-chip-hover);
+  color: var(--lg-fg);
+}
+
+/* Tool groups & grid */
+.cfg-tool-group {
+  display: grid;
+  gap: 8px;
+}
+
+.cfg-group-title {
+  margin: 0;
+  color: var(--lg-fg-tertiary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.config-tool-list {
+  display: grid;
+  gap: 8px;
+}
+
+.config-tool-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.config-tool-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-group-bg);
+  color: var(--lg-fg);
   text-align: start;
   font: inherit;
   cursor: pointer;
-  transition: background var(--blora-duration-fast) var(--blora-easing-standard), border-color var(--blora-duration-fast) var(--blora-easing-standard), transform var(--blora-duration-fast) var(--blora-easing-standard);
+  transition:
+    background-color var(--lg-dur-fast) var(--lg-ease),
+    border-color var(--lg-dur-fast) var(--lg-ease),
+    transform var(--lg-dur-fast) var(--lg-ease);
 }
 
-#configToolSelectModal .config-tool-option:hover,
-#ccSwitchSubmenuModal .config-tool-option:hover {
-  border-color: var(--blora-color-action-primary-default);
-  background: var(--blora-color-surface-raised);
+.config-tool-option:hover {
+  background: var(--lg-chip-hover);
+  border-color: var(--lg-accent-tint);
   transform: translateY(-1px);
 }
 
-#configToolSelectModal .config-tool-option img,
-#ccSwitchSubmenuModal .config-tool-option img,
-#ccSwitchSubmenuModal .modal-body .blora-button > img {
-  width: 2rem;
-  height: 2rem;
-  max-width: 2rem;
-  flex: 0 0 2rem;
+.config-tool-option:active {
+  transform: translateY(0);
+}
+
+.config-tool-option:focus-visible {
+  outline: 2px solid var(--lg-accent);
+  outline-offset: 2px;
+}
+
+.config-tool-option-icon,
+.config-tool-option-badge {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: var(--lg-radius-item);
+}
+
+.config-tool-option-icon {
   object-fit: contain;
-  border-radius: var(--blora-radius-md);
+  background: var(--lg-chip-bg);
+  padding: 4px;
+  box-sizing: border-box;
 }
 
-#configToolSelectModal .config-tool-option-label {
+.config-tool-option-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lg-accent-tint);
+  color: var(--lg-accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.config-tool-option-meta {
+  display: grid;
+  gap: 2px;
   min-width: 0;
-  font-weight: 600;
+  flex: 1 1 auto;
 }
 
-#configToolSelectModal .config-tool-option-path {
-  margin-inline-start: auto;
-  max-width: 48%;
+.config-tool-option-label {
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
   overflow: hidden;
-  color: var(--blora-color-text-subtle);
-  font-size: var(--blora-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#configOutputModal .modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--blora-space-3);
+.config-tool-option-path {
+  color: var(--lg-fg-secondary);
+  font-family: var(--lg-font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.config-output-desc,
-#configOutputDesc {
-  margin: 0 !important;
-  color: var(--blora-color-text-subtle) !important;
-  line-height: 1.6;
+.config-tool-option--featured {
+  background: color-mix(in oklab, var(--lg-accent-tint) 65%, var(--lg-group-bg));
+}
+
+.config-tool-option--featured .config-tool-option-path {
+  font-family: var(--lg-font);
+  font-size: 12px;
+}
+
+.config-tool-option-arrow {
+  flex: 0 0 auto;
+  color: var(--lg-fg-tertiary);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.cfg-empty-state {
+  margin: 0;
+  padding: 28px 16px;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-group-bg);
+  color: var(--lg-fg-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Desktop write card & status */
+.cfg-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-group-bg);
+}
+
+.cfg-card-title {
+  margin: 0;
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.desktop-config-path {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--lg-radius-field);
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg);
+  font-family: var(--lg-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.desktop-config-notice {
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cfg-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lg-fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.desktop-config-status {
+  display: block;
+  padding: 10px 14px;
+  border-radius: var(--lg-radius-field);
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.desktop-config-status:empty {
+  display: none;
+}
+
+/* Manual details & output */
+#configManualDetails {
+  display: grid;
+  gap: 10px;
+}
+
+#configManualDetails > summary {
+  cursor: pointer;
+  color: var(--lg-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: var(--lg-radius-field);
+  background: var(--lg-group-bg);
+  list-style-position: inside;
+  user-select: none;
+}
+
+#configManualDetails > summary:hover {
+  background: var(--lg-chip-hover);
+}
+
+.cfg-manual-body {
+  display: grid;
+  gap: 12px;
 }
 
 .config-output-mode {
   display: flex;
+  align-items: center;
   justify-content: flex-start;
 }
 
@@ -109,100 +301,104 @@
   width: min(100%, 20rem);
 }
 
-.config-shell-hint {
+.cfg-warning-banner {
   margin: 0;
-  color: var(--blora-color-text-subtle);
-  font-size: var(--blora-text-sm);
+  padding: 10px 14px;
+  border-radius: var(--lg-radius-field);
+  background: color-mix(in oklab, var(--lg-accent-tint) 55%, var(--lg-group-bg));
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
   line-height: 1.55;
 }
 
 .config-output-content,
 #configOutputContent,
-#configShellContent {
+#configShellContent,
+.cfg-link-textarea {
   display: block;
   width: 100%;
-  min-height: 22rem;
-  max-height: 52dvh;
   box-sizing: border-box;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--lg-radius-card);
+  background: var(--lg-group-bg);
+  color: var(--lg-fg);
+  font-family: var(--lg-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.config-output-content,
+#configOutputContent,
+#configShellContent {
+  min-height: 18rem;
+  max-height: 46dvh;
   resize: vertical;
   overflow: auto;
-  border: 0;
-  border-radius: var(--blora-radius-lg);
-  background: var(--sheet-2, var(--blora-color-surface-raised));
-  color: var(--blora-color-text-primary);
-  font-family: var(--blora-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: var(--blora-text-xs);
-  line-height: 1.55;
   white-space: pre;
 }
 
-#configOutputModal .modal-footer,
-.config-output-footer {
+.cfg-link-textarea {
+  min-height: 6.5rem;
+  resize: none;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.cfg-manual-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cfg-manual-actions:has(> [hidden]:only-child) {
+  display: none;
+}
+
+/* Dialog footer actions */
+.cfg-dialog-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--blora-space-2);
+  align-items: center;
   justify-content: flex-end;
-  flex-shrink: 0;
+  gap: 8px;
+  width: 100%;
+}
+
+.cfg-dialog-actions--split {
+  justify-content: space-between;
+}
+
+.cfg-dialog-actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 
 @media (max-width: 640px) {
-  #configToolSelectModal .modal-content,
-  #ccSwitchSubmenuModal .modal-content,
-  #ccSwitchResultModal .modal-content,
-  #configOutputModal .modal-content {
-    width: calc(100vw - 1.5rem);
-    max-height: calc(100dvh - 2rem);
-    border-radius: 24px;
-  }
-
-  #configToolSelectModal .config-tool-option-path {
-    max-width: 40%;
+  .config-tool-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .config-output-content,
   #configOutputContent,
   #configShellContent {
-    min-height: 15rem;
-    max-height: 48dvh;
+    min-height: 14rem;
+    max-height: 42dvh;
   }
 
   .config-output-mode blora-segmented {
     width: 100%;
   }
-}
 
-#configToolSelectModal::part(panel),
-#ccSwitchSubmenuModal::part(panel),
-#ccSwitchResultModal::part(panel) {
-  max-width: min(44rem, calc(100vw - 2 * var(--blora-space-4))) !important;
-}
+  .cfg-dialog-actions--split {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 
-#configToolSelectModal .config-tool-list > .blora-button {
-  width: 100%;
-  min-height: 3.5rem;
+  .cfg-dialog-actions-end {
+    margin-inline-start: 0;
+    justify-content: flex-end;
+  }
 }
-
-#configToolSelectModal .config-tool-list > .blora-button > img {
-  width: 2rem;
-  height: 2rem;
-  max-width: 2rem;
-  flex: 0 0 2rem;
-  object-fit: contain;
-}
-
-#configOutputModal [hidden] { display: none !important; }
-#desktopConfigWrite { display: grid; gap: var(--blora-space-3); }
-#desktopConfigWrite p { margin: 0; }
-.desktop-config-path { display: block; padding: var(--blora-space-3); border-radius: var(--blora-radius-md); background: var(--blora-color-surface-raised); overflow-wrap: anywhere; }
-.desktop-config-notice { color: var(--blora-color-text-subtle); font-size: var(--blora-text-sm); }
-.desktop-config-status { white-space: pre-wrap; overflow-wrap: anywhere; }
-.desktop-config-status:empty { display: none; }
-#configManualDetails summary { cursor: pointer; color: var(--blora-color-text-primary); padding-block: var(--blora-space-3); }
-#configManualDetails[open] .config-output-desc,
-#configManualDetails[open] #configOutputDesc { margin-bottom: var(--blora-space-3) !important; }
-#configManualDetails .config-output-mode,
-#configManualDetails .config-shell-hint { margin-bottom: var(--blora-space-3); }
-#configManualCopy { margin-top: var(--blora-space-3); }
-#configOutputModal .config-output-mode[hidden],
-#configOutputModal .config-shell-hint[hidden],
-#configOutputModal .config-output-content[hidden] { display: none !important; }

@@ -5,7 +5,42 @@
   Object.assign(parts, {
     async generateClaudeConfig(keyId) {
       this._configKey = { id: keyId };
+      this.filterConfigTools('');
       this.showModal('configToolSelectModal');
+    },
+
+    filterConfigTools(query) {
+      const modal = document.getElementById('configToolSelectModal');
+      if (!modal) return;
+      const input = document.getElementById('configToolSearch');
+      const clearBtn = document.getElementById('configToolSearchClear');
+      const emptyEl = document.getElementById('configToolSearchEmpty');
+      const raw = String(query ?? '');
+      if (input && input.value !== raw) input.value = raw;
+      const q = raw.trim().toLowerCase();
+      if (clearBtn) clearBtn.hidden = !q;
+
+      let totalVisible = 0;
+      modal.querySelectorAll('[data-cfg-group]').forEach((group) => {
+        let groupVisible = 0;
+        group.querySelectorAll('.config-tool-option').forEach((btn) => {
+          const text = (btn.textContent || '').toLowerCase();
+          const keywords = (btn.getAttribute('data-keywords') || '').toLowerCase();
+          const matched = !q || text.includes(q) || keywords.includes(q);
+          btn.hidden = !matched;
+          if (matched) groupVisible += 1;
+        });
+        group.hidden = groupVisible === 0;
+        totalVisible += groupVisible;
+      });
+      if (emptyEl) emptyEl.hidden = totalVisible > 0;
+    },
+
+    backToConfigToolSelect() {
+      this.closeModals();
+      if (this._configKey?.id) {
+        this.showModal('configToolSelectModal');
+      }
     },
 
     async generateToolConfig(tool) {
@@ -54,7 +89,6 @@
               : t('合并配置到') + ' ' + generated.path + '。' + t('保存后重启客户端。配置内容包含密钥，请妥善保管。');
         document.getElementById('configOutputContent').value = generated.content || '';
         document.getElementById('configShellContent').value = generated.shell || '';
-        document.getElementById('configShellCopyButton').hidden = !hasShell;
         document.getElementById('desktopConfigWrite').hidden = !desktop;
         document.getElementById('desktopConfigWriteIntro').textContent = tool === 'claude_desktop'
           ? t('将直接写入 Claude Desktop 第三方模型配置，不经过 CC Switch。')
@@ -76,11 +110,12 @@
         document.getElementById('configCopyButton').hidden = desktop;
         document.getElementById('desktopConfigWriteButton').hidden = !desktop;
         document.getElementById('desktopConfigWriteButton').disabled = false;
-        document.getElementById('desktopConfigStatus').textContent = generated.reason ? t(generated.reason) : '';
+        document.getElementById('desktopConfigStatus').textContent = '';
         document.getElementById('configOutputModeWrap').hidden = !hasShell;
         this._setConfigOutputMode('content');
         this._bindConfigOutputMode();
         this.showModal('configOutputModal');
+        if (hasShell) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
         const modal = document.getElementById('configOutputModal');
         if (!modal._clientConfigCleanup) {
           modal._clientConfigCleanup = true;
@@ -129,7 +164,7 @@
       if (shell) shell.hidden = next !== 'shell';
       if (hint) hint.hidden = next !== 'shell';
       const label = next === 'shell' ? t('复制终端命令') : t('复制配置');
-      for (const id of ['configCopyButton', 'configManualCopy', 'configShellCopyButton']) {
+      for (const id of ['configCopyButton', 'configManualCopy']) {
         const btn = document.getElementById(id);
         if (!btn) continue;
         const span = btn.querySelector('span') || btn;
@@ -193,24 +228,75 @@
           if (['gemini', 'claude-desktop', 'pi', 'kimi'].includes(app)) deepLink += `&model=${encodeURIComponent(model)}`;
         }
 
-        // 直接跳转
+        // 直接跳转并展示可复制的兜底结果弹窗
         window.location.href = deepLink;
         this.showToast(t('正在调起 CC Switch...'), 'info');
+        if (typeof document !== 'undefined') {
+          const appLabels = {
+            claude: 'Claude Code',
+            codex: 'Codex',
+            gemini: 'Gemini CLI',
+            agy: 'Antigravity CLI (agy)',
+            'claude-desktop': 'Claude Desktop',
+            pi: 'Pi',
+            kimi: 'Kimi Code',
+          };
+          this._ccSwitchDeepLink = deepLink;
+          const titleEl = document.getElementById('ccSwitchResultTitle');
+          const descEl = document.getElementById('ccSwitchResultDesc');
+          const linkEl = document.getElementById('ccSwitchResultLink');
+          const modal = document.getElementById('ccSwitchResultModal');
+          if (titleEl) titleEl.textContent = `CC Switch · ${appLabels[app] || app}`;
+          if (descEl) descEl.textContent = t('已尝试调起 CC Switch 导入「{app}」配置。若未自动打开，可点击下方按钮重试或复制链接。').replace('{app}', appLabels[app] || app);
+          if (linkEl) linkEl.value = deepLink;
+          if (modal && !modal._ccSwitchCleanup) {
+            modal._ccSwitchCleanup = true;
+            modal.addEventListener('blora-before-close', () => {
+              this._ccSwitchDeepLink = '';
+            });
+            modal.addEventListener('blora-close', () => {
+              if (modal.hasAttribute('open')) return;
+              this._ccSwitchDeepLink = '';
+              const el = document.getElementById('ccSwitchResultLink');
+              if (el) el.value = '';
+            });
+          }
+          if (typeof this.showModal === 'function') this.showModal('ccSwitchResultModal');
+        }
       } catch (e) {
         alert(t('生成链接失败: ') + e.message);
       }
     },
 
+    openCcSwitchLink() {
+      const deepLink = this._ccSwitchDeepLink || document.getElementById('ccSwitchResultLink')?.value;
+      if (!deepLink) return;
+      window.location.href = deepLink;
+      this.showToast(t('正在调起 CC Switch...'), 'info');
+    },
+
     copyCcSwitchLink() {
-      const text = document.getElementById('ccSwitchResultLink').value;
+      const linkEl = document.getElementById('ccSwitchResultLink');
+      const text = linkEl?.value || '';
       if (!text) return;
-      navigator.clipboard.writeText(text).then(() => {
-        this.showToast(t('已复制到剪贴板'), 'success');
-      }).catch(() => {
-        document.getElementById('ccSwitchResultLink').select();
-        document.execCommand('copy');
-        this.showToast(t('已复制到剪贴板'), 'success');
-      });
+      const doCopy = async () => {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+        linkEl.select();
+        return document.execCommand('copy');
+      };
+      const btn = document.getElementById('ccSwitchCopyBtn');
+      const restoreLabel = t('复制链接');
+      doCopy().then((ok) => {
+        if (ok && btn) {
+          const span = btn.querySelector('span') || btn;
+          span.textContent = t('已复制 ✓');
+          setTimeout(() => { span.textContent = restoreLabel; }, 2000);
+        }
+        if (ok) this.showToast(t('已复制到剪贴板'), 'success');
+      }).catch(() => {});
     },
 
     copyConfigOutput(modeOverride) {
