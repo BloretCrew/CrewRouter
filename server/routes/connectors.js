@@ -665,6 +665,7 @@ router.get('/threads/:threadId/events', requireAuth, async (req, res) => {
   res.flushHeaders?.();
   let subscriptionId = null;
   let closed = false;
+  let deliveredSequence = after;
   const cleanup = () => {
     if (closed) return;
     closed = true;
@@ -678,7 +679,10 @@ router.get('/threads/:threadId/events', requireAuth, async (req, res) => {
     // Canonical run events are resumable by sequence. Control events such as
     // run.status, approvals and input requests are live notifications without
     // their own cursor and must not be suppressed after a run event.
-    if (event.kind === 'run.event' && sequence <= after) return;
+    if (event.kind === 'run.event') {
+      if (!Number.isSafeInteger(sequence) || sequence <= deliveredSequence) return;
+      deliveredSequence = sequence;
+    }
     const id = event.kind === 'run.event' && sequence > 0 ? `id: ${sequence}\n` : '';
     res.write(`${id}data: ${JSON.stringify(event)}\n\n`);
   });

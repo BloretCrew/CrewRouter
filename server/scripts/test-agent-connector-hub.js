@@ -132,6 +132,11 @@ async function main() {
     await assert.rejects(connect(base, null), error => error.statusCode === 401);
     await assert.rejects(connect(base, token, '?token=bad'), error => error.statusCode === 401);
     await assert.rejects(connect(base, `crc_${randomBytes(32).toString('base64url')}`), error => error.statusCode === 403);
+    await pool.query(`UPDATE users SET suspended_at = now(), suspended_until = NULL,
+      suspended_reason = 'test', suspended_scope = 'all' WHERE id = 1`);
+    await assert.rejects(connect(base, token), error => error.statusCode === 403);
+    await pool.query(`UPDATE users SET suspended_at = NULL, suspended_until = NULL,
+      suspended_reason = NULL, suspended_scope = 'all' WHERE id = 1`);
 
     for (const [id, overrides] of [
       ['bad_protocol', { protocolVersion: '2.0' }],

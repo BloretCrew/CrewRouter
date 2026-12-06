@@ -194,6 +194,7 @@
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localSequence = 0;
+      this.setStreaming(false);
       this.renderConnectorStatus();
       this.renderAttachments();
     },
@@ -524,6 +525,7 @@
       this.runLocation = local ? 'local' : 'cloud';
       this.connectorId = nextConnectorId;
       this.stopLocalEvents();
+      this.setStreaming(false);
       this.activeId = null;
       this.messages = [];
       this.pendingApproval = null;
@@ -807,6 +809,7 @@
       this.localSequence = 0;
       this.renderConnectorStatus();
       this.renderAttachments();
+      this.setStreaming(false);
       this.renderThread();
       this.loadHistory();
     },

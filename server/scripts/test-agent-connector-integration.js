@@ -313,6 +313,9 @@ async function main() {
     const event = await sseEvent(sseReader);
     assert.equal(event.sequence, 1);
     assert.equal(event.event.payload.text, 'hello');
+    io.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_integration', runId: 'run_integration_1', requestId: 'req_integration_1', sequence: 1, event: { sequence: 1, type: 'assistant.delta', payload: { text: 'duplicate' } } } });
+    await until(async () => (await pool.query('SELECT connector_sequence FROM agent_threads WHERE id=$1', [thread.id])).rows[0].connector_sequence === 1);
+    assert.equal((await pool.query("SELECT content FROM agent_messages WHERE thread_id=$1 AND role='assistant'", [thread.id])).rows[0].content, 'hello');
     await sseReader.cancel().catch(() => {});
     await until(async () => (await pool.query('SELECT connector_sequence FROM agent_threads WHERE id=$1', [thread.id])).rows[0].connector_sequence === 1);
 

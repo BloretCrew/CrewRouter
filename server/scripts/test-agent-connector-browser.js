@@ -494,6 +494,13 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await screenshot('desktop-revoked');
     await click('[data-connector-close]');
 
+    // Switching to cloud mode restores the normal composer even when the
+    // previous local view was streaming.
+    await page.js("window.BloraAgentPage.setStreaming(true)");
+    await page.js("window.BloraAgentPage.selectRunLocation('cloud')");
+    await wait("window.BloraAgentPage.runLocation === 'cloud'");
+    await wait("!document.querySelector('#baSend').hidden && document.querySelector('#baStop').hidden");
+
     await width(390, 844);
     await page.navigate(`${browserBase}/console#bloraAgent/chat`);
     await wait('document.readyState !== \'loading\'');

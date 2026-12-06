@@ -137,8 +137,7 @@ class ConnectorHub {
   async _authenticateToken(token) {
     const result = await this.db.query(
       `SELECT c.id, c.user_id, c.name, c.status, u.username,
-              NULL::TIMESTAMPTZ AS suspended_at, u.suspended_until,
-              NULL::TEXT AS suspended_reason, u.suspended_scope
+              u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope
        FROM agent_connectors c JOIN users u ON u.id = c.user_id
        WHERE c.token_hash = $1`,
       [sha256(token)]
