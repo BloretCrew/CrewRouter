@@ -171,6 +171,9 @@
         totalCost, avgLatency, identifiedRate, activeSources, unknownReqs,
         days, daily, todayData, yesterdayData
       });
+
+      // 渲染桌面端模块化 Bento 统计看板
+      window.CrewRouterStatsBento?.renderUser(d, this);
     },
 
     _jumpMobileStatsTab(tabName) {

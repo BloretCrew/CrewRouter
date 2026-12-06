@@ -104,6 +104,7 @@
         yesterdayCost: yestCst
       };
       this._renderMobileHealthStats(this._mHealthData);
+      window.CrewRouterStatsBento?.renderAdmin(this.stats, this);
       if (this._mHealthMetric && this._mHealthMetric !== 'all') {
         this._renderMobileHealthDetail(this._mHealthMetric);
       }
