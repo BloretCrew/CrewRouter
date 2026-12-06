@@ -38,13 +38,17 @@ const Dialog = (() => {
     content.style.margin = '0';
     dialog.dataset.legacyPrepared = 'true';
 
+    const hasSlottedHeader = Boolean(dialog.querySelector(':scope > [slot="title"], :scope > [slot="header"]'));
+    const hasInnerHeader = Boolean(content.querySelector('.modal-header h2, .modal-header h3, .modal-header .modal-close, .modal-header button'));
+    const hideShadowHeader = hasInnerHeader || !hasSlottedHeader;
+
     const applyShadowCompatibility = () => {
       const shadow = dialog.shadowRoot;
-      if (!shadow) return;
+      if (!shadow) return false;
       const header = shadow.querySelector('.blora-dialog__header');
       const footer = shadow.querySelector('.blora-dialog__footer');
       const body = shadow.querySelector('.blora-dialog__body');
-      if (header) header.style.setProperty('display', 'none', 'important');
+      if (header && hideShadowHeader) header.style.setProperty('display', 'none', 'important');
       if (footer) footer.style.setProperty('display', 'none', 'important');
       if (body) {
         body.style.setProperty('display', 'flex', 'important');
@@ -92,10 +96,24 @@ const Dialog = (() => {
         innerBody.style.setProperty('overflow-y', 'auto', 'important');
         innerBody.style.setProperty('-webkit-overflow-scrolling', 'touch', 'important');
       }
+      return Boolean(body);
     };
 
-    if (dialog.shadowRoot) applyShadowCompatibility();
-    else customElements.whenDefined('blora-dialog').then(applyShadowCompatibility);
+    const ensureShadowCompatibility = () => {
+      if (applyShadowCompatibility()) return;
+      if (dialog.shadowRoot && window.MutationObserver) {
+        const obs = new MutationObserver(() => {
+          if (applyShadowCompatibility()) obs.disconnect();
+        });
+        obs.observe(dialog.shadowRoot, { childList: true });
+      }
+    };
+
+    if (dialog.shadowRoot) ensureShadowCompatibility();
+    else customElements.whenDefined('blora-dialog').then(() => {
+      ensureShadowCompatibility();
+      requestAnimationFrame(ensureShadowCompatibility);
+    });
     return dialog;
   }
 

@@ -447,7 +447,6 @@
             <div class="blora-field"><label class="blora-field__label up-check-label"><input type="checkbox" id="batchEditMyModelsOutputPriceCheck">输出价格</label><input type="number" id="batchEditMyModelsOutputPrice" class="blora-input" step="0.001" min="0" placeholder="每 1K tokens" disabled></div>
           </div>
         </div>
-        <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
         <div slot="footer" class="up-dialog-actions">
           <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()">取消</button>
           <button type="button" class="blora-button" data-variant="primary" onclick="app.saveBatchEditMyModels()">保存</button>
@@ -1849,7 +1848,6 @@
   <!-- 创建API密钥模态框 -->
   <blora-dialog id="createApiKeyModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="createApiKeyModalTitle">
     <span slot="title" id="createApiKeyModalTitle" data-i18n="创建 API 密钥">创建 API 密钥</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="ak-dialog-stack">
       <blora-field label="密钥名称（可选）"><input type="text" id="apiKeyName" class="blora-input" placeholder="例如：生产环境、开发测试" data-i18n-placeholder="例如：生产环境、开发测试"></blora-field>
       <div class="blora-field"><label class="blora-field__label" for="apiKeyExpiry">有效期</label>
@@ -1875,13 +1873,11 @@
   <!-- 统计上报授权模态框（仅管理员首次进入时展示） -->
         <blora-dialog id="hookNotifySelectModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="hookNotifySelectTitle">
           <span slot="title" id="hookNotifySelectTitle" data-i18n="选择要推送的事件">选择要推送的事件</span>
-          <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
           <div class="ak-dialog-stack">
             <fieldset class="blora-fieldset"><legend class="blora-fieldset__legend">客户端（harness）</legend><div id="hookNotifyHarnessChecks" class="ak-check-grid ak-check-grid--3"></div></fieldset>
             <fieldset class="blora-fieldset"><legend class="blora-fieldset__legend">事件类型</legend><div id="hookNotifyEventChecks" class="ak-check-grid"></div></fieldset>
             <p class="ak-dialog-note" data-i18n="不勾选任何项表示推送全部。">不勾选任何项表示推送全部。</p>
           </div>
-          <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
           <div slot="footer" class="ak-dialog-actions">
             <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
             <button type="button" class="blora-button" onclick="app.saveHookNotifySelection()" data-variant="primary"><span data-i18n="保存">保存</span></button>
@@ -1942,7 +1938,6 @@
   <!-- API密钥模型管理模态框（支持有序模型队列） -->
   <blora-dialog id="keyModelsModal" class="lg-scope" size="lg" role="dialog" aria-modal="true" aria-labelledby="keyModelsTitle">
     <span slot="title" id="keyModelsTitle" data-i18n="管理可用模型">管理可用模型</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div id="keyModelsContent" data-blora-state="loading"></div>
     <div slot="footer" class="ak-dialog-actions">
       <button type="button" id="keyModelsCancelBtn" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()" data-i18n="取消">取消</button>
@@ -1953,7 +1948,6 @@
   <!-- API Key 选项设置模态框 -->
   <blora-dialog id="keyOptionsModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="keyOptionsTitle">
     <span slot="title" id="keyOptionsTitle" data-i18n="API Key 选项">API Key 选项</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="ak-dialog-stack">
       <p class="ak-dialog-note" data-i18n="集中管理当前 API Key 的附加开关。">集中管理当前 API Key 的附加开关。</p>
       <div class="ak-switch-list">
@@ -1971,7 +1965,6 @@
   <!-- API Key 权限管理模态框 -->
   <blora-dialog id="keyPermissionsModal" class="lg-scope" style="--blora-dialog-max-width:940px;" role="dialog" aria-modal="true" aria-labelledby="keyPermissionsTitle">
     <span slot="title" id="keyPermissionsTitle" data-i18n="API Key 权限管理">API Key 权限管理</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="ak-dialog-stack">
       <p class="ak-dialog-note" data-i18n="权限仅 owner 可修改；关闭全部权限后该 Key 将无法调用任何接口。">权限仅 owner 可修改；关闭全部权限后该 Key 将无法调用任何接口。</p>
       <div id="keyPermissionGroups" class="ak-dialog-stack"></div>
@@ -1985,7 +1978,6 @@
   <!-- API Key 签名设置模态框 -->
   <blora-dialog id="keySignatureModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="keySignatureTitle">
     <span slot="title" id="keySignatureTitle" data-i18n="API Key 签名设置">API Key 签名设置</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="ak-dialog-stack">
       <p class="ak-dialog-note" id="keySignaturePolicyNote">加载用户默认签名策略…</p>
       <p class="ak-dialog-note" data-i18n="开关与模板独立继承：继承开关时仍可自定义模板；模板留空则使用用户模板。">开关与模板独立继承：继承开关时仍可自定义模板；模板留空则使用用户模板。</p>
@@ -2014,7 +2006,6 @@
   <!-- 定时开关设置弹窗 -->
   <blora-dialog id="keyScheduleModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="keyScheduleTitle">
     <span slot="title" id="keyScheduleTitle" data-i18n="定时开关设置">定时开关设置</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="ak-dialog-stack">
       <p class="ak-dialog-note" data-i18n="设置自动启用/禁用的时间表。到达开启时间时密钥自动启用，到达关闭时间时自动禁用。">设置自动启用/禁用的时间表。到达开启时间时密钥自动启用，到达关闭时间时自动禁用。</p>
       <blora-switch id="scheduleEnabled" label="启用定时开关"></blora-switch>
@@ -2054,7 +2045,6 @@
   <!-- 添加供应商向导模态框 -->
   <blora-dialog id="addProviderModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="addProviderModalTitle">
     <span slot="title" id="addProviderModalTitle">添加供应商</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <blora-steps id="addProviderSteps" current="0" clickable="false"><blora-step title="选择供应商"></blora-step><blora-step title="配置 API Key"></blora-step></blora-steps>
     <div id="addProviderError" class="up-dialog-error" data-blora-state="error" style="display:none;"></div>
     <div id="providerStep1" class="provider-step up-dialog-stack">
@@ -2084,7 +2074,6 @@
   <form id="editProviderForm" onsubmit="return false;"><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="display:none;"></form>
   <blora-dialog id="editProviderModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="editProviderModalTitle">
     <span slot="title" id="editProviderModalTitle">编辑供应商</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="edit-provider-editor">
       <nav class="edit-provider-pages" aria-label="供应商配置分区">
         <button type="button" class="blora-button" data-variant="primary" aria-current="page" data-edit-provider-page="0" onclick="app.setEditProviderPage(0)"><strong>基本信息</strong><small>名称与连接</small></button>
@@ -2132,7 +2121,6 @@
   <!-- 管理模型模态框 -->
   <blora-dialog id="manageModelsModal" class="lg-scope" size="lg" role="dialog" aria-modal="true" aria-labelledby="manageModelsTitle">
     <span slot="title" id="manageModelsTitle">管理模型</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div id="manageModelsLoading" data-blora-state="loading" style="display:block;">
           <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
         </div>
@@ -2172,7 +2160,6 @@
   <!-- 批量设置价格对话框 -->
   <blora-dialog id="batchPriceModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="batchPriceTitle">
     <span slot="title" id="batchPriceTitle">批量设置价格</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="up-dialog-stack">
       <p class="up-dialog-note">为选中的模型设置统一价格（人民币/千 Token），留空则不修改。</p>
       <blora-fieldset legend="价格">
@@ -2192,7 +2179,6 @@
   <!-- 选择 API Key 模态框 -->
   <blora-dialog id="selectKeyModal" class="lg-scope" size="sm" role="dialog" aria-modal="true" aria-labelledby="selectKeyTitle">
     <span slot="title" id="selectKeyTitle" data-i18n="选择 API Key">选择 API Key</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div id="selectKeyContent" data-blora-state="idle"></div>
     <div slot="footer" class="ak-dialog-actions">
       <button type="button" class="blora-button" data-variant="secondary" onclick="this.closest('blora-dialog').close()"><span data-i18n="取消">取消</span></button>
@@ -2203,7 +2189,6 @@
   <!-- 配置工具选择模态框 -->
   <blora-dialog id="configToolSelectModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="configToolSelectTitle">
     <span slot="title" id="configToolSelectTitle"><span data-i18n="生成配置">生成配置</span></span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="modal-content" style="max-width:420px;">
       <div class="modal-header"></div>
       <div class="modal-body">
@@ -2314,7 +2299,6 @@
   <!-- CC Switch 子菜单模态框 -->
   <blora-dialog id="ccSwitchSubmenuModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="ccSwitchSubmenuTitle">
     <span slot="title" id="ccSwitchSubmenuTitle"><span data-i18n="CC Switch 一键导入">CC Switch 一键导入</span></span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="modal-content" style="max-width:420px;">
       <div class="modal-body">
         <p style="color:var(--muted-foreground);margin-bottom:16px;font-size:13px;"><span data-i18n="选择要导入的目标应用：">选择要导入的目标应用：</span></p>
@@ -2355,7 +2339,6 @@
   <!-- CC Switch 链接结果模态框 -->
   <blora-dialog id="ccSwitchResultModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="ccSwitchResultTitle">
     <span slot="title" id="ccSwitchResultTitle">CC Switch</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="modal-content" style="max-width:500px;">
       <div class="modal-body">
         <p id="ccSwitchResultDesc" style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;"></p>
@@ -2369,7 +2352,6 @@
   </blora-dialog>
   <blora-dialog id="configOutputModal" class="lg-scope" size="lg" role="dialog" aria-modal="true" aria-labelledby="configOutputTitle">
     <span slot="title" id="configOutputTitle"><span data-i18n="配置">配置</span></span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="modal-content">
       <div class="modal-body">
         <section id="desktopConfigWrite" hidden>
@@ -2501,7 +2483,6 @@
   <!-- 添加/编辑模型模态框 -->
   <blora-dialog id="addEditModelModal" class="lg-scope" size="lg" role="dialog" aria-modal="true" aria-labelledby="addEditModelTitle">
     <span slot="title" id="addEditModelTitle">添加模型</span>
-    <button type="button" class="blora-button modal-close" aria-label="关闭" onclick="this.closest('blora-dialog').close()">&times;</button>
     <div class="up-dialog-stack">
       <div id="addEditModelError" class="up-dialog-error" data-blora-state="error" style="display:none;"></div>
       <input type="hidden" id="editModelId">
@@ -3405,7 +3386,6 @@
   <!-- 模型测试结果弹窗 -->
   <blora-dialog id="modelTestModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="modelTestTitle">
     <span slot="title" id="modelTestTitle"><span data-i18n="模型测试结果">模型测试结果</span></span>
-    <button type="button" class="blora-button modal-close" onclick="app.closeModelTestModal()" aria-label="关闭">&times;</button>
     <div class="modal-content" style="max-width:640px;">
       <div class="modal-header">
       </div>
@@ -3418,7 +3398,6 @@
   <!-- 模型调用可用率详情 -->
   <blora-dialog id="modelUptimeModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="modelUptimeModalTitle">
     <span slot="title" id="modelUptimeModalTitle"><span data-i18n="模型调用状态">模型调用状态</span></span>
-    <button type="button" class="blora-button modal-close" onclick="app.closeModals()" aria-label="关闭">&times;</button>
     <div class="modal-content" style="max-width:720px;">
       <div class="modal-header">
       </div>
@@ -3431,7 +3410,6 @@
   <!-- 调用记录详情 -->
   <blora-dialog id="usageDetailModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="usageDetailTitle">
     <span slot="title" id="usageDetailTitle"><span data-i18n="调用详情">调用详情</span></span>
-    <button type="button" class="blora-button modal-close" onclick="app.closeModals()" aria-label="关闭">&times;</button>
     <div class="modal-content modal-wide">
       <div class="modal-header">
       </div>
