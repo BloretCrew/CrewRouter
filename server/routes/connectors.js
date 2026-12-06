@@ -429,13 +429,16 @@ router.get('/threads/:threadId/runs/:requestId/status', requireAuth, async (req,
     }
     const runId = isSafeId(remote.runId) ? remote.runId : null;
     const lastSequence = Number.isSafeInteger(remote.lastSequence) ? remote.lastSequence : 0;
-    if (remote.status !== 'running' || run.rows[0].status !== remote.status || (runId && runId !== run.rows[0].run_id)) {
-      await pool.query(`UPDATE agent_connector_runs SET status = $1, run_id = COALESCE($2, run_id),
-        last_sequence = GREATEST(last_sequence, $3), updated_at = now() WHERE id = $4`,
-        [remote.status, runId, lastSequence, run.rows[0].id]);
-    }
-    return res.json({ requestId: req.params.requestId, runId: runId || run.rows[0].run_id || null,
-      status: remote.status, lastSequence, reviewedAt: run.rows[0].reviewed_at || null });
+    const updated = await pool.query(`UPDATE agent_connector_runs
+      SET run_id = COALESCE($1, run_id),
+          status = CASE WHEN status = 'running' THEN $2::VARCHAR ELSE status END,
+          last_sequence = GREATEST(last_sequence, $3), updated_at = now()
+      WHERE id = $4 RETURNING status, run_id, last_sequence`,
+    [runId, remote.status, lastSequence, run.rows[0].id]);
+    const current = updated.rows[0];
+    return res.json({ requestId: req.params.requestId, runId: current.run_id || null,
+      status: current.status, lastSequence: Number(current.last_sequence),
+      reviewedAt: run.rows[0].reviewed_at || null });
   } catch (error) { return connectorErrorResponse(res, error); }
 });
 
@@ -523,7 +526,10 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   let needsInterruptedReview = false;
   try {
     await client.query('BEGIN');
-    const existing = await client.query(`SELECT * FROM agent_connector_runs WHERE thread_id = $1 AND request_id = $2 FOR UPDATE`, [thread.id, requestId]);
+    await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [thread.id, requestId]);
+    const existing = await client.query(`SELECT * FROM agent_connector_runs
+      WHERE thread_id = $1 AND connector_id = $2 AND user_id = $3 AND request_id = $4 FOR UPDATE`,
+    [thread.id, thread.connector_id, userId, requestId]);
     if (existing.rows[0]) {
       if (existing.rows[0].prompt_digest !== digest) {
         await client.query('ROLLBACK');
@@ -572,9 +578,14 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
       prompt,
     });
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });
-    await pool.query(`UPDATE agent_connector_runs SET run_id = $1, status = $2, last_sequence = GREATEST(last_sequence, $3), updated_at = now() WHERE id = $4`,
-      [isSafeId(result.runId) ? result.runId : null, result.status, Number.isSafeInteger(result.lastSequence) ? result.lastSequence : 0, run.id]);
-    return res.status(202).json({ requestId, status: result.status, runId: result.runId || null });
+    const updated = await pool.query(`UPDATE agent_connector_runs
+      SET run_id = COALESCE($1, run_id),
+          status = CASE WHEN status = 'running' THEN $2::VARCHAR ELSE status END,
+          last_sequence = GREATEST(last_sequence, $3), updated_at = now()
+      WHERE id = $4 RETURNING status, run_id, last_sequence`,
+    [isSafeId(result.runId) ? result.runId : null, result.status,
+      Number.isSafeInteger(result.lastSequence) ? result.lastSequence : 0, run.id]);
+    return res.status(202).json({ requestId, status: updated.rows[0].status, runId: updated.rows[0].run_id || null });
   } catch (error) {
     await pool.query(`UPDATE agent_connector_runs SET status = 'failed', updated_at = now() WHERE id = $1 AND status = 'running'`, [run.id]);
     return connectorErrorResponse(res, error);
@@ -634,11 +645,14 @@ router.post('/threads/:threadId/runs/:requestId/retry', requireAuth, async (req,
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) {
       throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });
     }
-    await pool.query(`UPDATE agent_connector_runs SET run_id = $1, status = $2,
-      last_sequence = GREATEST(last_sequence, $3), updated_at = now() WHERE id = $4`,
+    const updated = await pool.query(`UPDATE agent_connector_runs
+      SET run_id = COALESCE($1, run_id),
+          status = CASE WHEN status = 'running' THEN $2::VARCHAR ELSE status END,
+          last_sequence = GREATEST(last_sequence, $3), updated_at = now()
+      WHERE id = $4 RETURNING status, run_id, last_sequence`,
     [isSafeId(result.runId) ? result.runId : null, result.status,
       Number.isSafeInteger(result.lastSequence) ? result.lastSequence : 0, run.id]);
-    return res.status(202).json({ requestId, status: result.status, runId: result.runId || null });
+    return res.status(202).json({ requestId, status: updated.rows[0].status, runId: updated.rows[0].run_id || null });
   } catch (error) {
     await pool.query(`UPDATE agent_connector_runs SET status = 'failed', updated_at = now()
       WHERE id = $1 AND status = 'running'`, [run.id]);

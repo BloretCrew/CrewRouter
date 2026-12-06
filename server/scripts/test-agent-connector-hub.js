@@ -228,6 +228,18 @@ async function main() {
       sessionId: 'ses_hub', runId: 'run_1', requestId: 'req_1', status: 'succeeded', lastSequence: 2,
     } });
     await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_1'").then(r => r.rows[0]?.status === 'succeeded'));
+    const lateStatusPromise = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'run.status' || event.requestId !== 'req_1') return;
+        off();
+        resolve(event);
+      });
+    });
+    replacementIo.send({ type: 'event', event: 'run.status', payload: {
+      sessionId: 'ses_hub', runId: 'run_1', requestId: 'req_1', status: 'running', lastSequence: 2,
+    } });
+    assert.equal((await lateStatusPromise).status, 'succeeded');
+    assert.equal((await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_1'")).rows[0].status, 'succeeded');
 
     // A new run is interrupted when its current transport really disconnects.
     await pool.query(`INSERT INTO agent_connector_runs

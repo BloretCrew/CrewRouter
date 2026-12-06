@@ -381,11 +381,16 @@ class ConnectorHub {
     const status = payload.status;
     if (!TERMINAL_RUN_STATUSES.has(status) && status !== 'running') return;
     const lastSequence = Number.isSafeInteger(payload.lastSequence) ? payload.lastSequence : Number(run.last_sequence || 0);
-    await this.db.query(`UPDATE agent_connector_runs SET run_id = COALESCE($1, run_id), status = $2,
-      last_sequence = GREATEST(last_sequence, $3), updated_at = now() WHERE id = $4`,
-      [isSafeId(payload.runId) ? payload.runId : null, status, lastSequence, run.id]);
+    const updated = await this.db.query(`UPDATE agent_connector_runs
+      SET run_id = COALESCE($1, run_id),
+          status = CASE WHEN status = 'running' THEN $2::VARCHAR ELSE status END,
+          last_sequence = GREATEST(last_sequence, $3), updated_at = now()
+      WHERE id = $4 RETURNING status, run_id, last_sequence`,
+    [isSafeId(payload.runId) ? payload.runId : null, status, lastSequence, run.id]);
+    if (!updated.rows[0]) return;
     this._publish(thread.id, { kind: 'run.status', threadId: thread.id, requestId: payload.requestId,
-      status, runId: payload.runId || run.run_id, lastSequence });
+      status: updated.rows[0].status, runId: updated.rows[0].run_id || run.run_id,
+      lastSequence: Number(updated.rows[0].last_sequence) });
   }
 
   async _ingestApproval(connection, payload) {

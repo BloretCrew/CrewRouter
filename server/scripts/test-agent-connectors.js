@@ -117,9 +117,18 @@ async function main() {
     await cluster.assertIsolation(pool);
     const requests = [];
     let online = true;
+    let runStartBarrier = null;
     const hub = { isOnline: id => online && id === 'conn_test', request: async (...args) => {
       requests.push(args);
-      if (args[1] === 'runs.start') return { runId: 'run_resumed', status: 'running' };
+      if (args[1] === 'runs.start') {
+        if (runStartBarrier) {
+          const barrier = runStartBarrier;
+          barrier.calls += 1;
+          barrier.entered?.();
+          await barrier.release;
+        }
+        return { runId: 'run_resumed', status: 'running' };
+      }
       if (args[1] === 'pending.list') return { approvals: [{ approvalId: 'apr_pending', runId: 'run_input' }], inputs: [] };
       if (args[1] === 'approval.resolve') return { resolved: args[2].approvalId, allow: false };
       return { sessions: [] };
@@ -176,6 +185,41 @@ async function main() {
     response = res();
     await runsRoute(req({ authUser: { id: 2 }, session: { user: { id: 2 } }, params: { threadId: '1' }, body: { prompt: 'foreign', requestId: 'req_foreign' } }), response);
     assert.equal(response.statusCode, 404);
+
+    // Concurrent calls with the same requestId serialize. They share one run
+    // record and can both forward the same idempotent connector request while
+    // the first response is still in flight.
+    let releaseRunStart;
+    let releaseFirstRunStart;
+    const bothRunStartsEntered = new Promise(resolve => { releaseFirstRunStart = resolve; });
+    runStartBarrier = {
+      calls: 0,
+      release: new Promise(resolve => { releaseRunStart = resolve; }),
+      entered() { if (this.calls === 2) releaseFirstRunStart(); },
+    };
+    const firstResponse = res();
+    const secondResponse = res();
+    const firstRequest = runsRoute(req({ params: { threadId: '1' }, body: {
+      prompt: 'Concurrent request', requestId: 'req_concurrent',
+    } }), firstResponse);
+    const secondRequest = runsRoute(req({ params: { threadId: '1' }, body: {
+      prompt: 'Concurrent request', requestId: 'req_concurrent',
+    } }), secondResponse);
+    // Both callers must reach the connector request before either response is
+    // allowed to complete. This proves the route does not report session_busy
+    // for a duplicate request that is already being forwarded.
+    await bothRunStartsEntered;
+    assert.equal(runStartBarrier.calls, 2);
+    releaseRunStart();
+    await Promise.all([firstRequest, secondRequest]);
+    runStartBarrier = null;
+    assert.equal(firstResponse.statusCode, 202);
+    assert.equal(secondResponse.statusCode, 202);
+    assert.equal((await pool.query(`SELECT count(*)::int AS count FROM agent_connector_runs
+      WHERE thread_id = 1 AND request_id = 'req_concurrent'`)).rows[0].count, 1);
+    assert.equal((await pool.query(`SELECT count(*)::int AS count FROM agent_messages
+      WHERE thread_id = 1 AND role = 'user' AND content = 'Concurrent request'`)).rows[0].count, 1);
+    await pool.query(`UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_concurrent'`);
 
     // Approval requires the exact active run, while input answers derive the
     // active run server-side and reject any mismatched explicit runId.
