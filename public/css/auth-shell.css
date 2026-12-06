@@ -192,32 +192,60 @@ body.blora-page.lg-scope::before { content: none; }
   background: var(--g-tint-menu);
   -webkit-backdrop-filter: var(--g-fallback-menu);
   backdrop-filter: var(--lens, var(--g-fallback-menu));
-  box-shadow: var(--g-depth), var(--shadow-float);
+  box-shadow: var(--g-depth), var(--shadow-win);
 }
-.auth-card.login-card { padding: 32px 28px; }
+.auth-card.login-card {
+  width: min(100%, 26rem);
+  max-width: 26rem;
+  padding: 26px 16px 18px;
+}
+.auth-card.login-card:not(:has(.auth-sheet)) { padding: 32px 28px; }
 
+.auth-card__header {
+  gap: 6px;
+  margin-bottom: 20px;
+}
 .auth-card__logo {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 15px;
   background: var(--sheet);
   box-shadow: var(--lg-shadow-control);
 }
 .auth-card__header h1 {
   color: var(--lg-fg);
   font-family: var(--lg-font-display);
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 700;
   letter-spacing: -0.025em;
 }
 .auth-card__header p { color: var(--lg-fg-secondary); font-size: 13px; }
 
-.auth-actions { gap: 10px; }
-.auth-actions .blora-button { --blora-button-height: 42px; min-height: 42px; }
-.auth-oauth .blora-button { --blora-button-height: 40px; min-height: 40px; }
-.auth-card__footer { border-top-color: var(--lg-divider); }
-.auth-card__footer .blora-button { color: var(--lg-fg-secondary); }
+/* 晶液规则 1 + 4：内容坐在 --sheet 纸面上，同心圆角 32 → 22 */
+.auth-sheet {
+  padding: 22px 20px;
+  border-radius: 22px;
+  background: var(--sheet);
+  box-shadow: var(--lg-shadow-control);
+}
+.auth-sheet .blora-field { margin-bottom: 14px; }
+.auth-sheet .blora-divider[data-variant="text"] { margin-block: 18px 14px; color: var(--lg-fg-tertiary); font-size: 12px; }
+.auth-sheet .auth-simple-link { margin-top: 12px; }
+
+.auth-actions { gap: 10px; margin-top: 18px; }
+.auth-actions .blora-button { --blora-button-height: 42px; min-height: 42px; gap: 8px; }
+.auth-oauth .blora-button { --blora-button-height: 40px; min-height: 40px; gap: 8px; }
+.auth-card__footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 0;
+  gap: 6px;
+}
+.auth-card__footer .blora-button { color: var(--lg-fg-secondary); border-radius: var(--lg-radius-pill); }
 .auth-card__footer .blora-button:hover { background: var(--lg-chip-bg); color: var(--lg-fg); }
-.auth-simple-link { color: var(--lg-fg-tertiary); }
+.auth-simple-link { margin-top: 14px; color: var(--lg-fg-tertiary); }
 .auth-simple-link a { color: var(--lg-fg-secondary); text-decoration-color: var(--lg-divider); }
 .auth-simple-link a:hover { color: var(--lg-accent-ink); }
 .auth-2fa-form .auth-actions { flex-direction: row; }
@@ -280,7 +308,9 @@ body.lg-scope .auth-lang-select::part(trigger) {
 }
 @media (max-width: 480px) {
   .login-container { padding: 20px 14px; }
-  .auth-card.login-card { padding: 26px 20px; border-radius: 22px; }
+  .auth-card.login-card { padding: 22px 12px 16px; border-radius: 26px; }
+  .auth-card.login-card:not(:has(.auth-sheet)) { padding: 26px 20px; }
+  .auth-sheet { padding: 18px 16px; border-radius: 18px; }
   .setup-container { padding-block: 24px; }
   .setup-card { padding: 20px; }
   .auth-card__header h1 { font-size: 21px; }
@@ -365,8 +395,8 @@ body.blora-page.lg-scope .purchase-btn:active:not(:disabled) { scale: .955; tran
 body.blora-page.lg-scope .purchase-btn:disabled { opacity: 0.45; }
 body.blora-page.lg-scope .back-link { color: var(--lg-accent-ink); }
 body.blora-page.lg-scope .error-text { color: var(--lg-red-ink); }
-/* 语言选择（页面顶部的绝对定位控件）改为玻璃胶囊 */
-body.blora-page.lg-scope #langToggle {
+/* 语言选择（页面顶部的绝对定位 <select> 控件）改为玻璃胶囊，不误伤 <blora-dropdown> */
+body.blora-page.lg-scope select#langToggle {
   height: 32px !important;
   padding: 0 10px !important;
   border: 1px solid var(--lg-glass-border) !important;

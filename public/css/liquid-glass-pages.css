@@ -96,7 +96,6 @@ body.blora-page.lg-scope {
   --secondary-foreground: var(--lg-fg);
   --muted: var(--lg-chip-bg);
   --muted-foreground: var(--lg-fg-secondary);
-  --accent: var(--lg-chip-hover);
   --accent-foreground: var(--lg-fg);
   --border: var(--lg-divider);
   --input: var(--lg-divider);

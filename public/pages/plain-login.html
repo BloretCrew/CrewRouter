@@ -24,56 +24,69 @@
       -webkit-font-smoothing: antialiased;
     }
     .plain-card {
-      width: min(100%, 400px); padding: 32px;
+      width: min(100%, 416px); padding: 26px 16px 18px;
       border: 0;
       border-radius: 32px;
       background: var(--g-tint-menu);
       background-image: none;
       -webkit-backdrop-filter: var(--g-fallback-menu);
       backdrop-filter: var(--lens, var(--g-fallback-menu));
-      box-shadow: var(--g-depth), var(--shadow-float);
+      box-shadow: var(--g-depth), var(--shadow-win);
     }
-    h1 { margin: 0 0 8px; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 24px; font-weight: 700; letter-spacing: -0.025em; }
-    .subtitle { margin: 0 0 24px; color: var(--lg-fg-secondary); font-size: 13px; }
-    .field { display: block; margin: 16px 0; color: var(--lg-fg); font-size: 12.5px; font-weight: 600; }
+    .plain-header { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 20px; text-align: center; }
+    .plain-logo {
+      display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 4px;
+      overflow: hidden; border-radius: 15px; background: var(--sheet); box-shadow: var(--lg-shadow-control);
+    }
+    .plain-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    h1 { margin: 0; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 23px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
+    .subtitle { margin: 0; color: var(--lg-fg-secondary); font-size: 13px; }
+    .plain-sheet {
+      padding: 22px 20px;
+      border-radius: 22px;
+      background: var(--sheet);
+      box-shadow: var(--lg-shadow-control);
+    }
+    .field { display: block; margin: 0 0 14px; color: var(--lg-fg-secondary); font-size: 12.5px; font-weight: 500; }
     input {
-      display: block; width: 100%; min-height: 44px; margin-top: 7px; padding: 10px 14px;
-      border: 1px solid transparent; border-radius: var(--lg-radius-field);
-      background: var(--lg-chip-bg); color: var(--lg-fg); font: inherit;
-      transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease);
+      display: block; width: 100%; min-height: 42px; margin-top: 6px; padding: 10px 14px;
+      border: 0; border-radius: var(--lg-radius-field);
+      background: var(--field); color: var(--lg-fg); font: inherit; font-size: 14px;
+      transition: background-color var(--lg-dur-fast) var(--lg-ease), box-shadow var(--lg-dur-fast) var(--lg-ease);
     }
     input::placeholder { color: var(--lg-fg-tertiary); }
-    input:hover { background: var(--lg-chip-hover); }
-    input:focus { outline: none; border-color: var(--lg-accent); background: var(--lg-surface); box-shadow: 0 0 0 3px var(--lg-accent-glow); }
+    input:hover { background: var(--field-hover); }
+    input:focus { outline: none; background: var(--field-hover); box-shadow: 0 0 0 4px color-mix(in oklch, var(--focus) 22%, transparent); }
     button, .link-button {
-      display: inline-flex; min-height: 42px; align-items: center; justify-content: center;
-      padding: 9px 16px; border: 1px solid var(--lg-glass-border);
-      border-radius: var(--lg-radius-pill); background: var(--lg-glass-bg-strong);
-      color: var(--lg-fg); font: inherit; font-size: 13px; font-weight: 600;
-      text-decoration: none; cursor: pointer;
-      transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
+      display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px;
+      padding: 9px 16px; border: 0;
+      border-radius: var(--lg-radius-pill); background: var(--field);
+      color: var(--lg-fg); font: inherit; font-size: 13.5px; font-weight: 500;
+      text-decoration: none; cursor: pointer; box-shadow: var(--lg-shadow-control);
+      transition: background-color var(--lg-dur-fast) var(--lg-ease), filter var(--lg-dur-fast) var(--lg-ease), transform var(--lg-dur-fast) var(--lg-ease);
     }
-    button:hover, .link-button:hover { border-color: var(--lg-glass-border-strong); background: var(--lg-card-bg-hover); }
-    button:active:not(:disabled), .link-button:active { transform: scale(0.96); }
+    button:hover, .link-button:hover { background: var(--field-hover); }
+    button:active:not(:disabled), .link-button:active { transform: scale(0.955); }
     button[type="submit"] {
-      width: 100%; border-color: transparent; background: var(--lg-accent);
-      color: var(--lg-on-accent); box-shadow: 0 4px 14px var(--lg-accent-glow);
+      width: 100%; background: var(--accent); font-weight: 600;
+      color: var(--on-accent); box-shadow: none;
     }
-    button[type="submit"]:hover { background: var(--lg-accent-strong); }
-    button:disabled { opacity: .55; cursor: wait; transform: none; }
-    .actions { display: grid; gap: 10px; margin-top: 20px; }
-    .other-login { display: grid; gap: 10px; margin-top: 18px; }
+    button[type="submit"]:hover { background: var(--accent); filter: brightness(1.06) saturate(1.05); }
+    button:disabled { opacity: .45; cursor: wait; transform: none; }
+    .actions { display: grid; gap: 10px; margin-top: 18px; }
+    .other-login { display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--lg-divider); }
     .other-login[hidden], [hidden] { display: none !important; }
     .error {
-      margin: 0 0 16px; padding: 11px 14px; border-radius: 14px;
-      border: 1px solid color-mix(in srgb, var(--lg-red) 32%, transparent);
-      background: color-mix(in srgb, var(--lg-red) 10%, transparent);
+      margin: 0 0 14px; padding: 10px 14px; border-radius: 14px;
+      border: 0;
+      background: var(--danger-soft);
       color: var(--lg-red-ink); font-size: 13px;
     }
-    .footer { margin: 22px 0 0; padding-top: 16px; border-top: 1px solid var(--lg-divider); text-align: center; font-size: 13px; color: var(--lg-fg-secondary); }
-    .footer a { color: var(--lg-accent-ink); text-decoration: none; }
-    .footer a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-    @media (max-width: 480px) { .plain-card { padding: 24px 20px; border-radius: 26px; } }
+    .plain-sheet .subtitle { margin-top: 12px; text-align: center; font-size: 12px; }
+    .footer { margin: 14px 0 0; text-align: center; font-size: 12.5px; color: var(--lg-fg-secondary); }
+    .footer a { color: var(--lg-fg-secondary); text-decoration: underline; text-decoration-color: var(--lg-divider); text-underline-offset: 0.2em; }
+    .footer a:hover { color: var(--lg-accent-ink); text-decoration-color: currentColor; }
+    @media (max-width: 480px) { .plain-card { padding: 22px 12px 16px; border-radius: 26px; } .plain-sheet { padding: 18px 16px; border-radius: 18px; } }
     @media (prefers-reduced-motion: reduce) { input, button, .link-button { transition: none; } }
   </style>
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
@@ -83,29 +96,34 @@
 </head>
 <body class="blora-page lg-scope">
   <main class="plain-card">
-    <h1>CrewRouter</h1>
-    <p class="subtitle">简洁登录页</p>
-    <p id="errorMessage" class="error" role="alert" hidden></p>
-    <form id="loginForm" method="post" action="/auth/login?format=html&amp;returnTo=plain">
-      <label class="field" for="loginInput">用户名或邮箱
-        <input id="loginInput" name="login" type="text" autocomplete="username" required>
-      </label>
-      <label class="field" for="password">密码
-        <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required>
-      </label>
-      <div class="actions"><button id="submitBtn" type="submit">登录</button></div>
-    </form>
-    <form id="twoFactorForm" hidden>
-      <label class="field" for="tfaCode">请输入验证码
-        <input id="tfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-      </label>
-      <div class="actions"><button id="tfaSubmitBtn" type="submit">验证</button><button id="cancel2FA" type="button">取消</button></div>
-    </form>
-    <div id="otherLogin" class="other-login" hidden>
-      <a id="feishuLogin" class="link-button" href="/auth/feishu" hidden>飞书登录</a>
-      <a id="passportLogin" class="link-button" href="/auth/passport" hidden>Bloret PassPort 登录</a>
+    <header class="plain-header">
+      <span class="plain-logo" aria-hidden="true"><img src="/icon-192.png" alt=""></span>
+      <h1>CrewRouter</h1>
+      <p class="subtitle">简洁登录页</p>
+    </header>
+    <div class="plain-sheet">
+      <p id="errorMessage" class="error" role="alert" hidden></p>
+      <form id="loginForm" method="post" action="/auth/login?format=html&amp;returnTo=plain">
+        <label class="field" for="loginInput">用户名或邮箱
+          <input id="loginInput" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required>
+        </label>
+        <label class="field" for="password">密码
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required>
+        </label>
+        <div class="actions"><button id="submitBtn" type="submit">登录</button></div>
+      </form>
+      <form id="twoFactorForm" hidden>
+        <label class="field" for="tfaCode">请输入验证码
+          <input id="tfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6位验证码" required>
+        </label>
+        <div class="actions"><button id="tfaSubmitBtn" type="submit">验证</button><button id="cancel2FA" type="button">取消</button></div>
+      </form>
+      <div id="otherLogin" class="other-login" hidden>
+        <a id="feishuLogin" class="link-button" href="/auth/feishu" hidden>飞书登录</a>
+        <a id="passportLogin" class="link-button" href="/auth/passport" hidden>Bloret PassPort 登录</a>
+      </div>
+      <p id="passportConfigurationNotice" class="subtitle" role="status" hidden>PassPort 登录尚未配置，请联系实例管理员。</p>
     </div>
-    <p id="passportConfigurationNotice" class="subtitle" role="status" hidden>PassPort 登录尚未配置，请联系实例管理员。</p>
     <p class="footer"><a href="/">返回标准登录页</a></p>
   </main>
   <script>

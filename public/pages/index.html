@@ -70,38 +70,41 @@
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
-<body class="blora-page lg-scope">>
+<body class="blora-page lg-scope">
   <main class="auth-page login-container">
     <section class="blora-card auth-card login-card" aria-labelledby="auth-title">
       <header class="auth-card__header">
-        <span class="auth-card__logo" aria-hidden="true"><img src="https://img.bloret.net/img/1778334791692/7cf47c179900187457dc3abba0eaf918" alt=""></span>
+        <span class="auth-card__logo" aria-hidden="true"><img src="/icon-192.png" alt=""></span>
         <h1 id="auth-title">CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></h1>
         <p>统一 AI 模型接入平台</p>
       </header>
 
-      <div id="errorMessage" class="blora-message auth-error" data-variant="danger" role="alert"></div>
+      <div class="auth-sheet">
+        <div id="errorMessage" class="blora-message auth-error" data-variant="danger" role="alert"></div>
 
-      <form id="loginForm" method="post" action="/auth/login?format=html" accept-charset="UTF-8" onsubmit="if (typeof handleLogin === 'function' && typeof window.fetch === 'function') { handleLogin(event); return false; } return true;">
-        <blora-field id="loginInput" label="用户名或邮箱" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required></blora-field>
-        <blora-field id="password" label="密码" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required></blora-field>
-        <div class="auth-actions">
-          <button class="blora-button" data-variant="primary" type="submit" id="submitBtn"><span id="submitText">登录</span></button>
-          <div id="passkeyLoginSection" class="login-alt-actions" style="display: none;"><button class="blora-button" data-variant="outline" type="button" id="passkeyLoginBtn"><span id="passkeyLoginText">使用通行密钥登录</span></button></div>
+        <form id="loginForm" method="post" action="/auth/login?format=html" accept-charset="UTF-8" onsubmit="if (typeof handleLogin === 'function' && typeof window.fetch === 'function') { handleLogin(event); return false; } return true;">
+          <blora-field id="loginInput" label="用户名或邮箱" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required></blora-field>
+          <blora-field id="password" label="密码" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required></blora-field>
+          <div class="auth-actions">
+            <button class="blora-button" data-variant="primary" type="submit" id="submitBtn"><span id="submitText">登录</span></button>
+            <div id="passkeyLoginSection" class="login-alt-actions" style="display: none;"><button class="blora-button" data-variant="outline" type="button" id="passkeyLoginBtn"><span data-fluent-icon="key-20-regular" data-fluent-size="18" aria-hidden="true"></span><span id="passkeyLoginText">使用通行密钥登录</span></button></div>
+          </div>
+        </form>
+
+        <form id="twoFactorForm" class="auth-2fa-form" style="display: none;" onsubmit="handle2FAVerify(event)">
+          <blora-field id="tfaCode" label="请输入验证码" type="text" placeholder="6位验证码" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required></blora-field>
+          <div class="auth-actions"><button type="submit" class="blora-button" data-variant="primary" id="tfaSubmitBtn">验证</button><button type="button" class="blora-button" data-variant="outline" onclick="cancel2FA()">取消</button></div>
+        </form>
+
+        <div class="blora-divider" data-variant="text">或使用其他方式</div>
+        <div class="auth-oauth">
+          <div id="passportLoginSection" class="login-oauth-item" style="display: none;"><a href="/auth/passport" id="passportLoginLink" class="blora-button" data-variant="outline"><span data-fluent-icon="shield-keyhole-20-regular" data-fluent-size="18" aria-hidden="true"></span><span>Bloret PassPort 登录</span></a></div>
+          <div id="feishuLoginSection" class="login-oauth-item" style="display: block;"><a href="/auth/feishu" class="blora-button" data-variant="outline"><span data-fluent-icon="chat-20-regular" data-fluent-size="18" aria-hidden="true"></span><span>飞书登录</span></a></div>
         </div>
-      </form>
-
-      <form id="twoFactorForm" class="auth-2fa-form" style="display: none;" onsubmit="handle2FAVerify(event)">
-        <blora-field id="tfaCode" label="请输入验证码" type="text" placeholder="6位验证码" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required></blora-field>
-        <div class="auth-actions"><button type="submit" class="blora-button" data-variant="primary" id="tfaSubmitBtn">验证</button><button type="button" class="blora-button" data-variant="outline" onclick="cancel2FA()">取消</button></div>
-      </form>
-
-      <div class="blora-divider" data-variant="text">或使用其他方式</div>
-      <div class="auth-oauth">
-        <div id="passportLoginSection" class="login-oauth-item" style="display: none;"><a href="/auth/passport" id="passportLoginLink" class="blora-button" data-variant="outline">Bloret PassPort 登录</a></div>
-        <div id="feishuLoginSection" class="login-oauth-item" style="display: block;"><a href="/auth/feishu" class="blora-button" data-variant="outline"><span>飞书登录</span></a></div>
+        <p id="passportConfigurationNotice" class="auth-simple-link" role="status" hidden>PassPort 登录尚未配置，请联系实例管理员。</p>
+        <p id="localPassportNotice" class="auth-simple-link" hidden>本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。</p>
       </div>
-      <p id="passportConfigurationNotice" class="auth-simple-link" role="status" hidden>PassPort 登录尚未配置，请联系实例管理员。</p>
-      <p id="localPassportNotice" class="auth-simple-link" hidden>本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。</p>
+
       <p class="auth-simple-link" id="simpleLoginLink"><a href="/plain-login">使用简洁登录页</a></p>
 
       <footer class="auth-card__footer">
