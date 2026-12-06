@@ -1,6 +1,8 @@
 /* =========================================================================
-   CrewRouter Desktop Statistics — Modular Bento Layout (> 640px)
-   Clean, restrained glassmorphic grid using real CrewRouter metrics only.
+   CrewRouter Desktop Statistics — Refined Editorial Telemetry Layout (> 640px)
+   Shared between User Console (#statsPage) and Admin Console (#adminStatsPage).
+   Uses strictly real CrewRouter metrics with concentric rings, score arcs,
+   ambient depth, and an asymmetric two-column editorial hierarchy.
    ========================================================================= */
 
 .cr-bento-root {
@@ -18,416 +20,733 @@
   .cr-bento-root {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin-block-end: 20px;
+    gap: 20px;
+    margin-block-end: 24px;
+    position: relative;
   }
 
-  .cr-bento-top {
-    display: grid;
-    grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr);
-    gap: 12px;
-    align-items: stretch;
-  }
-
-  .cr-bento-main {
-    display: grid;
-    grid-template-columns: minmax(250px, 1fr) minmax(290px, 1.15fr) minmax(260px, 1fr);
-    gap: 12px;
-    align-items: stretch;
-  }
-
-  @media (max-width: 1120px) {
-    .cr-bento-top {
-      grid-template-columns: 1fr;
-    }
-    .cr-bento-main {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .cr-bento-col-dist {
-      grid-column: 1 / -1;
-    }
-  }
-
-  .cr-bento-card {
+  /* ---------- Top Status Pill Bar ---------- */
+  .cr-health-pills {
     display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 16px 18px;
-    border: 1px solid var(--lg-glass-border, var(--border));
-    border-radius: 18px;
-    background-color: var(--lg-card-bg, var(--card));
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-block: 2px 4px;
+  }
+
+  .cr-health-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding: 6px 14px 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+    background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.78));
     background-image: var(--lg-sheen, none);
-    box-shadow: var(--lg-rim, none), var(--lg-shadow-card, 0 1px 8px rgba(0, 0, 0, 0.06));
+    box-shadow: var(--lg-rim, none), 0 2px 10px rgba(15, 23, 42, 0.04);
     backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     color: var(--lg-fg, var(--foreground));
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    text-align: left;
   }
 
-  .cr-bento-card-head {
+  .cr-health-pill.is-icon-only {
+    padding: 6px 12px;
+    gap: 0;
+  }
+
+  .cr-health-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--lg-rim, none), 0 6px 18px rgba(15, 23, 42, 0.08);
+    border-color: var(--lg-accent, rgba(59, 130, 246, 0.35));
+  }
+
+  .cr-health-pill-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+  }
+
+  .cr-health-pill-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    min-width: 0;
+  }
+
+  .cr-health-pill-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+    white-space: nowrap;
+  }
+
+  .cr-health-pill-val {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--lg-fg, var(--foreground));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* ---------- Asymmetric Two-Column Editorial Grid ---------- */
+  .cr-health-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(300px, 0.96fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  @media (max-width: 1080px) {
+    .cr-health-grid {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+  }
+
+  /* ---------- Left Primary Column ---------- */
+  .cr-health-primary {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .cr-health-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-inline: 2px;
+  }
+
+  .cr-health-section-title {
+    margin: 0;
+    font-family: var(--lg-font-display, inherit);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+    color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-section-sub {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-health-more-btn {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-top: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.14));
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.08));
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .cr-health-more-btn:hover {
+    background: var(--lg-chip-hover, rgba(127, 127, 127, 0.16));
+    color: var(--lg-fg, var(--foreground));
+  }
+
+  /* Soft Ambient Glow behind Primary Cards */
+  .cr-health-glow-stack {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    isolation: isolate;
+  }
+
+  .cr-health-glow-stack::before {
+    content: "";
+    position: absolute;
+    inset: 12px -12px 16px -16px;
+    z-index: -1;
+    border-radius: 36px;
+    background:
+      radial-gradient(65% 40% at 15% 18%, rgba(251, 59, 106, 0.15), transparent 70%),
+      radial-gradient(60% 42% at 85% 48%, rgba(14, 165, 233, 0.13), transparent 72%),
+      radial-gradient(70% 45% at 30% 88%, rgba(34, 197, 94, 0.12), transparent 72%);
+    filter: blur(28px);
+    pointer-events: none;
+  }
+
+  :root.dark .cr-health-glow-stack::before,
+  :root[data-theme="dark"] .cr-health-glow-stack::before,
+  :root[data-blora-color-scheme="dark"] .cr-health-glow-stack::before {
+    background:
+      radial-gradient(65% 40% at 15% 18%, rgba(251, 59, 106, 0.14), transparent 70%),
+      radial-gradient(60% 42% at 85% 48%, rgba(14, 165, 233, 0.12), transparent 72%),
+      radial-gradient(70% 45% at 30% 88%, rgba(34, 197, 94, 0.10), transparent 72%);
+  }
+
+  /* ---------- Editorial Metric Card ---------- */
+  .cr-health-card {
+    display: flex;
+    flex-direction: column;
+    padding: 18px 20px 16px;
+    border-radius: 22px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+    background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.88));
+    background-image: var(--lg-sheen, none);
+    box-shadow: var(--lg-rim, none), 0 4px 20px rgba(15, 23, 42, 0.045);
+    backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-saturate, 180%));
+    -webkit-backdrop-filter: blur(var(--lg-blur, 18px)) saturate(var(--lg-saturate, 180%));
+    color: var(--lg-fg, var(--foreground));
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .cr-health-card:hover {
+    box-shadow: var(--lg-rim, none), 0 8px 28px rgba(15, 23, 42, 0.075);
+  }
+
+  .cr-health-card-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+    cursor: pointer;
+    align-self: flex-start;
+    transition: color 0.15s ease;
+  }
+
+  .cr-health-card-kicker:hover {
+    color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-card-kicker svg {
+    width: 13px;
+    height: 13px;
+    opacity: 0.7;
+  }
+
+  .cr-health-card-main {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-block-end: 12px;
+    gap: 16px;
   }
 
-  .cr-bento-card-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  .cr-health-card-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .cr-health-ring-row {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cr-health-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    flex: none;
+    transform: translateY(-1px);
+  }
+
+  .cr-health-ring-val {
+    font-family: var(--lg-font-display, inherit);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-ring-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+    white-space: nowrap;
+  }
+
+  .cr-health-hero-num {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cr-health-hero-val {
+    font-family: var(--lg-font-display, inherit);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-hero-tag {
     font-size: 12px;
     font-weight: 500;
     color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-health-sub-block {
+    margin-top: 2px;
+  }
+
+  .cr-health-sub-kicker {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--lg-fg-tertiary, var(--muted-foreground));
+  }
+
+  .cr-health-sub-val {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--lg-fg, var(--foreground));
+    margin-top: 1px;
+  }
+
+  .cr-health-visual {
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+
+  .cr-health-divider {
+    height: 1px;
+    background: var(--lg-divider, rgba(127, 127, 127, 0.14));
+    margin-block: 14px 12px;
+  }
+
+  .cr-health-subgrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 18px;
+  }
+
+  .cr-health-stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     min-width: 0;
+  }
+
+  .cr-health-stat-k {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-health-stat-v {
+    font-family: var(--lg-font-display, inherit);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    color: var(--lg-fg, var(--foreground));
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .cr-bento-card-title svg {
-    flex: none;
-    width: 14px;
-    height: 14px;
-    opacity: 0.75;
-  }
-
-  .cr-bento-card-action {
-    border: 0;
-    background: transparent;
-    padding: 2px 6px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--lg-fg-secondary, var(--muted-foreground));
-    cursor: pointer;
-    white-space: nowrap;
-    transition: color 0.15s ease, background-color 0.15s ease;
-  }
-
-  .cr-bento-card-action:hover {
-    color: var(--lg-fg, var(--foreground));
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.1));
-  }
-
-  /* ---------- Top-Left: Primary Ratio Card ---------- */
-  .cr-bento-big-num {
-    font-family: var(--lg-font-display, inherit);
-    font-size: 30px;
-    font-weight: 600;
-    line-height: 1.15;
-    letter-spacing: -0.02em;
+  .cr-health-stat-avg {
+    font-size: 11.5px;
+    color: var(--lg-fg-tertiary, var(--muted-foreground));
     font-variant-numeric: tabular-nums;
-    color: var(--lg-fg, var(--foreground));
   }
 
-  .cr-bento-bar-track {
-    height: 6px;
-    margin-block: 14px 10px;
-    border-radius: 999px;
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.15));
-    overflow: hidden;
-  }
-
-  .cr-bento-bar-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--lg-accent, #3b82f6);
-    transition: width 0.3s ease;
-  }
-
-  .cr-bento-subline {
-    margin-top: auto;
-    font-size: 12px;
+  .cr-health-footnote {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.1));
+    font-size: 12.5px;
     line-height: 1.45;
     color: var(--lg-fg-secondary, var(--muted-foreground));
-    font-variant-numeric: tabular-nums;
   }
 
-  /* ---------- Top-Right: Horizontal Strip (Hourly / Providers) ---------- */
-  .cr-bento-strip {
-    display: flex;
-    align-items: stretch;
-    gap: 4px;
-    overflow-x: auto;
-    padding-block: 2px 4px;
-    scrollbar-width: thin;
-  }
-
-  .cr-bento-strip-item {
-    flex: 1 0 42px;
+  /* ---------- Right Secondary Column (Insights & Breakdown) ---------- */
+  .cr-health-secondary {
     display: flex;
     flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .cr-health-side-head {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 6px 4px;
-    border-radius: 10px;
-    text-align: center;
+    gap: 12px;
+    padding-inline: 2px;
+    min-height: 30px;
   }
 
-  .cr-bento-strip-item:hover {
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.08));
-  }
-
-  .cr-bento-strip-time {
-    font-size: 11px;
-    color: var(--lg-fg-secondary, var(--muted-foreground));
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cr-bento-strip-bar-wrap {
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    width: 100%;
-    height: 36px;
-  }
-
-  .cr-bento-strip-bar {
-    width: 6px;
-    min-height: 3px;
-    border-radius: 999px;
-    background: var(--lg-accent, #3b82f6);
-    opacity: 0.72;
-  }
-
-  .cr-bento-strip-item.is-now .cr-bento-strip-time {
+  .cr-health-side-title {
+    margin: 0;
+    font-family: var(--lg-font-display, inherit);
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-side-link {
+    border: 0;
+    background: transparent;
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 13px;
     font-weight: 600;
+    color: var(--lg-accent, #3b82f6);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
   }
 
-  .cr-bento-strip-item.is-now .cr-bento-strip-bar {
-    opacity: 1;
+  .cr-health-side-link:hover {
+    background: var(--lg-chip-bg, rgba(59, 130, 246, 0.1));
   }
 
-  .cr-bento-strip-val {
-    font-size: 11.5px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    color: var(--lg-fg, var(--foreground));
-    white-space: nowrap;
-  }
-
-  /* ---------- Left Column: Daily List ---------- */
-  .cr-bento-col-daily {
-    height: 100%;
-  }
-
-  .cr-bento-range-list {
+  /* Highlight Insight Card (Text Left + Mini Chart Right) */
+  .cr-health-insight-card {
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    border-radius: 20px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+    background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.88));
+    background-image: var(--lg-sheen, none);
+    box-shadow: var(--lg-rim, none), 0 4px 18px rgba(15, 23, 42, 0.04);
+    backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
+    -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .cr-health-insight-card:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--lg-rim, none), 0 8px 24px rgba(15, 23, 42, 0.07);
+  }
+
+  .cr-health-insight-text {
+    min-width: 0;
     flex: 1;
   }
 
-  .cr-bento-range-row {
+  .cr-health-insight-title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--lg-fg, var(--foreground));
+    margin-bottom: 5px;
+  }
+
+  .cr-health-insight-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-health-mini-chart {
+    flex: none;
+    width: 108px;
+    height: 76px;
+    padding: 10px 10px 8px;
+    border-radius: 14px;
+    background: linear-gradient(145deg, rgba(14, 165, 233, 0.12), rgba(59, 130, 246, 0.06));
+    border: 1px solid rgba(14, 165, 233, 0.18);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 3px;
+  }
+
+  .cr-health-mini-bar {
+    flex: 1;
+    min-height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #0ea5e9, #3b82f6);
+    opacity: 0.78;
+  }
+
+  .cr-health-mini-bar.is-peak {
+    opacity: 1;
+    background: linear-gradient(180deg, #fb3b6a, #f97316);
+  }
+
+  /* Feature Daily Trend Card */
+  .cr-health-feature-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 20px;
+    border-radius: 22px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+    background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.88));
+    background-image: var(--lg-sheen, none);
+    box-shadow: var(--lg-rim, none), 0 4px 20px rgba(15, 23, 42, 0.045);
+    backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
+    -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
+  }
+
+  .cr-health-feature-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cr-health-feature-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--lg-fg, var(--foreground));
+  }
+
+  .cr-health-feature-sub {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-health-status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #16a34a;
+    background: rgba(34, 197, 94, 0.12);
+    white-space: nowrap;
+  }
+
+  .cr-health-status-tag::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #22c55e;
+  }
+
+  .cr-health-daily-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cr-health-daily-row {
     display: grid;
-    grid-template-columns: 48px 54px minmax(52px, 1fr) 56px;
+    grid-template-columns: 46px 52px minmax(48px, 1fr) 56px;
     align-items: center;
     gap: 8px;
-    padding: 8px 2px;
-    border-bottom: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.14));
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.1));
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
   }
 
-  .cr-bento-range-row:last-child {
+  .cr-health-daily-row:last-child {
     border-bottom: 0;
   }
 
-  .cr-bento-range-day {
-    font-weight: 500;
+  .cr-health-daily-day {
+    font-weight: 600;
     color: var(--lg-fg, var(--foreground));
     white-space: nowrap;
   }
 
-  .cr-bento-range-left {
+  .cr-health-daily-reqs {
     text-align: right;
     color: var(--lg-fg-secondary, var(--muted-foreground));
     font-size: 12px;
     white-space: nowrap;
   }
 
-  .cr-bento-range-track {
+  .cr-health-daily-track {
     position: relative;
-    height: 5px;
+    height: 6px;
     border-radius: 999px;
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.14));
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.12));
     overflow: hidden;
   }
 
-  .cr-bento-range-fill {
+  .cr-health-daily-fill {
     position: absolute;
     left: 0;
     top: 0;
     bottom: 0;
     border-radius: 999px;
-    background: var(--lg-accent, #3b82f6);
-    opacity: 0.78;
+    background: linear-gradient(90deg, #3b82f6, #0ea5e9);
   }
 
-  .cr-bento-range-right {
+  .cr-health-daily-tok {
     text-align: right;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--lg-fg, var(--foreground));
     white-space: nowrap;
   }
 
-  /* ---------- Middle Column: Today vs Yesterday + 2x2 Tiles ---------- */
-  .cr-bento-col-mid {
+  /* Full-width Action Pill */
+  .cr-health-action-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+    background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.88));
+    color: var(--lg-fg, var(--foreground));
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+  }
+
+  .cr-health-action-pill:hover {
+    transform: translateY(-1px);
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.1));
+  }
+
+  .cr-health-action-pill-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .cr-health-action-pill-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: rgba(59, 130, 246, 0.12);
+    color: var(--lg-accent, #3b82f6);
+  }
+
+  /* Distribution Card (Models & Sources) */
+  .cr-health-dist-card {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
+    padding: 18px 20px;
+    border-radius: 22px;
+    border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
+    background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.88));
+    background-image: var(--lg-sheen, none);
+    box-shadow: var(--lg-rim, none), 0 4px 18px rgba(15, 23, 42, 0.04);
+    backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
+    -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
   }
 
-  .cr-bento-compare-table {
-    display: grid;
-    grid-template-columns: minmax(60px, 1fr) repeat(2, minmax(0, 1fr));
-    gap: 8px 12px;
-    align-items: center;
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cr-bento-compare-head {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--lg-fg-tertiary, var(--muted-foreground));
-    text-align: right;
-  }
-
-  .cr-bento-compare-label {
-    color: var(--lg-fg-secondary, var(--muted-foreground));
-  }
-
-  .cr-bento-compare-val {
-    text-align: right;
-    font-weight: 600;
-    color: var(--lg-fg, var(--foreground));
-    white-space: nowrap;
-  }
-
-  .cr-bento-compare-val.is-muted {
-    font-weight: 500;
-    color: var(--lg-fg-secondary, var(--muted-foreground));
-  }
-
-  .cr-bento-tiles {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    flex: 1;
-  }
-
-  .cr-bento-tile {
-    padding: 14px 16px;
-    justify-content: space-between;
-    min-height: 112px;
-  }
-
-  .cr-bento-tile-val {
-    font-family: var(--lg-font-display, inherit);
-    font-size: 24px;
-    font-weight: 600;
-    line-height: 1.15;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    color: var(--lg-fg, var(--foreground));
-    word-break: break-word;
-  }
-
-  .cr-bento-tile-sub {
-    font-size: 11.5px;
-    color: var(--lg-fg-secondary, var(--muted-foreground));
-    margin-top: 6px;
-    line-height: 1.35;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* ---------- Right Column: Model & Client Breakdown ---------- */
-  .cr-bento-col-dist {
-    height: 100%;
-  }
-
-  .cr-bento-dist-group {
+  .cr-health-dist-group {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  .cr-bento-dist-group + .cr-bento-dist-group {
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.14));
+  .cr-health-dist-group + .cr-health-dist-group {
+    padding-top: 12px;
+    border-top: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.12));
   }
 
-  .cr-bento-dist-subhead {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--lg-fg-tertiary, var(--muted-foreground));
+  .cr-health-dist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lg-fg-secondary, var(--muted-foreground));
   }
 
-  .cr-bento-dist-row {
+  .cr-health-dist-row {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 3px 4px;
-    border-radius: 8px;
+    padding: 4px 6px;
+    margin-inline: -6px;
+    border-radius: 10px;
     font-size: 12.5px;
+    transition: background-color 0.14s ease;
   }
 
-  .cr-bento-dist-row.is-clickable {
+  .cr-health-dist-row.is-clickable {
     cursor: pointer;
   }
 
-  .cr-bento-dist-row.is-clickable:hover {
+  .cr-health-dist-row.is-clickable:hover {
     background: var(--lg-chip-bg, rgba(127, 127, 127, 0.08));
   }
 
-  .cr-bento-dist-top {
+  .cr-health-dist-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
   }
 
-  .cr-bento-dist-name {
+  .cr-health-dist-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--lg-fg, var(--foreground));
   }
 
-  .cr-bento-dist-val {
+  .cr-health-dist-val {
     flex: none;
     font-variant-numeric: tabular-nums;
     color: var(--lg-fg-secondary, var(--muted-foreground));
     font-size: 12px;
   }
 
-  .cr-bento-dist-bar {
+  .cr-health-dist-bar {
     height: 4px;
     border-radius: 999px;
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.14));
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.13));
     overflow: hidden;
   }
 
-  .cr-bento-dist-bar > i {
+  .cr-health-dist-bar > i {
     display: block;
     height: 100%;
     border-radius: 999px;
     background: var(--lg-accent, #3b82f6);
-    opacity: 0.78;
+    opacity: 0.85;
   }
 
-  .cr-bento-empty {
+  .cr-health-empty {
     display: grid;
     place-items: center;
-    height: 100%;
-    min-height: 72px;
-    font-size: 12px;
+    min-height: 60px;
+    font-size: 12.5px;
     color: var(--lg-fg-tertiary, var(--muted-foreground));
   }
 }
