@@ -18,10 +18,10 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
+  <script type="module" src="/vendor/blora-2.0.8/auto.js?v=login-embed-20261206"></script>
   <link rel="stylesheet" href="/vendor/blora-2.0.8/blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/vendor/blora-2.0.8/tokens.dark.css?v=restore-0930-20261003">
-  <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
+  <script src="/js/blora-foundation.js?v=login-embed-20261206"></script>
   <link rel="stylesheet" href="/css/auth-shell.css?v=lg-6">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -65,7 +65,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
-  <script src="/js/liquid-glass.js?v=lg-24" defer></script>
+  <script src="/js/liquid-glass.js?v=lg-24-login-embed-20261206" defer></script>
   <link rel="stylesheet" href="/css/liquid-glass-pages.css?v=lg-6">
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
@@ -82,7 +82,7 @@
       <div class="auth-sheet">
         <div id="errorMessage" class="blora-message auth-error" data-variant="danger" role="alert"></div>
 
-        <form id="loginForm" method="post" action="/auth/login?format=html" accept-charset="UTF-8" onsubmit="if (typeof handleLogin === 'function' && typeof window.fetch === 'function') { handleLogin(event); return false; } return true;">
+        <form id="loginForm" method="post" action="/auth/login?format=html" accept-charset="UTF-8">
           <blora-field id="loginInput" label="用户名或邮箱" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required></blora-field>
           <blora-field id="password" label="密码" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required></blora-field>
           <div class="auth-actions">
@@ -91,7 +91,7 @@
           </div>
         </form>
 
-        <form id="twoFactorForm" class="auth-2fa-form" style="display: none;" onsubmit="handle2FAVerify(event)">
+        <form id="twoFactorForm" class="auth-2fa-form" style="display: none;">
           <blora-field id="tfaCode" label="请输入验证码" type="text" placeholder="6位验证码" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required></blora-field>
           <div class="auth-actions"><button type="submit" class="blora-button" data-variant="primary" id="tfaSubmitBtn">验证</button><button type="button" class="blora-button" data-variant="outline" onclick="cancel2FA()">取消</button></div>
         </form>
@@ -114,9 +114,9 @@
     </section>
   </main>
 
-  <script src="/js/i18n.js?v=restore-0930-20261003"></script>
-  <script src="/js/theme.js?v=restore-0930-20261003"></script>
-  <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
+  <script src="/js/i18n.js?v=login-embed-20261206"></script>
+  <script src="/js/theme.js?v=login-embed-20261206"></script>
+  <script src="/js/edition-badge.js?v=login-embed-20261206"></script>
   <script>
     (function () {
       const invite = new URLSearchParams(window.location.search).get('invite');
@@ -153,11 +153,20 @@
   </script>
   <script>
     let pending2FAUserId = null;
+    let loginRequestInFlight = false;
+    let twoFactorRequestInFlight = false;
+
+    // iframe 中登录时告诉服务端使用 Partitioned + SameSite=None 会话 Cookie。
+    // 沙盒 iframe 缺少 allow-same-origin 时无法读取 Cookie，登录仍会被浏览器拦截。
+    const embeddedLogin = (() => {
+      try { return window.self !== window.top; } catch (_) { return true; }
+    })();
+    const embedHeaders = () => embeddedLogin ? { 'X-CrewRouter-Embed': '1' } : {};
 
     // HTTPS 反代未把协议正确传给 Express 时，浏览器 Origin(https) 与服务端
     // requestOrigin(http) 不一致，同源校验会失败；登录写请求必须带会话 CSRF。
     async function getCsrfHeaders(extra = {}) {
-      const headers = { ...extra };
+      const headers = { ...embedHeaders(), ...extra };
       try {
         const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' })
           .then((r) => (r.ok ? r.json() : {}))
@@ -186,7 +195,11 @@
     }
 
     async function handleLogin(e) {
-      e.preventDefault();
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (loginRequestInFlight) return;
+      const loginForm = document.getElementById('loginForm');
+      if (loginForm && typeof loginForm.reportValidity === 'function' && !loginForm.reportValidity()) return;
+      loginRequestInFlight = true;
       const loginInput = document.querySelector('#loginInput input')?.value || '';
       const password = document.querySelector('#password input')?.value || '';
       const submitBtn = document.getElementById('submitBtn');
@@ -225,13 +238,18 @@
         errorEl.textContent = '网络错误，请稍后重试';
         errorEl.classList.add('show');
       } finally {
+        loginRequestInFlight = false;
         submitBtn.disabled = false;
         if (submitTextEl) submitTextEl.textContent = '登录';
       }
     }
 
     async function handle2FAVerify(e) {
-      e.preventDefault();
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (twoFactorRequestInFlight) return;
+      const twoFactorForm = document.getElementById('twoFactorForm');
+      if (twoFactorForm && typeof twoFactorForm.reportValidity === 'function' && !twoFactorForm.reportValidity()) return;
+      twoFactorRequestInFlight = true;
       const code = document.querySelector('#tfaCode input')?.value || '';
       const submitBtn = document.getElementById('tfaSubmitBtn');
       const errorEl = document.getElementById('errorMessage');
@@ -260,6 +278,7 @@
         errorEl.textContent = '网络错误，请稍后重试';
         errorEl.classList.add('show');
       } finally {
+        twoFactorRequestInFlight = false;
         submitBtn.disabled = false;
       }
     }
@@ -434,6 +453,19 @@
         console.error('[登录页] 查询飞书状态失败:', err);
       }
     })();
+
+    // 沙盒 iframe 可能禁止表单提交，click 入口保证登录按钮仍可触发；
+    // submit 入口保留回车提交。click 取消默认提交，避免同一次操作发送两次。
+    document.getElementById('loginForm').addEventListener('submit', handleLogin);
+    document.getElementById('submitBtn').addEventListener('click', (event) => {
+      event.preventDefault();
+      handleLogin(event);
+    });
+    document.getElementById('twoFactorForm').addEventListener('submit', handle2FAVerify);
+    document.getElementById('tfaSubmitBtn').addEventListener('click', (event) => {
+      event.preventDefault();
+      handle2FAVerify(event);
+    });
 
     ensureFormCsrf(document.getElementById('loginForm'));
 

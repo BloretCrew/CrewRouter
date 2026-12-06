@@ -14,6 +14,7 @@ const crypto = require('node:crypto');
 const speakeasy = require('speakeasy');
 const bcrypt = require('bcryptjs');
 const { metadata } = require('../utils/instance-edition');
+const sessionCookie = require('../middleware/session-cookie');
 const read = name => fs.readFileSync(path.resolve(__dirname, name), 'utf8');
 
 function managerFixture() {
@@ -173,6 +174,7 @@ async function routeFixture(t, { twoFactor = false, mode = 'feishu', edition = '
     '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
     '../utils/policy/login-policy': { evaluateLoginPolicy: async () => ({ allowed: true }) },
     '../utils/policy/login-events': { recordLoginEvent: async () => {} },
+    '../middleware/session-cookie': sessionCookie,
     '../utils/auth-mode': { getAuthMode: async () => mode },
     '../utils/audit-log': { ACTIONS: { AUTH_LOGIN: 'auth.login', AUTH_LOGIN_2FA: 'auth.login_2fa', USER_PASSKEY_REGISTER: 'user.passkey_register', USER_PASSKEY_DELETE: 'user.passkey_delete' },
       logAction(event) { state.audit.push(event); } },

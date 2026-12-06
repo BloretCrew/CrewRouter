@@ -31,6 +31,7 @@ const crypto = require('crypto');
 
 const { encryptSecret, assertEncryptionKeyConfigured } = require('./utils/secret-crypto');
 const { resolveEdition, initializeEdition, inspectLegacyData } = require('./utils/instance-edition');
+const { preferLatestSessionCookie } = require('./middleware/session-cookie');
 
 if (!isDemo && (process.env.NODE_ENV === 'production' || process.env.CR_ENV === 'production')) {
   assertEncryptionKeyConfigured();
@@ -232,7 +233,12 @@ if (sessionEnabled) {
       tableName: 'user_sessions',
       createTableIfMissing: true,
     }));
+  // A login response issues a fresh `connect.sid`. If the browser also keeps
+  // an older cookie with a longer path, the stale value would otherwise be
+  // read first and silently replace the new session.
+  app.use(preferLatestSessionCookie(config.app.sessionSecret));
   app.use(session({
+    name: 'connect.sid',
     ...(store ? { store } : {}),
     secret: config.app.sessionSecret,
     resave: false,
@@ -463,15 +469,22 @@ app.get('/showcase', (req, res) => {
   return res.sendFile(path.join(PUBLIC_DIR, 'pages/showcase.html'));
 });
 
+function sendLoginPage(res, file) {
+  // 登录页内联了表单处理逻辑；禁止缓存 HTML，并显式允许跨域 iframe 嵌入。
+  res.set('Cache-Control', 'no-store');
+  res.set('Content-Security-Policy', "frame-ancestors *");
+  return res.sendFile(file);
+}
+
 app.get('/', (req, res) => {
   if (isDemo) {
     return res.sendFile(path.join(PUBLIC_DIR, 'pages/showcase.html'));
   }
-  res.sendFile(path.join(PUBLIC_DIR, 'pages/index.html'));
+  return sendLoginPage(res, path.join(PUBLIC_DIR, 'pages/index.html'));
 });
 
 app.get('/plain-login', (req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, 'pages/plain-login.html'));
+  return sendLoginPage(res, path.join(PUBLIC_DIR, 'pages/plain-login.html'));
 });
 
 app.get('/console', (req, res) => {

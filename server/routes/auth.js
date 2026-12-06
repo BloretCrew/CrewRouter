@@ -9,6 +9,7 @@ const { loadPersistedEdition } = require('../utils/instance-edition');
 const { suspensionState } = require('../utils/policy/suspension');
 const { evaluateLoginPolicy } = require('../utils/policy/login-policy');
 const { recordLoginEvent } = require('../utils/policy/login-events');
+const { applyEmbeddedSessionCookie, clearSessionCookies } = require('../middleware/session-cookie');
 
 const loginRateLimits = new Map();
 const LOGIN_LIMIT = 5;
@@ -179,6 +180,7 @@ router.post('/login', async (req, res) => {
       // 密码验证结果只能由当前浏览器会话短时使用，不能把 userId 当成凭证。
       await regenerateSession(req);
       loginSessionCreated = true;
+      applyEmbeddedSessionCookie(req);
       req.session.pendingTwoFactor = {
         userId: user.id,
         expiresAt: Date.now() + TWO_FACTOR_TTL_MS,
@@ -197,6 +199,7 @@ router.post('/login', async (req, res) => {
     // 设置会话
     await regenerateSession(req);
     loginSessionCreated = true;
+    applyEmbeddedSessionCookie(req);
     req.session.user = {
       id: user.id,
       username: user.username,
@@ -308,6 +311,7 @@ router.post('/login/2fa', async (req, res) => {
     // 设置会话
     await regenerateSession(req);
     loginSessionCreated = true;
+    applyEmbeddedSessionCookie(req);
     req.session.user = {
       id: user.id,
       username: user.username,
@@ -380,6 +384,7 @@ router.get('/logout', (req, res) => {
     if (err) {
       Logger.error('[登出] 错误:', err);
     }
+    clearSessionCookies(res);
     res.redirect('/');
   });
 });

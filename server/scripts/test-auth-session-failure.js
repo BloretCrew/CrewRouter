@@ -11,6 +11,7 @@ const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const speakeasy = require('speakeasy');
 const { metadata } = require('../utils/instance-edition');
+const sessionCookie = require('../middleware/session-cookie');
 
 const source = fs.readFileSync(path.join(__dirname, '../routes/auth.js'), 'utf8');
 const password = 'offline-correct-password';
@@ -86,6 +87,7 @@ async function fixture(t, { twoFactor = false, failureTarget, persistBeforeError
     if (name === '../utils/policy/suspension') return { suspensionState() { return { suspended: false }; } };
     if (name === '../utils/policy/login-policy') return { evaluateLoginPolicy: async () => ({ allowed: true }) };
     if (name === '../utils/policy/login-events') return { recordLoginEvent() {} };
+    if (name === '../middleware/session-cookie') return sessionCookie;
     if (name === '../utils/audit-log') return { ACTIONS: { AUTH_LOGIN: 'auth.login', AUTH_LOGIN_2FA: 'auth.login_2fa' },
       logAction(event) { events.auditActions.push(event.action); } };
     throw new Error(`Unexpected offline authentication dependency: ${name}`);

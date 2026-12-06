@@ -62,6 +62,7 @@
     "init-db": "node server/scripts/init-db.js",
     "test:sessions-pagination": "node server/scripts/test-sessions-pagination.js",
     "test:session-identity": "node server/scripts/test-session-identity.js",
+    "test:session-cookie": "node --test server/scripts/test-session-cookie.js",
     "test:session-classification": "node server/scripts/test-session-classification-static.js",
     "test:usage-accuracy": "node server/scripts/test-usage-accuracy.js && node server/scripts/test-model-identity-data.js --usage-pagination",
     "test:model-identity": "node --test server/scripts/test-model-identity.js && node server/scripts/test-model-identity-data.js && node scripts/test-model-identity-ui.js",

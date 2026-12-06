@@ -90,7 +90,7 @@
     @media (prefers-reduced-motion: reduce) { input, button, .link-button { transition: none; } }
   </style>
   <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-29">
-  <script src="/js/liquid-glass.js?v=lg-24" defer></script>
+  <script src="/js/liquid-glass.js?v=lg-24-login-embed-20261206" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
 </head>
@@ -128,14 +128,21 @@
   </main>
   <script>
     let pending2FAUserId = null;
+    let loginRequestInFlight = false;
+    let twoFactorRequestInFlight = false;
     const errorEl = document.getElementById('errorMessage');
     function showError(message) { errorEl.textContent = message; errorEl.hidden = false; }
     function clearError() { errorEl.textContent = ''; errorEl.hidden = true; }
 
+    const embeddedLogin = (() => {
+      try { return window.self !== window.top; } catch (_) { return true; }
+    })();
+    const embedHeaders = () => embeddedLogin ? { 'X-CrewRouter-Embed': '1' } : {};
+
     // HTTPS 反代未把协议正确传给 Express 时，浏览器 Origin(https) 与服务端
     // requestOrigin(http) 不一致；登录写请求必须带会话 CSRF。
     async function getCsrfHeaders(extra = {}) {
-      const headers = { ...extra };
+      const headers = { ...embedHeaders(), ...extra };
       try {
         const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' })
           .then((r) => (r.ok ? r.json() : {}))
@@ -165,9 +172,12 @@
 
     ensureFormCsrf(document.getElementById('loginForm'));
 
-    document.getElementById('loginForm').addEventListener('submit', async (event) => {
-      if (!window.fetch) return;
-      event.preventDefault();
+    async function handleLogin(event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (!window.fetch || loginRequestInFlight) return;
+      const form = document.getElementById('loginForm');
+      if (typeof form.reportValidity === 'function' && !form.reportValidity()) return;
+      loginRequestInFlight = true;
       const button = document.getElementById('submitBtn');
       button.disabled = true;
       clearError();
@@ -190,12 +200,17 @@
       } catch (error) {
         showError(error.message || '网络错误，请稍后重试');
       } finally {
+        loginRequestInFlight = false;
         button.disabled = false;
       }
-    });
+    }
 
-    document.getElementById('twoFactorForm').addEventListener('submit', async (event) => {
-      event.preventDefault();
+    async function handle2FAVerify(event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (twoFactorRequestInFlight) return;
+      const form = document.getElementById('twoFactorForm');
+      if (typeof form.reportValidity === 'function' && !form.reportValidity()) return;
+      twoFactorRequestInFlight = true;
       const button = document.getElementById('tfaSubmitBtn');
       button.disabled = true;
       clearError();
@@ -211,8 +226,22 @@
       } catch (error) {
         showError(error.message || '网络错误，请稍后重试');
       } finally {
+        twoFactorRequestInFlight = false;
         button.disabled = false;
       }
+    }
+
+    // 沙盒 iframe 可能禁止表单提交，click 入口保证登录按钮仍可触发；
+    // submit 入口保留回车提交。click 取消默认提交，避免同一次操作发送两次。
+    document.getElementById('loginForm').addEventListener('submit', handleLogin);
+    document.getElementById('submitBtn').addEventListener('click', (event) => {
+      event.preventDefault();
+      handleLogin(event);
+    });
+    document.getElementById('twoFactorForm').addEventListener('submit', handle2FAVerify);
+    document.getElementById('tfaSubmitBtn').addEventListener('click', (event) => {
+      event.preventDefault();
+      handle2FAVerify(event);
     });
 
     document.getElementById('cancel2FA').addEventListener('click', () => {
@@ -251,6 +280,6 @@
       } catch (_) {}
     })();
   </script>
-  <script src="/js/theme.js?v=20261206"></script>
+  <script src="/js/theme.js?v=login-embed-20261206"></script>
 </body>
 </html>
