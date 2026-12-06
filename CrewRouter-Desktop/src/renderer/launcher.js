@@ -361,7 +361,10 @@ $('local-open-logs').addEventListener('click', () => run(() => api.openLogs()));
 $('copy-diagnostics').addEventListener('click', () => run(async () => { await navigator.clipboard.writeText(JSON.stringify(await api.getDiagnostics(), null, 2)); $('settings-message').textContent = t('settings.copied'); }));
 $('restart-app').addEventListener('click', async () => { if (await confirmDialog({ message: t('confirm.restartApp'), okLabel: t('settings.restartApp'), danger: false })) run(() => api.restartApp()); });
 $('quit-app').addEventListener('click', async () => { if (await confirmDialog({ message: t('confirm.quit'), okLabel: t('settings.quit') })) run(() => api.quit()); });
-window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.status?.theme === 'system') applyTheme('system'); });
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  const mode = state.settings?.theme || state.status?.theme || 'system';
+  if (mode === 'system') applyTheme('system');
+});
 
 ['local-username-field', 'custom-url-field', 'rename-field'].forEach((id) => {
   $(id).addEventListener('input', () => { setFieldError($(id)); hideInlineAlert(); });

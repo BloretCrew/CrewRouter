@@ -4,8 +4,17 @@
 
   function syncScheme() {
     var root = document.documentElement;
-    var scheme = root.classList.contains('dark') ? 'dark' : 'light';
-    root.setAttribute('data-blora-color-scheme', scheme);
+    var scheme = root.classList.contains('dark')
+      ? 'dark'
+      : (root.classList.contains('light')
+        ? 'light'
+        : (root.getAttribute('data-blora-color-scheme') === 'dark' ? 'dark' : 'light'));
+    if (root.getAttribute('data-blora-color-scheme') !== scheme) {
+      root.setAttribute('data-blora-color-scheme', scheme);
+    }
+    if (root.dataset.theme !== scheme) {
+      root.dataset.theme = scheme;
+    }
   }
 
   function enhanceElement(element) {

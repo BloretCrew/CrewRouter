@@ -20,12 +20,20 @@
   const $ = (sel, root = document) => root.querySelector(sel);
 
   function isDark() {
-    return ROOT.classList.contains('dark') || ROOT.getAttribute('data-blora-color-scheme') === 'dark' || ROOT.dataset.theme === 'dark';
+    if (ROOT.classList.contains('dark')) return true;
+    if (ROOT.classList.contains('light')) return false;
+    const scheme = ROOT.getAttribute('data-blora-color-scheme');
+    if (scheme === 'dark') return true;
+    if (scheme === 'light') return false;
+    if (ROOT.dataset.theme === 'dark') return true;
+    if (ROOT.dataset.theme === 'light') return false;
+    return matchMedia('(prefers-color-scheme: dark)').matches;
   }
   function syncTheme() {
-    ROOT.dataset.theme = isDark() ? 'dark' : 'light';
-    if (!ROOT.getAttribute('data-blora-color-scheme')) {
-      ROOT.setAttribute('data-blora-color-scheme', isDark() ? 'dark' : 'light');
+    const scheme = isDark() ? 'dark' : 'light';
+    if (ROOT.dataset.theme !== scheme) ROOT.dataset.theme = scheme;
+    if (ROOT.getAttribute('data-blora-color-scheme') !== scheme) {
+      ROOT.setAttribute('data-blora-color-scheme', scheme);
     }
   }
 
@@ -915,6 +923,7 @@
     // (we inject .indicator) and freezes the main thread.
     let lastDark = isDark();
     const onTheme = () => {
+      syncTheme();
       const dark = isDark();
       if (dark === lastDark) return;
       lastDark = dark;
@@ -923,7 +932,7 @@
     };
     new MutationObserver(onTheme).observe(ROOT, {
       attributes: true,
-      attributeFilter: ['data-blora-color-scheme'],
+      attributeFilter: ['data-blora-color-scheme', 'class'],
     });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onTheme);
     compactQuery.addEventListener('change', () => {

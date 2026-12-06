@@ -30,9 +30,12 @@ class ThemeManager {
 
   applyTheme() {
     const resolved = this.resolvedTheme;
-    document.documentElement.classList.remove('light', 'dark');
-    document.documentElement.classList.add(resolved);
-    document.documentElement.style.colorScheme = resolved;
+    const root = document.documentElement;
+    root.classList.remove('light', 'dark');
+    root.classList.add(resolved);
+    root.style.colorScheme = resolved;
+    root.setAttribute('data-blora-color-scheme', resolved);
+    root.dataset.theme = resolved;
     this.updateIcons();
     this.updateSFIcons();
   }
@@ -94,6 +97,10 @@ function sfIcon(name, size, className) {
 }
 
 // Initialize theme manager
-document.addEventListener('DOMContentLoaded', () => {
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    window.themeManager = new ThemeManager();
+  });
+} else {
   window.themeManager = new ThemeManager();
-});
+}
