@@ -1,6 +1,7 @@
 // 进程时区必须在任何 Date/日志初始化之前固定为上海
 require('./utils/timezone').ensureProcessTimezone();
 
+const http = require('node:http');
 const express = require('express');
 const session = require('express-session');
 const path = require('path');
@@ -889,7 +890,11 @@ async function startServer(options = {}) {
       }
       resolve(httpServer);
     };
-    httpServer = host ? app.listen(port, host, onListening) : app.listen(port, onListening);
+    httpServer = http.createServer(app);
+    // Attach before listening settles so upgrades cannot race a bound socket.
+    require('./utils/agent-connector-hub').hub.attach(httpServer);
+    if (host) httpServer.listen(port, host, onListening);
+    else httpServer.listen(port, onListening);
     httpServer.once('error', reject);
   });
 }
@@ -922,6 +927,10 @@ function stopServer() {
   if (httpServer) {
     const server = httpServer;
     httpServer = null;
+    const connectorHub = require('./utils/agent-connector-hub').hub;
+    await connectorHub.close().catch((error) => {
+      Logger.warn(`[连接器] 关闭失败: ${error.message}`);
+    });
     if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }

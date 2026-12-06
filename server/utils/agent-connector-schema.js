@@ -1,0 +1,69 @@
+'use strict';
+
+const { pool } = require('../models/database');
+
+async function ensureAgentConnectorSchema(db = pool) {
+  // The connector tables depend on users and agent_threads. Standalone
+  // initialization calls this after both schemas, while test and migration
+  // fixtures may call it directly with only their prerequisite tables present.
+  const users = await db.query("SELECT to_regclass('public.users') AS name");
+  const threads = await db.query("SELECT to_regclass('public.agent_threads') AS name");
+  if (!users.rows[0]?.name || !threads.rows[0]?.name) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS agent_connectors (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(100) NOT NULL,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      token_prefix VARCHAR(16) NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      last_seen_at TIMESTAMPTZ,
+      revoked_at TIMESTAMPTZ
+    )
+  `);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connectors_user_status ON agent_connectors (user_id, status, created_at DESC)`);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS agent_connector_pairings (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash CHAR(64) NOT NULL UNIQUE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      consumed_at TIMESTAMPTZ,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connector_pairings_user_created ON agent_connector_pairings (user_id, created_at DESC)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connector_pairings_expiry ON agent_connector_pairings (expires_at)`);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS agent_connector_runs (
+      id BIGSERIAL PRIMARY KEY,
+      thread_id INTEGER NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+      connector_id TEXT REFERENCES agent_connectors(id) ON DELETE SET NULL,
+      user_id INTEGER NOT NULL,
+      request_id VARCHAR(100) NOT NULL,
+      run_id VARCHAR(100),
+      status VARCHAR(16) NOT NULL,
+      last_sequence INTEGER NOT NULL DEFAULT 0,
+      prompt_digest CHAR(64) NOT NULL,
+      reviewed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE(thread_id, request_id),
+      CONSTRAINT agent_connector_runs_status_check CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled', 'interrupted'))
+    )
+  `);
+  await db.query(`ALTER TABLE agent_connector_runs ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ`);
+  await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_connector_runs_one_running ON agent_connector_runs (thread_id) WHERE status = 'running'`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connector_runs_connector_status ON agent_connector_runs (connector_id, status)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connector_runs_thread_created ON agent_connector_runs (thread_id, created_at DESC)`);
+  await db.query(`ALTER TABLE agent_messages ADD COLUMN IF NOT EXISTS connector_sequence INTEGER`);
+  await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS connector_id TEXT REFERENCES agent_connectors(id) ON DELETE SET NULL`);
+  await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS daemon_session_id VARCHAR(100)`);
+  await db.query(`ALTER TABLE agent_threads ADD COLUMN IF NOT EXISTS connector_sequence INTEGER NOT NULL DEFAULT 0`);
+  await db.query(`DROP INDEX IF EXISTS idx_agent_threads_connector_session`);
+  await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_threads_user_connector_session ON agent_threads (user_id, connector_id, daemon_session_id) WHERE connector_id IS NOT NULL AND daemon_session_id IS NOT NULL`);
+}
+
+module.exports = { ensureAgentConnectorSchema };

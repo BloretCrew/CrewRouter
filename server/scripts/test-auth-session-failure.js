@@ -83,6 +83,9 @@ async function fixture(t, { twoFactor = false, failureTarget, persistBeforeError
     if (name === '../utils/auth-mode') return { getAuthMode: async () => 'feishu' };
     if (name === '../utils/balance-alert') return { checkAbnormalLogin: async () => {} };
     if (name === '../utils/login-reporter') return { reportLoginEvent() { events.logins += 1; }, reportLogoutEvent() {} };
+    if (name === '../utils/policy/suspension') return { suspensionState() { return { suspended: false }; } };
+    if (name === '../utils/policy/login-policy') return { evaluateLoginPolicy: async () => ({ allowed: true }) };
+    if (name === '../utils/policy/login-events') return { recordLoginEvent() {} };
     if (name === '../utils/audit-log') return { ACTIONS: { AUTH_LOGIN: 'auth.login', AUTH_LOGIN_2FA: 'auth.login_2fa' },
       logAction(event) { events.auditActions.push(event.action); } };
     throw new Error(`Unexpected offline authentication dependency: ${name}`);

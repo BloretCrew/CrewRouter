@@ -69,6 +69,12 @@ const ACTIONS = {
   USER_PASSKEY_DELETE: 'user.passkey_delete',
   USER_CONVERSATION: 'user.conversation',
 
+  // 本地连接器
+  CONNECTOR_PAIRING_CREATE: 'connector.pairing_create',
+  CONNECTOR_PAIR: 'connector.pair',
+  CONNECTOR_REVOKE: 'connector.revoke',
+  CONNECTOR_ROTATE: 'connector.rotate',
+
   // 管理员
   ADMIN_USER_UPDATE: 'admin.user_update',
   ADMIN_USER_REFUND: 'admin.user_refund',

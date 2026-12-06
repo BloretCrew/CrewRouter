@@ -1,0 +1,259 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { Pool } = require('pg');
+const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
+const { ensureAgentConnectorSchema } = require('../utils/agent-connector-schema');
+
+const source = fs.readFileSync(path.resolve(__dirname, '../routes/connectors.js'), 'utf8');
+
+function exportedHandler(dependencies = {}) {
+  let router;
+  const module = { exports: {} };
+  vm.runInNewContext(source, {
+    module,
+    exports: module.exports,
+    require(name) {
+      if (name === 'express') {
+        const express = () => {
+          const routes = [];
+          const api = { routes };
+          for (const method of ['get', 'post']) api[method] = (route, ...handlers) => routes.push({ method, route, handlers });
+          router = api;
+          return api;
+        };
+        express.Router = express;
+        return express;
+      }
+      const replacements = {
+        '../models/database': { pool: dependencies.pool },
+        '../logger': { info() {}, warn() {}, error() {} },
+        '../config-loader': dependencies.config || { app: {} },
+        '../middleware/auth': { requireAuth: (_req, _res, next) => next() },
+        '../utils/audit-log': { ACTIONS: new Proxy({}, { get: (_target, key) => String(key) }), logAction: async () => {} },
+        '../utils/agent-connector-hub': dependencies.hub || { hub: { isOnline: () => false, request: async () => ({}), disconnect: async () => {} } },
+        '../utils/agent-connector-protocol': require('../utils/agent-connector-protocol'),
+        '../utils/agent-connector-security': dependencies.security || require('../utils/agent-connector-security'),
+      };
+      if (Object.hasOwn(replacements, name)) return replacements[name];
+      return require(name);
+    },
+  }, {
+    Buffer,
+    filename: path.resolve(__dirname, '../routes/connectors.js'),
+    URL,
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  });
+  assert(router);
+  return router;
+}
+
+async function fixture(cluster) {
+  const pool = new Pool({ ...cluster.connection, max: 4 });
+  await pool.query(`
+    CREATE TABLE users (
+      id SERIAL PRIMARY KEY, username TEXT, two_factor_enabled BOOLEAN DEFAULT TRUE,
+      totp_secret JSONB, suspended_until TIMESTAMPTZ, suspended_scope VARCHAR(16)
+    );
+    INSERT INTO users (username, two_factor_enabled, totp_secret) VALUES
+      ('one', TRUE, '{"base32":"JBSWY3DPEHPK3PXP"}'),
+      ('two', TRUE, '{"base32":"KRSXG5DSN5XGK6BX"}');
+    CREATE TABLE agent_threads (
+      id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mode VARCHAR(16) NOT NULL DEFAULT 'manage', title VARCHAR(200) NOT NULL DEFAULT '新对话',
+      model_id VARCHAR(100) NOT NULL DEFAULT '', created_at TIMESTAMPTZ DEFAULT now(),
+      updated_at TIMESTAMPTZ DEFAULT now(), connector_id TEXT, daemon_session_id VARCHAR(100),
+      connector_sequence INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE agent_messages (
+      id SERIAL PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+      role VARCHAR(16) NOT NULL, content TEXT, tool_calls JSONB, tool_call_id VARCHAR(100),
+      tool_name VARCHAR(80), created_at TIMESTAMPTZ DEFAULT now()
+    );
+  `);
+  await ensureAgentConnectorSchema(pool);
+  await ensureAgentConnectorSchema(pool);
+  return pool;
+}
+
+function handlerFor(router, method, route) {
+  const record = router.routes.find(item => item.method === method && item.route === route);
+  assert(record, `missing ${method} ${route}`);
+  return record.handlers[record.handlers.length - 1];
+}
+
+function req(overrides = {}) {
+  return {
+    authUser: { id: 1, username: 'one' },
+    session: { user: { id: 1, username: 'one' } },
+    body: {}, query: {}, params: {}, ip: '127.0.0.1', protocol: 'http',
+    get(name) { return name === 'host' ? 'localhost:3000' : ''; },
+    ...overrides,
+  };
+}
+
+function res() {
+  return {
+    statusCode: 200,
+    payload: null,
+    headers: {},
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.payload = body; return this; },
+    setHeader(name, value) { this.headers[name] = value; },
+  };
+}
+
+async function main() {
+  const cluster = createIsolatedPostgres('agent-connectors');
+  const pool = await fixture(cluster);
+  try {
+    await cluster.assertIsolation(pool);
+    const requests = [];
+    let online = true;
+    const hub = { isOnline: id => online && id === 'conn_test', request: async (...args) => {
+      requests.push(args);
+      if (args[1] === 'runs.start') return { runId: 'run_resumed', status: 'running' };
+      if (args[1] === 'pending.list') return { approvals: [{ approvalId: 'apr_pending', runId: 'run_input' }], inputs: [] };
+      if (args[1] === 'approval.resolve') return { resolved: args[2].approvalId, allow: false };
+      return { sessions: [] };
+    }, disconnect: async id => { online = false; requests.push(['disconnect', id]); }, publish() {} };
+    const security = {
+      ...require('../utils/agent-connector-security'),
+      verifyStepUp: async () => ({ ok: true }),
+    };
+    const router = exportedHandler({ pool, hub: { hub }, security });
+
+    const pairRoute = handlerFor(router, 'post', '/pair');
+    const pairingRoute = handlerFor(router, 'post', '/pairing');
+    const listRoute = handlerFor(router, 'get', '/');
+
+    // Pairing endpoint rejects unknown codes without creating connectors.
+    let response = res();
+    await pairRoute(req({ body: { code: 'AAAA-BBBB', name: 'desktop' } }), response);
+    assert.equal(response.statusCode, 401);
+    assert.equal((await pool.query('SELECT count(*)::int AS count FROM agent_connectors')).rows[0].count, 0);
+
+    // Seed a valid consumed pairing and connector for ownership and list checks.
+    const crypto = require('crypto');
+    const token = `crc_${crypto.randomBytes(32).toString('base64url')}`;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    await pool.query(`INSERT INTO agent_connectors (id,user_id,name,token_hash,token_prefix) VALUES ('conn_test',1,'Workstation',$1,'crc_abcdefgh')`, [tokenHash]);
+    response = res();
+    await listRoute(req(), response);
+    assert.equal(response.payload.length, 1);
+    assert.equal(response.payload[0].token, undefined);
+    assert.equal(response.payload[0].tokenPrefix, 'crc_abcdefgh');
+    assert.equal(response.payload[0].online, true);
+
+    // Thread binding fields are repeatable and enforce per-connector daemon-session uniqueness.
+    await pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id) VALUES (1,'local','conn_test','ses_1')`);
+    await assert.rejects(pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id) VALUES (1,'duplicate','conn_test','ses_1')`), { code: '23505' });
+
+    // Run rows are idempotent by request id and only one running run may exist per thread.
+    const promptDigest = require('crypto').createHash('sha256').update('Explain integration').digest('hex');
+    await pool.query(`INSERT INTO agent_connector_runs (thread_id,connector_id,user_id,request_id,status,prompt_digest)
+      VALUES (1,'conn_test',1,'req_1','running',$1)`, [promptDigest]);
+    await assert.rejects(pool.query(`INSERT INTO agent_connector_runs (thread_id,connector_id,user_id,request_id,status,prompt_digest)
+      VALUES (1,'conn_test',1,'req_2','running','${'b'.repeat(64)}')`), { code: '23505' });
+    await assert.rejects(pool.query(`INSERT INTO agent_connector_runs (thread_id,connector_id,user_id,request_id,status,prompt_digest)
+      VALUES (1,'conn_test',1,'req_1','interrupted','${'c'.repeat(64)}')`), { code: '23505' });
+
+    // Cross-user access does not reveal another user's connector or thread.
+    const sessionsRoute = handlerFor(router, 'get', '/:id/sessions');
+    response = res();
+    await sessionsRoute(req({ authUser: { id: 2, username: 'two' }, session: { user: { id: 2, username: 'two' } }, params: { id: 'conn_test' } }), response);
+    assert.equal(response.statusCode, 404);
+    assert.equal(requests.length, 0);
+
+    const runsRoute = handlerFor(router, 'post', '/threads/:threadId/runs');
+    response = res();
+    await runsRoute(req({ authUser: { id: 2 }, session: { user: { id: 2 } }, params: { threadId: '1' }, body: { prompt: 'foreign', requestId: 'req_foreign' } }), response);
+    assert.equal(response.statusCode, 404);
+
+    // Approval requires the exact active run, while input answers derive the
+    // active run server-side and reject any mismatched explicit runId.
+    const inputRoute = handlerFor(router, 'post', '/threads/:threadId/pending/:id/input');
+    response = res();
+    await inputRoute(req({ params: { threadId: '1', id: 'inp_1' }, body: { answer: 'yes', runId: 'run_wrong' } }), response);
+    assert.equal(response.statusCode, 409);
+
+    const approvalRoute = handlerFor(router, 'post', '/threads/:threadId/pending/:id/approval');
+    response = res();
+    await approvalRoute(req({ params: { threadId: '1', id: 'apr_1' }, body: { allow: true, runId: 'run_wrong' } }), response);
+    assert.equal(response.statusCode, 409);
+
+    await pool.query(`UPDATE agent_connector_runs SET status='interrupted' WHERE request_id='req_1'`);
+    await pool.query(`INSERT INTO agent_messages (thread_id,role,content) VALUES (1,'user','Explain integration')`);
+    const reviewRoute = handlerFor(router, 'post', '/threads/:threadId/runs/:requestId/review');
+    response = res();
+    await reviewRoute(req({ params: { threadId: '1', requestId: 'req_1' }, body: { reviewed: true } }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.payload.reviewed, true);
+    response = res();
+    await reviewRoute(req({ params: { threadId: '1', requestId: 'req_1' }, body: { reviewed: true } }), response);
+    assert.equal(response.statusCode, 409);
+    // Resuming sends the interrupted prompt under a fresh request id. It never
+    // reuses the ambiguous old callback identity and never duplicates the user message.
+    const retryRoute = handlerFor(router, 'post', '/threads/:threadId/runs/:requestId/retry');
+    response = res();
+    await retryRoute(req({ params: { threadId: '1', requestId: 'req_1' }, body: { reviewed: true } }), response);
+    assert.equal(response.statusCode, 202, JSON.stringify(response.payload));
+    assert.match(response.payload.requestId, /^req_[0-9a-f-]+$/);
+    assert.equal(requests.at(-1)[1], 'runs.start');
+    assert.equal(JSON.parse(JSON.stringify(requests.at(-1)[2])).prompt, 'Explain integration');
+
+    await pool.query(`UPDATE agent_connector_runs SET status='succeeded'
+      WHERE request_id IN ('req_1', 'req_regenerated')`);
+    await pool.query(`UPDATE agent_connector_runs SET status='succeeded'
+      WHERE status='running'`);
+
+    // When exactly one active run exists, the documented browser body can omit
+    // runId and the server supplies it for the wire RPC.
+    await pool.query(`INSERT INTO agent_connector_runs (thread_id,connector_id,user_id,request_id,run_id,status,prompt_digest)
+      VALUES (1,'conn_test',1,'req_input','run_input','running','${'d'.repeat(64)}')`);
+    response = res();
+    await inputRoute(req({ params: { threadId: '1', id: 'inp_1' }, body: { answer: 'yes' } }), response);
+    assert.equal(response.statusCode, 200);
+    const forwarded = requests.at(-1);
+    assert.deepEqual(JSON.parse(JSON.stringify(forwarded)), ['conn_test', 'input.answer', {
+      sessionId: 'ses_1', runId: 'run_input', inputRequestId: 'inp_1', answer: 'yes',
+    }]);
+
+    // A new prompt never starts after an interrupted run until the old run is
+    // explicitly reviewed, even if the interruption is the latest local row.
+    await pool.query(`UPDATE agent_connector_runs SET status = 'interrupted', reviewed_at = NULL WHERE request_id IN ('req_input', 'req_resumed')`);
+    response = res();
+    await runsRoute(req({ params: { threadId: '1' }, body: { prompt: 'after interrupt', requestId: 'req_blocked_by_review' } }), response);
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.payload.code, 'interrupted_review_required');
+
+    // Revocation explicitly denies pending approvals while the connector is
+    // still connected, then closes the transport.
+    const revokeRoute = handlerFor(router, 'post', '/:id/revoke');
+    response = res();
+    const totp = '123456';
+    const revokeRequest = req({ params: { id: 'conn_test' }, body: { totp } });
+    revokeRequest.get = name => name === 'user-agent' ? 'connector-test' : 'localhost:3000';
+    await revokeRoute(revokeRequest, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(requests.some(item => item[1] === 'approval.resolve'
+      && item[2].approvalId === 'apr_pending' && item[2].allow === false), true);
+    assert.deepEqual(requests.at(-1), ['disconnect', 'conn_test']);
+
+    const schema = await pool.query(`SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'agent_connector%' ORDER BY table_name`);
+    assert.deepEqual(schema.rows.map(row => row.table_name), ['agent_connector_pairings', 'agent_connector_runs', 'agent_connectors']);
+    console.log('Agent connector schema, ownership, idempotency, approval binding, review and cross-user isolation passed.');
+  } finally {
+    await pool.end();
+    cluster.stop();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -142,7 +142,8 @@
     "qrcode": "^1.5.4",
     "socks-proxy-agent": "^10.1.0",
     "speakeasy": "^2.0.0",
-    "uuid": "^14.0.0"
+    "uuid": "^14.0.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@fluentui/svg-icons": "1.1.347",

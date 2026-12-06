@@ -2,7 +2,7 @@ const crypto = require('crypto');
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 // These exchanges authenticate with the supplied token/code, never a browser session.
-const TOKEN_ENDPOINTS = new Set(['/oauth/token', '/oauth/revoke', '/oauth/github-actions', '/oauth/device/code']);
+const TOKEN_ENDPOINTS = new Set(['/oauth/token', '/oauth/revoke', '/oauth/github-actions', '/oauth/device/code', '/api/connectors/pair']);
 const SESSION_AUTH_ENDPOINTS = new Set(['/oauth/device/authorize']);
 
 function allowedOrigins(req) {

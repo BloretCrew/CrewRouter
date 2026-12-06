@@ -1,0 +1,586 @@
+'use strict';
+
+const { randomUUID, timingSafeEqual, createHash } = require('crypto');
+const { WebSocketServer, WebSocket } = require('ws');
+const { pool } = require('../models/database');
+const Logger = require('../logger');
+const { suspensionState } = require('./policy/suspension');
+const {
+  CONNECTOR_PROTOCOL_VERSION,
+  CONNECTOR_METHODS,
+  CONNECTOR_RELAY_METHODS,
+  isPlainObject,
+  isSafeId,
+  hasCapabilities,
+} = require('./agent-connector-protocol');
+
+const WS_PATH = '/api/connectors/ws';
+const REQUEST_TIMEOUT_MS = 30_000;
+const IDLE_TIMEOUT_MS = 90_000;
+const HEARTBEAT_MS = 15_000;
+const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function safeEqualHex(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string') return false;
+  const a = Buffer.from(left, 'utf8');
+  const b = Buffer.from(right, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function rejectUpgrade(socket, status, message) {
+  if (!socket || socket.destroyed) return;
+  const body = `${message || 'Forbidden'}\n`;
+  socket.write(`HTTP/1.1 ${status} ${status === 401 ? 'Unauthorized' : 'Forbidden'}\r\n`
+    + 'Connection: close\r\nContent-Type: text/plain; charset=utf-8\r\n'
+    + `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  socket.destroy();
+}
+
+function bearerToken(req) {
+  const header = String(req.headers.authorization || '').trim();
+  if (!/^Bearer\s+crc_[A-Za-z0-9_-]{20,}$/.test(header)) return null;
+  return header.slice(7);
+}
+
+class ConnectorHub {
+  constructor(db = pool) {
+    this.db = db;
+    this.wss = null;
+    this.httpServer = null;
+    this.connections = new Map();
+    this.subscribers = new Map();
+    this.heartbeatTimer = null;
+  }
+
+  attach(httpServer) {
+    if (!httpServer || this.wss) return;
+    this.httpServer = httpServer;
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
+    httpServer.on('upgrade', this._onUpgrade);
+    this.heartbeatTimer = setInterval(() => this._heartbeat(), HEARTBEAT_MS);
+    this.heartbeatTimer.unref?.();
+  }
+
+  _onUpgrade = (req, socket, head) => {
+    // Connector credentials are only accepted in the Authorization header.
+    // Reject every query/fragment instead of trying to enumerate token names,
+    // so credentials can never enter proxy or application logs.
+    if (String(req.url || '').includes('?')) return rejectUpgrade(socket, 401, 'Query credentials are not allowed');
+    const pathname = (() => {
+      try { return new URL(req.url, 'http://localhost').pathname; } catch (_) { return ''; }
+    })();
+    if (pathname !== WS_PATH) return;
+    const token = bearerToken(req);
+    if (!token) return rejectUpgrade(socket, 401, 'Connector token required');
+    void this._authenticateAndUpgrade(req, socket, head, token);
+  };
+
+  async _authenticateAndUpgrade(req, socket, head, token) {
+    let connector;
+    try { connector = await this._authenticateToken(token); }
+    catch (_) { return rejectUpgrade(socket, 403, 'Authentication unavailable'); }
+    if (!connector) return rejectUpgrade(socket, 403, 'Invalid connector token');
+    if (socket.destroyed) return;
+    this.wss.handleUpgrade(req, socket, head, (ws) => void this._handleConnection(ws, req, connector));
+  }
+
+  async _handleConnection(ws, req, connector) {
+    const existing = this.connections.get(connector.id);
+    const connection = {
+      connector,
+      ws,
+      hello: false,
+      lastActivity: Date.now(),
+      pending: new Map(),
+      subscriptions: new Map(),
+      messageChain: Promise.resolve(),
+      closed: false,
+      alive: true,
+    };
+    this.connections.set(connector.id, connection);
+    if (existing && existing.ws !== ws) {
+      existing.closed = true;
+      try { existing.ws.close(1000, 'replaced by a newer connector connection'); } catch (_) {}
+    }
+
+    ws.on('message', (data) => {
+      connection.lastActivity = Date.now();
+      connection.alive = true;
+      // WebSocket frames for one connector must be handled in arrival order.
+      // In particular, assistant deltas are applied relative to the previous
+      // cursor, so parallel database transactions could otherwise persist a
+      // later delta before an earlier one and leave an incomplete transcript.
+      connection.messageChain = connection.messageChain.then(() => this._onMessage(connection, data)).catch((error) => {
+        Logger.warn(`[连接器] 消息处理失败 connector=${connector.id}: ${error.message}`);
+      });
+    });
+    ws.on('pong', () => { connection.alive = true; connection.lastActivity = Date.now(); });
+    ws.on('close', () => void this._onClose(connection));
+    ws.on('error', (error) => Logger.warn(`[连接器] WebSocket 错误 connector=${connector.id}: ${error.message}`));
+    const helloTimeout = setTimeout(() => {
+      if (!connection.hello && this.connections.get(connector.id) === connection) {
+        // Cap the lifetime of pre-hello sockets. A late upgrade callback must
+        // not leave a closed placeholder registered in the connection map.
+        this.connections.delete(connector.id);
+        try { ws.close(1008, 'hello timeout'); } catch (_) {}
+      }
+    }, REQUEST_TIMEOUT_MS);
+    helloTimeout.unref?.();
+    ws.once('close', () => clearTimeout(helloTimeout));
+    await this.db.query('UPDATE agent_connectors SET last_seen_at = now() WHERE id = $1 AND status = \'active\'', [connector.id]).catch(() => {});
+  }
+
+  async _authenticateToken(token) {
+    const result = await this.db.query(
+      `SELECT c.id, c.user_id, c.name, c.status, u.username,
+              NULL::TIMESTAMPTZ AS suspended_at, u.suspended_until,
+              NULL::TEXT AS suspended_reason, u.suspended_scope
+       FROM agent_connectors c JOIN users u ON u.id = c.user_id
+       WHERE c.token_hash = $1`,
+      [sha256(token)]
+    );
+    const row = result.rows[0];
+    if (!row || row.status !== 'active') return null;
+    const suspension = suspensionState(row);
+    if (suspension.suspended && suspension.scope !== 'api') return null;
+    return {
+      id: row.id,
+      userId: Number(row.user_id),
+      name: row.name,
+      username: row.username,
+    };
+  }
+
+  _send(connection, frame) {
+    if (!connection || connection.closed) return false;
+    if (connection.ws.readyState !== WebSocket.OPEN) return false;
+    try { connection.ws.send(JSON.stringify(frame)); return true; } catch (_) { return false; }
+  }
+
+  _respond(connection, id, ok, value) {
+    if (!isSafeId(id)) return;
+    if (ok) this._send(connection, { type: 'response', id, ok: true, result: value ?? {} });
+    else {
+      const error = value && typeof value === 'object' ? value : { code: 'internal_error', message: 'Request failed' };
+      this._send(connection, { type: 'response', id, ok: false, error: {
+        code: isSafeId(error.code) ? error.code : 'internal_error',
+        message: String(error.message || 'Request failed').slice(0, 500),
+      } });
+    }
+  }
+
+  async _onMessage(connection, data) {
+    let message;
+    try { message = JSON.parse(Buffer.isBuffer(data) ? data.toString('utf8') : String(data)); }
+    catch (_) {
+      this._send(connection, { type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Invalid JSON frame' } });
+      return;
+    }
+    if (!isPlainObject(message) || !['request', 'response', 'event'].includes(message.type)) {
+      this._send(connection, { type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Unsupported frame type' } });
+      return;
+    }
+    if (message.type === 'response') return this._onResponse(connection, message);
+    if (message.type === 'event') return this._onEvent(connection, message);
+    return this._onRequest(connection, message);
+  }
+
+  _onResponse(connection, message) {
+    if (!isSafeId(message.id)) return;
+    const pending = connection.pending.get(message.id);
+    if (!pending) {
+      // Support the protocol's pong envelope, which may be sent as a top-level
+      // message or a response depending on the connector transport.
+      if (message.type === 'response' && message.result?.pong === true) {
+        connection.lastActivity = Date.now();
+      }
+      return;
+    }
+    if (message.ok !== true) {
+      clearTimeout(pending.timer);
+      connection.pending.delete(message.id);
+      const error = new Error(String(message.error?.message || 'Connector request failed'));
+      error.code = isSafeId(message.error?.code) ? message.error.code : 'request_failed';
+      pending.reject(error);
+      return;
+    }
+    clearTimeout(pending.timer);
+    connection.pending.delete(message.id);
+    pending.resolve(message.result ?? {});
+  }
+
+  async _onRequest(connection, message) {
+    const id = message.id;
+    if (!isSafeId(id) || !CONNECTOR_METHODS.has(message.method)) {
+      this._respond(connection, id, false, { code: 'unsupported_capability', message: 'Unsupported request' });
+      return;
+    }
+    const params = message.params === undefined ? {} : message.params;
+    if (!isPlainObject(params)) {
+      this._respond(connection, id, false, { code: 'invalid_request', message: 'params must be an object' });
+      return;
+    }
+    if (!connection.hello && message.method !== 'hello') {
+      this._respond(connection, id, false, { code: 'invalid_request', message: 'hello must be sent first' });
+      return;
+    }
+    if (message.method === 'hello') {
+      if (connection.hello) {
+        this._respond(connection, id, false, { code: 'invalid_request', message: 'hello already completed' });
+        return;
+      }
+      if (params.protocolVersion !== CONNECTOR_PROTOCOL_VERSION || params.connector?.id !== connection.connector.id
+        || !hasCapabilities(params.capabilities)) {
+        this._respond(connection, id, false, { code: 'unsupported_capability', message: 'Incompatible connector protocol or capabilities' });
+        try { connection.ws.close(1008, 'handshake rejected'); } catch (_) {}
+        return;
+      }
+      connection.hello = true;
+      connection.remoteCapabilities = new Set(params.capabilities);
+      if (typeof params.limits?.maxPromptBytes === 'number' && Number.isSafeInteger(params.limits.maxPromptBytes)) {
+        connection.maxPromptBytes = Math.max(1, Math.min(params.limits.maxPromptBytes, 1024 * 1024));
+      }
+      this._respond(connection, id, true, { protocolVersion: CONNECTOR_PROTOCOL_VERSION });
+      return;
+    }
+    if (message.method === 'ping') {
+      this._respond(connection, id, true, { pong: true, ts: Date.now() });
+      return;
+    }
+    if (message.method === 'pong') {
+      this._respond(connection, id, true, { ok: true });
+      return;
+    }
+    this._respond(connection, id, false, { code: 'unsupported_capability', message: 'Server does not accept this request' });
+  }
+
+  async _onEvent(connection, message) {
+    if (!connection.hello || typeof message.event !== 'string' || !isPlainObject(message.payload)) {
+      this._send(connection, { type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Invalid event' } });
+      return;
+    }
+    const payload = message.payload;
+    if (message.event === 'run.event') return this._ingestRunEvent(connection, payload);
+    if (message.event === 'run.status') return this._ingestRunStatus(connection, payload);
+    if (message.event === 'approval.requested') return this._ingestApproval(connection, payload);
+    if (message.event === 'input.requested') return this._ingestInput(connection, payload);
+    if (message.event === 'error') return;
+    this._send(connection, { type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Unsupported event' } });
+  }
+
+  async _loadThreadForConnector(connection, daemonSessionId) {
+    if (!isSafeId(daemonSessionId)) return null;
+    const result = await this.db.query(
+      `SELECT id, user_id, connector_id, connector_sequence, daemon_session_id
+       FROM agent_threads WHERE connector_id = $1 AND daemon_session_id = $2 AND user_id = $3`,
+      [connection.connector.id, daemonSessionId, connection.connector.userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  async _loadRun(connection, thread, requestId) {
+    if (!thread || !isSafeId(requestId)) return null;
+    const result = await this.db.query(
+      `SELECT * FROM agent_connector_runs
+       WHERE thread_id = $1 AND request_id = $2 AND connector_id = $3 AND user_id = $4`,
+      [thread.id, requestId, connection.connector.id, connection.connector.userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  async _ingestRunEvent(connection, payload) {
+    const thread = await this._loadThreadForConnector(connection, payload.sessionId);
+    if (!thread) return;
+    const sequence = Number(payload.sequence ?? payload.event?.sequence);
+    if (!Number.isSafeInteger(sequence) || sequence < 1) return this._send(connection, {
+      type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Invalid event sequence' },
+    });
+    const run = await this._loadRun(connection, thread, payload.requestId);
+    if (!run) return;
+    if (run.run_id && payload.runId !== run.run_id) return;
+    const canonical = payload.event && typeof payload.event === 'object' ? payload.event : {};
+    const type = typeof canonical.type === 'string' ? canonical.type : 'run.event';
+    const eventPayload = canonical.payload && typeof canonical.payload === 'object' ? canonical.payload : {};
+    const relay = {
+      ...payload,
+      // Keep the browser's SSE event kind stable even though the wire protocol
+      // reserves `event` for the canonical daemon event object.
+      kind: 'run.event',
+      // SSE consumers use a uniform top-level sequence cursor. Canonical
+      // events also retain their original sequence inside `event`.
+      sequence,
+      threadId: thread.id,
+      requestId: payload.requestId,
+      event: { ...canonical, sequence, type },
+    };
+    const client = await this.db.connect();
+    let appended = null;
+    try {
+      await client.query('BEGIN');
+      const locked = await client.query(`SELECT id, connector_sequence FROM agent_threads
+        WHERE id = $1 AND connector_id = $2 AND user_id = $3 FOR UPDATE`, [thread.id, connection.connector.id, connection.connector.userId]);
+      if (!locked.rows[0]) {
+        await client.query('ROLLBACK');
+        return;
+      }
+      if (sequence <= Number(locked.rows[0].connector_sequence)) {
+        // A reconnect can backfill events that are already persisted. They
+        // must still reach an SSE client whose cursor predates the event.
+        // The transaction is rolled back so the thread and run cursors remain
+        // unchanged, while subscribers apply their own `after` filter.
+        await client.query('ROLLBACK');
+        return this._publish(thread.id, relay);
+      }
+      const lockedRun = await client.query(`SELECT id, run_id FROM agent_connector_runs
+        WHERE id = $1 FOR UPDATE`, [run.id]);
+      if (!lockedRun.rows[0]) { await client.query('ROLLBACK'); return; }
+      if (type === 'assistant.delta' && typeof eventPayload.text === 'string') {
+        const existing = await client.query(`SELECT id FROM agent_messages
+          WHERE thread_id = $1 AND role = 'assistant'
+            AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)
+          ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
+        if (existing.rows[0]) {
+          await client.query(`UPDATE agent_messages SET content = COALESCE(content, '') || $1, connector_sequence = $2 WHERE id = $3`,
+            [eventPayload.text, sequence, existing.rows[0].id]);
+        } else {
+          await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [thread.id, eventPayload.text, sequence]);
+        }
+      } else if (type === 'assistant.message.completed' && typeof eventPayload.text === 'string') {
+        const existing = await client.query(`SELECT id FROM agent_messages
+          WHERE thread_id = $1 AND role = 'assistant'
+            AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)
+          ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
+        if (existing.rows[0]) {
+          await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`, [eventPayload.text, sequence, existing.rows[0].id]);
+        } else {
+          await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [thread.id, eventPayload.text, sequence]);
+        }
+      }
+      await client.query(`UPDATE agent_threads SET connector_sequence = $1, updated_at = now() WHERE id = $2`, [sequence, thread.id]);
+      await client.query(`UPDATE agent_connector_runs SET last_sequence = GREATEST(last_sequence, $1), run_id = COALESCE($2, run_id), updated_at = now()
+        WHERE id = $3`, [sequence, isSafeId(payload.runId) ? payload.runId : null, run.id]);
+      await client.query('COMMIT');
+      appended = relay;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      Logger.warn(`[连接器] 事件持久化失败 connector=${connection.connector.id}: ${error.message}`);
+      return;
+    } finally { client.release(); }
+    if (appended) this._publish(thread.id, appended);
+  }
+
+  async _ingestRunStatus(connection, payload) {
+    const thread = await this._loadThreadForConnector(connection, payload.sessionId);
+    if (!thread) return;
+    const run = await this._loadRun(connection, thread, payload.requestId);
+    if (!run) return;
+    if (run.run_id && payload.runId !== run.run_id) return;
+    const status = payload.status;
+    if (!TERMINAL_RUN_STATUSES.has(status) && status !== 'running') return;
+    const lastSequence = Number.isSafeInteger(payload.lastSequence) ? payload.lastSequence : Number(run.last_sequence || 0);
+    await this.db.query(`UPDATE agent_connector_runs SET run_id = COALESCE($1, run_id), status = $2,
+      last_sequence = GREATEST(last_sequence, $3), updated_at = now() WHERE id = $4`,
+      [isSafeId(payload.runId) ? payload.runId : null, status, lastSequence, run.id]);
+    this._publish(thread.id, { kind: 'run.status', threadId: thread.id, requestId: payload.requestId,
+      status, runId: payload.runId || run.run_id, lastSequence });
+  }
+
+  async _ingestApproval(connection, payload) {
+    const thread = await this._loadThreadForConnector(connection, payload.sessionId);
+    if (!thread || !isSafeId(payload.runId) || !isSafeId(payload.approvalId)) return;
+    const run = await this.db.query(`SELECT id FROM agent_connector_runs
+      WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
+    if (!run.rows[0]) return;
+    this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id, runId: payload.runId,
+      approvalId: payload.approvalId, capability: String(payload.capability || ''), summary: String(payload.summary || '') });
+  }
+
+  async _ingestInput(connection, payload) {
+    const thread = await this._loadThreadForConnector(connection, payload.sessionId);
+    if (!thread || !isSafeId(payload.runId) || !isSafeId(payload.inputRequestId)) return;
+    const run = await this.db.query(`SELECT id FROM agent_connector_runs
+      WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
+    if (!run.rows[0]) return;
+    this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
+      inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [] });
+  }
+
+  subscribe(threadId, listener) {
+    let set = this.subscribers.get(threadId);
+    if (!set) { set = new Set(); this.subscribers.set(threadId, set); }
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+      if (!set.size && this.subscribers.get(threadId) === set) this.subscribers.delete(threadId);
+    };
+  }
+
+  _publish(threadId, payload) {
+    const set = this.subscribers.get(Number(threadId));
+    if (!set) return;
+    for (const listener of set) { try { listener(payload); } catch (_) {} }
+  }
+
+  publish(threadId, payload) {
+    this._publish(threadId, payload);
+  }
+
+  isOnline(connectorId) {
+    const connection = this.connections.get(connectorId);
+    return !!connection && connection.hello && !connection.closed && connection.ws.readyState === WebSocket.OPEN;
+  }
+
+  async request(connectorId, method, params = {}, options = {}) {
+    const connection = this.connections.get(connectorId);
+    if (!connection || !connection.hello || connection.closed || connection.ws.readyState !== WebSocket.OPEN) {
+      const error = new Error('连接器当前离线');
+      error.code = 'connector_offline';
+      error.status = 409;
+      throw error;
+    }
+    if (!CONNECTOR_RELAY_METHODS.includes(method)) {
+      throw Object.assign(new Error('Unsupported connector method'), { code: 'unsupported_capability', status: 400 });
+    }
+    const id = options.id || `req_${randomUUID()}`;
+    if (!isSafeId(id)) throw Object.assign(new Error('Invalid request id'), { code: 'invalid_request', status: 400 });
+    const timeoutMs = Math.max(1, Math.min(Number(options.timeoutMs) || REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const pending = connection.pending.get(id);
+        if (!pending || pending.method !== method) return;
+        connection.pending.delete(id);
+        const error = new Error('连接器请求超时');
+        error.code = 'request_timeout';
+        error.status = 504;
+        reject(error);
+      }, timeoutMs);
+      // A connector can echo a stale response id from an earlier connection
+      // attempt. Never let that satisfy a new relay RPC.
+      if (connection.pending.has(id)) {
+        clearTimeout(timer);
+        const error = new Error('连接器请求标识冲突');
+        error.code = 'request_conflict';
+        error.status = 409;
+        reject(error);
+        return;
+      }
+      timer.unref?.();
+      connection.pending.set(id, { resolve, reject, timer, method });
+      if (!this._send(connection, { type: 'request', id, method, params })) {
+        clearTimeout(timer);
+        connection.pending.delete(id);
+        const error = new Error('连接器当前离线');
+        error.code = 'connector_offline';
+        error.status = 409;
+        reject(error);
+      }
+    });
+  }
+
+  async disconnect(connectorId, reason = 'connector revoked') {
+    const connection = this.connections.get(connectorId);
+    if (!connection) return;
+    connection.closed = true;
+    try { connection.ws.close(1008, reason); } catch (_) {}
+  }
+
+  async _heartbeat() {
+    const now = Date.now();
+    for (const [connectorId, connection] of this.connections) {
+      if (connection.closed) continue;
+      if (!connection.hello && now - connection.lastActivity > REQUEST_TIMEOUT_MS) {
+        try { connection.ws.close(1008, 'hello timeout'); } catch (_) {}
+        continue;
+      }
+      if (now - connection.lastActivity > IDLE_TIMEOUT_MS) {
+        try { connection.ws.terminate(); } catch (_) {}
+        continue;
+      }
+      if (connection.hello) {
+        if (now - (connection.lastServerPing || 0) < HEARTBEAT_MS - 1000) continue;
+        if ([...connection.pending.values()].some(item => item.method === 'ping')) continue;
+        connection.lastServerPing = now;
+        const id = `req_ping_${randomUUID()}`;
+        connection.pending.set(id, {
+          resolve() {}, reject() {}, method: 'ping', timer: setTimeout(() => {
+            connection.pending.delete(id);
+            try { connection.ws.terminate(); } catch (_) {}
+          }, REQUEST_TIMEOUT_MS),
+        });
+        if (!this._send(connection, { type: 'request', id, method: 'ping', params: { ts: now } })) {
+          const pending = connection.pending.get(id);
+          if (pending) clearTimeout(pending.timer);
+          connection.pending.delete(id);
+        }
+      }
+    }
+  }
+
+  async _onClose(connection) {
+    if (connection.cleanupDone) return;
+    connection.cleanupDone = true;
+    connection.closed = true;
+    for (const pending of connection.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(Object.assign(new Error('连接器连接已断开'), { code: 'connector_offline', status: 409 }));
+    }
+    connection.pending.clear();
+    const wasCurrent = this.connections.get(connection.connector.id) === connection;
+    if (wasCurrent) this.connections.delete(connection.connector.id);
+    // A replacement deliberately closes the old socket. Its close must not
+    // interrupt runs that the new live connection is about to own.
+    if (!wasCurrent) return;
+    await this._handleOffline(connection.connector.id, connection.connector.userId);
+  }
+
+  async _handleOffline(connectorId, userId) {
+    const closedAt = new Date();
+    await this._markConnectorInterrupted(connectorId, userId).catch((error) => {
+      Logger.warn(`[连接器] 断线状态更新失败 connector=${connectorId}: ${error.message}`);
+    });
+    await this.db.query('UPDATE agent_connectors SET last_seen_at = $1 WHERE id = $2',
+      [closedAt, connectorId]).catch(() => {});
+  }
+
+  async _markConnectorInterrupted(connectorId, userId) {
+    const result = await this.db.query(`UPDATE agent_connector_runs SET status = 'interrupted', updated_at = now()
+      WHERE connector_id = $1 AND user_id = $2 AND status = 'running'
+      RETURNING thread_id, request_id, run_id`, [connectorId, userId]);
+    for (const row of result.rows) this._publish(row.thread_id, { kind: 'run.status', threadId: row.thread_id,
+      requestId: row.request_id, runId: row.run_id, status: 'interrupted', reason: 'connector_offline' });
+  }
+
+  async close() {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+    if (this.httpServer) this.httpServer.off('upgrade', this._onUpgrade);
+    for (const connection of this.connections.values()) {
+      if (!connection.cleanupDone) {
+        await this._handleOffline(connection.connector.id, connection.connector.userId);
+      }
+      connection.closed = true;
+      try { connection.ws.close(1001, 'server stopped'); } catch (_) {}
+    }
+    this.connections.clear();
+    this.subscribers.clear();
+    if (this.wss) await new Promise((resolve) => this.wss.close(() => resolve()));
+    this.wss = null;
+    this.httpServer = null;
+  }
+}
+
+const hub = new ConnectorHub();
+
+module.exports = {
+  hub,
+  ConnectorHub,
+  WS_PATH,
+  REQUEST_TIMEOUT_MS,
+  IDLE_TIMEOUT_MS,
+  sha256,
+  safeEqualHex,
+};

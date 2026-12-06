@@ -3767,5 +3767,20 @@
   "搜索密钥、模型、标签或成员...": "Search keys, models, tags, or members...",
   "没有匹配的密钥": "No matching keys",
   "试试其他关键词，或清除搜索与标签筛选": "Try another keyword, or clear search and tag filters",
-  "显示 {shown} / {total} 个 Key": "Showing {shown} / {total} keys"
+  "显示 {shown} / {total} 个 Key": "Showing {shown} / {total} keys",
+  "运行位置": "Run location",
+  "云端": "Cloud",
+  "连接器": "Connectors",
+  "本地连接器": "Local connectors",
+  "配对新的电脑": "Pair a new computer",
+  "生成配对码": "Generate pairing code",
+  "撤销": "Revoke",
+  "轮换": "Rotate",
+  "在线": "Online",
+  "离线": "Offline",
+  "运行已中断": "Run interrupted",
+  "人工核查后继续": "Continue after manual review",
+  "本机会话": "Local sessions",
+  "所选连接器当前离线": "The selected connector is offline",
+  "请先完成中断运行的人工核查": "Review the interrupted run before continuing"
 }

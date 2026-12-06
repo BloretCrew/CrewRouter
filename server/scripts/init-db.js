@@ -926,6 +926,7 @@ async function initDatabase() {
 
     const { ensureAgentSchema } = require('../utils/agent-schema');
     await ensureAgentSchema(client);
+    await require('../utils/agent-connector-schema').ensureAgentConnectorSchema(client);
 
     await ensureQuotaHistorySchema(client);
     await require('../utils/request-quota-capture').ensureRequestQuotaSchema(client);

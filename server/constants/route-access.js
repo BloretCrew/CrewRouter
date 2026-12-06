@@ -18,6 +18,7 @@ const SESSION_ONLY = [
   /^\/oauth\/github-actions(?:\/|$)/,
   /^\/oauth\/authorizations(?:\/|$)/,
   /^\/api\/user\/model-trace(?:\/|$)/,
+  /^\/api\/connectors(?:\/|$)/,
 ];
 
 // Existing oauthBearer endpoints validate raw API keys themselves, including
@@ -36,6 +37,7 @@ const PUBLIC_PREFIXES = [
   /^\/api\/instance(?:\/|$)/,
   /^\/api\/updates\/latest(?:\/|$)/,
   /^\/api\/csrf-token(?:\/|$)/,
+  /^\/api\/connectors\/pair$/,
   /^\/api\/login-report(?:\/|$)/,
   /^\/api\/stats-report(?:\/|$)/,
   /^\/api\/user\/docs-content(?:\/|$)/,

@@ -1,0 +1,245 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { randomBytes, createHash } = require('node:crypto');
+const { WebSocket } = require('ws');
+const { Pool } = require('pg');
+const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
+const { ensureAgentConnectorSchema } = require('../utils/agent-connector-schema');
+const { ConnectorHub, WS_PATH } = require('../utils/agent-connector-hub');
+
+function waitFor(predicate, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = async () => {
+      try {
+        const value = await predicate();
+        if (value) return resolve(value);
+        if (Date.now() - started >= timeoutMs) return reject(new Error('wait timeout'));
+        setTimeout(poll, 25);
+      } catch (error) { reject(error); }
+    };
+    void poll();
+  });
+}
+
+function connect(url, token, query = '') {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url + query, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    ws.once('open', () => resolve(ws));
+    ws.once('unexpected-response', (_req, response) => reject(Object.assign(new Error(`HTTP ${response.statusCode}`), { statusCode: response.statusCode })));
+    ws.once('error', reject);
+  });
+}
+
+function frameReader(ws) {
+  const queue = [];
+  const waiters = [];
+  ws.on('message', data => {
+    const frame = JSON.parse(String(data));
+    const waiter = waiters.shift();
+    if (waiter) waiter(frame);
+    else queue.push(frame);
+  });
+  return {
+    next(match = () => true, timeoutMs = 5000) {
+      const existing = queue.findIndex(match);
+      if (existing >= 0) return Promise.resolve(queue.splice(existing, 1)[0]);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('frame timeout')), timeoutMs);
+        const waiter = frame => {
+          if (!match(frame)) { queue.push(frame); waiters.unshift(waiter); return; }
+          clearTimeout(timer);
+          resolve(frame);
+        };
+        waiters.push(waiter);
+      });
+    },
+    send(frame) { ws.send(JSON.stringify(frame)); },
+    async response(id) {
+      return this.next(frame => frame.type === 'response' && frame.id === id);
+    },
+  };
+}
+
+function hello(io, id, connectorId = 'conn_hub', overrides = {}) {
+  io.send({ type: 'request', id, method: 'hello', params: {
+    protocolVersion: '1.0',
+    connector: { id: connectorId, name: 'Hub test', version: 'x' },
+    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request'],
+    ...overrides,
+  } });
+}
+
+async function nextRequest(io) {
+  return io.next(frame => frame.type === 'request');
+}
+
+async function answer(io, request, result = {}) {
+  io.send({ type: 'response', id: request.id, ok: true, result });
+}
+
+async function roundTrip(hub, io, method, params, result) {
+    const pending = hub.request('conn_hub', method, params);
+    pending.catch(() => {});
+  const incoming = await nextRequest(io);
+  assert.equal(incoming.method, method);
+  assert.deepEqual(incoming.params, params);
+  await answer(io, incoming, result);
+  return pending;
+}
+
+async function fixture(cluster) {
+  const pool = new Pool({ ...cluster.connection, max: 6 });
+  await pool.query(`
+    CREATE TABLE users (
+      id SERIAL PRIMARY KEY, username TEXT NOT NULL,
+      suspended_at TIMESTAMPTZ, suspended_until TIMESTAMPTZ, suspended_reason TEXT,
+      suspended_scope VARCHAR(16)
+    );
+    INSERT INTO users (username) VALUES ('owner'), ('other');
+    CREATE TABLE agent_threads (
+      id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mode VARCHAR(16) NOT NULL DEFAULT 'local', title TEXT NOT NULL DEFAULT 'local',
+      model_id TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now()
+    );
+    CREATE TABLE agent_messages (
+      id SERIAL PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+      role VARCHAR(16) NOT NULL, content TEXT, tool_calls JSONB, tool_call_id TEXT, tool_name TEXT,
+      created_at TIMESTAMPTZ DEFAULT now()
+    );
+  `);
+  await ensureAgentConnectorSchema(pool);
+  return pool;
+}
+
+async function main() {
+  const cluster = createIsolatedPostgres('connector-hub');
+  const pool = await fixture(cluster);
+  const hub = new ConnectorHub(pool);
+  const server = http.createServer((req, res) => res.end('ok'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  hub.attach(server);
+  const base = `ws://127.0.0.1:${server.address().port}${WS_PATH}`;
+  const token = `crc_${randomBytes(32).toString('base64url')}`;
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  try {
+    await pool.query(`INSERT INTO agent_connectors (id,user_id,name,token_hash,token_prefix)
+      VALUES ('conn_hub',1,'Hub test',$1,'crc_hub')`, [tokenHash]);
+    await pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id)
+      VALUES (1,'local','conn_hub','ses_hub')`);
+    await assert.rejects(connect(base, null), error => error.statusCode === 401);
+    await assert.rejects(connect(base, token, '?token=bad'), error => error.statusCode === 401);
+    await assert.rejects(connect(base, `crc_${randomBytes(32).toString('base64url')}`), error => error.statusCode === 403);
+
+    for (const [id, overrides] of [
+      ['bad_protocol', { protocolVersion: '2.0' }],
+      ['bad_capabilities', { capabilities: ['sessions.read'] }],
+    ]) {
+      const rejected = await connect(base, token);
+      const rejectedIo = frameReader(rejected);
+      hello(rejectedIo, id, 'conn_hub', overrides);
+      const response = await rejectedIo.response(id);
+      assert.equal(response.ok, false);
+      await waitFor(() => rejected.readyState === WebSocket.CLOSED);
+    }
+    const wrongId = await connect(base, token);
+    const wrongIdIo = frameReader(wrongId);
+    hello(wrongIdIo, 'wrong_id', 'foreign_connector');
+    assert.equal((await wrongIdIo.response('wrong_id')).ok, false);
+    await waitFor(() => wrongId.readyState === WebSocket.CLOSED);
+
+    const ws = await connect(base, token);
+    const io = frameReader(ws);
+    io.send({ type: 'request', id: 'before_hello', method: 'sessions.list', params: {} });
+    assert.equal((await io.response('before_hello')).ok, false);
+    hello(io, 'hello_1');
+    const helloResponse = await io.response('hello_1');
+    assert.equal(helloResponse.ok, true);
+    await waitFor(() => hub.isOnline('conn_hub'));
+
+    io.send({ type: 'request', id: 'ping_1', method: 'ping', params: { ts: 1 } });
+    assert.deepEqual((await io.response('ping_1')).result.pong, true);
+    io.send({ type: 'request', id: 'private_method', method: 'runs.explode', params: {} });
+    assert.equal((await io.response('private_method')).ok, false);
+
+    assert.equal((await roundTrip(hub, io, 'sessions.list', {}, { sessions: [{ sessionId: 'ses_hub' }] })).sessions[0].sessionId, 'ses_hub');
+    assert.equal((await roundTrip(hub, io, 'sessions.create', { title: 'Created' }, { sessionId: 'ses_created', title: 'Created', lastSequence: 0 })).sessionId, 'ses_created');
+
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_1', 'run_1', 'running', $1)`, ['a'.repeat(64)]);
+
+    io.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_1',
+      requestId: 'req_1', sequence: 1, event: { sequence: 1, type: 'assistant.delta', payload: { text: 'hel' } } } });
+    io.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_foreign',
+      requestId: 'req_1', sequence: 2, event: { sequence: 2, type: 'assistant.delta', payload: { text: 'WRONG RUN' } } } });
+    io.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_1',
+      requestId: 'req_1', sequence: 2, event: { sequence: 2, type: 'assistant.delta', payload: { text: 'lo' } } } });
+    await waitFor(() => pool.query('SELECT connector_sequence FROM agent_threads WHERE id=1').then(r => r.rows[0]?.connector_sequence === 2));
+
+    // Replayed events reach a subscriber whose cursor predates them, while
+    // the persisted thread cursor and assistant message stay deduplicated.
+    let unsubscribeReplay;
+    const replayed = new Promise(resolve => {
+      const listener = event => {
+        if (event.sequence !== 1) return;
+        resolve(event);
+      };
+      unsubscribeReplay = hub.subscribe(1, listener);
+    });
+    io.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_1',
+      requestId: 'req_1', sequence: 1, event: { sequence: 1, type: 'assistant.delta', payload: { text: 'hel' } } } });
+    assert.equal((await replayed).sequence, 1);
+    unsubscribeReplay();
+    assert.equal((await pool.query('SELECT connector_sequence FROM agent_threads WHERE id=1')).rows[0].connector_sequence, 2);
+
+    // A replacement connection closes the old one without interrupting runs.
+    const replacement = await connect(base, token);
+    const replacementIo = frameReader(replacement);
+    hello(replacementIo, 'hello_2');
+    assert.equal((await replacementIo.response('hello_2')).ok, true);
+    await waitFor(() => ws.readyState === WebSocket.CLOSED);
+
+    assert.equal((await roundTrip(hub, replacementIo, 'runs.status', { sessionId: 'ses_hub', requestId: 'req_1' }, {
+      sessionId: 'ses_hub', requestId: 'req_1', runId: 'run_1', status: 'running', lastSequence: 2,
+    })).status, 'running');
+
+    const approvalPromise = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (event.kind !== 'approval.requested') return;
+        off();
+        resolve(event);
+      });
+    });
+    replacementIo.send({ type: 'event', event: 'approval.requested', payload: {
+      sessionId: 'ses_hub', runId: 'run_1', approvalId: 'apr_1', capability: 'shell.exec', summary: 'Run tests',
+    } });
+    const approval = await approvalPromise;
+    assert.equal(approval.kind, 'approval.requested');
+
+    replacementIo.send({ type: 'event', event: 'run.status', payload: {
+      sessionId: 'ses_hub', runId: 'run_1', requestId: 'req_1', status: 'succeeded', lastSequence: 2,
+    } });
+    await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_1'").then(r => r.rows[0]?.status === 'succeeded'));
+
+    // A new run is interrupted when its current transport really disconnects.
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_2', 'run_2', 'running', $1)`, ['b'.repeat(64)]);
+    replacement.close();
+    await waitFor(() => !hub.isOnline('conn_hub'));
+    await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_2'").then(r => r.rows[0]?.status === 'interrupted'));
+    assert.equal((await pool.query("SELECT count(*)::int AS count FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].count, 1);
+    assert.equal((await pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].content, 'hello');
+    console.log('Connector hub: upgrade auth, hello rejection, RPC, heartbeat, events, approvals, replacement and disconnect passed.');
+  } finally {
+    await hub.close();
+    await new Promise(resolve => server.close(resolve));
+    await pool.end();
+    cluster.stop();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
