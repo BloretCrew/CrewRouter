@@ -46,16 +46,13 @@
   body.blora-page {
     --m-ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
     --m-ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
-    --m-glass-bg: rgba(30, 30, 34, 0.56);
-    --m-glass-bg-strong: rgba(30, 30, 34, 0.74);
-    --m-glass-blur: blur(22px) saturate(185%);
-    --m-glass-rim:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
-      inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.06),
-      inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
-    --m-glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.18);
-    --m-glass-control: rgba(58, 58, 64, 0.62);
-    --m-glass-control-pressed: rgba(84, 84, 92, 0.72);
+    --m-glass-bg: var(--g-tint-bar, rgba(30, 30, 34, 0.56));
+    --m-glass-bg-strong: var(--g-tint-menu, rgba(30, 30, 34, 0.74));
+    --m-glass-blur: var(--lens, var(--g-fallback, blur(18px) saturate(1.7)));
+    --m-glass-rim: var(--g-depth, inset 0 1px 1px rgba(255, 255, 255, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.3));
+    --m-glass-shadow: var(--shadow-float, 0 22px 48px -14px rgba(0, 0, 0, 0.62), 0 6px 16px -6px rgba(0, 0, 0, 0.4));
+    --m-glass-control: var(--g-tint-bar, rgba(58, 58, 64, 0.62));
+    --m-glass-control-pressed: var(--g-tint-menu, rgba(84, 84, 92, 0.72));
     --m-label: rgba(255, 255, 255, 0.92);
     --m-label-2: rgba(235, 235, 245, 0.6);
     --m-label-3: rgba(235, 235, 245, 0.3);
@@ -67,15 +64,12 @@
   }
 
   html.light body.blora-page {
-    --m-glass-bg: rgba(255, 255, 255, 0.58);
-    --m-glass-bg-strong: rgba(255, 255, 255, 0.8);
-    --m-glass-rim:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.95),
-      inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.5),
-      inset 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-    --m-glass-shadow: 0 8px 26px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
-    --m-glass-control: rgba(255, 255, 255, 0.82);
-    --m-glass-control-pressed: rgba(255, 255, 255, 0.96);
+    --m-glass-bg: var(--g-tint-bar, rgba(255, 255, 255, 0.58));
+    --m-glass-bg-strong: var(--g-tint-menu, rgba(255, 255, 255, 0.8));
+    --m-glass-rim: var(--g-depth, inset 0 1px 1px rgba(255, 255, 255, 0.55), inset 0 0 0 0.5px rgba(255, 255, 255, 0.3));
+    --m-glass-shadow: var(--shadow-float, 0 22px 44px -16px rgba(15, 23, 42, 0.38), 0 6px 14px -6px rgba(15, 23, 42, 0.18));
+    --m-glass-control: var(--g-tint-bar, rgba(255, 255, 255, 0.82));
+    --m-glass-control-pressed: var(--g-tint-menu, rgba(255, 255, 255, 0.96));
     --m-label: rgba(0, 0, 0, 0.88);
     --m-label-2: rgba(60, 60, 67, 0.6);
     --m-label-3: rgba(60, 60, 67, 0.3);
@@ -126,12 +120,12 @@
     pointer-events: none;
     background: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--bg, #121318) 78%, transparent) 0%,
-      color-mix(in srgb, var(--bg, #121318) 46%, transparent) 62%,
+      var(--g-tint-bar, rgba(30, 30, 34, 0.5)) 0%,
+      color-mix(in srgb, var(--g-tint-bar, rgba(30, 30, 34, 0.35)) 60%, transparent) 62%,
       transparent 100%
     );
-    -webkit-backdrop-filter: blur(14px) saturate(170%);
-    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: var(--g-fallback);
+    backdrop-filter: var(--lens, var(--g-fallback));
     -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 100%);
     opacity: 0;
@@ -141,8 +135,8 @@
   html.light .blora-page .mobile-topbar::before {
     background: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--bg, #f2f3f5) 82%, transparent) 0%,
-      color-mix(in srgb, var(--bg, #f2f3f5) 50%, transparent) 62%,
+      var(--g-tint-bar, rgba(255, 255, 255, 0.3)) 0%,
+      color-mix(in srgb, var(--g-tint-bar, rgba(255, 255, 255, 0.2)) 60%, transparent) 62%,
       transparent 100%
     );
   }
@@ -152,7 +146,7 @@
     opacity: 1;
   }
 
-  /* Glass circular bar buttons (back, theme, account) */
+  /* Glass circular bar buttons (back, theme, account) — 晶液 floating capsules */
   .blora-page .mobile-topbar :is(.mobile-back-btn:not([hidden]), #themeToggleMobile, .mobile-topbar-avatar) {
     display: inline-flex;
     align-items: center;
@@ -164,10 +158,10 @@
     margin: 0;
     border: 0;
     border-radius: 9999px;
-    background: var(--m-glass-control);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: var(--m-glass-rim), 0 2px 10px rgba(0, 0, 0, 0.1);
+    background: var(--g-tint-bar);
+    -webkit-backdrop-filter: var(--g-fallback);
+    backdrop-filter: var(--lens, var(--g-fallback));
+    box-shadow: var(--g-depth), var(--shadow-float);
     color: var(--m-label);
     flex: none;
     cursor: pointer;
@@ -869,10 +863,10 @@
     padding: 4px;
     border-radius: 9999px;
     border: 0;
-    background: var(--m-glass-bg);
-    -webkit-backdrop-filter: var(--m-glass-blur);
-    backdrop-filter: var(--m-glass-blur);
-    box-shadow: var(--m-glass-rim), var(--m-glass-shadow);
+    background: var(--g-tint-bar);
+    -webkit-backdrop-filter: var(--g-fallback);
+    backdrop-filter: var(--lens, var(--g-fallback));
+    box-shadow: var(--g-depth), var(--shadow-float);
     isolation: isolate;
     contain: layout style;
     touch-action: none;
@@ -883,35 +877,9 @@
       padding 0.5s var(--m-ease-spring);
   }
 
-  /* Specular edge highlight — light catching the glass rim */
+  /* 晶液 Rule 3: no painted rim border — edge comes from material contrast & --g-depth */
   .mobile-bottom-tabbar::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      150deg,
-      rgba(255, 255, 255, 0.34) 0%,
-      rgba(255, 255, 255, 0.04) 38%,
-      rgba(255, 255, 255, 0) 62%,
-      rgba(255, 255, 255, 0.14) 100%
-    );
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    pointer-events: none;
-    z-index: 2;
-  }
-
-  html.light .mobile-bottom-tabbar::before {
-    background: linear-gradient(
-      150deg,
-      rgba(255, 255, 255, 1) 0%,
-      rgba(255, 255, 255, 0.3) 40%,
-      rgba(255, 255, 255, 0) 62%,
-      rgba(255, 255, 255, 0.6) 100%
-    );
+    display: none;
   }
 
   .mobile-bottom-tabbar__list {
@@ -929,10 +897,10 @@
     left: 0;
     width: 25%;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.14);
-    box-shadow:
-      inset 0 1px 0.5px rgba(255, 255, 255, 0.2),
-      inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    background: var(--selection-glass, rgba(255, 255, 255, 0.065));
+    box-shadow: var(--selection-glass-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.12));
+    -webkit-backdrop-filter: saturate(1.15);
+    backdrop-filter: saturate(1.15);
     transform: translate3d(calc(var(--tab-index, 0) * 100%), 0, 0);
     will-change: transform;
     transition:
@@ -947,6 +915,8 @@
   html.light .mobile-bottom-tabbar__indicator {
     background: var(--selection-glass, rgba(0, 0, 0, 0.06));
     box-shadow: var(--selection-glass-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.75));
+    -webkit-backdrop-filter: saturate(1.5) brightness(1);
+    backdrop-filter: saturate(1.5) brightness(1);
   }
 
   /* Touching / scrubbing: the lens swells and brightens like a liquid droplet */
@@ -1227,9 +1197,17 @@
 
   /* Fallback when translucency or effects are disabled in app settings */
   :root[data-translucency="off"] .mobile-bottom-tabbar,
-  :root[data-reduce-effects="true"] .mobile-bottom-tabbar {
+  :root[data-reduce-effects="true"] .mobile-bottom-tabbar,
+  :root[data-translucency="off"] .blora-page .mobile-topbar::before,
+  :root[data-reduce-effects="true"] .blora-page .mobile-topbar::before,
+  :root[data-translucency="off"] .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar),
+  :root[data-reduce-effects="true"] .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  :root[data-translucency="off"] .mobile-bottom-tabbar,
+  :root[data-reduce-effects="true"] .mobile-bottom-tabbar {
     background: #1c1c20;
   }
 

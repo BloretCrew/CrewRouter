@@ -1759,7 +1759,7 @@ pre {
 
 .provider-tag-assign-dropdown {
   position: fixed;
-  z-index: 320;
+  z-index: var(--blora-z-top, 1300);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;

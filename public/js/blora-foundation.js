@@ -62,6 +62,7 @@
 
   function closeBloraSelect(el) {
     if (!el) return;
+    el.removeAttribute('data-open');
     if (el._overlay && el._overlay.options) {
       el._overlay.options.restoreFocus = false;
     }
@@ -77,10 +78,82 @@
         if (trigger) trigger.setAttribute('aria-expanded', 'false');
       }
     }
+    syncDropdownAncestors(el, false);
   }
+
+  var dropdownLayerRefs = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var ancestorOpenCounts = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function isDropdownLayerBoundary(el) {
+    if (!el || el === document.body || el === document.documentElement) return true;
+    var tag = el.tagName;
+    if (tag === 'BLORA-DIALOG' || tag === 'BLORA-DRAWER' || tag === 'MAIN') return true;
+    var cl = el.classList;
+    if (!cl) return false;
+    return cl.contains('page') ||
+      cl.contains('modal') ||
+      cl.contains('modal-content') ||
+      cl.contains('admin-library-manager') ||
+      cl.contains('admin-library-manager-body') ||
+      cl.contains('mobile-topbar') ||
+      cl.contains('mobile-tabbar');
+  }
+
+  function syncDropdownAncestors(target, isOpen) {
+    if (!target || !dropdownLayerRefs || !ancestorOpenCounts) return;
+    var prev = dropdownLayerRefs.get(target);
+    if (prev && prev.length) {
+      for (var i = 0; i < prev.length; i++) {
+        var anc = prev[i];
+        var cnt = (ancestorOpenCounts.get(anc) || 1) - 1;
+        if (cnt <= 0) {
+          ancestorOpenCounts.delete(anc);
+          anc.removeAttribute('data-blora-dropdown-layer');
+          anc.removeAttribute('data-blora-dropdown-pos');
+        } else {
+          ancestorOpenCounts.set(anc, cnt);
+        }
+      }
+      dropdownLayerRefs.delete(target);
+    }
+    if (!isOpen || !target.isConnected) return;
+
+    var marked = [];
+    var cur = target.parentElement;
+    while (cur && !isDropdownLayerBoundary(cur)) {
+      var st = window.getComputedStyle(cur);
+      cur.setAttribute('data-blora-dropdown-layer', 'open');
+      if (st.position === 'static') {
+        cur.setAttribute('data-blora-dropdown-pos', 'relative');
+      }
+      ancestorOpenCounts.set(cur, (ancestorOpenCounts.get(cur) || 0) + 1);
+      marked.push(cur);
+      cur = cur.parentElement;
+    }
+    if (marked.length) dropdownLayerRefs.set(target, marked);
+  }
+
+  document.addEventListener('blora-open', function (event) {
+    var target = event.target;
+    if (!target || !target.tagName) return;
+    if (target.tagName === 'BLORA-SELECT' || target.tagName === 'BLORA-DROPDOWN') {
+      target.setAttribute('data-open', '');
+      syncDropdownAncestors(target, true);
+    }
+  }, true);
+
+  document.addEventListener('blora-close', function (event) {
+    var target = event.target;
+    if (!target || !target.tagName) return;
+    if (target.tagName === 'BLORA-SELECT' || target.tagName === 'BLORA-DROPDOWN') {
+      target.removeAttribute('data-open');
+      syncDropdownAncestors(target, false);
+    }
+  }, true);
 
   function closeBloraDropdown(el) {
     if (!el) return;
+    el.removeAttribute('data-open');
     if (typeof el.close === 'function') {
       el.close();
     } else {
@@ -92,6 +165,7 @@
       if (menu) menu.setAttribute('aria-hidden', 'true');
     }
     if (el.hasAttribute('open')) el.removeAttribute('open');
+    syncDropdownAncestors(el, false);
   }
 
   function closeOpenDropdownsOnOutsidePointer(event) {
@@ -242,5 +316,31 @@
         }
       }
     }).observe(document.documentElement, { childList: true, subtree: true });
+
+    new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var t = records[i].target;
+        if (!t || !t.classList) continue;
+        if (t.classList.contains('blora-dropdown')) {
+          var host = t.closest('blora-dropdown') || t;
+          var isOpen = t.hasAttribute('data-open');
+          if (host !== t) {
+            if (isOpen) host.setAttribute('data-open', '');
+            else host.removeAttribute('data-open');
+          }
+          syncDropdownAncestors(host, isOpen);
+        } else if (t.tagName === 'BLORA-DROPDOWN') {
+          var innerOpen = t.hasAttribute('open') || t.hasAttribute('data-open') || Boolean(t.querySelector('.blora-dropdown[data-open]'));
+          syncDropdownAncestors(t, innerOpen);
+        } else if (t.classList.contains('admin-action-dropdown') || t.classList.contains('expand-dropdown')) {
+          syncDropdownAncestors(t, t.classList.contains('open'));
+        } else if (t.classList.contains('dropdown-menu')) {
+          var wrap = t.closest('.dropdown, .model-test-batch-btn, .admin-action-dropdown');
+          if (wrap) {
+            syncDropdownAncestors(wrap, t.classList.contains('active') || t.classList.contains('show') || wrap.classList.contains('open'));
+          }
+        }
+      }
+    }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['data-open', 'open', 'class'] });
   }
 }());

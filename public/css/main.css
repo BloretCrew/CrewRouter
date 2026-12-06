@@ -871,7 +871,7 @@
 
 .library-more-dropdown-menu {
   min-width: 200px;
-  z-index: 50;
+  z-index: var(--blora-z-dropdown, 1000);
 }
 
 .library-more-dropdown-menu .expand-dropdown-item.library-show-hidden-active,
@@ -1564,7 +1564,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-  z-index: 100;
+  z-index: var(--blora-z-dropdown, 1000);
   padding: 4px;
   overflow: hidden;
 }
@@ -2375,7 +2375,7 @@
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  z-index: 50;
+  z-index: var(--blora-z-dropdown, 1000);
   min-width: 180px;
   padding: 6px;
   background: var(--card);
@@ -2877,7 +2877,7 @@
   border-radius: 12px;
   padding: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  z-index: 100;
+  z-index: var(--blora-z-dropdown, 1000);
 }
 
 .admin-action-dropdown.open .dropdown-menu {
@@ -3409,7 +3409,7 @@
   border-radius: 12px;
   padding: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  z-index: 100;
+  z-index: var(--blora-z-dropdown, 1000);
 }
 .model-test-batch-btn .dropdown-menu.show {
   display: block;

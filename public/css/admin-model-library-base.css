@@ -220,7 +220,7 @@
   max-width: min(360px, 90vw);
   max-height: min(360px, 50vh);
   overflow-y: auto;
-  z-index: 110;
+  z-index: var(--blora-z-dropdown, 1000);
 }
 
 .model-library-sticky-key-menu .expand-dropdown-item {

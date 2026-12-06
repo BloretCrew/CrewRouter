@@ -382,8 +382,8 @@
 }
 
 /* 菜单打开时提升所在层，避免被后面的卡片或分组盖住 */
-#adminModelLibraryPage :is(.model-library-team, .model-library-provider, .model-library-item):has(.blora-dropdown[data-open]) { z-index: 6; }
-#adminModelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):has(:focus-within, .blora-dropdown[data-open]) { z-index: 7; }
+#adminModelLibraryPage :is(.model-library-team, .model-library-provider, .model-library-item):has(.blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
+#adminModelLibraryPage :is(.model-library-binding-bar, .ml-model-filter-bar, .ml-model-quota-section):has(:focus-within, .blora-dropdown[data-open], blora-select[data-open]) { z-index: var(--blora-z-dropdown, 1000); }
 
 /* ---------- 5. 模型卡：HTML-Clock .font-card 的玻璃卡片 ---------- */
 #adminModelLibraryPage .model-library-item {

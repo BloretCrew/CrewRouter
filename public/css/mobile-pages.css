@@ -23,19 +23,9 @@
 
 @media (max-width: 640px) {
   /* ------------------------------------------------------------------
-     Performance
+     Performance (content cards sit on --sheet/--m-grouped-bg; glass is
+     preserved for control-layer toolbars, sticky bars, menus & sheets)
      ------------------------------------------------------------------ */
-  /* Content is not glass: drop every backdrop filter inside the page except
-     the floating sticky bars, which belong to the control layer. */
-  .blora-page .main-content *:not(.model-library-sticky-bar):not(#apiKeysStickyBar):not(.up-toolbar-slot):not([class*="menu"]):not([class*="dropdown"]):not([class*="popover"]):not([class*="popup"]):not([role="menu"]):not([role="dialog"]) {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-
-  .blora-page .main-content :is(.model-library-sticky-bar, #apiKeysStickyBar) {
-    -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
-    backdrop-filter: blur(18px) saturate(180%) !important;
-  }
 
   /* Heavy entrance animations & hover lifts are desktop affordances */
   .blora-page .main-content :is(.model-library-team, .model-library-item, .api-key-card, .session-card, .stat-card, .blora-card) {
@@ -645,7 +635,7 @@
     min-width: 0;
   }
 
-  /* Floating sticky bar: compact glass capsule (search + filter icon + key) */
+  /* Floating sticky bar: compact 晶液 glass capsule (search + filter icon + key) */
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-bar {
     top: calc(56px + env(safe-area-inset-top, 0px));
     left: 12px !important;
@@ -654,8 +644,10 @@
     padding: 6px;
     border: 0;
     border-radius: 9999px;
-    background: var(--m-glass-bg-strong);
-    box-shadow: var(--m-glass-rim), var(--m-glass-shadow);
+    background: var(--g-tint-bar);
+    -webkit-backdrop-filter: var(--g-fallback);
+    backdrop-filter: var(--lens, var(--g-fallback));
+    box-shadow: var(--g-depth), var(--shadow-float);
   }
 
   .blora-page :is(#modelLibraryPage, #adminModelLibraryPage) .model-library-sticky-inner {
@@ -2962,6 +2954,10 @@
     max-width: 100%;
   }
 
+  .blora-admin-page #adminPluginsPage .mcard:has([data-blora-dropdown-layer="open"], blora-select[data-open], .blora-dropdown[data-open]) {
+    overflow: visible;
+  }
+
   /* Admin Modals (excluding full-screen #addProviderModal) & Library Manager */
   .blora-admin-page .modal-content,
   .blora-admin-page blora-dialog:not(#addProviderModal) .modal-content {
@@ -3402,8 +3398,10 @@
     padding: 8px 10px !important;
     border: 0 !important;
     border-radius: 20px !important;
-    background: var(--m-glass-bg-strong) !important;
-    box-shadow: var(--m-glass-rim), var(--m-glass-shadow) !important;
+    background: var(--g-tint-bar);
+    -webkit-backdrop-filter: var(--g-fallback);
+    backdrop-filter: var(--lens, var(--g-fallback));
+    box-shadow: var(--g-depth), var(--shadow-float);
   }
 
   .blora-admin-page :is(#adminTeamsStickyBar, #adminTeamModelsStickyBar, #adminModelsStickyBar, #adminProvidersStickyBar) .model-library-sticky-inner {
@@ -3646,7 +3644,9 @@
     gap: 8px !important;
   }
 
-  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList, #usageLogsList, #adminProvidersList):has(> table.m-card-table) {
+  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList, #usageLogsList, #adminProvidersList):has(> table.m-card-table),
+  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList, #usageLogsList, #adminProvidersList):has(.admin-card),
+  .blora-admin-page :is(#usersList, #teamMembersList, #inviteList, #oauthClientsList, #usageLogsList, #adminProvidersList):has(.has-open-provider-menu) {
     overflow: visible !important;
     background: transparent !important;
     padding: 0 !important;

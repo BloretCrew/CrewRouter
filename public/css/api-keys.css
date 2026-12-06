@@ -260,7 +260,7 @@
     box-shadow: none;
   }
   & .api-key-more .blora-button[data-variant="outline"]:hover { --blora-button-bg: var(--lg-chip-hover); box-shadow: none; }
-  & .api-key-card:has(.blora-dropdown[data-open]) { position: relative; z-index: 6; }
+  & .api-key-card:has(.blora-dropdown[data-open], blora-select[data-open]) { position: relative; z-index: var(--blora-z-dropdown, 1000); }
 
   /* 授权管理：每个客户端为一行分组卡片 */
   & #oauthAuthorizationsList .api-key-group { gap: 0; padding: 14px 16px; border-radius: 18px; background: var(--lg-group-bg); }
@@ -288,7 +288,7 @@
 .api-key-tag-assign-dropdown,
 .api-key-route-queue-tip {
   position: fixed;
-  z-index: 320;
+  z-index: var(--blora-z-top, 1300);
   overflow: auto;
   min-inline-size: 200px;
   max-inline-size: min(320px, calc(100vw - 16px));
