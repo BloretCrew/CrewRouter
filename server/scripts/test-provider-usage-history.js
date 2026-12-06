@@ -430,3 +430,92 @@ test('供应商用量归档与清理索引', async context => {
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
   }
 });
+
+test('旧归档索引迁移后完整保留超长工作区并可重复聚合', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'provider-long-path');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE TABLE usage_records(id bigint PRIMARY KEY, created_at timestamp, user_id integer,
+      provider_id text, model_id text, api_key_id integer, request_source text, tokens_used bigint, cost numeric);
+    CREATE TABLE usage_message_analysis(usage_id bigint UNIQUE, workspace_path text);
+    CREATE TABLE provider_usage_daily_agg (
+      agg_date date NOT NULL, user_id integer NOT NULL, provider_id varchar(100) NOT NULL,
+      model_id varchar(100) NOT NULL, api_key_id integer NOT NULL, request_source text NOT NULL,
+      workspace_path text NOT NULL, request_count bigint NOT NULL DEFAULT 0, tokens_used bigint NOT NULL DEFAULT 0,
+      cost numeric NOT NULL DEFAULT 0,
+      PRIMARY KEY (agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path));
+    INSERT INTO provider_usage_daily_agg VALUES ('2026-01-01',1,'p','m',1,'codex','/legacy',2,8,0.5);
+    INSERT INTO usage_records VALUES
+      (1,'2026-01-02',1,'p','m',1,'codex',3,0.25),
+      (2,'2026-01-02',1,'p','m',1,'codex',4,0.5),
+      (3,'2026-01-03',1,'p','m',1,'codex',5,0.75)`);
+  const prefix = require('node:crypto').randomBytes(9000).toString('hex') + '中文';
+  const paths = [prefix + 'a', prefix + 'b'];
+  await db.query('INSERT INTO usage_message_analysis VALUES (1,$1),(2,$2),(3,$1)', paths);
+  await assert.rejects(db.query(`INSERT INTO provider_usage_daily_agg VALUES
+    ('2026-01-02',1,'p','m',1,'codex',$1,1,3,0.25)`, [paths[0]]), { code: '54000' });
+  await ensureProviderUsageHistory(db);
+  await ensureProviderUsageHistory(db);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid='provider_usage_daily_agg'::regclass AND contype='p'")).rows[0].n, 0);
+  assert.deepEqual(await archiveProviderUsage(db, { start: '2026-01-02', end: '2026-01-02' }), { rows: 2 });
+  assert.deepEqual(await archiveProviderUsage(db, { start: '2026-01-02', end: '2026-01-02' }), { rows: 0 });
+  assert.deepEqual(await archiveProviderUsage(db, { ids: [3] }), { rows: 1 });
+  const result = await db.query(`SELECT agg_date::text, workspace_path, request_count::int, tokens_used::int, cost::text
+    FROM provider_usage_daily_agg ORDER BY agg_date, workspace_path`);
+  assert.equal(result.rowCount, 4);
+  assert.deepEqual(result.rows[0], { agg_date: '2026-01-01', workspace_path: '/legacy', request_count: 2, tokens_used: 8, cost: '0.5' });
+  assert.deepEqual(result.rows.slice(1).map(row => [row.agg_date, row.workspace_path, row.tokens_used]), [
+    ['2026-01-02', paths[0], 3], ['2026-01-02', paths[1], 4], ['2026-01-03', paths[0], 5],
+  ]);
+  const filtered = makeProviderUsageSourceSql({ bounded: true, workspaceParam: 3 });
+  const totals = await db.query(`SELECT sum(request_count)::int AS requests, sum(tokens_used)::int AS tokens,
+    sum(cost)::text AS cost FROM ${filtered} usage`, ['2026-01-02', '2026-01-03', paths[0]]);
+  assert.deepEqual(totals.rows[0], { requests: 2, tokens: 8, cost: '1.00' });
+});
+
+test('摘要碰撞使归档原子失败并保留原路径和归属', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'provider-collision');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE SCHEMA collision_test;
+    SET search_path TO collision_test,pg_catalog;
+    CREATE FUNCTION md5(text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'forced-collision'::text $$;
+    CREATE TABLE usage_records(id bigint PRIMARY KEY, created_at timestamp, user_id integer,
+      provider_id text, model_id text, api_key_id integer, request_source text, tokens_used bigint, cost numeric);
+    CREATE TABLE usage_message_analysis(usage_id bigint UNIQUE, workspace_path text);
+    INSERT INTO usage_records VALUES (1,'2026-01-01',1,'p','m',1,'codex',2,0.25),
+      (2,'2026-01-01',1,'p','m',1,'codex',3,0.5);
+    INSERT INTO usage_message_analysis VALUES (1,'/first'),(2,'/second')`);
+  await ensureProviderUsageHistory(db);
+  await archiveProviderUsage(db, { ids: [1] });
+  await assert.rejects(archiveProviderUsage(db, { ids: [2] }), { code: '23502' });
+  assert.deepEqual((await db.query('SELECT usage_id::int FROM provider_usage_archived ORDER BY usage_id')).rows, [{ usage_id: 1 }]);
+  assert.deepEqual((await db.query('SELECT workspace_path, request_count::int, tokens_used::int FROM provider_usage_daily_agg')).rows,
+    [{ workspace_path: '/first', request_count: 1, tokens_used: 2 }]);
+});
+
+test('迁移遭遇已有路径摘要碰撞时保留旧索引与全部历史数据', async context => {
+  const cluster = createIsolatedPostgresFixture(context, 'provider-migrate-fail');
+  const db = cluster.track(new Client(cluster.connection));
+  await db.connect();
+  await cluster.assertIsolation(db);
+  await db.query(`CREATE SCHEMA migration_failure;
+    SET search_path TO migration_failure,pg_catalog;
+    CREATE FUNCTION md5(text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'forced-collision'::text $$;
+    CREATE TABLE provider_usage_daily_agg (
+      agg_date date NOT NULL, user_id integer NOT NULL, provider_id varchar(100) NOT NULL,
+      model_id varchar(100) NOT NULL, api_key_id integer NOT NULL, request_source text NOT NULL,
+      workspace_path text NOT NULL, request_count bigint NOT NULL DEFAULT 0, tokens_used bigint NOT NULL DEFAULT 0,
+      cost numeric NOT NULL DEFAULT 0,
+      PRIMARY KEY (agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path));
+    INSERT INTO provider_usage_daily_agg VALUES
+      ('2026-01-01',1,'p','m',1,'codex','/first',1,2,0.25),
+      ('2026-01-01',1,'p','m',1,'codex','/second',1,3,0.5)`);
+  await assert.rejects(ensureProviderUsageHistory(db), { code: '23505' });
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid='provider_usage_daily_agg'::regclass AND contype='p'")).rows[0].n, 1);
+  assert.equal((await db.query("SELECT to_regclass('provider_usage_daily_agg_workspace_key') AS name")).rows[0].name, null);
+  assert.deepEqual((await db.query('SELECT workspace_path, tokens_used::int FROM provider_usage_daily_agg ORDER BY workspace_path')).rows,
+    [{ workspace_path: '/first', tokens_used: 2 }, { workspace_path: '/second', tokens_used: 3 }]);
+});

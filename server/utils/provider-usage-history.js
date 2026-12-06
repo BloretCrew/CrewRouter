@@ -29,18 +29,29 @@ function normalizedUsageColumns(fields) {
 
 // 归档账本只标记仍有明细的请求，每日聚合保存清理后仍需查询的分析维度。
 async function ensureProviderUsageHistory(client) {
-  await client.query(`CREATE TABLE IF NOT EXISTS provider_usage_archived (
-    usage_id BIGINT PRIMARY KEY, archived_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`);
-  await client.query(`CREATE TABLE IF NOT EXISTS provider_usage_daily_agg (
-    agg_date DATE NOT NULL, user_id INTEGER NOT NULL, provider_id VARCHAR(100) NOT NULL,
-    model_id VARCHAR(100) NOT NULL, api_key_id INTEGER NOT NULL, request_source TEXT NOT NULL,
-    workspace_path TEXT NOT NULL, request_count BIGINT NOT NULL DEFAULT 0,
-    tokens_used BIGINT NOT NULL DEFAULT 0, cost NUMERIC NOT NULL DEFAULT 0,
-    PRIMARY KEY (agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path)
-  )`);
-  await client.query('CREATE INDEX IF NOT EXISTS idx_provider_usage_user_date ON provider_usage_daily_agg(user_id,agg_date)');
-  await client.query('CREATE INDEX IF NOT EXISTS idx_provider_usage_provider_date ON provider_usage_daily_agg(provider_id,agg_date)');
+  await client.query(`
+    SELECT pg_advisory_xact_lock(hashtextextended('provider-usage-history-schema', 0));
+    SELECT pg_advisory_xact_lock(hashtextextended('usage-daily-history', 0));
+    CREATE TABLE IF NOT EXISTS provider_usage_archived (
+      usage_id BIGINT PRIMARY KEY, archived_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS provider_usage_daily_agg (
+      agg_date DATE NOT NULL, user_id INTEGER NOT NULL, provider_id VARCHAR(100) NOT NULL,
+      model_id VARCHAR(100) NOT NULL, api_key_id INTEGER NOT NULL, request_source TEXT NOT NULL,
+      workspace_path TEXT NOT NULL, request_count BIGINT NOT NULL DEFAULT 0,
+      tokens_used BIGINT NOT NULL DEFAULT 0, cost NUMERIC NOT NULL DEFAULT 0
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS provider_usage_daily_agg_workspace_key
+      ON provider_usage_daily_agg (agg_date,user_id,provider_id,model_id,api_key_id,request_source,md5(workspace_path));
+    DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'provider_usage_daily_agg'::regclass AND conname = 'provider_usage_daily_agg_pkey') THEN
+        ALTER TABLE provider_usage_daily_agg DROP CONSTRAINT provider_usage_daily_agg_pkey;
+      END IF;
+    END $$;
+    CREATE INDEX IF NOT EXISTS idx_provider_usage_user_date ON provider_usage_daily_agg(user_id,agg_date);
+    CREATE INDEX IF NOT EXISTS idx_provider_usage_provider_date ON provider_usage_daily_agg(provider_id,agg_date);
+  `);
 }
 
 async function archiveProviderUsage(client, { ids, start, end } = {}) {
@@ -49,6 +60,7 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
   const where = ids ? 'u.id = ANY($1::bigint[])'
     : "u.created_at >= $1::date AND u.created_at < ($2::date + INTERVAL '1 day')";
   const params = ids ? [ids] : [start, end];
+  // 碰撞必须回滚整个归档，避免把不同工作区合并。
   const result = await client.query(`WITH newly_archived AS (
     INSERT INTO provider_usage_archived(usage_id)
     SELECT u.id FROM usage_records u WHERE ${where} AND ${UNARCHIVED_USAGE}
@@ -61,8 +73,10 @@ async function archiveProviderUsage(client, { ids, start, end } = {}) {
     (agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,request_count,tokens_used,cost)
     SELECT agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path,
       COUNT(*),SUM(tokens_used),SUM(cost) FROM source GROUP BY 1,2,3,4,5,6,7
-    ON CONFLICT (agg_date,user_id,provider_id,model_id,api_key_id,request_source,workspace_path)
-    DO UPDATE SET request_count=provider_usage_daily_agg.request_count+EXCLUDED.request_count,
+    ON CONFLICT (agg_date,user_id,provider_id,model_id,api_key_id,request_source,md5(workspace_path))
+    DO UPDATE SET workspace_path=CASE WHEN provider_usage_daily_agg.workspace_path = EXCLUDED.workspace_path
+        THEN provider_usage_daily_agg.workspace_path ELSE NULL END,
+      request_count=provider_usage_daily_agg.request_count+EXCLUDED.request_count,
       tokens_used=provider_usage_daily_agg.tokens_used+EXCLUDED.tokens_used,
       cost=provider_usage_daily_agg.cost+EXCLUDED.cost`, params);
   return { rows: result.rowCount || 0 };

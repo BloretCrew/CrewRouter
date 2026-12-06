@@ -50,6 +50,8 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
       (2, '2026-01-01 00:00:00', 0, 'p', '', 0, NULL, 20, 4, 25, 1.0, NULL, 12, 8),
       (3, '2026-01-01 12:00:00', 1, 'p', 'model', 1, 'codex', 5, 0, 5, 0, 40, 3, 2),
       (4, '2026-01-02 00:00:00', 0, 'p', '', 0, '', 200, 0, 200, 0, 1, 100, 100)`);
+  const longWorkspace = require('node:crypto').randomBytes(9000).toString('hex') + '工作区';
+  await client.query('INSERT INTO usage_message_analysis VALUES (3, $1)', [longWorkspace]);
   await ensureProviderUsageHistory(client);
   await ensurePurgedUsageHistory(client);
   const { ensureUsageDailyAggTable, aggregateDateRange, backfillDailyAgg, computeDualPlan } = loadUsageAgg(client);
@@ -72,6 +74,7 @@ test('每日聚合只写入变化的组，并保持自然日边界与原有指�
     latency_sum::int, latency_count, prompt_tokens::int, completion_tokens::int, xmin::text
     FROM usage_daily_agg ORDER BY agg_date, user_id`)).rows;
   assert.equal((await aggregate()).rows, 2);
+  assert.equal((await client.query('SELECT workspace_path FROM provider_usage_daily_agg WHERE workspace_path=$1', [longWorkspace])).rowCount, 1);
   assert.deepEqual(await snapshotIds(), ['1', '2', '3']);
   const initial = await read();
   assert.deepEqual(initial[0], {
