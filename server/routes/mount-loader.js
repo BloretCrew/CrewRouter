@@ -33,6 +33,7 @@ const routeModules = {
   './playground': () => require('./playground'),
   './conversations': () => require('./conversations'),
   './agent': () => require('./agent'),
+  './mcp': () => require('./mcp'),
   './connectors': () => require('./connectors'),
   './two-factor': () => require('./two-factor'),
   './passkey': () => require('./passkey'),
