@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="/css/project-work-blora.css?v=lg-7">
   <link rel="stylesheet" href="/css/leaderboard-blora.css?v=lg-8">
   <link rel="stylesheet" href="/css/balance-blora.css?v=lg-9">
-  <link rel="stylesheet" href="/css/suites-blora.css?v=lg-1">
+  <link rel="stylesheet" href="/css/suites-blora.css?v=suites-20261206b">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
@@ -1426,7 +1426,56 @@
         <div id="suitesOverview" class="suites-overview">
           <h2 class="suites-title"><span data-i18n="套件">套件</span></h2>
           <p class="suites-subtitle">CrewRouter 配套工具、协议端点与多语言 SDK，点击任意项查看接入方式。</p>
-          <div id="suitesGrid" class="suites-grid"></div>
+          <div id="suitesGrid" class="suites-grid">
+            <button type="button" class="suite-item-card" onclick="app.openSuiteDetail('mcp')">
+              <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg></span>
+              <span class="suite-item-body">
+                <span class="suite-item-head"><strong>CrewRouter MCP</strong><span class="suite-item-tag">Streamable HTTP</span></span>
+                <small>只填服务端地址即可接入，支持 OAuth 自动授权与模型切换</small>
+              </span>
+              <span class="suite-item-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="suite-item-card" onclick="app.openSuiteDetail('cli')">
+              <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></span>
+              <span class="suite-item-body">
+                <span class="suite-item-head"><strong>CrewRouter CLI</strong><span class="suite-item-tag">cr / TUI</span></span>
+                <small>终端命令行与全屏 TUI，支持一键接入本地 Harness</small>
+              </span>
+              <span class="suite-item-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="suite-item-card" onclick="app.openSuiteDetail('desktop')">
+              <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg></span>
+              <span class="suite-item-body">
+                <span class="suite-item-head"><strong>CrewRouter Desktop</strong><span class="suite-item-tag">桌面应用</span></span>
+                <small>跨平台桌面客户端，支持本机网关运行与 PassPort 登录</small>
+              </span>
+              <span class="suite-item-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="suite-item-card" onclick="app.openSuiteDetail('helper')">
+              <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+              <span class="suite-item-body">
+                <span class="suite-item-head"><strong>CrewRouter Helper</strong><span class="suite-item-tag">客户端伴侣</span></span>
+                <small>上报本地工具调用活动，驱动实时活动看板</small>
+              </span>
+              <span class="suite-item-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="suite-item-card" onclick="app.openSuiteDetail('sdk')">
+              <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg></span>
+              <span class="suite-item-body">
+                <span class="suite-item-head"><strong>CrewRouter SDK</strong><span class="suite-item-tag">TS / Python / Go</span></span>
+                <small>多语言客户端与 Node 嵌入式网关 SDK</small>
+              </span>
+              <span class="suite-item-arrow" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="suite-item-card" onclick="app.openSuiteDetail('dsh-plugin')">
+              <span class="suite-item-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></span>
+              <span class="suite-item-body">
+                <span class="suite-item-head"><strong>DSH 插件</strong><span class="suite-item-tag">@bloret-crew/dsh-crewrouter</span></span>
+                <small>为 DSH Profile 自动注入 CrewRouter 网关配置</small>
+              </span>
+              <span class="suite-item-arrow" aria-hidden="true">›</span>
+            </button>
+          </div>
           <div class="suites-quick-row">
             <div class="suites-quick-meta">
               <span class="suites-quick-label">远程 MCP 地址</span>
@@ -2641,7 +2690,7 @@
   <script type="module" src="/js/model-trace.js?v=lg-21"></script>
   <script src="/js/time-format.js?v=policy-20261113"></script>
   <script src="/js/suspension-banner.js?v=policy-20261113"></script>
-  <script src="/js/app/core.js?v=refactor-20261129"></script>
+  <script src="/js/app/core.js?v=suites-20261206b"></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=refactor-20261129"></script>
   <script src="/js/app/api-keys-01-tags.js?v=refactor-20261129"></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129"></script>
@@ -2666,7 +2715,7 @@
   <script src="/js/app/session-summary.js?v=refactor-20261129"></script>
   <script src="/js/app/prompts.js?v=refactor-20261129"></script>
   <script src="/js/app/balance.js?v=refactor-20261129"></script>
-  <script src="/js/app/suites.js?v=20261206"></script>
+  <script src="/js/app/suites.js?v=suites-20261206b"></script>
   <script src="/js/app/settings.js?v=refactor-20261129"></script>
   <script src="/js/app/security.js?v=refactor-20261129"></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129"></script>
