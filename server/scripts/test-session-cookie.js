@@ -103,11 +103,12 @@ test('express-session reads the freshly issued cookie instead of the stale one',
   assert.deepEqual(await requestSessionWithDuplicateCookies(false), { username: 'stale-user' });
 });
 
-function embeddedRequest({ embed = '1', protocol = 'https' } = {}) {
+function embeddedRequest({ embed = '1', protocol = 'https', forwardedProto } = {}) {
   return {
     protocol,
     secure: protocol === 'https',
     socket: {},
+    headers: forwardedProto === undefined ? {} : { 'x-forwarded-proto': forwardedProto },
     session: { cookie: { sameSite: 'lax', secure: false, partitioned: false } },
     get(name) {
       return name === 'x-crewrouter-embed' ? embed : undefined;
@@ -123,6 +124,20 @@ test('embedded secure login switches the session cookie to partitioned SameSite=
   assert.equal(req.session.cookie.partitioned, true);
 });
 
+test('recognizes HTTPS from a TLS-terminating reverse proxy', () => {
+  const proxied = embeddedRequest({ protocol: 'http', forwardedProto: 'https' });
+  applyEmbeddedSessionCookie(proxied);
+  assert.deepEqual(proxied.session.cookie, { sameSite: 'none', secure: true, partitioned: true });
+
+  const firstHop = embeddedRequest({ protocol: 'http', forwardedProto: 'https, http' });
+  applyEmbeddedSessionCookie(firstHop);
+  assert.equal(firstHop.session.cookie.partitioned, true);
+
+  const plain = embeddedRequest({ protocol: 'http', forwardedProto: 'http' });
+  applyEmbeddedSessionCookie(plain);
+  assert.deepEqual(plain.session.cookie, { sameSite: 'lax', secure: false, partitioned: false });
+});
+
 test('embedded cookie attributes require HTTPS and the iframe marker', () => {
   const insecure = embeddedRequest({ protocol: 'http' });
   applyEmbeddedSessionCookie(insecure);
@@ -132,6 +147,45 @@ test('embedded cookie attributes require HTTPS and the iframe marker', () => {
   applyEmbeddedSessionCookie(topLevel);
   assert.deepEqual(topLevel.session.cookie, { sameSite: 'lax', secure: false, partitioned: false });
 });
+test('express-session accepts the partitioned cookie from a proxied HTTPS request', async () => {
+  const app = express();
+  app.use(session({
+    name: 'connect.sid',
+    store: new session.MemoryStore(),
+    secret: SECRET,
+    resave: false,
+    saveUninitialized: false,
+    proxy: true,
+    cookie: { httpOnly: true, secure: 'auto', sameSite: 'lax', path: '/' },
+  }));
+  app.use((req, res, next) => {
+    applyEmbeddedSessionCookie(req);
+    next();
+  });
+  app.post('/login', (req, res) => {
+    req.session.user = { username: 'alice' };
+    res.json({ ok: true });
+  });
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const { port } = server.address();
+    const response = await fetch(`http://127.0.0.1:${port}/login`, {
+      method: 'POST',
+      headers: { 'x-crewrouter-embed': '1', 'x-forwarded-proto': 'https' },
+    });
+    assert.equal(response.status, 200);
+    const setCookie = response.headers.get('set-cookie') || '';
+    assert.match(setCookie, /connect\.sid=/);
+    assert.match(setCookie, /Secure/);
+    assert.match(setCookie, /SameSite=None/);
+    assert.match(setCookie, /Partitioned/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('logout expires the session cookie on known authenticated paths', () => {
   const cleared = [];
   clearSessionCookies({ clearCookie(name, options) { cleared.push({ name, path: options.path }); } });

@@ -31,7 +31,7 @@ const crypto = require('crypto');
 
 const { encryptSecret, assertEncryptionKeyConfigured } = require('./utils/secret-crypto');
 const { resolveEdition, initializeEdition, inspectLegacyData } = require('./utils/instance-edition');
-const { preferLatestSessionCookie } = require('./middleware/session-cookie');
+const { preferLatestSessionCookie, applyEmbeddedSessionCookie } = require('./middleware/session-cookie');
 
 if (!isDemo && (process.env.NODE_ENV === 'production' || process.env.CR_ENV === 'production')) {
   assertEncryptionKeyConfigured();
@@ -243,6 +243,10 @@ if (sessionEnabled) {
     secret: config.app.sessionSecret,
     resave: false,
     saveUninitialized: memoryMode,
+    // 反向代理通过 X-Forwarded-Proto 告知真实协议。express-session 只在
+    // 这里为 true 时读取该头，否则会因内部 HTTP 链路丢弃 Secure Cookie。
+    // 该选项只影响 Cookie 安全判定；客户端 IP 的信任范围仍由 trust proxy 控制。
+    proxy: true,
     cookie: memoryMode
       ? {
         maxAge: 24 * 60 * 60 * 1000, // 1天
@@ -258,6 +262,14 @@ if (sessionEnabled) {
         path: '/',
       },
   }));
+
+  // 登录页在 iframe 内为所有请求带上 X-CrewRouter-Embed。登录前的 CSRF
+  // 请求也会创建会话，同样需要改用 Partitioned Cookie，否则第三方上下文
+  // 反复创建匿名会话，登录响应再写入同名 Cookie 时还可能产生歧义。
+  app.use((req, res, next) => {
+    applyEmbeddedSessionCookie(req);
+    next();
+  });
 }
 
 // 演示模式：自动填充 session 用户（必须在请求身份解析前）

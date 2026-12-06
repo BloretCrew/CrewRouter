@@ -144,7 +144,7 @@
     async function getCsrfHeaders(extra = {}) {
       const headers = { ...embedHeaders(), ...extra };
       try {
-        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' })
+        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin', headers: embedHeaders() })
           .then((r) => (r.ok ? r.json() : {}))
           .catch(() => ({}));
         if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
@@ -155,7 +155,7 @@
     async function ensureFormCsrf(form) {
       if (!form) return;
       try {
-        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin' })
+        const csrf = await fetch('/api/csrf-token', { credentials: 'same-origin', headers: embedHeaders() })
           .then((r) => (r.ok ? r.json() : {}))
           .catch(() => ({}));
         if (!csrf.token) return;

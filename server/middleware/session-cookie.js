@@ -19,8 +19,20 @@ function isSignedSessionValue(value, secrets) {
   return secrets.some(secret => signature.unsign(payload, secret) !== false);
 }
 
+function forwardedProto(req) {
+  const header = req.headers?.['x-forwarded-proto'];
+  if (typeof header !== 'string') return '';
+  const comma = header.indexOf(',');
+  return (comma === -1 ? header : header.slice(0, comma)).trim().toLowerCase();
+}
+
+// 生产环境通常由反向代理终止 TLS，应用本身只收到 HTTP。代理会写入
+// X-Forwarded-Proto；这里识别它，避免嵌入登录因误判为 HTTP 而丢弃 Secure Cookie。
 function isSecureRequest(req) {
-  return req.secure === true || req.protocol === 'https' || req.socket?.encrypted === true;
+  return req.secure === true
+    || req.protocol === 'https'
+    || req.socket?.encrypted === true
+    || forwardedProto(req) === 'https';
 }
 
 // 跨站 iframe 中，Lax 会话 Cookie 不会随子请求发送，未分区 Cookie 也会被
