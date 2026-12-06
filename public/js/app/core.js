@@ -6,7 +6,7 @@
     _consolePageIds() {
       return new Set([
         'home', 'modelLibrary', 'myUpstream', 'apiKeys', 'stats', 'projectWork',
-        'leaderboard', 'balance', 'settings', 'auditLogs', 'prompts', 'sessions', 'bloraAgent',
+        'leaderboard', 'balance', 'suites', 'settings', 'auditLogs', 'prompts', 'sessions', 'bloraAgent',
         'policyCenter'
       ]);
     },
@@ -411,7 +411,7 @@
         'dashboard': t('控制台'), 'home': t('个人工作台'), 'modelLibrary': t('模型库'), 'myUpstream': (this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') ? t('供应商管理') : t('我的上游'),
         'myProviders': t('我的上游'), 'myTeamModels': t('我的上游'),
         'apiKeys': t('API Key 与用量'), 'stats': t('统计信息'), 'projectWork': t('项目工作'), 'leaderboard': t('排行榜'),
-        'balance': t('积分'), 'settings': t('用户设置'), 'auditLogs': t('操作日志'), 'prompts': t('提示词'), 'sessions': t('会话'),
+        'balance': t('积分'), 'suites': t('套件'), 'settings': t('用户设置'), 'auditLogs': t('操作日志'), 'prompts': t('提示词'), 'sessions': t('会话'),
         'policyCenter': t('安全与策略'),
         'bloraAgent': 'Blora Agent'
       };
@@ -525,6 +525,7 @@
           break;
         case 'leaderboard': await runWithLocalCache('leaderboard', () => this.loadLeaderboard()); break;
         case 'balance': await runWithLocalCache('balance', () => this.loadBalance()); break;
+        case 'suites': this.loadSuites(); break;
         case 'settings': this.loadSettings(); break;
         case 'auditLogs': await this.loadAuditLogs(1); break;
         case 'policyCenter': await runWithLocalCache('policyCenter', () => this.loadPolicyCenter()); break;

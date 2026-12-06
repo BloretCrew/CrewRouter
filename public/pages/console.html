@@ -167,6 +167,10 @@
             <span data-fluent-icon="sparkle-20-regular" data-fluent-size="20" aria-hidden="true"></span>
             <span>Blora Agent</span>
           </div>
+          <div class="nav-item" data-page="suites">
+            <span data-fluent-icon="cube-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+            <span><span data-i18n="套件">套件</span></span>
+          </div>
         </div>
 
         <div class="nav-section">
@@ -1416,6 +1420,209 @@
     </div>
       </div>
 
+      <!-- 生态套件页面（MCP / CLI / Desktop / Helper / SDK / DSH） -->
+      <div id="suitesPage" class="page lg-page blora-suites-page">
+        <style>
+          .blora-suites-page .suites-hero {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+            border-radius: 16px;
+            background: var(--lg-group-bg, rgba(127, 127, 127, 0.08));
+            margin-bottom: 16px;
+          }
+          .blora-suites-page .suites-hero-endpoint {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+          }
+          .blora-suites-page .suites-hero-endpoint code {
+            padding: 6px 10px;
+            border-radius: 8px;
+            background: rgba(127, 127, 127, 0.14);
+            font-size: 13px;
+            word-break: break-all;
+          }
+          .blora-suites-page .suites-filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+          }
+          .blora-suites-page .suite-filter-chip {
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color, rgba(127, 127, 127, 0.25));
+            background: transparent;
+            color: inherit;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.15s ease;
+          }
+          .blora-suites-page .suite-filter-chip.active {
+            background: var(--primary-color, #2563eb);
+            border-color: var(--primary-color, #2563eb);
+            color: #fff;
+          }
+          .blora-suites-page .suites-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+            gap: 16px;
+          }
+          @media (max-width: 640px) {
+            .blora-suites-page .suites-grid {
+              grid-template-columns: 1fr;
+            }
+          }
+          .blora-suites-page .suite-card {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 18px;
+            border-radius: 16px;
+            background: var(--lg-group-bg, rgba(127, 127, 127, 0.07));
+            border: 1px solid var(--border-color, rgba(127, 127, 127, 0.16));
+          }
+          .blora-suites-page .suite-card-title {
+            margin: 6px 0 0;
+            font-size: 17px;
+            font-weight: 650;
+          }
+          .blora-suites-page .suite-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(37, 99, 235, 0.14);
+            color: #3b82f6;
+          }
+          .blora-suites-page .suite-badge--emerald { background: rgba(16, 185, 129, 0.14); color: #10b981; }
+          .blora-suites-page .suite-badge--amber { background: rgba(245, 158, 11, 0.14); color: #f59e0b; }
+          .blora-suites-page .suite-badge--indigo { background: rgba(99, 102, 241, 0.14); color: #6366f1; }
+          .blora-suites-page .suite-badge--rose { background: rgba(244, 63, 94, 0.14); color: #f43f5e; }
+          .blora-suites-page .suite-badge--slate { background: rgba(100, 116, 139, 0.16); color: #94a3b8; }
+          .blora-suites-page .suite-card-desc {
+            margin: 0;
+            font-size: 13px;
+            line-height: 1.5;
+            opacity: 0.86;
+          }
+          .blora-suites-page .suite-highlights {
+            margin: 0;
+            padding-left: 18px;
+            font-size: 12.5px;
+            line-height: 1.6;
+            opacity: 0.85;
+          }
+          .blora-suites-page .suite-cmd-row {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 6px;
+          }
+          .blora-suites-page .suite-cmd-label {
+            font-size: 11.5px;
+            opacity: 0.7;
+          }
+          .blora-suites-page .suite-cmd-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 10px;
+            border-radius: 10px;
+            background: rgba(127, 127, 127, 0.12);
+          }
+          .blora-suites-page .suite-cmd-box code {
+            font-size: 12px;
+            word-break: break-all;
+          }
+          .blora-suites-page .suite-copy-btn {
+            flex-shrink: 0;
+            padding: 4px 10px;
+            font-size: 12px;
+          }
+          .blora-suites-page .suite-snippet-box {
+            margin-top: 6px;
+            border-radius: 12px;
+            padding: 10px 12px;
+            background: rgba(0, 0, 0, 0.16);
+          }
+          .blora-suites-page .suite-snippet-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 8px;
+          }
+          .blora-suites-page .suite-snippet-tab {
+            padding: 3px 9px;
+            border-radius: 8px;
+            border: 1px solid rgba(127, 127, 127, 0.25);
+            background: transparent;
+            color: inherit;
+            font-size: 11.5px;
+            cursor: pointer;
+          }
+          .blora-suites-page .suite-snippet-tab.active {
+            background: rgba(59, 130, 246, 0.22);
+            border-color: #3b82f6;
+          }
+          .blora-suites-page .suite-snippet-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11.5px;
+            opacity: 0.8;
+            margin-bottom: 6px;
+          }
+          .blora-suites-page .suite-snippet-pre {
+            margin: 0;
+            font-size: 11.5px;
+            line-height: 1.45;
+            overflow-x: auto;
+          }
+          .blora-suites-page .suite-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: auto;
+            padding-top: 6px;
+          }
+          .blora-suites-page .suite-link {
+            font-size: 12.5px;
+            color: #3b82f6;
+            text-decoration: none;
+          }
+        </style>
+        <div class="content-section">
+          <h2><span data-i18n="CrewRouter 套件">CrewRouter 套件</span></h2>
+          <p style="margin:4px 0 14px;opacity:0.78;font-size:13.5px;">集中展示 MCP、CLI、Desktop、Helper、多语言 SDK 与 DSH 插件，支持直接复制当前实例接入配置。</p>
+          <div class="suites-hero">
+            <div>
+              <strong style="font-size:14px;">远程 MCP 端点（零本地安装，支持 OAuth 自动授权）</strong>
+              <div style="font-size:12.5px;opacity:0.75;margin-top:2px;">在支持远程 MCP 的客户端中直接填入下方地址即可完成模型切换与 CR 全部操作：</div>
+            </div>
+            <div class="suites-hero-endpoint">
+              <code id="suitesMcpUrlDisplay">/mcp</code>
+              <button type="button" class="blora-button" onclick="app.copySuiteValue(document.getElementById('suitesMcpUrlDisplay').textContent, this)">复制 MCP 地址</button>
+            </div>
+          </div>
+          <div class="suites-filter-bar" id="suitesFilterBar">
+            <button type="button" class="suite-filter-chip active" data-category="all" onclick="app.filterSuites('all')">全部套件</button>
+            <button type="button" class="suite-filter-chip" data-category="mcp" onclick="app.filterSuites('mcp')">MCP</button>
+            <button type="button" class="suite-filter-chip" data-category="cli" onclick="app.filterSuites('cli')">CLI</button>
+            <button type="button" class="suite-filter-chip" data-category="desktop" onclick="app.filterSuites('desktop')">Desktop &amp; Helper</button>
+            <button type="button" class="suite-filter-chip" data-category="sdk" onclick="app.filterSuites('sdk')">SDK &amp; 插件</button>
+          </div>
+          <div id="suitesGrid" class="suites-grid"></div>
+        </div>
+      </div>
+
       <!-- 用户设置页面 -->
       <div id="auditLogsPage" class="page lg-page blora-audit-page">
         <div class="content-section">
@@ -2202,9 +2409,10 @@
     <div class="cfg-stack">
       <div class="cfg-toolbar">
         <div class="cfg-search-wrap">
-          <input type="search" id="configToolSearch" class="blora-input cfg-search-input" placeholder="搜索客户端或配置文件路径…" data-i18n-placeholder="搜索客户端或配置文件路径…" oninput="app.filterConfigTools(this.value)" autocomplete="off" spellcheck="false">
+          <input type="search" id="configToolSearch" class="blora-input cfg-search-input" placeholder="搜索客户端或配置文件路径…" data-i18n-placeholder="搜索客户端或配置文件路径…" oninput="app.filterConfigTools(this.value)" onkeydown="app._onConfigSearchKeydown(event)" autocomplete="off" spellcheck="false">
           <button type="button" id="configToolSearchClear" class="cfg-search-clear" onclick="app.filterConfigTools('')" aria-label="清除搜索" hidden>×</button>
         </div>
+        <span id="configToolCount" class="cfg-count-pill">17</span>
       </div>
 
       <section class="cfg-tool-group" data-cfg-group>
@@ -2345,8 +2553,9 @@
             <img src="https://img.bloret.net/img/1782959477140/73ea67d49cd40c9b00b85de08e5ee534" alt="" class="config-tool-option-icon">
             <span class="config-tool-option-meta">
               <span class="config-tool-option-label">CC Switch</span>
-              <span class="config-tool-option-path"><span data-i18n="生成 ccswitch:// 深链接，一键导入到已安装客户端">生成 ccswitch:// 深链接，一键导入到已安装客户端</span></span>
+              <span class="config-tool-option-path"><span data-i18n="一键导入到已安装的客户端">一键导入到已安装的客户端</span></span>
             </span>
+            <span class="cfg-protocol-pill">ccswitch://</span>
             <span class="config-tool-option-arrow" aria-hidden="true">›</span>
           </button>
         </div>
@@ -2426,7 +2635,10 @@
   <blora-dialog id="ccSwitchResultModal" class="lg-scope" style="--blora-dialog-max-width:560px;" role="dialog" aria-modal="true" aria-labelledby="ccSwitchResultTitle">
     <span slot="title" id="ccSwitchResultTitle">CC Switch</span>
     <div class="cfg-stack">
-      <p id="ccSwitchResultDesc" class="cfg-lead"></p>
+      <div class="cfg-result-head">
+        <span id="ccSwitchResultAppChip" class="cfg-app-chip"></span>
+        <p id="ccSwitchResultDesc" class="cfg-lead"></p>
+      </div>
       <textarea id="ccSwitchResultLink" class="blora-textarea cfg-link-textarea" rows="4" readonly spellcheck="false"></textarea>
       <p class="cfg-warning-banner"><span data-i18n="导入链接包含当前 API Key，请勿分享给他人。如果浏览器未自动唤起 CC Switch，可复制链接后手动导入。">导入链接包含当前 API Key，请勿分享给他人。如果浏览器未自动唤起 CC Switch，可复制链接后手动导入。</span></p>
     </div>
@@ -2464,6 +2676,10 @@
             </blora-segmented>
           </div>
           <p id="configShellHint" class="cfg-warning-banner" hidden data-i18n="将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。">将覆盖目标配置文件。请在 Bash 终端粘贴执行；命令含密钥，请勿分享。</p>
+          <div id="configOutputMetaBar" class="cfg-code-meta" hidden>
+            <code id="configOutputTargetPill" class="cfg-meta-path"></code>
+            <span id="configOutputFormatPill" class="cfg-meta-format"></span>
+          </div>
           <textarea id="configOutputContent" class="blora-textarea config-output-content" rows="16" readonly spellcheck="false"></textarea>
           <textarea id="configShellContent" class="blora-textarea config-output-content" rows="16" readonly spellcheck="false" hidden></textarea>
           <div class="cfg-manual-actions">
@@ -2635,6 +2851,7 @@
   <script src="/js/app/session-summary.js?v=refactor-20261129"></script>
   <script src="/js/app/prompts.js?v=refactor-20261129"></script>
   <script src="/js/app/balance.js?v=refactor-20261129"></script>
+  <script src="/js/app/suites.js?v=20261206"></script>
   <script src="/js/app/settings.js?v=refactor-20261129"></script>
   <script src="/js/app/security.js?v=refactor-20261129"></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129"></script>
