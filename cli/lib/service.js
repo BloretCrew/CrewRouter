@@ -17,6 +17,7 @@ const {
   tailFile,
 } = require('./config');
 const { request } = require('./http');
+const { detectDocker, runCompose } = require('./docker');
 
 const ENTRY_PATH = path.join(__dirname, 'local-server-entry.js');
 const SERVER_ROOT = path.resolve(process.env.CREWROUTER_CLI_SERVER_ROOT || path.join(__dirname, '..', '..'));
@@ -134,10 +135,25 @@ async function startLocalService(options = {}) {
   const baseUrl = `http://${host}:${port}`;
 
   const existing = loadServiceState();
-  if (existing && processAlive(existing.pid)) {
+  if (existing && existing.runtime === 'docker' && existing.deployDir && !options.demo && !options.configPath) {
+    const docker = detectDocker();
+    if (!docker.composeCmd) throw new Error(docker.error || 'Docker Compose 不可用');
+    runCompose(docker.composeCmd, existing.deployDir, ['up', '-d'], { stdio: 'pipe' });
+    const deadline = Date.now() + (Number(options.timeoutMs) || 45000);
+    while (Date.now() < deadline) {
+      const health = await probe(existing.baseUrl, { timeoutMs: 1500 });
+      if (health.ok) {
+        saveServiceState({ ...existing, stoppedAt: null });
+        return { ...existing, health, started: true, runtime: 'docker' };
+      }
+      await sleep(500, timers);
+    }
+    throw new Error(`Docker 服务在 ${Math.round((Number(options.timeoutMs) || 45000) / 1000)} 秒内未就绪`);
+  }
+  if (existing && existing.runtime !== 'docker' && processAlive(existing.pid)) {
     const health = await probe(existing.baseUrl, { timeoutMs: 1500 });
     if (health.ok) return { ...existing, health, reused: true };
-  } else if (existing) {
+  } else if (existing && existing.runtime !== 'docker') {
     clearServiceState();
   }
 
@@ -237,6 +253,13 @@ async function stopLocalService(options = {}) {
   if (!state) {
     return { running: false, stopped: false, message: '没有由 cr 启动的本地服务' };
   }
+  if (state.runtime === 'docker' && state.deployDir) {
+    const docker = detectDocker();
+    if (!docker.composeCmd) throw new Error(docker.error || 'Docker Compose 不可用');
+    runCompose(docker.composeCmd, state.deployDir, ['stop'], { stdio: 'pipe' });
+    saveServiceState({ ...state, stoppedAt: Date.now() });
+    return { running: false, stopped: true, runtime: 'docker', deployDir: state.deployDir, port: state.port };
+  }
   if (!processAlive(state.pid)) {
     clearServiceState();
     return { running: false, stopped: false, message: '本地服务进程已不存在，已清理状态' };
@@ -266,6 +289,10 @@ async function stopLocalService(options = {}) {
 async function serviceStatus(options = {}) {
   const state = loadServiceState();
   const probe = options.probe || probeHealth;
+  if (state && state.runtime === 'docker' && state.deployDir) {
+    const health = await probe(state.baseUrl, { timeoutMs: 1500 });
+    return { managed: true, stale: false, runtime: 'docker', state, health, alive: health.ok, owned: true };
+  }
   if (state && !processAlive(state.pid)) {
     clearServiceState();
     const health = await probe(state.baseUrl, { timeoutMs: 800 });
@@ -288,6 +315,15 @@ function currentLogPath() {
 
 function readLogs(lines = 100, file = null) {
   const state = loadServiceState();
+  if (!file && state && state.runtime === 'docker' && state.deployDir) {
+    try {
+      const docker = detectDocker();
+      if (docker.composeCmd) {
+        const res = runCompose(docker.composeCmd, state.deployDir, ['logs', '--no-color', '--tail', String(lines)], { stdio: 'pipe' });
+        return String(res.stdout || '').trimEnd();
+      }
+    } catch (_) { /* fall through */ }
+  }
   const target = file || (state && state.logPath) || null;
   if (!target) return '';
   return tailFile(target, lines);

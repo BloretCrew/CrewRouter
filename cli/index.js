@@ -7,12 +7,14 @@ const { permissionHint } = require('./lib/auth');
 const BOOLEAN_FLAGS = new Set([
   'json', 'help', 'yes', 'force', 'follow', 'demo', 'login', 'oauth', 'oauth-low-scope', 'no-color', 'skip-dsh-plugin',
   'enabled', 'disabled', 'password-stdin', 'api-key-stdin', 'version',
+  'no-pull', 'no-setup', 'mirror', 'fix',
 ]);
 
 const VALUE_FLAGS = new Set([
   'url', 'profile', 'name', 'username', 'password', 'api-key', 'method',
   'port', 'host', 'config', 'days', 'page', 'page-size', 'lines', 'search',
   'expires-in', 'expiresIn', 'model', 'otp', 'timeout',
+  'domain', 'dir', 'image', 'edition', 'auth-mode', 'admin-user', 'admin-email', 'admin-pass', 'out',
 ]);
 
 function parseArgs(argv) {
@@ -148,6 +150,18 @@ async function dispatch(argv = process.argv.slice(2)) {
       case 'serve': {
         const service = require('./lib/commands/service');
         return await service.serveCommand(args, { json });
+      }
+      case 'deploy': {
+        const deploy = require('./lib/commands/deploy');
+        return await deploy.deployCommand(args, { json });
+      }
+      case 'upgrade': {
+        const deploy = require('./lib/commands/deploy');
+        return await deploy.upgradeCommand(args, { json });
+      }
+      case 'backup': {
+        const deploy = require('./lib/commands/deploy');
+        return await deploy.backupCommand(args, { json });
       }
       case 'providers': {
         const resources = require('./lib/commands/resources');

@@ -346,9 +346,30 @@ function clearSession(name) {
 
 function normalizeServiceState(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.runtime === 'docker' && typeof raw.deployDir === 'string' && raw.deployDir) {
+    const port = normalizePort(raw.port);
+    const host = String(raw.host || '127.0.0.1');
+    return {
+      runtime: 'docker',
+      deployDir: path.resolve(raw.deployDir),
+      pid: null,
+      host,
+      port,
+      baseUrl: typeof raw.baseUrl === 'string' ? raw.baseUrl : `http://${host}:${port}`,
+      publicUrl: typeof raw.publicUrl === 'string' ? raw.publicUrl : null,
+      domain: typeof raw.domain === 'string' && raw.domain ? raw.domain : null,
+      image: typeof raw.image === 'string' && raw.image ? raw.image : null,
+      startedAt: Number(raw.startedAt) || Date.now(),
+      stoppedAt: raw.stoppedAt ? Number(raw.stoppedAt) : null,
+      configPath: null,
+      logPath: null,
+      demo: false,
+    };
+  }
   const pid = Number(raw.pid);
   if (!Number.isInteger(pid) || pid <= 0) return null;
   return {
+    runtime: 'local-node',
     pid,
     nonce: String(raw.nonce || ''),
     host: String(raw.host || '127.0.0.1'),

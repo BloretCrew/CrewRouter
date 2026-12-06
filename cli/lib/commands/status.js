@@ -24,7 +24,10 @@ const HELP_TEXT = `CrewRouter CLI (cr) — 连接远程实例或从本机启动 
   cr profiles [--json]             列出服务器 profile
   cr use <NAME>                    切换当前 profile
 
-本地服务：
+本地与服务器部署：
+  cr deploy [--yes] [--port N] [--domain DOMAIN]   一键 Docker 部署服务器实例
+  cr upgrade [--dir PATH]                            拉取最新镜像并升级
+  cr backup [--out DIR]                              备份数据库与 .env 配置
   cr start [--port N] [--config PATH] [--demo]
   cr stop [--force]
   cr restart
@@ -124,7 +127,13 @@ async function statusCommand(args, { json = false } = {}) {
     console.log(`初始化：${needs ? yellow('尚未完成，请打开 /setup') : green('已完成')}`);
   }
   console.log(`登录：${auth.error ? red(auth.label) : auth.type === 'none' ? dim(auth.label) : green(auth.label)}`);
-  if (local) console.log(`本机进程：PID ${local.pid} · ${processAlive(local.pid) ? '运行中' : '已退出'} · ${local.baseUrl}`);
+  if (local) {
+    if (local.runtime === 'docker') {
+      console.log(`托管模式：Docker Compose · ${local.deployDir} · ${local.publicUrl || local.baseUrl}`);
+    } else {
+      console.log(`本机进程：PID ${local.pid} · ${processAlive(local.pid) ? '运行中' : '已退出'} · ${local.baseUrl}`);
+    }
+  }
   return health.ok ? 0 : 1;
 }
 
@@ -201,7 +210,22 @@ async function doctorCommand(args, { json = false } = {}) {
     add('服务连接', 'fail', error.message);
   }
   const local = loadServiceState();
-  add('本地服务', local ? (processAlive(local.pid) ? 'pass' : 'warn') : 'info', local ? `PID ${local.pid} · ${local.baseUrl}${processAlive(local.pid) ? '' : '（进程已退出）'}` : '没有 cr 启动的本地服务');
+  if (local && local.runtime === 'docker') {
+    const { detectDocker } = require('../docker');
+    const docker = detectDocker();
+    add('Docker 环境', docker.composeCmd ? 'pass' : 'fail', docker.composeCmd ? `${docker.composeLabel} · Server ${docker.serverVersion || ''}`.trim() : docker.error);
+    const envFile = path.join(local.deployDir, '.env');
+    if (fs.existsSync(envFile)) {
+      let mode = fs.statSync(envFile).mode & 0o777;
+      if (args.fix && mode !== 0o600 && process.platform !== 'win32') {
+        try { fs.chmodSync(envFile, 0o600); mode = 0o600; } catch (_) {}
+      }
+      add('部署配置权限', mode === 0o600 ? 'pass' : 'warn', `${envFile}（${mode.toString(8)}${mode !== 0o600 ? '，建议 600，可加 --fix 修复' : ''}）`);
+    }
+    add('Docker 部署', 'pass', `${local.deployDir} · ${local.publicUrl || local.baseUrl}`);
+  } else {
+    add('本地服务', local ? (processAlive(local.pid) ? 'pass' : 'warn') : 'info', local ? `PID ${local.pid} · ${local.baseUrl}${processAlive(local.pid) ? '' : '（进程已退出）'}` : '没有 cr 启动的本地服务');
+  }
   const entry = path.resolve(__dirname, '..', 'local-server-entry.js');
   add('本地启动入口', fs.existsSync(entry) ? 'pass' : 'fail', entry);
   const serverEntry = path.resolve(__dirname, '..', '..', '..', 'server', 'index.js');

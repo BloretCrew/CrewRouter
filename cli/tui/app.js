@@ -19,6 +19,7 @@ const { loginDeviceCode } = require('../lib/commands/auth');
 const { verifySession, verifyApiKey, verifyOAuth, logout, loginPassword, completeTwoFactor, loginApiKey, TwoFactorRequired } = require('../lib/auth');
 const { probeHealth, startLocalService, stopLocalService, readLogs } = require('../lib/service');
 const { buildPages } = require('./pages');
+const { runTuiDeployWizard, runTuiSetupWizard } = require('./deploy-wizard');
 
 function applySessionToRuntime(runtime, context) {
   runtime.client = context.client;
@@ -65,10 +66,12 @@ async function chooseTarget(ctx, runtime, { force = false } = {}) {
     if (health.ok && !force) return health;
     const options = health.ok ? [
       { label: `继续使用当前连接（${runtime.client.baseUrl}）`, value: 'retry' },
+      { label: '一键部署到当前服务器 (Docker，推荐)', value: 'deploy' },
       { label: '启动本机服务', value: 'local' },
       { label: '启动本机 Demo（无需数据库）', value: 'demo' },
       { label: '连接远程服务器', value: 'remote' },
     ] : [
+      { label: '一键部署到当前服务器 (Docker，推荐)', value: 'deploy' },
       { label: `启动本机服务（${runtime.client.baseUrl}）`, value: 'local' },
       { label: '启动本机 Demo（无需数据库）', value: 'demo' },
       { label: '连接远程服务器', value: 'remote' },
@@ -77,11 +80,16 @@ async function chooseTarget(ctx, runtime, { force = false } = {}) {
     options.push({ label: '退出', value: 'quit' });
     const choice = await ctx.choose(health.ok ? '切换服务器' : `无法连接 ${runtime.client.baseUrl}`, options, {
       description: health.ok
-        ? '可以继续使用当前连接，或启动本机服务/连接其他远程实例。'
-        : `原因：${health.error || '连接失败'}\n可以启动本机 CrewRouter，或连接已有的远程实例。`,
+        ? '可以继续使用当前连接，或在本机/远程部署连接 CrewRouter。'
+        : `原因：${health.error || '连接失败'}\n可直接在当前服务器一键 Docker 部署，或连接已有的远程实例。`,
     });
     if (choice === null || choice === 'quit') return null;
     if (choice === 'retry') { if (force) return health; continue; }
+    if (choice === 'deploy') {
+      const deployedHealth = await runTuiDeployWizard(ctx, runtime, { setTarget });
+      if (deployedHealth && deployedHealth.ok) return deployedHealth;
+      continue;
+    }
     if (choice === 'local' || choice === 'demo') {
       ctx.notify(choice === 'demo' ? '正在启动本机 Demo 服务…' : '正在启动本机服务…');
       try {
@@ -139,11 +147,20 @@ async function ensureSetup(ctx, runtime) {
     const setup = health.setup || {};
     if (!setup.needsSetup && !setup.needsEdition) return true;
     const choice = await ctx.choose('实例尚未完成初始化', [
+      { label: '在终端内直接完成初始化（推荐）', value: 'wizard' },
       { label: '在浏览器打开初始化页面', value: 'open' },
       { label: '我已完成，重新检查', value: 'retry' },
       { label: '退出', value: 'quit' },
-    ], { description: `请先在浏览器打开 ${runtime.client.baseUrl}/setup 完成 edition 与管理员初始化。` });
+    ], { description: `可直接在终端创建管理员完成初始化，或在浏览器打开 ${runtime.client.baseUrl}/setup。` });
     if (choice === null || choice === 'quit') return false;
+    if (choice === 'wizard') {
+      const ok = await runTuiSetupWizard(ctx, runtime);
+      if (ok) {
+        runtime.health = await probeHealth(runtime.client.baseUrl, { timeoutMs: 2000 });
+        return true;
+      }
+      continue;
+    }
     if (choice === 'open') openBrowser(`${runtime.client.baseUrl}/setup`);
   }
 }
