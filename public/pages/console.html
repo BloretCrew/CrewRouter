@@ -53,6 +53,7 @@
   <link rel="stylesheet" href="/css/project-work-blora.css?v=lg-7">
   <link rel="stylesheet" href="/css/leaderboard-blora.css?v=lg-8">
   <link rel="stylesheet" href="/css/balance-blora.css?v=lg-9">
+  <link rel="stylesheet" href="/css/suites-blora.css?v=lg-1">
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
@@ -1422,203 +1423,68 @@
 
       <!-- 生态套件页面（MCP / CLI / Desktop / Helper / SDK / DSH） -->
       <div id="suitesPage" class="page lg-page blora-suites-page">
-        <style>
-          .blora-suites-page .suites-hero {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 14px;
-            padding: 16px 18px;
-            border-radius: 16px;
-            background: var(--lg-group-bg, rgba(127, 127, 127, 0.08));
-            margin-bottom: 16px;
-          }
-          .blora-suites-page .suites-hero-endpoint {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-          }
-          .blora-suites-page .suites-hero-endpoint code {
-            padding: 6px 10px;
-            border-radius: 8px;
-            background: rgba(127, 127, 127, 0.14);
-            font-size: 13px;
-            word-break: break-all;
-          }
-          .blora-suites-page .suites-filter-bar {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 16px;
-          }
-          .blora-suites-page .suite-filter-chip {
-            padding: 6px 14px;
-            border-radius: 999px;
-            border: 1px solid var(--border-color, rgba(127, 127, 127, 0.25));
-            background: transparent;
-            color: inherit;
-            cursor: pointer;
-            font-size: 13px;
-            transition: all 0.15s ease;
-          }
-          .blora-suites-page .suite-filter-chip.active {
-            background: var(--primary-color, #2563eb);
-            border-color: var(--primary-color, #2563eb);
-            color: #fff;
-          }
-          .blora-suites-page .suites-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-            gap: 16px;
-          }
-          @media (max-width: 640px) {
-            .blora-suites-page .suites-grid {
-              grid-template-columns: 1fr;
-            }
-          }
-          .blora-suites-page .suite-card {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding: 18px;
-            border-radius: 16px;
-            background: var(--lg-group-bg, rgba(127, 127, 127, 0.07));
-            border: 1px solid var(--border-color, rgba(127, 127, 127, 0.16));
-          }
-          .blora-suites-page .suite-card-title {
-            margin: 6px 0 0;
-            font-size: 17px;
-            font-weight: 650;
-          }
-          .blora-suites-page .suite-badge {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 600;
-            padding: 2px 8px;
-            border-radius: 999px;
-            background: rgba(37, 99, 235, 0.14);
-            color: #3b82f6;
-          }
-          .blora-suites-page .suite-badge--emerald { background: rgba(16, 185, 129, 0.14); color: #10b981; }
-          .blora-suites-page .suite-badge--amber { background: rgba(245, 158, 11, 0.14); color: #f59e0b; }
-          .blora-suites-page .suite-badge--indigo { background: rgba(99, 102, 241, 0.14); color: #6366f1; }
-          .blora-suites-page .suite-badge--rose { background: rgba(244, 63, 94, 0.14); color: #f43f5e; }
-          .blora-suites-page .suite-badge--slate { background: rgba(100, 116, 139, 0.16); color: #94a3b8; }
-          .blora-suites-page .suite-card-desc {
-            margin: 0;
-            font-size: 13px;
-            line-height: 1.5;
-            opacity: 0.86;
-          }
-          .blora-suites-page .suite-highlights {
-            margin: 0;
-            padding-left: 18px;
-            font-size: 12.5px;
-            line-height: 1.6;
-            opacity: 0.85;
-          }
-          .blora-suites-page .suite-cmd-row {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            margin-top: 6px;
-          }
-          .blora-suites-page .suite-cmd-label {
-            font-size: 11.5px;
-            opacity: 0.7;
-          }
-          .blora-suites-page .suite-cmd-box {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 6px 10px;
-            border-radius: 10px;
-            background: rgba(127, 127, 127, 0.12);
-          }
-          .blora-suites-page .suite-cmd-box code {
-            font-size: 12px;
-            word-break: break-all;
-          }
-          .blora-suites-page .suite-copy-btn {
-            flex-shrink: 0;
-            padding: 4px 10px;
-            font-size: 12px;
-          }
-          .blora-suites-page .suite-snippet-box {
-            margin-top: 6px;
-            border-radius: 12px;
-            padding: 10px 12px;
-            background: rgba(0, 0, 0, 0.16);
-          }
-          .blora-suites-page .suite-snippet-tabs {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            margin-bottom: 8px;
-          }
-          .blora-suites-page .suite-snippet-tab {
-            padding: 3px 9px;
-            border-radius: 8px;
-            border: 1px solid rgba(127, 127, 127, 0.25);
-            background: transparent;
-            color: inherit;
-            font-size: 11.5px;
-            cursor: pointer;
-          }
-          .blora-suites-page .suite-snippet-tab.active {
-            background: rgba(59, 130, 246, 0.22);
-            border-color: #3b82f6;
-          }
-          .blora-suites-page .suite-snippet-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 11.5px;
-            opacity: 0.8;
-            margin-bottom: 6px;
-          }
-          .blora-suites-page .suite-snippet-pre {
-            margin: 0;
-            font-size: 11.5px;
-            line-height: 1.45;
-            overflow-x: auto;
-          }
-          .blora-suites-page .suite-links {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-top: auto;
-            padding-top: 6px;
-          }
-          .blora-suites-page .suite-link {
-            font-size: 12.5px;
-            color: #3b82f6;
-            text-decoration: none;
-          }
-        </style>
         <div class="content-section">
-          <h2><span data-i18n="CrewRouter 套件">CrewRouter 套件</span></h2>
-          <p style="margin:4px 0 14px;opacity:0.78;font-size:13.5px;">集中展示 MCP、CLI、Desktop、Helper、多语言 SDK 与 DSH 插件，支持直接复制当前实例接入配置。</p>
-          <div class="suites-hero">
+          <div class="suites-header-row">
             <div>
-              <strong style="font-size:14px;">远程 MCP 端点（零本地安装，支持 OAuth 自动授权）</strong>
-              <div style="font-size:12.5px;opacity:0.75;margin-top:2px;">在支持远程 MCP 的客户端中直接填入下方地址即可完成模型切换与 CR 全部操作：</div>
+              <h2><span data-i18n="CrewRouter 套件">CrewRouter 套件</span></h2>
+              <p class="suites-header-sub">一站式接入 MCP、CLI、Desktop、Helper、多语言 SDK 与 DSH 插件</p>
             </div>
-            <div class="suites-hero-endpoint">
-              <code id="suitesMcpUrlDisplay">/mcp</code>
-              <button type="button" class="blora-button" onclick="app.copySuiteValue(document.getElementById('suitesMcpUrlDisplay').textContent, this)">复制 MCP 地址</button>
+            <div class="suites-kpi-pills">
+              <span class="suites-kpi-pill"><strong>6</strong> 个官方套件</span>
+              <span class="suites-kpi-pill"><strong>475+</strong> MCP 契约接口</span>
+              <span class="suites-kpi-pill"><strong>5</strong> 大主流客户端即插即用</span>
             </div>
           </div>
+
+          <div class="suites-bento-top">
+            <section class="suites-hero-card">
+              <div>
+                <div class="suites-hero-status"><span class="suites-hero-dot"></span>远程 MCP 服务已就绪</div>
+                <h3 class="suites-hero-title" style="margin-top:10px;">只填一个地址，本地零安装</h3>
+                <p class="suites-hero-desc" style="margin-top:6px;">
+                  在支持的 AI 客户端中填入下方地址即可。首次连接自动触发浏览器 OAuth 2.0 授权，或使用 API Key Header 直连，直接完成模型热切换与 CR 全部操作。
+                </p>
+              </div>
+              <div class="suites-endpoint-bar">
+                <code id="suitesMcpUrlDisplay">/mcp</code>
+                <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.copySuiteValue(document.getElementById('suitesMcpUrlDisplay').textContent, this)">复制地址</button>
+              </div>
+              <div class="suites-hero-flow">
+                <span class="suites-flow-step">1. 填入 /mcp 地址</span>
+                <span>→</span>
+                <span class="suites-flow-step">2. 浏览器一键授权</span>
+                <span>→</span>
+                <span class="suites-flow-step">3. 对话切换模型 / 管 CR</span>
+              </div>
+            </section>
+
+            <section class="suites-quick-config">
+              <div class="suites-qc-head">
+                <span class="suites-qc-title">客户端 MCP 快速配置</span>
+                <div class="suites-client-tabs" id="suitesClientTabs"></div>
+              </div>
+              <div class="suites-code-panel">
+                <div class="suites-code-bar">
+                  <span id="suitesCodeFileTitle">~/.claude.json</span>
+                  <button type="button" class="blora-button blora-button--ghost" data-size="sm" onclick="app.copySuiteValue(document.getElementById('suitesCodeContent').textContent, this)">复制配置</button>
+                </div>
+                <pre class="suites-code-pre"><code id="suitesCodeContent">{}</code></pre>
+              </div>
+              <div class="suites-cli-shortcut">
+                <span>或用 CLI 一键写入：<code id="suitesCliShortcutCmd">cr harness install claude-code</code></span>
+                <button type="button" class="blora-button blora-button--ghost" data-size="sm" onclick="app.copySuiteValue(document.getElementById('suitesCliShortcutCmd').textContent, this)">复制命令</button>
+              </div>
+            </section>
+          </div>
+
           <div class="suites-filter-bar" id="suitesFilterBar">
             <button type="button" class="suite-filter-chip active" data-category="all" onclick="app.filterSuites('all')">全部套件</button>
             <button type="button" class="suite-filter-chip" data-category="mcp" onclick="app.filterSuites('mcp')">MCP</button>
-            <button type="button" class="suite-filter-chip" data-category="cli" onclick="app.filterSuites('cli')">CLI</button>
+            <button type="button" class="suite-filter-chip" data-category="cli" onclick="app.filterSuites('cli')">CLI &amp; TUI</button>
             <button type="button" class="suite-filter-chip" data-category="desktop" onclick="app.filterSuites('desktop')">Desktop &amp; Helper</button>
             <button type="button" class="suite-filter-chip" data-category="sdk" onclick="app.filterSuites('sdk')">SDK &amp; 插件</button>
           </div>
+
           <div id="suitesGrid" class="suites-grid"></div>
         </div>
       </div>

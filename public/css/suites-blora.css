@@ -1,0 +1,429 @@
+/* =========================================================================
+   套件 · Liquid Glass Bento 视觉设计
+   ========================================================================= */
+
+#suitesPage .suites-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+#suitesPage .suites-header-row h2 {
+  margin: 0;
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+#suitesPage .suites-header-sub {
+  margin: 4px 0 0;
+  color: var(--lg-fg-secondary);
+  font-size: 13.5px;
+}
+
+#suitesPage .suites-kpi-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#suitesPage .suites-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--lg-group-bg);
+  border: 1px solid var(--lg-glass-border);
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#suitesPage .suites-kpi-pill strong {
+  color: var(--lg-fg);
+  font-weight: 650;
+}
+
+/* ---------- 顶部 Bento：远程 MCP 直连 + 客户端快速配置器 ---------- */
+#suitesPage .suites-bento-top {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.35fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 960px) {
+  #suitesPage .suites-bento-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+#suitesPage .suites-hero-card,
+#suitesPage .suites-quick-config {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 22px;
+  background: var(--lg-group-bg);
+  border: 1px solid var(--lg-glass-border);
+  overflow: hidden;
+}
+
+#suitesPage .suites-hero-card {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(59, 130, 246, 0.14), transparent 60%),
+    var(--lg-group-bg);
+}
+
+#suitesPage .suites-hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#suitesPage .suites-hero-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+#suitesPage .suites-hero-title {
+  margin: 0;
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+#suitesPage .suites-hero-desc {
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+#suitesPage .suites-endpoint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 14px;
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--lg-glass-border);
+}
+
+#suitesPage .suites-endpoint-bar code {
+  color: var(--lg-fg);
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+#suitesPage .suites-hero-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--lg-fg-secondary);
+}
+
+#suitesPage .suites-flow-step {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.1);
+}
+
+/* ---------- 右侧：交互式客户端配置器 ---------- */
+#suitesPage .suites-qc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#suitesPage .suites-qc-title {
+  color: var(--lg-fg);
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+#suitesPage .suites-client-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#suitesPage .suites-client-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-glass-border);
+  background: transparent;
+  color: var(--lg-fg-secondary);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+#suitesPage .suites-client-tab:hover {
+  color: var(--lg-fg);
+  background: rgba(127, 127, 127, 0.1);
+}
+
+#suitesPage .suites-client-tab.active {
+  color: #fff;
+  background: var(--blora-color-action-primary-default, #2563eb);
+  border-color: transparent;
+}
+
+#suitesPage .suites-client-mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(127, 127, 127, 0.22);
+}
+
+#suitesPage .suites-code-panel {
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+#suitesPage .suites-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11.5px;
+}
+
+#suitesPage .suites-code-pre {
+  margin: 0;
+  padding: 12px 14px;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+#suitesPage .suites-cli-shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.1);
+  font-size: 12px;
+}
+
+#suitesPage .suites-cli-shortcut code {
+  color: var(--lg-fg);
+  word-break: break-all;
+}
+
+/* ---------- 分类筛选栏 ---------- */
+#suitesPage .suites-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+#suitesPage .suite-filter-chip {
+  padding: 6px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-glass-border);
+  background: var(--lg-group-bg);
+  color: var(--lg-fg-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+  transition: all 0.15s ease;
+}
+
+#suitesPage .suite-filter-chip:hover {
+  color: var(--lg-fg);
+}
+
+#suitesPage .suite-filter-chip.active {
+  background: var(--blora-color-action-primary-default, #2563eb);
+  border-color: transparent;
+  color: #fff;
+}
+
+/* ---------- 下方 Bento 套件卡片网格 ---------- */
+#suitesPage .suites-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1180px) {
+  #suitesPage .suites-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  #suitesPage .suites-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+#suitesPage .suite-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--lg-group-bg);
+  border: 1px solid var(--lg-glass-border);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+#suitesPage .suite-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+#suitesPage .suite-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#suitesPage .suite-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  flex-shrink: 0;
+}
+
+#suitesPage .suite-icon-box--blue { background: rgba(59, 130, 246, 0.16); color: #3b82f6; }
+#suitesPage .suite-icon-box--emerald { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+#suitesPage .suite-icon-box--amber { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+#suitesPage .suite-icon-box--indigo { background: rgba(99, 102, 241, 0.16); color: #6366f1; }
+#suitesPage .suite-icon-box--rose { background: rgba(244, 63, 94, 0.16); color: #f43f5e; }
+#suitesPage .suite-icon-box--slate { background: rgba(100, 116, 139, 0.18); color: #94a3b8; }
+
+#suitesPage .suite-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--lg-fg-secondary);
+}
+
+#suitesPage .suite-card-title {
+  margin: 0;
+  color: var(--lg-fg);
+  font-family: var(--lg-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+#suitesPage .suite-card-desc {
+  margin: 0;
+  color: var(--lg-fg-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#suitesPage .suite-feature-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#suitesPage .suite-feature-chip {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.1);
+  color: var(--lg-fg-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+#suitesPage .suite-cmd-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+#suitesPage .suite-cmd-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: rgba(127, 127, 127, 0.11);
+}
+
+#suitesPage .suite-cmd-box code {
+  color: var(--lg-fg);
+  font-size: 11.8px;
+  word-break: break-all;
+}
+
+#suitesPage .suite-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--lg-glass-border);
+}
+
+#suitesPage .suite-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3b82f6;
+  text-decoration: none;
+}
+
+#suitesPage .suite-link:hover {
+  text-decoration: underline;
+}

@@ -1,4 +1,4 @@
-// public/js/app/suites.js — 生态套件（MCP / CLI / Desktop / Helper / SDK / DSH）展示与快速接入
+// public/js/app/suites.js — 生态套件（MCP / CLI / Desktop / Helper / SDK / DSH）直观展示与接入生成器
 (function (parts) {
   'use strict';
 
@@ -18,16 +18,20 @@
     return 'https://your-crewrouter-host';
   }
 
+  const MCP_CLIENTS = [
+    { id: 'claude', mono: 'CL', label: 'Claude Code', harnessId: 'claude-code' },
+    { id: 'cursor', mono: 'CU', label: 'Cursor', harnessId: 'cursor' },
+    { id: 'codex', mono: 'CX', label: 'Codex CLI', harnessId: 'codex' },
+    { id: 'opencode', mono: 'OC', label: 'OpenCode', harnessId: 'opencode' },
+    { id: 'gemini', mono: 'GE', label: 'Gemini CLI', harnessId: 'gemini-cli' },
+  ];
+
   function getMcpSnippet(client, mcpUrl) {
     switch (client) {
       case 'cursor':
         return {
           title: '~/.cursor/mcp.json',
-          code: JSON.stringify({
-            mcpServers: {
-              crewrouter: { type: 'http', url: mcpUrl },
-            },
-          }, null, 2),
+          code: JSON.stringify({ mcpServers: { crewrouter: { type: 'http', url: mcpUrl } } }, null, 2),
         };
       case 'codex':
         return {
@@ -37,30 +41,18 @@
       case 'opencode':
         return {
           title: '~/.config/opencode/opencode.json',
-          code: JSON.stringify({
-            mcp: {
-              crewrouter: { type: 'remote', url: mcpUrl, enabled: true },
-            },
-          }, null, 2),
+          code: JSON.stringify({ mcp: { crewrouter: { type: 'remote', url: mcpUrl, enabled: true } } }, null, 2),
         };
       case 'gemini':
         return {
           title: '~/.gemini/settings.json',
-          code: JSON.stringify({
-            mcpServers: {
-              crewrouter: { type: 'http', url: mcpUrl },
-            },
-          }, null, 2),
+          code: JSON.stringify({ mcpServers: { crewrouter: { type: 'http', url: mcpUrl } } }, null, 2),
         };
       case 'claude':
       default:
         return {
-          title: '~/.claude.json（或 claude mcp add）',
-          code: JSON.stringify({
-            mcpServers: {
-              crewrouter: { type: 'http', url: mcpUrl },
-            },
-          }, null, 2),
+          title: '~/.claude.json',
+          code: JSON.stringify({ mcpServers: { crewrouter: { type: 'http', url: mcpUrl } } }, null, 2),
         };
     }
   }
@@ -71,138 +63,108 @@
       {
         id: 'mcp',
         category: 'mcp',
-        badge: '远程 MCP · 零本地安装',
+        badge: '远程协议 · 零本地安装',
         tone: 'blue',
-        icon: 'plug-connected-20-regular',
+        svg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>',
         name: 'CrewRouter MCP',
-        subtitle: '内置于服务端的 Streamable HTTP MCP，支持 OAuth 2.0 自动弹窗授权与 API Key 直连。',
-        highlights: [
-          '仅填一个地址即可接入，无需在本地安装 Node 或 CLI',
-          '支持网关侧模型热切换、Fusion 融合、Key 管理与用量/会话查询',
-          '内置契约引擎覆盖 CR 全量 475+ 接口，高危操作两步确认',
-        ],
+        subtitle: '在 AI 客户端中直接通过自然语言切换模型、管理 Key、查询用量或调用 CR 全部 475+ 接口。',
+        chips: ['模型热切换', 'OAuth 自动授权', '475+ 契约接口', '高危两步确认'],
         commands: [
-          { label: '远程 MCP 地址', value: mcpUrl },
-          { label: 'CLI 一键接入本地客户端', value: `cr harness install claude-code --url ${origin}` },
+          { label: 'MCP 端点', value: mcpUrl },
         ],
-        hasMcpSnippets: true,
-        links: [
-          { label: 'OAuth 元数据', href: `${origin}/.well-known/oauth-protected-resource`, external: true },
-        ],
+        link: { label: 'OAuth 发现元数据', href: `${origin}/.well-known/oauth-protected-resource` },
+        meta: 'Streamable HTTP',
       },
       {
         id: 'cli',
         category: 'cli',
-        badge: '命令行 & TUI',
+        badge: '命令行 & 全屏 TUI',
         tone: 'emerald',
-        icon: 'cube-20-regular',
+        svg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>',
         name: 'CrewRouter CLI (cr)',
-        subtitle: '官方终端客户端与全屏 TUI，管理实例、模型、API Key、用量统计与本地 Harness 接入。',
-        highlights: [
-          '支持 cr connect / cr login --oauth 设备码免密授权',
-          '内置全屏 TUI 控制台，与网页端功能一一对应',
-          '提供 cr harness 一键探测并写入 Claude Code / Cursor / Codex 配置',
-        ],
+        subtitle: '终端控制台与全屏 TUI，支持 OAuth 设备码登录、服务启停及一键把 MCP 写入本地客户端。',
+        chips: ['全屏 TUI', 'Harness 一键接入', 'OAuth 设备码', '服务托管'],
         commands: [
-          { label: '全局安装 (Beta)', value: 'npm install -g @bloret-crew/crewrouter@beta' },
-          { label: '连接当前实例', value: `cr connect ${origin} && cr login --oauth` },
+          { label: '安装 CLI', value: 'npm install -g @bloret-crew/crewrouter@beta' },
+          { label: '连接实例', value: `cr connect ${origin} && cr login --oauth` },
         ],
-        links: [
-          { label: 'CLI 文档', href: 'https://github.com/BloretCrew/CrewRouter/blob/main/docs/cli.md', external: true },
-        ],
+        link: { label: 'CLI 使用文档', href: 'https://github.com/BloretCrew/CrewRouter/blob/main/docs/cli.md' },
+        meta: '@bloret-crew/crewrouter',
       },
       {
         id: 'desktop',
         category: 'desktop',
-        badge: '桌面应用',
+        badge: '跨平台桌面端',
         tone: 'amber',
-        icon: 'desktop-20-regular',
+        svg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>',
         name: 'CrewRouter Desktop',
-        subtitle: '跨平台桌面端应用，支持本机独立网关运行（LOCAL）或连接远程团队实例。',
-        highlights: [
-          '独立桌面窗口与系统托盘集成，开箱即用',
-          '内置 Bloret PassPort OAuth 授权，凭据本地安全保存',
-          '支持查看实时活动、管理本地模型配置与 API Key',
-        ],
+        subtitle: '独立桌面应用，支持 LOCAL 本机网关模式与远程连接，内置 PassPort 授权与托盘常驻。',
+        chips: ['LOCAL 本机网关', 'PassPort 授权', '系统托盘', '桌面实时看板'],
         commands: [
-          { label: '本地仓库启动', value: 'cd CrewRouter-Desktop && npm start' },
+          { label: '源码运行', value: 'cd CrewRouter-Desktop && npm start' },
         ],
-        links: [
-          { label: '下载 Desktop 发行版', href: 'https://github.com/BloretCrew/CrewRouter/releases', external: true },
-        ],
+        link: { label: '下载发行版', href: 'https://github.com/BloretCrew/CrewRouter/releases' },
+        meta: 'Electron Desktop',
       },
       {
         id: 'helper',
         category: 'desktop',
         badge: '客户端伴侣',
         tone: 'slate',
-        icon: 'box-20-regular',
+        svg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
         name: 'CrewRouter Helper',
-        subtitle: '轻量级客户端事件上报助手，为控制台实时活动看板提供本地工具运行状态。',
-        highlights: [
-          '通过 OAuth 绑定账户或设备，最小权限仅上报客户端事件',
-          '配合 Claude Code / Codex / Cursor 等工具实时展示调用归因',
-        ],
+        subtitle: '后台轻量伴侣进程，安全采集本地编码工具活动事件并同步至控制台实时看板。',
+        chips: ['最小权限 Scope', '活动归因上报', '低内存常驻'],
         commands: [
-          { label: '事件上报端点', value: `${origin}/api/client-events` },
+          { label: '上报接口', value: `${origin}/api/client-events` },
         ],
-        links: [
-          { label: '查看源码目录', href: 'https://github.com/BloretCrew/CrewRouter/tree/main/CrewRouterHelper', external: true },
-        ],
+        link: { label: '查看源码目录', href: 'https://github.com/BloretCrew/CrewRouter/tree/main/CrewRouterHelper' },
+        meta: 'events:report',
       },
       {
         id: 'sdk',
         category: 'sdk',
         badge: '多语言 SDK',
         tone: 'indigo',
-        icon: 'puzzle-piece-20-regular',
+        svg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>',
         name: 'CrewRouter SDK',
-        subtitle: '面向 TypeScript、Python、Go 及 Node 嵌入式场景的官方客户端与网关集成套件。',
-        highlights: [
-          'TypeScript SDK (@bloret-crew/crewrouter-sdk) 已发布 Beta',
-          '提供完整 OpenAI / Anthropic / Gemini 流式解析与管理接口封装',
-          '支持 crewrouter/embedded 在 Node 应用中直接嵌入网关',
-        ],
+        subtitle: '覆盖 TypeScript、Python、Go 与 Node 嵌入式网关，提供强类型契约、SSE 流式解析与重试。',
+        chips: ['TypeScript Beta', 'Python / Go', 'Embedded 网关', '475+ 契约'],
         commands: [
-          { label: 'TypeScript SDK', value: 'npm install @bloret-crew/crewrouter-sdk@beta' },
-          { label: 'Python SDK（仓库源码）', value: 'pip install -e ./sdk/python' },
+          { label: 'TS / Node', value: 'npm install @bloret-crew/crewrouter-sdk@beta' },
+          { label: 'Python', value: 'pip install -e ./sdk/python' },
         ],
-        links: [
-          { label: 'SDK 契约与文档', href: 'https://github.com/BloretCrew/CrewRouter/tree/main/sdk', external: true },
-        ],
+        link: { label: 'SDK 契约与文档', href: 'https://github.com/BloretCrew/CrewRouter/tree/main/sdk' },
+        meta: 'TS · Py · Go',
       },
       {
         id: 'dsh-plugin',
         category: 'sdk',
-        badge: 'DSH 插件',
+        badge: 'Profile 集成插件',
         tone: 'rose',
-        icon: 'cube-20-regular',
+        svg: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
         name: 'DSH CrewRouter 插件',
-        subtitle: '为 DSH Profile 自动注入 CrewRouter 网关与模型能力（@bloret-crew/dsh-crewrouter）。',
-        highlights: [
-          '通过 cr dsh-plugin install 一键安装到指定 DSH profile',
-          '与 CrewRouter CLI 配置联动，无需手动拼接环境变量',
-        ],
+        subtitle: '向 DSH Profile 自动注入 CrewRouter 网关与模型能力，免去手动配置环境变量。',
+        chips: ['Profile 联动', '一键安装', '自动检测'],
         commands: [
-          { label: '安装到 DSH Profile', value: 'cr dsh-plugin install --profile standard' },
+          { label: '安装命令', value: 'cr dsh-plugin install --profile standard' },
         ],
-        links: [],
+        link: null,
+        meta: '@bloret-crew/dsh-crewrouter',
       },
     ];
   }
 
   Object.assign(parts, {
     loadSuites() {
-      const container = document.getElementById('suitesGrid');
-      const urlEl = document.getElementById('suitesMcpUrlDisplay');
-      if (!container) return;
-
       const origin = currentOrigin();
       const mcpUrl = `${origin}/mcp`;
+      const urlEl = document.getElementById('suitesMcpUrlDisplay');
       if (urlEl) urlEl.textContent = mcpUrl;
 
       this._suitesCategory = this._suitesCategory || 'all';
       this._suitesMcpClient = this._suitesMcpClient || 'claude';
+      this._renderSuitesQuickConfig();
       this._renderSuites();
     },
 
@@ -216,7 +178,7 @@
 
     selectSuiteMcpClient(client) {
       this._suitesMcpClient = client || 'claude';
-      this._renderSuites();
+      this._renderSuitesQuickConfig();
     },
 
     async copySuiteValue(value, btn) {
@@ -248,78 +210,74 @@
       }
     },
 
+    _renderSuitesQuickConfig() {
+      const tabsEl = document.getElementById('suitesClientTabs');
+      const titleEl = document.getElementById('suitesCodeFileTitle');
+      const codeEl = document.getElementById('suitesCodeContent');
+      const cliEl = document.getElementById('suitesCliShortcutCmd');
+      if (!tabsEl || !codeEl) return;
+
+      const origin = currentOrigin();
+      const mcpUrl = `${origin}/mcp`;
+      const activeId = this._suitesMcpClient || 'claude';
+      const activeClient = MCP_CLIENTS.find((c) => c.id === activeId) || MCP_CLIENTS[0];
+      const snippet = getMcpSnippet(activeId, mcpUrl);
+
+      tabsEl.innerHTML = MCP_CLIENTS.map((c) => `
+        <button type="button" class="suites-client-tab ${c.id === activeId ? 'active' : ''}" data-qc-client="${c.id}">
+          <span class="suites-client-mono">${esc(c.mono)}</span>
+          <span>${esc(c.label)}</span>
+        </button>
+      `).join('');
+
+      tabsEl.querySelectorAll('[data-qc-client]').forEach((btn) => {
+        btn.addEventListener('click', () => this.selectSuiteMcpClient(btn.dataset.qcClient));
+      });
+
+      if (titleEl) titleEl.textContent = snippet.title;
+      codeEl.textContent = snippet.code;
+      if (cliEl) cliEl.textContent = `cr harness install ${activeClient.harnessId} --url ${origin}`;
+    },
+
     _renderSuites() {
       const container = document.getElementById('suitesGrid');
       if (!container) return;
 
       const origin = currentOrigin();
-      const mcpUrl = `${origin}/mcp`;
       const category = this._suitesCategory || 'all';
-      const activeMcpClient = this._suitesMcpClient || 'claude';
       const catalog = buildSuitesCatalog(origin).filter((item) => category === 'all' || item.category === category);
 
       container.innerHTML = catalog.map((suite) => {
-        const commandsHtml = suite.commands.map((cmd, idx) => `
-          <div class="suite-cmd-row">
-            <span class="suite-cmd-label">${esc(cmd.label)}</span>
-            <div class="suite-cmd-box">
-              <code>${esc(cmd.value)}</code>
-              <button type="button" class="blora-button blora-button--ghost suite-copy-btn" data-suite-copy="${esc(suite.id)}:${idx}">复制</button>
-            </div>
+        const chipsHtml = suite.chips.map((c) => `<span class="suite-feature-chip">${esc(c)}</span>`).join('');
+        const cmdsHtml = suite.commands.map((cmd, idx) => `
+          <div class="suite-cmd-box">
+            <code>${esc(cmd.value)}</code>
+            <button type="button" class="blora-button blora-button--ghost" data-size="sm" data-suite-copy="${esc(suite.id)}:${idx}">复制</button>
           </div>
         `).join('');
 
-        let mcpSnippetHtml = '';
-        if (suite.hasMcpSnippets) {
-          const snippet = getMcpSnippet(activeMcpClient, mcpUrl);
-          const tabs = [
-            { id: 'claude', label: 'Claude Code' },
-            { id: 'cursor', label: 'Cursor' },
-            { id: 'codex', label: 'Codex' },
-            { id: 'opencode', label: 'OpenCode' },
-            { id: 'gemini', label: 'Gemini CLI' },
-          ].map((tab) => `
-            <button type="button" class="suite-snippet-tab ${tab.id === activeMcpClient ? 'active' : ''}" data-mcp-client="${tab.id}">${esc(tab.label)}</button>
-          `).join('');
-
-          mcpSnippetHtml = `
-            <div class="suite-snippet-box">
-              <div class="suite-snippet-tabs">${tabs}</div>
-              <div class="suite-snippet-header">
-                <span>${esc(snippet.title)}</span>
-                <button type="button" class="blora-button blora-button--ghost suite-copy-btn" data-suite-copy-snippet="1">复制配置</button>
-              </div>
-              <pre class="suite-snippet-pre"><code>${esc(snippet.code)}</code></pre>
-            </div>
-          `;
-        }
-
-        const linksHtml = suite.links.length ? `
-          <div class="suite-links">
-            ${suite.links.map((l) => `<a class="suite-link" href="${esc(l.href)}" ${l.external ? 'target="_blank" rel="noopener noreferrer"' : ''}>${esc(l.label)} ↗</a>`).join('')}
-          </div>
-        ` : '';
-
         return `
           <article class="suite-card" data-suite-id="${esc(suite.id)}">
-            <div class="suite-card-head">
-              <div class="suite-card-title-wrap">
-                <span class="suite-badge suite-badge--${esc(suite.tone)}">${esc(suite.badge)}</span>
-                <h3 class="suite-card-title">${esc(suite.name)}</h3>
+            <div class="suite-card-top">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span class="suite-icon-box suite-icon-box--${esc(suite.tone)}" aria-hidden="true">${suite.svg}</span>
+                <div>
+                  <h3 class="suite-card-title">${esc(suite.name)}</h3>
+                  <span class="suite-badge" style="margin-top:4px;">${esc(suite.badge)}</span>
+                </div>
               </div>
             </div>
             <p class="suite-card-desc">${esc(suite.subtitle)}</p>
-            <ul class="suite-highlights">
-              ${suite.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}
-            </ul>
-            <div class="suite-commands">${commandsHtml}</div>
-            ${mcpSnippetHtml}
-            ${linksHtml}
+            <div class="suite-feature-chips">${chipsHtml}</div>
+            <div class="suite-cmd-block">${cmdsHtml}</div>
+            <div class="suite-card-foot">
+              <span style="font-size:11.5px;color:var(--lg-fg-secondary);">${esc(suite.meta)}</span>
+              ${suite.link ? `<a class="suite-link" href="${esc(suite.link.href)}" target="_blank" rel="noopener noreferrer">${esc(suite.link.label)} ↗</a>` : '<span></span>'}
+            </div>
           </article>
         `;
       }).join('');
 
-      // Bind copy buttons & snippet tabs cleanly without inline JS encoding issues
       const mapById = new Map(catalog.map((s) => [s.id, s]));
       container.querySelectorAll('[data-suite-copy]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -329,20 +287,6 @@
           if (cmd) this.copySuiteValue(cmd.value, btn);
         });
       });
-
-      container.querySelectorAll('[data-mcp-client]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.selectSuiteMcpClient(btn.dataset.mcpClient);
-        });
-      });
-
-      const copySnippetBtn = container.querySelector('[data-suite-copy-snippet]');
-      if (copySnippetBtn) {
-        copySnippetBtn.addEventListener('click', () => {
-          const snippet = getMcpSnippet(activeMcpClient, mcpUrl);
-          this.copySuiteValue(snippet.code, copySnippetBtn);
-        });
-      }
     },
   });
 })(window.CONSOLE_PARTS = window.CONSOLE_PARTS || {});
