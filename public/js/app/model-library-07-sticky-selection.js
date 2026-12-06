@@ -524,9 +524,13 @@
         let editIndex = editRequestModelName
           ? draft.findIndex(item => item.request_model_name.toLowerCase() === editRequestModelName.toLowerCase() && (item.harness || '') === (editHarness || ''))
           : -1;
+        const allHarnessValue = '__all__';
         const nameSuggestions = [...new Set(models.flatMap(item => [item.id, item.name, item.alias, item.upstream_model_id]).filter(Boolean))];
         const harnessOptions = harnesses.map(item => `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</blora-option>`).join('');
-        const modelOptions = models.map(item => `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(item.name || item.id)} · ${escapeHtml(item.id)}</blora-option>`).join('');
+        const modelOptions = models.map(item => {
+          const display = item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id;
+          return `<blora-option value="${escapeHtml(item.id)}">${escapeHtml(display)}</blora-option>`;
+        }).join('');
 
         const dialog = Dialog.showModal({
           title: t('请求模型名映射'),
@@ -536,9 +540,9 @@
             <div class="ml-request-bindings-list" id="mlRequestBindingRows" role="list"></div>
             <div class="ml-request-binding-form" id="mlRequestBindingForm">
               <div class="ml-request-binding-form-heading" id="mlRequestBindingFormHeading">${escapeHtml(t('新增规则'))}</div>
-              <label>${escapeHtml(t('作用范围'))}<blora-select id="mlRequestBindingHarness" aria-label="${escapeHtml(t('作用范围'))}"><blora-option value="">${escapeHtml(t('所有 Harness'))}</blora-option>${harnessOptions}</blora-select></label>
+              <label>${escapeHtml(t('作用范围'))}<blora-select id="mlRequestBindingHarness" aria-label="${escapeHtml(t('作用范围'))}" placeholder="${escapeHtml(t('所有 Harness'))}" value="${allHarnessValue}"><blora-option value="${allHarnessValue}">${escapeHtml(t('所有 Harness'))}</blora-option>${harnessOptions}</blora-select></label>
               <label>${escapeHtml(t('请求 model 名称'))}<input class="blora-input" type="text" id="mlRequestBindingName" list="mlRequestBindingNames" maxlength="255" placeholder="例如 fast-chat" autocomplete="off"><datalist id="mlRequestBindingNames">${nameSuggestions.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist></label>
-              <label>${escapeHtml(t('映射目标模型'))}<blora-select id="mlRequestBindingTarget" aria-label="${escapeHtml(t('映射目标模型'))}"><blora-option value="">${escapeHtml(t('选择目标模型'))}</blora-option>${modelOptions}</blora-select></label>
+              <label>${escapeHtml(t('映射目标模型'))}<blora-select id="mlRequestBindingTarget" aria-label="${escapeHtml(t('映射目标模型'))}" placeholder="${escapeHtml(t('选择目标模型'))}"><blora-option value="">${escapeHtml(t('选择目标模型'))}</blora-option>${modelOptions}</blora-select></label>
               <p class="ml-request-binding-error" id="mlRequestBindingError" role="alert" hidden></p>
               <div class="ml-request-binding-form-actions">
                 <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="mlRequestBindingApply">${escapeHtml(t('添加到列表'))}</button>
@@ -571,7 +575,7 @@
         };
         const fillForm = () => {
           const binding = draft[editIndex];
-          harnessSelect.value = binding?.harness || '';
+          harnessSelect.value = binding?.harness || allHarnessValue;
           nameInput.value = binding?.request_model_name || '';
           targetSelect.value = binding?.model_id || '';
           formHeading.textContent = binding ? t('编辑规则') : t('新增规则');
@@ -621,7 +625,7 @@
         applyBtn.addEventListener('click', () => {
           if (busy) return;
           const name = nameInput.value.trim();
-          const harness = harnessSelect.value || null;
+          const harness = harnessSelect.value && harnessSelect.value !== allHarnessValue ? harnessSelect.value : null;
           const modelId = targetSelect.value;
           if (!name) return showError(t('请填写请求 model 名称'));
           if (!modelId) return showError(t('请选择目标模型'));
