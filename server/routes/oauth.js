@@ -1157,6 +1157,103 @@ router.post('/oauth/revoke', async (req, res) => {
   }
 });
 
+// ---------- RFC 7591 动态客户端注册（供远程 MCP 等客户端零配置注册） ----------
+router.post('/oauth/register', async (req, res) => {
+  try {
+    await ensureOAuthTables();
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawName = String(body.client_name || 'CrewRouter MCP Client').trim().slice(0, 120) || 'CrewRouter MCP Client';
+    const rawRedirects = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+    if (rawRedirects.length === 0) {
+      return res.status(400).json({ error: 'invalid_redirect_uri', error_description: 'redirect_uris 不能为空' });
+    }
+    const normalizedRedirects = oauthClients.normalizeRedirectUris(rawRedirects);
+    if (!normalizedRedirects.ok) {
+      return res.status(400).json({ error: 'invalid_redirect_uri', error_description: normalizedRedirects.error || '回调地址无效' });
+    }
+    const redirectUris = normalizedRedirects.value;
+    if (!redirectUris.length) {
+      return res.status(400).json({ error: 'invalid_redirect_uri', error_description: '缺少有效的回调地址' });
+    }
+
+    const authMethod = String(body.token_endpoint_auth_method || 'none').trim();
+    if (!['none', 'client_secret_basic', 'client_secret_post'].includes(authMethod)) {
+      return res.status(400).json({ error: 'invalid_client_metadata', error_description: '不支持的 token_endpoint_auth_method' });
+    }
+    const clientType = authMethod === 'none' ? 'public' : 'confidential';
+
+    const requestedScopes = typeof body.scope === 'string' && body.scope.trim()
+      ? body.scope.trim().split(/\s+/)
+      : oauthClients.CLI_SCOPES || ['gateway:invoke', 'console:read', 'console:write', 'keys:manage', 'providers:manage', 'admin:manage'];
+    const validScopes = requestedScopes.filter((s) => Object.prototype.hasOwnProperty.call(oauthClients.SCOPE_DEFINITIONS, s));
+    const scopes = validScopes.length ? [...new Set(validScopes)] : ['gateway:invoke', 'console:read'];
+
+    const clientId = `mcp-${crypto.randomBytes(12).toString('hex')}`;
+    const rawSecret = clientType === 'confidential' ? `mcs_${crypto.randomBytes(24).toString('hex')}` : null;
+    const secretHash = rawSecret ? oauthClients.sha256Hex(rawSecret) : null;
+    const secretHint = rawSecret ? `...${rawSecret.slice(-4)}` : null;
+
+    await pool.query(
+      `INSERT INTO oauth_clients
+         (client_id, name, first_party, client_type, redirect_uris, scopes, allow_loopback_any_path, secret_hash, secret_hint, description, enabled)
+       VALUES ($1, $2, FALSE, $3, $4::jsonb, $5::jsonb, TRUE, $6, $7, $8, TRUE)`,
+      [
+        clientId,
+        rawName,
+        clientType,
+        JSON.stringify(redirectUris),
+        JSON.stringify(scopes),
+        secretHash,
+        secretHint,
+        '通过 RFC 7591 动态注册的 MCP 客户端',
+      ]
+    );
+
+    const response = {
+      client_id: clientId,
+      client_id_issued_at: Math.floor(Date.now() / 1000),
+      client_name: rawName,
+      redirect_uris: redirectUris,
+      token_endpoint_auth_method: authMethod,
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      scope: scopes.join(' '),
+    };
+    if (rawSecret) {
+      response.client_secret = rawSecret;
+      response.client_secret_expires_at = 0;
+    }
+    return res.status(201).json(response);
+  } catch (err) {
+    Logger.error('[OAuth注册] 动态注册失败:', err.message);
+    return res.status(500).json({ error: 'server_error', error_description: '动态客户端注册失败' });
+  }
+});
+
+// ---------- RFC 9728 受保护资源元数据（MCP 远程鉴权发现） ----------
+function sendProtectedResourceMetadata(req, res) {
+  const configuredIssuer = process.env.OAUTH_ISSUER || config.oauth?.issuer || config.app?.publicOrigin;
+  let issuer;
+  try {
+    issuer = String(configuredIssuer || configIssuer(req)).replace(/\/+$/, '');
+  } catch {
+    return res.status(500).json({ error: 'server_error' });
+  }
+  if (!/^https:\/\/[^/?#@]+$/i.test(issuer) && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(issuer)) {
+    return res.status(500).json({ error: 'server_error' });
+  }
+  res.set('Cache-Control', 'public, max-age=300');
+  return res.json({
+    resource: `${issuer}/mcp`,
+    authorization_servers: [issuer],
+    scopes_supported: Object.keys(oauthClients.SCOPE_DEFINITIONS),
+    bearer_methods_supported: ['header'],
+  });
+}
+
+router.get('/.well-known/oauth-protected-resource', sendProtectedResourceMetadata);
+router.get('/.well-known/oauth-protected-resource/mcp', sendProtectedResourceMetadata);
+
 // ---------- RFC 8414 元数据 ----------
 router.get('/.well-known/oauth-authorization-server', (req, res) => {
   const configuredIssuer = process.env.OAUTH_ISSUER || config.oauth?.issuer || config.app?.publicOrigin;
@@ -1167,6 +1264,7 @@ router.get('/.well-known/oauth-authorization-server', (req, res) => {
     issuer,
     authorization_endpoint: `${issuer}/oauth/authorize`,
     token_endpoint: `${issuer}/oauth/token`,
+    registration_endpoint: `${issuer}/oauth/register`,
     device_authorization_endpoint: `${issuer}/oauth/device/code`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'],

@@ -98,6 +98,9 @@ async function dispatch(argv = process.argv.slice(2)) {
       case 'dsh-plugin': {
         return await require('./lib/dsh-plugin').command(args, { json });
       }
+      case 'harness': {
+        return await require('./lib/commands/harness').harnessCommand(args, { json });
+      }
       case 'version': {
         const status = require('./lib/commands/status');
         return await status.versionCommand(args, { json });

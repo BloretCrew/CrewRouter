@@ -28,6 +28,7 @@ const GATEWAY_OR_EVENTS = [
   /^\/api\/(?:chat\/completions|models|messages|responses)(?:\/|$)/,
   /^\/v1beta\/(?:models|interactions)(?:\/|$)/,
   /^\/api\/client-events(?:\/|$)/,
+  /^\/mcp(?:\/|$)/,
 ];
 
 const PUBLIC_PREFIXES = [
@@ -42,6 +43,7 @@ const PUBLIC_PREFIXES = [
   /^\/api\/stats-report(?:\/|$)/,
   /^\/api\/user\/docs-content(?:\/|$)/,
   /^\/oauth\/token(?:\/|$)/,
+  /^\/oauth\/register(?:\/|$)/,
   /^\/oauth\/device\/code$/,
   /^\/oauth\/revoke(?:\/|$)/,
   /^\/oauth\/desktop-session(?:\/|$)/,

@@ -51,6 +51,7 @@ const REAL_MOUNTS = [
   { id: 'playground', mount: '/api/playground', module: './playground', feature: 'tools', runtime: 'index' },
   { id: 'conversations', mount: '/api/conversations', module: './conversations', feature: 'tools', runtime: 'index' },
   { id: 'agent', mount: '/api/agent', module: './agent', feature: 'tools', runtime: 'index' },
+  { id: 'mcp', mount: '/mcp', module: './mcp', feature: 'tools', runtime: 'index' },
   { id: 'connectors', mount: '/api/connectors', module: './connectors', feature: 'console', runtime: 'index' },
   { id: 'two-factor', mount: '/api/2fa', module: './two-factor', feature: 'console', runtime: 'index' },
   { id: 'passkey', mount: '/api/passkey', module: './passkey', feature: 'console', runtime: 'index' },

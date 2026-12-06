@@ -1,6 +1,6 @@
 'use strict';
 
-const { overviewPage, servicePage, accountPage, balancePage } = require('./pages-core');
+const { overviewPage, servicePage, accountPage, balancePage, harnessPage } = require('./pages-core');
 const { providersPage, myUpstreamPage, providerTagsPage, modelsPage, keysPage } = require('./pages-resources');
 const { usagePage, sessionsPage } = require('./pages-data');
 const { createAdminPages } = require('./pages-admin');
@@ -56,7 +56,7 @@ const WEB_PAGE_MAP = Object.freeze([
 const PAGE_ICONS = Object.freeze({
   'model-library': '▤', 'my-upstream': '◈', keys: '❖', usage: '▮', projects: '▣', leaderboard: '★',
   balance: '◎', 'audit-logs': '☰', prompts: '❝', sessions: '○', 'blora-agent': '✧',
-  'policy-center': '◆', settings: '◇', 'security-settings': '◆', 'notification-settings': '✉',
+  'policy-center': '◆', settings: '◇', harness: '⊕', 'security-settings': '◆', 'notification-settings': '✉',
   'admin-users': '◉', 'admin-policies': '◆', 'admin-model-library': '▤', 'admin-stats': '▮',
   'admin-error-logs': '!', 'admin-audit-logs': '☰', 'admin-prompts': '❝', 'admin-plugins': '❖',
   'admin-settings': '◇', 'admin-teams': '◉', providers: '◈', 'provider-tags': '◇', models: '▤',
@@ -115,6 +115,7 @@ function buildPages(runtime) {
     accountPage(runtime),
     overviewPage(runtime),
     servicePage(runtime),
+    harnessPage(runtime),
   ];
   return pages;
 }
@@ -145,7 +146,7 @@ const navGroups = [
   { id: 'admin-system', label: '系统', pages: ['admin-settings'] },
   { id: 'admin-subpages', label: '', hidden: true, pages: ['admin-policy-settings', 'admin-policy-members', 'admin-policy-hits', 'admin-policy-exceptions', 'admin-policy-approvals', 'admin-policy-clients', 'admin-policy-notifications', 'admin-models', 'admin-teams', 'admin-oauth-clients', 'admin-popups', 'admin-retention', 'admin-invites', 'admin-updates'] },
   { id: 'tools', label: '', hidden: true, pages: ['providers', 'provider-tags', 'models', 'account', 'overview', 'security-settings', 'notification-settings'] },
-  { id: 'cli', label: '', hidden: true, pages: ['service'] },
+  { id: 'cli', label: '', hidden: true, pages: ['service', 'harness'] },
 ];
 
 const navAreas = [

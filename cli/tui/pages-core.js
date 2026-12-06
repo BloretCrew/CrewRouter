@@ -333,4 +333,91 @@ function accountPage(runtime) {
   };
 }
 
-module.exports = { overviewPage, servicePage, accountPage, balancePage };
+const { detectHarnesses, installHarness, uninstallHarness } = require('../lib/harness');
+
+function harnessPage(runtime) {
+  return {
+    id: 'harness',
+    label: '接入 Harness',
+    description: '一键探测本机 AI 客户端（Claude Code / Cursor / Codex / OpenCode / Gemini CLI）并写入 CrewRouter 远程 MCP 地址。',
+    async load() {
+      const serverUrl = runtime.client?.baseUrl || 'http://127.0.0.1:20003';
+      const items = detectHarnesses();
+      const installedCount = items.filter((i) => i.installed).length;
+      const configuredCount = items.filter((i) => i.mcpConfigured).length;
+      return {
+        sections: [{
+          title: '本地 Harness 客户端',
+          description: `目标 MCP 地址：${serverUrl.replace(/\/+$/, '')}/mcp（修改前自动备份原配置文件）`,
+          cards: [
+            kpiCard({ label: '已探测客户端', value: `${installedCount} / ${items.length}`, borderFg: 'sage', valueFg: 'sage' }),
+            kpiCard({ label: '已接入 CR MCP', value: `${configuredCount} 个`, borderFg: configuredCount > 0 ? 'amber' : 'line', valueFg: configuredCount > 0 ? 'amber' : 'fg' }),
+          ],
+          tableMinWidth: 90,
+          columns: [
+            { key: 'name', label: '客户端', ratio: 0.2 },
+            { key: 'status', label: '本机状态', ratio: 0.16 },
+            { key: 'mcp', label: 'MCP 接入状态', ratio: 0.34 },
+            { key: 'configPath', label: '配置文件', ratio: 0.3 },
+          ],
+          rows: items.map((item) => ({
+            label: `${item.name} · ${item.mcpConfigured ? '已接入' : item.installed ? '可接入' : '未检测到'}`,
+            detail: `${item.description}\n配置路径：${item.configPath}${item.mcpUrl ? `\n当前 MCP：${item.mcpUrl}` : ''}`,
+            cells: {
+              name: item.name,
+              status: item.installed ? '已安装' : '未检测到',
+              mcp: item.mcpConfigured ? `已接入 (${item.mcpUrl})` : '未接入',
+              configPath: relativePath(item.configPath),
+            },
+          })),
+        }],
+        actions: [
+          {
+            label: '安装 / 更新 MCP 到本地 Harness',
+            run: async (ctx) => {
+              const choice = await ctx.choose('选择要接入的本地 Harness', items.map((item) => ({
+                label: `${item.name}（${item.installed ? '已安装' : '未检测到'}${item.mcpConfigured ? ' · 已接入' : ''}）`,
+                value: item.id,
+              })));
+              if (!choice) return;
+              const apiKey = runtime.client?.apiKey || undefined;
+              const modes = [
+                { label: '仅写入远程 MCP 地址（推荐，OAuth 自动授权或复用当前 Key）', value: 'mcp-only' },
+                ...(choice === 'claude-code' && apiKey ? [{ label: '同时写入 MCP + Claude Code 网关地址与当前 API Key', value: 'mcp-and-gateway' }] : []),
+              ];
+              const mode = modes.length > 1 ? await ctx.choose('选择写入模式', modes) : 'mcp-only';
+              if (!mode) return;
+              const ok = await ctx.confirm('确认写入配置', `将为 ${choice} 写入 ${serverUrl.replace(/\/+$/, '')}/mcp（自动备份原文件）。`);
+              if (!ok) return;
+              const res = installHarness(choice, { serverUrl, apiKey, mode });
+              ctx.notify(`已为 ${res.name} 接入 CrewRouter MCP。`);
+              await ctx.refresh();
+            },
+          },
+          {
+            label: '从本地 Harness 移除 CrewRouter MCP',
+            run: async (ctx) => {
+              const configured = items.filter((item) => item.mcpConfigured);
+              if (!configured.length) {
+                await ctx.show('无需移除', '当前没有已接入 CrewRouter MCP 的本地 Harness。');
+                return;
+              }
+              const choice = await ctx.choose('选择要移除的 Harness', configured.map((item) => ({
+                label: `${item.name} (${item.mcpUrl})`,
+                value: item.id,
+              })));
+              if (!choice) return;
+              const ok = await ctx.confirm('确认移除', `将从 ${choice} 配置中移除 crewrouter MCP 条目（自动备份原文件）。`);
+              if (!ok) return;
+              const res = uninstallHarness(choice);
+              ctx.notify(res.changed ? `已从 ${res.name} 移除。` : '未发现配置变更。');
+              await ctx.refresh();
+            },
+          },
+        ],
+      };
+    },
+  };
+}
+
+module.exports = { overviewPage, servicePage, accountPage, balancePage, harnessPage };
