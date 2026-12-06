@@ -4,9 +4,52 @@
   'use strict';
   Object.assign(parts, {
     async generateClaudeConfig(keyId) {
+      this.closeModals();
       this._configKey = { id: keyId };
       this.filterConfigTools('');
       this.showModal('configToolSelectModal');
+      this._repairBrokenToolIcons(document.getElementById('configToolSelectModal'));
+      if (window.innerWidth > 640) {
+        requestAnimationFrame(() => document.getElementById('configToolSearch')?.focus());
+      }
+    },
+
+    _handleToolIconError(img) {
+      if (!img || img.dataset.fallbackApplied === 'true') return;
+      img.dataset.fallbackApplied = 'true';
+      const label = img.closest('.config-tool-option')?.querySelector('.config-tool-option-label')?.textContent?.trim() || img.alt || '?';
+      const words = label.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+      const monogram = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : label.slice(0, 2).toUpperCase();
+      const toneMap = {
+        CL: 'amber', CO: 'emerald', OP: 'blue', GE: 'blue', QW: 'indigo',
+        GR: 'slate', DE: 'indigo', HE: 'amber', OC: 'emerald', CC: 'emerald',
+      };
+      const tone = toneMap[monogram] || 'slate';
+      const badge = document.createElement('span');
+      badge.className = `config-tool-option-badge config-tool-option-badge--${tone}`;
+      badge.setAttribute('aria-hidden', 'true');
+      badge.textContent = monogram;
+      img.replaceWith(badge);
+    },
+
+    _repairBrokenToolIcons(root) {
+      if (!root) return;
+      root.querySelectorAll('img.config-tool-option-icon').forEach((img) => {
+        if (!img.dataset.iconErrBound) {
+          img.dataset.iconErrBound = 'true';
+          img.addEventListener('error', () => this._handleToolIconError(img), { once: true });
+        }
+        if (img.complete && img.naturalWidth === 0) {
+          this._handleToolIconError(img);
+        }
+      });
+    },
+
+    _onConfigSearchKeydown(event) {
+      if (event.key === 'Escape' && event.target?.value) {
+        event.stopPropagation();
+        this.filterConfigTools('');
+      }
     },
 
     filterConfigTools(query) {
@@ -15,15 +58,18 @@
       const input = document.getElementById('configToolSearch');
       const clearBtn = document.getElementById('configToolSearchClear');
       const emptyEl = document.getElementById('configToolSearchEmpty');
+      const countEl = document.getElementById('configToolCount');
       const raw = String(query ?? '');
       if (input && input.value !== raw) input.value = raw;
       const q = raw.trim().toLowerCase();
       if (clearBtn) clearBtn.hidden = !q;
 
+      let totalAll = 0;
       let totalVisible = 0;
       modal.querySelectorAll('[data-cfg-group]').forEach((group) => {
         let groupVisible = 0;
         group.querySelectorAll('.config-tool-option').forEach((btn) => {
+          totalAll += 1;
           const text = (btn.textContent || '').toLowerCase();
           const keywords = (btn.getAttribute('data-keywords') || '').toLowerCase();
           const matched = !q || text.includes(q) || keywords.includes(q);
@@ -34,12 +80,16 @@
         totalVisible += groupVisible;
       });
       if (emptyEl) emptyEl.hidden = totalVisible > 0;
+      if (countEl) {
+        countEl.textContent = q ? `${totalVisible} / ${totalAll}` : `${totalAll}`;
+      }
     },
 
     backToConfigToolSelect() {
       this.closeModals();
       if (this._configKey?.id) {
         this.showModal('configToolSelectModal');
+        this._repairBrokenToolIcons(document.getElementById('configToolSelectModal'));
       }
     },
 
@@ -75,7 +125,7 @@
         const desktop = !!target?.supported;
         const hasShell = !!(generated.supported && generated.shell);
         this._desktopClientConfig = desktop ? { tool, baseUrl, apiKey, model } : null;
-        this._configOutput = { content: generated.content || '', shell: generated.shell || '', hasShell };
+        this._configOutput = { content: generated.content || '', shell: generated.shell || '', hasShell, path: generated.path || '' };
         document.getElementById('configOutputTitle').textContent = desktop ? t('写入') + ' ' + generated.title + '？' : generated.title;
         const configOutputDesc = document.getElementById('configOutputDesc');
         configOutputDesc.textContent = tool === 'claude_desktop'
@@ -163,6 +213,19 @@
       if (content) content.hidden = next !== 'content';
       if (shell) shell.hidden = next !== 'shell';
       if (hint) hint.hidden = next !== 'shell';
+      const metaBar = document.getElementById('configOutputMetaBar');
+      const targetPill = document.getElementById('configOutputTargetPill');
+      const formatPill = document.getElementById('configOutputFormatPill');
+      const activeText = next === 'shell' ? (this._configOutput?.shell || '') : (this._configOutput?.content || '');
+      const targetPath = this._configOutput?.path || '';
+      if (metaBar && targetPill && formatPill) {
+        const lines = activeText ? activeText.split('\n').length : 0;
+        const extMatch = targetPath.match(/\.([a-z0-9]+)$/i);
+        const fmt = next === 'shell' ? 'Bash' : (extMatch ? extMatch[1].toUpperCase() : 'CONFIG');
+        targetPill.textContent = targetPath || (next === 'shell' ? 'bash' : 'config');
+        formatPill.textContent = `${fmt} · ${lines}${t('行')}`;
+        metaBar.hidden = !activeText;
+      }
       const label = next === 'shell' ? t('复制终端命令') : t('复制配置');
       for (const id of ['configCopyButton', 'configManualCopy']) {
         const btn = document.getElementById(id);
@@ -196,6 +259,7 @@
     showCcSwitchSubmenu() {
       this.closeModals();
       this.showModal('ccSwitchSubmenuModal');
+      this._repairBrokenToolIcons(document.getElementById('ccSwitchSubmenuModal'));
     },
 
     async generateCcSwitchLink(app) {
@@ -243,12 +307,17 @@
           };
           this._ccSwitchDeepLink = deepLink;
           const titleEl = document.getElementById('ccSwitchResultTitle');
+          const chipEl = document.getElementById('ccSwitchResultAppChip');
           const descEl = document.getElementById('ccSwitchResultDesc');
           const linkEl = document.getElementById('ccSwitchResultLink');
+          const copyBtnSpan = document.querySelector('#ccSwitchCopyBtn span');
           const modal = document.getElementById('ccSwitchResultModal');
-          if (titleEl) titleEl.textContent = `CC Switch · ${appLabels[app] || app}`;
-          if (descEl) descEl.textContent = t('已尝试调起 CC Switch 导入「{app}」配置。若未自动打开，可点击下方按钮重试或复制链接。').replace('{app}', appLabels[app] || app);
+          const appName = appLabels[app] || app;
+          if (titleEl) titleEl.textContent = t('CC Switch 导入链接');
+          if (chipEl) chipEl.textContent = appName;
+          if (descEl) descEl.textContent = t('已尝试调起 CC Switch 导入配置。若未自动打开，可点击下方按钮重试或复制链接。');
           if (linkEl) linkEl.value = deepLink;
+          if (copyBtnSpan) copyBtnSpan.textContent = t('复制链接');
           if (modal && !modal._ccSwitchCleanup) {
             modal._ccSwitchCleanup = true;
             modal.addEventListener('blora-before-close', () => {
