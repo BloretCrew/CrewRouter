@@ -302,7 +302,7 @@ router.get('/passport/callback', async (req, res) => {
     req.session.user = sessionUser(user);
     req.session.user.passportUsername = passportUsername;
     await persistSession(req);
-    try { require('../utils/login-reporter').reportLoginEvent(req); } catch (_) {}
+    require('../utils/login-reporter').reportLoginEvent(req);
     res.redirect('/console');
   } catch (err) {
     if (authenticatedSession && req.session) {
