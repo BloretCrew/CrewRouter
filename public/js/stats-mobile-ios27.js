@@ -1,10 +1,16 @@
-// public/js/stats-mobile-ios27.js — iOS 27 Health-inspired mobile statistics UI
+// public/js/stats-mobile-ios27.js — iOS 27 Health-inspired mobile statistics UI with user customization
 (function (global) {
   'use strict';
 
+  const STORAGE_PREFIX = 'crewrouter.stats.mobile.prefs.v1.';
+  const DEFAULT_ORDER = {
+    user: ['forYou', 'overview', 'tokens', 'readiness', 'latency', 'compare'],
+    admin: ['forYou', 'overview', 'tokens', 'readiness', 'models', 'compare']
+  };
+
   const state = {
-    user: { view: 'overview' },
-    admin: { view: 'overview' }
+    user: { view: null, initialized: false },
+    admin: { view: null, initialized: false }
   };
 
   function esc(val) {
@@ -45,6 +51,58 @@
     return Math.max(min, Math.min(max, v));
   }
 
+  function defaultPrefs(ns) {
+    return {
+      order: [...(DEFAULT_ORDER[ns] || DEFAULT_ORDER.user)],
+      hidden: [],
+      defaultView: 'overview',
+      goalMode: 'auto',
+      dailyReqGoal: 1000,
+      dailyTokGoalK: 500,
+      showComparisonCard: true
+    };
+  }
+
+  function loadPrefs(ns) {
+    const base = defaultPrefs(ns);
+    try {
+      const raw = global.localStorage?.getItem(STORAGE_PREFIX + ns);
+      if (!raw) return base;
+      const parsed = JSON.parse(raw);
+      const validIds = DEFAULT_ORDER[ns] || DEFAULT_ORDER.user;
+      const order = Array.isArray(parsed.order)
+        ? parsed.order.filter(id => validIds.includes(id))
+        : [];
+      validIds.forEach(id => {
+        if (!order.includes(id)) order.push(id);
+      });
+      const hidden = Array.isArray(parsed.hidden)
+        ? parsed.hidden.filter(id => validIds.includes(id))
+        : [];
+      // Ensure at least 1 view stays visible
+      if (hidden.length >= order.length) hidden.pop();
+      return {
+        order,
+        hidden,
+        defaultView: validIds.includes(parsed.defaultView) ? parsed.defaultView : 'overview',
+        goalMode: parsed.goalMode === 'custom' ? 'custom' : 'auto',
+        dailyReqGoal: Math.max(1, parseInt(parsed.dailyReqGoal || 1000, 10)),
+        dailyTokGoalK: Math.max(1, parseInt(parsed.dailyTokGoalK || 500, 10)),
+        showComparisonCard: parsed.showComparisonCard !== false
+      };
+    } catch (_) {
+      return base;
+    }
+  }
+
+  function savePrefs(ns, prefs) {
+    try {
+      global.localStorage?.setItem(STORAGE_PREFIX + ns, JSON.stringify(prefs));
+    } catch (_) {
+      // ignore storage quota / private mode errors
+    }
+  }
+
   function polar(cx, cy, r, angleDeg) {
     const rad = ((angleDeg - 90) * Math.PI) / 180;
     return {
@@ -61,7 +119,6 @@
     return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
   }
 
-  // Mini SVG glyphs for top pill bar
   function miniRingsSvg(p1, p2, p3) {
     const ring = (r, pct, color) => {
       const c = 2 * Math.PI * r;
@@ -127,31 +184,18 @@
     const activeModels = Number(m.activeModels || 0);
     const activeProviders = Number(m.activeProviders || 0);
 
-    const todayReqs = mode === 'admin'
-      ? Number(m.todayReqs || 0)
-      : Number(m.todayData?.requests || 0);
-    const yesterdayReqs = mode === 'admin'
-      ? Number(m.yesterdayReqs || 0)
-      : Number(m.yesterdayData?.requests || 0);
-    const todayToks = mode === 'admin'
-      ? Number(m.todayToks || 0)
-      : Number(m.todayData?.tokens || 0);
-    const yesterdayToks = mode === 'admin'
-      ? Number(m.yesterdayToks || 0)
-      : Number(m.yesterdayData?.tokens || 0);
-    const todayCost = mode === 'admin'
-      ? Number(m.todayCost || 0)
-      : Number(m.todayData?.cost || 0);
-    const yesterdayCost = mode === 'admin'
-      ? Number(m.yesterdayCost || 0)
-      : Number(m.yesterdayData?.cost || 0);
+    const todayReqs = mode === 'admin' ? Number(m.todayReqs || 0) : Number(m.todayData?.requests || 0);
+    const yesterdayReqs = mode === 'admin' ? Number(m.yesterdayReqs || 0) : Number(m.yesterdayData?.requests || 0);
+    const todayToks = mode === 'admin' ? Number(m.todayToks || 0) : Number(m.todayData?.tokens || 0);
+    const yesterdayToks = mode === 'admin' ? Number(m.yesterdayToks || 0) : Number(m.yesterdayData?.tokens || 0);
+    const todayCost = mode === 'admin' ? Number(m.todayCost || 0) : Number(m.todayData?.cost || 0);
+    const yesterdayCost = mode === 'admin' ? Number(m.yesterdayCost || 0) : Number(m.yesterdayData?.cost || 0);
 
     const avgDailyReqs = totalReqs / days;
     const avgDailyToks = totalTokens / days;
     const avgDailyCost = totalCost / days;
     const cacheHitRate = totalPrompt > 0 ? (totalCached / totalPrompt) * 100 : 0;
 
-    // Efficiency score (1-10 scale like iOS 27 Readiness, computed from real metrics)
     let effScore = 7;
     if (mode === 'user') {
       const latPart = avgLatency <= 0 ? 0.8 : clamp(1 - (avgLatency - 400) / 4000, 0.25, 1);
@@ -166,130 +210,125 @@
     if (totalReqs === 0) effScore = 0;
 
     const effLabel = effScore >= 8 ? tr('极佳') : effScore >= 6 ? tr('良好') : effScore > 0 ? tr('一般') : tr('暂无');
-
-    // Delta vs period daily avg
     const reqDeltaPct = avgDailyReqs > 0 ? ((todayReqs - avgDailyReqs) / avgDailyReqs) * 100 : 0;
 
-    // Top model / source from ctx if available
     const statsRaw = mode === 'admin' ? ctx?.stats : ctx?._statsData;
     const byModel = Array.isArray(statsRaw?.byModel) ? statsRaw.byModel : [];
     const bySource = Array.isArray(statsRaw?.bySource) ? statsRaw.bySource : [];
     const byProvider = Array.isArray(statsRaw?.byProvider) ? statsRaw.byProvider : [];
 
     return {
-      mode,
-      daily,
-      days,
-      totalReqs,
-      totalTokens,
-      totalCost,
-      totalPrompt,
-      totalCompletion,
-      totalCached,
-      avgLatency,
-      identifiedRate,
-      activeSources,
-      unknownReqs,
-      activeModels,
-      activeProviders,
-      todayReqs,
-      yesterdayReqs,
-      todayToks,
-      yesterdayToks,
-      todayCost,
-      yesterdayCost,
-      avgDailyReqs,
-      avgDailyToks,
-      avgDailyCost,
-      cacheHitRate,
-      effScore,
-      effLabel,
-      reqDeltaPct,
-      byModel,
-      bySource,
-      byProvider
+      mode, daily, days, totalReqs, totalTokens, totalCost, totalPrompt, totalCompletion,
+      totalCached, avgLatency, identifiedRate, activeSources, unknownReqs, activeModels,
+      activeProviders, todayReqs, yesterdayReqs, todayToks, yesterdayToks, todayCost,
+      yesterdayCost, avgDailyReqs, avgDailyToks, avgDailyCost, cacheHitRate, effScore,
+      effLabel, reqDeltaPct, byModel, bySource, byProvider
     };
   }
 
-  function renderTopPills(mode, d, ctx, activeView) {
+  function getViewCatalog(mode, d, ctx, prefs) {
     const idPct = (d.identifiedRate * 100).toFixed(0);
-    const reqRatio = d.avgDailyReqs > 0 ? d.todayReqs / Math.max(d.avgDailyReqs * 1.4, 1) : (d.todayReqs > 0 ? 0.7 : 0.15);
-    const tokRatio = d.avgDailyToks > 0 ? d.todayToks / Math.max(d.avgDailyToks * 1.4, 1) : (d.todayToks > 0 ? 0.65 : 0.15);
+    const reqGoal = prefs.goalMode === 'custom' ? prefs.dailyReqGoal : Math.max(d.avgDailyReqs * 1.25, 1);
+    const tokGoal = prefs.goalMode === 'custom' ? prefs.dailyTokGoalK * 1000 : Math.max(d.avgDailyToks * 1.25, 1);
+    const reqRatio = d.todayReqs > 0 ? d.todayReqs / reqGoal : 0.12;
+    const tokRatio = d.todayToks > 0 ? d.todayToks / tokGoal : 0.12;
     const thirdRatio = mode === 'user' && d.totalPrompt > 0 ? d.cacheHitRate / 100 : d.identifiedRate;
-
     const deltaSign = d.reqDeltaPct >= 0 ? '+' : '';
     const deltaStr = d.avgDailyReqs > 0 ? `${deltaSign}${Math.round(d.reqDeltaPct)}%` : '0%';
 
-    const fourthPill = mode === 'user'
-      ? {
-          id: 'latency',
-          label: tr('延迟'),
-          value: `${Math.round(d.avgLatency)} ms`,
-          icon: `<span class="m-ios27-pill__heart" aria-hidden="true"><span data-fluent-icon="heart-pulse-20-filled" data-fluent-size="18"></span></span>`
-        }
-      : {
-          id: 'models',
-          label: tr('模型'),
-          value: `${d.activeModels} ${tr('个')}`,
-          icon: `<span class="m-ios27-pill__heart m-ios27-pill__heart--purple" aria-hidden="true"><span data-fluent-icon="cube-20-filled" data-fluent-size="18"></span></span>`
-        };
-
-    const pills = [
-      {
+    return {
+      forYou: {
+        id: 'forYou',
+        title: tr('智能洞察'),
+        desc: tr('个性化使用建议与分布快捷入口'),
+        isIconOnly: true,
+        icon: `<span class="m-ios27-pill__sparkle" aria-hidden="true"><span data-fluent-icon="sparkle-20-filled" data-fluent-size="18"></span></span>`
+      },
+      overview: {
         id: 'overview',
-        label: tr('概览'),
+        title: tr('概览'),
+        desc: tr('三环活跃度、今日对比与核心指标'),
         value: `${d.todayReqs.toLocaleString()} ${tr('次')}`,
         icon: miniRingsSvg(reqRatio, tokRatio, thirdRatio)
       },
-      {
+      tokens: {
         id: 'tokens',
-        label: 'Token',
+        title: 'Token',
+        desc: tr('输入输出结构、缓存节省与阶段趋势'),
         value: fmtBig(ctx, d.totalTokens),
         icon: miniSegmentRingSvg(mode === 'user' && d.totalPrompt > 0 ? `${Math.round(d.cacheHitRate)}%` : `${idPct}%`)
       },
-      {
+      readiness: {
         id: 'readiness',
-        label: tr('效能'),
+        title: tr('效能'),
+        desc: tr('综合效能评分与分项健康度'),
         value: d.effLabel,
         icon: miniArcGaugeSvg(d.effScore / 10, String(d.effScore))
       },
-      fourthPill,
-      {
+      latency: {
+        id: 'latency',
+        title: tr('延迟'),
+        desc: tr('平均响应耗时与每日区间波动'),
+        value: `${Math.round(d.avgLatency)} ms`,
+        icon: `<span class="m-ios27-pill__heart" aria-hidden="true"><span data-fluent-icon="heart-pulse-20-filled" data-fluent-size="18"></span></span>`
+      },
+      models: {
+        id: 'models',
+        title: tr('模型'),
+        desc: tr('活跃模型与上游供应商概览'),
+        value: `${d.activeModels} ${tr('个')}`,
+        icon: `<span class="m-ios27-pill__heart m-ios27-pill__heart--purple" aria-hidden="true"><span data-fluent-icon="cube-20-filled" data-fluent-size="18"></span></span>`
+      },
+      compare: {
         id: 'compare',
-        label: tr('日均对比'),
+        title: tr('日均对比'),
+        desc: tr('今日请求与周期日均基准对比'),
         value: deltaStr,
         icon: miniDeltaRingSvg(clamp(0.5 + d.reqDeltaPct / 200, 0.12, 0.95))
       }
-    ];
+    };
+  }
+
+  function renderTopPills(mode, d, ctx, prefs, activeView) {
+    const catalog = getViewCatalog(mode, d, ctx, prefs);
+    const visibleIds = prefs.order.filter(id => catalog[id] && !prefs.hidden.includes(id));
 
     return `
       <div class="m-ios27-topbar">
         <div class="m-ios27-pills" role="tablist" aria-label="${esc(tr('统计视图'))}">
-          <button type="button" class="m-ios27-pill m-ios27-pill--icon ${activeView === 'forYou' ? 'is-active' : ''}"
-            data-view="forYou" role="tab" aria-selected="${activeView === 'forYou'}" aria-label="${esc(tr('智能洞察'))}">
-            <span class="m-ios27-pill__sparkle" aria-hidden="true">
-              <span data-fluent-icon="sparkle-20-filled" data-fluent-size="18"></span>
+          ${visibleIds.map(id => {
+            const p = catalog[id];
+            if (p.isIconOnly) {
+              return `
+                <button type="button" class="m-ios27-pill m-ios27-pill--icon ${activeView === p.id ? 'is-active' : ''}"
+                  data-view="${p.id}" role="tab" aria-selected="${activeView === p.id}" aria-label="${esc(p.title)}">
+                  ${p.icon}
+                </button>`;
+            }
+            return `
+              <button type="button" class="m-ios27-pill ${activeView === p.id ? 'is-active' : ''}"
+                data-view="${p.id}" role="tab" aria-selected="${activeView === p.id}">
+                <span class="m-ios27-pill__glyph">${p.icon}</span>
+                <span class="m-ios27-pill__text">
+                  <span class="m-ios27-pill__label">${esc(p.title)}</span>
+                  <span class="m-ios27-pill__val">${esc(p.value)}</span>
+                </span>
+              </button>`;
+          }).join('')}
+          <button type="button" class="m-ios27-pill m-ios27-pill--edit" data-open-customize="1" aria-label="${esc(tr('自定义统计视图'))}">
+            <span class="m-ios27-pill__edit-ico" aria-hidden="true">
+              <span data-fluent-icon="options-20-regular" data-fluent-size="18"></span>
             </span>
+            <span class="m-ios27-pill__val">${esc(tr('自定义'))}</span>
           </button>
-          ${pills.map(p => `
-            <button type="button" class="m-ios27-pill ${activeView === p.id ? 'is-active' : ''}"
-              data-view="${p.id}" role="tab" aria-selected="${activeView === p.id}">
-              <span class="m-ios27-pill__glyph">${p.icon}</span>
-              <span class="m-ios27-pill__text">
-                <span class="m-ios27-pill__label">${esc(p.label)}</span>
-                <span class="m-ios27-pill__val">${esc(p.value)}</span>
-              </span>
-            </button>
-          `).join('')}
         </div>
       </div>
     `;
   }
 
-  // View 1: Overview — Concentric 3-Ring Hero (ref 01_insights_cardio_fitness.jpg)
-  function renderOverviewView(mode, d, ctx, ns) {
-    const reqTarget = Math.max(d.avgDailyReqs * 1.25, 1);
-    const tokTarget = Math.max(d.avgDailyToks * 1.25, 1);
+  function renderOverviewView(mode, d, ctx, prefs) {
+    const reqTarget = prefs.goalMode === 'custom' ? prefs.dailyReqGoal : Math.max(d.avgDailyReqs * 1.25, 1);
+    const tokTarget = prefs.goalMode === 'custom' ? prefs.dailyTokGoalK * 1000 : Math.max(d.avgDailyToks * 1.25, 1);
     const p1 = d.todayReqs > 0 ? clamp(d.todayReqs / reqTarget, 0.08, 0.96) : 0.06;
     const p2 = d.todayToks > 0 ? clamp(d.todayToks / tokTarget, 0.08, 0.96) : 0.06;
     const p3Val = mode === 'user' && d.totalPrompt > 0 ? d.cacheHitRate / 100 : d.identifiedRate;
@@ -321,6 +360,9 @@
     if (d.todayReqs === 0 && d.totalReqs === 0) {
       headline = tr('暂无调用记录');
       subline = tr('当前筛选范围内还没有产生 API 请求，发起调用后将自动生成趋势洞察。');
+    } else if (prefs.goalMode === 'custom' && d.todayReqs >= prefs.dailyReqGoal) {
+      headline = tr('已达成今日请求目标');
+      subline = `${tr('今日已完成 ')}${d.todayReqs.toLocaleString()} / ${prefs.dailyReqGoal.toLocaleString()}${tr(' 次自定义目标。')}`;
     } else if (d.todayReqs > d.yesterdayReqs && d.yesterdayReqs > 0) {
       const upPct = Math.round(((d.todayReqs - d.yesterdayReqs) / d.yesterdayReqs) * 100);
       headline = tr('今日活跃度领先昨日');
@@ -330,18 +372,15 @@
       subline = `${tr('今日请求数低于昨日（')}${d.yesterdayReqs.toLocaleString()}${tr(' 次），系统余量充足。')}`;
     }
 
-    // 3-row mini bar sparkline (recent 12 days)
     const slice = d.daily.slice(-12);
     const maxR = Math.max(...slice.map(x => Number(x.requests || 0)), 1);
     const maxT = Math.max(...slice.map(x => Number(x.tokens || 0)), 1);
-    const barRow = (arr, maxV, color, yBase) => {
-      return arr.map((item, idx) => {
-        const v = Number(item || 0);
-        const h = v > 0 ? Math.max(3, Math.round((v / maxV) * 16)) : 2;
-        const x = 4 + idx * 11;
-        return `<rect x="${x}" y="${yBase - h}" width="4.5" height="${h}" rx="2" fill="${color}" opacity="${v > 0 ? 0.9 : 0.25}"/>`;
-      }).join('');
-    };
+    const barRow = (arr, maxV, color, yBase) => arr.map((item, idx) => {
+      const v = Number(item || 0);
+      const h = v > 0 ? Math.max(3, Math.round((v / maxV) * 16)) : 2;
+      const x = 4 + idx * 11;
+      return `<rect x="${x}" y="${yBase - h}" width="4.5" height="${h}" rx="2" fill="${color}" opacity="${v > 0 ? 0.9 : 0.25}"/>`;
+    }).join('');
 
     const thirdMetricText = mode === 'user' && d.totalPrompt > 0
       ? `${d.cacheHitRate.toFixed(1)}% ${tr('缓存命中')}`
@@ -362,6 +401,29 @@
 
     const costFixed = mode === 'admin' ? d.totalCost.toFixed(2) : d.totalCost.toFixed(4);
     const avgCostFixed = mode === 'admin' ? d.avgDailyCost.toFixed(2) : d.avgDailyCost.toFixed(4);
+    const reqGoalLabel = prefs.goalMode === 'custom' ? prefs.dailyReqGoal.toLocaleString() : Math.round(d.avgDailyReqs).toLocaleString();
+    const tokGoalLabel = prefs.goalMode === 'custom' ? ` / ${fmtBig(ctx, prefs.dailyTokGoalK * 1000)}` : '';
+
+    const compareCardHtml = prefs.showComparisonCard ? `
+      <div class="m-ios27-card m-ios27-compare-mini">
+        <div class="m-ios27-compare-mini__head">
+          <span>${esc(tr('今日 vs 昨日'))}</span>
+          <button type="button" class="m-ios27-inline-link" data-detail="requests">${esc(tr('详情 ›'))}</button>
+        </div>
+        <div class="m-ios27-compare-mini__grid">
+          <div>
+            <span>${esc(tr('今日请求'))}</span>
+            <strong>${d.todayReqs.toLocaleString()}</strong>
+            <small>${esc(tr('昨日'))} ${d.yesterdayReqs.toLocaleString()}</small>
+          </div>
+          <div>
+            <span>${esc(tr('今日 Token'))}</span>
+            <strong>${esc(fmtBig(ctx, d.todayToks))}</strong>
+            <small>${esc(tr('昨日'))} ${esc(fmtBig(ctx, d.yesterdayToks))}</small>
+          </div>
+        </div>
+      </div>
+    ` : '';
 
     return `
       <section class="m-ios27-stage">
@@ -372,8 +434,8 @@
         <div class="m-ios27-split-metrics">
           <div class="m-ios27-split-metrics__chart">${miniTimelineSvg}</div>
           <div class="m-ios27-split-metrics__nums">
-            <div class="m-ios27-color-stat" style="color:#ff2d55;">${d.todayReqs.toLocaleString()} / ${Math.round(d.avgDailyReqs).toLocaleString()} ${esc(tr('次'))}</div>
-            <div class="m-ios27-color-stat" style="color:#5ac700;">${esc(fmtBig(ctx, d.todayToks))} TOKEN</div>
+            <div class="m-ios27-color-stat" style="color:#ff2d55;">${d.todayReqs.toLocaleString()} / ${esc(reqGoalLabel)} ${esc(tr('次'))}</div>
+            <div class="m-ios27-color-stat" style="color:#5ac700;">${esc(fmtBig(ctx, d.todayToks))}${esc(tokGoalLabel)} TOKEN</div>
             <div class="m-ios27-color-stat" style="color:#00a3a3;">${esc(thirdMetricText)}</div>
           </div>
         </div>
@@ -390,11 +452,12 @@
             <span class="m-ios27-stat-link__sub">${esc(tr('日均'))}: ${esc(avgCostFixed)}</span>
           </button>
         </div>
+
+        ${compareCardHtml}
       </section>
     `;
   }
 
-  // View 2: Tokens — Segmented Donut + Multi-stage Card (ref 02_insights_sleep.jpg)
   function renderTokensView(mode, d, ctx) {
     const prompt = d.totalPrompt;
     const comp = d.totalCompletion;
@@ -404,7 +467,6 @@
     const hasBreakdown = mode === 'user' && (prompt > 0 || comp > 0);
     const pPct = hasBreakdown ? clamp(prompt / (prompt + comp), 0.15, 0.85) : 0.62;
     const cPct = hasBreakdown ? clamp(comp / (prompt + comp), 0.12, 0.8) : 0.38;
-    const hitPct = mode === 'user' && prompt > 0 ? clamp(cached / prompt, 0.05, 0.9) : clamp(d.identifiedRate, 0.1, 0.9);
 
     const centerBadge = mode === 'user' && prompt > 0
       ? `${Math.round(d.cacheHitRate)}%`
@@ -428,7 +490,6 @@
       </svg>
     `;
 
-    // Stage bars from recent 14 days
     const slice = d.daily.slice(-14);
     const maxTok = Math.max(...slice.map(x => Number(x.tokens || 0)), 1);
     const stageBars = slice.map((item, idx) => {
@@ -440,9 +501,7 @@
       return `<rect x="${x}" y="${y}" width="6" height="${h}" rx="3" fill="${color}" opacity="${val > 0 ? 0.92 : 0.22}"/>`;
     }).join('');
 
-    const tokTitle = mode === 'user' && d.cacheHitRate >= 30
-      ? tr('缓存命中表现出色')
-      : tr('Token 消耗结构');
+    const tokTitle = mode === 'user' && d.cacheHitRate >= 30 ? tr('缓存命中表现出色') : tr('Token 消耗结构');
     const tokSub = mode === 'user'
       ? `${tr('当前周期共消耗 ')}${fmtBig(ctx, d.totalTokens)}${tr(' Token，其中输入 ')}${fmtBig(ctx, prompt)}${tr('、输出 ')}${fmtBig(ctx, comp)}。`
       : `${tr('当前周期全站共消耗 ')}${fmtBig(ctx, d.totalTokens)}${tr(' Token，日均 ')}${fmtBig(ctx, Math.round(d.avgDailyToks))}。`;
@@ -510,8 +569,7 @@
     `;
   }
 
-  // View 3: Readiness / Efficiency — Large Arc Gauge + Raising Score (ref 03_insights_readiness.jpg)
-  function renderReadinessView(mode, d, ctx) {
+  function renderReadinessView(mode, d) {
     const start = -125;
     const end = 125;
     const ratio = clamp(d.effScore / 10, 0.06, 1);
@@ -557,7 +615,6 @@
     return `
       <section class="m-ios27-stage">
         <div class="m-ios27-hero-visual m-ios27-hero-visual--arc">${arcSvg}</div>
-
         <div class="m-ios27-check-strip">
           ${badges.map(b => `
             <span class="m-ios27-check-item">
@@ -598,7 +655,6 @@
     `;
   }
 
-  // View 4: Latency / Models — Glowing Heart/Orb Hero + Range Timeline (ref 05_heart_health_insights.jpg)
   function renderHeroOrbView(mode, d, ctx, ns) {
     const isUser = mode === 'user';
     const bigNum = isUser ? String(Math.round(d.avgLatency)) : String(d.activeModels);
@@ -624,7 +680,6 @@
       </svg>
     `;
 
-    // Range pills across recent 18 days
     const slice = d.daily.slice(-18);
     const vals = slice.map(x => Number(x.requests || 0));
     const minV = vals.length ? Math.min(...vals) : 0;
@@ -678,8 +733,7 @@
     `;
   }
 
-  // View 5: For You / Insights — Editorial Recommendation + Thumbnail Rows (ref 04_for_you.jpg)
-  function renderForYouView(mode, d, ctx) {
+  function renderForYouView(mode, d) {
     let tip = tr('您的路由调用分布均衡，建议定期关注模型分布与 Prompt 缓存命中率以持续降低积分消耗。');
     if (d.totalReqs === 0) {
       tip = tr('当前时间范围内暂无请求记录，您可以切换更长的时间范围或检查客户端配置。');
@@ -724,7 +778,6 @@
     return `
       <section class="m-ios27-stage">
         <h2 class="m-ios27-headline m-ios27-headline--left">${esc(tr('智能洞察'))}</h2>
-
         <div class="m-ios27-foryou-kicker">
           <span>
             <span data-fluent-icon="person-16-filled" data-fluent-size="14" aria-hidden="true"></span>
@@ -754,7 +807,6 @@
     `;
   }
 
-  // View 6: Period Delta — Longevity Ring Hero (ref 07_longevity_health_age.jpg)
   function renderCompareView(mode, d, ctx, ns) {
     const pct = d.avgDailyReqs > 0 ? Math.round(((d.todayReqs - d.avgDailyReqs) / d.avgDailyReqs) * 100) : 0;
     const sign = pct > 0 ? '+' : '';
@@ -762,8 +814,7 @@
 
     const r = 84;
     const circ = 2 * Math.PI * r;
-    const sweep = 0.78;
-    const trackLen = circ * sweep;
+    const trackLen = circ * 0.78;
     const activeFrac = clamp(0.5 + pct / 200, 0.12, 0.96);
     const activeLen = trackLen * activeFrac;
     const dotAngle = -140 + 280 * activeFrac;
@@ -813,7 +864,7 @@
     `;
   }
 
-  function renderFooterActions(d) {
+  function renderFooterActions() {
     return `
       <div class="m-ios27-footer-actions">
         <button type="button" class="m-health-all-link m-ios27-all-btn" data-detail="all">
@@ -824,13 +875,198 @@
     `;
   }
 
-  function bindEvents(host, mode, ctx, ns) {
+  function openCustomizeSheet(ns, host, rawMetrics, ctx) {
+    const existing = document.getElementById('mIos27CustomizeOverlay');
+    if (existing) existing.remove();
+
+    const mode = ns === 'admin' ? 'admin' : 'user';
+    const d = normalizeMetrics(mode, rawMetrics, ctx);
+    const catalog = getViewCatalog(mode, d, ctx, loadPrefs(ns));
+    let draft = loadPrefs(ns);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'mIos27CustomizeOverlay';
+    overlay.className = 'm-ios27-sheet-backdrop';
+
+    const closeSheet = () => {
+      overlay.remove();
+      document.removeEventListener('keydown', onKeyDown);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') closeSheet();
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    const renderSheetBody = () => {
+      const visibleCount = draft.order.filter(id => !draft.hidden.includes(id)).length;
+      const rowsHtml = draft.order.map((id, idx) => {
+        const item = catalog[id];
+        if (!item) return '';
+        const isVisible = !draft.hidden.includes(id);
+        const isDefault = draft.defaultView === id;
+        return `
+          <div class="m-ios27-pref-row" data-pref-id="${id}">
+            <div class="m-ios27-pref-row__info">
+              <div class="m-ios27-pref-row__title-line">
+                <strong>${esc(item.title)}</strong>
+                ${isDefault ? `<span class="m-ios27-badge">${esc(tr('默认'))}</span>` : ''}
+              </div>
+              <span>${esc(item.desc)}</span>
+            </div>
+            <div class="m-ios27-pref-row__ctrl">
+              ${isVisible && !isDefault ? `<button type="button" class="m-ios27-mini-btn" data-set-default="${id}" title="${esc(tr('设为默认首屏'))}">${esc(tr('设默认'))}</button>` : ''}
+              <button type="button" class="m-ios27-icon-btn" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(tr('上移'))}">↑</button>
+              <button type="button" class="m-ios27-icon-btn" data-move="down" data-idx="${idx}" ${idx === draft.order.length - 1 ? 'disabled' : ''} aria-label="${esc(tr('下移'))}">↓</button>
+              <label class="m-ios27-switch">
+                <input type="checkbox" data-toggle-view="${id}" ${isVisible ? 'checked' : ''} ${isVisible && visibleCount <= 1 ? 'disabled' : ''}>
+                <span></span>
+              </label>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      setSafeHtml(overlay, `
+        <div class="m-ios27-sheet" role="dialog" aria-modal="true" aria-label="${esc(tr('自定义统计视图'))}">
+          <div class="m-ios27-sheet__grabber" aria-hidden="true"></div>
+          <div class="m-ios27-sheet__header">
+            <button type="button" class="m-ios27-sheet__btn" data-reset-prefs="1">${esc(tr('恢复默认'))}</button>
+            <h3>${esc(tr('自定义统计'))}</h3>
+            <button type="button" class="m-ios27-sheet__btn m-ios27-sheet__btn--primary" data-save-prefs="1">${esc(tr('完成'))}</button>
+          </div>
+
+          <div class="m-ios27-sheet__body">
+            <div class="m-ios27-sheet__section">
+              <h4>${esc(tr('视图显示与排序'))}</h4>
+              <div class="m-ios27-sheet__group">${rowsHtml}</div>
+            </div>
+
+            <div class="m-ios27-sheet__section">
+              <h4>${esc(tr('概览三环每日目标'))}</h4>
+              <div class="m-ios27-sheet__group m-ios27-sheet__group--pad">
+                <div class="m-ios27-seg">
+                  <button type="button" class="${draft.goalMode === 'auto' ? 'is-active' : ''}" data-goal-mode="auto">${esc(tr('自动（基于日均）'))}</button>
+                  <button type="button" class="${draft.goalMode === 'custom' ? 'is-active' : ''}" data-goal-mode="custom">${esc(tr('自定义目标'))}</button>
+                </div>
+                ${draft.goalMode === 'custom' ? `
+                  <div class="m-ios27-goal-inputs">
+                    <label>
+                      <span>${esc(tr('每日请求目标（次）'))}</span>
+                      <input type="number" min="1" step="50" id="mIosGoalReqInput" value="${draft.dailyReqGoal}">
+                    </label>
+                    <label>
+                      <span>${esc(tr('每日 Token 目标（K）'))}</span>
+                      <input type="number" min="1" step="50" id="mIosGoalTokInput" value="${draft.dailyTokGoalK}">
+                    </label>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="m-ios27-sheet__section">
+              <h4>${esc(tr('附加卡片'))}</h4>
+              <div class="m-ios27-sheet__group">
+                <div class="m-ios27-pref-row">
+                  <div class="m-ios27-pref-row__info">
+                    <strong>${esc(tr('今日 vs 昨日对比卡'))}</strong>
+                    <span>${esc(tr('在概览视图底部显示今日与昨日快速对比'))}</span>
+                  </div>
+                  <label class="m-ios27-switch">
+                    <input type="checkbox" id="mIosShowCompareToggle" ${draft.showComparisonCard ? 'checked' : ''}>
+                    <span></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+
+      overlay.querySelectorAll('[data-move]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idx'));
+          const dir = btn.getAttribute('data-move');
+          const target = dir === 'up' ? idx - 1 : idx + 1;
+          if (target < 0 || target >= draft.order.length) return;
+          const next = [...draft.order];
+          [next[idx], next[target]] = [next[target], next[idx]];
+          draft.order = next;
+          renderSheetBody();
+        });
+      });
+
+      overlay.querySelectorAll('[data-toggle-view]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const id = cb.getAttribute('data-toggle-view');
+          if (cb.checked) {
+            draft.hidden = draft.hidden.filter(x => x !== id);
+          } else {
+            const visible = draft.order.filter(x => !draft.hidden.includes(x));
+            if (visible.length <= 1) {
+              cb.checked = true;
+              return;
+            }
+            if (!draft.hidden.includes(id)) draft.hidden.push(id);
+            if (draft.defaultView === id) {
+              draft.defaultView = draft.order.find(x => !draft.hidden.includes(x)) || 'overview';
+            }
+          }
+          renderSheetBody();
+        });
+      });
+
+      overlay.querySelectorAll('[data-set-default]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draft.defaultView = btn.getAttribute('data-set-default');
+          renderSheetBody();
+        });
+      });
+
+      overlay.querySelectorAll('[data-goal-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draft.goalMode = btn.getAttribute('data-goal-mode') === 'custom' ? 'custom' : 'auto';
+          renderSheetBody();
+        });
+      });
+
+      const reqIn = overlay.querySelector('#mIosGoalReqInput');
+      const tokIn = overlay.querySelector('#mIosGoalTokInput');
+      const cmpCb = overlay.querySelector('#mIosShowCompareToggle');
+      if (reqIn) reqIn.addEventListener('input', () => { draft.dailyReqGoal = Math.max(1, parseInt(reqIn.value || 1000, 10)); });
+      if (tokIn) tokIn.addEventListener('input', () => { draft.dailyTokGoalK = Math.max(1, parseInt(tokIn.value || 500, 10)); });
+      if (cmpCb) cmpCb.addEventListener('change', () => { draft.showComparisonCard = cmpCb.checked; });
+
+      overlay.querySelector('[data-reset-prefs]')?.addEventListener('click', () => {
+        draft = defaultPrefs(ns);
+        renderSheetBody();
+      });
+
+      overlay.querySelector('[data-save-prefs]')?.addEventListener('click', () => {
+        savePrefs(ns, draft);
+        if (draft.hidden.includes(state[ns].view)) {
+          state[ns].view = draft.defaultView;
+        }
+        closeSheet();
+        render(ns, host, rawMetrics, ctx);
+      });
+    };
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeSheet();
+    });
+
+    document.body.appendChild(overlay);
+    renderSheetBody();
+  }
+
+  function bindEvents(host, mode, rawMetrics, ctx, ns) {
     host.querySelectorAll('[data-view]').forEach(btn => {
       btn.addEventListener('click', () => {
         const v = btn.getAttribute('data-view');
         if (!v || state[ns].view === v) return;
         state[ns].view = v;
-        render(ns, host, ctx._mHealthData || ctx._lastMobileStatsInput, ctx);
+        render(ns, host, rawMetrics, ctx);
       });
     });
 
@@ -855,50 +1091,56 @@
         }
       });
     });
+
+    host.querySelector('[data-open-customize]')?.addEventListener('click', () => {
+      openCustomizeSheet(ns, host, rawMetrics, ctx);
+    });
   }
 
   function render(ns, host, rawMetrics, ctx) {
     if (!host || !rawMetrics) return;
     if (ctx) ctx._lastMobileStatsInput = rawMetrics;
     const mode = ns === 'admin' ? 'admin' : 'user';
+    const prefs = loadPrefs(ns);
     const d = normalizeMetrics(mode, rawMetrics, ctx);
 
-    const validViews = mode === 'user'
-      ? ['forYou', 'overview', 'tokens', 'readiness', 'latency', 'compare']
-      : ['forYou', 'overview', 'tokens', 'readiness', 'models', 'compare'];
-    if (!validViews.includes(state[ns].view)) {
-      state[ns].view = 'overview';
+    const visibleIds = prefs.order.filter(id => !prefs.hidden.includes(id));
+    if (!state[ns].initialized) {
+      state[ns].view = visibleIds.includes(prefs.defaultView) ? prefs.defaultView : (visibleIds[0] || 'overview');
+      state[ns].initialized = true;
+    }
+    if (!visibleIds.includes(state[ns].view)) {
+      state[ns].view = visibleIds[0] || 'overview';
     }
     const activeView = state[ns].view;
 
     let bodyHtml = '';
     if (activeView === 'overview') {
-      bodyHtml = renderOverviewView(mode, d, ctx, ns);
+      bodyHtml = renderOverviewView(mode, d, ctx, prefs);
     } else if (activeView === 'tokens') {
       bodyHtml = renderTokensView(mode, d, ctx);
     } else if (activeView === 'readiness') {
-      bodyHtml = renderReadinessView(mode, d, ctx);
+      bodyHtml = renderReadinessView(mode, d);
     } else if (activeView === 'latency' || activeView === 'models') {
       bodyHtml = renderHeroOrbView(mode, d, ctx, ns);
     } else if (activeView === 'forYou') {
-      bodyHtml = renderForYouView(mode, d, ctx);
+      bodyHtml = renderForYouView(mode, d);
     } else {
       bodyHtml = renderCompareView(mode, d, ctx, ns);
     }
 
-    const html = `
+    setSafeHtml(host, `
       <div class="m-ios27-shell">
-        ${renderTopPills(mode, d, ctx, activeView)}
+        ${renderTopPills(mode, d, ctx, prefs, activeView)}
         ${bodyHtml}
-        ${renderFooterActions(d)}
+        ${renderFooterActions()}
       </div>
-    `;
+    `);
 
-    setSafeHtml(host, html);
     if (typeof global.hydrateFluentIcons === 'function') {
       global.hydrateFluentIcons(host);
     }
-    bindEvents(host, mode, ctx, ns);
+    bindEvents(host, mode, rawMetrics, ctx, ns);
   }
 
   global.CrewRouterStatsMobile = {

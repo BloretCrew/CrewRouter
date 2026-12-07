@@ -3047,6 +3047,370 @@
     margin-top: 4px;
   }
 
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill--edit {
+    gap: 6px;
+    padding: 8px 14px;
+    border-style: dashed;
+    color: var(--lg-accent, #0a84ff);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill--edit .m-ios27-pill__val {
+    color: var(--lg-accent, #0a84ff);
+    font-weight: 600;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__edit-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini {
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-inline-link {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lg-accent, #0a84ff);
+    cursor: pointer;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini__grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini__grid span {
+    font-size: 12px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini__grid strong {
+    font-size: 19px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-label);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-compare-mini__grid small {
+    font-size: 12px;
+    color: var(--m-label-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Customization Bottom Sheet */
+  .blora-page .m-ios27-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.42);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+
+  .blora-page .m-ios27-sheet {
+    width: 100%;
+    max-width: 540px;
+    max-height: 86dvh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 26px 26px 0 0;
+    background: var(--m-glass-bg-strong, rgba(28, 28, 30, 0.96));
+    border-top: 0.5px solid var(--m-separator);
+    color: var(--m-label);
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.28);
+    padding-bottom: env(safe-area-inset-bottom, 12px);
+    overflow: hidden;
+  }
+
+  .blora-page .m-ios27-sheet__grabber {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--m-label-3);
+    margin: 8px auto 2px;
+    flex: none;
+  }
+
+  .blora-page .m-ios27-sheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px 12px;
+    border-bottom: 0.5px solid var(--m-separator);
+    flex: none;
+  }
+
+  .blora-page .m-ios27-sheet__header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--m-label);
+  }
+
+  .blora-page .m-ios27-sheet__btn {
+    border: 0;
+    background: transparent;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--m-label-2);
+    cursor: pointer;
+  }
+
+  .blora-page .m-ios27-sheet__btn--primary {
+    color: var(--lg-accent, #0a84ff);
+    font-weight: 700;
+  }
+
+  .blora-page .m-ios27-sheet__body {
+    overflow-y: auto;
+    padding: 14px 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .blora-page .m-ios27-sheet__section h4 {
+    margin: 0 0 8px 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page .m-ios27-sheet__group {
+    border-radius: 18px;
+    background: var(--m-grouped-bg);
+    border: 0.5px solid var(--m-separator);
+    overflow: hidden;
+  }
+
+  .blora-page .m-ios27-sheet__group--pad {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .blora-page .m-ios27-pref-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+  }
+
+  .blora-page .m-ios27-pref-row + .m-ios27-pref-row {
+    border-top: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page .m-ios27-pref-row__info {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .blora-page .m-ios27-pref-row__title-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .blora-page .m-ios27-pref-row__info strong {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--m-label);
+  }
+
+  .blora-page .m-ios27-pref-row__info span {
+    font-size: 12px;
+    color: var(--m-label-2);
+    line-height: 1.3;
+  }
+
+  .blora-page .m-ios27-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #0a84ff;
+    background: rgba(10, 132, 255, 0.14);
+  }
+
+  .blora-page .m-ios27-pref-row__ctrl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+
+  .blora-page .m-ios27-mini-btn {
+    border: 0.5px solid var(--m-separator);
+    background: transparent;
+    color: var(--lg-accent, #0a84ff);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .blora-page .m-ios27-icon-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 0.5px solid var(--m-separator);
+    background: transparent;
+    color: var(--m-label);
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .blora-page .m-ios27-icon-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  .blora-page .m-ios27-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 26px;
+    flex: none;
+    cursor: pointer;
+  }
+
+  .blora-page .m-ios27-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .blora-page .m-ios27-switch span {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--m-label-3);
+    transition: background-color 0.2s ease;
+  }
+
+  .blora-page .m-ios27-switch span::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+    transition: transform 0.2s ease;
+  }
+
+  .blora-page .m-ios27-switch input:checked + span {
+    background: #30d158;
+  }
+
+  .blora-page .m-ios27-switch input:checked + span::after {
+    transform: translateX(18px);
+  }
+
+  .blora-page .m-ios27-switch input:disabled + span {
+    opacity: 0.55;
+  }
+
+  .blora-page .m-ios27-seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(120, 120, 128, 0.16);
+  }
+
+  .blora-page .m-ios27-seg button {
+    border: 0;
+    border-radius: 9px;
+    padding: 7px 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    background: transparent;
+    color: var(--m-label-2);
+    cursor: pointer;
+  }
+
+  .blora-page .m-ios27-seg button.is-active {
+    background: var(--m-grouped-bg);
+    color: var(--m-label);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  }
+
+  .blora-page .m-ios27-goal-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .blora-page .m-ios27-goal-inputs label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .blora-page .m-ios27-goal-inputs span {
+    font-size: 12px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page .m-ios27-goal-inputs input {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 0.5px solid var(--m-separator);
+    background: transparent;
+    color: var(--m-label);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* ==================================================================
      API Keys (#apiKeysPage) — 2+1 overview grid & horizontal tags
      ================================================================== */
