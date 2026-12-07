@@ -60,6 +60,7 @@
         setBloraState('modelLibraryContent', 'success');
         this._updateLibraryHiddenButtons();
         this._updateLibraryBindingBar();
+        window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
         this._initLibraryStickyBar();
         this._syncLibraryStickyControlsFromState();
 

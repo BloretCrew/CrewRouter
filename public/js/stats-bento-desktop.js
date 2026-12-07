@@ -1014,8 +1014,173 @@
     }));
   }
 
+  function renderPillsHtml(ariaLabel, items) {
+    return `
+      <nav class="cr-health-pills" aria-label="${esc(ariaLabel)}">
+        ${items.map((it) => {
+          if (it.iconOnly) {
+            return `
+              <button type="button" class="cr-health-pill is-icon-only" ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+                <span class="cr-health-pill-icon">${it.icon}</span>
+              </button>`;
+          }
+          return `
+            <button type="button" class="cr-health-pill" ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
+              <span class="cr-health-pill-icon">${it.icon}</span>
+              <span class="cr-health-pill-meta">
+                <span class="cr-health-pill-label">${esc(it.label)}</span>
+                <span class="cr-health-pill-val">${esc(it.val)}</span>
+              </span>
+            </button>`;
+        }).join('')}
+      </nav>`;
+  }
+
+  function renderUserModelLibraryPills(appCtx) {
+    const host = document.getElementById('userModelLibraryPills');
+    if (!host || !appCtx) return;
+    const teams = Array.isArray(appCtx._libraryData?.teams) ? appCtx._libraryData.teams : [];
+    const providerIds = new Set();
+    let totalModels = 0;
+    let starredModels = 0;
+    let loadedModels = 0;
+    let passedModels = 0;
+    teams.forEach((team) => {
+      (team.providers || []).forEach((p) => {
+        if (p.provider_id != null) providerIds.add(String(p.provider_id));
+        const cnt = Number(p.model_count ?? p.visible_model_count ?? (p.models ? p.models.length : 0)) || 0;
+        totalModels += cnt;
+        if (Array.isArray(p.models)) {
+          p.models.forEach((m) => {
+            loadedModels++;
+            if (m.is_starred) starredModels++;
+            if (m.test_status === 'pass' || m.last_test_status === 'pass') passedModels++;
+          });
+        }
+      });
+    });
+
+    const keys = Array.isArray(appCtx._libraryKeys) ? appCtx._libraryKeys : [];
+    const cur = appCtx._libraryCurrentModel;
+    const curLabel = cur ? (cur.display_name || cur.name || cur.model_name || tr('已绑定')) : tr('未绑定');
+    const shortCur = curLabel.length > 18 ? `${curLabel.slice(0, 17)}…` : curLabel;
+    const healthPct = loadedModels > 0 ? Math.round((passedModels / loadedModels) * 100) : (totalModels > 0 ? 100 : 0);
+
+    setContainerHtml('userModelLibraryPills', renderPillsHtml(tr('模型库概览'), [
+      {
+        iconOnly: true,
+        icon: pillPulseIcon(),
+        title: tr('前往统计信息'),
+        onClick: "app.navigateTo('stats')"
+      },
+      {
+        icon: miniScoreRingSvg(healthPct, '#0ea5e9'),
+        label: tr('可用模型'),
+        val: `${totalModels.toLocaleString()} ${tr('个')}`,
+        title: tr('全部可见模型数量'),
+        onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        icon: threeRingsSvg(Math.min(100, providerIds.size * 12), Math.min(100, teams.length * 25), healthPct, 26),
+        label: tr('供应商 · Team'),
+        val: `${providerIds.size} ${tr('家')} · ${teams.length}`,
+        title: tr('查看供应商与额度'),
+        onClick: "document.getElementById('providerQuotaSection')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        icon: pillBoltIcon(),
+        label: tr('当前绑定'),
+        val: shortCur,
+        title: curLabel,
+        onClick: "document.getElementById('modelLibraryBindingBar')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        icon: pillMatrixIcon(),
+        label: 'API Key',
+        val: `${keys.length} ${tr('个')}`,
+        title: tr('管理 API Key'),
+        onClick: "app.navigateTo('apiKeys')"
+      },
+      {
+        icon: pillCoinIcon(),
+        label: starredModels > 0 ? tr('已收藏模型') : tr('我的上游'),
+        val: starredModels > 0 ? `${starredModels} ${tr('个')}` : tr('自定义'),
+        title: tr('管理自有上游供应商'),
+        onClick: "app.navigateTo('myUpstream')"
+      }
+    ]));
+  }
+
+  function renderAdminModelLibraryPills(libCtx) {
+    const host = document.getElementById('adminModelLibraryPills');
+    if (!host || !libCtx) return;
+    const stats = libCtx.stats || {};
+    const totalModels = Number(stats.model_count ?? stats.total_models ?? stats.models ?? 0) || 0;
+    const enabledModels = stats.enabled_models != null ? Number(stats.enabled_models) : null;
+    const totalProviders = Number(libCtx.total ?? (libCtx.providers || []).length) || 0;
+    const teams = Array.isArray(libCtx.teams) ? libCtx.teams : [];
+    const activeTeam = libCtx.teamId
+      ? (teams.find((tm) => String(tm.id) === String(libCtx.teamId))?.name || `TEAM #${libCtx.teamId}`)
+      : tr('系统全局');
+    const shortTeam = activeTeam.length > 14 ? `${activeTeam.slice(0, 13)}…` : activeTeam;
+
+    const filters = libCtx.filters || {};
+    const activeFilterCount = ['q', 'provider', 'series', 'tag', 'test', 'systemEnabled', 'teamEnabled']
+      .filter((k) => Boolean(filters[k])).length;
+
+    const modelPct = enabledModels != null && totalModels > 0
+      ? Math.round((enabledModels / totalModels) * 100)
+      : (totalModels > 0 ? 100 : 0);
+
+    setContainerHtml('adminModelLibraryPills', renderPillsHtml(tr('管理模型库概览'), [
+      {
+        iconOnly: true,
+        icon: pillPulseIcon(),
+        title: tr('刷新模型库'),
+        onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"refresh\"]')?.click()"
+      },
+      {
+        icon: miniScoreRingSvg(modelPct, '#0ea5e9'),
+        label: tr('系统模型'),
+        val: `${totalModels.toLocaleString()} ${tr('个')}`,
+        title: tr('打开模型管理'),
+        onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-models\"]')?.click()"
+      },
+      {
+        icon: threeRingsSvg(Math.min(100, totalProviders * 10), Math.min(100, teams.length * 20), modelPct, 26),
+        label: tr('供应商目录'),
+        val: `${totalProviders.toLocaleString()} ${tr('家')}`,
+        title: tr('打开供应商管理'),
+        onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-providers\"]')?.click()"
+      },
+      {
+        icon: pillBoltIcon(),
+        label: tr('当前作用域'),
+        val: shortTeam,
+        title: activeTeam,
+        onClick: "document.querySelector('#adminModelLibraryPage .aml-scope')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        icon: pillMatrixIcon(),
+        label: tr('筛选状态'),
+        val: activeFilterCount > 0 ? `${activeFilterCount} ${tr('项生效')}` : tr('全部展示'),
+        title: tr('跳转筛选栏'),
+        onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        icon: pillCoinIcon(),
+        label: tr('TEAM 数量'),
+        val: `${teams.length} ${tr('个')}`,
+        title: tr('管理 TEAM'),
+        onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-teams\"]')?.click()"
+      }
+    ]));
+  }
+
   global.CrewRouterStatsBento = {
     renderUser,
-    renderAdmin
+    renderAdmin,
+    renderUserModelLibraryPills,
+    renderAdminModelLibraryPills
   };
 })(window);

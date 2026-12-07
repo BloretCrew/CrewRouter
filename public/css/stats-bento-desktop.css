@@ -158,6 +158,17 @@
   }
 
   /* ---------- Top Status Pill Bar ---------- */
+  .cr-library-pills-host {
+    display: none;
+  }
+
+  @media (min-width: 641px) {
+    .cr-library-pills-host {
+      display: block;
+      margin-block-end: 14px;
+    }
+  }
+
   .cr-health-pills {
     display: flex;
     align-items: center;

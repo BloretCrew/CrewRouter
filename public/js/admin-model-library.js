@@ -81,6 +81,7 @@
       if (this.total != null) {
         this.renderListSummary(this.total, this.stats?.model_count ?? '—');
         this.renderDirectory();
+        window.CrewRouterStatsBento?.renderAdminModelLibraryPills(this);
         for (const [id, group] of this.groups) {
           if (group.error) {
             const grid = this.providerElement(id)?.querySelector('.aml-model-grid');
@@ -135,6 +136,7 @@
             <select data-filter="sort" data-sticky class="model-library-sticky-select model-library-sticky-sort" aria-label="${html('排序')}">${sortOptions}</select>
           </div>
         </div>
+        <div id="adminModelLibraryPills" class="cr-library-pills-host"></div>
         <header class="aml-header model-library-header">
           <div class="aml-header-copy model-library-header-left">
             <h2>${html('模型库')}</h2>
@@ -439,6 +441,7 @@
         this.updateOptions(data);
         this.renderListSummary(this.total, this.stats.model_count ?? this.stats.total_models ?? this.stats.models ?? '—');
         this.renderDirectory();
+        window.CrewRouterStatsBento?.renderAdminModelLibraryPills(this);
         await Promise.all(this.providers.filter(provider => this.expanded.has(providerId(provider))).map(provider => this.loadProvider(providerId(provider))));
       } catch (error) {
         if (generation !== this.generation || error.name === 'AbortError' || !this.container) return;
