@@ -264,7 +264,8 @@ async function navigateConsole(page, base, route = '/console#bloraAgent/chat') {
   await until(() => page.js("document.querySelector('#bloraAgentPage')?.classList.contains('active')"), 20000, 'Blora Agent page');
 }
 
-const CLI = '/tmp/consumer-beta4/node_modules/.bin/blora-connector';
+const CLI = path.join(process.env.BLORA_CONSUMER_DIR || path.join(os.tmpdir(), 'blora-consumer-beta4'),
+  'node_modules/.bin/blora-connector');
 
 async function verifyBrowser({ base, connectorId, secret, pool, userId, output, username, password }) {
   const browserBase = base.replace('127.0.0.1', 'localhost');

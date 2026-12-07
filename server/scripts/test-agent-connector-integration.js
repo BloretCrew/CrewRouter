@@ -17,10 +17,20 @@ const { WebSocket } = require('ws');
 const { createCluster } = require('./test-oauth-clients-postgres');
 const { CliClient } = require('../../cli/lib/client');
 const { loginPassword } = require('../../cli/lib/auth');
-const { createConnectorHost } = require('/tmp/consumer-beta4/node_modules/@bloret-crew/blora-agent-sdk/connector-host.js');
 
-const CLI = '/tmp/consumer-beta4/node_modules/.bin/blora-connector';
-const SDK = '/tmp/consumer-beta4/node_modules/@bloret-crew/blora-agent-sdk';
+// Published beta.4 packages live outside this repo, so point BLORA_CONSUMER_DIR
+// at an install root such as:
+//   npm install --prefix /tmp/blora-consumer-beta4 \
+//     @bloret-crew/blora-agent-sdk@27.0.0-beta.4 \
+//     @bloret-crew/blora-connector@27.0.0-beta.4
+const CONSUMER_DIR = process.env.BLORA_CONSUMER_DIR || path.join(os.tmpdir(), 'blora-consumer-beta4');
+const SDK = path.join(CONSUMER_DIR, 'node_modules/@bloret-crew/blora-agent-sdk');
+const CLI = path.join(CONSUMER_DIR, 'node_modules/.bin/blora-connector');
+if (!fs.existsSync(path.join(SDK, 'connector-host.js'))) {
+  throw new Error(`Published beta.4 SDK not found in ${CONSUMER_DIR}. ` +
+    `Install it there or set BLORA_CONSUMER_DIR to an existing install root.`);
+}
+const { createConnectorHost } = require(path.join(SDK, 'connector-host.js'));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -129,7 +139,7 @@ function sdkDaemon() {
 }
 
 async function verifyPublishedSdk(wsUrl, connectorId, connectorName, token, browser) {
-  const connectModule = await import('/tmp/consumer-beta4/node_modules/@bloret-crew/blora-connector/src/ws-client.js');
+  const connectModule = await import(path.join(CONSUMER_DIR, 'node_modules/@bloret-crew/blora-connector/src/ws-client.js'));
   const transport = await connectModule.connectWebSocket(wsUrl, { token });
   const daemon = sdkDaemon();
   const host = createConnectorHost({ daemon, transport,
