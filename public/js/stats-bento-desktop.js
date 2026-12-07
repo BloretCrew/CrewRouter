@@ -152,17 +152,18 @@
   }
 
   /* Mini Ring SVG for Top Pills */
-  function miniScoreRingSvg(pct, color) {
+  function miniScoreRingSvg(pct, color, centerText) {
     const s = 26;
     const r = 9.5;
     const c = 2 * Math.PI * r;
     const offset = c * (1 - clampPct(pct, pct > 0) / 100);
+    const label = centerText != null ? String(centerText) : String(Math.round(pct));
     return `
       <svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
         <circle cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-opacity="0.2" stroke-width="3"/>
         <circle cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"
           stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 13 13)"/>
-        <text x="13" y="16" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">${Math.round(pct)}</text>
+        <text x="13" y="16" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">${esc(label)}</text>
       </svg>`;
   }
 
@@ -1039,32 +1040,38 @@
   function renderUserModelLibraryPills(appCtx) {
     const host = document.getElementById('userModelLibraryPills');
     if (!host || !appCtx) return;
-    const teams = Array.isArray(appCtx._libraryData?.teams) ? appCtx._libraryData.teams : [];
+    const libData = appCtx._libraryData || {};
+    const teams = Array.isArray(libData.teams) ? libData.teams : [];
     const providerIds = new Set();
-    let totalModels = 0;
-    let starredModels = 0;
-    let loadedModels = 0;
-    let passedModels = 0;
+    let countedModels = 0;
     teams.forEach((team) => {
       (team.providers || []).forEach((p) => {
         if (p.provider_id != null) providerIds.add(String(p.provider_id));
-        const cnt = Number(p.model_count ?? p.visible_model_count ?? (p.models ? p.models.length : 0)) || 0;
-        totalModels += cnt;
-        if (Array.isArray(p.models)) {
-          p.models.forEach((m) => {
-            loadedModels++;
-            if (m.is_starred) starredModels++;
-            if (m.test_status === 'pass' || m.last_test_status === 'pass') passedModels++;
-          });
-        }
+        countedModels += Number(p.model_count ?? p.visible_model_count ?? (p.models ? p.models.length : 0)) || 0;
       });
     });
 
+    const totalModels = Number(libData.total_models ?? countedModels) || 0;
+    const starredList = Array.isArray(libData.starred_models) ? libData.starred_models : [];
+    const seriesList = Array.isArray(libData.available_series) ? libData.available_series : [];
+
     const keys = Array.isArray(appCtx._libraryKeys) ? appCtx._libraryKeys : [];
-    const cur = appCtx._libraryCurrentModel;
-    const curLabel = cur ? (cur.display_name || cur.name || cur.model_name || tr('已绑定')) : tr('未绑定');
+    const activeKey = typeof appCtx._getSelectedLibraryKey === 'function'
+      ? (appCtx._getSelectedLibraryKey() || keys[0])
+      : keys[0];
+    const curGlobal = appCtx._libraryCurrentModel;
+    const currentMatchesKey = curGlobal && activeKey
+      && String(curGlobal.id) === String(activeKey.current_model_id || curGlobal.id);
+    const curLabel = (activeKey && activeKey.current_model_name)
+      || (currentMatchesKey ? (curGlobal.name || curGlobal.display_name) : '')
+      || tr('未绑定');
     const shortCur = curLabel.length > 18 ? `${curLabel.slice(0, 17)}…` : curLabel;
-    const healthPct = loadedModels > 0 ? Math.round((passedModels / loadedModels) * 100) : (totalModels > 0 ? 100 : 0);
+
+    const testedStarred = starredList.filter((m) => m.test_ok === true || m.test_ok === false);
+    const passedStarred = starredList.filter((m) => m.test_ok === true);
+    const starredPassPct = testedStarred.length > 0
+      ? Math.round((passedStarred.length / testedStarred.length) * 100)
+      : (totalModels > 0 ? Math.min(100, Math.round((seriesList.length / Math.max(seriesList.length, 1)) * 100)) : 0);
 
     setContainerHtml('userModelLibraryPills', renderPillsHtml(tr('模型库概览'), [
       {
@@ -1074,17 +1081,17 @@
         onClick: "app.navigateTo('stats')"
       },
       {
-        icon: miniScoreRingSvg(healthPct, '#0ea5e9'),
+        icon: miniScoreRingSvg(starredPassPct, '#0ea5e9', seriesList.length || totalModels),
         label: tr('可用模型'),
-        val: `${totalModels.toLocaleString()} ${tr('个')}`,
-        title: tr('全部可见模型数量'),
+        val: `${totalModels.toLocaleString()} ${tr('个')}${seriesList.length ? ` · ${seriesList.length} ${tr('系列')}` : ''}`,
+        title: tr('全部可见模型与系列'),
         onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
-        icon: threeRingsSvg(Math.min(100, providerIds.size * 12), Math.min(100, teams.length * 25), healthPct, 26),
+        icon: threeRingsSvg(Math.min(100, providerIds.size * 12), Math.min(100, teams.length * 25), starredPassPct, 26),
         label: tr('供应商 · Team'),
         val: `${providerIds.size} ${tr('家')} · ${teams.length}`,
-        title: tr('查看供应商与额度'),
+        title: tr('查看供应商额度'),
         onClick: "document.getElementById('providerQuotaSection')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
@@ -1096,17 +1103,17 @@
       },
       {
         icon: pillMatrixIcon(),
+        label: tr('星标模型'),
+        val: `${starredList.length} ${tr('个')}`,
+        title: tr('查看已星标模型'),
+        onClick: "document.getElementById('modelLibraryContent')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
+      },
+      {
+        icon: pillCoinIcon(),
         label: 'API Key',
         val: `${keys.length} ${tr('个')}`,
         title: tr('管理 API Key'),
         onClick: "app.navigateTo('apiKeys')"
-      },
-      {
-        icon: pillCoinIcon(),
-        label: starredModels > 0 ? tr('已收藏模型') : tr('我的上游'),
-        val: starredModels > 0 ? `${starredModels} ${tr('个')}` : tr('自定义'),
-        title: tr('管理自有上游供应商'),
-        onClick: "app.navigateTo('myUpstream')"
       }
     ]));
   }
@@ -1116,9 +1123,13 @@
     if (!host || !libCtx) return;
     const stats = libCtx.stats || {};
     const totalModels = Number(stats.model_count ?? stats.total_models ?? stats.models ?? 0) || 0;
-    const enabledModels = stats.enabled_models != null ? Number(stats.enabled_models) : null;
-    const totalProviders = Number(libCtx.total ?? (libCtx.providers || []).length) || 0;
+    const systemEnabled = Number(stats.system_enabled_count ?? 0) || 0;
+    const availableCount = Number(stats.available_count ?? systemEnabled) || 0;
+    const teamEnabled = stats.team_enabled_count != null ? Number(stats.team_enabled_count) : null;
+    const totalProviders = Number(stats.provider_count ?? libCtx.total ?? (libCtx.providers || []).length) || 0;
     const teams = Array.isArray(libCtx.teams) ? libCtx.teams : [];
+    const seriesCount = Array.isArray(libCtx.optionData?.series) ? libCtx.optionData.series.length : 0;
+
     const activeTeam = libCtx.teamId
       ? (teams.find((tm) => String(tm.id) === String(libCtx.teamId))?.name || `TEAM #${libCtx.teamId}`)
       : tr('系统全局');
@@ -1128,9 +1139,9 @@
     const activeFilterCount = ['q', 'provider', 'series', 'tag', 'test', 'systemEnabled', 'teamEnabled']
       .filter((k) => Boolean(filters[k])).length;
 
-    const modelPct = enabledModels != null && totalModels > 0
-      ? Math.round((enabledModels / totalModels) * 100)
-      : (totalModels > 0 ? 100 : 0);
+    const availPct = totalModels > 0 ? Math.round((availableCount / totalModels) * 100) : 0;
+    const sysPct = totalModels > 0 ? Math.round((systemEnabled / totalModels) * 100) : 0;
+    const teamPct = teamEnabled != null && totalModels > 0 ? Math.round((teamEnabled / totalModels) * 100) : availPct;
 
     setContainerHtml('adminModelLibraryPills', renderPillsHtml(tr('管理模型库概览'), [
       {
@@ -1140,16 +1151,16 @@
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"refresh\"]')?.click()"
       },
       {
-        icon: miniScoreRingSvg(modelPct, '#0ea5e9'),
-        label: tr('系统模型'),
-        val: `${totalModels.toLocaleString()} ${tr('个')}`,
-        title: tr('打开模型管理'),
+        icon: miniScoreRingSvg(availPct, '#0ea5e9'),
+        label: tr('可用模型'),
+        val: `${availableCount.toLocaleString()} / ${totalModels.toLocaleString()}`,
+        title: tr('当前可用模型 / 总模型数'),
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-models\"]')?.click()"
       },
       {
-        icon: threeRingsSvg(Math.min(100, totalProviders * 10), Math.min(100, teams.length * 20), modelPct, 26),
-        label: tr('供应商目录'),
-        val: `${totalProviders.toLocaleString()} ${tr('家')}`,
+        icon: threeRingsSvg(sysPct, availPct, teamPct, 26),
+        label: tr('系统启用 · 供应商'),
+        val: `${systemEnabled.toLocaleString()} ${tr('个')} · ${totalProviders} ${tr('家')}`,
         title: tr('打开供应商管理'),
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-providers\"]')?.click()"
       },
@@ -1162,15 +1173,15 @@
       },
       {
         icon: pillMatrixIcon(),
-        label: tr('筛选状态'),
-        val: activeFilterCount > 0 ? `${activeFilterCount} ${tr('项生效')}` : tr('全部展示'),
+        label: activeFilterCount > 0 ? tr('筛选状态') : tr('模型系列'),
+        val: activeFilterCount > 0 ? `${activeFilterCount} ${tr('项生效')}` : `${seriesCount} ${tr('个系列')}`,
         title: tr('跳转筛选栏'),
         onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
         icon: pillCoinIcon(),
-        label: tr('TEAM 数量'),
-        val: `${teams.length} ${tr('个')}`,
+        label: teamEnabled != null ? tr('TEAM 已授权') : tr('TEAM 数量'),
+        val: teamEnabled != null ? `${teamEnabled.toLocaleString()} ${tr('个')}` : `${teams.length} ${tr('个')}`,
         title: tr('管理 TEAM'),
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-teams\"]')?.click()"
       }

@@ -181,6 +181,7 @@
           </div>`);
         this._renderLibraryKeySelector();
         this._renderLibraryStickyKeyBtn();
+        window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
         return;
       }
 
@@ -213,6 +214,7 @@
         this._loadModelUptimeForIds([String(modelId)]);
       }
       this._renderLibraryStickyKeyBtn();
+      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
     },
 
     async openLibraryRouteParametersDialog() {
@@ -360,6 +362,7 @@
       </div>`;
       setHTML(chipsContainer, html);
       this._renderLibraryStickyKeyBtn();
+      window.CrewRouterStatsBento?.renderUserModelLibraryPills(this);
     },
 
     toggleLibraryKeysExpand() {
