@@ -1,4 +1,21 @@
 const API = '/api/user/model-trace';
+// crypto.randomUUID 只在安全上下文及较新的浏览器中可用；HTTP 局域网访问时回退到 getRandomValues。
+function fallbackUUID() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+function randomUUID() {
+  return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : fallbackUUID();
+}
+// 指纹挑战生成脚本直接调用全局 crypto.randomUUID。
+if (typeof globalThis.crypto?.randomUUID !== 'function' && typeof globalThis.crypto?.getRandomValues === 'function') {
+  try {
+    Object.defineProperty(globalThis.crypto, 'randomUUID', { configurable: true, writable: true, value: fallbackUUID });
+  } catch (_) { /* 仅影响挑战 id，无法补丁时仍可生成挑战内容。 */ }
+}
 const tr = (text) => window.t ? window.t(text) : text;
 const esc = (value) => window.escapeHtml(String(value ?? ''));
 const put = (node, content) => window.setHTML(node, content);
@@ -197,7 +214,7 @@ async function start(state) {
   if (!confirmed || dialogState !== state || state.submitting) return;
   if (state.body.querySelector('[data-trace-model]').value !== modelId || state.body.querySelector('[data-trace-key]').value !== keyId) return;
   state.submitting = true;
-  state.idempotencyKey ||= crypto.randomUUID();
+  state.idempotencyKey ||= randomUUID();
   const controls = [...state.body.querySelectorAll('select, [data-trace-action="start"]')];
   controls.forEach(node => { node.disabled = true; });
   try {

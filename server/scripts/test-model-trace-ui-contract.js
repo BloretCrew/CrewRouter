@@ -74,7 +74,17 @@ async function main() {
   assert.doesNotMatch(html, /\[object Object\]/);
   context.bankSummary = { bank_hash: 'summary-hash' };
   assert.match(vm.runInContext('resultHTML({results: []}, 1)', context), /summary-hash/);
-  console.log('ModelTrace UI contract: PASS; shared core, validated bank loading, manual analyze argument order, results/display_name/profile_similarity, metadata/summary versions and input bounds; no model calls.');
+  const { randomFillSync } = require('node:crypto');
+  const fallbackSource = extract('function fallbackUUID(', 'function randomUUID(');
+  const pickerSource = extract('function randomUUID(', '// 指纹挑战生成脚本');
+  const shimSource = extract('// 指纹挑战生成脚本', 'const tr = ');
+  const shimCrypto = { getRandomValues: array => randomFillSync(array) };
+  const shimContext = vm.createContext({ Uint8Array, Array, crypto: shimCrypto });
+  const ids = vm.runInContext(`${fallbackSource}\n${pickerSource}\n${shimSource}\nArray.from({length: 16}, () => crypto.randomUUID())`, shimContext);
+  assert.equal(typeof shimCrypto.randomUUID, 'function');
+  assert.equal(new Set(ids).size, 16);
+  for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  console.log('ModelTrace UI contract: PASS; shared core, validated bank loading, manual analyze argument order, results/display_name/profile_similarity, metadata/summary versions, input bounds and UUID fallback; no model calls.');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
