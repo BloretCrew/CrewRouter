@@ -212,6 +212,7 @@
       this._summaryModalSessionKey = null;
       this._summaryError = null;
       this._detailCursor = null;
+      this._detailFirstRecord = null;
       this._setSummaryRegenDisabled(false);
       // 清空上一会话的顶部内联总结容器，避免串会话
       const inlineEl = document.getElementById('sessionSummaryInline');
@@ -293,51 +294,20 @@
           setHTML(timeline, '');
           // refresh / 首次加载都从空白时间线开始。
           this._detailCursor = null;
-          this._detailFirstRecordEvents = null;
+          this._detailFirstRecord = null;
         }
 
         const records = Array.isArray(data.records) ? data.records : [];
         // buildDetailRecords 只在当前页内按相邻记录去除上下文前缀；游标保证记录不重复。
-        // 跨页只检查旧页首记录与已渲染首记录这一条边界：旧页上下文是新页上下文的前缀。
-        if (page > 1 && records.length && Array.isArray(this._detailFirstRecordEvents) && this._detailFirstRecordEvents.length) {
-          const boundary = this._detailFirstRecordEvents.map(event => JSON.stringify(event));
-          const boundaryRecord = records[0];
-          const incoming = Array.isArray(boundaryRecord.events) ? boundaryRecord.events : [];
-          const incomingSigs = incoming.map(event => JSON.stringify(event));
-          let overlap = 0;
-          while (overlap < incomingSigs.length && overlap < boundary.length && incomingSigs[overlap] === boundary[overlap]) overlap++;
-          if (overlap >= Math.ceil(incomingSigs.length / 2)) boundaryRecord.events = incoming.slice(overlap);
+        // 翻页加载更早一页时，旧页已完整渲染截至该页末尾的上下文，需要把原首条记录中重叠的前缀裁掉。
+        if (page > 1 && records.length && this._detailFirstRecord && Array.isArray(this._detailFirstRecord.events) && this._detailFirstRecord.events.length) {
+          this._dedupBoundaryRecord(timeline, records, this._detailFirstRecord);
         }
         if (records.length) {
-          const firstEvents = Array.isArray(records[0].events) ? records[0].events : [];
-          this._detailFirstRecordEvents = firstEvents.slice();
+          const first = records[0];
+          this._detailFirstRecord = { ...first, events: Array.isArray(first.events) ? first.events.slice() : [] };
         }
-        const frag = records.map(record => {
-          const evts = Array.isArray(record.events) ? record.events : [];
-
-          // eventsCount 为原始事件数；被抑制的重放数 = 原始数 - 实际渲染数
-          const suppressed = Math.max(Number(record.eventsCount || 0) - evts.length, 0);
-          // 连续工具折叠：≥3 个连续工具事件合并为客户端风格摘要行（可展开明细）
-          const groups = groupToolRuns(evts);
-          const eventsHtml = groups.map(g => {
-            if (g.type === 'single') return this.renderTimelineEvent(g.event);
-            if (g.type === 'thinking_summary') return this.renderThinkingSummaryRow(g);
-            return this.renderToolSummaryRow(g);
-          }).join('');
-          return `
-            <li>
-              <div class="timeline-record-head">
-                <span title="${escapeHtml(new Date(record.ts).toISOString())}">${escapeHtml(CRTime.formatTime(record.ts, { mode: 'time' }))}</span>
-                <span>${this._libIcon('text.bubble', 12)} ${escapeHtml(record.model ? String(record.model).slice(0, 20) : '-')}</span>
-                <span>${this._formatBigNumber(Number(record.tokens || 0))} Token</span>
-                ${Number(record.cachedTokens || 0) ? `<span class="timeline-record-cached">${t('缓存')} ${this._formatBigNumber(Number(record.cachedTokens || 0))}</span>` : ''}
-                ${record.latencyMs != null ? `<span>${(record.latencyMs / 1000).toFixed(1)}s</span>` : ''}
-                ${record.eventsTruncated ? `<span class="merged-tag">${t('已折叠 {count} 个旧事件', { count: suppressed })}</span>` : suppressed > 0 ? `<span class="merged-tag">${t('上下文重放')} +${suppressed}</span>` : `${evts.length} ${t('个事件')}`}${Number(record.repeatCount || 0) > 1 ? ` · <span class="merged-tag">${t('重复')} ×${record.repeatCount}</span>` : ''}
-              </div>
-              ${ModelIdentity.session(record)}
-              ${eventsHtml}
-            </li>`;
-        }).join('');
+        const frag = records.map(record => this._renderTimelineRecord(record)).join('');
         if (page === 1) timeline.insertAdjacentHTML('beforeend', frag);
         else if (frag) timeline.insertAdjacentHTML('afterbegin', frag);
         this._removeDetailLoadError();
@@ -378,6 +348,65 @@
           queueMicrotask(() => this.loadSessionMessages(sessionKey, page + 1));
         }
       }
+    },
+
+    _dedupBoundaryRecord(timeline, olderRecords, boundaryRecord) {
+      const olderSigs = olderRecords.flatMap(r => (Array.isArray(r.events) ? r.events : [])).map(e => JSON.stringify(e));
+      const boundaryEvents = boundaryRecord.events;
+      const boundarySigs = boundaryEvents.map(e => JSON.stringify(e));
+      if (!olderSigs.length || !boundarySigs.length) return;
+
+      let overlap = 0;
+      while (overlap < olderSigs.length && overlap < boundarySigs.length && olderSigs[overlap] === boundarySigs[overlap]) {
+        overlap++;
+      }
+      // 当 boundaryRecord 因超长被截断时，其首条事件可能衔接在 olderSigs 尾部而非起点。
+      if (overlap === 0 && boundaryRecord.eventsTruncated) {
+        const anchor = olderSigs.indexOf(boundarySigs[0]);
+        if (anchor >= 0) {
+          let tailMatch = 0;
+          while (anchor + tailMatch < olderSigs.length && tailMatch < boundarySigs.length &&
+              olderSigs[anchor + tailMatch] === boundarySigs[tailMatch]) {
+            tailMatch++;
+          }
+          if (anchor + tailMatch === olderSigs.length) overlap = tailMatch;
+        }
+      }
+      const singleSystemOnly = overlap === 1 && boundaryEvents[0]?.type === 'text' && boundaryEvents[0]?.role === 'system' && olderSigs.length > 1;
+      if (overlap <= 0 || singleSystemOnly) return;
+
+      boundaryRecord.events = boundaryEvents.slice(overlap);
+      boundaryRecord.eventsTruncated = false;
+      const firstEl = timeline.firstElementChild;
+      if (firstEl && firstEl.tagName === 'LI' && !firstEl.classList.contains('session-timeline__notice')) {
+        firstEl.outerHTML = this._renderTimelineRecord(boundaryRecord);
+      }
+    },
+
+    _renderTimelineRecord(record) {
+      const evts = Array.isArray(record.events) ? record.events : [];
+      // eventsCount 为原始事件数；被抑制的重放数 = 原始数 - 实际渲染数
+      const suppressed = Math.max(Number(record.eventsCount || 0) - evts.length, 0);
+      // 连续工具折叠：≥3 个连续工具事件合并为客户端风格摘要行（可展开明细）
+      const groups = groupToolRuns(evts);
+      const eventsHtml = groups.map(g => {
+        if (g.type === 'single') return this.renderTimelineEvent(g.event);
+        if (g.type === 'thinking_summary') return this.renderThinkingSummaryRow(g);
+        return this.renderToolSummaryRow(g);
+      }).join('');
+      return `
+        <li>
+          <div class="timeline-record-head">
+            <span title="${escapeHtml(new Date(record.ts).toISOString())}">${escapeHtml(CRTime.formatTime(record.ts, { mode: 'time' }))}</span>
+            <span>${this._libIcon('text.bubble', 12)} ${escapeHtml(record.model ? String(record.model).slice(0, 20) : '-')}</span>
+            <span>${this._formatBigNumber(Number(record.tokens || 0))} Token</span>
+            ${Number(record.cachedTokens || 0) ? `<span class="timeline-record-cached">${t('缓存')} ${this._formatBigNumber(Number(record.cachedTokens || 0))}</span>` : ''}
+            ${record.latencyMs != null ? `<span>${(record.latencyMs / 1000).toFixed(1)}s</span>` : ''}
+            ${record.eventsTruncated ? `<span class="merged-tag">${t('已折叠 {count} 个旧事件', { count: suppressed })}</span>` : suppressed > 0 ? `<span class="merged-tag">${t('上下文重放')} +${suppressed}</span>` : `${evts.length} ${t('个事件')}`}${Number(record.repeatCount || 0) > 1 ? ` · <span class="merged-tag">${t('重复')} ×${record.repeatCount}</span>` : ''}
+          </div>
+          ${ModelIdentity.session(record)}
+          ${eventsHtml}
+        </li>`;
     },
 
     _updateSessionMoreButton(button, state) {

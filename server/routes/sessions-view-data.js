@@ -376,6 +376,87 @@ function buildExcerpt(text, keyword) {
   return prefix + highlighted + suffix;
 }
 
+function isSystemTextEvent(event) {
+  return Boolean(event && event.type === 'text' && event.role === 'system');
+}
+
+function appendResponseEvents(messageEvents, row) {
+  let events = messageEvents;
+  const reasoningText = String(row.reasoning_content || '').trim();
+  const reasoningHead = truncStr(reasoningText, LIMIT_THINKING);
+  const cleanedResponse = cleanDisplayText(String(row.response || ''));
+  const responseText = truncStr(cleanedResponse, LIMIT_TEXT);
+  if (!reasoningHead && !responseText) return events;
+
+  events = events.slice();
+  // 列级 reasoning_content 属于本条请求响应侧，放在请求消息流之后、最终回复之前，避免打断前缀匹配。
+  if (reasoningHead && !messageEvents.some(e => e.type === 'thinking')) {
+    events.push({ type: 'thinking', preview: reasoningHead, truncated: reasoningText.length > LIMIT_THINKING });
+  }
+  if (responseText) {
+    events.push({ type: 'text', role: 'assistant', text: responseText, truncated: cleanedResponse.length > LIMIT_TEXT });
+  }
+  return events;
+}
+
+function matchCommonPrefix(events, previousEvents, previousSerialized, previousMsgCount) {
+  const serialized = [];
+  const getSerialized = (list, cache, idx) => {
+    if (cache[idx] !== undefined) return cache[idx];
+    const value = JSON.stringify(list[idx]);
+    cache[idx] = value;
+    return value;
+  };
+  let cur = 0;
+  let prev = 0;
+  while (cur < events.length && prev < previousEvents.length) {
+    if (events[cur] === previousEvents[prev]) {
+      serialized[cur] = previousSerialized[prev];
+      cur++;
+      prev++;
+      continue;
+    }
+    const curSig = getSerialized(events, serialized, cur);
+    const prevSig = getSerialized(previousEvents, previousSerialized, prev);
+    if (curSig === prevSig) {
+      cur++;
+      prev++;
+      continue;
+    }
+    // 客户端动态更新 system prompt 时，允许跳过开头变化的 system 事件继续对齐历史对话。
+    if (cur === 0 && prev === 0 && isSystemTextEvent(events[0]) && isSystemTextEvent(previousEvents[0]) &&
+        events.length > 1 && previousEvents.length > 1) {
+      const nextCurSig = getSerialized(events, serialized, 1);
+      const nextPrevSig = getSerialized(previousEvents, previousSerialized, 1);
+      if (nextCurSig === nextPrevSig) {
+        cur = 1;
+        prev = 1;
+        continue;
+      }
+    }
+    // 上一条响应侧补充的 thinking 未被客户端回传到下一条 messages 时，跳过该 thinking 继续对齐回复。
+    if (prev >= previousMsgCount && previousEvents[prev]?.type === 'thinking' &&
+        prev + 1 < previousEvents.length &&
+        curSig === getSerialized(previousEvents, previousSerialized, prev + 1)) {
+      prev++;
+      continue;
+    }
+    break;
+  }
+  return { common: cur, serialized };
+}
+
+function isSameMessageEvents(current, previous, currentSerialized, previousSerialized) {
+  if (current.length !== previous.length) return false;
+  for (let i = 0; i < current.length; i++) {
+    if (current[i] === previous[i]) continue;
+    const curSig = currentSerialized[i] ?? JSON.stringify(current[i]);
+    const prevSig = previousSerialized[i] ?? JSON.stringify(previous[i]);
+    if (curSig !== prevSig) return false;
+  }
+  return true;
+}
+
 function buildDetailRecords(rawRows) {
   let previousMessages = [];
   let messageEvents = [];
@@ -385,6 +466,9 @@ function buildDetailRecords(rawRows) {
   let userFingerprint;
   let previousEvents = [];
   let previousSerialized = [];
+  let previousMsgCount = 0;
+  let lastMessageEvents = null;
+  let lastMessageSerialized = [];
   const merged = [];
   for (const row of rawRows) {
     const messages = Array.isArray(row.messages) ? row.messages : [];
@@ -413,37 +497,13 @@ function buildDetailRecords(rawRows) {
     }
     userFingerprint ??= userTextHash.copy().update(']').digest('hex');
     previousMessages = messages;
-    let events = messageEvents;
-    // 列级 reasoning_content（响应侧思考）有而消息流里没有 thinking 时补充
-    const reasoningHead = truncStr(String(row.reasoning_content || '').trim(), LIMIT_THINKING);
-    if (reasoningHead && !events.some(e => e.type === 'thinking')) {
-      events = [{ type: 'thinking', preview: reasoningHead, truncated: String(row.reasoning_content).length > LIMIT_THINKING }, ...events];
-    }
-    // 响应正文（模型最终回复）作为 assistant 文本事件追加
-    const responseText = truncStr(String(row.response || '').trim(), LIMIT_TEXT);
-    if (responseText) {
-      events = events.concat({ type: 'text', role: 'assistant', text: responseText, truncated: String(row.response).length > LIMIT_TEXT });
-    }
+    const events = appendResponseEvents(messageEvents, row);
     // 跨请求增量去重：客户端每请求重放全量上下文，相邻记录的 events 有长公共前缀。
     // 只保留相对前一条记录新增的尾部事件；完全相同则 events 置空（前端跳过渲染）。
-    const serialized = [];
-    let common = 0;
-    const maxCommon = Math.min(events.length, previousEvents.length);
-    while (common < maxCommon) {
-      if (events[common] === previousEvents[common]) {
-        serialized.push(previousSerialized[common]);
-        common++;
-        continue;
-      }
-      const current = JSON.stringify(events[common]);
-      serialized.push(current);
-      const previous = previousSerialized[common] ?? JSON.stringify(previousEvents[common]);
-      if (current !== previous) break;
-      common++;
-    }
-    previousEvents = events;
-    previousSerialized = serialized;
-    const start = common >= Math.ceil(events.length / 2) ? common : 0;
+    const { common, serialized } = matchCommonPrefix(events, previousEvents, previousSerialized, previousMsgCount);
+    const matchedOnlySingleSystem = common === 1 && isSystemTextEvent(events[0]);
+    const hasMeaningfulOverlap = common > 0 && (!matchedOnlySingleSystem || previousEvents.length === 1);
+    const start = hasMeaningfulOverlap ? common : 0;
     const eventsTruncated = events.length - start > MAX_EVENTS_PER_RECORD;
     const newEvents = events.slice(Math.max(start, events.length - MAX_EVENTS_PER_RECORD));
 
@@ -460,7 +520,7 @@ function buildDetailRecords(rawRows) {
       latencyMs: row.latency_ms == null ? null : Number(row.latency_ms),
       harness: row.request_source,
       eventsCount: events.length,
-      // 相同请求判定：只取 user 角色文本做指纹（模型回复每次措辞不同，不能参与）
+      // 相同请求判定：保留 userFingerprint 字段以兼容契约，实际合并要求整个请求侧消息流完全一致，避免吞掉工具调用循环。
       userFingerprint,
       events: newEvents,
       eventsTruncated,
@@ -469,13 +529,20 @@ function buildDetailRecords(rawRows) {
       origCtxBytes: row.orig_ctx_bytes == null ? null : Number(row.orig_ctx_bytes),
     };
     const last = merged.at(-1);
-    if (last?.userFingerprint === record.userFingerprint) {
+    const sameRequest = last && lastMessageEvents !== null &&
+      isSameMessageEvents(messageEvents, lastMessageEvents, serialized, lastMessageSerialized);
+    previousEvents = events;
+    previousSerialized = serialized;
+    previousMsgCount = messageEvents.length;
+    if (sameRequest) {
       last.modelIdentities.push(...record.modelIdentities);
       last.tokens += record.tokens;
       last.cachedTokens += record.cachedTokens;
       last.repeatCount = (last.repeatCount || 1) + 1;
       continue;
     }
+    lastMessageEvents = messageEvents;
+    lastMessageSerialized = serialized.slice(0, messageEvents.length);
     merged.push(record);
   }
   return merged;
