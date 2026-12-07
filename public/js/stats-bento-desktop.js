@@ -61,6 +61,323 @@
     return String(dateStr || '').slice(5);
   }
 
+  /* =========================================================================
+     Desktop Customization Store & Modal (Stats Bento + Model Library Badges)
+     ========================================================================= */
+  const DESKTOP_PREF_PREFIX = 'crewrouter.desktop.prefs.v1.';
+  const _lastRenderCtx = {};
+
+  const DESKTOP_SCHEMAS = {
+    userStats: {
+      title: '自定义统计看板',
+      pills: [
+        { id: 'pulse', label: '趋势脉冲入口', desc: '顶部快捷图标胶囊' },
+        { id: 'score', label: '缓存命中 / 识别率', desc: '环形效率评分徽章' },
+        { id: 'todayReqs', label: '今日请求', desc: '三环微缩与今日请求数' },
+        { id: 'pill3', label: '平均延迟', desc: '当前周期平均响应延迟' },
+        { id: 'pill4', label: '总 Token', desc: '周期累计 Token 消耗' },
+        { id: 'cost', label: '累计积分', desc: '周期累计积分消耗' }
+      ],
+      cards: [
+        { id: 'cardRings', label: '今日用量三环卡', desc: '核心三环进度与周期四格总计' },
+        { id: 'cardCompare', label: '今日与昨日对比卡', desc: '实时脉冲曲线与日环比' },
+        { id: 'cardScore', label: '效率与 Token 构成卡', desc: '缓存命中/识别率及分段条' },
+        { id: 'sideInsight', label: '深度洞察与 Top 3', desc: '24 小时脉冲与周期峰值对比' },
+        { id: 'sideDaily', label: '近期每日趋势', desc: '最近活跃日请求/Token/积分列表' },
+        { id: 'sideDist', label: '模型与来源分布', desc: '常用模型、客户端与 API Key 占比' }
+      ],
+      hasGoals: true
+    },
+    adminStats: {
+      title: '自定义管理统计看板',
+      pills: [
+        { id: 'pulse', label: '趋势脉冲入口', desc: '顶部快捷图标胶囊' },
+        { id: 'score', label: '客户端识别率', desc: '环形识别率徽章' },
+        { id: 'todayReqs', label: '今日请求', desc: '三环微缩与全站今日请求' },
+        { id: 'pill3', label: '活跃模型', desc: '活跃模型与供应商数量' },
+        { id: 'pill4', label: '总 Token', desc: '全站累计 Token 消耗' },
+        { id: 'cost', label: '累计积分', desc: '全站累计积分消耗' }
+      ],
+      cards: [
+        { id: 'cardRings', label: '今日用量三环卡', desc: '核心三环进度与全站四格总计' },
+        { id: 'cardCompare', label: '今日与昨日对比卡', desc: '路由负载曲线与日环比' },
+        { id: 'cardScore', label: '客户端识别率卡片', desc: '识别率评分与来源分布条' },
+        { id: 'sideInsight', label: '供应商分布与 Top 3', desc: '主力供应商柱图与周期峰值' },
+        { id: 'sideDaily', label: '近期每日趋势', desc: '全站活跃日请求/Token/积分列表' },
+        { id: 'sideDist', label: '模型/来源/供应商分布', desc: 'Top 模型、客户端与供应商占比' }
+      ],
+      hasGoals: true
+    },
+    userModelPills: {
+      title: '自定义模型库徽章',
+      pills: [
+        { id: 'pulse', label: '统计快捷入口', desc: '跳转至使用统计页面' },
+        { id: 'available', label: '可用模型', desc: '全部可见模型数量与系列' },
+        { id: 'providerTeam', label: '供应商 · Team', desc: '已接入供应商与 Team 数量' },
+        { id: 'binding', label: '当前绑定', desc: '当前选中密钥绑定的模型' },
+        { id: 'starred', label: '星标模型', desc: '已收藏星标模型数量' },
+        { id: 'apiKeys', label: 'API Key', desc: '当前账号 API Key 数量' }
+      ],
+      cards: [],
+      hasGoals: false
+    },
+    adminModelPills: {
+      title: '自定义管理模型库徽章',
+      pills: [
+        { id: 'refresh', label: '刷新快捷入口', desc: '快速刷新管理模型库数据' },
+        { id: 'available', label: '可用模型', desc: '当前可用模型 / 总模型数' },
+        { id: 'sysProviders', label: '系统启用 · 供应商', desc: '系统启用模型与供应商数量' },
+        { id: 'scope', label: '当前作用域', desc: '系统全局或指定 Team 作用域' },
+        { id: 'filters', label: '筛选状态 / 系列', desc: '当前生效筛选项或模型系列数' },
+        { id: 'teams', label: 'TEAM 数量 / 授权', desc: 'Team 授权模型或 Team 总数' }
+      ],
+      cards: [],
+      hasGoals: false
+    }
+  };
+
+  function defaultDesktopPrefs(key) {
+    const schema = DESKTOP_SCHEMAS[key];
+    return {
+      pillOrder: schema.pills.map((p) => p.id),
+      hiddenPills: [],
+      hiddenCards: [],
+      goalMode: 'auto',
+      dailyReqGoal: 1000,
+      dailyTokGoalK: 500
+    };
+  }
+
+  function loadDesktopPrefs(key) {
+    const schema = DESKTOP_SCHEMAS[key];
+    const base = defaultDesktopPrefs(key);
+    if (!schema) return base;
+    try {
+      const raw = global.localStorage?.getItem(DESKTOP_PREF_PREFIX + key);
+      if (!raw) return base;
+      const parsed = JSON.parse(raw);
+      const validPills = schema.pills.map((p) => p.id);
+      const pillOrder = Array.isArray(parsed.pillOrder)
+        ? parsed.pillOrder.filter((id) => validPills.includes(id))
+        : [];
+      validPills.forEach((id) => {
+        if (!pillOrder.includes(id)) pillOrder.push(id);
+      });
+      const hiddenPills = Array.isArray(parsed.hiddenPills)
+        ? parsed.hiddenPills.filter((id) => validPills.includes(id))
+        : [];
+      if (hiddenPills.length >= pillOrder.length) hiddenPills.pop();
+
+      const validCards = schema.cards.map((c) => c.id);
+      const hiddenCards = Array.isArray(parsed.hiddenCards)
+        ? parsed.hiddenCards.filter((id) => validCards.includes(id))
+        : [];
+
+      return {
+        pillOrder,
+        hiddenPills,
+        hiddenCards,
+        goalMode: parsed.goalMode === 'custom' ? 'custom' : 'auto',
+        dailyReqGoal: Math.max(1, parseInt(parsed.dailyReqGoal || 1000, 10)),
+        dailyTokGoalK: Math.max(1, parseInt(parsed.dailyTokGoalK || 500, 10))
+      };
+    } catch (_) {
+      return base;
+    }
+  }
+
+  function saveDesktopPrefs(key, prefs) {
+    try {
+      global.localStorage?.setItem(DESKTOP_PREF_PREFIX + key, JSON.stringify(prefs));
+    } catch (_) {
+      // ignore storage errors
+    }
+  }
+
+  function applyDesktopCustomize(key) {
+    const ctx = _lastRenderCtx[key];
+    if (!ctx) return;
+    if (key === 'userStats') renderUser(ctx.data, ctx.appCtx);
+    else if (key === 'adminStats') renderAdmin(ctx.statsData, ctx.ctx);
+    else if (key === 'userModelPills') renderUserModelLibraryPills(ctx.appCtx);
+    else if (key === 'adminModelPills') renderAdminModelLibraryPills(ctx.libCtx);
+  }
+
+  function openCustomize(key) {
+    const schema = DESKTOP_SCHEMAS[key];
+    if (!schema) return;
+    const existing = document.getElementById('crDesktopCustomizeModal');
+    if (existing) existing.remove();
+
+    let draft = loadDesktopPrefs(key);
+    const pillMap = Object.fromEntries(schema.pills.map((p) => [p.id, p]));
+
+    const overlay = document.createElement('div');
+    overlay.id = 'crDesktopCustomizeModal';
+    overlay.className = 'cr-custom-backdrop';
+
+    const close = () => {
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+
+    const paint = () => {
+      const visibleCount = draft.pillOrder.filter((id) => !draft.hiddenPills.includes(id)).length;
+      const pillsHtml = draft.pillOrder.map((id, idx) => {
+        const meta = pillMap[id];
+        if (!meta) return '';
+        const checked = !draft.hiddenPills.includes(id);
+        return `
+          <div class="cr-custom-row">
+            <div class="cr-custom-row-info">
+              <strong>${esc(tr(meta.label))}</strong>
+              <span>${esc(tr(meta.desc))}</span>
+            </div>
+            <div class="cr-custom-row-ctrl">
+              <button type="button" class="cr-custom-move" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(tr('上移'))}">↑</button>
+              <button type="button" class="cr-custom-move" data-move="down" data-idx="${idx}" ${idx === draft.pillOrder.length - 1 ? 'disabled' : ''} aria-label="${esc(tr('下移'))}">↓</button>
+              <label class="cr-custom-switch">
+                <input type="checkbox" data-toggle-pill="${id}" ${checked ? 'checked' : ''} ${checked && visibleCount <= 1 ? 'disabled' : ''}>
+                <span></span>
+              </label>
+            </div>
+          </div>`;
+      }).join('');
+
+      const cardsHtml = schema.cards.length ? `
+        <div class="cr-custom-section">
+          <h4>${esc(tr('看板模块显示'))}</h4>
+          <div class="cr-custom-group">
+            ${schema.cards.map((c) => {
+              const checked = !draft.hiddenCards.includes(c.id);
+              return `
+                <div class="cr-custom-row">
+                  <div class="cr-custom-row-info">
+                    <strong>${esc(tr(c.label))}</strong>
+                    <span>${esc(tr(c.desc))}</span>
+                  </div>
+                  <label class="cr-custom-switch">
+                    <input type="checkbox" data-toggle-card="${c.id}" ${checked ? 'checked' : ''}>
+                    <span></span>
+                  </label>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>` : '';
+
+      const goalsHtml = schema.hasGoals ? `
+        <div class="cr-custom-section">
+          <h4>${esc(tr('今日用量三环每日目标'))}</h4>
+          <div class="cr-custom-group cr-custom-group-pad">
+            <div class="cr-custom-seg">
+              <button type="button" class="${draft.goalMode === 'auto' ? 'is-active' : ''}" data-goal-mode="auto">${esc(tr('自动（基于日均）'))}</button>
+              <button type="button" class="${draft.goalMode === 'custom' ? 'is-active' : ''}" data-goal-mode="custom">${esc(tr('自定义目标'))}</button>
+            </div>
+            ${draft.goalMode === 'custom' ? `
+              <div class="cr-custom-goals">
+                <label>
+                  <span>${esc(tr('每日请求目标（次）'))}</span>
+                  <input type="number" min="1" step="50" id="crCustomReqGoal" value="${draft.dailyReqGoal}">
+                </label>
+                <label>
+                  <span>${esc(tr('每日 Token 目标（K）'))}</span>
+                  <input type="number" min="1" step="50" id="crCustomTokGoal" value="${draft.dailyTokGoalK}">
+                </label>
+              </div>` : ''}
+          </div>
+        </div>` : '';
+
+      const html = `
+        <div class="cr-custom-dialog" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
+          <div class="cr-custom-head">
+            <button type="button" class="cr-custom-btn" data-reset="1">${esc(tr('恢复默认'))}</button>
+            <h3>${esc(tr(schema.title))}</h3>
+            <button type="button" class="cr-custom-btn is-primary" data-save="1">${esc(tr('完成'))}</button>
+          </div>
+          <div class="cr-custom-body">
+            <div class="cr-custom-section">
+              <h4>${esc(tr('顶部徽章显示与排序'))}</h4>
+              <div class="cr-custom-group">${pillsHtml}</div>
+            </div>
+            ${cardsHtml}
+            ${goalsHtml}
+          </div>
+        </div>`;
+
+      if (typeof global.setHTML === 'function') global.setHTML(overlay, html);
+      else overlay.innerHTML = html;
+
+      overlay.querySelectorAll('[data-move]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-idx'));
+          const target = btn.getAttribute('data-move') === 'up' ? idx - 1 : idx + 1;
+          if (target < 0 || target >= draft.pillOrder.length) return;
+          const next = [...draft.pillOrder];
+          [next[idx], next[target]] = [next[target], next[idx]];
+          draft.pillOrder = next;
+          paint();
+        });
+      });
+
+      overlay.querySelectorAll('[data-toggle-pill]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const id = cb.getAttribute('data-toggle-pill');
+          if (cb.checked) {
+            draft.hiddenPills = draft.hiddenPills.filter((x) => x !== id);
+          } else {
+            const visible = draft.pillOrder.filter((x) => !draft.hiddenPills.includes(x));
+            if (visible.length <= 1) { cb.checked = true; return; }
+            if (!draft.hiddenPills.includes(id)) draft.hiddenPills.push(id);
+          }
+          paint();
+        });
+      });
+
+      overlay.querySelectorAll('[data-toggle-card]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const id = cb.getAttribute('data-toggle-card');
+          if (cb.checked) draft.hiddenCards = draft.hiddenCards.filter((x) => x !== id);
+          else if (!draft.hiddenCards.includes(id)) draft.hiddenCards.push(id);
+        });
+      });
+
+      overlay.querySelectorAll('[data-goal-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          draft.goalMode = btn.getAttribute('data-goal-mode') === 'custom' ? 'custom' : 'auto';
+          paint();
+        });
+      });
+
+      overlay.querySelector('#crCustomReqGoal')?.addEventListener('input', (e) => {
+        draft.dailyReqGoal = Math.max(1, parseInt(e.target.value || 1000, 10));
+      });
+      overlay.querySelector('#crCustomTokGoal')?.addEventListener('input', (e) => {
+        draft.dailyTokGoalK = Math.max(1, parseInt(e.target.value || 500, 10));
+      });
+
+      overlay.querySelector('[data-reset]')?.addEventListener('click', () => {
+        draft = defaultDesktopPrefs(key);
+        paint();
+      });
+
+      overlay.querySelector('[data-save]')?.addEventListener('click', () => {
+        saveDesktopPrefs(key, draft);
+        close();
+        applyDesktopCustomize(key);
+      });
+    };
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
+    document.body.appendChild(overlay);
+    paint();
+  }
+
   function formatDelta(cur, prev) {
     if (prev <= 0) {
       return cur > 0 ? { text: tr('新增'), cls: 'is-up' } : { text: tr('持平'), cls: 'is-flat' };
@@ -307,47 +624,57 @@
       ? renderDistGroup(vm.extraDistTitle, vm.extraDistGroup, vm.extraDistEmpty, vm.extraDistAction)
       : '';
 
+    const prefs = vm.prefs || defaultDesktopPrefs(vm.prefKey || 'userStats');
+    const prefKey = vm.prefKey || 'userStats';
+    const hideCard = (id) => prefs.hiddenCards.includes(id);
+
+    const pillDefs = {
+      pulse: {
+        iconOnly: true,
+        icon: pillPulseIcon(),
+        title: tr('近期每日趋势'),
+        onClick: vm.dailyAction
+      },
+      score: {
+        icon: miniScoreRingSvg(vm.scorePct, '#0ea5e9'),
+        label: vm.scorePillLabel,
+        val: `${vm.scoreValue} · ${vm.scoreStatusText}`,
+        onClick: vm.scoreAction
+      },
+      todayReqs: {
+        icon: threeRingsSvg(vm.ringOuterPct, vm.ringMidPct, vm.ringInnerPct, 26),
+        label: tr('今日请求'),
+        val: `${vm.todayReqs.toLocaleString()} ${tr('次')}`,
+        onClick: vm.dailyAction
+      },
+      pill3: {
+        icon: pillBoltIcon(),
+        label: vm.pill3Label,
+        val: vm.pill3Val,
+        onClick: vm.stripAction
+      },
+      pill4: {
+        icon: pillMatrixIcon(),
+        label: vm.pill4Label,
+        val: vm.pill4Val,
+        onClick: vm.distAction
+      },
+      cost: {
+        icon: pillCoinIcon(),
+        label: tr('累计积分'),
+        val: vm.totalCostText,
+        onClick: vm.dailyAction
+      }
+    };
+
+    const visiblePills = prefs.pillOrder
+      .filter((id) => pillDefs[id] && !prefs.hiddenPills.includes(id))
+      .map((id) => pillDefs[id]);
+
+    const pillsBarHtml = renderPillsHtml(tr('统计指标速览'), visiblePills, prefKey);
+
     return `
-      <nav class="cr-health-pills" aria-label="${esc(tr('统计指标速览'))}">
-        <button type="button" class="cr-health-pill is-icon-only" onclick="${vm.dailyAction}" title="${esc(tr('近期每日趋势'))}">
-          <span class="cr-health-pill-icon">${pillPulseIcon()}</span>
-        </button>
-        <button type="button" class="cr-health-pill" onclick="${vm.scoreAction}">
-          <span class="cr-health-pill-icon">${miniScoreRingSvg(vm.scorePct, '#0ea5e9')}</span>
-          <span class="cr-health-pill-meta">
-            <span class="cr-health-pill-label">${esc(vm.scorePillLabel)}</span>
-            <span class="cr-health-pill-val">${esc(vm.scoreValue)} · ${esc(vm.scoreStatusText)}</span>
-          </span>
-        </button>
-        <button type="button" class="cr-health-pill" onclick="${vm.dailyAction}">
-          <span class="cr-health-pill-icon">${threeRingsSvg(vm.ringOuterPct, vm.ringMidPct, vm.ringInnerPct, 26)}</span>
-          <span class="cr-health-pill-meta">
-            <span class="cr-health-pill-label">${esc(tr('今日请求'))}</span>
-            <span class="cr-health-pill-val">${vm.todayReqs.toLocaleString()} ${esc(tr('次'))}</span>
-          </span>
-        </button>
-        <button type="button" class="cr-health-pill" onclick="${vm.stripAction}">
-          <span class="cr-health-pill-icon">${pillBoltIcon()}</span>
-          <span class="cr-health-pill-meta">
-            <span class="cr-health-pill-label">${esc(vm.pill3Label)}</span>
-            <span class="cr-health-pill-val">${esc(vm.pill3Val)}</span>
-          </span>
-        </button>
-        <button type="button" class="cr-health-pill" onclick="${vm.distAction}">
-          <span class="cr-health-pill-icon">${pillMatrixIcon()}</span>
-          <span class="cr-health-pill-meta">
-            <span class="cr-health-pill-label">${esc(vm.pill4Label)}</span>
-            <span class="cr-health-pill-val">${esc(vm.pill4Val)}</span>
-          </span>
-        </button>
-        <button type="button" class="cr-health-pill" onclick="${vm.dailyAction}">
-          <span class="cr-health-pill-icon">${pillCoinIcon()}</span>
-          <span class="cr-health-pill-meta">
-            <span class="cr-health-pill-label">${esc(tr('累计积分'))}</span>
-            <span class="cr-health-pill-val">${esc(vm.totalCostText)}</span>
-          </span>
-        </button>
-      </nav>
+      ${pillsBarHtml}
 
       <div class="cr-health-grid">
         <div class="cr-health-primary">
@@ -356,14 +683,14 @@
               <h3 class="cr-health-section-title">${esc(tr('今日用量三环'))}</h3>
               <p class="cr-health-section-sub">${esc(vm.heroSummary)}</p>
             </div>
-            <button type="button" class="cr-health-more-btn" onclick="${vm.dailyAction}" title="${esc(tr('查看全部'))}">
+            <button type="button" class="cr-health-more-btn" onclick="window.CrewRouterStatsBento.openCustomize('${prefKey}')" title="${esc(tr('自定义看板'))}">
               ${dotsSvg()}
             </button>
           </div>
 
           <div class="cr-health-glow-stack">
             <!-- Card 1: Triple Ring Summary + 4-Cell Totals -->
-            <section class="cr-health-card">
+            ${hideCard('cardRings') ? '' : `<section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.dailyAction}">
                 <span>${esc(tr('核心用量与周期总计'))}</span>${chevronSvg()}
               </button>
@@ -413,10 +740,10 @@
                 </div>
               </div>
               <div class="cr-health-footnote">${esc(vm.card1Footnote)}</div>
-            </section>
+            </section>`}
 
             <!-- Card 2: Today vs Yesterday + Sparkline -->
-            <section class="cr-health-card">
+            ${hideCard('cardCompare') ? '' : `<section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.stripAction}">
                 <span>${esc(vm.card2Kicker)}</span>${chevronSvg()}
               </button>
@@ -455,10 +782,10 @@
                 </div>
               </div>
               <div class="cr-health-footnote">${esc(vm.card2Footnote)}</div>
-            </section>
+            </section>`}
 
             <!-- Card 3: Efficiency / Recognition Score + Token Composition -->
-            <section class="cr-health-card">
+            ${hideCard('cardScore') ? '' : `<section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.scoreAction}">
                 <span>${esc(vm.scoreTitle)}</span>${chevronSvg()}
               </button>
@@ -479,7 +806,7 @@
                 </div>
               </div>
               <div class="cr-health-footnote">${esc(vm.scoreFootnote)}</div>
-            </section>
+            </section>`}
           </div>
         </div>
 
@@ -489,7 +816,7 @@
             <button type="button" class="cr-health-side-link" onclick="${vm.distAction}">${esc(tr('查看明细'))}</button>
           </div>
 
-          <button type="button" class="cr-health-insight-card" onclick="${vm.stripAction}">
+          ${hideCard('sideInsight') ? '' : `<button type="button" class="cr-health-insight-card" onclick="${vm.stripAction}">
             <div class="cr-health-insight-text">
               <div class="cr-health-insight-title">${esc(vm.insightTitle)}</div>
               <div class="cr-health-insight-desc">${esc(vm.insightDesc)}</div>
@@ -514,9 +841,9 @@
                   <span class="cr-health-mini-kv-v">${esc(r.v)}</span>
                 </div>`).join('')}
             </section>
-          </div>
+          </div>`}
 
-          <section class="cr-health-feature-card">
+          ${hideCard('sideDaily') ? '' : `<section class="cr-health-feature-card">
             <div class="cr-health-feature-head">
               <div>
                 <h4 class="cr-health-feature-title">${esc(tr('近期每日趋势'))}</h4>
@@ -525,7 +852,7 @@
               <span class="cr-health-status-tag">${esc(tr('实时统计'))}</span>
             </div>
             <div class="cr-health-daily-list">${dailyHtml}</div>
-          </section>
+          </section>`}
 
           <button type="button" class="cr-health-action-pill" onclick="${vm.logsAction}">
             <span class="cr-health-action-pill-left">
@@ -540,11 +867,11 @@
             ${chevronSvg()}
           </button>
 
-          <section class="cr-health-dist-card">
+          ${hideCard('sideDist') ? '' : `<section class="cr-health-dist-card">
             ${renderDistGroup(tr('常用模型 Top 5'), vm.modelRows, tr('暂无模型数据'), vm.distAction)}
             ${renderDistGroup(tr('客户端来源'), vm.sourceRows, tr('暂无客户端数据'), vm.sourceAction)}
             ${extraDistHtml}
-          </section>
+          </section>`}
         </aside>
       </div>`;
   }
@@ -599,6 +926,8 @@
     const page = document.getElementById('statsPage');
     const host = document.getElementById('statsBentoDesktop');
     if (!page || !host || !data) return;
+    _lastRenderCtx.userStats = { data, appCtx };
+    const prefs = loadDesktopPrefs('userStats');
     page.classList.add('cr-bento-enabled');
     ensureUserFilterToggle(page);
 
@@ -741,7 +1070,12 @@
     const topModel = modelRows[0];
     const avgTokPerReq = totalReqs > 0 ? Math.round(totalTokens / totalReqs) : 0;
 
+    const reqTargetUser = prefs.goalMode === 'custom' ? prefs.dailyReqGoal : avgDailyReqs;
+    const tokTargetUser = prefs.goalMode === 'custom' ? prefs.dailyTokGoalK * 1000 : avgDailyTokens;
+
     setContainerHtml('statsBentoDesktop', renderEditorialHtml({
+      prefKey: 'userStats',
+      prefs,
       dailyAction: "app.switchStatsTab('daily')",
       stripAction: "app.switchStatsTab('hourly')",
       distAction: "app.switchStatsTab('model')",
@@ -764,8 +1098,8 @@
       pill3Val: `${Math.round(avgLatency)} ms`,
       pill4Label: tr('总 Token'),
       pill4Val: fmtBig(totalTokens),
-      ringOuterPct: avgDailyReqs > 0 ? (todayReqs / avgDailyReqs) * 100 : (todayReqs > 0 ? 100 : 0),
-      ringMidPct: avgDailyTokens > 0 ? (todayTokens / avgDailyTokens) * 100 : (todayTokens > 0 ? 100 : 0),
+      ringOuterPct: reqTargetUser > 0 ? (todayReqs / reqTargetUser) * 100 : (todayReqs > 0 ? 100 : 0),
+      ringMidPct: tokTargetUser > 0 ? (todayTokens / tokTargetUser) * 100 : (todayTokens > 0 ? 100 : 0),
       ringInnerPct: scorePct,
       todayReqs,
       yesterdayReqs,
@@ -818,6 +1152,8 @@
     const page = document.getElementById('adminStatsPage');
     const host = document.getElementById('adminStatsBentoDesktop');
     if (!page || !host || !statsData) return;
+    _lastRenderCtx.adminStats = { statsData, ctx };
+    const prefs = loadDesktopPrefs('adminStats');
     page.classList.add('cr-bento-enabled');
 
     const daily = Array.isArray(statsData.daily) ? statsData.daily : [];
@@ -944,7 +1280,12 @@
     const topModel = modelRows[0];
     const avgTokPerReq = totalReqs > 0 ? Math.round(totalTokens / totalReqs) : 0;
 
+    const reqTargetAdmin = prefs.goalMode === 'custom' ? prefs.dailyReqGoal : avgDailyReqs;
+    const tokTargetAdmin = prefs.goalMode === 'custom' ? prefs.dailyTokGoalK * 1000 : avgDailyTokens;
+
     setContainerHtml('adminStatsBentoDesktop', renderEditorialHtml({
+      prefKey: 'adminStats',
+      prefs,
       dailyAction: "adminApp.switchStatsTab('daily')",
       stripAction: "adminApp.switchStatsTab('providers')",
       distAction: "adminApp.switchStatsTab('models')",
@@ -965,8 +1306,8 @@
       pill3Val: `${activeModels} ${tr('个')}`,
       pill4Label: tr('总 Token'),
       pill4Val: fmtBig(totalTokens),
-      ringOuterPct: avgDailyReqs > 0 ? (todayReqs / avgDailyReqs) * 100 : (todayReqs > 0 ? 100 : 0),
-      ringMidPct: avgDailyTokens > 0 ? (todayTokens / avgDailyTokens) * 100 : (todayTokens > 0 ? 100 : 0),
+      ringOuterPct: reqTargetAdmin > 0 ? (todayReqs / reqTargetAdmin) * 100 : (todayReqs > 0 ? 100 : 0),
+      ringMidPct: tokTargetAdmin > 0 ? (todayTokens / tokTargetAdmin) * 100 : (todayTokens > 0 ? 100 : 0),
       ringInnerPct: idRate,
       todayReqs,
       yesterdayReqs,
@@ -1015,10 +1356,32 @@
     }));
   }
 
-  function renderPillsHtml(ariaLabel, items) {
+  function renderPillsHtml(ariaLabel, items, customizeKey) {
+    let list = items;
+    if (customizeKey && items.some((it) => it.id)) {
+      const prefs = loadDesktopPrefs(customizeKey);
+      const map = Object.fromEntries(items.map((it) => [it.id, it]));
+      list = prefs.pillOrder
+        .filter((id) => map[id] && !prefs.hiddenPills.includes(id))
+        .map((id) => map[id]);
+    }
+    const customizeBtn = customizeKey ? `
+      <button type="button" class="cr-health-pill is-customize-btn" onclick="window.CrewRouterStatsBento.openCustomize('${customizeKey}')" title="${esc(tr('自定义显示与排序'))}">
+        <span class="cr-health-pill-icon">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="5.5" cy="4.5" r="1.4" fill="currentColor"/>
+            <circle cx="10.5" cy="8" r="1.4" fill="currentColor"/>
+            <circle cx="6.5" cy="11.5" r="1.4" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="cr-health-pill-meta">
+          <span class="cr-health-pill-val">${esc(tr('自定义'))}</span>
+        </span>
+      </button>` : '';
     return `
       <nav class="cr-health-pills" aria-label="${esc(ariaLabel)}">
-        ${items.map((it) => {
+        ${list.map((it) => {
           if (it.iconOnly) {
             return `
               <button type="button" class="cr-health-pill is-icon-only" ${it.onClick ? `onclick="${it.onClick}"` : ''} title="${esc(it.title || '')}">
@@ -1034,12 +1397,14 @@
               </span>
             </button>`;
         }).join('')}
+        ${customizeBtn}
       </nav>`;
   }
 
   function renderUserModelLibraryPills(appCtx) {
     const host = document.getElementById('userModelLibraryPills');
     if (!host || !appCtx) return;
+    _lastRenderCtx.userModelPills = { appCtx };
     const libData = appCtx._libraryData || {};
     const teams = Array.isArray(libData.teams) ? libData.teams : [];
     const providerIds = new Set();
@@ -1075,12 +1440,14 @@
 
     setContainerHtml('userModelLibraryPills', renderPillsHtml(tr('模型库概览'), [
       {
+        id: 'pulse',
         iconOnly: true,
         icon: pillPulseIcon(),
         title: tr('前往统计信息'),
         onClick: "app.navigateTo('stats')"
       },
       {
+        id: 'available',
         icon: miniScoreRingSvg(starredPassPct, '#0ea5e9', seriesList.length || totalModels),
         label: tr('可用模型'),
         val: `${totalModels.toLocaleString()} ${tr('个')}${seriesList.length ? ` · ${seriesList.length} ${tr('系列')}` : ''}`,
@@ -1088,6 +1455,7 @@
         onClick: "document.getElementById('modelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
+        id: 'providerTeam',
         icon: threeRingsSvg(Math.min(100, providerIds.size * 12), Math.min(100, teams.length * 25), starredPassPct, 26),
         label: tr('供应商 · Team'),
         val: `${providerIds.size} ${tr('家')} · ${teams.length}`,
@@ -1095,6 +1463,7 @@
         onClick: "document.getElementById('providerQuotaSection')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
+        id: 'binding',
         icon: pillBoltIcon(),
         label: tr('当前绑定'),
         val: shortCur,
@@ -1102,6 +1471,7 @@
         onClick: "document.getElementById('modelLibraryBindingBar')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
+        id: 'starred',
         icon: pillMatrixIcon(),
         label: tr('星标模型'),
         val: `${starredList.length} ${tr('个')}`,
@@ -1109,18 +1479,20 @@
         onClick: "document.getElementById('modelLibraryContent')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
+        id: 'apiKeys',
         icon: pillCoinIcon(),
         label: 'API Key',
         val: `${keys.length} ${tr('个')}`,
         title: tr('管理 API Key'),
         onClick: "app.navigateTo('apiKeys')"
       }
-    ]));
+    ], 'userModelPills'));
   }
 
   function renderAdminModelLibraryPills(libCtx) {
     const host = document.getElementById('adminModelLibraryPills');
     if (!host || !libCtx) return;
+    _lastRenderCtx.adminModelPills = { libCtx };
     const stats = libCtx.stats || {};
     const totalModels = Number(stats.model_count ?? stats.total_models ?? stats.models ?? 0) || 0;
     const systemEnabled = Number(stats.system_enabled_count ?? 0) || 0;
@@ -1145,12 +1517,14 @@
 
     setContainerHtml('adminModelLibraryPills', renderPillsHtml(tr('管理模型库概览'), [
       {
+        id: 'refresh',
         iconOnly: true,
         icon: pillPulseIcon(),
         title: tr('刷新模型库'),
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"refresh\"]')?.click()"
       },
       {
+        id: 'available',
         icon: miniScoreRingSvg(availPct, '#0ea5e9'),
         label: tr('可用模型'),
         val: `${availableCount.toLocaleString()} / ${totalModels.toLocaleString()}`,
@@ -1158,6 +1532,7 @@
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-models\"]')?.click()"
       },
       {
+        id: 'sysProviders',
         icon: threeRingsSvg(sysPct, availPct, teamPct, 26),
         label: tr('系统启用 · 供应商'),
         val: `${systemEnabled.toLocaleString()} ${tr('个')} · ${totalProviders} ${tr('家')}`,
@@ -1165,6 +1540,7 @@
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-providers\"]')?.click()"
       },
       {
+        id: 'scope',
         icon: pillBoltIcon(),
         label: tr('当前作用域'),
         val: shortTeam,
@@ -1172,6 +1548,7 @@
         onClick: "document.querySelector('#adminModelLibraryPage .aml-scope')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
+        id: 'filters',
         icon: pillMatrixIcon(),
         label: activeFilterCount > 0 ? tr('筛选状态') : tr('模型系列'),
         val: activeFilterCount > 0 ? `${activeFilterCount} ${tr('项生效')}` : `${seriesCount} ${tr('个系列')}`,
@@ -1179,19 +1556,21 @@
         onClick: "document.getElementById('adminModelLibraryFilters')?.scrollIntoView({behavior:'smooth',block:'nearest'})"
       },
       {
+        id: 'teams',
         icon: pillCoinIcon(),
         label: teamEnabled != null ? tr('TEAM 已授权') : tr('TEAM 数量'),
         val: teamEnabled != null ? `${teamEnabled.toLocaleString()} ${tr('个')}` : `${teams.length} ${tr('个')}`,
         title: tr('管理 TEAM'),
         onClick: "document.querySelector('#adminModelLibraryPage [data-action=\"manage-teams\"]')?.click()"
       }
-    ]));
+    ], 'adminModelPills'));
   }
 
   global.CrewRouterStatsBento = {
     renderUser,
     renderAdmin,
     renderUserModelLibraryPills,
-    renderAdminModelLibraryPills
+    renderAdminModelLibraryPills,
+    openCustomize
   };
 })(window);
