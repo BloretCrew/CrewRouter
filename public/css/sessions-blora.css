@@ -50,6 +50,28 @@
   overflow-wrap: anywhere;
 }
 
+.blora-sessions-page .session-key-chip {
+  padding: 2px var(--blora-space-2);
+  border: var(--blora-border-subtle);
+  border-radius: var(--blora-radius-md);
+  background: var(--blora-color-surface-sunken);
+  color: var(--blora-color-text-muted);
+  font-family: var(--blora-font-mono);
+  font-size: var(--blora-text-xs);
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.blora-sessions-page .session-key-chip:hover {
+  color: var(--blora-color-text-primary);
+  border-color: var(--blora-color-action-primary-default);
+}
+
+.blora-sessions-page .session-more-top {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--blora-space-3);
+}
+
 /* ---------- 筛选栏 ---------- */
 .blora-sessions-page .session-filter-bar {
   display: flex;
@@ -344,10 +366,19 @@
   font-size: var(--blora-text-xs);
 }
 
-.blora-sessions-page .timeline-record-head:first-child {
+.blora-sessions-page .timeline-record:first-child .timeline-record-head {
   margin-top: 0;
   padding-top: 0;
   border-top: none;
+}
+
+.blora-sessions-page .timeline-record-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--blora-space-2);
 }
 
 .blora-sessions-page .timeline-record-head.merged { opacity: .75; }
@@ -363,7 +394,32 @@
   overflow-wrap: anywhere;
 }
 
-.blora-sessions-page .timeline-event + .timeline-event { margin-top: var(--blora-space-2); }
+.blora-sessions-page .timeline-event.type-lifecycle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--blora-space-2);
+  padding: var(--blora-space-2) var(--blora-space-3);
+  background: var(--blora-color-surface-sunken);
+  font-size: var(--blora-text-xs);
+  color: var(--blora-color-text-muted);
+}
+
+.blora-sessions-page .timeline-event-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--blora-space-2);
+  border-radius: var(--blora-radius-sm);
+  background: var(--blora-color-surface-default);
+  border: var(--blora-border-subtle);
+  color: var(--blora-color-text-secondary);
+  font-weight: 600;
+}
+
+.blora-sessions-page .timeline-lifecycle-text {
+  color: var(--blora-color-text-muted);
+  font-family: var(--blora-font-mono);
+}
 
 .blora-sessions-page .timeline-event::before {
   content: '';
@@ -402,11 +458,31 @@
 .blora-sessions-page .timeline-event-text {
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 14rem;
-  overflow-y: auto;
   color: var(--blora-color-text-primary);
   font-size: var(--blora-text-sm);
   line-height: 1.55;
+}
+
+.blora-sessions-page .timeline-md-body pre {
+  margin: var(--blora-space-2) 0;
+  padding: var(--blora-space-2) var(--blora-space-3);
+  border: var(--blora-border-subtle);
+  border-radius: var(--blora-radius-md);
+  background: var(--blora-color-surface-default);
+  overflow-x: auto;
+  font-family: var(--blora-font-mono);
+  font-size: var(--blora-text-xs);
+  line-height: 1.5;
+}
+
+.blora-sessions-page .system-block summary { color: var(--blora-color-text-muted); font-size: var(--blora-text-xs); }
+.blora-sessions-page .role-system-text {
+  margin-top: var(--blora-space-2);
+  padding: var(--blora-space-2) var(--blora-space-3);
+  border-radius: var(--blora-radius-md);
+  background: var(--blora-color-surface-sunken);
+  color: var(--blora-color-text-secondary);
+  font-size: var(--blora-text-xs);
 }
 
 .blora-sessions-page .role-user-text {

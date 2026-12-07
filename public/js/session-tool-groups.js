@@ -4,12 +4,12 @@
 
 const TOOL_CATEGORY_RULES = [
   // [分类名, 匹配函数(name, argsObj, resultPreview)]
-  ['commit', (name, a, res) => /^(bash|run_terminal_command|terminal|shell)$/i.test(name) && /git\s+commit/.test(String(a && a.command || '') || '')],
-  ['search', (name) => /^(grep|web_search|websearch|glob)$/i.test(name)],
-  ['read', (name) => /^(read|ls)$/i.test(name)],
-  ['write', (name) => /^(write|edit|multiedit|notebookedit)$/i.test(name)],
-  ['todo', (name) => /^(todowrite|todo_write)$/i],
-  ['bash', (name) => /^(bash|run_terminal_command|terminal|shell)$/i.test(name)],
+  ['commit', (name, a) => /^(bash|run_terminal_command|run_command|terminal|shell)$/i.test(name) && /git\s+commit/.test(String(a && (a.command || a.CommandLine) || ''))],
+  ['search', (name) => /^(grep|grep_search|web_search|websearch|search_web|glob|find_by_name)$/i.test(name)],
+  ['read', (name) => /^(read|read_file|view_file|ls|list_dir)$/i.test(name)],
+  ['write', (name) => /^(write|write_file|edit|edit_file|replace_file_content|multi_replace_file_content|multiedit|notebookedit)$/i.test(name)],
+  ['todo', (name) => /^(todowrite|todo_write)$/i.test(name)],
+  ['bash', (name) => /^(bash|run_terminal_command|run_command|terminal|shell)$/i.test(name)],
 ];
 
 function classifyToolEvent(evt) {
@@ -22,12 +22,12 @@ function classifyToolEvent(evt) {
   return 'other';
 }
 
-// 从 git commit 输出/命令里提取短 hash
+// 从 git commit 输出里提取短 hash（仅匹配 [branch hash] 或 commit hash 格式，避免误判普通十六进制串）
 function extractCommitHash(evt) {
-  const text = String((evt.argsPreview || '') + ' ' + (evt.resultPreview || ''));
-  const m = text.match(/\b([0-9a-f]{7,40})\b/i);
+  const text = String(evt.resultPreview || '');
+  const m = text.match(/\[[^\s\]]+\s+([0-9a-f]{7,40})\]|\bcommit\s+([0-9a-f]{7,40})\b/i);
   if (!m) return null;
-  const h = m[1];
+  const h = m[1] || m[2];
   return h.length > 8 ? h.slice(0, 8) : h;
 }
 

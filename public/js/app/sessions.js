@@ -3,7 +3,25 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    _ensureSessionControlsBound() {
+      if (this._sessionControlsBound) return;
+      this._sessionControlsBound = true;
+      document.getElementById('sessionDaysFilter')?.addEventListener('blora-change', () => this.loadSessions(1));
+      document.getElementById('sessionSourceFilter')?.addEventListener('blora-change', () => this.loadSessions(1));
+      const searchInput = document.getElementById('sessionsSearchInput');
+      if (searchInput) {
+        const restoreIfEmpty = () => {
+          const wrap = document.getElementById('sessionsSearchResultsWrap');
+          const value = (searchInput.value || '').trim();
+          if (!value && wrap && wrap.style.display !== 'none') this.clearSessionsSearch();
+        };
+        searchInput.addEventListener('blora-clear', restoreIfEmpty);
+        searchInput.addEventListener('input', restoreIfEmpty);
+      }
+    },
+
     async loadSessions(page = 1) {
+      this._ensureSessionControlsBound();
       this._sessionsPage = Math.max(parseInt(page, 10) || 1, 1);
       const seq = this._sessionsLoadSeq = (this._sessionsLoadSeq || 0) + 1;
       const container = document.getElementById('sessionsList');
@@ -197,10 +215,10 @@
     },
 
     showSessionDetail(sessionKey) {
+      this._ensureSessionControlsBound();
       this._detailRequestSeq = (this._detailRequestSeq || 0) + 1;
       this._detailLoading = false;
       this._detailSessionKey = String(sessionKey || '');
-      this._ensureSessionAutoLoad();
       this._detailMsgPage = 0;
       this._detailLoaded = 0;
       this._detailTotal = 0;
@@ -213,6 +231,7 @@
       this._summaryError = null;
       this._detailCursor = null;
       this._detailFirstRecord = null;
+      this._detailStats = { tokens: 0, cachedTokens: 0, firstTs: null, lastTs: null, harness: 'unknown', model: null };
       this._setSummaryRegenDisabled(false);
       // 清空上一会话的顶部内联总结容器，避免串会话
       const inlineEl = document.getElementById('sessionSummaryInline');
@@ -229,6 +248,12 @@
         detailTitle.textContent = t('会话详情');
         detailTitle.title = this._detailSessionKey;
       }
+      const keyBtn = document.getElementById('sessionDetailKeyBtn');
+      if (keyBtn) {
+        keyBtn.textContent = this._detailSessionKey.length > 18 ? `${this._detailSessionKey.slice(0, 18)}…` : this._detailSessionKey;
+        keyBtn.title = `${this._detailSessionKey} (${t('点击复制')})`;
+        keyBtn.style.display = this._detailSessionKey ? '' : 'none';
+      }
       const mobileTitle = document.getElementById('mobilePageTitle');
       if (mobileTitle && document.getElementById('sessionsPage')?.classList.contains('active')) {
         mobileTitle.textContent = t('会话详情');
@@ -241,9 +266,42 @@
       setHTML(document.getElementById('sessionTimeline'), '');
       setHTML(document.getElementById('sessionDetailMetaBar'), `<span class="session-loading session-loading--inline" role="status"><span class="blora-spinner" data-size="sm" aria-hidden="true"></span><span>${escapeHtml(t('加载会话...'))}</span></span>`);
       const moreBtn = document.getElementById('sessionMoreBtn');
-      this._updateSessionMoreButton(moreBtn, 'more');
+      this._updateSessionMoreButton(moreBtn, 'more', true);
       window.scrollTo({ top: 0 });
       this.loadSessionMessages(this._detailSessionKey, 1);
+    },
+
+    async copySessionDetailKey() {
+      const key = this._detailSessionKey;
+      const keyBtn = document.getElementById('sessionDetailKeyBtn');
+      if (!key || !navigator.clipboard?.writeText) return;
+      try {
+        await navigator.clipboard.writeText(key);
+        if (keyBtn) {
+          const prev = keyBtn.textContent;
+          keyBtn.textContent = t('已复制');
+          setTimeout(() => {
+            if (this._detailSessionKey === key && keyBtn) keyBtn.textContent = prev;
+          }, 1200);
+        }
+      } catch (_) {}
+    },
+
+    _renderDetailMetaBar(metaBar) {
+      if (!metaBar || !this._detailStats) return;
+      const stats = this._detailStats;
+      const harnessMeta = this._usageRequestSourceMeta(stats.harness || 'unknown');
+      const rangeHtml = stats.firstTs && stats.lastTs
+        ? `<span class="session-card__range">${escapeHtml(CRTime.formatTime(stats.firstTs))} ${this._libIcon('arrow.right', 10)} ${escapeHtml(CRTime.formatTime(stats.lastTs))}</span>`
+        : '';
+      setHTML(metaBar, `
+        <span>${this._harnessIconHtml(stats.harness || 'unknown', 14)} ${escapeHtml(harnessMeta.label)}</span>
+        <span class="blora-badge" data-variant="neutral">${stats.model ? escapeHtml(String(stats.model).slice(0, 24)) : t('未知模型')}</span>
+        <span>${this._detailTotal} ${t('次请求')}</span>
+        <span class="blora-badge" data-variant="neutral" title="${t('已加载请求 Token 合计')}">${t('Token')} ${this._formatBigNumber(stats.tokens)}</span>
+        ${stats.cachedTokens ? `<span class="blora-badge" data-variant="success">${t('缓存')} ${this._formatBigNumber(stats.cachedTokens)}</span>` : ''}
+        ${rangeHtml}
+      `);
     },
 
     async loadSessionMessages(sessionKey, page = 1) {
@@ -276,28 +334,35 @@
         this._detailMsgPage = page;
         this._detailTotal = Number(data.total || 0);
 
+        const records = Array.isArray(data.records) ? data.records : [];
         if (page === 1) {
-          // 详情元信息条（首条与末条记录覆盖时间范围）
-          const records = Array.isArray(data.records) ? data.records : [];
-          let totalTokens = 0, totalCached = 0;
-          const models = new Set();
-          for (const r of records) { totalTokens += Number(r.tokens || 0); totalCached += Number(r.cachedTokens || 0); models.add(r.model); }
-          const harnessMeta = this._usageRequestSourceMeta(records[0]?.harness || 'unknown');
-          setHTML(metaBar, `
-            <span>${this._harnessIconHtml(records[0]?.harness || 'unknown', 14)} ${escapeHtml(harnessMeta.label)}</span>
-            <span class="blora-badge" data-variant="neutral">${records[0]?.model ? escapeHtml(String(records[0].model).slice(0, 24)) : t('未知模型')}</span>
-            <span>${this._detailTotal} ${t('次请求')}</span>
-            <span class="blora-badge" data-variant="neutral" title="${t('本页 Token 合计')}">${t('Token')} ${this._formatBigNumber(totalTokens)}</span>
-            ${totalCached ? `<span class="blora-badge" data-variant="success">${t('缓存')} ${this._formatBigNumber(totalCached)}</span>` : ''}
-            ${records.length ? `<span class="session-card__range">${escapeHtml(CRTime.formatTime(records[0].ts))} ${this._libIcon('arrow.right', 10)} ${escapeHtml(CRTime.formatTime(records[records.length - 1].ts))}</span>` : ''}
-          `);
           setHTML(timeline, '');
           // refresh / 首次加载都从空白时间线开始。
           this._detailCursor = null;
           this._detailFirstRecord = null;
+          this._detailStats = {
+            tokens: 0,
+            cachedTokens: 0,
+            firstTs: records[0]?.ts || null,
+            lastTs: records[records.length - 1]?.ts || null,
+            harness: records[0]?.harness || 'unknown',
+            model: records.find(r => r.model)?.model || null,
+          };
         }
+        if (this._detailStats && records.length) {
+          for (const r of records) {
+            this._detailStats.tokens += Number(r.tokens || 0);
+            this._detailStats.cachedTokens += Number(r.cachedTokens || 0);
+          }
+          if (!this._detailStats.harness || this._detailStats.harness === 'unknown') {
+            this._detailStats.harness = records[0]?.harness || 'unknown';
+          }
+          if (!this._detailStats.model) this._detailStats.model = records.find(r => r.model)?.model || null;
+          if (records[0]?.ts) this._detailStats.firstTs = records[0].ts;
+          if (!this._detailStats.lastTs && records[records.length - 1]?.ts) this._detailStats.lastTs = records[records.length - 1].ts;
+        }
+        this._renderDetailMetaBar(metaBar);
 
-        const records = Array.isArray(data.records) ? data.records : [];
         // buildDetailRecords 只在当前页内按相邻记录去除上下文前缀；游标保证记录不重复。
         // 翻页加载更早一页时，旧页已完整渲染截至该页末尾的上下文，需要把原首条记录中重叠的前缀裁掉。
         if (page > 1 && records.length && this._detailFirstRecord && Array.isArray(this._detailFirstRecord.events) && this._detailFirstRecord.events.length) {
@@ -315,8 +380,7 @@
 
         this._detailLoaded += records.length;
         this._detailCursor = data.nextCursor || null;
-        const moreBtn = document.getElementById('sessionMoreBtn');
-        this._updateSessionMoreButton(moreBtn, data.nextCursor ? 'more' : 'done');
+        this._updateSessionMoreButton(moreBtn, data.nextCursor ? 'more' : 'done', page === 1 && !data.nextCursor);
         if (page > 1) {
           const heightDelta = document.documentElement.scrollHeight - previousHeight;
           window.scrollTo({ top: previousScrollY + heightDelta });
@@ -330,7 +394,7 @@
         const retry = `<button type="button" class="blora-button" onclick="app.loadSessionMessages('${this._jsString(sessionKey)}', ${page})" data-variant="secondary" data-size="sm">${t('重试')}</button>`;
         if (page > 1 && timeline.children.length) {
           this._removeDetailLoadError();
-          timeline.insertAdjacentHTML('beforeend', `<li class="session-timeline__notice session-detail-load-error"><div class="blora-message" data-variant="danger" role="alert">${escapeHtml(error.message || t('会话详情加载失败'))}</div>${retry}</li>`);
+          timeline.insertAdjacentHTML('afterbegin', `<li class="session-timeline__notice session-detail-load-error"><div class="blora-message" data-variant="danger" role="alert">${escapeHtml(error.message || t('会话详情加载失败'))}</div>${retry}</li>`);
         } else {
           setHTML(timeline, `<li class="session-timeline__notice"><div class="blora-message" data-variant="danger" role="alert">${escapeHtml(error.message || t('会话详情加载失败'))}</div>${retry}</li>`);
         }
@@ -338,14 +402,11 @@
         if (requestSeq === this._detailRequestSeq) this._detailLoading = false;
         if (requestSeq === this._detailRequestSeq && moreBtn) {
           if (requestSucceeded) {
-            moreBtn.disabled = false;
-            if (!this._detailCursor) this._updateSessionMoreButton(moreBtn, 'done');
+            moreBtn.disabled = !this._detailCursor;
+            if (!this._detailCursor) this._updateSessionMoreButton(moreBtn, 'done', page === 1);
           } else {
             this._updateSessionMoreButton(moreBtn, 'more');
           }
-        }
-        if (requestSucceeded && requestSeq === this._detailRequestSeq && page >= 1 && this._detailSessionKey === sessionKey && this._detailCursor && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 240) {
-          queueMicrotask(() => this.loadSessionMessages(sessionKey, page + 1));
         }
       }
     },
@@ -385,6 +446,7 @@
 
     _renderTimelineRecord(record) {
       const evts = Array.isArray(record.events) ? record.events : [];
+      if (!evts.length && Number(record.repeatCount || 0) <= 1) return '';
       // eventsCount 为原始事件数；被抑制的重放数 = 原始数 - 实际渲染数
       const suppressed = Math.max(Number(record.eventsCount || 0) - evts.length, 0);
       // 连续工具折叠：≥3 个连续工具事件合并为客户端风格摘要行（可展开明细）
@@ -395,7 +457,7 @@
         return this.renderToolSummaryRow(g);
       }).join('');
       return `
-        <li>
+        <li class="timeline-record">
           <div class="timeline-record-head">
             <span title="${escapeHtml(new Date(record.ts).toISOString())}">${escapeHtml(CRTime.formatTime(record.ts, { mode: 'time' }))}</span>
             <span>${this._libIcon('text.bubble', 12)} ${escapeHtml(record.model ? String(record.model).slice(0, 20) : '-')}</span>
@@ -405,18 +467,22 @@
             ${record.eventsTruncated ? `<span class="merged-tag">${t('已折叠 {count} 个旧事件', { count: suppressed })}</span>` : suppressed > 0 ? `<span class="merged-tag">${t('上下文重放')} +${suppressed}</span>` : `${evts.length} ${t('个事件')}`}${Number(record.repeatCount || 0) > 1 ? ` · <span class="merged-tag">${t('重复')} ×${record.repeatCount}</span>` : ''}
           </div>
           ${ModelIdentity.session(record)}
-          ${eventsHtml}
+          ${eventsHtml ? `<ul class="timeline-record-events">${eventsHtml}</ul>` : ''}
         </li>`;
     },
 
-    _updateSessionMoreButton(button, state) {
+    _updateSessionMoreButton(button, state, hideWhenSinglePageDone = false) {
       if (!button) return;
+      if (state === 'done' && hideWhenSinglePageDone) {
+        button.style.display = 'none';
+        return;
+      }
       button.style.display = '';
       button.disabled = state === 'loading' || state === 'done';
       button.querySelector('[data-i18n]')?.replaceChildren(document.createTextNode(t(
-        state === 'loading' ? '加载中...' : state === 'done' ? '已到最早消息' : '加载更多（向上翻更早）'
+        state === 'loading' ? '加载中...' : state === 'done' ? '已到最早消息' : '加载更早消息'
       )));
-      button.title = t(state === 'done' ? '已到最早消息' : '加载更多（向上翻更早）');
+      button.title = t(state === 'done' ? '已到最早消息' : '加载更早消息');
       button.classList.toggle('session-more-done', state === 'done');
     },
 
@@ -427,7 +493,7 @@
         <li class="timeline-event type-tool_summary">
           <details class="tool-block">
             <summary class="tool-call-line"><span class="tool-dot">${this._libIcon('circle.fill', 10)}</span> <span class="tool-summary-text">${sentence}</span><span class="tool-args">${count} ${t('次操作')}</span></summary>
-            ${group.events.map(e => this.renderTimelineEvent(e)).join('')}
+            <ul class="timeline-record-events">${group.events.map(e => this.renderTimelineEvent(e)).join('')}</ul>
           </details>
         </li>`;
     },
@@ -438,13 +504,30 @@
         <li class="timeline-event type-thinking_summary">
           <details class="thinking-block">
             <summary title="${t('点击展开全部')}" aria-label="${t('点击展开全部')}">${this._libIcon('brain.head.profile', 12)} ${t('已深度思考')}<span class="tool-args">${count} ${t('段思考')} · ${t('展开全部')}</span></summary>
-            ${group.events.map(e => this.renderTimelineEvent(e)).join('')}
+            <ul class="timeline-record-events">${group.events.map(e => this.renderTimelineEvent(e)).join('')}</ul>
           </details>
         </li>`;
     },
 
     renderTimelineEvent(evt) {
       if (!evt || typeof evt !== 'object') return '';
+      // —— 生命周期 / 客户端钩子事件：紧凑单行徽章 ——
+      if (['session_start', 'session_end', 'compact', 'subagent', 'response_stop', 'client_event'].includes(evt.type)) {
+        const labelMap = {
+          session_start: t('会话开始'),
+          session_end: t('会话结束'),
+          compact: t('上下文压缩'),
+          subagent: t('子代理'),
+          response_stop: t('响应结束'),
+          client_event: t('客户端事件'),
+        };
+        const detailText = evt.text && evt.text !== evt.event ? evt.text : (evt.event && evt.event !== evt.type ? evt.event : '');
+        return `
+          <li class="timeline-event type-lifecycle type-${escapeHtml(evt.type)}">
+            <span class="timeline-event-badge">${escapeHtml(labelMap[evt.type] || evt.type)}</span>
+            ${detailText ? `<span class="timeline-lifecycle-text">${escapeHtml(detailText)}</span>` : ''}
+          </li>`;
+      }
       // —— 工具调用：Claude Code 终端风格一行式 ⏺ Tool(args 摘要) + 可折叠参数/结果 ——
       if (evt.type === 'tool_call') {
         const name = evt.name || 'unknown';
@@ -483,14 +566,25 @@
             </details>
           </li>`;
       }
-      // —— 正文：user 高亮气泡 / assistant 常规 / system 弱化 ——
+      // —— system 消息：默认折叠，避免超长系统提示词占据首屏 ——
+      if (evt.role === 'system') {
+        const text = String(evt.text || '');
+        const firstLine = text.split('\n')[0].trim().slice(0, 80);
+        return `
+          <li class="timeline-event role-system">
+            <details class="system-block">
+              <summary>${this._libIcon('gearshape.fill', 12)} ${t('系统提示词')}<span class="tool-args">${text.length} ${t('字符')}${firstLine ? ` · ${escapeHtml(firstLine)}` : ''}</span></summary>
+              <div class="timeline-event-text role-system-text">${escapeHtml(text)}${evt.truncated ? '\n…' : ''}</div>
+            </details>
+          </li>`;
+      }
+      // —— 正文：user 高亮气泡 / assistant Markdown ——
       const roleMap = {
         user: { label: `${this._libIcon('person.crop.circle', 12)} ${t('用户')}` },
         assistant: { label: `${this._libIcon('text.bubble', 12)} ${t('助手')}` },
-        system: { label: `${this._libIcon('gearshape.fill', 12)} ${t('系统')}` },
       };
-      const meta = roleMap[evt.role] || roleMap.system;
-      // assistant 正文渲染 Markdown（白名单清洗）；user/system 保持纯文本
+      const meta = roleMap[evt.role] || roleMap.assistant;
+      // assistant 正文渲染 Markdown（白名单清洗）；user 保持纯文本
       let bodyHtml;
       if (evt.role === 'assistant' && typeof marked !== 'undefined') {
         bodyHtml = this._renderSafeMarkdown(String(evt.text || '')) + (evt.truncated ? '\n…' : '');
@@ -502,9 +596,9 @@
         return url ? `<details class="session-image-attachment"><summary>${t('图片')}</summary><img src="${escapeHtml(url)}" alt="${t('图片')}" loading="lazy"></details>` : `<span class="blora-badge" data-variant="neutral">${t('图片')}</span>`;
       }).join('');
       return `
-        <li class="timeline-event role-${escapeHtml(evt.role || 'system')}">
+        <li class="timeline-event role-${escapeHtml(evt.role || 'assistant')}">
           <span class="timeline-event-tag">${meta.label}</span>
-          <div class="timeline-event-text timeline-md-body role-${escapeHtml(evt.role || 'system')}-text">${bodyHtml}${attachmentsHtml}</div>
+          <div class="timeline-event-text timeline-md-body role-${escapeHtml(evt.role || 'assistant')}-text">${bodyHtml}${attachmentsHtml}</div>
         </li>`;
     },
 
@@ -536,19 +630,6 @@
       }
     },
 
-    _ensureSessionAutoLoad() {
-      if (this._sessionAutoLoadBound) return;
-      this._sessionAutoLoadBound = true;
-      window.addEventListener('scroll', () => {
-        if (this.currentPage !== 'sessions' || !this._detailSessionKey || this._detailLoading) return;
-        const moreBtn = document.getElementById('sessionMoreBtn');
-        if (moreBtn?.style.display === 'none') return;
-        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 240 && this._detailCursor) {
-          this.loadSessionMessages(this._detailSessionKey, (this._detailMsgPage || 1) + 1);
-        }
-      }, { passive: true });
-    },
-
     _removeDetailLoadError() {
       document.querySelectorAll('#sessionTimeline .session-detail-load-error').forEach(el => el.remove());
     },
@@ -557,12 +638,18 @@
       this._detailRequestSeq = (this._detailRequestSeq || 0) + 1;
       this._detailLoading = false;
       this._detailCursor = null;
+      this._detailFirstRecord = null;
+      this._detailStats = null;
       this._detailMsgPage = 0;
       this._detailLoaded = 0;
       this._detailTotal = 0;
       this._summaryPending = false;
       this._summaryModalSessionKey = null;
       this._summaryTaskSessionKey = null;
+      const keyBtn = document.getElementById('sessionDetailKeyBtn');
+      if (keyBtn) keyBtn.style.display = 'none';
+      const timeline = document.getElementById('sessionTimeline');
+      if (timeline) setHTML(timeline, '');
       const listWrap = document.getElementById('sessionsListWrap');
       const detailWrap = document.getElementById('sessionDetailWrap');
       if (listWrap) listWrap.style.display = '';

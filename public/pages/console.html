@@ -1217,6 +1217,7 @@
             <blora-select id="sessionDaysFilter" name="days" value="7" aria-label="时间范围">
               <blora-option value="1"><span data-i18n="最近 1 天">最近 1 天</span></blora-option>
               <blora-option value="7"><span data-i18n="最近 7 天">最近 7 天</span></blora-option>
+              <blora-option value="30"><span data-i18n="最近 30 天">最近 30 天</span></blora-option>
             </blora-select>
             <blora-select id="sessionSourceFilter" name="source" placeholder="全部客户端" data-i18n-placeholder="全部客户端" aria-label="客户端来源" title="客户端来源" data-i18n-title="客户端来源">
               <blora-option value=""><span data-i18n="全部客户端">全部客户端</span></blora-option>
@@ -1255,15 +1256,19 @@
             <div class="session-detail__title">
               <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.closeSessionDetail()"><span data-fluent-icon="chevron-left-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="返回会话列表">返回会话列表</span></button>
               <h2 id="sessionDetailTitle"></h2>
+              <button type="button" id="sessionDetailKeyBtn" class="session-key-chip" style="display:none;" onclick="app.copySessionDetailKey()" title="点击复制会话标识" data-i18n-title="点击复制会话标识"></button>
             </div>
             <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.generateSessionSummary()"><span data-i18n="生成总结">生成总结</span></button>
           </div>
           <div id="sessionDetailMetaBar" class="session-card-meta session-detail__meta"></div>
           <!-- 会话总结内联展示：生成时流式渲染；有缓存进入时也展示 -->
           <div id="sessionSummaryInline" class="session-summary-host" style="display:none;"></div>
+          <div class="session-more-top">
+            <button type="button" id="sessionMoreBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="app.loadSessionMessages(app._detailSessionKey, (app._detailMsgPage || 1) + 1)"><span data-i18n="加载更早消息">加载更早消息</span></button>
+          </div>
           <ul id="sessionTimeline" class="timeline session-timeline"></ul>
           <div class="session-more-actions">
-            <button type="button" id="sessionMoreBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="app.loadSessionMessages(app._detailSessionKey, (app._detailMsgPage || 1) + 1)"><span data-i18n="加载更多（向上翻更早）">加载更多（向上翻更早）</span></button>
+            <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"><span data-i18n="回到顶部">回到顶部</span></button>
             <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.generateSessionSummary()"><span data-i18n="生成总结">生成总结</span></button>
           </div>
         </section>
