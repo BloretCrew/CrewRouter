@@ -1845,7 +1845,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 2px;
-    margin: 2px 0 10px;
+    margin: 0 0 8px;
   }
 
   .blora-page :is(#statsPage, #adminStatsPage) .m-health-section-head--sub {
@@ -1854,20 +1854,21 @@
 
   .blora-page :is(#statsPage, #adminStatsPage) .m-health-section-title {
     margin: 0;
-    font-size: 21px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--m-label);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--m-label-2);
   }
 
   .blora-page :is(#statsPage, #adminStatsPage) .m-health-edit-btn {
-    border: 0;
-    background: transparent;
-    padding: 4px 2px;
+    border: 0.5px solid var(--m-separator);
+    background: var(--m-grouped-bg);
+    padding: 5px 12px;
+    border-radius: 999px;
     color: var(--lg-accent, #0a84ff);
     font-family: inherit;
-    font-size: 16px;
-    font-weight: 500;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
@@ -2331,6 +2332,719 @@
     font-size: 14.5px;
     line-height: 1.55;
     color: var(--m-label-2);
+  }
+
+  /* ------------------------------------------------------------------
+     iOS 27 Health-Inspired Editorial Mobile Stats (.m-ios27-*)
+     ------------------------------------------------------------------ */
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-topbar {
+    margin: 0 -12px;
+    padding: 2px 12px 4px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pills {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 2px 2px 6px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 52px;
+    padding: 8px 13px;
+    border-radius: 18px;
+    border: 1px solid var(--m-separator);
+    background: var(--m-grouped-bg);
+    color: var(--m-label);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill:active {
+    transform: scale(0.97);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill.is-active {
+    border-color: rgba(10, 132, 255, 0.55);
+    box-shadow: 0 6px 18px -8px rgba(10, 132, 255, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill--icon {
+    justify-content: center;
+    width: 52px;
+    padding: 8px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__sparkle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: #ff2d55;
+    background: rgba(255, 45, 85, 0.12);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__svg {
+    width: 28px;
+    height: 28px;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__svg-num {
+    font-size: 7.5px;
+    font-weight: 700;
+    fill: var(--m-label);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__heart {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: #ff2d55;
+    background: rgba(255, 45, 85, 0.12);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__heart--purple {
+    color: #af52de;
+    background: rgba(175, 82, 222, 0.14);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__label {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--m-label-2);
+    white-space: nowrap;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-pill__val {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--m-label);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px 2px 0;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-hero-visual {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 0 2px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-hero-rings {
+    width: 210px;
+    height: 210px;
+    display: block;
+    filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.12));
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-ring-arrow {
+    font-size: 11px;
+    font-weight: 800;
+    fill: rgba(0, 0, 0, 0.72);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-headline {
+    margin: 0;
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.16;
+    color: var(--m-label);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-headline--left {
+    text-align: left;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-lead {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.48;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-split-metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0 4px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-mini-bars {
+    width: 100%;
+    height: 68px;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-grid {
+    stroke: var(--m-separator);
+    stroke-width: 0.8;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-axis {
+    font-size: 8.5px;
+    fill: var(--m-label-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-split-metrics__nums {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-color-stat {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding-top: 6px;
+    border-top: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stat-link {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--m-label);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stat-link__label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stat-link__val {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-label);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stat-link__sub {
+    font-size: 12.5px;
+    color: var(--m-label-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* View 2: Tokens Card (02_insights_sleep) */
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    padding: 16px;
+    border-radius: 22px;
+    border: 0.5px solid var(--m-separator);
+    background: var(--m-grouped-bg);
+    color: var(--m-label);
+    text-align: left;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__kicker {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__status {
+    display: block;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__subkicker {
+    display: block;
+    font-size: 12.5px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__subval {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-donut {
+    width: 88px;
+    height: 88px;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-donut__val {
+    font-size: 19px;
+    font-weight: 700;
+    fill: var(--m-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage-row span {
+    font-weight: 600;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage-row strong {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-stage-svg {
+    width: 100%;
+    height: 72px;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__foot {
+    margin: 0;
+    padding-top: 10px;
+    border-top: 0.5px solid var(--m-separator);
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card--compact {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card--compact__left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card__foot-inline {
+    font-size: 12.5px;
+    color: var(--lg-accent, #0a84ff);
+    font-weight: 500;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card--compact__right {
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-card--compact__right .m-ios27-pill__svg {
+    width: 46px;
+    height: 46px;
+  }
+
+  /* View 3: Readiness Arc Gauge (03_insights_readiness) */
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-arc-hero {
+    width: 240px;
+    height: 160px;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-arc-hero__num {
+    font-size: 46px;
+    font-weight: 700;
+    fill: #0a84ff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-check-strip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding-bottom: 4px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-check-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-check-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 800;
+    color: #fff;
+    background: var(--m-label-3);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-check-dot.is-ok {
+    background: #0a84ff;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-subhead {
+    margin: 8px 0 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--m-label);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-list {
+    padding: 4px 14px;
+    gap: 0;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 0;
+    border: 0;
+    background: transparent;
+    color: var(--m-label);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-row + .m-ios27-factor-row {
+    border-top: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-row__left {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-row__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #0a84ff;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-row__val {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--m-label);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-factor-row__mini {
+    flex: none;
+    width: 92px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-band {
+    position: relative;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(180deg, rgba(10, 132, 255, 0.12), rgba(10, 132, 255, 0.24));
+    border: 0.5px solid rgba(10, 132, 255, 0.25);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-band__dot {
+    position: absolute;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2.5px solid #0a84ff;
+    transform: translate(-50%, -50%);
+  }
+
+  /* View 4: Heart/Pulse Hero (05_heart_health_insights) */
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-orb-wrap {
+    position: relative;
+    width: 200px;
+    height: 186px;
+    margin: 4px auto 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 16px 32px rgba(255, 45, 85, 0.28));
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-orb-wrap.is-purple {
+    filter: drop-shadow(0 16px 32px rgba(175, 82, 222, 0.28));
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-orb-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-orb-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 14px;
+    color: #fff;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-orb-text strong {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-orb-text span {
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.9;
+    margin-top: 2px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-range-block {
+    padding: 4px 0 2px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-range-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--m-label);
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-range-svg {
+    width: 100%;
+    height: 46px;
+    display: block;
+  }
+
+  /* View 5: For You (04_for_you) */
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-foryou-kicker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #ff2d55;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-foryou-kicker > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-foryou-quote {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.32;
+    letter-spacing: -0.02em;
+    color: var(--m-label);
+    padding-bottom: 12px;
+    border-bottom: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    padding: 14px 0;
+    border: 0;
+    background: transparent;
+    color: var(--m-label);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row + .m-ios27-article-row {
+    border-top: 0.5px solid var(--m-separator);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row__body strong {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row__body p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row__body > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--m-label-2);
+    margin-top: 2px;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-article-row__thumb {
+    flex: none;
+    width: 78px;
+    height: 78px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(0, 0, 0, 0.72);
+  }
+
+  /* View 6: Longevity Delta Ring (07_longevity_health_age) */
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-longevity-svg {
+    width: 215px;
+    height: 200px;
+    display: block;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-longevity-num {
+    font-size: 40px;
+    font-weight: 700;
+    fill: #0a84ff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-longevity-sub {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    fill: var(--m-label-2);
+  }
+
+  .blora-page :is(#statsPage, #adminStatsPage) .m-ios27-footer-actions {
+    margin-top: 4px;
   }
 
   /* ==================================================================

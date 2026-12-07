@@ -445,6 +445,10 @@
     _renderMobileHealthStats(m) {
       const host = document.getElementById('mStatsHealth');
       if (!host) return;
+      if (window.CrewRouterStatsMobile?.renderUser) {
+        window.CrewRouterStatsMobile.renderUser(host, m, this);
+        return;
+      }
       const rangeSelect = document.getElementById('statsTimeRange');
       const selectedOpt = rangeSelect?.querySelector(`blora-option[value="${rangeSelect.value}"]`) || rangeSelect?.querySelector('blora-option[selected]');
       const rangeLabel = selectedOpt?.textContent?.trim() || t('最近 30 天');

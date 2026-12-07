@@ -504,6 +504,10 @@
       const host = document.getElementById('mAdminStatsHealth');
       if (!host) return;
       host.classList.remove('is-refreshing');
+      if (window.CrewRouterStatsMobile?.renderAdmin) {
+        window.CrewRouterStatsMobile.renderAdmin(host, m, this);
+        return;
+      }
       const rangeSelect = document.getElementById('adminStatsDays');
       const selectedOpt = rangeSelect?.querySelector(`blora-option[value="${rangeSelect.value}"]`) || rangeSelect?.querySelector('blora-option[selected]');
       const rangeLabel = selectedOpt?.textContent?.trim() || t('最近 30 天');
