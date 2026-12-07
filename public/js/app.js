@@ -1,21 +1,25 @@
 const TOOL_SUMMARY_RULES = [
-  [/^(bash|run_terminal_command|terminal|shell)$/i, (a) => String(a.command || a.cmd || '').split('\n')[0].slice(0, 100)],
-  [/^read$/i, (a) => String(a.file_path || a.path || '')],
-  [/^(write|edit|multiedit|notebookedit)$/i, (a) => {
-    const p = String(a.file_path || a.path || '');
-    const lines = typeof a.content === 'string' ? a.content.split('\n').length : '';
+  [/^(bash|run_terminal_command|run_command|terminal|shell)$/i, (a) => String(a.command || a.CommandLine || a.cmd || '').split('\n')[0].slice(0, 100)],
+  [/^(read|read_file|view_file)$/i, (a) => String(a.file_path || a.path || a.Path || a.AbsolutePath || '')],
+  [/^(write|write_file|edit|edit_file|replace_file_content|multi_replace_file_content|multiedit|notebookedit)$/i, (a) => {
+    const p = String(a.file_path || a.path || a.Path || a.TargetFile || '');
+    const content = a.content ?? a.Content ?? a.ReplacementContent;
+    const lines = typeof content === 'string' ? content.split('\n').length : '';
     return lines ? `${p} (+${lines})` : p;
   }],
-  [/^grep$/i, (a) => `"${String(a.pattern || '').slice(0, 60)}"${a.path ? ' in ' + a.path : ''}`],
-  [/^(websearch|web_fetch|fetch)$/i, (a) => `"${String(a.query || a.url || '').slice(0, 80)}"`],
+  [/^(grep|grep_search)$/i, (a) => `"${String(a.pattern || a.Query || '').slice(0, 60)}"${(a.path || a.SearchPath) ? ' in ' + (a.path || a.SearchPath) : ''}`],
+  [/^(websearch|web_search|search_web|web_fetch|fetch)$/i, (a) => `"${String(a.query || a.url || '').slice(0, 80)}"`],
   [/^(todowrite|todo_write)$/i, (a) => `${Array.isArray(a.todos) ? a.todos.length + ' items' : ''}`.trim()],
-  [/^(glob|ls)$/i, (a) => String(a.pattern || a.path || '')],
+  [/^(glob|ls|list_dir|find_by_name)$/i, (a) => String(a.pattern || a.Pattern || a.path || a.DirectoryPath || a.SearchDirectory || '')],
 ];
 
 function summarizeToolCall(name, argsObj, argsPreview) {
   let args = argsObj && typeof argsObj === 'object' ? argsObj : null;
   if (!args && argsPreview) { try { args = JSON.parse(argsPreview); } catch (_) {} }
-  if (!args || typeof args !== 'object') return '';
+  if (!args || typeof args !== 'object') {
+    const raw = String(argsPreview || '').trim();
+    return raw ? raw.slice(0, 90) : '';
+  }
   for (const [re, fn] of TOOL_SUMMARY_RULES) {
     if (re.test(name)) {
       try { return String(fn(args) || ''); } catch (_) { break; }

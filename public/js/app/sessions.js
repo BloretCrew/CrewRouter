@@ -488,11 +488,12 @@
 
     renderToolSummaryRow(group) {
       const sentence = summarySentence(group.groups, group.hashes, t, group.thinkingCount || 0);
-      const count = (group.events || []).length;
+      const count = group.toolCallCount || (group.events || []).filter(e => e.type === 'tool_call').length;
+      const errorTag = group.errorCount > 0 ? `<span class="tool-error-tag">${group.errorCount} ${t('项失败')}</span>` : '';
       return `
         <li class="timeline-event type-tool_summary">
           <details class="tool-block">
-            <summary class="tool-call-line"><span class="tool-dot">${this._libIcon('circle.fill', 10)}</span> <span class="tool-summary-text">${sentence}</span><span class="tool-args">${count} ${t('次操作')}</span></summary>
+            <summary class="tool-call-line"><span class="tool-dot">${this._libIcon('circle.fill', 10)}</span> <span class="tool-summary-text">${sentence}</span>${errorTag}<span class="tool-args">${count} ${t('次操作')}</span></summary>
             <ul class="timeline-record-events">${group.events.map(e => this.renderTimelineEvent(e)).join('')}</ul>
           </details>
         </li>`;
