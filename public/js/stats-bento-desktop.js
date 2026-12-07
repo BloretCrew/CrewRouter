@@ -61,12 +61,72 @@
     return String(dateStr || '').slice(5);
   }
 
+  function formatDelta(cur, prev) {
+    if (prev <= 0) {
+      return cur > 0 ? { text: tr('新增'), cls: 'is-up' } : { text: tr('持平'), cls: 'is-flat' };
+    }
+    const pct = ((cur - prev) / prev) * 100;
+    if (Math.abs(pct) < 0.05) return { text: '0.0%', cls: 'is-flat' };
+    const sign = pct > 0 ? '+' : '';
+    return { text: `${sign}${pct.toFixed(1)}%`, cls: pct > 0 ? 'is-up' : 'is-down' };
+  }
+
   function chevronSvg() {
     return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
   function dotsSvg() {
     return '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg>';
+  }
+
+  /* Ensure sleek Filter Toggle button exists in User Stats .section-header */
+  function ensureUserFilterToggle(page) {
+    if (!page || typeof document === 'undefined' || !page.querySelector) return;
+    const header = page.querySelector('.section-header');
+    if (!header) return;
+
+    const rangeEl = document.getElementById('statsTimeRange');
+    const modelEl = document.getElementById('statsModelFilter');
+    const provEl = document.getElementById('statsProviderFilter');
+    const teamEl = document.getElementById('statsTeamFilter');
+    const srcEl = document.getElementById('statsSourceFilter');
+
+    let activeCount = 0;
+    if (rangeEl && rangeEl.value && rangeEl.value !== '30') activeCount++;
+    if (modelEl && modelEl.value) activeCount++;
+    if (provEl && provEl.value) activeCount++;
+    if (teamEl && teamEl.value) activeCount++;
+    if (srcEl && srcEl.value) activeCount++;
+
+    let actions = header.querySelector('.cr-header-actions');
+    if (!actions) {
+      actions = document.createElement('div');
+      actions.className = 'cr-header-actions';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cr-filter-toggle-btn';
+      btn.onclick = function () {
+        const open = page.classList.toggle('cr-filters-open');
+        btn.classList.toggle('is-active', open || activeCount > 0);
+        btn.setAttribute('aria-expanded', String(open));
+      };
+      actions.appendChild(btn);
+      header.appendChild(actions);
+    }
+
+    const btn = actions.querySelector('.cr-filter-toggle-btn');
+    if (btn) {
+      const isOpen = page.classList.contains('cr-filters-open');
+      btn.classList.toggle('is-active', isOpen || activeCount > 0);
+      btn.setAttribute('aria-expanded', String(isOpen));
+      const badge = activeCount > 0 ? `<span class="cr-filter-badge">${activeCount}</span>` : '';
+      const labelHtml = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5l-4.2-5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>${esc(tr('筛选条件'))}</span>${badge}`;
+      if (typeof global.setHTML === 'function') {
+        global.setHTML(btn, labelHtml);
+      } else {
+        btn.innerHTML = labelHtml;
+      }
+    }
   }
 
   /* Concentric 3-Ring SVG (Outer, Middle, Inner) */
@@ -93,42 +153,42 @@
 
   /* Mini Ring SVG for Top Pills */
   function miniScoreRingSvg(pct, color) {
-    const s = 28;
-    const r = 10.5;
+    const s = 26;
+    const r = 9.5;
     const c = 2 * Math.PI * r;
     const offset = c * (1 - clampPct(pct, pct > 0) / 100);
     return `
       <svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
-        <circle cx="14" cy="14" r="${r}" fill="none" stroke="${color}" stroke-opacity="0.2" stroke-width="3.2"/>
-        <circle cx="14" cy="14" r="${r}" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round"
-          stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 14 14)"/>
-        <text x="14" y="17.2" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor">${Math.round(pct)}</text>
+        <circle cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-opacity="0.2" stroke-width="3"/>
+        <circle cx="13" cy="13" r="${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"
+          stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 13 13)"/>
+        <text x="13" y="16" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">${Math.round(pct)}</text>
       </svg>`;
   }
 
   /* Segmented Multi-Arc Score Ring SVG */
   function segmentedScoreRingSvg(scorePct) {
-    const s = 88;
-    const cx = 44;
-    const cy = 44;
-    const r = 34;
+    const s = 86;
+    const cx = 43;
+    const cy = 43;
+    const r = 33;
     const c = 2 * Math.PI * r;
     const pct = clampPct(scorePct, scorePct > 0);
     const activeLen = c * (pct / 100);
     const segColor = pct >= 60 ? '#22c55e' : (pct >= 30 ? '#0ea5e9' : '#f59e0b');
     return `
       <svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(127,127,127,0.16)" stroke-width="8" stroke-dasharray="16 5"/>
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${segColor}" stroke-width="8" stroke-linecap="round"
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(127,127,127,0.16)" stroke-width="7.5" stroke-dasharray="15 5"/>
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${segColor}" stroke-width="7.5" stroke-linecap="round"
           stroke-dasharray="${activeLen.toFixed(2)} ${(c - activeLen).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>
-        <text x="${cx}" y="${cy + 7}" text-anchor="middle" font-size="22" font-weight="700" fill="currentColor" style="font-variant-numeric:tabular-nums;">${Math.round(scorePct)}</text>
+        <text x="${cx}" y="${cy + 7}" text-anchor="middle" font-size="21" font-weight="700" fill="currentColor" style="font-variant-numeric:tabular-nums;">${Math.round(scorePct)}</text>
       </svg>`;
   }
 
   /* Real-data Sparkline SVG for Card 2 */
   function sparklineVisualSvg(values) {
     const w = 112;
-    const h = 68;
+    const h = 66;
     const pts = Array.isArray(values) && values.length ? values : [0, 0, 0, 0];
     const maxV = Math.max(...pts, 1);
     const stepX = pts.length > 1 ? (w - 16) / (pts.length - 1) : 0;
@@ -156,15 +216,19 @@
   }
 
   function pillPulseIcon() {
-    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h4.2l2.4-6.2 4.4 12.4 2.4-6.2H21" stroke="#fb3b6a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h4.2l2.4-6.2 4.4 12.4 2.4-6.2H21" stroke="#fb3b6a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
   function pillMatrixIcon() {
-    return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="2.3" fill="#0ea5e9"/><circle cx="16" cy="8" r="2.3" fill="#8b5cf6"/><circle cx="8" cy="16" r="2.3" fill="#22c55e"/><circle cx="16" cy="16" r="2.3" fill="#fb3b6a"/></svg>';
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="2.3" fill="#0ea5e9"/><circle cx="16" cy="8" r="2.3" fill="#8b5cf6"/><circle cx="8" cy="16" r="2.3" fill="#22c55e"/><circle cx="16" cy="16" r="2.3" fill="#fb3b6a"/></svg>';
   }
 
-  function pillFlameIcon() {
-    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 3.5L6.5 13h5l-1 7.5 7-9.5h-5l1-7.5z" fill="#fb3b6a" fill-opacity="0.18" stroke="#fb3b6a" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  function pillBoltIcon() {
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13.5 3.5L6.5 13h5l-1 7.5 7-9.5h-5l1-7.5z" fill="#fb3b6a" fill-opacity="0.18" stroke="#fb3b6a" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  }
+
+  function pillCoinIcon() {
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="#22c55e" stroke-width="1.9"/><path d="M12 7.5v9M9.8 10c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.6-1 1.4-2.2 1.6-2.2.7-2.2 1.7 1 1.6 2.2 1.6 2.2-.6 2.2-1.6" stroke="#22c55e" stroke-width="1.6" stroke-linecap="round"/></svg>';
   }
 
   function renderDistGroup(title, rows, emptyText) {
@@ -209,8 +273,27 @@
               <div class="cr-health-daily-fill" style="width:${row.requests > 0 ? Math.max(5, Math.round(row.pct)) : 0}%"></div>
             </div>
             <span class="cr-health-daily-tok">${esc(row.rightText)}</span>
+            <span class="cr-health-daily-cost">${esc(row.costText)}</span>
           </div>`).join('')
       : `<div class="cr-health-empty">${esc(tr('暂无每日数据'))}</div>`;
+
+    const reqDelta = formatDelta(vm.todayReqs, vm.yesterdayReqs);
+    const tokDelta = formatDelta(vm.todayTokens, vm.yesterdayTokens);
+    const costDelta = formatDelta(vm.todayCostNum, vm.yesterdayCostNum);
+
+    const stackBarHtml = vm.stackSegments && vm.stackSegments.length
+      ? `
+        <div class="cr-health-stack-bar">
+          ${vm.stackSegments.map((seg) => `<div class="cr-health-stack-seg" style="width:${seg.pct.toFixed(1)}%;background:${seg.color}"></div>`).join('')}
+        </div>
+        <div class="cr-health-stack-legend">
+          ${vm.stackSegments.map((seg) => `<span><i style="background:${seg.color}"></i>${esc(seg.label)} ${seg.pct.toFixed(0)}%</span>`).join('')}
+        </div>`
+      : '';
+
+    const extraDistHtml = vm.extraDistGroup
+      ? renderDistGroup(vm.extraDistTitle, vm.extraDistGroup, vm.extraDistEmpty)
+      : '';
 
     return `
       <nav class="cr-health-pills" aria-label="${esc(tr('统计指标速览'))}">
@@ -221,18 +304,18 @@
           <span class="cr-health-pill-icon">${miniScoreRingSvg(vm.scorePct, '#0ea5e9')}</span>
           <span class="cr-health-pill-meta">
             <span class="cr-health-pill-label">${esc(vm.scorePillLabel)}</span>
-            <span class="cr-health-pill-val">${esc(vm.scoreStatusText)}</span>
+            <span class="cr-health-pill-val">${esc(vm.scoreValue)} · ${esc(vm.scoreStatusText)}</span>
           </span>
         </button>
         <button type="button" class="cr-health-pill" onclick="${vm.dailyAction}">
-          <span class="cr-health-pill-icon">${threeRingsSvg(vm.ringOuterPct, vm.ringMidPct, vm.ringInnerPct, 28)}</span>
+          <span class="cr-health-pill-icon">${threeRingsSvg(vm.ringOuterPct, vm.ringMidPct, vm.ringInnerPct, 26)}</span>
           <span class="cr-health-pill-meta">
             <span class="cr-health-pill-label">${esc(tr('今日请求'))}</span>
             <span class="cr-health-pill-val">${vm.todayReqs.toLocaleString()} ${esc(tr('次'))}</span>
           </span>
         </button>
         <button type="button" class="cr-health-pill" onclick="${vm.stripAction}">
-          <span class="cr-health-pill-icon">${pillFlameIcon()}</span>
+          <span class="cr-health-pill-icon">${pillBoltIcon()}</span>
           <span class="cr-health-pill-meta">
             <span class="cr-health-pill-label">${esc(vm.pill3Label)}</span>
             <span class="cr-health-pill-val">${esc(vm.pill3Val)}</span>
@@ -243,6 +326,13 @@
           <span class="cr-health-pill-meta">
             <span class="cr-health-pill-label">${esc(vm.pill4Label)}</span>
             <span class="cr-health-pill-val">${esc(vm.pill4Val)}</span>
+          </span>
+        </button>
+        <button type="button" class="cr-health-pill" onclick="${vm.dailyAction}">
+          <span class="cr-health-pill-icon">${pillCoinIcon()}</span>
+          <span class="cr-health-pill-meta">
+            <span class="cr-health-pill-label">${esc(tr('累计积分'))}</span>
+            <span class="cr-health-pill-val">${esc(vm.totalCostText)}</span>
           </span>
         </button>
       </nav>
@@ -260,10 +350,10 @@
           </div>
 
           <div class="cr-health-glow-stack">
-            <!-- Card 1: Triple Ring Summary -->
+            <!-- Card 1: Triple Ring Summary + 4-Cell Totals -->
             <section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.dailyAction}">
-                <span>${esc(tr('核心用量'))}</span>${chevronSvg()}
+                <span>${esc(tr('核心用量与周期总计'))}</span>${chevronSvg()}
               </button>
               <div class="cr-health-card-main">
                 <div class="cr-health-card-metrics">
@@ -295,15 +385,25 @@
                   <span class="cr-health-stat-avg">${esc(tr('日均'))} ${vm.avgDailyReqs.toLocaleString()} ${esc(tr('次'))}</span>
                 </div>
                 <div class="cr-health-stat-cell">
+                  <span class="cr-health-stat-k">${esc(tr('累计 Token'))}</span>
+                  <span class="cr-health-stat-v">${esc(fmtBig(vm.totalTokens))}</span>
+                  <span class="cr-health-stat-avg">${esc(vm.tokenDetailSub)}</span>
+                </div>
+                <div class="cr-health-stat-cell">
                   <span class="cr-health-stat-k">${esc(tr('累计积分消耗'))}</span>
                   <span class="cr-health-stat-v">${esc(vm.totalCostText)}</span>
                   <span class="cr-health-stat-avg">${esc(tr('日均'))} ${esc(vm.avgDailyCostText)}</span>
+                </div>
+                <div class="cr-health-stat-cell">
+                  <span class="cr-health-stat-k">${esc(vm.cell4Kicker)}</span>
+                  <span class="cr-health-stat-v">${esc(vm.cell4Val)}</span>
+                  <span class="cr-health-stat-avg">${esc(vm.cell4Sub)}</span>
                 </div>
               </div>
               <div class="cr-health-footnote">${esc(vm.card1Footnote)}</div>
             </section>
 
-            <!-- Card 2: Pulse / Latency / Load -->
+            <!-- Card 2: Today vs Yesterday + Sparkline -->
             <section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.stripAction}">
                 <span>${esc(vm.card2Kicker)}</span>${chevronSvg()}
@@ -313,6 +413,7 @@
                   <div class="cr-health-hero-num">
                     <span class="cr-health-hero-val">${esc(vm.card2HeroVal)}</span>
                     <span class="cr-health-hero-tag">${esc(vm.card2HeroTag)}</span>
+                    <span class="cr-health-delta-badge ${reqDelta.cls}">${esc(tr('请求'))} ${esc(reqDelta.text)}</span>
                   </div>
                   <div class="cr-health-sub-block">
                     <div class="cr-health-sub-kicker">${esc(vm.card2RangeKicker)}</div>
@@ -324,22 +425,27 @@
                 </div>
               </div>
               <div class="cr-health-divider"></div>
-              <div class="cr-health-subgrid">
+              <div class="cr-health-subgrid is-3col">
+                <div class="cr-health-stat-cell">
+                  <span class="cr-health-stat-k">${esc(tr('今日请求'))}</span>
+                  <span class="cr-health-stat-v">${vm.todayReqs.toLocaleString()}</span>
+                  <span class="cr-health-stat-avg">${esc(tr('昨日'))} ${vm.yesterdayReqs.toLocaleString()} · ${esc(reqDelta.text)}</span>
+                </div>
                 <div class="cr-health-stat-cell">
                   <span class="cr-health-stat-k">${esc(tr('今日 Token'))}</span>
                   <span class="cr-health-stat-v">${esc(fmtBig(vm.todayTokens))}</span>
-                  <span class="cr-health-stat-avg">${esc(tr('昨日'))}: ${esc(fmtBig(vm.yesterdayTokens))}</span>
+                  <span class="cr-health-stat-avg">${esc(tr('昨日'))} ${esc(fmtBig(vm.yesterdayTokens))} · ${esc(tokDelta.text)}</span>
                 </div>
                 <div class="cr-health-stat-cell">
                   <span class="cr-health-stat-k">${esc(tr('今日积分'))}</span>
                   <span class="cr-health-stat-v">${esc(vm.todayCostText)}</span>
-                  <span class="cr-health-stat-avg">${esc(tr('昨日'))}: ${esc(vm.yesterdayCostText)}</span>
+                  <span class="cr-health-stat-avg">${esc(tr('昨日'))} ${esc(vm.yesterdayCostText)} · ${esc(costDelta.text)}</span>
                 </div>
               </div>
               <div class="cr-health-footnote">${esc(vm.card2Footnote)}</div>
             </section>
 
-            <!-- Card 3: Efficiency / Recognition Score -->
+            <!-- Card 3: Efficiency / Recognition Score + Token Composition -->
             <section class="cr-health-card">
               <button type="button" class="cr-health-card-kicker" onclick="${vm.scoreAction}">
                 <span>${esc(vm.scoreTitle)}</span>${chevronSvg()}
@@ -348,11 +454,13 @@
                 <div class="cr-health-card-metrics">
                   <div class="cr-health-hero-num">
                     <span class="cr-health-hero-val">${esc(vm.scoreStatusText)}</span>
+                    <span class="cr-health-hero-tag">${esc(vm.scoreValue)}</span>
                   </div>
                   <div class="cr-health-sub-block">
                     <div class="cr-health-sub-kicker">${esc(vm.scoreSubKicker)}</div>
                     <div class="cr-health-sub-val">${esc(vm.scoreSubVal)}</div>
                   </div>
+                  ${stackBarHtml}
                 </div>
                 <div class="cr-health-visual">
                   ${segmentedScoreRingSvg(vm.scorePct)}
@@ -377,18 +485,37 @@
             <div class="cr-health-mini-chart" aria-hidden="true">${miniBarsHtml}</div>
           </div>
 
+          <div class="cr-health-mini-grid">
+            <section class="cr-health-mini-box">
+              <div class="cr-health-mini-box-title">${esc(vm.miniBox1Title)}</div>
+              ${vm.miniBox1Rows.map((r) => `
+                <div class="cr-health-mini-kv">
+                  <span class="cr-health-mini-kv-k">${esc(r.k)}</span>
+                  <span class="cr-health-mini-kv-v">${esc(r.v)}</span>
+                </div>`).join('')}
+            </section>
+            <section class="cr-health-mini-box">
+              <div class="cr-health-mini-box-title">${esc(vm.miniBox2Title)}</div>
+              ${vm.miniBox2Rows.map((r) => `
+                <div class="cr-health-mini-kv">
+                  <span class="cr-health-mini-kv-k">${esc(r.k)}</span>
+                  <span class="cr-health-mini-kv-v">${esc(r.v)}</span>
+                </div>`).join('')}
+            </section>
+          </div>
+
           <section class="cr-health-feature-card">
             <div class="cr-health-feature-head">
               <div>
                 <h4 class="cr-health-feature-title">${esc(tr('近期每日趋势'))}</h4>
-                <p class="cr-health-feature-sub">${esc(tr('最近活跃日请求量与 Token 消耗分布'))}</p>
+                <p class="cr-health-feature-sub">${esc(tr('最近活跃日请求量、Token 与积分消耗'))}</p>
               </div>
               <span class="cr-health-status-tag">${esc(tr('实时统计'))}</span>
             </div>
             <div class="cr-health-daily-list">${dailyHtml}</div>
           </section>
 
-          <button type="button" class="cr-health-action-pill" onclick="${vm.dailyAction}">
+          <button type="button" class="cr-health-action-pill" onclick="${vm.logsAction}">
             <span class="cr-health-action-pill-left">
               <span class="cr-health-action-pill-icon">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -402,8 +529,9 @@
           </button>
 
           <section class="cr-health-dist-card">
-            ${renderDistGroup(tr('常用模型 Top 4'), vm.modelRows, tr('暂无模型数据'))}
+            ${renderDistGroup(tr('常用模型 Top 5'), vm.modelRows, tr('暂无模型数据'))}
             ${renderDistGroup(tr('客户端来源'), vm.sourceRows, tr('暂无客户端数据'))}
+            ${extraDistHtml}
           </section>
         </aside>
       </div>`;
@@ -431,11 +559,36 @@
     return `${tr('当前周期共')} ${totalReqs.toLocaleString()} ${tr('次请求')}（${tr('日均')} ${avgDailyReqs.toLocaleString()} ${tr('次')}）。`;
   }
 
+  function buildWowRows(daily) {
+    if (daily.length >= 14) {
+      const sorted = [...daily].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const recent7 = sorted.slice(-7);
+      const prev7 = sorted.slice(-14, -7);
+      const r7Req = recent7.reduce((s, r) => s + parseInt(r.requests || 0, 10), 0);
+      const p7Req = prev7.reduce((s, r) => s + parseInt(r.requests || 0, 10), 0);
+      const r7Cost = recent7.reduce((s, r) => s + parseFloat(r.cost || 0), 0);
+      const p7Cost = prev7.reduce((s, r) => s + parseFloat(r.cost || 0), 0);
+      return [
+        { k: tr('近7日请求'), v: `${fmtBig(r7Req)} (${formatDelta(r7Req, p7Req).text})` },
+        { k: tr('近7日积分'), v: `${r7Cost.toFixed(2)} (${formatDelta(r7Cost, p7Cost).text})` },
+        { k: tr('前7日请求'), v: `${fmtBig(p7Req)} ${tr('次')}` }
+      ];
+    }
+    const sortedDesc = [...daily].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const peakDay = sortedDesc.reduce((best, cur) => (parseInt(cur.requests || 0, 10) > parseInt(best.requests || 0, 10) ? cur : best), sortedDesc[0] || {});
+    return [
+      { k: tr('统计天数'), v: `${daily.length} ${tr('天')}` },
+      { k: tr('单日峰值'), v: peakDay && peakDay.date ? `${String(peakDay.date).slice(5)} · ${fmtBig(peakDay.requests)}` : '-' },
+      { k: tr('活跃日均'), v: `${fmtBig(Math.round(daily.reduce((s, r) => s + parseInt(r.requests || 0, 10), 0) / (daily.length || 1)))} ${tr('次')}` }
+    ];
+  }
+
   function renderUser(data, appCtx) {
     const page = document.getElementById('statsPage');
     const host = document.getElementById('statsBentoDesktop');
     if (!page || !host || !data) return;
     page.classList.add('cr-bento-enabled');
+    ensureUserFilterToggle(page);
 
     const s = data.summary || {};
     const totalReqs = parseInt(s.total_requests || 0, 10);
@@ -468,9 +621,19 @@
     const scoreValue = `${scorePct.toFixed(1)}%`;
     const scoreStatusText = scorePct >= 60 ? tr('高效') : (scorePct >= 30 ? tr('良好') : tr('待提升'));
 
-    // 24h Hourly data for mini bars + insight
+    // Token composition segments
+    const uncachedPrompt = Math.max(0, totalPrompt - totalCached);
+    const compTotal = uncachedPrompt + totalCached + totalCompletion;
+    const stackSegments = compTotal > 0 ? [
+      { label: tr('缓存命中'), pct: (totalCached / compTotal) * 100, color: '#22c55e' },
+      { label: tr('常规输入'), pct: (uncachedPrompt / compTotal) * 100, color: '#0ea5e9' },
+      { label: tr('模型输出'), pct: (totalCompletion / compTotal) * 100, color: '#8b5cf6' }
+    ].filter((seg) => seg.pct >= 0.5) : [];
+
+    // 24h Hourly data
+    const hourlyList = Array.isArray(data.hourly) ? data.hourly : [];
     const hourMap = {};
-    (Array.isArray(data.hourly) ? data.hourly : []).forEach((h) => {
+    hourlyList.forEach((h) => {
       hourMap[parseInt(h.hour, 10)] = parseInt(h.requests || 0, 10);
     });
     const nowHour = shanghaiHourNow();
@@ -487,6 +650,14 @@
       title: `${x.hr}:00 · ${x.reqs.toLocaleString()} ${tr('次')}`
     }));
 
+    const top3Hours = [...hourlyList]
+      .sort((a, b) => parseInt(b.requests || 0, 10) - parseInt(a.requests || 0, 10))
+      .slice(0, 3)
+      .map((h) => ({
+        k: `${parseInt(h.hour, 10)}:00 - ${parseInt(h.hour, 10) + 1}:00`,
+        v: `${parseInt(h.requests || 0, 10).toLocaleString()} ${tr('次')}`
+      }));
+
     const recentDaily = [...daily]
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
       .slice(0, 7);
@@ -494,12 +665,14 @@
     const dailyRows = recentDaily.map((r) => {
       const reqs = parseInt(r.requests || 0, 10);
       const toks = parseInt(r.tokens || 0, 10);
+      const cst = parseFloat(r.cost || 0);
       return {
         date: r.date,
         dayLabel: formatDayLabel(r.date, todayStr, yesterdayStr),
         requests: reqs,
         pct: (reqs / maxDayReq) * 100,
-        rightText: fmtBig(toks)
+        rightText: fmtBig(toks),
+        costText: `${cst.toFixed(2)}`
       };
     });
 
@@ -507,14 +680,15 @@
 
     const modelRows = (Array.isArray(data.byModel) ? data.byModel : [])
       .filter((m) => parseInt(m.requests || 0, 10) > 0)
-      .slice(0, 4)
+      .slice(0, 5)
       .map((m) => {
         const reqs = parseInt(m.requests || 0, 10);
+        const toks = parseInt(m.tokens || 0, 10);
         const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
         return {
           name: m.model_name || tr('(已删除)'),
           requests: reqs,
-          valText: `${reqs.toLocaleString()} · ${pct}%`
+          valText: `${reqs.toLocaleString()} (${pct}%) · ${fmtBig(toks)}`
         };
       });
 
@@ -537,6 +711,20 @@
         };
       });
 
+    const apiKeyRows = (Array.isArray(data.byApiKey) ? data.byApiKey : [])
+      .filter((k) => parseInt(k.requests || 0, 10) > 0)
+      .slice(0, 3)
+      .map((k) => {
+        const reqs = parseInt(k.requests || 0, 10);
+        const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
+        return {
+          name: k.key_name || k.name || tr('未命名密钥'),
+          requests: reqs,
+          valText: `${reqs.toLocaleString()} · ${pct}%`,
+          onClick: "app.switchStatsTab('apikey')"
+        };
+      });
+
     const topModel = modelRows[0];
     const avgTokPerReq = totalReqs > 0 ? Math.round(totalTokens / totalReqs) : 0;
 
@@ -545,6 +733,7 @@
       stripAction: "app.switchStatsTab('hourly')",
       distAction: "app.switchStatsTab('model')",
       scoreAction: "app.switchStatsTab('daily')",
+      logsAction: "app.switchStatsTab('logs')",
       scoreTitle,
       scorePillLabel: useCache ? tr('缓存命中') : tr('识别率'),
       scoreValue,
@@ -553,8 +742,9 @@
       scoreSubKicker: useCache ? tr('缓存命中 / 输入总量') : tr('活跃客户端种类'),
       scoreSubVal: useCache ? `${fmtBig(totalCached)} / ${fmtBig(totalPrompt)}` : `${parseInt(s.active_sources || 0, 10)} ${tr('种')}`,
       scoreFootnote: useCache
-        ? `${tr('累计节省输入 Token')} ${fmtBig(totalCached)}（${tr('总输出')} ${fmtBig(totalCompletion)}）。`
+        ? `${tr('累计节省输入 Token')} ${fmtBig(totalCached)}（${tr('输入')} ${fmtBig(totalPrompt)} / ${tr('输出')} ${fmtBig(totalCompletion)}）。`
         : `${tr('已识别')} ${parseInt(s.active_sources || 0, 10)} ${tr('类客户端调用来源')}。`,
+      stackSegments,
       pill3Label: tr('平均延迟'),
       pill3Val: `${Math.round(avgLatency)} ms`,
       pill4Label: tr('总 Token'),
@@ -563,22 +753,30 @@
       ringMidPct: avgDailyTokens > 0 ? (todayTokens / avgDailyTokens) * 100 : (todayTokens > 0 ? 100 : 0),
       ringInnerPct: scorePct,
       todayReqs,
+      yesterdayReqs,
       avgDailyReqs,
       todayTokens,
       avgDailyTokens,
       yesterdayTokens,
       totalReqs,
+      totalTokens,
+      tokenDetailSub: `${tr('输入')} ${fmtBig(totalPrompt)} · ${tr('输出')} ${fmtBig(totalCompletion)}`,
       totalCostText: `${totalCost.toFixed(2)} ${tr('积分')}`,
       avgDailyCostText: `${(totalCost / days).toFixed(4)} ${tr('积分')}`,
-      todayCostText: `${todayCost.toFixed(4)} ${tr('积分')}`,
-      yesterdayCostText: `${yesterdayCost.toFixed(4)} ${tr('积分')}`,
+      todayCostNum: todayCost,
+      yesterdayCostNum: yesterdayCost,
+      todayCostText: `${todayCost.toFixed(3)}`,
+      yesterdayCostText: `${yesterdayCost.toFixed(3)}`,
+      cell4Kicker: tr('单次请求均值'),
+      cell4Val: `${fmtBig(avgTokPerReq)} Tok`,
+      cell4Sub: `${tr('平均延迟')} ${Math.round(avgLatency)} ms`,
       heroSummary: computeDeltaSummary(todayReqs, yesterdayReqs, totalReqs, avgDailyReqs, scoreTitle, scoreValue),
-      card1Footnote: `${tr('总输入')} ${fmtBig(totalPrompt)} · ${tr('总输出')} ${fmtBig(totalCompletion)} Token。`,
-      card2Kicker: tr('响应与吞吐'),
+      card1Footnote: `${tr('当前周期共活跃')} ${days} ${tr('天')}，${tr('累计节省缓存 Token')} ${fmtBig(totalCached)}。`,
+      card2Kicker: tr('今日与昨日对比 · 实时脉冲'),
       card2HeroVal: `${Math.round(avgLatency)} ms`,
       card2HeroTag: tr('平均延迟'),
-      card2RangeKicker: tr('单次请求均值'),
-      card2RangeVal: `${fmtBig(avgTokPerReq)} Token/次`,
+      card2RangeKicker: tr('活跃客户端识别率'),
+      card2RangeVal: `${idRate.toFixed(1)}% · ${parseInt(s.active_sources || 0, 10)} ${tr('种')}`,
       card2Footnote: topModel
         ? `${tr('主力模型为')} ${topModel.name}（${topModel.valText}）。`
         : tr('当前时间范围内暂无模型调用记录。'),
@@ -588,9 +786,16 @@
         ? `${tr('近期峰值出现在')} ${peakHourSlot.hr}:00（${peakHourSlot.reqs.toLocaleString()} ${tr('次请求')}），${tr('点击查看分时详情')}。`
         : tr('展示最近 12 个小时的请求分布节律，点击查看完整 24 小时统计。'),
       miniBars,
+      miniBox1Title: tr('高峰时段 Top 3'),
+      miniBox1Rows: top3Hours.length ? top3Hours : [{ k: tr('暂无时段数据'), v: '-' }],
+      miniBox2Title: tr('周期环比与峰值'),
+      miniBox2Rows: buildWowRows(daily),
       dailyRows,
       modelRows,
-      sourceRows
+      sourceRows,
+      extraDistTitle: tr('常用 API Key Top 3'),
+      extraDistGroup: apiKeyRows.length ? apiKeyRows : null,
+      extraDistEmpty: tr('暂无密钥数据')
     }));
   }
 
@@ -613,6 +818,14 @@
     const ss = statsData.sourceSummary || {};
     const idRate = Number(ss.identified_rate || 0) * 100;
     const scoreStatusText = idRate >= 80 ? tr('极佳') : (idRate >= 50 ? tr('良好') : tr('待完善'));
+
+    const knownReqs = parseInt(ss.known_requests || 0, 10);
+    const unknownReqs = parseInt(ss.unknown_requests || 0, 10);
+    const sourceTotal = knownReqs + unknownReqs;
+    const stackSegments = sourceTotal > 0 ? [
+      { label: tr('已识别客户端'), pct: (knownReqs / sourceTotal) * 100, color: '#22c55e' },
+      { label: tr('未知/其他'), pct: (unknownReqs / sourceTotal) * 100, color: '#94a3b8' }
+    ].filter((seg) => seg.pct >= 0.5) : [];
 
     const todayStr = shanghaiDateStr(0);
     const yesterdayStr = shanghaiDateStr(-1);
@@ -641,6 +854,26 @@
       };
     });
 
+    const top3Providers = providers.slice(0, 3).map((p) => {
+      const reqs = parseInt(p.requests || 0, 10);
+      const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
+      return {
+        k: p.provider_name || p.name || tr('供应商'),
+        v: `${fmtBig(reqs)} (${pct}%)`
+      };
+    });
+
+    const providerRows = providers.slice(0, 4).map((p) => {
+      const reqs = parseInt(p.requests || 0, 10);
+      const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
+      return {
+        name: p.provider_name || p.name || tr('供应商'),
+        requests: reqs,
+        valText: `${reqs.toLocaleString()} · ${pct}%`,
+        onClick: "adminApp.switchStatsTab('providers')"
+      };
+    });
+
     const recentDaily = [...daily]
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
       .slice(0, 7);
@@ -648,12 +881,14 @@
     const dailyRows = recentDaily.map((r) => {
       const reqs = parseInt(r.requests || 0, 10);
       const toks = parseInt(r.tokens || 0, 10);
+      const cst = parseFloat(r.cost || 0);
       return {
         date: r.date,
         dayLabel: formatDayLabel(r.date, todayStr, yesterdayStr),
         requests: reqs,
         pct: (reqs / maxDayReq) * 100,
-        rightText: fmtBig(toks)
+        rightText: fmtBig(toks),
+        costText: `${cst.toFixed(1)}`
       };
     });
 
@@ -661,14 +896,15 @@
 
     const modelRows = (Array.isArray(statsData.byModel) ? statsData.byModel : [])
       .filter((m) => parseInt(m.requests || 0, 10) > 0)
-      .slice(0, 4)
+      .slice(0, 5)
       .map((m) => {
         const reqs = parseInt(m.requests || 0, 10);
+        const toks = parseInt(m.tokens || 0, 10);
         const pct = totalReqs > 0 ? ((reqs / totalReqs) * 100).toFixed(1) : '0.0';
         return {
           name: m.model_name || m.name || tr('(已删除)'),
           requests: reqs,
-          valText: `${reqs.toLocaleString()} · ${pct}%`
+          valText: `${reqs.toLocaleString()} (${pct}%) · ${fmtBig(toks)}`
         };
       });
 
@@ -691,20 +927,23 @@
       });
 
     const topModel = modelRows[0];
+    const avgTokPerReq = totalReqs > 0 ? Math.round(totalTokens / totalReqs) : 0;
 
     setContainerHtml('adminStatsBentoDesktop', renderEditorialHtml({
       dailyAction: "adminApp.switchStatsTab('daily')",
       stripAction: "adminApp.switchStatsTab('providers')",
       distAction: "adminApp.switchStatsTab('models')",
       scoreAction: "adminApp.switchStatsTab('clients')",
+      logsAction: "adminApp.switchStatsTab('logs')",
       scoreTitle: tr('客户端识别率'),
       scorePillLabel: tr('识别率'),
       scoreValue: `${idRate.toFixed(1)}%`,
       scorePct: idRate,
       scoreStatusText,
       scoreSubKicker: tr('已识别 / 总请求'),
-      scoreSubVal: `${(ss.known_requests || 0).toLocaleString()} / ${(ss.total_requests || 0).toLocaleString()}`,
-      scoreFootnote: `${tr('活跃识别客户端类型共')} ${ss.active_sources || 0} ${tr('种')}。`,
+      scoreSubVal: `${knownReqs.toLocaleString()} / ${(ss.total_requests || 0).toLocaleString()}`,
+      scoreFootnote: `${tr('活跃识别客户端类型共')} ${ss.active_sources || 0} ${tr('种')}，${tr('未知请求')} ${unknownReqs.toLocaleString()} ${tr('次')}。`,
+      stackSegments,
       pill3Label: tr('活跃模型'),
       pill3Val: `${activeModels} ${tr('个')}`,
       pill4Label: tr('总 Token'),
@@ -713,22 +952,30 @@
       ringMidPct: avgDailyTokens > 0 ? (todayTokens / avgDailyTokens) * 100 : (todayTokens > 0 ? 100 : 0),
       ringInnerPct: idRate,
       todayReqs,
+      yesterdayReqs,
       avgDailyReqs,
       todayTokens,
       avgDailyTokens,
       yesterdayTokens,
       totalReqs,
+      totalTokens,
+      tokenDetailSub: `${tr('日均')} ${fmtBig(avgDailyTokens)}`,
       totalCostText: `${totalCost.toFixed(2)} ${tr('积分')}`,
       avgDailyCostText: `${(totalCost / days).toFixed(2)} ${tr('积分')}`,
-      todayCostText: `${todayCost.toFixed(2)} ${tr('积分')}`,
-      yesterdayCostText: `${yesterdayCost.toFixed(2)} ${tr('积分')}`,
+      todayCostNum: todayCost,
+      yesterdayCostNum: yesterdayCost,
+      todayCostText: `${todayCost.toFixed(2)}`,
+      yesterdayCostText: `${yesterdayCost.toFixed(2)}`,
+      cell4Kicker: tr('活跃模型与供应商'),
+      cell4Val: `${activeModels} / ${activeProviders}`,
+      cell4Sub: `${tr('均消耗')} ${fmtBig(avgTokPerReq)} Tok/次`,
       heroSummary: computeDeltaSummary(todayReqs, yesterdayReqs, totalReqs, avgDailyReqs, tr('客户端识别率'), `${idRate.toFixed(1)}%`),
-      card1Footnote: `${tr('全站累计消耗')} ${fmtBig(totalTokens)} Token（${tr('日均')} ${fmtBig(avgDailyTokens)}）。`,
-      card2Kicker: tr('路由与模型负载'),
+      card1Footnote: `${tr('全站累计活跃')} ${days} ${tr('天')}，${tr('覆盖')} ${activeModels} ${tr('个模型与')} ${activeProviders} ${tr('个供应商')}。`,
+      card2Kicker: tr('今日与昨日对比 · 路由负载'),
       card2HeroVal: `${activeModels} ${tr('模型')}`,
       card2HeroTag: `${activeProviders} ${tr('活跃供应商')}`,
       card2RangeKicker: tr('单次请求均值'),
-      card2RangeVal: `${fmtBig(totalReqs > 0 ? Math.round(totalTokens / totalReqs) : 0)} Token/次`,
+      card2RangeVal: `${fmtBig(avgTokPerReq)} Token/次`,
       card2Footnote: topModel
         ? `${tr('当前调用主力为')} ${topModel.name}（${topModel.valText}）。`
         : tr('当前时间范围内暂无模型调用记录。'),
@@ -738,9 +985,16 @@
         ? `${tr('主力供应商')} ${topProvider.provider_name || topProvider.name} ${tr('承担')} ${parseInt(topProvider.requests || 0, 10).toLocaleString()} ${tr('次请求')}。`
         : tr('展示各上游供应商请求占比，点击查看供应商详情。'),
       miniBars,
+      miniBox1Title: tr('主力供应商 Top 3'),
+      miniBox1Rows: top3Providers.length ? top3Providers : [{ k: tr('暂无供应商数据'), v: '-' }],
+      miniBox2Title: tr('周期环比与峰值'),
+      miniBox2Rows: buildWowRows(daily),
       dailyRows,
       modelRows,
-      sourceRows
+      sourceRows,
+      extraDistTitle: tr('活跃供应商 Top 4'),
+      extraDistGroup: providerRows.length ? providerRows : null,
+      extraDistEmpty: tr('暂无供应商数据')
     }));
   }
 
