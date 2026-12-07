@@ -484,7 +484,6 @@ router.put('/api-keys/:id/quota-warning', requireAuth, auditMiddleware(ACTIONS.A
         'UPDATE api_keys SET quota_warning_enabled = $1 WHERE id = $2 RETURNING id, quota_warning_enabled',
         [req.body?.quota_warning_enabled === true, req.params.id]
       );
-      if (result.rows.length === 0) return res.status(404).json({ error: '密钥不存在' });
       invalidateAfterCommit(parseInt(req.params.id, 10));
       res.json({ success: true, quota_warning_enabled: result.rows[0].quota_warning_enabled });
     });

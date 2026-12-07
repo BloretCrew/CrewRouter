@@ -434,16 +434,6 @@ router.delete('/api-keys/:id/members/me', requireAuth, auditMiddleware(ACTIONS.C
 }), async (req, res) => {
   try {
     return await withApiKeyWrite(req, res, { memberOnly: true }, async (db, res, invalidateAfterCommit) => {
-      const keyResult = await db.query(
-        'SELECT id, user_id FROM api_keys WHERE id = $1',
-        [req.params.id]
-      );
-      const key = keyResult.rows[0];
-      if (!key) return res.status(404).json({ error: '密钥不存在' });
-      if (Number(key.user_id) === Number(req.authUser.id)) {
-        return res.status(403).json({ error: '发起者不能退出自己的密钥，请使用成员管理或删除密钥' });
-      }
-
       const result = await db.query(
         'DELETE FROM api_key_members WHERE api_key_id = $1 AND user_id = $2 RETURNING api_key_id',
         [req.params.id, req.authUser.id]
@@ -470,9 +460,6 @@ router.delete('/api-keys/:id', requireAuth, auditMiddleware(ACTIONS.API_KEY_DELE
         'SELECT id, name FROM api_keys WHERE id = $1 AND user_id = $2 FOR UPDATE',
         [req.params.id, req.authUser.id]
       );
-      if (owned.rows.length === 0) {
-        return res.status(404).json({ error: '密钥不存在或无权删除' });
-      }
       // CrewRouter 内部密钥受保护：禁止删除（客户端上报/凭证依赖此 key）
       if (/^crewrouter$/i.test(String(owned.rows[0].name || ''))) {
         return res.status(403).json({ error: 'CrewRouter 密钥为系统依赖，禁止删除' });

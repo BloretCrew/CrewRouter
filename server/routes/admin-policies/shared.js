@@ -82,7 +82,6 @@ async function requirePolicyAccess(req, res, next) {
       req.policyReadOnly = false;
       return next();
     }
-    if (!user.id) return res.status(401).json({ error: '请先登录' });
     const result = await pool.query(
       `SELECT team_id, role FROM user_teams WHERE user_id = $1 AND role IN ('owner','admin','viewer')`,
       [user.id]
