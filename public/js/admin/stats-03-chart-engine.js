@@ -171,7 +171,7 @@
           return existing;
         } catch (e) {
           console.warn(t('[Chart] update 失败，回退重建:'), e);
-          try { existing.destroy(); } catch (_) {}
+          existing.destroy();
           this[storeKey] = null;
         }
       }

@@ -392,8 +392,8 @@
             }
           }
         }
-        try { this._refreshProviderTestSummary(team, provider); } catch (_) { /* ignore */ }
-        try { this._rebuildSeriesFilter(); } catch (_) { /* ignore */ }
+        this._refreshProviderTestSummary(team, provider);
+        this._rebuildSeriesFilter();
       } catch (e) {
         // 导航/刷新导致的中断不作为失败提示
         const msg = e?.message || String(e);

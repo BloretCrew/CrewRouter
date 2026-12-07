@@ -95,7 +95,7 @@
         if (loadStatus) { loadStatus.hidden = false; loadStatus.textContent = `${t('多维统计加载失败')}：${error.message || t('请稍后重试')}`; }
         const chartContainer = document.querySelector('#statsTabMulti .multi-stats-main-chart .chart-container');
         if (chartContainer) {
-          try { this._multiDimensionChart?.destroy(); } catch (_) {}
+          this._multiDimensionChart?.destroy();
           this._multiDimensionChart = null;
           chartContainer.innerHTML = message;
         }
@@ -166,7 +166,7 @@
       const rows = (dimensions.models || []).slice(0, 20);
       if (!rows.length) {
         if (container?.querySelector('canvas')) {
-          try { this._multiDimensionChart?.destroy(); } catch (_) {}
+          this._multiDimensionChart?.destroy();
           this._multiDimensionChart = null;
         }
         const emptyText = t('当前筛选范围内暂无模型请求数据');

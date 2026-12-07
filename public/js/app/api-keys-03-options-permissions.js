@@ -81,8 +81,8 @@
             console.warn(t('[API Key 模型选择] 渲染失败:'), renderErr?.message || renderErr);
           }
         }
-        try { this._refreshKeyPickerProviderTestSummary(team, provider); } catch (_) { /* ignore */ }
-        try { this._rebuildKeyModelPickerSeriesFilter(); } catch (_) { /* ignore */ }
+        this._refreshKeyPickerProviderTestSummary(team, provider);
+        this._rebuildKeyModelPickerSeriesFilter();
       } catch (e) {
         console.warn(t('[API Key 模型选择] 加载供应商模型失败:'), {
           teamId: team.team_id,

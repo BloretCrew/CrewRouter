@@ -139,7 +139,7 @@ function registerActive(id, userId, controller) {
 function abortActive(id, userId) {
   const entry = active.get(String(id));
   if (!entry || entry.userId !== userId) return false;
-  try { entry.controller.abort(Object.assign(new Error('Interaction cancelled'), { code: 'interaction_cancelled' })); } catch { /* ignore */ }
+  entry.controller.abort(Object.assign(new Error('Interaction cancelled'), { code: 'interaction_cancelled' }));
   return true;
 }
 

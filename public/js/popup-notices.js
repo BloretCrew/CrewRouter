@@ -31,16 +31,16 @@
 
   function t(key) {
     if (typeof global.t === 'function') {
-      try { return global.t(key); } catch (_) { /* ignore */ }
+      return global.t(key);
     }
     return key;
   }  function warn() {
-    try { console.warn.apply(console, ['[弹窗通知]'].concat([].slice.call(arguments))); } catch (_) { /* ignore */ }
+    console.warn.apply(console, ['[弹窗通知]'].concat([].slice.call(arguments)));
   }
 
   function debug() {
     // console.debug 在多数浏览器默认隐藏，必须用 log 级别才「开箱可见」
-    try { console.log.apply(console, ['[弹窗通知]'].concat([].slice.call(arguments))); } catch (_) { /* ignore */ }
+    console.log.apply(console, ['[弹窗通知]'].concat([].slice.call(arguments)));
   }
 
   function prefersReducedMotion() {
