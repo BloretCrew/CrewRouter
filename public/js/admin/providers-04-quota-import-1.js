@@ -98,7 +98,7 @@ async refreshProviderKey(providerId) {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          const errHtml = `<span style="color:var(--destructive);font-size:12px;" title="${escapeHtml(data.error || '查询失败')}">${t('查询失败')}</span>`;
+          const errHtml = `<span style="color:var(--destructive);font-size:12px;" title="${escapeHtml(data.error || t('查询失败'))}">${t('查询失败')}</span>`;
           els.forEach(el => setHTML(el, errHtml));
           return;
         }

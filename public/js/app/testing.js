@@ -52,7 +52,7 @@
       } finally {
         if (buttonEl) {
           buttonEl.disabled = false;
-          setHTML(buttonEl, '<span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span> 测试');
+          setHTML(buttonEl, `<span data-fluent-icon="question-circle-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('测试')}`);
         }
       }
     },
@@ -405,7 +405,7 @@
         <div style="text-align:center;padding:40px 20px;">
           <div style="display:inline-block;width:36px;height:36px;border:3px solid #222;border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite;margin-bottom:20px;"></div>
           <p style="font-size:15px;color:var(--foreground);margin:0 0 8px;font-weight:500;">${loadingMsg}</p>
-          <p style="font-size:13px;color:var(--muted-foreground);margin:0;" id="modelTestProgressCount">正在测试中...</p>
+          <p style="font-size:13px;color:var(--muted-foreground);margin:0;" id="modelTestProgressCount">${t('正在测试中...')}</p>
         </div>
         <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
       `);
@@ -468,12 +468,12 @@
         <div class="model-test-summary">
           <div class="model-test-summary-item">
             <div class="model-test-summary-value" style="color:var(--success);">${passed}</div>
-            <div class="model-test-summary-label">通过</div>
+            <div class="model-test-summary-label">${t('通过')}</div>
           </div>
           ${failed > 0 ? `
           <div class="model-test-summary-item">
             <div class="model-test-summary-value" style="color:var(--destructive);">${failed}</div>
-            <div class="model-test-summary-label">失败</div>
+            <div class="model-test-summary-label">${t('失败')}</div>
           </div>` : ''}
           <div class="model-test-summary-item">
             <div class="model-test-summary-value">${total}</div>
@@ -498,7 +498,7 @@
               <div class="model-test-row-stats">
                 <div class="model-test-stat">
                   <div class="model-test-stat-value">${r.latency_ms}ms</div>
-                  <div class="model-test-stat-label">延迟</div>
+                  <div class="model-test-stat-label">${t('延迟')}</div>
                 </div>
                 <div class="model-test-stat">
                   <div class="model-test-stat-value">${r.tokens_per_second.toFixed(1)}</div>

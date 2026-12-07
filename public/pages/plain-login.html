@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>简洁登录 · CrewRouter</title>
+  <title data-i18n="简洁登录 · CrewRouter">简洁登录 · CrewRouter</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <script>
     (function () {
@@ -99,33 +99,34 @@
     <header class="plain-header">
       <span class="plain-logo" aria-hidden="true"><img src="/icon-192.png" alt=""></span>
       <h1>CrewRouter</h1>
-      <p class="subtitle">简洁登录页</p>
+      <p class="subtitle"><span data-i18n="简洁登录页">简洁登录页</span></p>
     </header>
     <div class="plain-sheet">
       <p id="errorMessage" class="error" role="alert" hidden></p>
       <form id="loginForm" method="post" action="/auth/login?format=html&amp;returnTo=plain">
-        <label class="field" for="loginInput">用户名或邮箱
-          <input id="loginInput" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required>
+        <label class="field" for="loginInput"><span data-i18n="用户名或邮箱">用户名或邮箱</span>
+          <input id="loginInput" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required data-i18n-placeholder="请输入用户名或邮箱">
         </label>
-        <label class="field" for="password">密码
-          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required>
+        <label class="field" for="password"><span data-i18n="密码">密码</span>
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required data-i18n-placeholder="请输入密码">
         </label>
-        <div class="actions"><button id="submitBtn" type="submit">登录</button></div>
+        <div class="actions"><button id="submitBtn" type="submit"><span data-i18n="登录">登录</span></button></div>
       </form>
       <form id="twoFactorForm" hidden>
-        <label class="field" for="tfaCode">请输入验证码
-          <input id="tfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6位验证码" required>
+        <label class="field" for="tfaCode"><span data-i18n="请输入验证码">请输入验证码</span>
+          <input id="tfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6位验证码" required data-i18n-placeholder="6位验证码">
         </label>
-        <div class="actions"><button id="tfaSubmitBtn" type="submit">验证</button><button id="cancel2FA" type="button">取消</button></div>
+        <div class="actions"><button id="tfaSubmitBtn" type="submit"><span data-i18n="验证">验证</span></button><button id="cancel2FA" type="button"><span data-i18n="取消">取消</span></button></div>
       </form>
       <div id="otherLogin" class="other-login" hidden>
-        <a id="feishuLogin" class="link-button" href="/auth/feishu" hidden>飞书登录</a>
-        <a id="passportLogin" class="link-button" href="/auth/passport" hidden>Bloret PassPort 登录</a>
+        <a id="feishuLogin" class="link-button" href="/auth/feishu" hidden><span data-i18n="飞书登录">飞书登录</span></a>
+        <a id="passportLogin" class="link-button" href="/auth/passport" hidden><span data-i18n="Bloret PassPort 登录">Bloret PassPort 登录</span></a>
       </div>
-      <p id="passportConfigurationNotice" class="subtitle" role="status" hidden>PassPort 登录尚未配置，请联系实例管理员。</p>
+      <p id="passportConfigurationNotice" class="subtitle" role="status" hidden><span data-i18n="PassPort 登录尚未配置，请联系实例管理员。">PassPort 登录尚未配置，请联系实例管理员。</span></p>
     </div>
-    <p class="footer"><a href="/">返回标准登录页</a></p>
+    <p class="footer"><a href="/"><span data-i18n="返回标准登录页">返回标准登录页</span></a></p>
   </main>
+  <script src="/js/i18n.js?v=restore-0930-20261003"></script>
   <script>
     let pending2FAUserId = null;
     let loginRequestInFlight = false;
@@ -188,7 +189,7 @@
           body: JSON.stringify({ login: document.getElementById('loginInput').value, password: document.getElementById('password').value })
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || '登录失败');
+        if (!response.ok) throw new Error(data.error || t('登录失败'));
         if (data.require2FA) {
           pending2FAUserId = data.userId;
           document.getElementById('loginForm').hidden = true;
@@ -198,7 +199,7 @@
         }
         window.location.assign('/console');
       } catch (error) {
-        showError(error.message || '网络错误，请稍后重试');
+        showError(error.message || t('网络错误，请稍后重试'));
       } finally {
         loginRequestInFlight = false;
         button.disabled = false;
@@ -221,10 +222,10 @@
           body: JSON.stringify({ userId: pending2FAUserId, code: document.getElementById('tfaCode').value })
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || '验证失败');
+        if (!response.ok) throw new Error(data.error || t('验证失败'));
         window.location.assign('/console');
       } catch (error) {
-        showError(error.message || '网络错误，请稍后重试');
+        showError(error.message || t('网络错误，请稍后重试'));
       } finally {
         twoFactorRequestInFlight = false;
         button.disabled = false;
@@ -255,7 +256,7 @@
     const query = new URLSearchParams(location.search);
     if (query.get('error')) {
       const message = query.get('message');
-      showError(message || '登录失败，请重试');
+      showError(message || t('登录失败，请重试'));
       history.replaceState({}, document.title, '/plain-login');
     }
 
@@ -275,7 +276,7 @@
         const instanceResponse = await fetch('/api/instance');
         if (instanceResponse.ok && (await instanceResponse.json()).runtime === 'desktop-local') {
           document.getElementById('loginForm').hidden = true;
-          document.querySelector('.subtitle').textContent = '本地使用需要登录 Bloret PassPort';
+          document.querySelector('.subtitle').textContent = t('本地使用需要登录 Bloret PassPort');
         }
       } catch (_) {}
     })();

@@ -127,8 +127,8 @@
       if (!models.length) {
         setHTML(container, `
           <div class="empty-state model-library-empty" style="padding:48px 20px;text-align:center;">
-            <p style="font-size:15px;color:var(--muted-foreground);margin:0;">没有符合条件的模型</p>
-            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">试试缩短关键词，或清空系列/测试筛选</p>
+            <p style="font-size:15px;color:var(--muted-foreground);margin:0;">${t('没有符合条件的模型')}</p>
+            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">${t('试试缩短关键词，或清空系列/测试筛选')}</p>
           </div>`);
         return;
       }
@@ -163,7 +163,7 @@
               ${team.is_personal ? '<span class="blora-badge" data-variant="neutral">' + t('个人') + '</span>' : ''}
               ${team.is_default ? '<span class="blora-badge" data-variant="neutral">' + t('默认') + '</span>' : ''}
               <div style="flex:1;"></div>
-              <span class="ml-provider-model-count">${team.models.length} 个结果</span>
+              <span class="ml-provider-model-count">${team.models.length} ${t('个结果')}</span>
             </div>
             <div class="model-library-list ml-model-search-list">${items}</div>
           </div>`;
@@ -175,10 +175,10 @@
         paginationHtml = `
           <div class="model-library-pagination" style="margin-top:12px;">
             <button class="model-library-page-btn" ${pagination.has_prev ? '' : 'disabled'}
-              onclick="app.loadLibraryGlobalSearchPage(${page - 1})">上一页</button>
-            <span class="model-library-page-summary">第 ${page} / ${pagination.total_pages} 页 · 共 ${pagination.total} 个</span>
+              onclick="app.loadLibraryGlobalSearchPage(${page - 1})">${t('上一页')}</button>
+            <span class="model-library-page-summary">${t('第')} ${page} / ${pagination.total_pages} ${t('页 · 共')} ${pagination.total} ${t('个')}</span>
             <button class="model-library-page-btn" ${pagination.has_next ? '' : 'disabled'}
-              onclick="app.loadLibraryGlobalSearchPage(${page + 1})">下一页</button>
+              onclick="app.loadLibraryGlobalSearchPage(${page + 1})">${t('下一页')}</button>
           </div>`;
       }
 

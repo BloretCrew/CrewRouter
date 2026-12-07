@@ -59,7 +59,7 @@
     iris: ['8186c09057b9-iris', '19d759680e38-iris-dark'],
     rose: ['1923fad5f421-rose', 'df53c84f18aa-rose-dark'],
   };
-  const PRODUCT_LABELS = { mineral: '青灰', ice: '冰蓝', sand: '暖砂', sage: '苔绿', iris: '雾紫', rose: '烟粉' };
+  const PRODUCT_LABELS = { mineral: t('青灰'), ice: t('冰蓝'), sand: t('暖砂'), sage: t('苔绿'), iris: t('雾紫'), rose: t('烟粉') };
   const APPEAR_KEY = 'crewrouter-liquid-appearance';
   const appearance = loadAppearance();
 
@@ -744,21 +744,21 @@
       return `<button type="button" class="lg-wall-thumb" data-product="${id}" aria-pressed="${appearance.product === id}" title="${label}" aria-label="${label}" style="background-image:url('/assets/wallpapers/${file}.svg')"><span>${label}</span></button>`;
     }).join('');
     return `
-      <div class="lg-wall-seg" role="group" aria-label="壁纸" data-indicator>
+      <div class="lg-wall-seg" role="group" aria-label="${t('壁纸')}" data-indicator>
         <span class="indicator" aria-hidden="true"></span>
-        <button type="button" data-wall="theme">主题壁纸</button>
-        <button type="button" data-wall="product">原壁纸</button>
-        <button type="button" data-wall="custom">自定义</button>
+        <button type="button" data-wall="theme">${t('主题壁纸')}</button>
+        <button type="button" data-wall="product">${t('原壁纸')}</button>
+        <button type="button" data-wall="custom">${t('自定义')}</button>
       </div>
       <div class="lg-wall-products" ${appearance.wallpaper === 'product' ? '' : 'hidden'}>${thumbs}</div>
       <div class="lg-wall-custom" ${appearance.wallpaper === 'custom' ? '' : 'hidden'}>
         <label class="lg-wall-file blora-button" data-variant="secondary" data-size="sm">
           <input type="file" accept="image/*" hidden>
-          <span>选择图片</span>
+          <span>${t('选择图片')}</span>
         </label>
-        <input type="url" class="blora-input lg-wall-url" placeholder="https:// 图片地址" value="${appearance.custom && !appearance.custom.startsWith('data:') && !appearance.custom.startsWith('blob:') ? appearance.custom : ''}">
-        <button type="button" class="blora-button lg-wall-apply" data-variant="primary" data-size="sm">应用</button>
-        <p class="lg-wall-hint">图片保存在本机浏览器，不超过 1.8MB。界面色盘仍是青灰。</p>
+        <input type="url" class="blora-input lg-wall-url" placeholder="${t('https:// 图片地址')}" value="${appearance.custom && !appearance.custom.startsWith('data:') && !appearance.custom.startsWith('blob:') ? appearance.custom : ''}">
+        <button type="button" class="blora-button lg-wall-apply" data-variant="primary" data-size="sm">${t('应用')}</button>
+        <p class="lg-wall-hint">${t('图片保存在本机浏览器，不超过 1.8MB。界面色盘仍是青灰。')}</p>
         <p class="lg-wall-error" hidden></p>
       </div>`;
   }
@@ -786,8 +786,8 @@
     if (file) file.addEventListener('change', () => {
       const f = file.files && file.files[0];
       if (!f) return;
-      if (!/^image\//.test(f.type)) { showErr('请选择图片文件'); file.value = ''; return; }
-      if (f.size > 1_800_000) { showErr('图片超过 1.8MB'); file.value = ''; return; }
+      if (!/^image\//.test(f.type)) { showErr(t('请选择图片文件')); file.value = ''; return; }
+      if (f.size > 1_800_000) { showErr(t('图片超过 1.8MB')); file.value = ''; return; }
       showErr('');
       const reader = new FileReader();
       reader.onload = () => setAppearance({ wallpaper: 'custom', custom: String(reader.result || '') });
@@ -795,8 +795,8 @@
     });
     const applyUrl = () => {
       const v = (url && url.value || '').trim();
-      if (!v) { showErr('请填写图片地址'); return; }
-      if (!safeWallUrl(v)) { showErr('只支持 https / http 图片地址'); return; }
+      if (!v) { showErr(t('请填写图片地址')); return; }
+      if (!safeWallUrl(v)) { showErr(t('只支持 https / http 图片地址')); return; }
       showErr('');
       setAppearance({ wallpaper: 'custom', custom: v });
     };
@@ -830,18 +830,18 @@
     if (slider) slider.value = String(appearance.glassIntensity);
     if (sliderVal) {
       sliderVal.textContent = appearance.reduceEffects
-        ? '已由削弱界面效果接管'
-        : appearance.glassIntensity <= 0 ? '已关闭 (0%)' : `${appearance.glassIntensity}%`;
+        ? t('已由削弱界面效果接管')
+        : appearance.glassIntensity <= 0 ? t('已关闭 (0%)') : `${appearance.glassIntensity}%`;
     }
     if (slider) slider.disabled = appearance.reduceEffects;
     if (motion) motion.checked = appearance.reduceMotion;
     if (effects) effects.checked = appearance.reduceEffects;
     if (badge) {
       badge.textContent = appearance.reduceEffects
-        ? '高性能模式 · 已削弱效果'
+        ? t('高性能模式 · 已削弱效果')
         : appearance.glassIntensity <= 0
-          ? '实色面板 · 玻璃已关闭'
-          : `晶液玻璃 ${appearance.glassIntensity}%${appearance.reduceMotion ? ' · 静态' : ''}`;
+          ? t('实色面板 · 玻璃已关闭')
+          : `${t('晶液玻璃')} ${appearance.glassIntensity}%${appearance.reduceMotion ? t(' · 静态') : ''}`;
     }
     if (previewSeg) updateIndicator(previewSeg);
   }
@@ -973,7 +973,7 @@
   }
 
   /* ---------- Toast: copied from scaffold.js + liquid.css .app-toast ---------- */
-  const TOAST_TITLE = { info: '提示', success: '已完成', warning: '需要注意', error: '操作结果尚未确认' };
+  const TOAST_TITLE = { info: t('提示'), success: t('已完成'), warning: t('需要注意'), error: t('操作结果尚未确认') };
   const TOAST_ICO = {
     success: window.FluentIcons ? FluentIcons.svg('checkmark-circle-20-regular', 20) : '',
     info: window.FluentIcons ? FluentIcons.svg('info-20-regular', 20) : '',
@@ -994,7 +994,7 @@
       toastStackEl.id = 'lg-toast-stack';
       toastStackEl.className = 'toast-stack';
       toastStackEl.setAttribute('aria-live', 'polite');
-      toastStackEl.setAttribute('aria-label', '操作反馈');
+      toastStackEl.setAttribute('aria-label', t('操作反馈'));
       document.body.append(toastStackEl);
     }
     if (!toastStackObserver) {
@@ -1018,7 +1018,7 @@
     card.className = 'app-toast';
     card.dataset.kind = k;
     card.setAttribute('role', k === 'error' ? 'alert' : 'status');
-    card.innerHTML = `<span class="toast-symbol">${TOAST_ICO[k] || TOAST_ICO.info}</span><div class="toast-body"><strong>${escToast(opts.title || TOAST_TITLE[k])}</strong><p>${escToast(message)}</p></div><button type="button" class="toast-close" aria-label="关闭提示">${TOAST_ICO.x}</button>`;
+    card.innerHTML = `<span class="toast-symbol">${TOAST_ICO[k] || TOAST_ICO.info}</span><div class="toast-body"><strong>${escToast(opts.title || TOAST_TITLE[k])}</strong><p>${escToast(message)}</p></div><button type="button" class="toast-close" aria-label="${t('关闭提示')}">${TOAST_ICO.x}</button>`;
     const dismiss = () => {
       if (!card.isConnected || card.classList.contains('leaving')) return;
       card.classList.add('leaving');

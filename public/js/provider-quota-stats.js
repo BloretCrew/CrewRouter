@@ -7,10 +7,10 @@
   const number = (value, digits = 0) => finite(value) ? Number(value).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
   const date = value => !value || Number.isNaN(new Date(value).getTime()) ? '—' : CRTime.formatTime(value);
   const array = value => Array.isArray(value) ? value : [];
-  const labels = { monthly: '每月', weekly: '每周', daily: '每日', primary: '主要窗口', secondary: '次要窗口', 'account-primary': '账户主要额度', 'account-secondary': '账户次要额度', seven_day: '7 天', five_hour: '5 小时', seven_day_opus: 'Opus · 7 天', seven_day_sonnet: 'Sonnet · 7 天', USD: '美元', CNY: '人民币', EUR: '欧元', GBP: '英镑', tokens: 'Token', credits: '积分', requests: '请求次数', balance: '余额', window: '使用窗口', percent: '使用率', unknown: '单位未提供' };
-  const friendly = value => value ? tr(labels[value] || String(value).replace(/seven[_-]day/g, '7 天').replace(/five[_-]hour/g, '5 小时').replace(/[_-]/g, ' ')) : '—';
-  const statuses = { success: '正常', ok: '正常', failed: '查询失败', error: '查询失败', partial: '部分成功', stale: '已过期', unknown: '状态未提供', cached: '缓存' };
-  const status = row => tr(statuses[row.status] || '状态未提供') + (row.stale && row.status !== 'stale' ? ' / ' + tr('已过期') : '');
+  const labels = { monthly: t('每月'), weekly: t('每周'), daily: t('每日'), primary: t('主要窗口'), secondary: t('次要窗口'), 'account-primary': t('账户主要额度'), 'account-secondary': t('账户次要额度'), seven_day: t('7 天'), five_hour: t('5 小时'), seven_day_opus: t('Opus · 7 天'), seven_day_sonnet: t('Sonnet · 7 天'), USD: t('美元'), CNY: t('人民币'), EUR: t('欧元'), GBP: t('英镑'), tokens: 'Token', credits: t('积分'), requests: t('请求次数'), balance: t('余额'), window: t('使用窗口'), percent: t('使用率'), unknown: t('单位未提供') };
+  const friendly = value => value ? tr(labels[value] || String(value).replace(/seven[_-]day/g, t('7 天')).replace(/five[_-]hour/g, t('5 小时')).replace(/[_-]/g, ' ')) : '—';
+  const statuses = { success: t('正常'), ok: t('正常'), failed: t('查询失败'), error: t('查询失败'), partial: t('部分成功'), stale: t('已过期'), unknown: t('状态未提供'), cached: t('缓存') };
+  const status = row => tr(statuses[row.status] || t('状态未提供')) + (row.stale && row.status !== 'stale' ? ' / ' + tr('已过期') : '');
   const isWindow = row => row.kind === 'window' || row.unit === 'percent';
   const percent = value => finite(value) ? `${number(value)}%` : '—';
   const button = (action, text, extra = '') => `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-quota-action="${action}" ${extra}>${esc(tr(text))}</button>`;
@@ -30,13 +30,13 @@
     states.set(root, state);
     root.classList.add('quota-analysis');
     root.dataset.quotaView = context;
-    const controls = `<div class="quota-controls">${select('provider_id', '供应商', [['', '全部供应商']])}${select('account_id', '额度账户', [['', '全部账户']])}${select('unit', '单位', [['', '全部单位']])}${select('window_key', '窗口', [['', '全部窗口']])}${select('status', '状态', [['', '全部状态'], ['success', '正常'], ['partial', '部分成功'], ['failed', '查询失败'], ['stale', '已过期']])}${button('apply', '查询')}${button('reset', '重置')}</div>`;
-    root.innerHTML = `<div class="quota-heading"><h4>${esc(tr(context === 'multi' ? '相关供应商额度' : context === 'dialog' ? '额度查询记录' : '供应商额度'))}</h4>${context === 'dialog' ? '' : button('history', '额度历史')}</div>
+    const controls = `<div class="quota-controls">${select('provider_id', t('供应商'), [['', t('全部供应商')]])}${select('account_id', t('额度账户'), [['', t('全部账户')]])}${select('unit', t('单位'), [['', t('全部单位')]])}${select('window_key', t('窗口'), [['', t('全部窗口')]])}${select('status', t('状态'), [['', t('全部状态')], ['success', t('正常')], ['partial', t('部分成功')], ['failed', t('查询失败')], ['stale', t('已过期')]])}${button('apply', t('查询'))}${button('reset', t('重置'))}</div>`;
+    root.innerHTML = `<div class="quota-heading"><h4>${esc(tr(context === 'multi' ? t('相关供应商额度') : context === 'dialog' ? t('额度查询记录') : t('供应商额度')))}</h4>${context === 'dialog' ? '' : button('history', t('额度历史'))}</div>
       ${context === 'dialog' ? `<div class="quota-history-toolbar"><div><span class="quota-history-eyebrow">${esc(tr('观测记录'))}</span><p class="quota-history-intro">${esc(tr('按供应商、账户和状态快速筛选；图表仅展示成功观测。'))}</p></div></div>${controls}` : context === 'multi' ? `<details class="quota-filter-details"><summary>${esc(tr('额度筛选'))}</summary>${controls}</details>` : `<div hidden>${controls}</div>`}
       <p class="quota-status" role="status" aria-live="polite"></p>
       ${context === 'overview' ? '<div class="quota-summary"></div><details class="quota-cycle-summary"><summary></summary><div></div></details>' : ''}
-      ${context !== 'dialog' ? '<div class="quota-accounts quota-provider-grid"></div><div class="quota-more"></div>' : `<div class="quota-history"><div class="quota-history-meta"><span>${esc(tr('仅按额度筛选，不受请求维度影响'))}</span><span>${esc(tr('时间为上海时区'))}</span></div><div class="quota-history-visual"></div><section class="quota-history-records"><div class="quota-history-records-heading"><div><h4>${esc(tr('观测明细'))}</h4><p>${esc(tr('查询失败不会补值，历史观测不是实时余额。'))}</p></div><span class="quota-history-total"></span></div><div class="quota-table-wrap quota-history-rows"></div><div class="quota-pagination">${button('prev', '上一页', 'disabled')}<span class="quota-page"></span>${button('next', '下一页', 'disabled')}</div></section></div>`}
-      ${context === 'overview' ? `<details class="quota-trend-details"><summary>${esc(tr('查看额度趋势'))}</summary><p class="quota-note quota-coverage"></p><div class="quota-trend-controls">${select('trend_metric', '趋势指标', [['remaining', '剩余额度'], ['used_percent', '窗口已用率'], ['observed_consumption', '观测消耗'], ['percent_change', '已用率变化（百分点）']])}</div><div class="quota-trend"></div><div class="quota-events quota-note"></div></details>` : ''}`;
+      ${context !== 'dialog' ? '<div class="quota-accounts quota-provider-grid"></div><div class="quota-more"></div>' : `<div class="quota-history"><div class="quota-history-meta"><span>${esc(tr('仅按额度筛选，不受请求维度影响'))}</span><span>${esc(tr('时间为上海时区'))}</span></div><div class="quota-history-visual"></div><section class="quota-history-records"><div class="quota-history-records-heading"><div><h4>${esc(tr('观测明细'))}</h4><p>${esc(tr('查询失败不会补值，历史观测不是实时余额。'))}</p></div><span class="quota-history-total"></span></div><div class="quota-table-wrap quota-history-rows"></div><div class="quota-pagination">${button('prev', t('上一页'), 'disabled')}<span class="quota-page"></span>${button('next', t('下一页'), 'disabled')}</div></section></div>`}
+      ${context === 'overview' ? `<details class="quota-trend-details"><summary>${esc(tr('查看额度趋势'))}</summary><p class="quota-note quota-coverage"></p><div class="quota-trend-controls">${select('trend_metric', t('趋势指标'), [['remaining', t('剩余额度')], ['used_percent', t('窗口已用率')], ['observed_consumption', t('观测消耗')], ['percent_change', t('已用率变化（百分点）')]])}</div><div class="quota-trend"></div><div class="quota-events quota-note"></div></details>` : ''}`;
     const click = event => {
       const el = event.target.closest('[data-quota-action]');
       if (!el || !root.contains(el)) return;
@@ -86,7 +86,7 @@
   }
   async function request(scope, path, query) {
     const response = await fetch(`/api/${scope}/stats/provider-quota${path}?${query}`);
-    if (!response.ok) throw new Error(tr(response.status === 403 ? '无权查看额度' : '额度数据加载失败，请重试'));
+    if (!response.ok) throw new Error(tr(response.status === 403 ? t('无权查看额度') : t('额度数据加载失败，请重试')));
     return response.json();
   }
   function options(root, accounts) {
@@ -102,7 +102,7 @@
         if (id != null && String(id) !== '') map.set(String(id), name === 'provider_id' ? row.provider_name : name === 'account_id' ? friendly(row.label) : friendly(row[name]));
       });
       if (selected && !map.has(selected)) map.set(selected, selected === state.providerId ? tr('当前供应商') : tr('当前筛选'));
-      const html = `<blora-option value="">${esc(tr(({ provider_id: '全部供应商', account_id: '全部账户', unit: '全部单位', window_key: '全部窗口' })[name]))}</blora-option>` + [...map].map(([id, label]) => `<blora-option value="${esc(id)}">${esc(label || tr('名称未提供'))}</blora-option>`).join('');
+      const html = `<blora-option value="">${esc(tr(({ provider_id: t('全部供应商'), account_id: t('全部账户'), unit: t('全部单位'), window_key: t('全部窗口') })[name]))}</blora-option>` + [...map].map(([id, label]) => `<blora-option value="${esc(id)}">${esc(label || tr('名称未提供'))}</blora-option>`).join('');
       if (el.dataset.quotaOptions !== html) {
         el.innerHTML = html;
         el.dataset.quotaOptions = html;
@@ -133,7 +133,7 @@
       // Account rows repeat provider-wide contribution; never sum those rows.
       const related = multi ? `<p class="quota-contribution">${esc(tr('相关请求'))} <strong>${esc(number(total('requests')))}</strong> · Token ${esc(number(total('tokens')))} · ${esc(tr('积分'))} ${esc(number(total('cost'), 2))}</p>` : '';
       const item = row => `<div class="quota-account-item"><div class="quota-account-heading"><span>${esc(friendly(row.label) === '—' ? tr('额度账户') : friendly(row.label))}</span><span class="quota-state" data-state="${esc(row.status || 'unknown')}">${esc(status(row))}</span></div><div class="quota-metric">${metric(row, true)}</div></div>`;
-      return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}">${esc(accounts[0].provider_name || tr('供应商名称未提供'))}</button></h5><div class="quota-card-actions">${button('cycles', '查看周期', `data-provider="${esc(id)}"`)}</div></header>${accounts.slice(0, 3).map(item).join('')}${accounts.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${accounts.length - 3})</summary>${accounts.slice(3).map(item).join('')}</details>` : ''}${related}</article>`;
+      return `<article class="quota-provider-card" data-quota-provider-id="${esc(id)}"><header><h5><button type="button" class="quota-provider-title" data-quota-action="history" data-provider="${esc(id)}">${esc(accounts[0].provider_name || tr('供应商名称未提供'))}</button></h5><div class="quota-card-actions">${button('cycles', t('查看周期'), `data-provider="${esc(id)}"`)}</div></header>${accounts.slice(0, 3).map(item).join('')}${accounts.length > 3 ? `<details class="quota-account-more"><summary>${esc(tr('更多账户 / 窗口'))} (${accounts.length - 3})</summary>${accounts.slice(3).map(item).join('')}</details>` : ''}${related}</article>`;
     }).join('');
   }
   function renderCards(root) {
@@ -144,13 +144,13 @@
     const limit = window.innerWidth <= 640 ? 3 : 6;
     const visible = new Set((state.expanded ? providers : providers.slice(0, limit)).map(([id]) => id));
     root.querySelector('.quota-accounts').innerHTML = rows.length ? providerCards(rows.filter(row => visible.has(String(row.provider_id))), state.scope, state.context === 'multi', array(data.usage_trend)) : `<p class="quota-note">${esc(tr('当前条件下暂无可见额度账户'))}</p>`;
-    root.querySelector('.quota-more').innerHTML = providers.length > limit ? button('more', state.expanded ? '收起供应商' : '展开更多供应商', `aria-expanded="${state.expanded}"`) : '';
+    root.querySelector('.quota-more').innerHTML = providers.length > limit ? button('more', state.expanded ? t('收起供应商') : t('展开更多供应商'), `aria-expanded="${state.expanded}"`) : '';
   }
   function historyTable(rows) {
-    const headings = ['供应商 / 账户', '额度 / 窗口', '重置时间', '查询时间', '状态', '详情'];
+    const headings = [t('供应商 / 账户'), t('额度 / 窗口'), t('重置时间'), t('查询时间'), t('状态'), t('详情')];
     return `<table><thead><tr>${headings.map(label => `<th scope="col">${esc(tr(label))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => {
-      const detail = [['有效观测时间', date(row.observed_at)], ['最近尝试时间', date(row.last_attempt_at || row.checked_at)], ['最近尝试状态', tr(statuses[row.last_attempt_status || row.status] || '状态未提供')]];
-      if (!isWindow(row) && row.kind === 'balance') detail.push(['总额度', number(row.total, 2)], ['已用', number(row.used, 2)], ['剩余', number(row.remaining, 2)]);
+      const detail = [[t('有效观测时间'), date(row.observed_at)], [t('最近尝试时间'), date(row.last_attempt_at || row.checked_at)], [t('最近尝试状态'), tr(statuses[row.last_attempt_status || row.status] || t('状态未提供'))]];
+      if (!isWindow(row) && row.kind === 'balance') detail.push([t('总额度'), number(row.total, 2)], [t('已用'), number(row.used, 2)], [t('剩余'), number(row.remaining, 2)]);
       return `<tr><td data-label="${esc(tr(headings[0]))}"><strong>${esc(row.provider_name || tr('供应商名称未提供'))}</strong><span class="quota-cell-sub">${esc(friendly(row.label) === '—' ? tr('额度账户') : friendly(row.label))}</span></td><td data-label="${esc(tr(headings[1]))}"><div class="quota-metric">${metric(row)}</div></td><td data-label="${esc(tr(headings[2]))}">${esc(date(row.resets_at))}</td><td data-label="${esc(tr(headings[3]))}">${esc(date(row.checked_at))}</td><td data-label="${esc(tr(headings[4]))}"><span class="quota-state" data-state="${esc(row.status || 'unknown')}">${esc(status(row))}</span></td><td data-label="${esc(tr(headings[5]))}"><details class="quota-row-detail"><summary>${esc(tr('展开'))}</summary><dl>${detail.map(([label, value]) => `<dt>${esc(tr(label))}</dt><dd>${esc(value)}</dd>`).join('')}</dl></details></td></tr>`;
     }).join('')}</tbody></table>`;
   }
@@ -250,7 +250,7 @@
     const rows = array(data.trend).filter(row => finite(row[metric]) && (percentage ? isWindow(row) : !isWindow(row)));
     const target = root.querySelector('.quota-trend');
     target.replaceChildren();
-    if (!rows.length || !window.Chart) { target.textContent = tr(rows.length ? '图表暂不可用，请查看额度历史。' : '暂无适用的额度趋势，实际查询后开始记录'); return; }
+    if (!rows.length || !window.Chart) { target.textContent = tr(rows.length ? t('图表暂不可用，请查看额度历史。') : t('暂无适用的额度趋势，实际查询后开始记录')); return; }
     const units = [...new Set(rows.map(row => percentage ? (metric === 'percent_change' ? tr('百分点') : '%') : row.unit || 'unknown'))];
     units.forEach(unit => {
       const selected = rows.filter(row => percentage || (row.unit || 'unknown') === unit);
@@ -301,11 +301,11 @@
       state.data = { ...data, accounts };
       if (!state.accounts.length || !root.querySelector('[name="provider_id"]').value) state.accounts = accounts;
       options(root, state.accounts);
-      message.textContent = tr(state.context === 'dialog' ? '查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。' : state.context === 'multi' ? '选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。' : '最后有效观测，非实时余额；查询失败时可能保留旧值。');
+      message.textContent = tr(state.context === 'dialog' ? t('查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。') : state.context === 'multi' ? t('选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。') : t('最后有效观测，非实时余额；查询失败时可能保留旧值。'));
       if (state.context === 'dialog') { await history(root); return; }
       if (state.context === 'overview') {
         const summary = data.summary || {};
-        root.querySelector('.quota-summary').innerHTML = [['success', '正常'], ['low', '低额度'], ['failed', '查询失败'], ['stale', '已过期']].map(([key, label]) => `<div><span>${esc(tr(label))}</span><strong>${esc(number(summary[key] ?? summary[key + '_count']))}</strong></div>`).join('');
+        root.querySelector('.quota-summary').innerHTML = [['success', t('正常')], ['low', t('低额度')], ['failed', t('查询失败')], ['stale', t('已过期')]].map(([key, label]) => `<div><span>${esc(tr(label))}</span><strong>${esc(number(summary[key] ?? summary[key + '_count']))}</strong></div>`).join('');
       }
       renderCards(root);
       renderTrend(root, data);
@@ -370,9 +370,9 @@
       query.set('page', '1'); query.set('limit', '20');
       const data = await request(state.scope, '/cycles', query);
       if (seq !== state.seq) return;
-      const labels = { complete: '完整周期', partial: '部分周期', pending_reconciliation: '待对账', pending: '待对账', open: '进行中', active: '进行中', exhausted_pending_reconciliation: '待对账', reset_before_exhaustion: '重置前未耗尽', adjusted: '额度调整', invalidated: '报告失效' };
+      const labels = { complete: t('完整周期'), partial: t('部分周期'), pending_reconciliation: t('待对账'), pending: t('待对账'), open: t('进行中'), active: t('进行中'), exhausted_pending_reconciliation: t('待对账'), reset_before_exhaustion: t('重置前未耗尽'), adjusted: t('额度调整'), invalidated: t('报告失效') };
       target.querySelector('summary').textContent = tr('周期状态') + ' · ' + number(data.total);
-      target.querySelector('div').innerHTML = array(data.rows).map(row => `<p class="quota-note">${esc(row.provider_name || state.accounts.find(r => String(r.account_id) === String(row.account_id))?.provider_name || tr('供应商'))} / ${esc(row.account_label || row.label || state.accounts.find(r => String(r.account_id) === String(row.account_id))?.label || tr('额度账户'))} · ${esc(tr(labels[row.state || row.status] || '状态未提供'))}</p>`).join('') + button('cycles', '查看周期');
+      target.querySelector('div').innerHTML = array(data.rows).map(row => `<p class="quota-note">${esc(row.provider_name || state.accounts.find(r => String(r.account_id) === String(row.account_id))?.provider_name || tr('供应商'))} / ${esc(row.account_label || row.label || state.accounts.find(r => String(r.account_id) === String(row.account_id))?.label || tr('额度账户'))} · ${esc(tr(labels[row.state || row.status] || t('状态未提供')))}</p>`).join('') + button('cycles', t('查看周期'));
       target.removeAttribute('aria-busy');
     } catch (error) {
       if (seq !== state.seq) return;

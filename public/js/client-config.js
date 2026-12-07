@@ -115,7 +115,7 @@
     model = model || defaultModelFor(tool);
     for (const value of [baseUrl, apiKey, model]) {
       if (typeof value !== 'string' || !value || /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(value)) {
-        throw new Error('客户端配置参数无效');
+        throw new Error(t('客户端配置参数无效'));
       }
     }
     const base = baseUrl.replace(/\/+$/, '');
@@ -124,7 +124,7 @@
 
     switch (tool) {
       case 'claude_desktop':
-        return result('Claude Desktop 配置', 'Claude-3p/configLibrary/CrewRouter.json', json({
+        return result(t('Claude Desktop 配置'), 'Claude-3p/configLibrary/CrewRouter.json', json({
           disableDeploymentModeChooser: true,
           inferenceGatewayApiKey: apiKey,
           inferenceGatewayAuthScheme: 'bearer',
@@ -133,7 +133,7 @@
           inferenceProvider: 'gateway'
         }));
       case 'claude':
-        return result('Claude Code 配置', '~/.claude/settings.json', json({
+        return result(t('Claude Code 配置'), '~/.claude/settings.json', json({
           env: {
             ANTHROPIC_BASE_URL: toAnthropicBase(base), ANTHROPIC_AUTH_TOKEN: apiKey, ANTHROPIC_MODEL: model,
             ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
@@ -144,7 +144,7 @@
           effortLevel: 'high'
         }));
       case 'claude_desktop':
-        return result('Claude Desktop 配置', '~/Library/Application Support/Claude-3p/configLibrary/crewrouter.json', json({
+        return result(t('Claude Desktop 配置'), '~/Library/Application Support/Claude-3p/configLibrary/crewrouter.json', json({
           coworkEgressAllowedHosts: ['*'],
           disableDeploymentModeChooser: true,
           inferenceGatewayApiKey: apiKey,
@@ -152,9 +152,9 @@
           inferenceGatewayBaseUrl: toAnthropicBase(base),
           inferenceProvider: 'gateway',
           inferenceModels: [model]
-        }), false, 'Claude Desktop 需要同时修改 Claude 与 Claude-3p 的 claude_desktop_config.json 和 configLibrary，请按文档手动配置或使用 CC Switch 导入。');
+        }), false, t('Claude Desktop 需要同时修改 Claude 与 Claude-3p 的 claude_desktop_config.json 和 configLibrary，请按文档手动配置或使用 CC Switch 导入。'));
       case 'codex':
-        return result('Codex 配置', '~/.codex/config.toml', [
+        return result(t('Codex 配置'), '~/.codex/config.toml', [
           'model = ' + quote(model),
           'model_provider = "crewrouter"',
           '',
@@ -166,7 +166,7 @@
           'requires_openai_auth = false'
         ].join('\n'));
       case 'grok':
-        return result('Grok Build 配置', '~/.grok/config.toml', [
+        return result(t('Grok Build 配置'), '~/.grok/config.toml', [
           '[model.crewrouter]',
           'model = ' + quote(model),
           'base_url = ' + quote(v1),
@@ -179,7 +179,7 @@
           'default = "crewrouter"'
         ].join('\n'));
       case 'opencode':
-        return result('OpenCode 配置', '~/.config/opencode/opencode.json', json({
+        return result(t('OpenCode 配置'), '~/.config/opencode/opencode.json', json({
           provider: { crewrouter: {
             npm: '@ai-sdk/openai-compatible',
             name: 'CrewRouter',
@@ -189,14 +189,14 @@
           model: 'crewrouter/' + model
         }));
       case 'qwen_code':
-        return result('Qwen Code 配置', '~/.qwen/settings.json', json({
+        return result(t('Qwen Code 配置'), '~/.qwen/settings.json', json({
           model: { name: model, baseUrl: v1 },
           security: { auth: { selectedType: 'openai', apiKey, baseUrl: v1 } },
           providerProtocol: { crewrouter: 'openai' },
           modelProviders: { crewrouter: [{ id: model, name: model, baseUrl: v1 }] }
         }));
       case 'hermes':
-        return result('Hermes 配置', '~/.hermes/config.yaml', [
+        return result(t('Hermes 配置'), '~/.hermes/config.yaml', [
           'model:',
           '  provider: "custom:crewrouter"',
           '  default: ' + quote(model),
@@ -208,7 +208,7 @@
           '    default_model: ' + quote(model)
         ].join('\n'));
       case 'openclaw':
-        return result('OpenClaw 配置', '~/.openclaw/openclaw.json', json({
+        return result(t('OpenClaw 配置'), '~/.openclaw/openclaw.json', json({
           models: { providers: { crewrouter: {
             baseUrl: v1, apiKey, api: 'openai-completions',
             models: [{ id: model, name: model }]
@@ -216,7 +216,7 @@
           agents: { defaults: { model: { primary: 'crewrouter/' + model } } }
         }));
       case 'gemini_cli':
-        return result('Gemini CLI 配置', '~/.gemini/.env', [
+        return result(t('Gemini CLI 配置'), '~/.gemini/.env', [
           '# CrewRouter Gemini CLI',
           '# 如已登录 Google OAuth，请在 Gemini CLI 中执行 /auth 切换到 API Key',
           'GEMINI_API_KEY=' + dotenvQuote(apiKey),
@@ -224,13 +224,13 @@
           'GEMINI_MODEL=' + dotenvQuote(model)
         ].join('\n'));
       case 'agy':
-        return result('Antigravity CLI (agy) 配置', '~/.crewrouter/agy/antigravity-cli/settings.json', json({
+        return result(t('Antigravity CLI (agy) 配置'), '~/.crewrouter/agy/antigravity-cli/settings.json', json({
           modelProvider: 'gemini'
-        }), true, 'agy 只从进程环境读取密钥；请使用终端命令启动，或通过 CC Switch 导入。');
+        }), true, t('agy 只从进程环境读取密钥；请使用终端命令启动，或通过 CC Switch 导入。'));
       case 'pi':
-        return result('Pi 配置', '~/.pi/agent/models.json', json(piModelsDocument(v1, apiKey, model)));
+        return result(t('Pi 配置'), '~/.pi/agent/models.json', json(piModelsDocument(v1, apiKey, model)));
       case 'kimi_code':
-        return result('Kimi Code 配置', '~/.kimi-code/config.toml', [
+        return result(t('Kimi Code 配置'), '~/.kimi-code/config.toml', [
           'default_model = ' + quote('crewrouter/' + model),
           '',
           '[providers.crewrouter]',
@@ -246,36 +246,36 @@
           'capabilities = ["tool_use"]'
         ].join('\n'));
       case 'qoder_cli':
-        return result('Qoder CLI 配置', '~/.qoder/settings.json', json({
+        return result(t('Qoder CLI 配置'), '~/.qoder/settings.json', json({
           providers: { crewrouter: qoderProvider(v1, apiKey, model) }
         }));
       case 'cursor':
-        return result('Cursor 配置', '~/.config/Cursor/User/globalStorage/state.vscdb', [
-          'Cursor 自定义 OpenAI 兼容端点（手动配置）',
+        return result(t('Cursor 配置'), '~/.config/Cursor/User/globalStorage/state.vscdb', [
+          t('Cursor 自定义 OpenAI 兼容端点（手动配置）'),
           '',
-          '1. 打开 Cursor Settings → Models。',
-          '2. 在 OpenAI API Key 中填入：',
+          t('1. 打开 Cursor Settings → Models。'),
+          t('2. 在 OpenAI API Key 中填入：'),
           '   ' + apiKey,
-          '3. 启用 Override OpenAI Base URL，并填写：',
+          t('3. 启用 Override OpenAI Base URL，并填写：'),
           '   ' + v1,
-          '4. 在模型列表中选择或添加：',
+          t('4. 在模型列表中选择或添加：'),
           '   ' + model,
           '',
-          'Cursor 把该地址保存在应用持久化存储（state.vscdb）中，',
-          '不读取 settings.json；因此这里不生成可执行写入命令。'
-        ].join('\n'), false, 'Cursor 将自定义端点保存在应用持久化存储（state.vscdb）中，不读取 settings.json；请在 Settings → Models 中手动填写 API Key 与 Base URL。');
+          t('Cursor 把该地址保存在应用持久化存储（state.vscdb）中，'),
+          t('不读取 settings.json；因此这里不生成可执行写入命令。')
+        ].join('\n'), false, t('Cursor 将自定义端点保存在应用持久化存储（state.vscdb）中，不读取 settings.json；请在 Settings → Models 中手动填写 API Key 与 Base URL。'));
       case 'unify_chat_provider':
-        return result('Unify Chat Provider 配置', 'VS Code → Unify Chat Provider → Import From Config Content', json({
+        return result(t('Unify Chat Provider 配置'), 'VS Code → Unify Chat Provider → Import From Config Content', json({
           type: 'openai-chat-completion',
           name: 'CrewRouter',
           baseUrl: v1,
           auth: { method: 'api-key', apiKey },
           models: [model]
-        }), false, '在 VS Code 命令面板运行 Unify Chat Provider: Import Config From Other Applications，选择 Import From Config Content 并粘贴此 JSON。配置包含 API Key，请妥善保管。');
+        }), false, t('在 VS Code 命令面板运行 Unify Chat Provider: Import Config From Other Applications，选择 Import From Config Content 并粘贴此 JSON。配置包含 API Key，请妥善保管。'));
       case 'zcode':
-        return result('ZCode 配置', '~/.zcode/v2/provider_config.json', json(zcodeProviderConfig(v1, apiKey, model)));
+        return result(t('ZCode 配置'), '~/.zcode/v2/provider_config.json', json(zcodeProviderConfig(v1, apiKey, model)));
       case 'deepseek':
-        return result('DeepSeek Harness 官方 Console 集成', '无需 CrewRouter 配置', [
+        return result(t('DeepSeek Harness 官方 Console 集成'), t('无需 CrewRouter 配置'), [
           '# OpenCode Console 官方集成（OIDC/无长期 API Key 的托管模型接入）',
           '# 需要 OpenCode Console 工作区成员身份，并使用浏览器完成一次授权。',
           '# 该官方路径由 DSH 插件直接连接 Console，不经过 CrewRouter。',
@@ -289,9 +289,9 @@
           '',
           '# 要将 DSH 指向 CrewRouter，请使用 CrewRouter 网页管理端的客户端配置说明。',
           '# 不要把 OIDC 身份 JWT 当作 CrewRouter 或 Console 的模型 API Key。'
-        ].join('\n'), false, 'OpenCode Console 官方集成由 DSH 插件直接连接 Console，不通过 CrewRouter；如需经 CrewRouter 路由，请使用 CrewRouter API Key 配置。');
+        ].join('\n'), false, t('OpenCode Console 官方集成由 DSH 插件直接连接 Console，不通过 CrewRouter；如需经 CrewRouter 路由，请使用 CrewRouter API Key 配置。'));
       default:
-        return result('未知工具', '', '', false, '未知客户端工具');
+        return result(t('未知工具'), '', '', false, t('未知客户端工具'));
     }
   }
 
@@ -430,7 +430,7 @@
     const baseUrl = String(options?.baseUrl ?? options?.claudeConfig?.env?.ANTHROPIC_BASE_URL ?? '').replace(/\/+$/, '');
     const apiKey = options?.apiKey ?? options?.claudeConfig?.env?.ANTHROPIC_AUTH_TOKEN;
     if (typeof baseUrl !== 'string' || !baseUrl || typeof apiKey !== 'string' || !apiKey) {
-      throw new Error('客户端配置参数无效');
+      throw new Error(t('客户端配置参数无效'));
     }
     const agyDir = '$HOME/.crewrouter/agy';
     return 'GEMINI_API_KEY=' + shellQuote(apiKey)
@@ -539,7 +539,7 @@ try {
     }
     const filePath = toHomePath(generated.path);
     if (!filePath) {
-      return Object.assign({}, generated, { shell: '', supported: false, reason: generated.reason || '无法生成终端命令' });
+      return Object.assign({}, generated, { shell: '', supported: false, reason: generated.reason || t('无法生成终端命令') });
     }
     const base = String(options?.baseUrl ?? options?.claudeConfig?.env?.ANTHROPIC_BASE_URL ?? '').replace(/\/+$/, '');
     const apiKey = options?.apiKey ?? options?.claudeConfig?.env?.ANTHROPIC_AUTH_TOKEN;
@@ -560,7 +560,7 @@ try {
   function ccSwitchConfig(app, { baseUrl, apiKey, model } = {}) {
     const base = String(baseUrl ?? '').replace(/\/+$/, '');
     if (!base || typeof apiKey !== 'string' || !apiKey) {
-      throw new Error('客户端配置参数无效');
+      throw new Error(t('客户端配置参数无效'));
     }
     if (app === 'claude' || app === 'claude-desktop') {
       return { env: { ANTHROPIC_AUTH_TOKEN: apiKey, ANTHROPIC_BASE_URL: toAnthropicBase(base), ANTHROPIC_MODEL: model || DEFAULT_MODEL } };
@@ -598,7 +598,7 @@ try {
         models: { [selected]: { model: selected, max_context_size: KIMI_LINK_CONTEXT_SIZE, capabilities: ['tool_use'] } }
       };
     }
-    throw new Error('未知客户端应用');
+    throw new Error(t('未知客户端应用'));
   }
 
   root.CrewRouterClientConfig = Object.freeze({

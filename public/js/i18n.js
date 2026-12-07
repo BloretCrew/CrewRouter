@@ -27,31 +27,77 @@
       return out;
     },
 
-    /** Apply translations to DOM: [data-i18n] textContent, [data-i18n-placeholder], [data-i18n-title]. */
+    /** Apply translations to one element that carries data-i18n* attributes. */
+    _translateElement: function (el) {
+      if (!el || el.nodeType !== 1) return;
+      var key = el.getAttribute('data-i18n');
+      if (key != null && key !== '') {
+        // <title> 的内容只能为纯文本，不能包裹子标签，否则标签串会被当作字面标题；
+        // 因此对 <title> 直接设置 document.title，其余元素沿用 textContent。
+        if (el.tagName === 'TITLE') {
+          document.title = this.t(key);
+        } else {
+          el.textContent = this.t(key);
+        }
+      }
+      var self = this;
+      ['placeholder', 'title', 'aria-label', 'label', 'alt'].forEach(function (attr) {
+        var value = el.getAttribute('data-i18n-' + attr);
+        if (value != null && value !== '') el.setAttribute(attr, self.t(value));
+      });
+    },
+
+    /** Apply translations to DOM: [data-i18n] textContent, [data-i18n-*] attributes. */
     applyDom: function (root) {
       root = root || document;
       var self = this;
-      root.querySelectorAll('[data-i18n]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n');
-        if (key != null && key !== '') {
-          // <title> 的内容只能为纯文本，不能包裹子标签，否则标签串会被当作字面标题；
-          // 因此对 <title> 直接设置 document.title，其余元素沿用 textContent。
-          if (el.tagName === 'TITLE') {
-            document.title = self.t(key);
-          } else {
-            el.textContent = self.t(key);
-          }
-        }
-      });
-      root.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n-placeholder');
-        if (key != null && key !== '') el.setAttribute('placeholder', self.t(key));
-      });
-      root.querySelectorAll('[data-i18n-title]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n-title');
-        if (key != null && key !== '') el.setAttribute('title', self.t(key));
+      this._translateElement(root);
+      if (!root.querySelectorAll) return;
+      root.querySelectorAll('[data-i18n], [data-i18n-placeholder], [data-i18n-title], [data-i18n-aria-label], [data-i18n-label], [data-i18n-alt]').forEach(function (el) {
+        self._translateElement(el);
       });
     },
+
+    /**
+     * Keep translating markup that is parsed or rendered after the catalog
+     * arrives. Without this, a catalog that loads while <head> is still being
+     * parsed would translate only the head and leave the body in the source
+     * language.
+     */
+    _observeDom: function () {
+      if (this._observer || typeof MutationObserver === 'undefined') return;
+      var self = this;
+      var pending = new Set();
+      var flush = function () {
+        if (!pending.size) return;
+        var batch = Array.from(pending);
+        pending.clear();
+        Promise.resolve().then(function () {
+          batch.forEach(function (el) { self.applyDom(el); });
+        });
+      };
+      this._observer = new MutationObserver(function (mutations) {
+        for (var i = 0; i < mutations.length; i++) {
+          var mutation = mutations[i];
+          if (mutation.type === 'attributes' && mutation.target.nodeType === 1) {
+            pending.add(mutation.target);
+            continue;
+          }
+          for (var j = 0; j < mutation.addedNodes.length; j++) {
+            var node = mutation.addedNodes[j];
+            if (node.nodeType === 1) pending.add(node);
+          }
+        }
+        flush();
+      });
+      this._observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-i18n', 'data-i18n-placeholder', 'data-i18n-title', 'data-i18n-aria-label', 'data-i18n-label', 'data-i18n-alt'],
+      });
+    },
+
 
     setLang: function (lang) {
       this.lang = lang;
@@ -64,6 +110,18 @@
     load: function (lang) {
       var self = this;
       lang = lang || this.current();
+      var finish = function () {
+        self.setLang(lang);
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', function () {
+            self.applyDom();
+            document.dispatchEvent(new CustomEvent('i18n:ready', { detail: { lang: lang } }));
+          }, { once: true });
+        } else {
+          document.dispatchEvent(new CustomEvent('i18n:ready', { detail: { lang: lang } }));
+        }
+        return lang;
+      };
       return fetch('/api/i18n/catalog?locale=' + encodeURIComponent(lang))
         .then(function (r) { return r.ok ? r.json() : {}; })
         .then(function (cat) {
@@ -71,14 +129,11 @@
             self.catalog = cat;
             self.catalog.__loaded = true;
           }
-          self.setLang(lang);
-          document.dispatchEvent(new CustomEvent('i18n:ready', { detail: { lang: lang } }));
+          self._observeDom();
           return lang;
         })
-        .catch(function () {
-          self.setLang(lang);
-          return lang;
-        });
+        .catch(function () { return lang; })
+        .then(function (value) { return finish(); });
     },
 
     current: function () {

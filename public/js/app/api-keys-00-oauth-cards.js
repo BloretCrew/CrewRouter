@@ -26,7 +26,7 @@
         const overview = document.getElementById('usageOverview');
         if (apiKeys.length > 0) {
           overview.hidden = false;
-          [['totalRequests', '我的 Key 调用次数'], ['totalTokens', '我的 Key Token 消耗'], ['totalCost', '我的 Key 积分消耗']]
+          [['totalRequests', t('我的 Key 调用次数')], ['totalTokens', t('我的 Key Token 消耗')], ['totalCost', t('我的 Key 积分消耗')]]
             .forEach(([id, label]) => document.getElementById(id).setAttribute('label', t(label)));
           document.getElementById('totalCost').setAttribute('suffix', t('积分'));
           document.getElementById('totalRequests').value = totalReqs.toLocaleString();
@@ -115,7 +115,7 @@
     },
 
     async revokeAuthorization(id) {
-      if (!await confirm(t(String(id).startsWith('app:') ? '撤销此应用的授权？该应用的所有设备将立即失效。' : '撤销此旧版授权？这条授权下的令牌将立即失效。'))) return;
+      if (!await confirm(t(String(id).startsWith('app:') ? t('撤销此应用的授权？该应用的所有设备将立即失效。') : t('撤销此旧版授权？这条授权下的令牌将立即失效。')))) return;
       try {
         const res = await fetch('/oauth/authorizations/revoke', {
           method: 'POST',

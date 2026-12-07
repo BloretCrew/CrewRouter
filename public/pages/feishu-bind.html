@@ -84,8 +84,8 @@
             <input type="password" id="password" placeholder="请输入该账号的密码" data-i18n-placeholder="请输入该账号的密码" class="input blora-input" minlength="6" required>
           </div>
           <div class="form-group" id="twoFactorGroup" hidden>
-            <label for="twoFactorCode">2FA 验证码</label>
-            <input type="text" id="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="请输入6位验证码" class="input blora-input">
+            <label for="twoFactorCode"><span data-i18n="2FA 验证码">2FA 验证码</span></label>
+            <input type="text" id="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="请输入6位验证码" class="input blora-input" data-i18n-placeholder="请输入6位验证码">
           </div>
           <button type="submit" class="login-btn blora-button" data-variant="primary" id="submitBtn">
             <span id="submitText"><span data-i18n="验证并绑定">验证并绑定</span></span>
@@ -132,7 +132,7 @@
       const errorEl = document.getElementById('errorMessage');
 
       btn.disabled = true;
-      btnText.innerHTML = `<span class="inline-loading"><div class="loading-spinner sm" role="status" aria-label="加载中"></div><span class="inline-loading-text">验证中...</span></span>`;
+      btnText.innerHTML = `<span class="inline-loading"><div class="loading-spinner sm" role="status" aria-label="${t('加载中')}"></div><span class="inline-loading-text">${t('验证中...')}</span></span>`;
       errorEl.classList.remove('show');
 
       try {
@@ -149,16 +149,16 @@
           window.location.href = data.redirect || (data.needsPasswordSetup ? '/set-password' : '/console');
         } else {
           if (data.requiresTwoFactor) setTwoFactorRequired(true);
-          errorEl.textContent = data.error || '绑定失败';
+          errorEl.textContent = data.error || t('绑定失败');
           errorEl.classList.add('show');
           btn.disabled = false;
-          btnText.textContent = '验证并绑定';
+          btnText.textContent = t('验证并绑定');
         }
       } catch (err) {
-        errorEl.textContent = '网络错误，请稍后重试';
+        errorEl.textContent = t('网络错误，请稍后重试');
         errorEl.classList.add('show');
         btn.disabled = false;
-        btnText.textContent = '验证并绑定';
+        btnText.textContent = t('验证并绑定');
       }
     }
 

@@ -36,60 +36,60 @@
         const status = data.status || {};
         target.innerHTML = `<div class="settings-desktop-stack">
           <section class="settings-desktop-block">
-            <div class="settings-desktop-block-header"><div><h3>当前连接</h3><p class="settings-desktop-block-hint">当前由 Desktop 打开的 CrewRouter 实例</p></div><span class="settings-desktop-status-badge">${escapeHtml(status.runtime === 'desktop-local' ? 'Local' : 'Remote')}</span></div>
-            <dl class="settings-details settings-desktop-details"><dt>模式</dt><dd>${escapeHtml(status.mode || '-')}</dd><dt>目标地址</dt><dd class="settings-desktop-url">${escapeHtml(status.target || '-')}</dd><dt>运行时</dt><dd>${escapeHtml(status.runtime || '-')}</dd><dt>版本</dt><dd>${escapeHtml(status.edition || '-')}</dd></dl>
+            <div class="settings-desktop-block-header"><div><h3>${t('当前连接')}</h3><p class="settings-desktop-block-hint">${t('当前由 Desktop 打开的 CrewRouter 实例')}</p></div><span class="settings-desktop-status-badge">${escapeHtml(status.runtime === 'desktop-local' ? 'Local' : 'Remote')}</span></div>
+            <dl class="settings-details settings-desktop-details"><dt>${t('模式')}</dt><dd>${escapeHtml(status.mode || '-')}</dd><dt>${t('目标地址')}</dt><dd class="settings-desktop-url">${escapeHtml(status.target || '-')}</dd><dt>${t('运行时')}</dt><dd>${escapeHtml(status.runtime || '-')}</dd><dt>${t('版本')}</dt><dd>${escapeHtml(status.edition || '-')}</dd></dl>
           </section>
           <section class="settings-desktop-block">
-            <div class="settings-desktop-block-header"><div><h3>已保存的 CrewRouter</h3><p class="settings-desktop-block-hint">快速切换 Desktop 中保存的连接</p></div><button type="button" class="blora-button" data-variant="primary" id="desktopAddConnection">添加连接</button></div>
+            <div class="settings-desktop-block-header"><div><h3>${t('已保存的 CrewRouter')}</h3><p class="settings-desktop-block-hint">${t('快速切换 Desktop 中保存的连接')}</p></div><button type="button" class="blora-button" data-variant="primary" id="desktopAddConnection">${t('添加连接')}</button></div>
             <div id="desktopProfilesList"></div>
           </section>
           <section class="settings-desktop-block">
-            <div class="settings-desktop-block-header"><div><h3>Desktop 偏好</h3><p class="settings-desktop-block-hint">控制 Desktop 的启动和显示行为</p></div></div>
-            <div class="settings-desktop-preferences"><blora-switch id="desktopAutoConnect" label="启动时自动连接上次实例" ${settings.autoConnect !== false ? 'checked' : ''}></blora-switch><blora-switch id="desktopNotifications" label="启用桌面通知" ${settings.notifications !== false ? 'checked' : ''}></blora-switch><blora-switch id="desktopUpdateChecks" label="检查更新" ${settings.updateChecks !== false ? 'checked' : ''}></blora-switch><label class="settings-desktop-theme"><span>主题</span><blora-select id="desktopTheme" value="${escapeHtml(settings.theme || 'system')}"><blora-option value="system">跟随系统</blora-option><blora-option value="light">浅色</blora-option><blora-option value="dark">深色</blora-option></blora-select></label></div>
+            <div class="settings-desktop-block-header"><div><h3>${t('Desktop 偏好')}</h3><p class="settings-desktop-block-hint">${t('控制 Desktop 的启动和显示行为')}</p></div></div>
+            <div class="settings-desktop-preferences"><blora-switch id="desktopAutoConnect" label="${t('启动时自动连接上次实例')}" ${settings.autoConnect !== false ? 'checked' : ''}></blora-switch><blora-switch id="desktopNotifications" label="${t('启用桌面通知')}" ${settings.notifications !== false ? 'checked' : ''}></blora-switch><blora-switch id="desktopUpdateChecks" label="${t('检查更新')}" ${settings.updateChecks !== false ? 'checked' : ''}></blora-switch><label class="settings-desktop-theme"><span>${t('主题')}</span><blora-select id="desktopTheme" value="${escapeHtml(settings.theme || 'system')}"><blora-option value="system">${t('跟随系统')}</blora-option><blora-option value="light">${t('浅色')}</blora-option><blora-option value="dark">${t('深色')}</blora-option></blora-select></label></div>
           </section>
           <section class="settings-desktop-block">
-            <div class="settings-desktop-block-header"><div><h3>本地 Server</h3><p class="settings-desktop-block-hint">仅本地连接提供 Server 管理操作</p></div></div><div id="desktopLocalStatus"></div>
+            <div class="settings-desktop-block-header"><div><h3>${t('本地 Server')}</h3><p class="settings-desktop-block-hint">${t('仅本地连接提供 Server 管理操作')}</p></div></div><div id="desktopLocalStatus"></div>
           </section>
           <section class="settings-desktop-block">
-            <div class="settings-desktop-block-header"><div><h3>诊断</h3><p class="settings-desktop-block-hint">用于排查 Desktop 连接问题</p></div></div><p class="settings-muted">诊断信息不包含 Token、Cookie 或 API Key。</p><button type="button" class="blora-button" data-variant="outline" id="desktopCopyDiagnostics">复制诊断信息</button><output id="desktopSettingsMessage" class="settings-output" role="status"></output>
+            <div class="settings-desktop-block-header"><div><h3>${t('诊断')}</h3><p class="settings-desktop-block-hint">${t('用于排查 Desktop 连接问题')}</p></div></div><p class="settings-muted">${t('诊断信息不包含 Token、Cookie 或 API Key。')}</p><button type="button" class="blora-button" data-variant="outline" id="desktopCopyDiagnostics">${t('复制诊断信息')}</button><output id="desktopSettingsMessage" class="settings-output" role="status"></output>
           </section>
           <section class="settings-desktop-block">
-            <div class="settings-desktop-block-header"><div><h3>应用程序</h3><p class="settings-desktop-block-hint">管理 Desktop 应用生命周期</p></div></div><p class="settings-muted">重启会重新加载 Desktop；关闭会停止桌面应用及其管理的本地服务。</p><div class="settings-actions"><button type="button" class="blora-button" data-variant="secondary" id="desktopRestartApp">重启 Desktop</button><button type="button" class="blora-button" data-variant="danger" id="desktopQuitApp">关闭 Desktop</button></div>
+            <div class="settings-desktop-block-header"><div><h3>${t('应用程序')}</h3><p class="settings-desktop-block-hint">${t('管理 Desktop 应用生命周期')}</p></div></div><p class="settings-muted">${t('重启会重新加载 Desktop；关闭会停止桌面应用及其管理的本地服务。')}</p><div class="settings-actions"><button type="button" class="blora-button" data-variant="secondary" id="desktopRestartApp">${t('重启 Desktop')}</button><button type="button" class="blora-button" data-variant="danger" id="desktopQuitApp">${t('关闭 Desktop')}</button></div>
           </section>
         </div>`;
         const profiles = data.profiles || [];
         const profileList = target.querySelector('#desktopProfilesList');
-        if (status.mode === 'connect') { target.textContent = '正在连接本地 CrewRouter…'; return; }
-        profileList.innerHTML = profiles.length ? profiles.map((profile) => `<div class="desktop-profile-row"><div><strong>${escapeHtml(profile.name)}</strong><small>${escapeHtml(profile.url)} · ${escapeHtml(profile.mode || 'remote')} ${profile.id === status.profile?.id ? '· 当前' : ''}</small></div><div class="desktop-profile-actions"><button type="button" class="blora-button" data-variant="text" data-profile-switch="${escapeHtml(profile.id)}" ${profile.id === status.profile?.id ? 'disabled' : ''}>切换</button><button type="button" class="blora-button" data-variant="text" data-profile-rename="${escapeHtml(profile.id)}">重命名</button><button type="button" class="blora-button" data-variant="danger" data-profile-delete="${escapeHtml(profile.id)}" ${profile.id === status.profile?.id ? 'disabled' : ''}>删除</button></div></div>`).join('') : '<p class="settings-muted">暂无已保存的 CrewRouter。</p>';
+        if (status.mode === 'connect') { target.textContent = t('正在连接本地 CrewRouter…'); return; }
+        profileList.innerHTML = profiles.length ? profiles.map((profile) => `<div class="desktop-profile-row"><div><strong>${escapeHtml(profile.name)}</strong><small>${escapeHtml(profile.url)} · ${escapeHtml(profile.mode || 'remote')} ${profile.id === status.profile?.id ? t('· 当前') : ''}</small></div><div class="desktop-profile-actions"><button type="button" class="blora-button" data-variant="text" data-profile-switch="${escapeHtml(profile.id)}" ${profile.id === status.profile?.id ? 'disabled' : ''}>${t('切换')}</button><button type="button" class="blora-button" data-variant="text" data-profile-rename="${escapeHtml(profile.id)}">${t('重命名')}</button><button type="button" class="blora-button" data-variant="danger" data-profile-delete="${escapeHtml(profile.id)}" ${profile.id === status.profile?.id ? 'disabled' : ''}>${t('删除')}</button></div></div>`).join('') : `<p class="settings-muted">${t('暂无已保存的 CrewRouter。')}</p>`;
         const localStatus = data.local;
-        target.querySelector('#desktopLocalStatus').innerHTML = status.runtime === 'desktop-local' && localStatus ? `<dl class="settings-details"><dt>状态</dt><dd>${localStatus.ready ? '运行中' : '已停止'}</dd><dt>进程 ID</dt><dd>${escapeHtml(localStatus.pid || '-')}</dd><dt>端口</dt><dd>${escapeHtml(localStatus.port || '-')}</dd></dl><div class="settings-actions"><button type="button" class="blora-button" data-variant="secondary" id="desktopRestartLocal">安全重启</button><button type="button" class="blora-button" data-variant="danger" id="desktopStopLocal">停止</button></div>` : '<p class="settings-muted">当前连接不是 Desktop Local，没有可管理的本地 Server。</p>';
+        target.querySelector('#desktopLocalStatus').innerHTML = status.runtime === 'desktop-local' && localStatus ? `<dl class="settings-details"><dt>${t('状态')}</dt><dd>${localStatus.ready ? t('运行中') : t('已停止')}</dd><dt>${t('进程 ID')}</dt><dd>${escapeHtml(localStatus.pid || '-')}</dd><dt>${t('端口')}</dt><dd>${escapeHtml(localStatus.port || '-')}</dd></dl><div class="settings-actions"><button type="button" class="blora-button" data-variant="secondary" id="desktopRestartLocal">${t('安全重启')}</button><button type="button" class="blora-button" data-variant="danger" id="desktopStopLocal">${t('停止')}</button></div>` : `<p class="settings-muted">${t('当前连接不是 Desktop Local，没有可管理的本地 Server。')}</p>`;
         const reloadDesktop = () => this.loadDesktopSettingsEmbed();
         target.querySelector('#desktopAddConnection')?.addEventListener('click', () => bridge.openOobe?.());
         const confirmAction = async (message, action) => {
           if (!await window.confirm(message)) return;
           const output = target.querySelector('#desktopSettingsMessage');
-          if (output) output.innerHTML = '<span class="desktop-settings-spinner" aria-hidden="true"></span><span>正在执行…</span>';
+          if (output) output.innerHTML = `<span class="desktop-settings-spinner" aria-hidden="true"></span><span>${t('正在执行…')}</span>`;
           target.classList.add('desktop-settings-is-loading');
           target.querySelectorAll('button, input, select').forEach((control) => { control.disabled = true; });
           try { await action(); } catch (error) { if (output) output.textContent = error.message; } finally { target.classList.remove('desktop-settings-is-loading'); }
         };
-        target.querySelectorAll('[data-profile-switch]').forEach((button) => button.addEventListener('click', async () => { const profile = profiles.find((item) => item.id === button.dataset.profileSwitch); confirmAction(`确定切换到“${profile?.name || '这个 CrewRouter'}”吗？`, async () => { await bridge.switchProfile(button.dataset.profileSwitch); }); }));
-        target.querySelectorAll('[data-profile-rename]').forEach((button) => button.addEventListener('click', async () => { const current = profiles.find((item) => item.id === button.dataset.profileRename)?.name || ''; const name = window.prompt('重命名', current); if (!name || name.trim() === current.trim()) return; if (!window.confirm(`确定将实例重命名为“${name.trim()}”吗？`)) return; try { await bridge.renameProfile(button.dataset.profileRename, name); reloadDesktop(); } catch (error) { target.querySelector('#desktopSettingsMessage').textContent = error.message; } }));
-        target.querySelectorAll('[data-profile-delete]').forEach((button) => button.addEventListener('click', async () => { confirmAction('确定删除这个实例吗？删除后将从 Desktop 的已保存实例中移除。', async () => { await bridge.deleteProfile(button.dataset.profileDelete); reloadDesktop(); }); }));
+        target.querySelectorAll('[data-profile-switch]').forEach((button) => button.addEventListener('click', async () => { const profile = profiles.find((item) => item.id === button.dataset.profileSwitch); confirmAction(`${t('确定切换到“')}${profile?.name || t('这个 CrewRouter')}${t('”吗？')}`, async () => { await bridge.switchProfile(button.dataset.profileSwitch); }); }));
+        target.querySelectorAll('[data-profile-rename]').forEach((button) => button.addEventListener('click', async () => { const current = profiles.find((item) => item.id === button.dataset.profileRename)?.name || ''; const name = window.prompt(t('重命名'), current); if (!name || name.trim() === current.trim()) return; if (!window.confirm(`${t('确定将实例重命名为“')}${name.trim()}${t('”吗？')}`)) return; try { await bridge.renameProfile(button.dataset.profileRename, name); reloadDesktop(); } catch (error) { target.querySelector('#desktopSettingsMessage').textContent = error.message; } }));
+        target.querySelectorAll('[data-profile-delete]').forEach((button) => button.addEventListener('click', async () => { confirmAction(t('确定删除这个实例吗？删除后将从 Desktop 的已保存实例中移除。'), async () => { await bridge.deleteProfile(button.dataset.profileDelete); reloadDesktop(); }); }));
         const savePreferences = () => bridge.saveDesktopSettings({ autoConnect: target.querySelector('#desktopAutoConnect').checked, notifications: target.querySelector('#desktopNotifications').checked, updateChecks: target.querySelector('#desktopUpdateChecks').checked, theme: target.querySelector('#desktopTheme').value }).then(reloadDesktop);
         const preferenceChanged = (message, control) => { const next = control.checked; control.checked = !next; confirmAction(message, async () => { control.checked = next; await savePreferences(); }); };
-        target.querySelector('#desktopAutoConnect').onchange = (event) => preferenceChanged('确定修改 Desktop 启动自动连接设置吗？', event.target);
-        target.querySelector('#desktopNotifications').onchange = (event) => preferenceChanged('确定修改桌面通知设置吗？', event.target);
-        target.querySelector('#desktopUpdateChecks').onchange = (event) => preferenceChanged('确定修改更新检查设置吗？', event.target);
-        target.querySelector('#desktopTheme').onchange = (event) => { const next = event.target.value; reloadDesktop(); confirmAction('确定切换 Desktop 主题吗？', async () => { target.querySelector('#desktopTheme').value = next; await savePreferences(); }); };
-        target.querySelector('#desktopRestartLocal')?.addEventListener('click', async () => { confirmAction('确定重启本地 Server 吗？当前本地连接会短暂中断。', async () => { await bridge.restartLocal?.(); reloadDesktop(); }); });
-        target.querySelector('#desktopStopLocal')?.addEventListener('click', async () => { confirmAction('确定停止本地 Server 吗？停止后本地 CrewRouter 将不可用。', async () => { await bridge.stopLocal?.(); reloadDesktop(); }); });
-        target.querySelector('#desktopCopyDiagnostics').addEventListener('click', async () => { try { await navigator.clipboard.writeText(JSON.stringify(await bridge.getDiagnostics?.(), null, 2)); target.querySelector('#desktopSettingsMessage').textContent = '已复制'; } catch (error) { target.querySelector('#desktopSettingsMessage').textContent = error.message; } });
-        target.querySelector('#desktopRestartApp')?.addEventListener('click', () => { confirmAction('确定重启 CrewRouter Desktop 吗？', () => bridge.restartApp?.()); });
-        target.querySelector('#desktopQuitApp')?.addEventListener('click', () => { confirmAction('确定关闭 CrewRouter Desktop 吗？', () => bridge.quit?.()); });
+        target.querySelector('#desktopAutoConnect').onchange = (event) => preferenceChanged(t('确定修改 Desktop 启动自动连接设置吗？'), event.target);
+        target.querySelector('#desktopNotifications').onchange = (event) => preferenceChanged(t('确定修改桌面通知设置吗？'), event.target);
+        target.querySelector('#desktopUpdateChecks').onchange = (event) => preferenceChanged(t('确定修改更新检查设置吗？'), event.target);
+        target.querySelector('#desktopTheme').onchange = (event) => { const next = event.target.value; reloadDesktop(); confirmAction(t('确定切换 Desktop 主题吗？'), async () => { target.querySelector('#desktopTheme').value = next; await savePreferences(); }); };
+        target.querySelector('#desktopRestartLocal')?.addEventListener('click', async () => { confirmAction(t('确定重启本地 Server 吗？当前本地连接会短暂中断。'), async () => { await bridge.restartLocal?.(); reloadDesktop(); }); });
+        target.querySelector('#desktopStopLocal')?.addEventListener('click', async () => { confirmAction(t('确定停止本地 Server 吗？停止后本地 CrewRouter 将不可用。'), async () => { await bridge.stopLocal?.(); reloadDesktop(); }); });
+        target.querySelector('#desktopCopyDiagnostics').addEventListener('click', async () => { try { await navigator.clipboard.writeText(JSON.stringify(await bridge.getDiagnostics?.(), null, 2)); target.querySelector('#desktopSettingsMessage').textContent = t('已复制'); } catch (error) { target.querySelector('#desktopSettingsMessage').textContent = error.message; } });
+        target.querySelector('#desktopRestartApp')?.addEventListener('click', () => { confirmAction(t('确定重启 CrewRouter Desktop 吗？'), () => bridge.restartApp?.()); });
+        target.querySelector('#desktopQuitApp')?.addEventListener('click', () => { confirmAction(t('确定关闭 CrewRouter Desktop 吗？'), () => bridge.quit?.()); });
         target.querySelector('#desktopEmbeddedOpen')?.addEventListener('click', () => bridge.openSettings?.());
       } catch (error) {
-        target.textContent = error?.message || 'Desktop 设置不可用';
+        target.textContent = error?.message || t('Desktop 设置不可用');
       }
     },
 
@@ -243,7 +243,7 @@
 
     showHookNotifySelection() {
       const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'openclaw', 'deepseek_harness', 'hermes'];
-      const events = [['session_start', '会话开始'], ['session_end', '会话结束'], ['prompt_submit', '用户提问'], ['tool_use', '工具调用'], ['notification', '客户端通知'], ['response_stop', '回复完成'], ['subagent_stop', '子代理结束'], ['pre_compact', '即将压缩']];
+      const events = [['session_start', t('会话开始')], ['session_end', t('会话结束')], ['prompt_submit', t('用户提问')], ['tool_use', t('工具调用')], ['notification', t('客户端通知')], ['response_stop', t('回复完成')], ['subagent_stop', t('子代理结束')], ['pre_compact', t('即将压缩')]];
       const sel = this._hookNotifySelection || { harnesses: [], eventTypes: [] };
       const hWrap = document.getElementById('hookNotifyHarnessChecks');
       const eWrap = document.getElementById('hookNotifyEventChecks');

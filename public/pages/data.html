@@ -186,7 +186,9 @@
         }).join('');
       }
 
+      var lastData = null;
       function render(data) {
+        lastData = data;
         var s = data.summary || {};
         document.getElementById('updatedAt').textContent = fmtTime(s.updatedAt);
 
@@ -267,7 +269,10 @@
       function apply() { if (window.I18N) I18N.applyDom(); }
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
       else apply();
-      document.addEventListener('i18n:ready', apply);
+      document.addEventListener('i18n:ready', function () {
+        apply();
+        if (lastData) render(lastData);
+      });
       var langEl = document.getElementById('langToggle');
       if (langEl && window.I18N) {
         langEl.value = I18N.current();

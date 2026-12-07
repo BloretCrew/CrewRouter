@@ -12,36 +12,36 @@ Object.assign(AdminPoliciesApp.prototype, {
       ]);
       pane.innerHTML = `
         <section class="policy-card">
-          <div class="policy-card-head"><h3>临时豁免</h3>
-            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="createExemptionBtn">新建豁免</button>
+          <div class="policy-card-head"><h3>${t('临时豁免')}</h3>
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="createExemptionBtn">${t('新建豁免')}</button>
           </div>
           <div class="blora-table-wrap"><table class="blora-table">
-            <thead><tr><th>主体</th><th>策略</th><th>原因</th><th>到期</th><th>次数</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>${t('主体')}</th><th>${t('策略')}</th><th>${t('原因')}</th><th>${t('到期')}</th><th>${t('次数')}</th><th>${t('状态')}</th><th>${t('操作')}</th></tr></thead>
             <tbody>${(exemptions.items || []).map(item => `<tr>
               <td>${this.esc(item.subject_type)} · ${this.esc(item.username || item.subject_id)}</td>
-              <td>${this.esc(item.policy_name || '全部策略')}</td>
+              <td>${this.esc(item.policy_name || t('全部策略'))}</td>
               <td>${this.esc(item.reason || '-')}</td>
-              <td>${item.ends_at ? this.fmt(item.ends_at) : '永久'}</td>
+              <td>${item.ends_at ? this.fmt(item.ends_at) : t('永久')}</td>
               <td>${item.used_count || 0}${item.max_uses ? ` / ${item.max_uses}` : ''}</td>
-              <td>${item.status === 'active' ? '<span class="blora-badge" data-variant="success">生效</span>' : `<span class="blora-badge" data-variant="neutral">${this.esc(item.status)}</span>`}</td>
-              <td>${item.status === 'active' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-exemption-revoke="${item.id}">撤销</button>` : '-'}</td>
-            </tr>`).join('') || '<tr><td colspan="7" class="policy-empty">暂无豁免</td></tr>'}</tbody>
+              <td>${item.status === 'active' ? `<span class="blora-badge" data-variant="success">${t('生效')}</span>` : `<span class="blora-badge" data-variant="neutral">${this.esc(item.status)}</span>`}</td>
+              <td>${item.status === 'active' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-exemption-revoke="${item.id}">${t('撤销')}</button>` : '-'}</td>
+            </tr>`).join('') || `<tr><td colspan="7" class="policy-empty">${t('暂无豁免')}</td></tr>`}</tbody>
           </table></div>
         </section>
         <section class="policy-card">
-          <div class="policy-card-head"><h3>成员申诉</h3></div>
+          <div class="policy-card-head"><h3>${t('成员申诉')}</h3></div>
           <div class="blora-table-wrap"><table class="blora-table">
-            <thead><tr><th>成员</th><th>策略</th><th>原因</th><th>SLA</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>${t('成员')}</th><th>${t('策略')}</th><th>${t('原因')}</th><th>SLA</th><th>${t('状态')}</th><th>${t('操作')}</th></tr></thead>
             <tbody>${(appeals.items || []).map(item => `<tr>
               <td>${this.esc(item.username || item.user_id)}</td>
               <td>${this.esc(item.policy_name || '-')}</td>
               <td>${this.esc(item.reason || '-')}</td>
               <td>${item.sla_due_at ? this.fmt(item.sla_due_at) : '-'}</td>
-              <td>${item.status === 'pending' ? '<span class="blora-badge" data-variant="warning">待处理</span>' : `<span class="blora-badge" data-variant="neutral">${this.esc(item.status)}</span>`}</td>
+              <td>${item.status === 'pending' ? `<span class="blora-badge" data-variant="warning">${t('待处理')}</span>` : `<span class="blora-badge" data-variant="neutral">${this.esc(item.status)}</span>`}</td>
               <td class="policy-row-actions">${item.status === 'pending' ? `
-                <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-appeal-decide="approve" data-id="${item.id}">通过</button>
-                <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-appeal-decide="reject" data-id="${item.id}">驳回</button>` : '-'}</td>
-            </tr>`).join('') || '<tr><td colspan="6" class="policy-empty">暂无申诉</td></tr>'}</tbody>
+                <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-appeal-decide="approve" data-id="${item.id}">${t('通过')}</button>
+                <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-appeal-decide="reject" data-id="${item.id}">${t('驳回')}</button>` : '-'}</td>
+            </tr>`).join('') || `<tr><td colspan="6" class="policy-empty">${t('暂无申诉')}</td></tr>`}</tbody>
           </table></div>
         </section>
       `;
@@ -50,7 +50,7 @@ Object.assign(AdminPoliciesApp.prototype, {
         button.addEventListener('click', async () => {
           try {
             await this._request(`/api/admin/policy-exemptions/${button.dataset.exemptionRevoke}`, { method: 'DELETE' });
-            this.toast('豁免已撤销');
+            this.toast(t('豁免已撤销'));
             await this.loadExemptions();
           } catch (error) { this.toast(error.message, 'error'); }
         });
@@ -62,7 +62,7 @@ Object.assign(AdminPoliciesApp.prototype, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ decision: button.dataset.appealDecide }),
             });
-            this.toast(button.dataset.appealDecide === 'approve' ? '申诉已通过并生成豁免' : '申诉已驳回');
+            this.toast(button.dataset.appealDecide === 'approve' ? t('申诉已通过并生成豁免') : t('申诉已驳回'));
             await this.loadExemptions();
           } catch (error) { this.toast(error.message, 'error'); }
         });
@@ -74,21 +74,21 @@ Object.assign(AdminPoliciesApp.prototype, {
 
   openExemptionDialog() {
     const dialog = Dialog.showModal({
-      title: '新建策略豁免',
+      title: t('新建策略豁免'),
       width: 'min(560px, 96vw)',
       content: `
         <div class="policy-editor-grid">
-          <label class="blora-field"><span class="blora-field__label">主体类型</span>
-            <select class="blora-select" id="exSubjectType"><option value="user">成员</option><option value="team">Team</option><option value="api_key">API Key</option></select>
+          <label class="blora-field"><span class="blora-field__label">${t('主体类型')}</span>
+            <select class="blora-select" id="exSubjectType"><option value="user">${t('成员')}</option><option value="team">Team</option><option value="api_key">API Key</option></select>
           </label>
-          <label class="blora-field"><span class="blora-field__label">主体 ID</span><input class="blora-input" type="number" id="exSubjectId"></label>
-          <label class="blora-field"><span class="blora-field__label">策略 ID（留空=全部）</span><input class="blora-input" type="number" id="exPolicyId"></label>
-          <label class="blora-field"><span class="blora-field__label">有效小时数（留空=永久）</span><input class="blora-input" type="number" id="exHours" value="24"></label>
-          <label class="blora-field"><span class="blora-field__label">最大使用次数（留空=不限）</span><input class="blora-input" type="number" id="exMaxUses"></label>
+          <label class="blora-field"><span class="blora-field__label">${t('主体 ID')}</span><input class="blora-input" type="number" id="exSubjectId"></label>
+          <label class="blora-field"><span class="blora-field__label">${t('策略 ID（留空=全部）')}</span><input class="blora-input" type="number" id="exPolicyId"></label>
+          <label class="blora-field"><span class="blora-field__label">${t('有效小时数（留空=永久）')}</span><input class="blora-input" type="number" id="exHours" value="24"></label>
+          <label class="blora-field"><span class="blora-field__label">${t('最大使用次数（留空=不限）')}</span><input class="blora-input" type="number" id="exMaxUses"></label>
         </div>
-        <label class="blora-field"><span class="blora-field__label">原因</span><textarea class="blora-textarea" id="exReason" rows="3"></textarea></label>
+        <label class="blora-field"><span class="blora-field__label">${t('原因')}</span><textarea class="blora-textarea" id="exReason" rows="3"></textarea></label>
       `,
-      footer: '<button type="button" class="blora-button" data-variant="secondary" data-dialog-cancel>取消</button><button type="button" class="blora-button" data-variant="primary" id="exCreate">创建</button>',
+      footer: `<button type="button" class="blora-button" data-variant="secondary" data-dialog-cancel>${t('取消')}</button><button type="button" class="blora-button" data-variant="primary" id="exCreate">${t('创建')}</button>`,
     });
     dialog.element.querySelector('#exCreate')?.addEventListener('click', async () => {
       try {
@@ -104,7 +104,7 @@ Object.assign(AdminPoliciesApp.prototype, {
             reason: dialog.element.querySelector('#exReason').value,
           }),
         });
-        this.toast('豁免已创建');
+        this.toast(t('豁免已创建'));
         dialog.close('created');
         await this.loadExemptions();
       } catch (error) { this.toast(error.message, 'error'); }
@@ -119,20 +119,20 @@ Object.assign(AdminPoliciesApp.prototype, {
       const data = await this._request('/api/admin/policy-approvals?limit=100');
       pane.innerHTML = `
         <div class="blora-table-wrap"><table class="blora-table">
-          <thead><tr><th>类型</th><th>策略</th><th>申请人</th><th>预览</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+          <thead><tr><th>${t('类型')}</th><th>${t('策略')}</th><th>${t('申请人')}</th><th>${t('预览')}</th><th>${t('状态')}</th><th>${t('时间')}</th><th>${t('操作')}</th></tr></thead>
           <tbody>${(data.items || []).map(item => `<tr>
-            <td>${item.kind === 'request' ? '运行时放行' : '策略变更'}</td>
+            <td>${item.kind === 'request' ? t('运行时放行') : t('策略变更')}</td>
             <td>${this.esc(item.policy_name || item.policy_id || '-')}</td>
             <td>${this.esc(item.requested_by_name || '-')}</td>
             <td><code class="policy-desc">${this.esc(JSON.stringify(item.preview || {}))}</code></td>
-            <td>${item.status === 'pending' ? '<span class="blora-badge" data-variant="warning">待审批</span>' : `<span class="blora-badge" data-variant="neutral">${this.esc(item.status)}</span>`}</td>
+            <td>${item.status === 'pending' ? `<span class="blora-badge" data-variant="warning">${t('待审批')}</span>` : `<span class="blora-badge" data-variant="neutral">${this.esc(item.status)}</span>`}</td>
             <td>${this.fmt(item.created_at)}</td>
             <td class="policy-row-actions">${item.status === 'pending' ? `
-              <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-approval="approve" data-id="${item.id}">通过</button>
-              <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-approval="reject" data-id="${item.id}">驳回</button>` : '-'}</td>
-          </tr>`).join('') || '<tr><td colspan="7" class="policy-empty">暂无审批</td></tr>'}</tbody>
+              <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-approval="approve" data-id="${item.id}">${t('通过')}</button>
+              <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-approval="reject" data-id="${item.id}">${t('驳回')}</button>` : '-'}</td>
+          </tr>`).join('') || `<tr><td colspan="7" class="policy-empty">${t('暂无审批')}</td></tr>`}</tbody>
         </table></div>
-        <p class="policy-summary">共 ${data.total || 0} 条</p>
+        <p class="policy-summary">${t('共')} ${data.total || 0} ${t('条')}</p>
       `;
       pane.querySelectorAll('[data-approval]').forEach(button => {
         button.addEventListener('click', async () => {
@@ -141,7 +141,7 @@ Object.assign(AdminPoliciesApp.prototype, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ decision: button.dataset.approval }),
             });
-            this.toast(button.dataset.approval === 'approve' ? '审批已通过' : '审批已驳回');
+            this.toast(button.dataset.approval === 'approve' ? t('审批已通过') : t('审批已驳回'));
             await this.loadApprovals();
           } catch (error) { this.toast(error.message, 'error'); }
         });

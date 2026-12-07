@@ -76,40 +76,40 @@
       <header class="auth-card__header">
         <span class="auth-card__logo" aria-hidden="true"><img src="/icon-192.png" alt=""></span>
         <h1 id="auth-title">CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></h1>
-        <p>统一 AI 模型接入平台</p>
+        <p><span data-i18n="统一 AI 模型接入平台">统一 AI 模型接入平台</span></p>
       </header>
 
       <div class="auth-sheet">
         <div id="errorMessage" class="blora-message auth-error" data-variant="danger" role="alert"></div>
 
         <form id="loginForm" method="post" action="/auth/login?format=html" accept-charset="UTF-8">
-          <blora-field id="loginInput" label="用户名或邮箱" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required></blora-field>
-          <blora-field id="password" label="密码" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required></blora-field>
+          <blora-field id="loginInput" label="用户名或邮箱" name="login" type="text" autocomplete="username" placeholder="请输入用户名或邮箱" required data-i18n-label="用户名或邮箱" data-i18n-placeholder="请输入用户名或邮箱"></blora-field>
+          <blora-field id="password" label="密码" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" minlength="6" required data-i18n-label="密码" data-i18n-placeholder="请输入密码"></blora-field>
           <div class="auth-actions">
-            <button class="blora-button" data-variant="primary" type="submit" id="submitBtn"><span id="submitText">登录</span></button>
-            <div id="passkeyLoginSection" class="login-alt-actions" style="display: none;"><button class="blora-button" data-variant="outline" type="button" id="passkeyLoginBtn"><span data-fluent-icon="key-20-regular" data-fluent-size="18" aria-hidden="true"></span><span id="passkeyLoginText">使用通行密钥登录</span></button></div>
+            <button class="blora-button" data-variant="primary" type="submit" id="submitBtn"><span id="submitText"><span data-i18n="登录">登录</span></span></button>
+            <div id="passkeyLoginSection" class="login-alt-actions" style="display: none;"><button class="blora-button" data-variant="outline" type="button" id="passkeyLoginBtn"><span data-fluent-icon="key-20-regular" data-fluent-size="18" aria-hidden="true"></span><span id="passkeyLoginText"><span data-i18n="使用通行密钥登录">使用通行密钥登录</span></span></button></div>
           </div>
         </form>
 
         <form id="twoFactorForm" class="auth-2fa-form" style="display: none;">
-          <blora-field id="tfaCode" label="请输入验证码" type="text" placeholder="6位验证码" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required></blora-field>
-          <div class="auth-actions"><button type="submit" class="blora-button" data-variant="primary" id="tfaSubmitBtn">验证</button><button type="button" class="blora-button" data-variant="outline" onclick="cancel2FA()">取消</button></div>
+          <blora-field id="tfaCode" label="请输入验证码" type="text" placeholder="6位验证码" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required data-i18n-label="请输入验证码" data-i18n-placeholder="6位验证码"></blora-field>
+          <div class="auth-actions"><button type="submit" class="blora-button" data-variant="primary" id="tfaSubmitBtn"><span data-i18n="验证">验证</span></button><button type="button" class="blora-button" data-variant="outline" onclick="cancel2FA()"><span data-i18n="取消">取消</span></button></div>
         </form>
 
-        <div class="blora-divider" data-variant="text">或使用其他方式</div>
+        <div class="blora-divider" data-variant="text"><span data-i18n="或使用其他方式">或使用其他方式</span></div>
         <div class="auth-oauth">
-          <div id="passportLoginSection" class="login-oauth-item" style="display: none;"><a href="/auth/passport" id="passportLoginLink" class="blora-button" data-variant="outline"><span data-fluent-icon="shield-keyhole-20-regular" data-fluent-size="18" aria-hidden="true"></span><span>Bloret PassPort 登录</span></a></div>
-          <div id="feishuLoginSection" class="login-oauth-item" style="display: block;"><a href="/auth/feishu" class="blora-button" data-variant="outline"><span data-fluent-icon="chat-20-regular" data-fluent-size="18" aria-hidden="true"></span><span>飞书登录</span></a></div>
+          <div id="passportLoginSection" class="login-oauth-item" style="display: none;"><a href="/auth/passport" id="passportLoginLink" class="blora-button" data-variant="outline"><span data-fluent-icon="shield-keyhole-20-regular" data-fluent-size="18" aria-hidden="true"></span><span><span data-i18n="Bloret PassPort 登录">Bloret PassPort 登录</span></span></a></div>
+          <div id="feishuLoginSection" class="login-oauth-item" style="display: block;"><a href="/auth/feishu" class="blora-button" data-variant="outline"><span data-fluent-icon="chat-20-regular" data-fluent-size="18" aria-hidden="true"></span><span><span data-i18n="飞书登录">飞书登录</span></span></a></div>
         </div>
-        <p id="passportConfigurationNotice" class="auth-simple-link" role="status" hidden>PassPort 登录尚未配置，请联系实例管理员。</p>
-        <p id="localPassportNotice" class="auth-simple-link" hidden>本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。</p>
+        <p id="passportConfigurationNotice" class="auth-simple-link" role="status" hidden><span data-i18n="PassPort 登录尚未配置，请联系实例管理员。">PassPort 登录尚未配置，请联系实例管理员。</span></p>
+        <p id="localPassportNotice" class="auth-simple-link" hidden><span data-i18n="本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。">本地使用需要登录 Bloret PassPort。首次登录会绑定此电脑的本地账户，并保留已有配置与记录。</span></p>
       </div>
 
-      <p class="auth-simple-link" id="simpleLoginLink"><a href="/plain-login">使用简洁登录页</a></p>
+      <p class="auth-simple-link" id="simpleLoginLink"><a href="/plain-login"><span data-i18n="使用简洁登录页">使用简洁登录页</span></a></p>
 
       <footer class="auth-card__footer">
-        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="/?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="/?lang=en">EN</blora-dropdown-item></blora-dropdown>
-        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
+        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言" data-i18n-aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="/?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="/?lang=en">EN</blora-dropdown-item></blora-dropdown>
+        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题" data-i18n-aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
       </footer>
     </section>
   </main>
@@ -207,7 +207,7 @@
       const errorEl = document.getElementById('errorMessage');
 
       submitBtn.disabled = true;
-      if (submitTextEl) submitTextEl.innerHTML = `<span class="auth-inline-loading"><span class="blora-spinner" data-size="sm" role="status" aria-label="加载中"></span><span>处理中...</span></span>`;
+      if (submitTextEl) submitTextEl.innerHTML = `<span class="auth-inline-loading"><span class="blora-spinner" data-size="sm" role="status" aria-label="${t('加载中')}"></span><span>${t('处理中...')}</span></span>`;
       errorEl.classList.remove('show');
 
       try {
@@ -231,16 +231,16 @@
           window.location.href = '/console';
           return;
         } else {
-          errorEl.textContent = data.error || '登录失败';
+          errorEl.textContent = data.error || t('登录失败');
           errorEl.classList.add('show');
         }
       } catch (err) {
-        errorEl.textContent = '网络错误，请稍后重试';
+        errorEl.textContent = t('网络错误，请稍后重试');
         errorEl.classList.add('show');
       } finally {
         loginRequestInFlight = false;
         submitBtn.disabled = false;
-        if (submitTextEl) submitTextEl.textContent = '登录';
+        if (submitTextEl) submitTextEl.textContent = t('登录');
       }
     }
 
@@ -271,11 +271,11 @@
           window.location.href = '/console';
           return;
         } else {
-          errorEl.textContent = data.error || '验证失败';
+          errorEl.textContent = data.error || t('验证失败');
           errorEl.classList.add('show');
         }
       } catch (err) {
-        errorEl.textContent = '网络错误，请稍后重试';
+        errorEl.textContent = t('网络错误，请稍后重试');
         errorEl.classList.add('show');
       } finally {
         twoFactorRequestInFlight = false;
@@ -358,7 +358,7 @@
 
       errorEl.classList.remove('show');
       btn.disabled = true;
-      if (textEl) textEl.innerHTML = `<span class="auth-inline-loading"><span class="blora-spinner" data-size="sm" role="status" aria-label="加载中"></span><span>验证中…</span></span>`;
+      if (textEl) textEl.innerHTML = `<span class="auth-inline-loading"><span class="blora-spinner" data-size="sm" role="status" aria-label="${t('加载中')}"></span><span>${t('验证中…')}</span></span>`;
 
       try {
         const username = (loginInput && loginInput.value || '').trim();
@@ -370,7 +370,7 @@
         });
         const options = await optRes.json();
         if (!optRes.ok) {
-          throw new Error(options.error || '获取通行密钥选项失败');
+          throw new Error(options.error || t('获取通行密钥选项失败'));
         }
 
         // 保存 challenge 字符串供服务端校验
@@ -379,7 +379,7 @@
 
         const credential = await navigator.credentials.get({ publicKey });
         if (!credential) {
-          throw new Error('用户取消了通行密钥验证');
+          throw new Error(t('用户取消了通行密钥验证'));
         }
 
         const authBody = prepareAuthenticationResponse(credential);
@@ -395,7 +395,7 @@
         });
         const data = await verifyRes.json();
         if (!verifyRes.ok || !data.success) {
-          throw new Error(data.error || '通行密钥登录失败');
+          throw new Error(data.error || t('通行密钥登录失败'));
         }
         if (data.require2FA) {
           pending2FAUserId = data.userId;
@@ -408,13 +408,13 @@
       } catch (err) {
         console.error('PassKey 登录失败:', err);
         const msg = err.name === 'NotAllowedError'
-          ? '操作已取消或超时'
-          : (err.message || '通行密钥登录失败');
+          ? t('操作已取消或超时')
+          : (err.message || t('通行密钥登录失败'));
         errorEl.textContent = msg;
         errorEl.classList.add('show');
       } finally {
         btn.disabled = false;
-        if (textEl) textEl.textContent = '使用通行密钥登录';
+        if (textEl) textEl.textContent = t('使用通行密钥登录');
       }
     }
 
@@ -476,28 +476,28 @@
     if (error) {
       const errorEl = document.getElementById('errorMessage');
       const errors = {
-        'session_failed': '会话保存失败',
-        'login_failed': '用户名/密码错误或登录失败',
-        'passport_disabled': '当前实例未启用 PassPort 登录',
-        'passport_not_configured': 'PassPort 登录尚未配置，请联系实例管理员',
-        'feishu_state_invalid': '飞书登录失败：安全校验不通过，请重试',
-        'feishu_disabled': '当前实例未启用飞书登录，请使用页面提供的登录方式',
-        'feishu_conflict': '该账号已绑定其他飞书身份，请使用原登录方式后联系管理员核实',
-        'feishu_no_code': '飞书登录失败：未收到授权码',
-        'feishu_token_failed': '飞书登录失败：获取 Token 失败',
-        'feishu_userinfo_failed': '飞书登录失败：获取用户信息失败',
-        'feishu_not_enterprise': '飞书登录失败：非企业用户，请使用企业飞书账号登录',
-        'feishu_invalid_domain': '飞书登录失败：邮箱域名不在白名单内',
-        'feishu_error': '飞书登录失败，请稍后重试'
+        'session_failed': t('会话保存失败'),
+        'login_failed': t('用户名/密码错误或登录失败'),
+        'passport_disabled': t('当前实例未启用 PassPort 登录'),
+        'passport_not_configured': t('PassPort 登录尚未配置，请联系实例管理员'),
+        'feishu_state_invalid': t('飞书登录失败：安全校验不通过，请重试'),
+        'feishu_disabled': t('当前实例未启用飞书登录，请使用页面提供的登录方式'),
+        'feishu_conflict': t('该账号已绑定其他飞书身份，请使用原登录方式后联系管理员核实'),
+        'feishu_no_code': t('飞书登录失败：未收到授权码'),
+        'feishu_token_failed': t('飞书登录失败：获取 Token 失败'),
+        'feishu_userinfo_failed': t('飞书登录失败：获取用户信息失败'),
+        'feishu_not_enterprise': t('飞书登录失败：非企业用户，请使用企业飞书账号登录'),
+        'feishu_invalid_domain': t('飞书登录失败：邮箱域名不在白名单内'),
+        'feishu_error': t('飞书登录失败，请稍后重试')
       };
-      errorEl.textContent = errors[error] || '登录失败：未知错误';
+      errorEl.textContent = errors[error] || t('登录失败：未知错误');
       errorEl.classList.add('show');
       window.history.replaceState({}, document.title, '/');
     }
     if (success) {
       const errorEl = document.getElementById('errorMessage');
       const successes = {
-        'github_bound': 'GitHub 账号绑定成功'
+        'github_bound': t('GitHub 账号绑定成功')
       };
       if (successes[success]) {
         errorEl.textContent = successes[success];

@@ -6,11 +6,11 @@ const ModelIdentity = (() => {
   function status(record) {
     const resolved = text(record?.resolved_model);
     const response = text(record?.response_model);
-    if (!response) return { label: '上游未提供', variant: 'neutral' };
-    if (!resolved) return { label: '路由模型未采集，无法比对', variant: 'neutral' };
+    if (!response) return { label: t('上游未提供'), variant: 'neutral' };
+    if (!resolved) return { label: t('路由模型未采集，无法比对'), variant: 'neutral' };
     return resolved === response
-      ? { label: '模型名称一致', variant: 'success' }
-      : { label: '模型名称不一致', variant: 'warning' };
+      ? { label: t('模型名称一致'), variant: 'success' }
+      : { label: t('模型名称不一致'), variant: 'warning' };
   }
   function badge(record, mismatchOnly = false) {
     const state = status(record);
@@ -18,9 +18,9 @@ const ModelIdentity = (() => {
     return `<span class="blora-badge model-identity-status" data-variant="${state.variant}">${escape(translate(state.label))}</span>`;
   }
   function fields(record) {
-    return [['requested_model', '客户端请求模型', '未采集（历史记录或客户端未提供）'],
-      ['resolved_model', '路由模型', '未采集（历史记录或调用未记录）'],
-      ['response_model', '上游响应模型', '上游未提供（或历史记录未采集）']].map(([key, label, missing]) =>
+    return [['requested_model', t('客户端请求模型'), t('未采集（历史记录或客户端未提供）')],
+      ['resolved_model', t('路由模型'), t('未采集（历史记录或调用未记录）')],
+      ['response_model', t('上游响应模型'), t('上游未提供（或历史记录未采集）')]].map(([key, label, missing]) =>
       `<div class="model-identity-field"><dt>${escape(translate(label))}</dt><dd>${escape(text(record?.[key]) || translate(missing))}</dd></div>`).join('');
   }
   function summary(record) {

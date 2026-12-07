@@ -32,14 +32,14 @@
           <table>
             <thead>
               <tr>
-                <th>模型</th>
-                <th>请求数</th>
-                <th>请求占比</th>
-                <th>Token消耗</th>
-                <th>缓存命中</th>
-                <th>积分</th>
-                <th>积分占比</th>
-                <th>平均Token/请求</th>
+                <th>${t('模型')}</th>
+                <th>${t('请求数')}</th>
+                <th>${t('请求占比')}</th>
+                <th>${t('Token消耗')}</th>
+                <th>${t('缓存命中')}</th>
+                <th>${t('积分')}</th>
+                <th>${t('积分占比')}</th>
+                <th>${t('平均Token/请求')}</th>
               </tr>
             </thead>
             <tbody>
@@ -67,7 +67,7 @@
             </tbody>
             <tfoot>
               <tr style="font-weight:600;background:var(--background);">
-                <td>' + t('合计') + '</td>
+                <td>${t('合计')}</td>
                 <td>${totalRequests.toLocaleString()}</td>
                 <td>100%</td>
                 <td title="${totalTokens.toLocaleString()}">${this._formatBigNumber(totalTokens)}</td>
@@ -125,14 +125,14 @@
           <table>
             <thead>
               <tr>
-                <th>供应商</th>
-                <th>请求数</th>
-                <th>请求占比</th>
-                <th>Token消耗</th>
-                <th>缓存命中</th>
-                <th>积分</th>
-                <th>积分占比</th>
-                <th>平均Token/请求</th>
+                <th>${t('供应商')}</th>
+                <th>${t('请求数')}</th>
+                <th>${t('请求占比')}</th>
+                <th>${t('Token消耗')}</th>
+                <th>${t('缓存命中')}</th>
+                <th>${t('积分')}</th>
+                <th>${t('积分占比')}</th>
+                <th>${t('平均Token/请求')}</th>
               </tr>
             </thead>
             <tbody>
@@ -160,7 +160,7 @@
             </tbody>
             <tfoot>
               <tr style="font-weight:600;background:var(--background);">
-                <td>' + t('合计') + '</td>
+                <td>${t('合计')}</td>
                 <td>${totalRequests.toLocaleString()}</td>
                 <td>100%</td>
                 <td title="${totalTokens.toLocaleString()}">${this._formatBigNumber(totalTokens)}</td>
@@ -296,7 +296,7 @@
         container.dataset.statsSignature = signature;
         const totalRequests = rows.reduce((sum, row) => sum + Number(row.requests || 0), 0);
         const totalCost = rows.reduce((sum, row) => sum + Number(row.cost || 0), 0);
-        setHTML(container, `<div class="blora-table-wrap"><table class="blora-table"><thead><tr><th>${labelKey === 'user_name' ? t('成员') : labelKey === 'team_name' ? 'Team' : t('模型')}</th><th>请求数</th><th>占比</th><th>Token</th><th>积分</th><th>平均延迟</th></tr></thead><tbody>${rows.map(row => {
+        setHTML(container, `<div class="blora-table-wrap"><table class="blora-table"><thead><tr><th>${labelKey === 'user_name' ? t('成员') : labelKey === 'team_name' ? 'Team' : t('模型')}</th><th>${t('请求数')}</th><th>${t('占比')}</th><th>Token</th><th>${t('积分')}</th><th>${t('平均延迟')}</th></tr></thead><tbody>${rows.map(row => {
           const requests = Number(row.requests || 0);
           const cost = Number(row.cost || 0);
           return `<tr><td>${escapeHtml(row[labelKey] || t('未分配'))}</td><td>${requests.toLocaleString()}</td><td>${totalRequests ? (requests / totalRequests * 100).toFixed(1) : '0.0'}%</td><td title="${Number(row.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(row.tokens || 0))}</td><td>${cost.toFixed(4)}</td><td>${row.avg_latency == null ? '-' : `${Math.round(Number(row.avg_latency))}ms`}</td></tr>`;
@@ -342,15 +342,15 @@
           <table>
             <thead>
               <tr>
-                <th>客户端</th>
-                <th style="text-align:right;">请求数</th>
-                <th style="text-align:right;">占比</th>
+                <th>${t('客户端')}</th>
+                <th style="text-align:right;">${t('请求数')}</th>
+                <th style="text-align:right;">${t('占比')}</th>
                 <th style="text-align:right;">Token</th>
                 <th style="text-align:right;">Prompt</th>
                 <th style="text-align:right;">Completion</th>
-                <th style="text-align:right;">缓存</th>
-                <th style="text-align:right;">积分</th>
-                <th style="text-align:right;">平均延迟</th>
+                <th style="text-align:right;">${t('缓存')}</th>
+                <th style="text-align:right;">${t('积分')}</th>
+                <th style="text-align:right;">${t('平均延迟')}</th>
               </tr>
             </thead>
             <tbody>
@@ -398,11 +398,11 @@
           <table>
             <thead>
               <tr>
-                <th>客户端</th>
-                <th>模型</th>
-                <th style="text-align:right;">请求数</th>
+                <th>${t('客户端')}</th>
+                <th>${t('模型')}</th>
+                <th style="text-align:right;">${t('请求数')}</th>
                 <th style="text-align:right;">Token</th>
-                <th style="text-align:right;">积分</th>
+                <th style="text-align:right;">${t('积分')}</th>
               </tr>
             </thead>
             <tbody>

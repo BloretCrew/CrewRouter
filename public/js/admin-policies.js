@@ -54,7 +54,7 @@ class AdminPoliciesApp {
     if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
     const response = await fetch(url, { credentials: 'same-origin', ...options, headers });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+    if (!response.ok) throw new Error(data.error || `${t('请求失败（')}${response.status}）`);
     return data;
   }
 
@@ -125,7 +125,7 @@ class AdminPoliciesApp {
     return this.root?.querySelector(`#policy${id}Pane`);
   }
 
-  loading(el, text = '加载中...') {
+  loading(el, text = t('加载中...')) {
     if (el) el.innerHTML = `<p class="policy-loading">${this.esc(this.t(text))}</p>`;
   }
 

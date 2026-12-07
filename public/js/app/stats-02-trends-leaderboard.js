@@ -384,20 +384,20 @@
             <table class="table leaderboard-table">
               <thead>
                 <tr>
-                  <th style="width:60px;text-align:center;">排名</th>
-                  <th>用户</th>
-                  <th style="text-align:right;">请求数</th>
-                  <th style="text-align:right;">Token 数</th>
-                  <th style="text-align:right;">消耗积分</th>
-                  <th style="text-align:right;">缓存命中率</th>
-                  <th style="text-align:right;">当前余额</th>
+                  <th style="width:60px;text-align:center;">${t('排名')}</th>
+                  <th>${t('用户')}</th>
+                  <th style="text-align:right;">${t('请求数')}</th>
+                  <th style="text-align:right;">${t('Token 数')}</th>
+                  <th style="text-align:right;">${t('消耗积分')}</th>
+                  <th style="text-align:right;">${t('缓存命中率')}</th>
+                  <th style="text-align:right;">${t('当前余额')}</th>
                 </tr>
               </thead>
               <tbody>${rows}</tbody>
             </table>
           </div>
           <div class="leaderboard-footer">
-            共 ${data.totalUsers} 名活跃用户
+            ${t('共')} ${data.totalUsers} ${t('名活跃用户')}
             ${data.currentUserRank > 0 ? `${t('· 您的排名：第 ')}<strong>${data.currentUserRank}${'</strong>' + t('名')}` : ''}
           </div>
         </div>

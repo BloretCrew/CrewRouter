@@ -13,7 +13,7 @@
     }());
   </script>
 
-  <title>安装插件到 CrewRouter</title>
+  <title data-i18n="安装插件到 CrewRouter">安装插件到 CrewRouter</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <script type="module" src="/vendor/blora-2.0.8/auto.js?v=restore-0930-20261003"></script>
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
@@ -50,14 +50,16 @@
   <div class="pi-wrap">
     <div class="pi-brand">CrewRouter <span class="brand-edition-badge" data-edition-badge hidden></span></div>
     <div id="pi-root" class="blora-card pi-card">
-      <div class="pi-loading">正在获取插件信息…</div>
+      <div class="pi-loading"><span data-i18n="正在获取插件信息…">正在获取插件信息…</span></div>
     </div>
   </div>
 
+  <script src="/js/i18n.js?v=restore-0930-20261003"></script>
   <script>
     (function () {
       'use strict';
 
+      function start() {
       var params = new URLSearchParams(location.search);
       var pluginId = params.get('plugin') || '';
       var source = params.get('source') || location.origin;
@@ -65,16 +67,16 @@
       var info = null;
 
       var PERM_LABELS = {
-        'storage': '读写插件私有存储',
-        'network': '访问外部网络',
-        'gateway:modify': '注册网关钩子（请求/响应/转发干预）',
-        'provider:register': '注册上游格式/协议转换/供应商选择',
-        'apikey:modify': 'API Key 校验与创建钩子',
-        'billing:modify': '调整计费/配额',
-        'cron:register': '声明定时任务',
-        'pages:register': '新增控制台页面/插槽',
-        'routes:register': '挂载自有 HTTP 接口',
-        'themes:register': '注册界面主题'
+        'storage': t('读写插件私有存储'),
+        'network': t('访问外部网络'),
+        'gateway:modify': t('注册网关钩子（请求/响应/转发干预）'),
+        'provider:register': t('注册上游格式/协议转换/供应商选择'),
+        'apikey:modify': t('API Key 校验与创建钩子'),
+        'billing:modify': t('调整计费/配额'),
+        'cron:register': t('声明定时任务'),
+        'pages:register': t('新增控制台页面/插槽'),
+        'routes:register': t('挂载自有 HTTP 接口'),
+        'themes:register': t('注册界面主题')
       };
 
       function esc(s) {
@@ -83,7 +85,7 @@
       }
 
       function permHtml(perms) {
-        if (!perms || !perms.length) return '<li>（无）</li>';
+        if (!perms || !perms.length) return `<li>${t('（无）')}</li>`;
         return perms.map(function (p) {
           var label = PERM_LABELS[p] || p;
           return '<li>' + esc(label) + (PERM_LABELS[p] ? ' <code>' + esc(p) + '</code>' : '') + '</li>';
@@ -94,26 +96,26 @@
         beh = beh || {};
         var out = '';
         if (beh.pages && beh.pages.length) {
-          out += '<li>新增页面：' + beh.pages.map(function (p) { return esc(p.title || p.id); }).join('、') + '</li>';
+          out += `<li>${t('新增页面：')}` + beh.pages.map(function (p) { return esc(p.title || p.id); }).join('、') + '</li>';
         }
         if (beh.slots && beh.slots.length) {
-          out += '<li>注入界面插槽：' + beh.slots.map(function (s) { return esc((s.page || '') + ' / ' + (s.position || '')); }).join('、') + '</li>';
+          out += `<li>${t('注入界面插槽：')}` + beh.slots.map(function (s) { return esc((s.page || '') + ' / ' + (s.position || '')); }).join('、') + '</li>';
         }
         if (beh.routes && beh.routes.length) {
-          out += '<li>新增 HTTP 接口：' + beh.routes.map(function (r) {
+          out += `<li>${t('新增 HTTP 接口：')}` + beh.routes.map(function (r) {
             return '<code>' + esc(String(r.method || 'get').toUpperCase()) + ' ' + esc(r.path || '') + '</code>';
           }).join('、') + '</li>';
         }
         if (beh.cron && beh.cron.length) {
-          out += '<li>定时任务：' + beh.cron.map(function (c) { return '<code>' + esc(c.expr) + '</code>'; }).join('、') + '</li>';
+          out += `<li>${t('定时任务：')}` + beh.cron.map(function (c) { return '<code>' + esc(c.expr) + '</code>'; }).join('、') + '</li>';
         }
         if (beh.themes && beh.themes.length) {
-          out += '<li>注册主题：' + beh.themes.map(function (t) { return esc(t.name || t.id); }).join('、') + '</li>';
+          out += `<li>${t('注册主题：')}` + beh.themes.map(function (t) { return esc(t.name || t.id); }).join('、') + '</li>';
         }
         if (beh.hooks && Object.keys(beh.hooks).length) {
-          out += '<li>挂载钩子：' + Object.keys(beh.hooks).map(function (k) { return '<code>' + esc(k) + '</code>'; }).join('、') + '</li>';
+          out += `<li>${t('挂载钩子：')}` + Object.keys(beh.hooks).map(function (k) { return '<code>' + esc(k) + '</code>'; }).join('、') + '</li>';
         }
-        return out || '<li>（无额外行为）</li>';
+        return out || `<li>${t('（无额外行为）')}</li>`;
       }
 
       function render(pluginInfo) {
@@ -123,16 +125,16 @@
         html += '<div class="pi-byline">v' + esc(pluginInfo.version) + ' · ' + esc(pluginInfo.author || pluginInfo.authorUsername || '') + ' · <code>' + esc(pluginInfo.id) + '</code></div>';
         if (pluginInfo.description) html += '<div class="pi-desc">' + esc(pluginInfo.description) + '</div>';
 
-        html += '<div class="pi-section"><h3>权限</h3><ul>' + permHtml(pluginInfo.permissions) + '</ul></div>';
-        html += '<div class="pi-section"><h3>行为</h3><ul>' + behaviorHtml(pluginInfo.behavior) + '</ul></div>';
-        html += '<div class="pi-section"><h3>执行模式</h3><p>' + esc(pluginInfo.executionMode === 'isolated-task' ? 'Linux bubblewrap 隔离任务（纯计算）' : (pluginInfo.executionMode === 'isolated-hooks' ? 'Linux bubblewrap 隔离 JSON hooks（billing/stats/finalResponse/models/provider-select）' : (pluginInfo.executionMode === 'isolated-routes' ? 'Linux bubblewrap 隔离 JSON routes（user/admin auth，仅静态路径）' : '受信任进程内后端代码'))) + '</p></div>';
-        html += '<div class="pi-section"><h3>包验证</h3><p>SHA-256：<code>' + esc(pluginInfo.sha256 || '缺失（不可安装）') + '</code></p><p>发布者签名：' + (pluginInfo.signatureTrustConfigured ? '此实例配置了受信 Ed25519 公钥，服务端将强制验签。' : '此实例未配置发布者公钥；哈希只验证包与商店元数据一致，不证明发布者身份。') + '</p></div>';
-        if (pluginInfo.executionMode === 'trusted-in-process') html += '<label class="pi-warn"><input type="checkbox" id="piTrustCode"> 我理解：若插件含 main.js 或申请高影响后端权限，后端代码会在 CrewRouter 主进程运行；VM/权限清单不构成恶意代码安全隔离。</label>';
-        html += '<label class="pi-warn"><input type="checkbox" id="piConfirmPermissions"> 我已检查并确认上列全部权限。</label>';
-        html += '<div class="blora-message pi-warn" data-variant="warning">安装后将立即启用该插件，并每日从插件商店检查是否有更新（若有更新会提醒系统管理员）。</div>';
+        html += `<div class="pi-section"><h3>${t('权限')}</h3><ul>` + permHtml(pluginInfo.permissions) + '</ul></div>';
+        html += `<div class="pi-section"><h3>${t('行为')}</h3><ul>` + behaviorHtml(pluginInfo.behavior) + '</ul></div>';
+        html += `<div class="pi-section"><h3>${t('执行模式')}</h3><p>` + esc(pluginInfo.executionMode === 'isolated-task' ? t('Linux bubblewrap 隔离任务（纯计算）') : (pluginInfo.executionMode === 'isolated-hooks' ? t('Linux bubblewrap 隔离 JSON hooks（billing/stats/finalResponse/models/provider-select）') : (pluginInfo.executionMode === 'isolated-routes' ? t('Linux bubblewrap 隔离 JSON routes（user/admin auth，仅静态路径）') : t('受信任进程内后端代码')))) + '</p></div>';
+        html += `<div class="pi-section"><h3>${t('包验证')}</h3><p>SHA-256：<code>` + esc(pluginInfo.sha256 || t('缺失（不可安装）')) + `</code></p><p>${t('发布者签名：')}` + (pluginInfo.signatureTrustConfigured ? t('此实例配置了受信 Ed25519 公钥，服务端将强制验签。') : t('此实例未配置发布者公钥；哈希只验证包与商店元数据一致，不证明发布者身份。')) + '</p></div>';
+        if (pluginInfo.executionMode === 'trusted-in-process') html += `<label class="pi-warn"><input type="checkbox" id="piTrustCode"> ${t('我理解：若插件含 main.js 或申请高影响后端权限，后端代码会在 CrewRouter 主进程运行；VM/权限清单不构成恶意代码安全隔离。')}</label>`;
+        html += `<label class="pi-warn"><input type="checkbox" id="piConfirmPermissions"> ${t('我已检查并确认上列全部权限。')}</label>`;
+        html += `<div class="blora-message pi-warn" data-variant="warning">${t('安装后将立即启用该插件，并每日从插件商店检查是否有更新（若有更新会提醒系统管理员）。')}</div>`;
         html += '<div class="pi-actions">' +
-          '<button class="blora-button" data-variant="primary" id="piConfirm">确认安装</button>' +
-          '<button class="blora-button" data-variant="outline" id="piCancel">取消</button>' +
+          `<button class="blora-button" data-variant="primary" id="piConfirm">${t('确认安装')}</button>` +
+          `<button class="blora-button" data-variant="outline" id="piCancel">${t('取消')}</button>` +
         '</div>';
 
         root.innerHTML = html;
@@ -144,7 +146,7 @@
 
       function renderError(title, msg, href) {
         root.innerHTML = '<div class="pi-err"><strong>' + esc(title) + '</strong>' + esc(msg) +
-          (href ? '<div style="margin-top:10px;"><a class="pi-link" href="' + esc(href) + '">去登录</a></div>' : '') + '</div>';
+          (href ? '<div style="margin-top:10px;"><a class="pi-link" href="' + esc(href) + `">${t('去登录')}</a></div>` : '') + '</div>';
       }
 
       function confirmInstall() {
@@ -152,12 +154,12 @@
         var permissions = document.getElementById('piConfirmPermissions');
         var requiresTrust = !!(info && info.executionMode === 'trusted-in-process' && (info.hasBackendCode || (info.permissions || []).some(function (p) { return ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'network', 'tasks:register'].includes(p); })));
         if (requiresTrust && (!trust || !trust.checked)) {
-          renderError('需要确认后端信任', '该插件含后端代码或高影响后端权限，必须确认其进程内执行风险。'); return;
+          renderError(t('需要确认后端信任'), t('该插件含后端代码或高影响后端权限，必须确认其进程内执行风险。')); return;
         }
-        if (!permissions || !permissions.checked) { renderError('需要确认权限', '请先检查并确认插件权限。'); return; }
-        if (!info || !/^[a-f0-9]{64}$/i.test(info.sha256 || '')) { renderError('无法验证插件包', '商店没有提供有效 SHA-256，拒绝安装。'); return; }
+        if (!permissions || !permissions.checked) { renderError(t('需要确认权限'), t('请先检查并确认插件权限。')); return; }
+        if (!info || !/^[a-f0-9]{64}$/i.test(info.sha256 || '')) { renderError(t('无法验证插件包'), t('商店没有提供有效 SHA-256，拒绝安装。')); return; }
         var btn = document.getElementById('piConfirm');
-        if (btn) { btn.disabled = true; btn.textContent = '安装中…'; }
+        if (btn) { btn.disabled = true; btn.textContent = t('安装中…'); }
         fetch('/api/admin/plugins/install-from-store', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -166,33 +168,37 @@
           return r.json().then(function (d) { return { ok: r.ok, data: d }; });
         }).then(function (res) {
           if (res.ok) {
-            root.innerHTML = '<div class="pi-err"><strong style="color:var(--primary,#2563eb);">安装成功</strong>' +
-              esc(res.data.name || pluginId) + ' v' + esc(res.data.version || '') + ' 已启用。</div>' +
-              '<div class="pi-actions"><a class="blora-button" data-variant="primary" href="/admin">前往插件管理</a></div>';
+            root.innerHTML = `<div class="pi-err"><strong style="color:var(--primary,#2563eb);">${t('安装成功')}</strong>` +
+              esc(res.data.name || pluginId) + ' v' + esc(res.data.version || '') + ` ${t('已启用。')}</div>` +
+              `<div class="pi-actions"><a class="blora-button" data-variant="primary" href="/admin">${t('前往插件管理')}</a></div>`;
           } else {
             throw new Error((res.data && res.data.error) || ('HTTP ' + res.status));
           }
         }).catch(function (e) {
           var btn2 = document.getElementById('piConfirm');
-          if (btn2) { btn2.disabled = false; btn2.textContent = '确认安装'; }
-          renderError('安装失败', e.message);
+          if (btn2) { btn2.disabled = false; btn2.textContent = t('确认安装'); }
+          renderError(t('安装失败'), e.message);
         });
       }
 
-      if (!pluginId) { renderError('缺少插件 id', '无法确定要安装的插件。'); }
+      if (!pluginId) { renderError(t('缺少插件 id'), t('无法确定要安装的插件。')); }
       else {
         fetch('/api/admin/plugins/store-package?plugin=' + encodeURIComponent(pluginId) + '&source=' + encodeURIComponent(source))
           .then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
           }).then(function (res) {
-            if (res.status === 401) { renderError('请先登录', '你需要先登录到这个 CrewRouter，且为系统管理员。', '/'); return; }
-            if (res.status === 403) { renderError('仅系统管理员可操作', '你没有系统管理员权限，无法安装插件。'); return; }
+            if (res.status === 401) { renderError(t('请先登录'), t('你需要先登录到这个 CrewRouter，且为系统管理员。'), '/'); return; }
+            if (res.status === 403) { renderError(t('仅系统管理员可操作'), t('你没有系统管理员权限，无法安装插件。')); return; }
             if (!res.ok) { throw new Error((res.data && res.data.error) || ('HTTP ' + res.status)); }
             render(res.data.plugin);
           }).catch(function (e) {
-            renderError('获取插件信息失败', e.message);
+            renderError(t('获取插件信息失败'), e.message);
           });
       }
+      }
+
+      if (window.I18N && window.I18N.catalog && window.I18N.catalog.__loaded) start();
+      else document.addEventListener('i18n:ready', start, { once: true });
     })();
   </script>
   <script src="/js/theme.js?v=20261206"></script>

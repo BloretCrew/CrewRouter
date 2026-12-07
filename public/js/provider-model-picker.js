@@ -12,7 +12,7 @@ const ProviderModelPicker = (() => {
         <div class="model-picker-toolbar">
           <div data-provider-name></div>
           <input class="input" type="search" data-model-search aria-label="${escape(t('搜索模型名称...'))}" placeholder="${escape(t('搜索模型名称...'))}">
-          <div class="provider-model-picker-tabs">${[['all', '全部'], ['enabled', '已启用'], ['disabled', '未启用'], ['stale', '已失效']].map(([filter, label]) => `<button type="button" class="blora-button" data-size="sm" data-filter="${filter}" data-variant="secondary">${escape(t(label))}</button>`).join('')}</div>
+          <div class="provider-model-picker-tabs">${[['all', t('全部')], ['enabled', t('已启用')], ['disabled', t('未启用')], ['stale', t('已失效')]].map(([filter, label]) => `<button type="button" class="blora-button" data-size="sm" data-filter="${filter}" data-variant="secondary">${escape(t(label))}</button>`).join('')}</div>
           <div class="provider-model-picker-summary"><label><input type="checkbox" class="checkbox" data-select-all> ${escape(t('全选'))}</label><span class="model-picker-count" data-model-count></span></div>
         </div>
         <div role="status" data-model-status></div>
@@ -60,7 +60,7 @@ const ProviderModelPicker = (() => {
         item.hidden = !visibleIds.has(row.id);
         item.dataset.modelId = row.id;
         item.dataset.status = row.status;
-        const labels = { enabled: ['enabled-badge', '已启用'], disabled: ['disabled-badge', '已禁用'], new: ['new-badge', '新模型'], stale: ['stale-badge', '已失效'] };
+        const labels = { enabled: ['enabled-badge', t('已启用')], disabled: ['disabled-badge', t('已禁用')], new: ['new-badge', t('新模型')], stale: ['stale-badge', t('已失效')] };
         const [variant, label] = labels[row.status];
         item.innerHTML = `<input type="checkbox" class="checkbox" value="${escape(row.id)}" id="${root.id}-model-${index}" ${selected.has(row.id) ? 'checked' : ''} ${busy || savedWithoutIds ? 'disabled' : ''}><label for="${root.id}-model-${index}"><span class="model-name">${escape(row.name || row.id)}</span>${row.name && row.name !== row.id ? `<span class="model-id">${escape(row.id)}</span>` : ''}<span class="status-badge ${variant}">${escape(t(label))}</span></label>`;
         list.append(item);

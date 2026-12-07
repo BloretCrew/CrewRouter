@@ -85,7 +85,7 @@
       return;
     }
 
-    setState('loading', `<div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中"></div><div class="page-loading-text">${escapeHtml(translate('加载中...'))}</div></div>`);
+    setState('loading', `<div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="${t('加载中')}"></div><div class="page-loading-text">${escapeHtml(translate('加载中...'))}</div></div>`);
     try {
       const response = await fetch(`/api/user/api-keys/${encodeURIComponent(keyId)}/usage`, { credentials: 'same-origin' });
       if (response.status === 401 || response.status === 403) {

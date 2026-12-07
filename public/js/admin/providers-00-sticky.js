@@ -186,10 +186,10 @@
           </div>
           <div class="model-uptime-detail-label">${escapeHtml(label === 'No data' ? t('暂无调用数据') : label)}</div>
           <div class="model-uptime-detail-legend">
-            <span><i class="ok"></i>正常 (&lt;1% 失败)</span>
-            <span><i class="degraded"></i>降级 (1–5%)</span>
-            <span><i class="outage"></i>异常 (≥5%)</span>
-            <span><i class="none"></i>无流量</span>
+            <span><i class="ok"></i>${t('正常 (&lt;1% 失败)')}</span>
+            <span><i class="degraded"></i>${t('降级 (1–5%)')}</span>
+            <span><i class="outage"></i>${t('异常 (≥5%)')}</span>
+            <span><i class="none"></i>${t('无流量')}</span>
           </div>
         </div>`;
     },
@@ -315,7 +315,7 @@
         setHTML(document.getElementById('adminProvidersList'), `
           <div class="admin-empty-state">
             <p style="color:var(--destructive);">${escapeHtml(error.message || t('加载供应商列表失败'))}</p>
-            <button class="blora-button" style="margin-top:12px;" onclick="adminApp.loadProviders()" data-variant="secondary" data-size="sm">重试</button>
+            <button class="blora-button" style="margin-top:12px;" onclick="adminApp.loadProviders()" data-variant="secondary" data-size="sm">${t('重试')}</button>
           </div>`);
       }
     },

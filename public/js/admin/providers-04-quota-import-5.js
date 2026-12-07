@@ -147,9 +147,9 @@ handleProviderCodexConfigFileUpload(event) {
           const result = await response.json();
           const { created, updated, models } = result.imported;
           let msg = `${t('导入成功!')}`;
-          if (created > 0) msg += `${t('\\n新增:')}${created}${t('个供应商')}`;
-          if (updated > 0) msg += `${t('\\n更新:')}${updated}${t('个供应商')}`;
-          if (models > 0) msg += `${t('\\n模型:')}${models}${t('个')}`;
+          if (created > 0) msg += `${t('；新增: ')}${created}${t('个供应商')}`;
+          if (updated > 0) msg += `${t('；更新: ')}${updated}${t('个供应商')}`;
+          if (models > 0) msg += `${t('；模型: ')}${models}${t('个')}`;
           alert(msg);
           this.closeModals();
           this.loadProviders();

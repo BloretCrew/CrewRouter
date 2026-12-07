@@ -13,7 +13,7 @@
       setHTML(listEl, selectedModels.map(m => `
         <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);">
           <span>${escapeHtml(m.upstream_model_id || m.name || m.id)}</span>
-          <span style="color:var(--muted-foreground);">当前系列: ${escapeHtml(m.series || t('无'))}</span>
+          <span style="color:var(--muted-foreground);">${t('当前系列:')} ${escapeHtml(m.series || t('无'))}</span>
         </div>
       `).join(''));
 

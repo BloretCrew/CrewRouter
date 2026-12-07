@@ -448,18 +448,18 @@
   // ---------- 内置「插件管理」后台页 ----------
 
   const PERM_GLOSSARY = {
-    'storage': '读写私有 KV 存储',
-    'network': '访问外部网络（受限）',
-    'gateway:modify': '改写网关请求/输出',
-    'provider:register': '注册供应商格式/转换/路由选择',
-    'apikey:modify': 'API Key 校验、创建与计费行为',
-    'billing:modify': '调整计费',
-    'cron:register': '定时任务',
-    'pages:register': '页面与插槽扩展',
-    'routes:register': '自建 HTTP API',
-    'themes:register': '主题扩展',
-    'stats:record': '统计维度扩展',
-    'models:list': '模型列表改写',
+    'storage': t('读写私有 KV 存储'),
+    'network': t('访问外部网络（受限）'),
+    'gateway:modify': t('改写网关请求/输出'),
+    'provider:register': t('注册供应商格式/转换/路由选择'),
+    'apikey:modify': t('API Key 校验、创建与计费行为'),
+    'billing:modify': t('调整计费'),
+    'cron:register': t('定时任务'),
+    'pages:register': t('页面与插槽扩展'),
+    'routes:register': t('自建 HTTP API'),
+    'themes:register': t('主题扩展'),
+    'stats:record': t('统计维度扩展'),
+    'models:list': t('模型列表改写'),
   };
 
   let manageState = { plugins: [], expanded: {}, search: '', sort: 'id' };
@@ -504,22 +504,22 @@
     const perms = (pl.permissions || []).map(permChip).join('') || '<span class="chip off">-</span>';
 
     const statusChips = [
-      pl.enabled ? '<span class="chip on">● 已启用</span>' : '<span class="chip off">○ 已禁用</span>',
-      pl.onDisk ? '' : '<span class="chip warn">磁盘缺失</span>',
-      pl.loaded ? '<span class="chip on">运行中</span>' : '',
-      pl.executionMode === 'isolated-task' ? '<span class="chip on">Linux 隔离任务</span>' : (pl.executionMode === 'isolated-hooks' ? '<span class="chip on">Linux 隔离 Hooks</span>' : (pl.executionMode === 'isolated-routes' ? '<span class="chip on">Linux 隔离 Routes</span>' : (pl.mainEntry ? '<span class="chip warn">受信任进程内</span>' : '<span class="chip off">纯前端</span>'))),
-      pl.errorCount > 0 || pl.lastError ? `<span class="chip warn">错误 ${esc(String(pl.errorCount))}</span>` : '',
-      pl.storeUpdateAvailable ? `<span class="chip warn">有更新 v${esc(String(pl.storeLatestVersion || ''))}</span>` : '',
+      pl.enabled ? `<span class="chip on">${t('● 已启用')}</span>` : `<span class="chip off">${t('○ 已禁用')}</span>`,
+      pl.onDisk ? '' : `<span class="chip warn">${t('磁盘缺失')}</span>`,
+      pl.loaded ? `<span class="chip on">${t('运行中')}</span>` : '',
+      pl.executionMode === 'isolated-task' ? `<span class="chip on">${t('Linux 隔离任务')}</span>` : (pl.executionMode === 'isolated-hooks' ? `<span class="chip on">${t('Linux 隔离 Hooks')}</span>` : (pl.executionMode === 'isolated-routes' ? `<span class="chip on">${t('Linux 隔离 Routes')}</span>` : (pl.mainEntry ? `<span class="chip warn">${t('受信任进程内')}</span>` : `<span class="chip off">${t('纯前端')}</span>`))),
+      pl.errorCount > 0 || pl.lastError ? `<span class="chip warn">${t('错误')} ${esc(String(pl.errorCount))}</span>` : '',
+      pl.storeUpdateAvailable ? `<span class="chip warn">${t('有更新 v')}${esc(String(pl.storeLatestVersion || ''))}</span>` : '',
     ].join('');
 
     const caps = [];
-    if (pl.pages?.length) caps.push(`<span class="chip cap">${esc(String(pl.pages.length))} 页面</span>`);
-    if (pl.slots?.length) caps.push(`<span class="chip cap">${esc(String(pl.slots.length))} 插槽</span>`);
+    if (pl.pages?.length) caps.push(`<span class="chip cap">${esc(String(pl.pages.length))} ${t('页面')}</span>`);
+    if (pl.slots?.length) caps.push(`<span class="chip cap">${esc(String(pl.slots.length))} ${t('插槽')}</span>`);
     if (pl.routes?.length) caps.push(`<span class="chip cap">${esc(String(pl.routes.length))} API</span>`);
-    if (pl.cron?.length) caps.push(`<span class="chip cap">${esc(String(pl.cron.length))} 定时任务</span>`);
-    if ((pl.permissions || []).includes('tasks:register')) caps.push('<span class="chip cap">持久化任务</span>');
-    if (pl.themes?.length) caps.push(`<span class="chip cap">${esc(String(pl.themes.length))} 主题</span>`);
-    const capsHtml = caps.join('') || '<span class="chip off">无能力注册</span>';
+    if (pl.cron?.length) caps.push(`<span class="chip cap">${esc(String(pl.cron.length))} ${t('定时任务')}</span>`);
+    if ((pl.permissions || []).includes('tasks:register')) caps.push(`<span class="chip cap">${t('持久化任务')}</span>`);
+    if (pl.themes?.length) caps.push(`<span class="chip cap">${esc(String(pl.themes.length))} ${t('主题')}</span>`);
+    const capsHtml = caps.join('') || `<span class="chip off">${t('无能力注册')}</span>`;
 
     const detail = open ? pluginDetail(pl, perms) : '';
     return `
@@ -527,7 +527,7 @@
         <div class="mhead">
           <div style="flex:1;min-width:260px;">
             <div class="mtitle">🧩 ${esc(pl.name)} <span class="mtag">v${esc(pl.version || '-')} · ${esc(pl.id)}</span></div>
-            ${pl.author ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">作者：${esc(pl.author)}</div>` : ''}
+            ${pl.author ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">${t('作者：')}${esc(pl.author)}</div>` : ''}
             ${pl.description ? `<div class="mdesc">${esc(pl.description)}</div>` : ''}
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
@@ -592,7 +592,7 @@
           <button class="btn btn-secondary btn-sm" onclick="window.__pluginRT.saveConfig('${esc(pl.id)}')">${esc(t('保存配置'))}</button>
           <div data-plugin-cfg-msg="${esc(pl.id)}" style="font-size:12px;align-self:center;"></div>
         </div>
-        ${(pl.permissions || []).includes('tasks:register') ? `<div class="msec">持久化任务状态</div><div data-plugin-tasks="${esc(pl.id)}"><p style="font-size:12px;color:var(--muted-foreground);margin:0;">展开后加载任务统计</p></div>` : ''}
+        ${(pl.permissions || []).includes('tasks:register') ? `<div class="msec">${t('持久化任务状态')}</div><div data-plugin-tasks="${esc(pl.id)}"><p style="font-size:12px;color:var(--muted-foreground);margin:0;">${t('展开后加载任务统计')}</p></div>` : ''}
         <div class="msec">${esc(t('插件数据'))}(plugin_data)</div>
         <div data-plugin-data="${esc(pl.id)}"><p style="font-size:12px;color:var(--muted-foreground);margin:0;">${esc(t('加载中...'))}</p></div>
         ${pl.lastError ? `<div class="msec">${esc(t('最近错误'))}</div><div style="font-size:12px;color:var(--destructive);">⚠ ${esc(pl.lastError)}</div>
@@ -668,7 +668,7 @@
     async updateFromStore(id) {
       const pl = manageState.plugins.find(p => p.id === id);
       if (!pl || !pl.storeId || !pl.storeSource) return;
-      const next = pl.storeLatestVersion || '最新';
+      const next = pl.storeLatestVersion || t('最新');
       if (!window.confirm(t('确定要将插件') + '「' + pl.name + '」' + t('更新到') + ' v' + next + t('吗？'))) return;
       try {
         await helpers.fetchJSON('/api/admin/plugins/install-from-store', {
@@ -688,9 +688,9 @@
       try {
         const data = await helpers.fetchJSON(`/api/admin/plugins/${encodeURIComponent(id)}/tasks`);
         const stats = data.stats || {};
-        box.innerHTML = `<span class="chip cap">总计: ${esc(String(data.total || 0))}</span> ` + (Object.keys(stats).length
+        box.innerHTML = `<span class="chip cap">${t('总计:')} ${esc(String(data.total || 0))}</span> ` + (Object.keys(stats).length
           ? Object.entries(stats).map(([status, count]) => `<span class="chip cap">${esc(status)}: ${esc(String(count))}</span>`).join(' ')
-          : '<span class="chip off">暂无任务</span>');
+          : `<span class="chip off">${t('暂无任务')}</span>`);
       } catch (error) {
         box.innerHTML = `<span style="font-size:12px;color:var(--destructive);">${esc(error.message)}</span>`;
       }
@@ -733,7 +733,7 @@
         && ((plugin.permissions || []).some(permission => ['gateway:modify', 'billing:modify', 'apikey:modify', 'provider:register', 'network', 'tasks:register'].includes(permission)) || (plugin.onDisk && plugin.mainEntry));
       let trustInProcess = false;
       if (enabled && highRisk) {
-        trustInProcess = confirm('该后端插件将在 CrewRouter 服务进程内执行；Node VM/权限声明不构成恶意代码隔离。请先审查源码。确认信任并启用？');
+        trustInProcess = confirm(t('该后端插件将在 CrewRouter 服务进程内执行；Node VM/权限声明不构成恶意代码隔离。请先审查源码。确认信任并启用？'));
         if (!trustInProcess) { this.refresh(); return; }
       }
       try {
@@ -779,7 +779,7 @@
         // Secret values omitted from this form remain unchanged on the server.
       } else {
         if (!textarea) return;
-        try { config = JSON.parse(textarea.value); } catch (e) { msg(id, `JSON 无效: ${e.message}`, false); return; }
+        try { config = JSON.parse(textarea.value); } catch (e) { msg(id, `${t('JSON 无效:')} ${e.message}`, false); return; }
       }
       try {
         await helpers.fetchJSON(`/api/admin/plugins/${encodeURIComponent(id)}/config`, {

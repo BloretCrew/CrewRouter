@@ -341,7 +341,7 @@
             <h3>${t('已收藏')}</h3>
             <span class="blora-badge" data-variant="neutral">${starredModels.length}</span>
             <span class="ml-header-spacer"></span>
-            <span class="ml-provider-model-count">${starredModels.length} 个模型</span>
+            <span class="ml-provider-model-count">${starredModels.length} ${t('个模型')}</span>
           </div>
           <div class="model-library-list ml-model-search-list">${items}</div>
         </div>`;

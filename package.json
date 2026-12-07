@@ -121,6 +121,11 @@
     "sdk:coverage": "node sdk/codegen/test-operation-coverage.mjs",
     "icons:build": "node scripts/build-fluent-icons.js",
     "icons:check": "node scripts/build-fluent-icons.js --check",
+    "i18n:scan": "node scripts/i18n-scan.mjs",
+    "i18n:scan:json": "node scripts/i18n-scan.mjs --json",
+    "i18n:check": "node scripts/i18n-scan.mjs --check",
+    "i18n:write": "node scripts/i18n-scan.mjs --write",
+    "i18n:wrap": "node scripts/i18n-wrap.mjs --all",
     "prebuild": "node scripts/build-fluent-icons.js"
   },
   "dependencies": {

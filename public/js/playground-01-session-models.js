@@ -159,7 +159,7 @@
       setHTML(list, `
         <div class="pg-history-empty">
           <span data-fluent-icon="chat-32-regular" data-fluent-size="32" style="opacity:0.3;margin-bottom:8px;" aria-hidden="true"></span>
-          <span>暂无对话记录</span>
+          <span>${t('暂无对话记录')}</span>
         </div>`);
       return;
     }

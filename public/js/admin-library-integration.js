@@ -117,7 +117,7 @@
     page.classList.add('active');
     this._libraryManagerKind = kind;
     this._libraryManagerFocus = document.activeElement;
-    document.getElementById('adminLibraryManagerTitle').textContent = t({ providers: '供应商配置', models: '模型配置', teams: 'TEAM 设置与成员' }[kind]);
+    document.getElementById('adminLibraryManagerTitle').textContent = t({ providers: t('供应商配置'), models: t('模型配置'), teams: t('TEAM 设置与成员') }[kind]);
     dialog.hidden = false;
     document.body.classList.add('admin-library-manager-open');
     document.querySelector('.app-container')?.setAttribute('inert', '');

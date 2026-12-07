@@ -25,7 +25,7 @@ Object.assign(AdminPoliciesApp.prototype, {
       const mode = settings.global?.kill_switch ? 'kill' : (settings.global?.enforcement_mode || 'enforce');
       const badge = document.getElementById('policyModeBadge');
       if (badge) {
-        badge.textContent = mode === 'kill' ? '紧急停止' : mode === 'shadow' ? '观察模式' : '强制执行';
+        badge.textContent = mode === 'kill' ? t('紧急停止') : mode === 'shadow' ? t('观察模式') : t('强制执行');
         badge.dataset.variant = mode === 'kill' ? 'danger' : mode === 'shadow' ? 'warning' : 'success';
       }
       const p = overview.policies || {};
@@ -34,52 +34,52 @@ Object.assign(AdminPoliciesApp.prototype, {
       const pending = overview.pending || {};
       pane.innerHTML = `
         <div class="policy-stat-grid">
-          ${this._statCard('启用策略', `${p.enabled || 0} / ${p.total || 0}`, '已发布并生效')}
-          ${this._statCard('24h 命中', h.last_24h || 0, `拦截 ${h.blocked_24h || 0} · 观察 ${h.observed_24h || 0}`)}
-          ${this._statCard('7d 命中', h.last_7d || 0, '含拦截、告警与观察')}
-          ${this._statCard('暂停成员', m.suspended || 0, `24h 内到期 ${m.suspended_24h || 0} · 豁免 ${m.bypassed || 0}`)}
-          ${this._statCard('待处理', (pending.approvals || 0) + (pending.appeals || 0), `审批 ${pending.approvals || 0} · 申诉 ${pending.appeals || 0}`)}
+          ${this._statCard(t('启用策略'), `${p.enabled || 0} / ${p.total || 0}`, t('已发布并生效'))}
+          ${this._statCard(t('24h 命中'), h.last_24h || 0, `${t('拦截')} ${h.blocked_24h || 0} ${t('· 观察')} ${h.observed_24h || 0}`)}
+          ${this._statCard(t('7d 命中'), h.last_7d || 0, t('含拦截、告警与观察'))}
+          ${this._statCard(t('暂停成员'), m.suspended || 0, `${t('24h 内到期')} ${m.suspended_24h || 0} ${t('· 豁免')} ${m.bypassed || 0}`)}
+          ${this._statCard(t('待处理'), (pending.approvals || 0) + (pending.appeals || 0), `${t('审批')} ${pending.approvals || 0} ${t('· 申诉')} ${pending.appeals || 0}`)}
         </div>
         <div class="policy-overview-columns">
           <section class="policy-card">
-            <h3>Top 策略（24h）</h3>
+            <h3>${t('Top 策略（24h）')}</h3>
             ${this._simpleTable(
-              ['策略', '命中'],
+              [t('策略'), t('命中')],
               (overview.top_policies || []).map(row => [row.policy_name || `#${row.policy_id}`, row.hits]),
-              '暂无命中记录'
+              t('暂无命中记录')
             )}
           </section>
           <section class="policy-card">
-            <h3>Top 客户端（24h）</h3>
+            <h3>${t('Top 客户端（24h）')}</h3>
             ${this._simpleTable(
-              ['客户端', '命中'],
+              [t('客户端'), t('命中')],
               (overview.top_clients || []).map(row => [row.label || row.request_source || 'unknown', row.hits]),
-              '暂无命中记录'
+              t('暂无命中记录')
             )}
           </section>
         </div>
         ${health ? `<section class="policy-card">
-          <div class="policy-card-head"><h3>健康检查</h3>
-            <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="health-refresh">刷新</button>
+          <div class="policy-card-head"><h3>${t('健康检查')}</h3>
+            <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="health-refresh">${t('刷新')}</button>
           </div>
           <div class="policy-health-grid">
-            <span>7 天内到期：<strong>${health.expiring_soon || 0}</strong></span>
-            <span>30 天零命中：<strong>${health.zero_hits_30d || 0}</strong></span>
-            <span>孤立作用域：<strong>${(health.orphan_teams || 0) + (health.orphan_members || 0)}</strong></span>
-            <span>过期豁免：<strong>${health.expired_exemptions || 0}</strong></span>
+            <span>${t('7 天内到期：')}<strong>${health.expiring_soon || 0}</strong></span>
+            <span>${t('30 天零命中：')}<strong>${health.zero_hits_30d || 0}</strong></span>
+            <span>${t('孤立作用域：')}<strong>${(health.orphan_teams || 0) + (health.orphan_members || 0)}</strong></span>
+            <span>${t('过期豁免：')}<strong>${health.expired_exemptions || 0}</strong></span>
           </div>
-          ${(health.items?.expiring || []).length ? `<p class="policy-hint">即将到期：${health.items.expiring.map(policy => this.esc(policy.name)).join('、')}</p>` : ''}
-          ${(health.items?.zero_hits || []).length ? `<p class="policy-hint">30 天未命中：${health.items.zero_hits.map(policy => this.esc(policy.name)).join('、')}</p>` : ''}
-          ${(health.items?.orphans || []).length ? `<p class="policy-hint">孤立作用域：${health.items.orphans.map(policy => this.esc(policy.name)).join('、')}</p>` : ''}
+          ${(health.items?.expiring || []).length ? `<p class="policy-hint">${t('即将到期：')}${health.items.expiring.map(policy => this.esc(policy.name)).join('、')}</p>` : ''}
+          ${(health.items?.zero_hits || []).length ? `<p class="policy-hint">${t('30 天未命中：')}${health.items.zero_hits.map(policy => this.esc(policy.name)).join('、')}</p>` : ''}
+          ${(health.items?.orphans || []).length ? `<p class="policy-hint">${t('孤立作用域：')}${health.items.orphans.map(policy => this.esc(policy.name)).join('、')}</p>` : ''}
         </section>` : ''}
         <div class="policy-quick-actions">
-          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-action="templates">从模板创建</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-block-claude">一键禁止 Claude Code</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-allow-claude">仅允许 Claude Code</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-workhours">工作时段限制</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-daily">每日 500 请求</button>
-          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-action="simulate">策略模拟</button>
-          ${this.host?.user?.isAdmin === true ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="kill">${settings.global?.kill_switch ? '解除紧急停止' : '紧急停止全部策略'}</button>` : ''}
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-action="templates">${t('从模板创建')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-block-claude">${t('一键禁止 Claude Code')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-allow-claude">${t('仅允许 Claude Code')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-workhours">${t('工作时段限制')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="quick-daily">${t('每日 500 请求')}</button>
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-action="simulate">${t('策略模拟')}</button>
+          ${this.host?.user?.isAdmin === true ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-action="kill">${settings.global?.kill_switch ? t('解除紧急停止') : t('紧急停止全部策略')}</button>` : ''}
         </div>
       `;
       pane.querySelectorAll('[data-action]').forEach(button => {
@@ -106,7 +106,7 @@ Object.assign(AdminPoliciesApp.prototype, {
   async quickCreateTemplate(key) {
     const team = this._teams[0];
     if (!team) {
-      this.toast('请先创建 Team 后再使用一键策略', 'error');
+      this.toast(t('请先创建 Team 后再使用一键策略'), 'error');
       return;
     }
     try {
@@ -114,7 +114,7 @@ Object.assign(AdminPoliciesApp.prototype, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key, scope_type: 'team', scope_id: team.id }),
       });
-      this.toast(`已为「${team.name}」创建策略`);
+      this.toast(`${t('已为「')}${team.name}${t('」创建策略')}`);
       await this.loadOverview();
     } catch (error) {
       this.toast(error.message, 'error');
@@ -167,49 +167,49 @@ Object.assign(AdminPoliciesApp.prototype, {
         <div class="policy-filter-bar">
           <input type="search" class="blora-input" id="policySearch" placeholder="搜索策略名称或描述" value="${this.esc(this._filters.q)}">
           <select class="blora-select" id="policyScopeFilter">
-            <option value="">全部作用域</option>
-            <option value="global" ${this._filters.scope_type === 'global' ? 'selected' : ''}>全局</option>
+            <option value="">${t('全部作用域')}</option>
+            <option value="global" ${this._filters.scope_type === 'global' ? 'selected' : ''}>${t('全局')}</option>
             <option value="team" ${this._filters.scope_type === 'team' ? 'selected' : ''}>Team</option>
-            <option value="member" ${this._filters.scope_type === 'member' ? 'selected' : ''}>成员</option>
+            <option value="member" ${this._filters.scope_type === 'member' ? 'selected' : ''}>${t('成员')}</option>
           </select>
           <select class="blora-select" id="policyEffectFilter">
-            <option value="">全部效果</option>
-            <option value="deny" ${this._filters.effect === 'deny' ? 'selected' : ''}>禁止</option>
-            <option value="allow" ${this._filters.effect === 'allow' ? 'selected' : ''}>允许（白名单）</option>
+            <option value="">${t('全部效果')}</option>
+            <option value="deny" ${this._filters.effect === 'deny' ? 'selected' : ''}>${t('禁止')}</option>
+            <option value="allow" ${this._filters.effect === 'allow' ? 'selected' : ''}>${t('允许（白名单）')}</option>
           </select>
           <select class="blora-select" id="policyEnabledFilter">
-            <option value="">全部状态</option>
-            <option value="true" ${this._filters.enabled === 'true' ? 'selected' : ''}>启用</option>
-            <option value="false" ${this._filters.enabled === 'false' ? 'selected' : ''}>停用</option>
+            <option value="">${t('全部状态')}</option>
+            <option value="true" ${this._filters.enabled === 'true' ? 'selected' : ''}>${t('启用')}</option>
+            <option value="false" ${this._filters.enabled === 'false' ? 'selected' : ''}>${t('停用')}</option>
           </select>
           <select class="blora-select" id="policyGroupFilter">
-            <option value="">全部分组</option>
+            <option value="">${t('全部分组')}</option>
             ${this._groups.map(group => `<option value="${group.id}" ${String(this._filters.group_id) === String(group.id) ? 'selected' : ''}>${this.esc(group.name)}（${group.policy_count || 0}）</option>`).join('')}
           </select>
           <select class="blora-select" id="policyTagFilter">
-            <option value="">全部标签</option>
+            <option value="">${t('全部标签')}</option>
             ${this._tags.map(item => `<option value="${this.esc(item.tag)}" ${this._filters.tag === item.tag ? 'selected' : ''}>${this.esc(item.tag)}（${item.count}）</option>`).join('')}
           </select>
-          <button type="button" class="blora-button" data-variant="primary" data-size="sm" id="policyCreateBtn">新建策略</button>
-          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="policyTemplateBtn">从模板创建</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyGroupBtn">管理分组</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyExportBtn">导出</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyImportBtn">导入</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyScanBtn">输出扫描</button>
+          <button type="button" class="blora-button" data-variant="primary" data-size="sm" id="policyCreateBtn">${t('新建策略')}</button>
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="policyTemplateBtn">${t('从模板创建')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyGroupBtn">${t('管理分组')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyExportBtn">${t('导出')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyImportBtn">${t('导入')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" id="policyScanBtn">${t('输出扫描')}</button>
         </div>
         <div class="policy-bulk-bar" ${selectedCount ? '' : 'hidden'}>
-          <span>已选 <strong id="policySelectedCount">${selectedCount}</strong> 条</span>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="enable">启用</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="disable">停用</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="priority">设为优先级 500</button>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="delete">删除</button>
-          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="policyClearSelection">清除选择</button>
+          <span>${t('已选')} <strong id="policySelectedCount">${selectedCount}</strong> ${t('条')}</span>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="enable">${t('启用')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="disable">${t('停用')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="priority">${t('设为优先级 500')}</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-bulk-op="delete">${t('删除')}</button>
+          <button type="button" class="blora-button" data-variant="secondary" data-size="sm" id="policyClearSelection">${t('清除选择')}</button>
         </div>
         <div class="blora-table-wrap">
           <table class="blora-table">
             <thead><tr>
-              <th class="policy-select-col"><input type="checkbox" id="policySelectAll" aria-label="全选"></th>
-              <th>名称</th><th>分组 / 标签</th><th>作用域</th><th>条件摘要</th><th>效果 / 动作</th><th>优先级</th><th>状态</th><th>24h 命中</th><th>操作</th>
+              <th class="policy-select-col"><input type="checkbox" id="policySelectAll" aria-label="${t('全选')}"></th>
+              <th>${t('名称')}</th><th>${t('分组 / 标签')}</th><th>${t('作用域')}</th><th>${t('条件摘要')}</th><th>${t('效果 / 动作')}</th><th>${t('优先级')}</th><th>${t('状态')}</th><th>${t('24h 命中')}</th><th>${t('操作')}</th>
             </tr></thead>
             <tbody>
               ${items.map(policy => this._policyRow(policy)).join('') || `<tr><td colspan="10" class="policy-empty">${this.esc(this.t('暂无策略'))}</td></tr>`}
@@ -217,9 +217,9 @@ Object.assign(AdminPoliciesApp.prototype, {
           </table>
         </div>
         <div class="policy-pagination">
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-page="prev" ${this._policyPage <= 1 ? 'disabled' : ''}>上一页</button>
-          <span>第 ${this._policyPage} / ${totalPages} 页 · 共 ${total} 条</span>
-          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-page="next" ${this._policyPage >= totalPages ? 'disabled' : ''}>下一页</button>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-page="prev" ${this._policyPage <= 1 ? 'disabled' : ''}>${t('上一页')}</button>
+          <span>${t('第')} ${this._policyPage} / ${totalPages} ${t('页 · 共')} ${total} ${t('条')}</span>
+          <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-page="next" ${this._policyPage >= totalPages ? 'disabled' : ''}>${t('下一页')}</button>
         </div>
       `;
       this._bindPolicyFilters(pane);
@@ -283,13 +283,13 @@ Object.assign(AdminPoliciesApp.prototype, {
   async bulkPolicyAction(operation) {
     const ids = [...this._selectedPolicies];
     if (!ids.length) return;
-    if (operation === 'delete' && !window.confirm(`删除已选 ${ids.length} 条策略？`)) return;
+    if (operation === 'delete' && !window.confirm(`${t('删除已选')} ${ids.length} ${t('条策略？')}`)) return;
     try {
       await this._request('/api/admin/policies/bulk', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids, operation, priority: 500 }),
       });
-      this.toast(`批量操作完成（${ids.length} 条）`);
+      this.toast(`${t('批量操作完成（')}${ids.length} ${t('条）')}`);
       this._selectedPolicies.clear();
       await this.loadPolicies();
     } catch (error) {
@@ -300,24 +300,24 @@ Object.assign(AdminPoliciesApp.prototype, {
   async openGroupManager() {
     const groups = await this._request('/api/admin/policy-groups').catch(() => []);
     const dialog = Dialog.showModal({
-      title: '策略分组',
+      title: t('策略分组'),
       width: 'min(620px, 96vw)',
       content: `
         <div class="policy-editor-grid">
-          <label class="blora-field"><span class="blora-field__label">新分组名称</span><input class="blora-input" id="groupName"></label>
-          <label class="blora-field"><span class="blora-field__label">描述</span><input class="blora-input" id="groupDesc"></label>
+          <label class="blora-field"><span class="blora-field__label">${t('新分组名称')}</span><input class="blora-input" id="groupName"></label>
+          <label class="blora-field"><span class="blora-field__label">${t('描述')}</span><input class="blora-input" id="groupDesc"></label>
         </div>
-        <button type="button" class="blora-button" data-variant="primary" data-size="sm" id="groupCreateBtn">创建分组</button>
+        <button type="button" class="blora-button" data-variant="primary" data-size="sm" id="groupCreateBtn">${t('创建分组')}</button>
         <div class="blora-table-wrap" style="margin-top:12px;"><table class="blora-table">
-          <thead><tr><th>名称</th><th>策略数</th><th>操作</th></tr></thead>
+          <thead><tr><th>${t('名称')}</th><th>${t('策略数')}</th><th>${t('操作')}</th></tr></thead>
           <tbody>${(groups || []).map(group => `<tr>
             <td>${this.esc(group.name)}${group.description ? `<div class="policy-desc">${this.esc(group.description)}</div>` : ''}</td>
             <td>${group.policy_count || 0}</td>
-            <td><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-group-delete="${group.id}">删除</button></td>
-          </tr>`).join('') || '<tr><td colspan="3" class="policy-empty">暂无分组</td></tr>'}</tbody>
+            <td><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-group-delete="${group.id}">${t('删除')}</button></td>
+          </tr>`).join('') || `<tr><td colspan="3" class="policy-empty">${t('暂无分组')}</td></tr>`}</tbody>
         </table></div>
       `,
-      footer: '<button type="button" class="blora-button" data-variant="secondary" data-dialog-cancel>关闭</button>',
+      footer: `<button type="button" class="blora-button" data-variant="secondary" data-dialog-cancel>${t('关闭')}</button>`,
     });
     dialog.element.querySelector('#groupCreateBtn')?.addEventListener('click', async () => {
       try {
@@ -329,17 +329,17 @@ Object.assign(AdminPoliciesApp.prototype, {
             team_id: this.host?.user?.isAdmin === true ? null : (this._teams[0]?.id || null),
           }),
         });
-        this.toast('分组已创建');
+        this.toast(t('分组已创建'));
         dialog.close('created');
         await this.loadPolicies();
       } catch (error) { this.toast(error.message, 'error'); }
     });
     dialog.element.querySelectorAll('[data-group-delete]').forEach(button => {
       button.addEventListener('click', async () => {
-        if (!window.confirm('删除该分组？策略会保留但取消分组。')) return;
+        if (!window.confirm(t('删除该分组？策略会保留但取消分组。'))) return;
         try {
           await this._request(`/api/admin/policy-groups/${button.dataset.groupDelete}`, { method: 'DELETE' });
-          this.toast('分组已删除');
+          this.toast(t('分组已删除'));
           dialog.close('deleted');
           await this.loadPolicies();
         } catch (error) { this.toast(error.message, 'error'); }
@@ -349,41 +349,41 @@ Object.assign(AdminPoliciesApp.prototype, {
 
   _conditionSummary(conditions = {}) {
     const parts = [];
-    const clients = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek', unknown: '未知客户端' };
-    if (conditions.clients?.length) parts.push(`客户端: ${conditions.clients.map(c => clients[c] || c).join('/')}`);
-    if (conditions.models?.length) parts.push(`模型: ${conditions.models.join('/')}`);
+    const clients = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek', unknown: t('未知客户端') };
+    if (conditions.clients?.length) parts.push(`${t('客户端:')} ${conditions.clients.map(c => clients[c] || c).join('/')}`);
+    if (conditions.models?.length) parts.push(`${t('模型:')} ${conditions.models.join('/')}`);
     if (conditions.ips?.length) parts.push(`IP: ${conditions.ips.join('/')}`);
     if (conditions.schedule?.weekly) {
       const days = Object.entries(conditions.schedule.weekly).filter(([, ranges]) => ranges?.length);
-      parts.push(`时间: ${days.length} 天日程`);
+      parts.push(`${t('时间:')} ${days.length} ${t('天日程')}`);
     }
-    if (conditions.login) parts.push(`登录${conditions.login.require_mfa ? '需 MFA' : ''}${conditions.login.methods?.length ? `: ${conditions.login.methods.join('/')}` : ''}`);
-    if (conditions.usage) parts.push(`用量: ${conditions.usage.metric} ≥ ${conditions.usage.gte}`);
-    if (conditions.budget) parts.push(`预算: ${conditions.budget.metric} ≥ ${conditions.budget.gte}`);
-    if (conditions.tools?.names?.length) parts.push(`工具: ${conditions.tools.names.join('/')}`);
-    if (conditions.prompt?.contains?.length) parts.push(`提示词: ${conditions.prompt.contains.join('/')}`);
-    if (conditions.output?.contains?.length) parts.push(`输出: ${conditions.output.contains.join('/')}`);
-    if (conditions.media) parts.push('媒体限制');
-    if (conditions.countries?.length) parts.push(`国家: ${conditions.countries.join('/')}`);
+    if (conditions.login) parts.push(`${t('登录')}${conditions.login.require_mfa ? t('需 MFA') : ''}${conditions.login.methods?.length ? `: ${conditions.login.methods.join('/')}` : ''}`);
+    if (conditions.usage) parts.push(`${t('用量:')} ${conditions.usage.metric} ≥ ${conditions.usage.gte}`);
+    if (conditions.budget) parts.push(`${t('预算:')} ${conditions.budget.metric} ≥ ${conditions.budget.gte}`);
+    if (conditions.tools?.names?.length) parts.push(`${t('工具:')} ${conditions.tools.names.join('/')}`);
+    if (conditions.prompt?.contains?.length) parts.push(`${t('提示词:')} ${conditions.prompt.contains.join('/')}`);
+    if (conditions.output?.contains?.length) parts.push(`${t('输出:')} ${conditions.output.contains.join('/')}`);
+    if (conditions.media) parts.push(t('媒体限制'));
+    if (conditions.countries?.length) parts.push(`${t('国家:')} ${conditions.countries.join('/')}`);
     if (conditions.asn?.length) parts.push(`ASN: ${conditions.asn.join('/')}`);
     return parts.join(' · ') || '—';
   },
 
   _scopeLabel(policy) {
-    if (policy.scope_type === 'global') return '全局';
+    if (policy.scope_type === 'global') return t('全局');
     if (policy.scope_type === 'team') {
       const team = this._teams.find(t => Number(t.id) === Number(policy.scope_id));
       return `Team · ${team?.name || policy.scope_id}`;
     }
     const user = this._users.find(u => Number(u.id) === Number(policy.scope_id));
-    return `成员 · ${user?.username || policy.scope_id}`;
+    return `${t('成员 ·')} ${user?.username || policy.scope_id}`;
   },
 
   _policyRow(policy) {
     const actionLabels = {
-      block: '拦截', warn: '告警', shadow: '观察', notify: '通知', throttle: '限速',
-      queue: '排队', downgrade: '降级', approval: '审批', step_up: '二次认证',
-      suspend: '暂停', revoke_key: '吊销 Key', custom: '自定义',
+      block: t('拦截'), warn: t('告警'), shadow: t('观察'), notify: t('通知'), throttle: t('限速'),
+      queue: t('排队'), downgrade: t('降级'), approval: t('审批'), step_up: t('二次认证'),
+      suspend: t('暂停'), revoke_key: t('吊销 Key'), custom: t('自定义'),
     };
     const group = (this._groups || []).find(item => Number(item.id) === Number(policy.group_id));
     const tags = Array.isArray(policy.tags) ? policy.tags : [];
@@ -394,17 +394,17 @@ Object.assign(AdminPoliciesApp.prototype, {
         ${tags.length ? `<div class="policy-tags">${tags.slice(0, 4).map(tag => `<span class="blora-tag">${this.esc(tag)}</span>`).join('')}</div>` : ''}</td>
       <td>${this.esc(this._scopeLabel(policy))}</td>
       <td class="policy-condition-summary" title="${this.esc(JSON.stringify(policy.conditions || {}))}">${this.esc(this._conditionSummary(policy.conditions || {}))}</td>
-      <td><span class="blora-badge" data-variant="${policy.effect === 'deny' ? 'danger' : 'success'}">${policy.effect === 'deny' ? '禁止' : '允许'}</span> ${this.esc(actionLabels[policy.action] || policy.action)}</td>
+      <td><span class="blora-badge" data-variant="${policy.effect === 'deny' ? 'danger' : 'success'}">${policy.effect === 'deny' ? t('禁止') : t('允许')}</span> ${this.esc(actionLabels[policy.action] || policy.action)}</td>
       <td>${policy.priority}</td>
-      <td>${policy.enabled ? '<span class="blora-badge" data-variant="success">启用</span>' : '<span class="blora-badge" data-variant="neutral">停用</span>'} ${policy.status !== 'published' ? `<span class="blora-badge" data-variant="warning">${this.esc(policy.status)}</span>` : ''}</td>
+      <td>${policy.enabled ? `<span class="blora-badge" data-variant="success">${t('启用')}</span>` : `<span class="blora-badge" data-variant="neutral">${t('停用')}</span>`} ${policy.status !== 'published' ? `<span class="blora-badge" data-variant="warning">${this.esc(policy.status)}</span>` : ''}</td>
       <td>${policy.hits_24h || 0}</td>
       <td class="policy-row-actions">
-        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="edit" data-id="${policy.id}">编辑</button>
-        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="toggle" data-id="${policy.id}">${policy.enabled ? '停用' : '启用'}</button>
-        ${policy.status !== 'published' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="publish" data-id="${policy.id}">发布</button>` : ''}
-        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="versions" data-id="${policy.id}">版本</button>
-        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="duplicate" data-id="${policy.id}">复制</button>
-        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="delete" data-id="${policy.id}">删除</button>
+        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="edit" data-id="${policy.id}">${t('编辑')}</button>
+        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="toggle" data-id="${policy.id}">${policy.enabled ? t('停用') : t('启用')}</button>
+        ${policy.status !== 'published' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="publish" data-id="${policy.id}">${t('发布')}</button>` : ''}
+        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="versions" data-id="${policy.id}">${t('版本')}</button>
+        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="duplicate" data-id="${policy.id}">${t('复制')}</button>
+        <button type="button" class="blora-button" data-variant="outline" data-size="sm" data-policy-action="delete" data-id="${policy.id}">${t('删除')}</button>
       </td>
     </tr>`;
   },
@@ -444,19 +444,19 @@ Object.assign(AdminPoliciesApp.prototype, {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ enabled: !policy.enabled, conditions: policy.conditions, name: policy.name }),
         });
-        this.toast(policy.enabled ? '策略已停用' : '策略已启用');
+        this.toast(policy.enabled ? t('策略已停用') : t('策略已启用'));
         await this.loadPolicies();
         return;
       }
       if (action === 'duplicate') {
         await this._request(`/api/admin/policies/${id}/duplicate`, { method: 'POST' });
-        this.toast('策略已复制');
+        this.toast(t('策略已复制'));
         await this.loadPolicies();
         return;
       }
       if (action === 'publish') {
         const result = await this._request(`/api/admin/policies/${id}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-        this.toast(result.pending_approval ? '已提交发布审批' : '策略已发布');
+        this.toast(result.pending_approval ? t('已提交发布审批') : t('策略已发布'));
         await this.loadPolicies();
         return;
       }
@@ -465,9 +465,9 @@ Object.assign(AdminPoliciesApp.prototype, {
         return;
       }
       if (action === 'delete') {
-        if (!window.confirm('确定删除该策略？')) return;
+        if (!window.confirm(t('确定删除该策略？'))) return;
         await this._request(`/api/admin/policies/${id}`, { method: 'DELETE' });
-        this.toast('策略已删除');
+        this.toast(t('策略已删除'));
         await this.loadPolicies();
       }
     } catch (error) {
@@ -485,7 +485,7 @@ Object.assign(AdminPoliciesApp.prototype, {
       link.download = `crewrouter-policies-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      this.toast(`已导出 ${(data.policies || []).length} 条策略`);
+      this.toast(`${t('已导出')} ${(data.policies || []).length} ${t('条策略')}`);
     } catch (error) {
       this.toast(error.message, 'error');
     }
@@ -501,20 +501,20 @@ Object.assign(AdminPoliciesApp.prototype, {
       try {
         const payload = JSON.parse(await file.text());
         const policies = Array.isArray(payload) ? payload : payload.policies;
-        if (!Array.isArray(policies) || !policies.length) throw new Error('文件中没有策略');
+        if (!Array.isArray(policies) || !policies.length) throw new Error(t('文件中没有策略'));
         const preview = await this._request('/api/admin/policies/import', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ policies, dry_run: true }),
         });
         const ok = (preview.results || []).filter(item => item.ok).length;
-        if (!window.confirm(`校验通过 ${ok} / ${policies.length} 条，是否导入？`)) return;
+        if (!window.confirm(`${t('校验通过')} ${ok} / ${policies.length} ${t('条，是否导入？')}`)) return;
         const result = await this._request('/api/admin/policies/import', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ policies, dry_run: false }),
         });
         const imported = (result.results || []).filter(item => item.ok && !item.skipped).length;
         const skipped = (result.results || []).filter(item => item.skipped).length;
-        this.toast(`已导入 ${imported} 条，跳过 ${skipped} 条`, imported ? 'success' : 'warning');
+        this.toast(`${t('已导入')} ${imported} ${t('条，跳过')} ${skipped} ${t('条')}`, imported ? 'success' : 'warning');
         await this.loadPolicies();
       } catch (error) {
         this.toast(error.message, 'error');
@@ -529,7 +529,7 @@ Object.assign(AdminPoliciesApp.prototype, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ since_minutes: 60, limit: 200 }),
       });
-      this.toast(`扫描 ${result.scanned || 0} 条响应，命中 ${result.matched || 0} 次`, result.matched ? 'warning' : 'success');
+      this.toast(`${t('扫描')} ${result.scanned || 0} ${t('条响应，命中')} ${result.matched || 0} ${t('次')}`, result.matched ? 'warning' : 'success');
       await this.loadHits();
     } catch (error) {
       this.toast(error.message, 'error');

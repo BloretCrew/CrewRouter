@@ -84,10 +84,10 @@
 <body class="blora-page blora-admin-page">
   <!-- 移动端顶部导航栏 -->
   <div class="mobile-topbar">
-    <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单">
+    <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单" data-i18n-aria-label="打开菜单">
       <span data-fluent-icon="navigation-20-regular" data-fluent-size="20" aria-hidden="true"></span>
     </button>
-    <button class="mobile-back-btn" id="mobileBackBtn" type="button" aria-label="返回" data-i18n-title="返回" hidden>
+    <button class="mobile-back-btn" id="mobileBackBtn" type="button" aria-label="返回" data-i18n-title="返回" hidden data-i18n-aria-label="返回">
       <span data-fluent-icon="chevron-left-16-regular" data-fluent-size="20" aria-hidden="true"></span>
       <span class="mobile-back-btn__label" data-i18n="返回">返回</span>
     </button>
@@ -100,13 +100,13 @@
       <span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
       <span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span>
     </button>
-    <button id="mobileTopbarAvatar" class="mobile-topbar-avatar" type="button" aria-label="系统设置" data-i18n-title="系统设置">
+    <button id="mobileTopbarAvatar" class="mobile-topbar-avatar" type="button" aria-label="系统设置" data-i18n-title="系统设置" data-i18n-aria-label="系统设置">
       <img id="mobileTopbarAvatarImg" src="" alt="" hidden>
       <span class="mobile-topbar-avatar__initial" id="mobileTopbarAvatarInitial" hidden></span>
       <span class="mobile-topbar-avatar__fallback" data-fluent-icon="person-circle-20-regular" data-fluent-size="22" aria-hidden="true"></span>
     </button>
   </div>
-  <blora-drawer id="mobileSidebarDrawer" class="mobile-sidebar-drawer lg-scope" position="left" title="管理后台导航">
+  <blora-drawer id="mobileSidebarDrawer" class="mobile-sidebar-drawer lg-scope" position="left" title="管理后台导航" data-i18n-title="管理后台导航">
     <div class="mobile-sidebar-drawer-content"></div>
   </blora-drawer>
 
@@ -180,7 +180,7 @@
 
       <div class="sidebar-footer">
         <div class="user-info">
-          <img id="userAvatar" src="" alt="头像" data-i18n-title="头像" class="avatar">
+          <img id="userAvatar" src="" alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
           <span id="username"></span>
         </div>
         <button id="logoutBtn" class="blora-button" title="登出" data-i18n-title="登出" data-variant="secondary" data-size="icon" aria-label="登出" data-i18n-aria-label="登出">
@@ -232,22 +232,22 @@
             <p class="policy-subtitle"><span data-i18n="按成员、Team、客户端、时间、用量、网络与请求特征管理访问策略。">按成员、Team、客户端、时间、用量、网络与请求特征管理访问策略。</span></p>
           </div>
           <div class="policy-header-actions">
-            <span id="policyModeBadge" class="blora-badge" data-variant="info">强制执行</span>
+            <span id="policyModeBadge" class="blora-badge" data-variant="info"><span data-i18n="强制执行">强制执行</span></span>
             <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="adminApp.policyApp?.openTemplatePicker()"><span data-i18n="从模板创建">从模板创建</span></button>
             <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.policyApp?.openEditor()"><span data-i18n="新建策略">新建策略</span></button>
           </div>
         </div>
         <div class="content-section">
           <blora-tabs id="policyTabs" value="overview">
-            <blora-tab label="概览" value="overview"><div id="policyOverviewPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="策略列表" value="policies"><div id="policyPoliciesPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="成员策略" value="members"><div id="policyMembersPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="客户端管控" value="clients"><div id="policyClientsPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="命中记录" value="hits"><div id="policyHitsPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="例外与申诉" value="exemptions"><div id="policyExemptionsPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="审批中心" value="approvals"><div id="policyApprovalsPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="通知与分析" value="analytics"><div id="policyAnalyticsPane" class="policy-pane"></div></blora-tab>
-            <blora-tab label="全局设置" value="settings"><div id="policySettingsPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="概览" value="overview" data-i18n-label="概览"><div id="policyOverviewPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="策略列表" value="policies" data-i18n-label="策略列表"><div id="policyPoliciesPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="成员策略" value="members" data-i18n-label="成员策略"><div id="policyMembersPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="客户端管控" value="clients" data-i18n-label="客户端管控"><div id="policyClientsPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="命中记录" value="hits" data-i18n-label="命中记录"><div id="policyHitsPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="例外与申诉" value="exemptions" data-i18n-label="例外与申诉"><div id="policyExemptionsPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="审批中心" value="approvals" data-i18n-label="审批中心"><div id="policyApprovalsPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="通知与分析" value="analytics" data-i18n-label="通知与分析"><div id="policyAnalyticsPane" class="policy-pane"></div></blora-tab>
+            <blora-tab label="全局设置" value="settings" data-i18n-label="全局设置"><div id="policySettingsPane" class="policy-pane"></div></blora-tab>
           </blora-tabs>
         </div>
       </div>
@@ -275,10 +275,10 @@
               <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminTeamModelsStickySearch" class="model-search-input" placeholder="搜索模型名称、上游 ID、系列或供应商..." data-i18n-placeholder="搜索模型名称、上游 ID、系列或供应商..." autocomplete="off" oninput="adminApp.onAdminTeamModelFilterInput('search', this.value, 'sticky')">
             </div>
-            <blora-select id="adminTeamModelsStickyProvider" class="select model-library-sticky-select" aria-label="供应商筛选" data-i18n-title="供应商筛选" onchange="adminApp.onAdminTeamModelFilterInput('provider', this.value, 'sticky')">
+            <blora-select id="adminTeamModelsStickyProvider" class="select model-library-sticky-select" aria-label="供应商筛选" data-i18n-title="供应商筛选" onchange="adminApp.onAdminTeamModelFilterInput('provider', this.value, 'sticky')" data-i18n-aria-label="供应商筛选">
               <blora-option value=""><span data-i18n="全部供应商">全部供应商</span></blora-option>
             </blora-select>
-            <blora-select id="adminTeamModelsStickyStatus" class="select model-library-sticky-select" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminTeamModelFilterInput('status', this.value, 'sticky')">
+            <blora-select id="adminTeamModelsStickyStatus" class="select model-library-sticky-select" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminTeamModelFilterInput('status', this.value, 'sticky')" data-i18n-aria-label="状态筛选">
               <blora-option value=""><span data-i18n="全部状态">全部状态</span></blora-option>
               <blora-option value="enabled"><span data-i18n="本 Team 已启用">本 Team 已启用</span></blora-option>
               <blora-option value="disabled"><span data-i18n="本 Team 未启用">本 Team 未启用</span></blora-option>
@@ -395,10 +395,10 @@
               <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminModelsStickySearch" class="model-search-input" placeholder="搜索模型名称、上游 ID、系列..." data-i18n-placeholder="搜索模型名称、上游 ID、系列..." autocomplete="off" oninput="adminApp.onAdminModelFilterInput('search', this.value, 'sticky')">
             </div>
-            <blora-select id="adminModelsStickyProvider" placeholder="全部供应商" data-i18n-placeholder="全部供应商" class="model-library-sticky-select" aria-label="供应商筛选" data-i18n-title="供应商筛选" onchange="adminApp.onAdminModelFilterInput('provider', this.value, 'sticky')">
+            <blora-select id="adminModelsStickyProvider" placeholder="全部供应商" data-i18n-placeholder="全部供应商" class="model-library-sticky-select" aria-label="供应商筛选" data-i18n-title="供应商筛选" onchange="adminApp.onAdminModelFilterInput('provider', this.value, 'sticky')" data-i18n-aria-label="供应商筛选">
               <blora-option value=""><span data-i18n="全部供应商">全部供应商</span></blora-option>
             </blora-select>
-            <blora-select id="adminModelsStickyStatus" placeholder="全部状态" data-i18n-placeholder="全部状态" class="model-library-sticky-select" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminModelFilterInput('status', this.value, 'sticky')">
+            <blora-select id="adminModelsStickyStatus" placeholder="全部状态" data-i18n-placeholder="全部状态" class="model-library-sticky-select" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminModelFilterInput('status', this.value, 'sticky')" data-i18n-aria-label="状态筛选">
               <blora-option value=""><span data-i18n="全部状态">全部状态</span></blora-option>
               <blora-option value="enabled"><span data-i18n="已启用">已启用</span></blora-option>
               <blora-option value="disabled"><span data-i18n="已禁用">已禁用</span></blora-option>
@@ -409,10 +409,10 @@
             <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.showAddModelModal()" title="添加模型" data-i18n-title="添加模型"><span data-i18n="添加模型">添加模型</span></button>
           </div>
           <div id="adminModelsStickyAdvanced" class="model-library-sticky-advanced" style="display:none;" aria-hidden="true">
-            <blora-select id="adminModelsStickySeries" placeholder="全部系列" data-i18n-placeholder="全部系列" class="model-library-sticky-select" aria-label="系列筛选" data-i18n-title="系列筛选" onchange="adminApp.onAdminModelFilterInput('series', this.value, 'sticky')">
+            <blora-select id="adminModelsStickySeries" placeholder="全部系列" data-i18n-placeholder="全部系列" class="model-library-sticky-select" aria-label="系列筛选" data-i18n-title="系列筛选" onchange="adminApp.onAdminModelFilterInput('series', this.value, 'sticky')" data-i18n-aria-label="系列筛选">
               <blora-option value=""><span data-i18n="全部系列">全部系列</span></blora-option>
             </blora-select>
-            <blora-select id="adminModelsStickyTest" placeholder="全部测试状态" data-i18n-placeholder="全部测试状态" class="model-library-sticky-select" aria-label="测试状态" data-i18n-title="测试状态" onchange="adminApp.onAdminModelFilterInput('test', this.value, 'sticky')">
+            <blora-select id="adminModelsStickyTest" placeholder="全部测试状态" data-i18n-placeholder="全部测试状态" class="model-library-sticky-select" aria-label="测试状态" data-i18n-title="测试状态" onchange="adminApp.onAdminModelFilterInput('test', this.value, 'sticky')" data-i18n-aria-label="测试状态">
               <blora-option value=""><span data-i18n="全部测试状态">全部测试状态</span></blora-option>
               <blora-option value="pass"><span data-i18n="测试通过">测试通过</span></blora-option>
               <blora-option value="fail"><span data-i18n="测试失败">测试失败</span></blora-option>
@@ -516,12 +516,12 @@
               <span data-fluent-icon="search-16-regular" data-fluent-size="16" aria-hidden="true"></span>
               <input type="text" id="adminProvidersStickySearch" class="model-search-input" placeholder="搜索供应商名称、Base URL 或备注..." data-i18n-placeholder="搜索供应商名称、Base URL 或备注..." autocomplete="off" oninput="adminApp.onAdminProviderFilterInput('search', this.value, 'sticky')">
             </div>
-            <blora-select id="adminProvidersStickyStatus" class="model-library-sticky-select" placeholder="所有状态" data-i18n-placeholder="所有状态" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminProviderFilterInput('status', this.value, 'sticky')">
+            <blora-select id="adminProvidersStickyStatus" class="model-library-sticky-select" placeholder="所有状态" data-i18n-placeholder="所有状态" aria-label="状态筛选" data-i18n-title="状态筛选" onchange="adminApp.onAdminProviderFilterInput('status', this.value, 'sticky')" data-i18n-aria-label="状态筛选">
               <blora-option value=""><span data-i18n="所有状态">所有状态</span></blora-option>
               <blora-option value="enabled"><span data-i18n="已启用">已启用</span></blora-option>
               <blora-option value="disabled"><span data-i18n="已禁用">已禁用</span></blora-option>
             </blora-select>
-            <blora-select id="adminProvidersStickyScope" class="model-library-sticky-select" placeholder="全部范围" data-i18n-placeholder="全部范围" aria-label="范围筛选" data-i18n-title="范围筛选" onchange="adminApp.onAdminProviderFilterInput('scope', this.value, 'sticky')">
+            <blora-select id="adminProvidersStickyScope" class="model-library-sticky-select" placeholder="全部范围" data-i18n-placeholder="全部范围" aria-label="范围筛选" data-i18n-title="范围筛选" onchange="adminApp.onAdminProviderFilterInput('scope', this.value, 'sticky')" data-i18n-aria-label="范围筛选">
               <blora-option value=""><span data-i18n="全部范围">全部范围</span></blora-option>
               <blora-option value="global"><span data-i18n="全局供应商">全局供应商</span></blora-option>
               <blora-option value="user"><span data-i18n="用户供应商">用户供应商</span></blora-option>
@@ -532,12 +532,12 @@
             <button type="button" class="blora-button" onclick="adminApp.showAddProviderWizard()" title="添加供应商" data-i18n-title="添加供应商" data-variant="primary" data-size="sm"><span data-i18n="添加供应商">添加供应商</span></button>
           </div>
           <!-- 标签常驻：支持拖拽到供应商卡片分配 -->
-          <div class="page-sticky-tag-row" aria-label="供应商标签" data-i18n-title="供应商标签">
+          <div class="page-sticky-tag-row" aria-label="供应商标签" data-i18n-title="供应商标签" data-i18n-aria-label="供应商标签">
             <span class="page-sticky-tag-label" title="拖拽标签到供应商卡片进行分配；点击可筛选" data-i18n-title="拖拽标签到供应商卡片进行分配；点击可筛选"><span data-i18n="标签">标签</span></span>
             <div id="adminProvidersStickyTags" class="key-tag-chips page-sticky-tag-chips"></div>
           </div>
           <div id="adminProvidersStickyAdvanced" class="model-library-sticky-advanced" style="display:none;" aria-hidden="true">
-            <blora-select id="adminProvidersStickyKeyMode" class="model-library-sticky-select" placeholder="全部密钥" data-i18n-placeholder="全部密钥" aria-label="密钥模式" data-i18n-title="密钥模式" onchange="adminApp.onAdminProviderFilterInput('keyMode', this.value, 'sticky')">
+            <blora-select id="adminProvidersStickyKeyMode" class="model-library-sticky-select" placeholder="全部密钥" data-i18n-placeholder="全部密钥" aria-label="密钥模式" data-i18n-title="密钥模式" onchange="adminApp.onAdminProviderFilterInput('keyMode', this.value, 'sticky')" data-i18n-aria-label="密钥模式">
               <blora-option value=""><span data-i18n="全部密钥">全部密钥</span></blora-option>
               <blora-option value="fixed"><span data-i18n="固定密钥">固定密钥</span></blora-option>
               <blora-option value="script"><span data-i18n="脚本模式">脚本模式</span></blora-option>
@@ -663,7 +663,7 @@
       <!-- DS2API 独立页面 -->
       <div id="adminPluginsPage" class="page lg-page blora-admin-plugins-page">
         <div class="content-section" id="adminPluginsContent">
-          <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+          <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
         </div>
       </div>
       <div id="adminStatsPage" class="page active lg-page blora-admin-stats-page">
@@ -963,7 +963,7 @@
               <div class="multi-stats-legend"><span class="multi-stats-dot"></span><span id="multiStatsPeriodLabel" data-i18n="当前统计周期">最近 30 天</span></div>
             </div>
             <details class="multi-stats-filter-disclosure" id="multiStatsFilterDisclosure" open>
-              <summary><span class="multi-stats-filter-title" data-i18n="分析范围">分析范围</span><span id="multiStatsFilterSummary">最近 30 天 · 全部成员、Team、模型、供应商、客户端、项目</span></summary>
+              <summary><span class="multi-stats-filter-title" data-i18n="分析范围">分析范围</span><span id="multiStatsFilterSummary"><span data-i18n="最近 30 天 · 全部成员、Team、模型、供应商、客户端、项目">最近 30 天 · 全部成员、Team、模型、供应商、客户端、项目</span></span></summary>
               <div class="admin-filter-bar multi-stats-filters" id="adminStatsMultiFilters">
               <label><span data-i18n="成员">成员</span><blora-select id="multiStatsUser" placeholder="全部成员" data-i18n-placeholder="全部成员"><blora-option value=""><span data-i18n="全部成员">全部成员</span></blora-option></blora-select></label>
               <label>Team<blora-select id="multiStatsTeam" placeholder="全部 Team" data-i18n-placeholder="全部 Team"><blora-option value=""><span data-i18n="全部 Team">全部 Team</span></blora-option></blora-select></label>
@@ -975,26 +975,26 @@
               <div class="multi-stats-filter-actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="adminApp.loadMultiStats()"><span data-i18n="查询">查询</span></button><button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="adminApp.resetMultiStatsFilters()"><span data-i18n="重置">重置</span></button></div>
               </div>
             </details>
-            <section id="adminMultiDimension" class="multi-dimension-panel" aria-label="自选多维分析">
+            <section id="adminMultiDimension" class="multi-dimension-panel" aria-label="自选多维分析" data-i18n-aria-label="自选多维分析">
               <div class="multi-dimension-panel-heading"><div><span class="multi-stats-eyebrow" data-i18n="主分析">主分析</span><h4 data-i18n="自选维度分析">自选维度分析</h4><p data-i18n="选择一个或多个维度，按请求量、Token 或积分比较调用情况。">选择一个或多个维度，按请求量、Token 或积分比较调用情况。</p></div><span id="multiDimensionResultSummary" class="multi-dimension-result-summary" role="status" aria-live="polite"></span></div>
-              <div class="multi-dimension-choices" role="group" aria-label="分析维度">
-                <blora-checkbox value="user" label="成员"></blora-checkbox>
+              <div class="multi-dimension-choices" role="group" aria-label="分析维度" data-i18n-aria-label="分析维度">
+                <blora-checkbox value="user" label="成员" data-i18n-label="成员"></blora-checkbox>
                 <blora-checkbox value="team" label="Team"></blora-checkbox>
-                <blora-checkbox value="project" label="项目"></blora-checkbox>
-                <blora-checkbox value="source" label="客户端"></blora-checkbox>
-                <blora-checkbox value="model" label="模型" checked></blora-checkbox>
-                <blora-checkbox value="provider" label="供应商"></blora-checkbox>
+                <blora-checkbox value="project" label="项目" data-i18n-label="项目"></blora-checkbox>
+                <blora-checkbox value="source" label="客户端" data-i18n-label="客户端"></blora-checkbox>
+                <blora-checkbox value="model" label="模型" checked data-i18n-label="模型"></blora-checkbox>
+                <blora-checkbox value="provider" label="供应商" data-i18n-label="供应商"></blora-checkbox>
               </div>
-              <div class="multi-dimension-actions"><label><span data-i18n="分析数据源">分析数据源</span> <blora-select name="data_source" value="requests" aria-label="分析数据源"><blora-option value="requests"><span data-i18n="请求用量">请求用量</span></blora-option><blora-option value="quota"><span data-i18n="供应商额度">供应商额度</span></blora-option><blora-option value="related"><span data-i18n="关联分析">关联分析</span></blora-option></blora-select></label><label>统计指标 <blora-select name="metric" value="requests" aria-label="统计指标"><blora-option value="requests">请求数</blora-option><blora-option value="tokens">Token</blora-option><blora-option value="cost">积分</blora-option></blora-select></label><label class="quota-member-mode" hidden>额度显示 <blora-select name="quota_mode" value="reference" aria-label="额度显示"><blora-option value="reference">账户额度参照</blora-option><blora-option value="member_estimate">按成员估算</blora-option></blora-select></label><span class="multi-dimension-status" role="status"></span></div>
+              <div class="multi-dimension-actions"><label><span data-i18n="分析数据源">分析数据源</span> <blora-select name="data_source" value="requests" aria-label="分析数据源" data-i18n-aria-label="分析数据源"><blora-option value="requests"><span data-i18n="请求用量">请求用量</span></blora-option><blora-option value="quota"><span data-i18n="供应商额度">供应商额度</span></blora-option><blora-option value="related"><span data-i18n="关联分析">关联分析</span></blora-option></blora-select></label><label><span data-i18n="统计指标">统计指标</span> <blora-select name="metric" value="requests" aria-label="统计指标" data-i18n-aria-label="统计指标"><blora-option value="requests"><span data-i18n="请求数">请求数</span></blora-option><blora-option value="tokens">Token</blora-option><blora-option value="cost"><span data-i18n="积分">积分</span></blora-option></blora-select></label><label class="quota-member-mode" hidden><span data-i18n="额度显示">额度显示</span> <blora-select name="quota_mode" value="reference" aria-label="额度显示" data-i18n-aria-label="额度显示"><blora-option value="reference"><span data-i18n="账户额度参照">账户额度参照</span></blora-option><blora-option value="member_estimate"><span data-i18n="按成员估算">按成员估算</span></blora-option></blora-select></label><span class="multi-dimension-status" role="status"></span></div>
               <div id="adminMultiDimensionResult"></div>
             </section>
             <section data-quota-scope="admin" data-quota-context="multi" hidden></section>
             <div id="adminStatsMultiSummary" class="stats-overview-grid multi-stats-summary"></div>
             <p id="multiStatsLoadStatus" class="multi-stats-load-status" role="status" aria-live="polite" hidden></p>
             <section class="multi-stats-primary-insights" aria-labelledby="multiStatsPrimaryTitle">
-              <div class="multi-stats-section-heading"><div><span class="multi-stats-eyebrow" data-i18n="核心分布">核心分布</span><h4 id="multiStatsPrimaryTitle" data-i18n="模型请求排行">模型请求排行</h4></div><span class="multi-stats-caption" id="multiStatsPrimaryInsightCount">Top 20 模型</span></div>
+              <div class="multi-stats-section-heading"><div><span class="multi-stats-eyebrow" data-i18n="核心分布">核心分布</span><h4 id="multiStatsPrimaryTitle" data-i18n="模型请求排行">模型请求排行</h4></div><span class="multi-stats-caption" id="multiStatsPrimaryInsightCount"><span data-i18n="Top 20 模型">Top 20 模型</span></span></div>
               <div class="multi-stats-primary-grid">
-                <article class="chart-card multi-stats-main-chart" aria-label="模型请求排行"><div class="chart-container"><canvas id="multiDimensionChart"></canvas></div></article>
+                <article class="chart-card multi-stats-main-chart" aria-label="模型请求排行" data-i18n-aria-label="模型请求排行"><div class="chart-container"><canvas id="multiDimensionChart"></canvas></div></article>
                 <article class="chart-card multi-stats-main-chart multi-stats-top-combinations"><div class="multi-stats-card-heading"><div><span class="multi-stats-eyebrow" data-i18n="调用路径">调用路径</span><h4 data-i18n="主要调用链路">主要调用链路</h4></div><span class="multi-stats-caption" data-i18n="按请求量排序">按请求量排序</span></div><div id="adminStatsRelationOverview" class="stats-relation-list"></div></article>
               </div>
             </section>
@@ -1233,15 +1233,15 @@
           <div class="admin-filter-bar" style="margin-bottom:16px;">
             <div class="m-search-row">
               <input type="search" id="errorLogUserFilter" class="blora-input input" placeholder="用户 ID 或用户名..." data-i18n-placeholder="用户 ID 或用户名..." style="min-width:140px;">
-              <button type="button" class="blora-button m-filter-toggle-btn" data-variant="secondary" data-size="sm" onclick="this.closest('.admin-filter-bar')?.classList.toggle('m-filters-open')" aria-label="筛选条件" data-i18n-title="筛选条件"><span data-fluent-icon="options-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="筛选">筛选</span></button>
-              <button type="button" class="blora-button m-refresh-inline-btn" data-variant="secondary" data-size="sm" onclick="adminApp.loadErrorLogs()" aria-label="刷新" data-i18n-title="刷新"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+              <button type="button" class="blora-button m-filter-toggle-btn" data-variant="secondary" data-size="sm" onclick="this.closest('.admin-filter-bar')?.classList.toggle('m-filters-open')" aria-label="筛选条件" data-i18n-title="筛选条件" data-i18n-aria-label="筛选条件"><span data-fluent-icon="options-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="筛选">筛选</span></button>
+              <button type="button" class="blora-button m-refresh-inline-btn" data-variant="secondary" data-size="sm" onclick="adminApp.loadErrorLogs()" aria-label="刷新" data-i18n-title="刷新" data-i18n-aria-label="刷新"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
             </div>
             <input type="text" id="errorLogModelFilter" class="input m-adv-filter" placeholder="模型名称..." data-i18n-placeholder="模型名称..." style="min-width:120px;">
             <input type="text" id="errorLogProviderFilter" class="input m-adv-filter" placeholder="供应商..." data-i18n-placeholder="供应商..." style="min-width:120px;">
             <input type="number" id="errorLogStatusFilter" class="input m-adv-filter" placeholder="状态码" data-i18n-placeholder="状态码" style="width:90px;" min="100" max="599">
             <input type="text" id="errorLogTypeFilter" class="input m-adv-filter" placeholder="错误类型..." data-i18n-placeholder="错误类型..." style="min-width:120px;">
-            <label class="m-date-field m-adv-filter"><span class="m-date-label" data-i18n="开始日期">开始日期</span><input type="date" id="errorLogStartDate" class="input" aria-label="开始日期"></label>
-            <label class="m-date-field m-adv-filter"><span class="m-date-label" data-i18n="结束日期">结束日期</span><input type="date" id="errorLogEndDate" class="input" aria-label="结束日期"></label>
+            <label class="m-date-field m-adv-filter"><span class="m-date-label" data-i18n="开始日期">开始日期</span><input type="date" id="errorLogStartDate" class="input" aria-label="开始日期" data-i18n-aria-label="开始日期"></label>
+            <label class="m-date-field m-adv-filter"><span class="m-date-label" data-i18n="结束日期">结束日期</span><input type="date" id="errorLogEndDate" class="input" aria-label="结束日期" data-i18n-aria-label="结束日期"></label>
             <label class="m-switch-row m-adv-filter" style="display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted-foreground);white-space:nowrap;cursor:pointer;" title="仅显示最终返回给客户端的错误（不含队列重试中的中间失败）" data-i18n-title="仅显示最终返回给客户端的错误（不含队列重试中的中间失败）">
               <input type="checkbox" id="errorLogFinalOnly" checked><span data-i18n="仅最终错误">
               仅最终错误
@@ -1254,7 +1254,7 @@
           </div>
           <p id="errorLogRetentionHint" style="font-size:12px;color:var(--muted-foreground);margin:0 0 12px;"></p>
           <div id="errorLogsList" class="models-table">
-            <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+            <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
           </div>
           <div style="display:flex;justify-content:center;gap:8px;margin-top:16px;">
             <button type="button" id="errorLogPrevBtn" class="blora-button" data-variant="outline" data-size="sm" onclick="adminApp.loadErrorLogs(adminApp.errorLogPage - 1)" disabled><span data-i18n="上一页">上一页</span></button>
@@ -1367,10 +1367,10 @@
         </div>
 
         <div class="content-section admin-settings-section admin-settings-category-auth" id="passportInvitesSection">
-          <h2>邀请链接</h2>
-          <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;">生成时可设置使用人数、有效天数，以及加入的 Team。</p>
+          <h2><span data-i18n="邀请链接">邀请链接</span></h2>
+          <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 12px;"><span data-i18n="生成时可设置使用人数、有效天数，以及加入的 Team。">生成时可设置使用人数、有效天数，以及加入的 Team。</span></p>
           <div class="admin-filter-bar">
-            <button class="blora-button" type="button" onclick="adminApp.openInviteDialog()" data-variant="primary">生成邀请链接</button>
+            <button class="blora-button" type="button" onclick="adminApp.openInviteDialog()" data-variant="primary"><span data-i18n="生成邀请链接">生成邀请链接</span></button>
           </div>
           <div id="inviteResult" style="margin:12px 0;word-break:break-all;"></div>
           <div id="inviteList" class="users-table"></div>
@@ -1430,15 +1430,15 @@
             <div class="form-group">
               <label><span data-i18n="自动压缩">自动压缩</span></label>
               <div class="retention-threshold-grid">
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionCompressDaysRange" min="1" max="3650" step="1" aria-label="压缩数据时长" aria-valuetext="1–3650 天"><div class="retention-range-value"><input type="number" id="retentionCompressDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionCompressSizeGbRange" min="1" max="1024" step="1" aria-label="压缩数据大小" aria-valuetext="1–1024 GB"><div class="retention-range-value"><input type="number" id="retentionCompressSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
+                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionCompressDaysRange" min="1" max="3650" step="1" aria-label="压缩数据时长" aria-valuetext="1–3650 天" data-i18n-aria-label="压缩数据时长"><div class="retention-range-value"><input type="number" id="retentionCompressDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
+                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionCompressSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionCompressSizeGbRange" min="1" max="1024" step="1" aria-label="压缩数据大小" aria-valuetext="1–1024 GB" data-i18n-aria-label="压缩数据大小"><div class="retention-range-value"><input type="number" id="retentionCompressSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
               </div>
             </div>
             <div class="form-group">
               <label><span data-i18n="自动清理">自动清理</span></label>
               <div class="retention-threshold-grid">
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionPurgeDaysRange" min="1" max="3650" step="1" aria-label="清理数据时长" aria-valuetext="1–3650 天"><div class="retention-range-value"><input type="number" id="retentionPurgeDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
-                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionPurgeSizeGbRange" min="1" max="1024" step="1" aria-label="清理数据大小" aria-valuetext="1–1024 GB"><div class="retention-range-value"><input type="number" id="retentionPurgeSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
+                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeDaysEnabled"><span data-i18n="按数据时长">按数据时长</span></label><input type="range" id="retentionPurgeDaysRange" min="1" max="3650" step="1" aria-label="清理数据时长" aria-valuetext="1–3650 天" data-i18n-aria-label="清理数据时长"><div class="retention-range-value"><input type="number" id="retentionPurgeDays" class="input" min="1" max="3650" step="1"><span data-i18n="天">天</span></div></div>
+                <div class="retention-threshold-control"><label class="retention-toggle"><input type="checkbox" id="retentionPurgeSizeGbEnabled"><span data-i18n="按数据大小">按数据大小</span></label><input type="range" id="retentionPurgeSizeGbRange" min="1" max="1024" step="1" aria-label="清理数据大小" aria-valuetext="1–1024 GB" data-i18n-aria-label="清理数据大小"><div class="retention-range-value"><input type="number" id="retentionPurgeSizeGb" class="input" min="1" max="1024" step="1"><span>GB</span></div></div>
               </div>
             </div>
             <div class="form-group">
@@ -1464,8 +1464,8 @@
           <h2 data-i18n="请求额度采集">请求额度采集</h2>
           <p data-i18n="每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。">每次上游尝试保存采集任务，精细模式增加查询延迟；请求与周期追溯事实长期保留。</p>
           <form id="requestQuotaConfigForm" class="settings-form">
-            <div class="form-group"><blora-checkbox name="enabled" label="启用逐请求额度采集" checked></blora-checkbox></div>
-            <div class="form-group"><label data-i18n="采集模式">采集模式</label><blora-select name="mode" value="async"><blora-option value="async">异步持久采集</blora-option><blora-option value="strict">请求前后精细采集</blora-option></blora-select></div>
+            <div class="form-group"><blora-checkbox name="enabled" label="启用逐请求额度采集" checked data-i18n-label="启用逐请求额度采集"></blora-checkbox></div>
+            <div class="form-group"><label data-i18n="采集模式">采集模式</label><blora-select name="mode" value="async"><blora-option value="async"><span data-i18n="异步持久采集">异步持久采集</span></blora-option><blora-option value="strict"><span data-i18n="请求前后精细采集">请求前后精细采集</span></blora-option></blora-select></div>
             <div class="form-group"><label for="quotaConfig_reconciliation_seconds" data-i18n="对账等待秒数">对账等待秒数</label><input class="input" type="number" id="quotaConfig_reconciliation_seconds" name="reconciliation_seconds" min="0" max="86400" step="1" value="60" required></div>
             <div class="form-group"><label for="quotaConfig_max_tries" data-i18n="最大采集尝试次数">最大采集尝试次数</label><input class="input" type="number" id="quotaConfig_max_tries" name="max_tries" min="1" max="20" step="1" value="5" required></div>
             <div class="form-group"><label for="quotaConfig_worker_interval_ms" data-i18n="队列处理间隔（毫秒）">队列处理间隔（毫秒）</label><input class="input" type="number" id="quotaConfig_worker_interval_ms" name="worker_interval_ms" min="500" max="60000" step="1" value="2000" required></div>
@@ -1513,7 +1513,7 @@
           <h2><span data-i18n="Blora Agent 资料">Blora Agent 资料</span></h2>
           <p><span data-i18n="Agent 可以抓取管理员提供的链接并联网搜索资料。网页和文档内容会按不可信数据处理。">Agent 可以抓取管理员提供的链接并联网搜索资料。网页和文档内容会按不可信数据处理。</span></p>
           <form id="agentWebConfigForm" class="settings-form">
-            <div class="form-group"><blora-checkbox name="searchEnabled" label="启用联网搜索"></blora-checkbox></div>
+            <div class="form-group"><blora-checkbox name="searchEnabled" label="启用联网搜索" data-i18n-label="启用联网搜索"></blora-checkbox></div>
             <div class="form-group">
               <label for="agentWebProvider"><span data-i18n="搜索服务">搜索服务</span></label>
               <blora-select id="agentWebProvider" name="provider" value="tavily">
@@ -1524,7 +1524,7 @@
             </div>
             <div class="form-group">
               <label for="agentWebApiKey"><span data-i18n="API Key">API Key</span></label>
-              <input type="password" id="agentWebApiKey" class="input" autocomplete="new-password" placeholder="未配置">
+              <input type="password" id="agentWebApiKey" class="input" autocomplete="new-password" placeholder="未配置" data-i18n-placeholder="未配置">
               <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:4px;"><span data-i18n="已配置时留空可保留原密钥">已配置时留空可保留原密钥</span></small>
             </div>
             <div class="form-group">
@@ -1535,7 +1535,7 @@
               <label for="agentWebTimeout"><span data-i18n="搜索超时（毫秒）">搜索超时（毫秒）</span></label>
               <input type="number" id="agentWebTimeout" class="input" min="1000" max="15000" step="500" value="8000">
             </div>
-            <div class="form-group"><blora-checkbox name="fetchEnabled" label="允许 Agent 抓取链接" checked></blora-checkbox></div>
+            <div class="form-group"><blora-checkbox name="fetchEnabled" label="允许 Agent 抓取链接" checked data-i18n-label="允许 Agent 抓取链接"></blora-checkbox></div>
             <div class="form-group">
               <label for="agentWebTestQuery"><span data-i18n="测试查询词">测试查询词</span></label>
               <input type="text" id="agentWebTestQuery" class="input" value="CrewRouter">
@@ -1755,13 +1755,13 @@
             <button type="button" class="blora-button" data-variant="primary" onclick="adminApp.openPopupNoticeEditor()"><span data-i18n="新建弹窗">新建弹窗</span></button>
           </div>
           <div id="adminPopupNoticesList" class="cr-admin-pn-list">
-            <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+            <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
           </div>
         </div>
       </div>
 
       <!-- 移动端「更多」原生浏览页（仅 <= 640px 显示） -->
-      <div id="mobileBrowsePage" class="page lg-page mobile-browse-page" aria-label="更多功能" hidden>
+      <div id="mobileBrowsePage" class="page lg-page mobile-browse-page" aria-label="更多功能" hidden data-i18n-aria-label="更多功能">
         <div class="mobile-browse-profile">
           <div class="mobile-browse-profile__main">
             <div class="mobile-browse-profile__avatar-wrap">
@@ -1774,7 +1774,7 @@
               <span class="mobile-browse-profile__sub"><span data-i18n="管理后台">管理后台</span> <span class="brand-edition-badge" data-edition-badge hidden></span></span>
             </div>
           </div>
-          <button type="button" id="mobileBrowseLogoutBtn" class="mobile-browse-logout-btn" aria-label="登出" data-i18n-title="登出">
+          <button type="button" id="mobileBrowseLogoutBtn" class="mobile-browse-logout-btn" aria-label="登出" data-i18n-title="登出" data-i18n-aria-label="登出">
             <span data-fluent-icon="sign-out-20-regular" data-fluent-size="20" aria-hidden="true"></span>
           </button>
         </div>
@@ -1783,7 +1783,7 @@
     </main>
 
     <!-- 移动端底部悬浮 Tab 栏 -->
-    <nav id="mobileBottomTabBar" class="mobile-bottom-tabbar" aria-label="管理后台底部导航">
+    <nav id="mobileBottomTabBar" class="mobile-bottom-tabbar" aria-label="管理后台底部导航" data-i18n-aria-label="管理后台底部导航">
       <div class="mobile-bottom-tabbar__list">
         <span class="mobile-bottom-tabbar__indicator" aria-hidden="true"></span>
         <button type="button" class="mobile-bottom-tab" data-tab-page="adminStats" data-tab-index="0">
@@ -1996,7 +1996,7 @@
         <div id="providerEditorSummary" class="provider-editor-summary" aria-live="polite"></div>
         <button type="button" class="modal-close" aria-label="关闭" data-i18n-aria-label="关闭">&times;</button>
       </div>
-      <nav class="provider-editor-pages" aria-label="供应商配置分区">
+      <nav class="provider-editor-pages" aria-label="供应商配置分区" data-i18n-aria-label="供应商配置分区">
         <button type="button" class="blora-button provider-editor-nav-item" data-variant="ghost" data-provider-page="0" onclick="adminApp.setProviderEditorPage(0)"><span class="provider-editor-nav-index">1</span><span class="provider-editor-nav-copy"><strong data-i18n="基本信息">基本信息</strong><small data-i18n="名称与连接">名称与连接</small></span></button>
         <button type="button" class="blora-button provider-editor-nav-item" data-variant="ghost" data-provider-page="1" onclick="adminApp.setProviderEditorPage(1)"><span class="provider-editor-nav-index">2</span><span class="provider-editor-nav-copy"><strong data-i18n="密钥">密钥</strong><small data-i18n="Key 与刷新方式">Key 与刷新方式</small></span></button>
         <button type="button" class="blora-button provider-editor-nav-item" data-variant="ghost" data-provider-page="2" onclick="adminApp.setProviderEditorPage(2)"><span class="provider-editor-nav-index">3</span><span class="provider-editor-nav-copy"><strong data-i18n="模型与额度">模型与额度</strong><small data-i18n="列表与余额查询">列表与余额查询</small></span></button>
@@ -2132,10 +2132,10 @@
               + 添加 Key
             </span></button>
             <small style="color:var(--muted-foreground);margin-top:6px;display:block;line-height:1.5;">
-              <strong><span data-i18n="主 Key">主 Key</span></strong>（获取模型列表 / 连通性 / 额度仅用主 Key）可通过「设为主」切换，也可拖动排序调整 fallback 顺序。
-              可用 <strong><span data-i18n="禁用">禁用</span></strong> 开关临时停用某个 Key（不参与调用，但保留配置）。
+              <strong><span data-i18n="主 Key">主 Key</span></strong><span data-i18n="（获取模型列表 / 连通性 / 额度仅用主 Key）可通过「设为主」切换，也可拖动排序调整 fallback 顺序。 可用">（获取模型列表 / 连通性 / 额度仅用主 Key）可通过「设为主」切换，也可拖动排序调整 fallback 顺序。
+              可用</span> <strong><span data-i18n="禁用">禁用</span></strong> <span data-i18n="开关临时停用某个 Key（不参与调用，但保留配置）。 顺序模式：调用时按排序依次 fallback；权重模式：按权重随机选 Key，失败后再按权重从高到低 fallback。 编辑时修改 Key 文本即更新；留空该项在保存时会被忽略。">开关临时停用某个 Key（不参与调用，但保留配置）。
               顺序模式：调用时按排序依次 fallback；权重模式：按权重随机选 Key，失败后再按权重从高到低 fallback。
-              编辑时修改 Key 文本即更新；留空该项在保存时会被忽略。
+              编辑时修改 Key 文本即更新；留空该项在保存时会被忽略。</span>
             </small>
             <!-- 兼容旧逻辑：隐藏单字段 -->
             <input type="hidden" id="providerApiKey" value="">
@@ -2205,7 +2205,7 @@
               <div class="form-group">
                 <label for="providerCpaManagementUrl"><span data-i18n="CPA 管理地址">CPA 管理地址</span></label>
                 <input type="url" id="providerCpaManagementUrl" class="input" placeholder="http://127.0.0.1:8317" oninput="adminApp._resetCpaAccounts('')">
-                <small style="display:block;color:var(--muted-foreground);margin-top:4px;">公网地址须使用 HTTPS；私有地址需在服务器的 <code>CR_CPA_PRIVATE_ORIGINS</code> 中精确允许协议、主机和端口。</small>
+                <small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="公网地址须使用 HTTPS；私有地址需在服务器的">公网地址须使用 HTTPS；私有地址需在服务器的</span> <code>CR_CPA_PRIVATE_ORIGINS</code> <span data-i18n="中精确允许协议、主机和端口。">中精确允许协议、主机和端口。</span></small>
               </div>
               <div class="form-group">
                 <label for="providerCpaManagementKey"><span data-i18n="CPA 管理密钥">CPA 管理密钥</span></label>
@@ -2236,7 +2236,7 @@
                 <input type="text" id="providerArkService" class="input" value="ark" placeholder="Service">
               </div>
               <input type="text" id="providerArkAction" class="input" value="GetInferenceUsage" placeholder="Action，例如 GetInferenceUsage / GetAFPUsage" data-i18n-placeholder="Action，例如 GetInferenceUsage / GetAFPUsage" style="margin-top:8px;">
-              <textarea id="providerArkParams" class="textarea textarea-mono" rows="3" placeholder='请求参数 JSON，例如 {"StartTime":"2026-08-01","EndTime":"2026-08-15"}' style="margin-top:8px;"></textarea>
+              <textarea id="providerArkParams" class="textarea textarea-mono" rows="3" placeholder='请求参数 JSON，例如 {"StartTime":"2026-08-01","EndTime":"2026-08-15"}' style="margin-top:8px;" data-i18n-placeholder="请求参数 JSON，例如 {&quot;StartTime&quot;:&quot;2026-08-01&quot;,&quot;EndTime&quot;:&quot;2026-08-15&quot;}"></textarea>
               <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="使用火山引擎标准 HMAC-SHA256 签名，请按官方 API 文档填写具体 Action 参数。Secret Key 仅服务端保存。">使用火山引擎标准 HMAC-SHA256 签名，请按官方 API 文档填写具体 Action 参数。Secret Key 仅服务端保存。</span></small>
             </div>
             <div class="form-group" id="codexQuotaImportSection" style="display:none;">
@@ -2369,11 +2369,11 @@
               <div id="providerEndpointsList" class="provider-api-keys-list"></div>
               <button type="button" class="blora-button" id="addProviderEndpointBtn" onclick="adminApp.addProviderEndpointRow()" style="margin-top:8px;" data-variant="secondary" data-size="sm"><span data-i18n="+ 添加端点">+ 添加端点</span></button>
               <small style="color:var(--muted-foreground);margin-top:6px;display:block;line-height:1.6;">
-                <strong><span data-i18n="主端点">主端点</span></strong> 来自上方 Base URL 与 API 格式，不可在此删除；附加端点按顺序参与回退。
-                客户端请求会优先使用<strong>原生格式</strong>的端点（Chat → OpenAI、Messages → Anthropic、Responses → Responses），命中后无需协议转换。
+                <strong><span data-i18n="主端点">主端点</span></strong> <span data-i18n="来自上方 Base URL 与 API 格式，不可在此删除；附加端点按顺序参与回退。 客户端请求会优先使用">来自上方 Base URL 与 API 格式，不可在此删除；附加端点按顺序参与回退。
+                客户端请求会优先使用</span><strong><span data-i18n="原生格式">原生格式</span></strong><span data-i18n="的端点（Chat → OpenAI、Messages → Anthropic、Responses → Responses），命中后无需协议转换。 端点返回连接错误、408、429 或 5xx 时自动切换到下一个端点（流式在向客户端输出前完成切换）。 所有端点共用下方 Key 列表与顺序/权重策略；额度查询与密钥刷新脚本仍只使用主端点。 带">的端点（Chat → OpenAI、Messages → Anthropic、Responses → Responses），命中后无需协议转换。
                 端点返回连接错误、408、429 或 5xx 时自动切换到下一个端点（流式在向客户端输出前完成切换）。
                 所有端点共用下方 Key 列表与顺序/权重策略；额度查询与密钥刷新脚本仍只使用主端点。
-                带 <code>safeguards</code> 的 Anthropic 请求只会使用 Anthropic 格式的端点。
+                带</span> <code>safeguards</code> <span data-i18n="的 Anthropic 请求只会使用 Anthropic 格式的端点。">的 Anthropic 请求只会使用 Anthropic 格式的端点。</span>
               </small>
             </div>
           </div>
@@ -2695,7 +2695,7 @@
       <div class="modal-body">
         <!-- Loading -->
         <div id="quotaLoading" style="text-align:center;padding:32px 0;">
-          <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div id="quotaLoadingText" class="page-loading-text"><span data-i18n="正在查询供应商额度，请稍候...">正在查询供应商额度，请稍候...</span></div></div>
+          <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div id="quotaLoadingText" class="page-loading-text"><span data-i18n="正在查询供应商额度，请稍候...">正在查询供应商额度，请稍候...</span></div></div>
         </div>
         <!-- Error -->
         <button type="button" class="blora-button" data-variant="secondary" onclick="CrewRouterQuotaStats.open('admin', adminApp._quotaProviderId)"><span data-i18n="额度历史">额度历史</span></button>
@@ -2748,7 +2748,7 @@
         <div id="quotaScriptEditor" style="display:none;">
           <div style="margin-bottom:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <span id="quotaScriptLabel" style="font-size:14px;font-weight:600;">查询脚本</span>
+              <span id="quotaScriptLabel" style="font-size:14px;font-weight:600;"><span data-i18n="查询脚本">查询脚本</span></span>
               <div style="display:flex;gap:6px;">
                 <button class="blora-button" onclick="adminApp.resetQuotaScript()" data-variant="secondary" data-size="sm"><span data-i18n="恢复默认">恢复默认</span></button>
               </div>
@@ -2916,15 +2916,15 @@
       const primaryTabPages = new Set(['adminStats', 'adminModelLibrary', 'adminErrorLogs']);
       const ADMIN_BROWSE_GROUPS = [
         {
-          title: '核心运营',
+          title: t('核心运营'),
           keys: ['adminStats', 'adminUsers', 'adminPolicies', 'adminErrorLogs', 'adminAuditLogs'],
         },
         {
-          title: '模型与扩展',
+          title: t('模型与扩展'),
           keys: ['adminModelLibrary', 'adminPrompts', 'adminPlugins', 'external-store'],
         },
         {
-          title: '系统与返回',
+          title: t('系统与返回'),
           keys: ['adminSettings', 'external-console'],
         },
       ];
@@ -2980,9 +2980,9 @@
       const desktopHost = document.createElement('div');
       desktopHost.className = 'business-sidebar-host';
       sourceNavigation?.before(desktopHost);
-      const desktopNavigation = buildNavigation(sourceNavigation, desktopHost, '管理后台导航');
+      const desktopNavigation = buildNavigation(sourceNavigation, desktopHost, t('管理后台导航'));
       desktopHost?.after(sourceFooter);
-      const mobileNavigation = buildNavigation(sourceNavigation, drawerContent, '管理后台导航');
+      const mobileNavigation = buildNavigation(sourceNavigation, drawerContent, t('管理后台导航'));
       const mobileHeader = sourceSidebar?.querySelector('.sidebar-header')?.cloneNode(true);
       if (mobileHeader) drawerContent?.prepend(mobileHeader);
 
@@ -3006,7 +3006,7 @@
         const sourceUsername = sourceFooter?.querySelector('#username');
         const avatarSrc = (sourceAvatar && !sourceAvatar.classList.contains('avatar-fallback'))
           ? (sourceAvatar.getAttribute('src') || '') : '';
-        const usernameText = sourceUsername?.textContent?.trim() || '管理员';
+        const usernameText = sourceUsername?.textContent?.trim() || t('管理员');
         syncAvatarDisplay(
           document.getElementById('mobileTopbarAvatarImg'),
           document.getElementById('mobileTopbarAvatarInitial'),
@@ -3096,7 +3096,7 @@
         browsePage.hidden = false;
         browsePage.classList.add('active');
         if (mobileBackBtn) mobileBackBtn.hidden = true;
-        if (mobileTitle) mobileTitle.textContent = '更多';
+        if (mobileTitle) mobileTitle.textContent = t('更多');
         syncBottomTabs('');
         if (window.scrollY > 0) window.scrollTo(0, 0);
       };
@@ -3695,7 +3695,7 @@
   <div id="adminLibraryManager" class="admin-library-manager lg-scope" role="dialog" aria-modal="true" aria-labelledby="adminLibraryManagerTitle" hidden>
     <div class="admin-library-manager-panel">
       <header class="admin-library-manager-header">
-        <h2 id="adminLibraryManagerTitle">管理配置</h2>
+        <h2 id="adminLibraryManagerTitle"><span data-i18n="管理配置">管理配置</span></h2>
         <button type="button" id="adminLibraryManagerClose" class="blora-button" data-variant="secondary" aria-label="关闭管理面板" data-i18n-aria-label="关闭管理面板" data-i18n="完成并返回模型库">完成并返回模型库</button>
       </header>
       <div id="adminLibraryManagerBody" class="admin-library-manager-body"></div>
@@ -3711,7 +3711,7 @@
         <button class="modal-close" onclick="adminApp.closeTestResultModal()">&times;</button>
       </div>
       <div class="modal-body" id="adminTestResultBody">
-        <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+        <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
       </div>
 </div>
   </blora-dialog>
@@ -3724,7 +3724,7 @@
         <button class="modal-close" onclick="adminApp.closeModals()">&times;</button>
       </div>
       <div class="modal-body" id="modelUptimeModalBody">
-        <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+        <div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
       </div>
     </div>
   </blora-dialog>

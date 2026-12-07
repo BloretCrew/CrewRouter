@@ -18,6 +18,9 @@ class ThemeManager {
     this.applyTheme();
     this.bindEvents();
     this.initSystemListener();
+    // Theme button labels are rendered with t(); refresh them when the
+    // catalog arrives or the language changes.
+    document.addEventListener('i18n:ready', () => this.updateIcons());
   }
 
   initSystemListener() {

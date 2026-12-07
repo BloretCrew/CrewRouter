@@ -46,7 +46,7 @@
           </div>`;
         });
         setHTML(document.getElementById('liveActivityRows'), rows.join(''));
-        setHTML(document.getElementById('liveActivityMachines'), machines.slice(0, 8).map(machine => `<div class="live-activity-sess"><span class="live-activity-harness">${escapeHtml(machine.name || '未命名机器')}</span><span>${escapeHtml(machine.harness || '-')}</span><span>${escapeHtml(machine.last_session || '-')}</span><span class="live-activity-last">${machine.suspected_offline ? escapeHtml(t('疑似离线')) : escapeHtml(t('在线'))}</span></div>`).join(''));
+        setHTML(document.getElementById('liveActivityMachines'), machines.slice(0, 8).map(machine => `<div class="live-activity-sess"><span class="live-activity-harness">${escapeHtml(machine.name || t('未命名机器'))}</span><span>${escapeHtml(machine.harness || '-')}</span><span>${escapeHtml(machine.last_session || '-')}</span><span class="live-activity-last">${machine.suspected_offline ? escapeHtml(t('疑似离线')) : escapeHtml(t('在线'))}</span></div>`).join(''));
         setHTML(document.getElementById('liveActivitySessions'),
           sessLines.join('') || `<div class="live-activity-empty">${t('最近 5 分钟没有活跃会话')}</div>`);
       } catch (_e) {

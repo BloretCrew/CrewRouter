@@ -8,7 +8,7 @@
   if (window.CRTime) return;
 
   const DEFAULT_ZONES = [
-    { key: 'local', labelKey: '本地时间' },
+    { key: 'local', labelKey: t('本地时间') },
     { key: 'UTC', label: 'UTC' },
     { key: 'Asia/Shanghai', label: 'Asia/Shanghai' },
     { key: 'America/New_York', label: 'America/New_York' },
@@ -35,7 +35,7 @@
   }
 
   function zoneLabel(zone) {
-    if (zone.key === 'local') return window.I18N?.t ? window.I18N.t('本地时间') : '本地时间';
+    if (zone.key === 'local') return window.I18N?.t ? window.I18N.t('本地时间') : t('本地时间');
     return zone.label || zone.key;
   }
 
@@ -147,7 +147,7 @@
       <dl class="cr-time-tooltip-list">
         ${rows.map(row => `<div><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`).join('')}
       </dl>
-      <div class="cr-time-tooltip-hint">${escapeHtml(window.I18N?.t ? window.I18N.t('按浏览器时区显示') : '按浏览器时区显示')}</div>
+      <div class="cr-time-tooltip-hint">${escapeHtml(window.I18N?.t ? window.I18N.t('按浏览器时区显示') : t('按浏览器时区显示'))}</div>
     `;
     positionTooltip(el);
     tip.setAttribute('aria-hidden', 'false');

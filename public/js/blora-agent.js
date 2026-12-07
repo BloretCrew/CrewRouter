@@ -172,12 +172,12 @@
       if (link) link.hidden = this.mode !== 'manage';
       if (input) {
         input.placeholder = this.mode === 'imagine'
-          ? '描述要生成的图片'
+          ? t('描述要生成的图片')
           : (this.mode === 'manage'
-            ? '输入要求，可附加图片、PDF、Word、Excel、文本或链接'
-            : '输入消息，Enter 发送，Shift+Enter 换行');
+            ? t('输入要求，可附加图片、PDF、Word、Excel、文本或链接')
+            : t('输入消息，Enter 发送，Shift+Enter 换行'));
       }
-      if (title) title.textContent = this.mode === 'chat' && this.runLocation === 'local' ? '本机会话' : (this.mode === 'imagine' ? '图片历史' : '对话历史');
+      if (title) title.textContent = this.mode === 'chat' && this.runLocation === 'local' ? t('本机会话') : (this.mode === 'imagine' ? t('图片历史') : t('对话历史'));
       this.activeId = null;
       this.messages = [];
       this.pendingApproval = null;
@@ -414,7 +414,7 @@
       if (input) input.value = id || '';
       const model = this.models.find(item => String(item.id) === String(id));
       if (button) {
-        button.textContent = model?.name || id || t(this.mode === 'imagine' ? '还没有图像模型' : '暂无可用模型');
+        button.textContent = model?.name || id || t(this.mode === 'imagine' ? t('还没有图像模型') : t('暂无可用模型'));
         button.disabled = !this.modelsForMode().length;
       }
       this.applyThinkingControls();
@@ -472,7 +472,7 @@
         const response = await fetch('/api/user/balance', { credentials: 'same-origin' });
         const data = response.ok ? await response.json() : {};
         const label = document.getElementById('baBalance');
-        if (label) label.textContent = `${Number(data.balance || 0).toFixed(0)} 积分`;
+        if (label) label.textContent = `${Number(data.balance || 0).toFixed(0)} ${t('积分')}`;
       } catch (_) { /* 余额显示保持上次的值 */ }
     },
 
@@ -505,12 +505,12 @@
       select.replaceChildren();
       const cloud = document.createElement('blora-option');
       cloud.setAttribute('value', 'cloud');
-      cloud.textContent = '云端';
+      cloud.textContent = t('云端');
       select.appendChild(cloud);
       active.forEach(connector => {
         const option = document.createElement('blora-option');
         option.setAttribute('value', `local:${connector.id}`);
-        option.textContent = `我的电脑 · ${connector.name}${connector.online ? '' : '（离线）'}`;
+        option.textContent = `${t('我的电脑 ·')} ${connector.name}${connector.online ? '' : t('（离线）')}`;
         select.appendChild(option);
       });
       const value = this.runLocation === 'local' && this.connectorId ? `local:${this.connectorId}` : 'cloud';
@@ -539,7 +539,7 @@
       this.localStopped = false;
       this.localSequence = 0;
       const title = document.getElementById('baHistoryTitle');
-      if (title) title.textContent = local ? '本机会话' : '对话历史';
+      if (title) title.textContent = local ? t('本机会话') : t('对话历史');
       this.renderRunLocation();
       this.renderConnectorStatus();
       await this.loadHistory();
@@ -563,32 +563,32 @@
       const connector = this.connectorById(this.connectorId);
       host.hidden = false;
       host.dataset.tone = connector?.online ? 'normal' : 'danger';
-      if (!connector) host.textContent = '连接器已被移除或撤销。';
-      else if (this.localInterrupted && this.localReviewReady) host.textContent = '已记录人工核查。连接器恢复在线后可继续运行。';
-      else if (this.localInterrupted) host.textContent = '上次运行已中断，请人工核查本地状态后继续。';
-      else if (!connector.online) host.textContent = `${connector.name} 当前离线。进行中的运行会标记为中断，请人工核查后再继续。`;
-      else host.textContent = `${connector.name} 已连接，运行和审批将转发到本机 Blora。`;
+      if (!connector) host.textContent = t('连接器已被移除或撤销。');
+      else if (this.localInterrupted && this.localReviewReady) host.textContent = t('已记录人工核查。连接器恢复在线后可继续运行。');
+      else if (this.localInterrupted) host.textContent = t('上次运行已中断，请人工核查本地状态后继续。');
+      else if (!connector.online) host.textContent = `${connector.name} ${t('当前离线。进行中的运行会标记为中断，请人工核查后再继续。')}`;
+      else host.textContent = `${connector.name} ${t('已连接，运行和审批将转发到本机 Blora。')}`;
     },
 
     async openConnectorManager() {
       if (typeof Dialog === 'undefined') return;
       const escape = Dom.escapeHtml;
       const modal = Dialog.showModal({
-        title: '本地连接器',
+        title: t('本地连接器'),
         width: 720,
-        content: `<div class="ba-connector-management"><div class="ba-connector-pairing"><strong>配对新的电脑</strong><p>输入当前账号的 6 位 TOTP，生成 10 分钟有效的一次性配对码。</p><div class="form-group"><label for="baConnectorTotp">TOTP</label><input id="baConnectorTotp" class="blora-input input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div><button type="button" class="blora-button" data-variant="primary" data-generate-pairing>生成配对码</button><div data-pairing-result></div></div><div class="ba-connector-list" data-connector-list></div></div>`,
-        footer: `<button type="button" class="blora-button" data-variant="outline" data-connector-close>关闭</button>`,
+        content: `<div class="ba-connector-management"><div class="ba-connector-pairing"><strong>${t('配对新的电脑')}</strong><p>${t('输入当前账号的 6 位 TOTP，生成 10 分钟有效的一次性配对码。')}</p><div class="form-group"><label for="baConnectorTotp">TOTP</label><input id="baConnectorTotp" class="blora-input input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div><button type="button" class="blora-button" data-variant="primary" data-generate-pairing>${t('生成配对码')}</button><div data-pairing-result></div></div><div class="ba-connector-list" data-connector-list></div></div>`,
+        footer: `<button type="button" class="blora-button" data-variant="outline" data-connector-close>${t('关闭')}</button>`,
       });
       const element = modal.element;
       const list = element.querySelector('[data-connector-list]');
       const render = () => {
         if (!this.connectors.length) {
-          list.innerHTML = `<blora-empty title="还没有连接器" description="生成配对码后，在本机运行 blora-connector pair。"></blora-empty>`;
+          list.innerHTML = `<blora-empty title="${t('还没有连接器')}" description="${t('生成配对码后，在本机运行 blora-connector pair。')}"></blora-empty>`;
           return;
         }
         setHTML(list, this.connectors.map(connector => `<article class="ba-connector-card" data-connector-id="${escape(connector.id)}">`
-          + `<div><strong>${escape(connector.name)}</strong><small>${escape(connector.tokenPrefix)} · ${connector.online ? '在线' : '离线'}</small><span class="ba-connector-online" data-online="${connector.online ? 'true' : 'false'}">${connector.status === 'active' ? (connector.online ? '在线' : '离线') : '已撤销'}</span></div>`
-          + `<div class="ba-connector-card__actions">${connector.status === 'active' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${escape(connector.id)}">轮换</button><button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${escape(connector.id)}">撤销</button>` : ''}</div></article>`).join(''));
+          + `<div><strong>${escape(connector.name)}</strong><small>${escape(connector.tokenPrefix)} · ${connector.online ? t('在线') : t('离线')}</small><span class="ba-connector-online" data-online="${connector.online ? 'true' : 'false'}">${connector.status === 'active' ? (connector.online ? t('在线') : t('离线')) : t('已撤销')}</span></div>`
+          + `<div class="ba-connector-card__actions">${connector.status === 'active' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${escape(connector.id)}">${t('轮换')}</button><button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${escape(connector.id)}">${t('撤销')}</button>` : ''}</div></article>`).join(''));
       };
       render();
       await this.loadConnectors();
@@ -601,8 +601,8 @@
       element.querySelector('[data-generate-pairing]')?.addEventListener('click', async () => {
         const status = element.querySelector('[data-pairing-result]');
         const totp = element.querySelector('#baConnectorTotp')?.value.trim() || '';
-        if (!/^\d{6}$/.test(totp)) { status.textContent = '请输入 6 位 TOTP'; return; }
-        status.textContent = '正在生成...';
+        if (!/^\d{6}$/.test(totp)) { status.textContent = t('请输入 6 位 TOTP'); return; }
+        status.textContent = t('正在生成...');
         try {
           const response = await fetch('/api/connectors/pairing', {
             method: 'POST', credentials: 'same-origin',
@@ -610,11 +610,11 @@
             body: JSON.stringify({ totp }),
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || '生成配对码失败');
+          if (!response.ok) throw new Error(data.error || t('生成配对码失败'));
           const origin = /^http:\/\/localhost(?::\d+)?$/.test(location.origin)
             ? location.origin.replace('localhost', '127.0.0.1')
             : location.origin;
-          setHTML(status, `<code>${escape(data.code)}</code><p>10 分钟内有效。连接器 token 不会写入浏览器存储。</p><pre><code>blora-connector pair --server ${escape(origin)} --code ${escape(data.code)} --name ${escape(navigator.platform || 'my-computer')}</code></pre>`);
+          setHTML(status, `<code>${escape(data.code)}</code><p>${t('10 分钟内有效。连接器 token 不会写入浏览器存储。')}</p><pre><code>blora-connector pair --server ${escape(origin)} --code ${escape(data.code)} --name ${escape(navigator.platform || 'my-computer')}</code></pre>`);
         } catch (error) { status.textContent = error.message; }
       });
       list.addEventListener('click', async (event) => {
@@ -622,7 +622,7 @@
         const rotate = event.target.closest('[data-rotate]');
         if (!revoke && !rotate) return;
         const totp = element.querySelector('#baConnectorTotp')?.value.trim() || '';
-        if (!/^\d{6}$/.test(totp)) { event.target.closest('.ba-connector-card').querySelector('small').textContent = '请在上方输入 6 位 TOTP'; return; }
+        if (!/^\d{6}$/.test(totp)) { event.target.closest('.ba-connector-card').querySelector('small').textContent = t('请在上方输入 6 位 TOTP'); return; }
         const id = (revoke || rotate).dataset.revoke || (revoke || rotate).dataset.rotate;
         const action = revoke ? 'revoke' : 'rotate';
         try {
@@ -632,14 +632,14 @@
             body: JSON.stringify({ totp }),
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || '操作失败');
+          if (!response.ok) throw new Error(data.error || t('操作失败'));
           await this.loadConnectors();
           render();
           if (rotate) {
             const origin = /^http:\/\/localhost(?::\d+)?$/.test(location.origin)
               ? location.origin.replace('localhost', '127.0.0.1')
               : location.origin;
-            pendingPairingResult = `<p>旧连接已撤销。请在本机运行以下命令完成重新配对，新 token 才会写入本机。</p><code>${escape(data.code)}</code><p>10 分钟内有效。</p><pre><code>blora-connector pair --server ${escape(origin)} --code ${escape(data.code)} --name ${escape(navigator.platform || 'my-computer')}</code></pre>`;
+            pendingPairingResult = `<p>${t('旧连接已撤销。请在本机运行以下命令完成重新配对，新 token 才会写入本机。')}</p><code>${escape(data.code)}</code><p>${t('10 分钟内有效。')}</p><pre><code>blora-connector pair --server ${escape(origin)} --code ${escape(data.code)} --name ${escape(navigator.platform || 'my-computer')}</code></pre>`;
             setHTML(element.querySelector('[data-pairing-result]'), pendingPairingResult);
             if (this.connectorId === id) {
               this.runLocation = 'cloud';
@@ -660,26 +660,26 @@
         if (this.mode === 'chat' && this.runLocation === 'cloud') {
           const response = await fetch('/api/conversations', { credentials: 'same-origin' });
           this.conversations = response.ok ? await response.json() : [];
-          this.renderHistory(this.conversations, item => item.title || '新对话', item => item.model || '');
+          this.renderHistory(this.conversations, item => item.title || t('新对话'), item => item.model || '');
         } else if (this.mode === 'chat' && this.runLocation === 'local') {
           const response = await fetch('/api/connectors/threads', { credentials: 'same-origin' });
           const allThreads = response.ok ? await response.json() : [];
           this.threads = allThreads.filter(thread => thread.connectorId === this.connectorId);
-          this.renderHistory(this.threads, item => item.title || '本机会话', item => this.connectorById(item.connectorId)?.name || '本机');
+          this.renderHistory(this.threads, item => item.title || t('本机会话'), item => this.connectorById(item.connectorId)?.name || t('本机'));
         } else if (this.mode === 'imagine') {
           const response = await fetch('/api/agent/images', { credentials: 'same-origin' });
           if (response.status === 404) return this.showUnavailable();
           this.images = response.ok ? await response.json() : [];
-          this.renderHistory(this.images, item => (item.prompt || '图片').slice(0, 42), item => item.model_id || '');
+          this.renderHistory(this.images, item => (item.prompt || t('图片')).slice(0, 42), item => item.model_id || '');
         } else {
           const response = await fetch('/api/agent/manage/threads', { credentials: 'same-origin' });
           if (response.status === 403) return this.showUnavailable();
           if (response.status === 404) return this.showUnavailable();
           this.threads = response.ok ? await response.json() : [];
-          this.renderHistory(this.threads, item => item.title || '新对话', item => item.model_id || '');
+          this.renderHistory(this.threads, item => item.title || t('新对话'), item => item.model_id || '');
         }
       } catch (_) {
-        setHTML(list, `<blora-empty title="历史加载失败" description="请稍后重试。"></blora-empty>`);
+        setHTML(list, `<blora-empty title="${t('历史加载失败')}" description="${t('请稍后重试。')}"></blora-empty>`);
       }
     },
 
@@ -687,9 +687,9 @@
       const list = document.getElementById('baHistoryList');
       if (!items.length) {
         const description = this.mode === 'imagine'
-          ? '管理员可以在 Manage 里把模型标成图像。'
-          : '发送后会保存在这里。';
-        setHTML(list, `<blora-empty title="${Dom.escapeHtml(this.mode === 'imagine' ? '还没有图片' : '还没有对话')}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
+          ? t('管理员可以在 Manage 里把模型标成图像。')
+          : t('发送后会保存在这里。');
+        setHTML(list, `<blora-empty title="${Dom.escapeHtml(this.mode === 'imagine' ? t('还没有图片') : t('还没有对话'))}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
       setHTML(list, items.map(item => `
@@ -764,9 +764,9 @@
     async loadLocalThread(id) {
       this.stopLocalEvents();
       const response = await fetch(`/api/connectors/threads/${id}`, { credentials: 'same-origin' });
-      if (!response.ok) return this.appendError('本机会话加载失败');
+      if (!response.ok) return this.appendError(t('本机会话加载失败'));
       const data = await response.json();
-      if (data.connectorId !== this.connectorId) return this.appendError('该会话属于另一台电脑');
+      if (data.connectorId !== this.connectorId) return this.appendError(t('该会话属于另一台电脑'));
       this.activeId = data.id;
       this.localThreadId = data.id;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
@@ -820,8 +820,8 @@
       if (!this.messages.length && !this.localApprovals.length && !this.localInputs.length && !this.localInterrupted) {
         const title = this.mode === 'imagine' ? 'Imagine' : (this.mode === 'manage' ? 'Manage' : 'Chat');
         const description = this.mode === 'imagine'
-          ? '选择图像模型，描述想要的画面。'
-          : (this.mode === 'manage' ? '用对话管理实例。写入操作需要你点允许。' : (this.runLocation === 'local' ? '选择本机连接器，开始新的 Blora 会话。' : '选择模型，开始对话。'));
+          ? t('选择图像模型，描述想要的画面。')
+          : (this.mode === 'manage' ? t('用对话管理实例。写入操作需要你点允许。') : (this.runLocation === 'local' ? t('选择本机连接器，开始新的 Blora 会话。') : t('选择模型，开始对话。')));
         setHTML(thread, `<blora-empty title="${title}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
@@ -837,11 +837,11 @@
     localPendingHtml() {
       if (this.runLocation !== 'local') return '';
       const approvalCards = this.localApprovals.map(item => `<article class="ba-card">`
-        + `<header><span>${Dom.escapeHtml(item.capability || '本机审批')}</span><span class="blora-tag" data-variant="warning">等待审批</span></header>`
+        + `<header><span>${Dom.escapeHtml(item.capability || t('本机审批'))}</span><span class="blora-tag" data-variant="warning">${t('等待审批')}</span></header>`
         + `<pre>${Dom.escapeHtml(item.summary || '')}</pre>`
-        + `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="allow">允许</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="deny">拒绝</button></div></article>`).join('');
-      const inputCards = this.localInputs.map(item => `<article class="ba-card"><header><span>本机提问</span></header><p>${Dom.escapeHtml(item.question || '')}</p><input class="blora-input" data-local-input-answer="${Dom.escapeHtml(item.inputRequestId)}"><div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">回答</button></div></article>`).join('');
-      const interrupted = this.localInterrupted ? `<article class="ba-card"><header><span>运行已中断</span></header><p>${this.localReviewReady ? '人工核查已记录。确认连接器恢复在线后继续。' : '连接器已离线或运行停止，系统不会自动重试。请先在本机确认状态，再执行人工核查。'}</p><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-review="${Dom.escapeHtml(this.localInterrupted)}">${this.localReviewReady ? '继续运行' : '人工核查'}</button></article>` : '';
+        + `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="allow">${t('允许')}</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-local-approval="${Dom.escapeHtml(item.approvalId)}" data-run-id="${Dom.escapeHtml(item.runId)}" data-decision="deny">${t('拒绝')}</button></div></article>`).join('');
+      const inputCards = this.localInputs.map(item => `<article class="ba-card"><header><span>${t('本机提问')}</span></header><p>${Dom.escapeHtml(item.question || '')}</p><input class="blora-input" data-local-input-answer="${Dom.escapeHtml(item.inputRequestId)}"><div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`).join('');
+      const interrupted = this.localInterrupted ? `<article class="ba-card"><header><span>${t('运行已中断')}</span></header><p>${this.localReviewReady ? t('人工核查已记录。确认连接器恢复在线后继续。') : t('连接器已离线或运行停止，系统不会自动重试。请先在本机确认状态，再执行人工核查。')}</p><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-review="${Dom.escapeHtml(this.localInterrupted)}">${this.localReviewReady ? t('继续运行') : t('人工核查')}</button></article>` : '';
       return approvalCards + inputCards + interrupted;
     },
 
@@ -858,21 +858,21 @@
 
     riskLabel(flag) {
       const labels = {
-        stale: '倍率已变化',
-        disabled_model: '模型已禁用',
-        provider_disabled: '供应商已禁用',
-        output_price_mismatch: '输出价远高于输入价',
-        cache_price_mismatch: '缓存价与 10% 折扣不一致',
-        large_change: '倍率变化过大',
-        zero_price: '价格为 0',
-        tiered_pricing: '阶梯定价',
-        source_model_table: '使用了模型表价格'
+        stale: t('倍率已变化'),
+        disabled_model: t('模型已禁用'),
+        provider_disabled: t('供应商已禁用'),
+        output_price_mismatch: t('输出价远高于输入价'),
+        cache_price_mismatch: t('缓存价与 10% 折扣不一致'),
+        large_change: t('倍率变化过大'),
+        zero_price: t('价格为 0'),
+        tiered_pricing: t('阶梯定价'),
+        source_model_table: t('使用了模型表价格')
       };
       return t(labels[flag] || flag);
     },
 
     basisLabel(basis) {
-      const label = { input: '输入价', output: '输出价', single: '单一价' }[basis] || basis || '-';
+      const label = { input: t('输入价'), output: t('输出价'), single: t('单一价') }[basis] || basis || '-';
       return t(label);
     },
 
@@ -927,7 +927,7 @@
       if (pending && preview && preview.type === 'model_multiplier_batch') {
         return this.approvalCard(preview);
       }
-      const actions = pending ? `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-decision="allow">允许</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-decision="deny">拒绝</button></div>` : '';
+      const actions = pending ? `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-decision="allow">${t('允许')}</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-decision="deny">${t('拒绝')}</button></div>` : '';
       return `<article class="ba-card"><header><span>${Dom.escapeHtml(name || 'tool')}</span></header><pre>${Dom.escapeHtml(typeof body === 'string' ? body : JSON.stringify(body || {}, null, 2))}</pre>${actions}</article>`;
     },
 
@@ -960,7 +960,7 @@
       }
       const model = this.selectedModel();
       if (!model) {
-        this.appendError(this.mode === 'imagine' ? '还没有图像模型。管理员可以在 Manage 里把模型标成图像。' : '请先选择模型');
+        this.appendError(this.mode === 'imagine' ? t('还没有图像模型。管理员可以在 Manage 里把模型标成图像。') : t('请先选择模型'));
         return;
       }
       input.value = '';
@@ -982,14 +982,14 @@
     async ensureLocalThread(title) {
       if (this.localThreadId) return this.localThreadId;
       const connector = this.connectorById(this.connectorId);
-      if (!connector || !connector.online) throw new Error('所选连接器当前离线');
+      if (!connector || !connector.online) throw new Error(t('所选连接器当前离线'));
       const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions`, {
         method: 'POST', credentials: 'same-origin',
         headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ title: String(title || '本机会话').trim().slice(0, 80) || '本机会话' }),
+        body: JSON.stringify({ title: String(title || t('本机会话')).trim().slice(0, 80) || t('本机会话') }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || '创建本机会话失败');
+      if (!response.ok) throw new Error(data.error || t('创建本机会话失败'));
       this.localThreadId = data.id;
       this.activeId = data.id;
       return data.id;
@@ -997,11 +997,11 @@
 
     async sendLocal(text) {
       if (this.streaming || this.pendingApproval || this.localInterrupted) {
-        if (this.localInterrupted) this.appendError('请先完成中断运行的人工核查');
+        if (this.localInterrupted) this.appendError(t('请先完成中断运行的人工核查'));
         return;
       }
       const connector = this.connectorById(this.connectorId);
-      if (!connector || !connector.online) return this.appendError('所选连接器当前离线');
+      if (!connector || !connector.online) return this.appendError(t('所选连接器当前离线'));
       const input = document.getElementById('baInput');
       if (input) input.value = '';
       this.messages.push({ role: 'user', content: text });
@@ -1015,14 +1015,14 @@
         const requestId = `req_${crypto.randomUUID()}`;
         this.localRequestId = requestId;
         const { response, data } = await this.startLocalRunWithRecovery(threadId, requestId, text);
-        if (!response.ok) throw new Error(data.error || '启动本机运行失败');
+        if (!response.ok) throw new Error(data.error || t('启动本机运行失败'));
         this.currentRunId = data.runId || null;
         this.localStopped = data.status === 'running';
         await this.connectLocalEvents(threadId, requestId);
       } catch (error) {
         const last = this.messages[this.messages.length - 1];
         if (last?.role === 'assistant' && !last.content) this.messages.pop();
-        this.appendError(error.message || '本机运行失败');
+        this.appendError(error.message || t('本机运行失败'));
         this.setStreaming(false);
         if (this.activeId) await this.loadLocalThread(this.activeId);
       }
@@ -1046,14 +1046,14 @@
           method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: '{}',
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || '取消运行失败');
+        if (!response.ok) throw new Error(data.error || t('取消运行失败'));
         // Wait for the connector's terminal status event before closing the
         // event stream. Closing immediately can race the status relay.
         this.localStopped = true;
         this.setStreaming(false);
         this.renderThread();
       } catch (error) {
-        this.appendError(error.message || '取消运行失败');
+        this.appendError(error.message || t('取消运行失败'));
       } finally {
         if (button) button.disabled = false;
       }
@@ -1097,7 +1097,7 @@
         });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || '事件流连接失败');
+          throw new Error(data.error || t('事件流连接失败'));
         }
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -1117,7 +1117,7 @@
           }
         }
       } catch (error) {
-        if (error.name !== 'AbortError') this.appendError(error.message || '本地事件流中断');
+        if (error.name !== 'AbortError') this.appendError(error.message || t('本地事件流中断'));
       } finally {
         if (this.localEventAbort === abort) this.localEventAbort = null;
         if (!abort.signal.aborted) await this.syncLocalRun(threadId, requestId);
@@ -1237,7 +1237,7 @@
           method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ allow, runId }),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || '审批提交失败');
+        if (!response.ok) throw new Error(data.error || t('审批提交失败'));
         this.localApprovals = this.localApprovals.filter(item => item.approvalId !== approvalId);
         this.renderThread();
       } catch (error) { this.appendError(error.message); }
@@ -1252,7 +1252,7 @@
           method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ answer }),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || '回答提交失败');
+        if (!response.ok) throw new Error(data.error || t('回答提交失败'));
         this.localInputs = this.localInputs.filter(item => item.inputRequestId !== inputRequestId);
         this.renderThread();
       } catch (error) { this.appendError(error.message); }
@@ -1266,7 +1266,7 @@
             method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reviewed: true }),
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || '核查确认失败');
+          if (!response.ok) throw new Error(data.error || t('核查确认失败'));
           this.localReviewReady = true;
           this.renderConnectorStatus();
           this.renderThread();
@@ -1276,7 +1276,7 @@
           method: 'POST', credentials: 'same-origin', headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ reviewed: true }),
         });
         const resumed = await retry.json().catch(() => ({}));
-        if (!retry.ok) throw new Error(resumed.error || '连接器未恢复运行');
+        if (!retry.ok) throw new Error(resumed.error || t('连接器未恢复运行'));
         this.localInterrupted = null;
         this.localReviewReady = false;
         this.localStopped = resumed.status === 'running';
@@ -1343,7 +1343,7 @@
         });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || `请求失败 (${response.status})`);
+          throw new Error(data.error || `${t('请求失败 (')}${response.status})`);
         }
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -1360,7 +1360,7 @@
             if (data === '[DONE]') continue;
             let parsed;
             try { parsed = JSON.parse(data); } catch (_) { continue; }
-            if (parsed.error) throw new Error(parsed.error.message || '上游流式响应失败');
+            if (parsed.error) throw new Error(parsed.error.message || t('上游流式响应失败'));
             const delta = parsed.choices?.[0]?.delta;
             if (delta?.reasoning_content) reasoning += delta.reasoning_content;
             if (delta?.content) full += delta.content;
@@ -1376,9 +1376,9 @@
         if (err.name === 'AbortError') {
           if (last && last.role === 'assistant' && !last.content && !last.reasoning) this.messages.pop();
         } else if (last && last.role === 'assistant' && !last.content && !last.reasoning) {
-          last.content = err.message || '请求失败';
+          last.content = err.message || t('请求失败');
         } else {
-          this.messages.push({ role: 'assistant', content: err.message || '请求失败' });
+          this.messages.push({ role: 'assistant', content: err.message || t('请求失败') });
         }
         this.renderThread();
       } finally {
@@ -1400,7 +1400,7 @@
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            title: (payload.find(message => message.role === 'user')?.content || '新对话').slice(0, 40),
+            title: (payload.find(message => message.role === 'user')?.content || t('新对话')).slice(0, 40),
             model,
             system_prompt: system,
             temperature,
@@ -1438,11 +1438,11 @@
         });
         const data = await response.json().catch(() => ({}));
         if (response.status === 404 && !data.error) return this.showUnavailable();
-        if (!response.ok) throw new Error(data.error || `生成失败 (${response.status})`);
+        if (!response.ok) throw new Error(data.error || `${t('生成失败 (')}${response.status})`);
         this.images.unshift(data);
         this.showImage(data.id);
       } catch (err) {
-        if (err.name !== 'AbortError') this.appendError(err.message || '生成失败');
+        if (err.name !== 'AbortError') this.appendError(err.message || t('生成失败'));
       } finally {
         this.setStreaming(false);
         this.abort = null;
@@ -1498,14 +1498,14 @@
         if (response.status === 404) return this.showUnavailable();
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          const error = new Error(data.error || `请求失败 (${response.status})`);
+          const error = new Error(data.error || `${t('请求失败 (')}${response.status})`);
           error.code = data.code;
           throw error;
         }
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.includes('text/event-stream')) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || '当前模式不可用');
+          throw new Error(data.error || t('当前模式不可用'));
         }
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -1534,7 +1534,7 @@
               this.pendingApproval = event.payload;
               this.renderThread();
             }
-            if (event.type === 'run.failed') failure = event.payload?.error || '管理对话失败';
+            if (event.type === 'run.failed') failure = event.payload?.error || t('管理对话失败');
             if (event.type === 'run.completed') assistant = '';
           }
         }
@@ -1542,7 +1542,7 @@
         if (err.name !== 'AbortError') {
           failure = err.code === 'stale_multiplier'
             ? t('倍率已变化，请重新生成草案')
-            : (err.message || '请求失败');
+            : (err.message || t('请求失败'));
         }
       } finally {
         this.setStreaming(false);
@@ -1562,7 +1562,7 @@
 
     showUnavailable() {
       const thread = document.getElementById('baThread');
-      setHTML(thread, `<blora-empty title="当前模式不可用" description="这个实例没有开放对应接口。"></blora-empty>`);
+      setHTML(thread, `<blora-empty title="${t('当前模式不可用')}" description="${t('这个实例没有开放对应接口。')}"></blora-empty>`);
     },
 
     toggleHistory(open) {

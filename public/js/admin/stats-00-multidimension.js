@@ -57,23 +57,23 @@
         const rangeControl = document.getElementById('adminStatsDays');
         const periodText = rangeControl?.selectedOptions?.[0]?.textContent?.trim() || rangeControl?.value;
         if (period && periodText) period.textContent = periodText;
-        const filters = [['成员', 'multiStatsUser'], ['Team', 'multiStatsTeam'], ['模型', 'multiStatsModel'], ['供应商', 'multiStatsProvider'], ['客户端', 'multiStatsSource'], ['项目', 'multiStatsProject']];
+        const filters = [[t('成员'), 'multiStatsUser'], ['Team', 'multiStatsTeam'], [t('模型'), 'multiStatsModel'], [t('供应商'), 'multiStatsProvider'], [t('客户端'), 'multiStatsSource'], [t('项目'), 'multiStatsProject']];
         const active = filters.filter(([, id]) => document.getElementById(id)?.value).map(([label, id]) => `${label}: ${document.getElementById(id).selectedOptions?.[0]?.textContent?.trim() || document.getElementById(id).value}`);
         const summary = document.getElementById('multiStatsFilterSummary');
         if (summary) {
-          const rangeLabel = periodText || '当前周期';
+          const rangeLabel = periodText || t('当前周期');
           if (period) period.textContent = rangeLabel;
-          const defaultLabel = '全部成员、Team、模型、供应商、客户端、项目';
+          const defaultLabel = t('全部成员、Team、模型、供应商、客户端、项目');
           const summaries = active.length ? active : [defaultLabel];
           const compact = summaries.join(' · ');
           summary.textContent = compact;
           summary.title = `${rangeLabel} · ${compact}`;
         }
         const primaryInsightCount = document.getElementById('multiStatsPrimaryInsightCount');
-        if (primaryInsightCount) primaryInsightCount.textContent = `${data.dimensions?.models?.length || 0} 个模型 · ${data.relationships?.user_project?.length || 0} 条主要链路`;
+        if (primaryInsightCount) primaryInsightCount.textContent = `${data.dimensions?.models?.length || 0} ${t('个模型 ·')} ${data.relationships?.user_project?.length || 0} ${t('条主要链路')}`;
         const secondaryCount = document.getElementById('multiStatsSecondaryCount');
         const relationCount = ['user_model', 'team_model', 'project_source', 'model_provider'].reduce((sum, key) => sum + (data.relationships?.[key]?.length || 0), 0);
-        if (secondaryCount) { secondaryCount.textContent = `${relationCount} 组关系`; secondaryCount.hidden = !relationCount; }
+        if (secondaryCount) { secondaryCount.textContent = `${relationCount} ${t('组关系')}`; secondaryCount.hidden = !relationCount; }
         const secondary = document.getElementById('multiStatsSecondaryInsights');
         if (secondary && !this._multiStatsSecondaryInitialized) { secondary.open = false; this._multiStatsSecondaryInitialized = true; }
         const combinationDetails = document.getElementById('multiStatsCombinationDetails');
@@ -155,7 +155,7 @@
       const caveats = document.getElementById('adminStatsMultiCaveats');
       if (caveats) caveats.textContent = (data.caveats || []).join(' ');
       const combinationCount = document.getElementById('multiStatsCombinationCount');
-      if (combinationCount) combinationCount.textContent = `${data.combinations?.length || 0} / 500 条`;
+      if (combinationCount) combinationCount.textContent = `${data.combinations?.length || 0} ${t('/ 500 条')}`;
       this.renderMultiStatsTable(data.combinations || []);
     },
 
@@ -214,7 +214,7 @@
       if (!el) return;
       if (!rows.length) { setHTML(el, '<blora-empty title="' + t('当前筛选条件下暂无组合数据') + '"></blora-empty>'); return; }
       const sourceLabel = (source) => this._usageRequestSourceMeta(source).label;
-      setHTML(el, `<div class="blora-table-wrap multi-stats-combination-table-wrap"><table class="blora-table multi-stats-combination-table"><colgroup><col class="multi-stats-col-member"><col class="multi-stats-col-team"><col class="multi-stats-col-project"><col class="multi-stats-col-source"><col class="multi-stats-col-model"><col class="multi-stats-col-provider"><col class="multi-stats-col-requests"><col class="multi-stats-col-tokens"><col class="multi-stats-col-cost"><col class="multi-stats-col-latency"></colgroup><thead><tr><th>${t('成员')}</th><th>Team</th><th>项目</th><th>客户端</th><th>模型</th><th>供应商</th><th>请求</th><th>Token</th><th>积分</th><th>平均延迟</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.user_name || t('未知成员'))}</td><td>${escapeHtml(row.team_name || t('未分配 Team'))}</td><td>${escapeHtml(row.workspace_path === '__unknown__' ? t('未识别项目') : (row.workspace_path || t('未识别项目')))}</td><td>${escapeHtml(sourceLabel(row.request_source))}</td><td>${escapeHtml(row.model_name || t('未知模型'))}</td><td>${renderProviderNameTag(row.provider_name) || '<span class="model-provider-missing">' + t('未知供应商') + '</span>'}</td><td>${Number(row.requests || 0).toLocaleString()}</td><td title="${Number(row.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(row.tokens || 0))}</td><td>${Number(row.cost || 0).toFixed(4)}</td><td>${row.avg_latency == null ? '-' : `${Math.round(Number(row.avg_latency))}ms`}</td></tr>`).join('')}</tbody></table></div>`);
+      setHTML(el, `<div class="blora-table-wrap multi-stats-combination-table-wrap"><table class="blora-table multi-stats-combination-table"><colgroup><col class="multi-stats-col-member"><col class="multi-stats-col-team"><col class="multi-stats-col-project"><col class="multi-stats-col-source"><col class="multi-stats-col-model"><col class="multi-stats-col-provider"><col class="multi-stats-col-requests"><col class="multi-stats-col-tokens"><col class="multi-stats-col-cost"><col class="multi-stats-col-latency"></colgroup><thead><tr><th>${t('成员')}</th><th>Team</th><th>${t('项目')}</th><th>${t('客户端')}</th><th>${t('模型')}</th><th>${t('供应商')}</th><th>${t('请求')}</th><th>Token</th><th>${t('积分')}</th><th>${t('平均延迟')}</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.user_name || t('未知成员'))}</td><td>${escapeHtml(row.team_name || t('未分配 Team'))}</td><td>${escapeHtml(row.workspace_path === '__unknown__' ? t('未识别项目') : (row.workspace_path || t('未识别项目')))}</td><td>${escapeHtml(sourceLabel(row.request_source))}</td><td>${escapeHtml(row.model_name || t('未知模型'))}</td><td>${renderProviderNameTag(row.provider_name) || '<span class="model-provider-missing">' + t('未知供应商') + '</span>'}</td><td>${Number(row.requests || 0).toLocaleString()}</td><td title="${Number(row.tokens || 0).toLocaleString()}">${this._formatBigNumber(Number(row.tokens || 0))}</td><td>${Number(row.cost || 0).toFixed(4)}</td><td>${row.avg_latency == null ? '-' : `${Math.round(Number(row.avg_latency))}ms`}</td></tr>`).join('')}</tbody></table></div>`);
     },
 
     async loadStats() {
@@ -287,17 +287,17 @@
           this._statsDailyTableSig = tableSig;
           setHTML(container, `
             <div style="background:var(--muted);border-radius:12px;padding:20px;">
-              <h3 style="margin:0 0 16px 0;font-size:14px;">每日详细统计</h3>
+              <h3 style="margin:0 0 16px 0;font-size:14px;">${t('每日详细统计')}</h3>
               <div style="overflow-x:auto;overflow-y:hidden;">
                 <table>
                   <thead>
                     <tr>
-                      <th>日期</th>
-                      <th>请求数</th>
-                      <th>Token使用量</th>
-                      <th>缓存命中</th>
-                      <th>积分</th>
-                      <th>平均Token/请求</th>
+                      <th>${t('日期')}</th>
+                      <th>${t('请求数')}</th>
+                      <th>${t('Token使用量')}</th>
+                      <th>${t('缓存命中')}</th>
+                      <th>${t('积分')}</th>
+                      <th>${t('平均Token/请求')}</th>
                     </tr>
                   </thead>
                   <tbody>

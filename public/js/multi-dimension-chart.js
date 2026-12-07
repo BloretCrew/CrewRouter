@@ -1,8 +1,8 @@
 (function () {
   const dimensions = {
-    user: '成员', team: 'Team', project: '项目', source: '客户端', model: '模型', provider: '供应商', key: '平台 API Key', account: '额度账户', kind: '额度类型', unit: '单位', window: '窗口', date: '日期'
+    user: t('成员'), team: 'Team', project: t('项目'), source: t('客户端'), model: t('模型'), provider: t('供应商'), key: '平台 API Key', account: t('额度账户'), kind: t('额度类型'), unit: t('单位'), window: t('窗口'), date: t('日期')
   };
-  const metrics = { requests: '请求数', tokens: 'Token', cost: '积分', remaining: '剩余额度', used: '已用', total: '总额度', used_percent: '窗口使用率', observed_consumption: '观测消耗', percent_change: '使用率变化（百分点）' };
+  const metrics = { requests: t('请求数'), tokens: 'Token', cost: t('积分'), remaining: t('剩余额度'), used: t('已用'), total: t('总额度'), used_percent: t('窗口使用率'), observed_consumption: t('观测消耗'), percent_change: t('使用率变化（百分点）') };
   const tr = key => window.I18N?.t(key) || key;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   const destroy = id => { (instances.get(id) || []).forEach(chart => chart.destroy()); instances.delete(id); };
@@ -18,9 +18,9 @@
   }
   function displayLabel(key, value) {
     if (value === '__unknown__') return tr('未识别项目');
-    if (key === 'source') return tr(({ grok: 'Grok', codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness', unknown: '未知/其他' })[value] || value || '未知/其他');
-    if (key === 'kind') return tr(({ balance: '余额', window: '使用率窗口', status: '查询状态' })[value] || value || '未知');
-    if (key === 'window') return tr(({ primary: '主窗口', secondary: '次窗口', daily: '每日', weekly: '每周', monthly: '每月', five_hour: '5 小时', seven_day: '7 天', 'account-primary': '账户主要额度', 'account-secondary': '账户次要额度', '5h': '5 小时', '7d': '7 天' })[value] || value || '无窗口');
+    if (key === 'source') return tr(({ grok: 'Grok', codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness', unknown: t('未知/其他') })[value] || value || t('未知/其他'));
+    if (key === 'kind') return tr(({ balance: t('余额'), window: t('使用率窗口'), status: '查询状态' })[value] || value || t('未知'));
+    if (key === 'window') return tr(({ primary: t('主窗口'), secondary: t('次窗口'), daily: t('每日'), weekly: t('每周'), monthly: t('每月'), five_hour: t('5 小时'), seven_day: t('7 天'), 'account-primary': t('账户主要额度'), 'account-secondary': t('账户次要额度'), '5h': t('5 小时'), '7d': t('7 天') })[value] || value || t('无窗口'));
     if (key === 'unit' && value === 'percent') return '%';
     return value || tr('未知');
   }
@@ -36,12 +36,12 @@
     container.innerHTML = '';
     const quota = result.data_source === 'quota';
     if (!rows.length && !result.provider_quota?.accounts?.length) {
-      container.innerHTML = '<p class="stats-insight-empty">当前条件下暂无数据</p>';
+      container.innerHTML = `<p class="stats-insight-empty">${t('当前条件下暂无数据')}</p>`;
       return;
     }
     const format = row => { const value = quota ? row.value : row[result.metric]; return value == null ? tr('未知') : Number(value).toLocaleString(undefined, {maximumFractionDigits: quota ? (['used_percent', 'percent_change'].includes(result.metric) ? 0 : 2) : (result.metric === 'cost' ? 4 : 0)}) + (quota ? ' ' + (['used_percent','percent_change'].includes(result.metric) ? (result.metric === 'percent_change' ? tr('百分点') : '%') : row.unit || tr('未知单位')) : ''); };
     const names = rows.map(row => (row.labels || []).map((label, index) => displayLabel(result.dimensions[index], label)).join(' / '));
-    const requestTable = `<div class="multi-dimension-table-wrap"><table><thead><tr><th>${escape(result.dimensions.map(key => tr(dimensions[key] || key)).join(' / '))}</th><th>${escape(tr(metrics[result.metric]))}</th><th>${escape(tr('数据质量'))}</th></tr></thead><tbody>${rows.map((row,i) => `<tr><td>${escape(names[i])}</td><td>${escape(format(row))}</td><td>${escape(tr(({reset:'周期重置',gap:'采样缺口',backfill:'历史回补',adjustment:'额度调整',initial:'首次观测',window_change:'窗口变化',observed_consumption:'观测消耗',success:'正常',partial:'部分成功',failed:'查询失败'})[row.quality?.last_event || row.quality?.event || row.status] || '—'))}</td></tr>`).join('')}</tbody></table></div>`;
+    const requestTable = `<div class="multi-dimension-table-wrap"><table><thead><tr><th>${escape(result.dimensions.map(key => tr(dimensions[key] || key)).join(' / '))}</th><th>${escape(tr(metrics[result.metric]))}</th><th>${escape(tr('数据质量'))}</th></tr></thead><tbody>${rows.map((row,i) => `<tr><td>${escape(names[i])}</td><td>${escape(format(row))}</td><td>${escape(tr(({reset:t('周期重置'),gap:t('采样缺口'),backfill:t('历史回补'),adjustment:t('额度调整'),initial:t('首次观测'),window_change:t('窗口变化'),observed_consumption:t('观测消耗'),success:t('正常'),partial:t('部分成功'),failed:t('查询失败')})[row.quality?.last_event || row.quality?.event || row.status] || '—'))}</td></tr>`).join('')}</tbody></table></div>`;
     container.innerHTML = requestTable;
     if (!window.Chart) return;
     const quotaRows = (result.provider_quota?.accounts || []).filter(row => row.kind !== 'status').map(row => {
@@ -125,7 +125,7 @@
       memberTable.className = 'multi-dimension-table-wrap quota-member-estimate-wrap';
       const estimateStatus = result.quota_estimate_status || (estimates.length ? 'ok' : 'empty');
       const estimateSummary = estimateStatus === 'truncated' ? tr('估算结果已达到安全上限') : estimateStatus === 'empty' ? tr('没有可估算的供应商额度') : `${memberNames.length} ${tr('个成员')} · ${estimates.length} ${tr('条估算')}`;
-      memberTable.innerHTML = `<div class="quota-member-estimate-heading"><strong>${escape(tr('成员额度估算明细'))}</strong><span>${escape(estimateSummary)}</span></div>${estimates.length ? `<table><thead><tr><th>${escape(tr(result.dimensions.map(key => tr(dimensions[key] || key)).join(' / ')))}</th><th>${escape(tr('供应商'))}</th><th>${escape(tr('额度类型 / 窗口'))}</th><th>${escape(tr('估算额度使用'))}</th><th>${escape(tr('计算依据'))}</th></tr></thead><tbody>${estimates.map(estimate => `<tr><td>${escape(estimate.category_labels?.join(' / ') || estimate.user_name)}</td><td>${escape(estimate.provider_name || estimate.provider_id)}</td><td>${escape(tr(estimate.kind === 'window' ? '窗口' : '余额'))}${estimate.window_key ? ` / ${escape(displayLabel('window', estimate.window_key))}` : ''}</td><td><strong>${escape(Number(estimate.estimated_value).toLocaleString())} ${escape(displayLabel('unit', estimate.unit))}</strong><small>${escape(Number(estimate.estimated_percent).toFixed(1))}% · ${escape(tr(estimate.kind === 'window' ? '窗口使用率' : '余额使用率'))}</small></td><td>${escape(tr(estimate.share_label || estimate.share_basis))} 占比估算</td></tr>`).join('')}</tbody></table>` : `<p class="stats-insight-empty">${escape(estimateStatus === 'truncated' ? result.quota_estimate_caveat || tr('估算结果不完整，请缩小筛选范围') : tr('当前筛选范围内没有可用的供应商额度，无法估算成员额度'))}</p>`}`;
+      memberTable.innerHTML = `<div class="quota-member-estimate-heading"><strong>${escape(tr('成员额度估算明细'))}</strong><span>${escape(estimateSummary)}</span></div>${estimates.length ? `<table><thead><tr><th>${escape(tr(result.dimensions.map(key => tr(dimensions[key] || key)).join(' / ')))}</th><th>${escape(tr('供应商'))}</th><th>${escape(tr('额度类型 / 窗口'))}</th><th>${escape(tr('估算额度使用'))}</th><th>${escape(tr('计算依据'))}</th></tr></thead><tbody>${estimates.map(estimate => `<tr><td>${escape(estimate.category_labels?.join(' / ') || estimate.user_name)}</td><td>${escape(estimate.provider_name || estimate.provider_id)}</td><td>${escape(tr(estimate.kind === 'window' ? t('窗口') : t('余额')))}${estimate.window_key ? ` / ${escape(displayLabel('window', estimate.window_key))}` : ''}</td><td><strong>${escape(Number(estimate.estimated_value).toLocaleString())} ${escape(displayLabel('unit', estimate.unit))}</strong><small>${escape(Number(estimate.estimated_percent).toFixed(1))}% · ${escape(tr(estimate.kind === 'window' ? t('窗口使用率') : t('余额使用率')))}</small></td><td>${escape(tr(estimate.share_label || estimate.share_basis))} ${t('占比估算')}</td></tr>`).join('')}</tbody></table>` : `<p class="stats-insight-empty">${escape(estimateStatus === 'truncated' ? result.quota_estimate_caveat || tr('估算结果不完整，请缩小筛选范围') : tr('当前筛选范围内没有可用的供应商额度，无法估算成员额度'))}</p>`}`;
       container.append(memberTable);
       const caveat = document.createElement('p');
       caveat.className = 'stats-insight-empty';
@@ -197,18 +197,18 @@
       destroy(targetId);
       renderedResultSignatures.delete(targetId);
       document.getElementById(targetId).replaceChildren();
-      status.textContent = '请至少选择一个维度';
+      status.textContent = t('请至少选择一个维度');
       return;
     }
     const resultContainer = document.getElementById(targetId);
     const estimatingMembers = scope === 'admin' && includeQuota && hasMemberDimension && quotaModeControl?.value === 'member_estimate';
-    status.textContent = estimatingMembers ? '正在按供应商分摊成员额度，请稍候…' : '正在加载...';
+    status.textContent = estimatingMembers ? t('正在按供应商分摊成员额度，请稍候…') : t('正在加载...');
     if (estimatingMembers && resultContainer?.prepend) {
       resultContainer.querySelector('.quota-member-estimate-loading')?.remove();
       const loader = document.createElement('p');
       loader.className = 'stats-insight-empty quota-member-estimate-loading';
       loader.setAttribute('role', 'status');
-      loader.textContent = '正在计算成员额度估算，数据较多时可能需要一些时间…';
+      loader.textContent = t('正在计算成员额度估算，数据较多时可能需要一些时间…');
       resultContainer.prepend(loader);
       requestAnimationFrame(() => resultContainer.classList.add('is-estimate-loading'));
     }
@@ -221,7 +221,7 @@
         const start = document.getElementById('statsStartDate')?.value;
         const end = document.getElementById('statsEndDate')?.value;
         if (!start || !end) {
-          status.textContent = '请选择自定义时间范围';
+          status.textContent = t('请选择自定义时间范围');
           return;
         }
         params.delete('days');
@@ -237,15 +237,15 @@
       }
       const response = await fetch(`/api/${scope}/stats/multi-dimension?${params}`);
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || '加载失败');
+      if (!response.ok) throw new Error(data.error || t('加载失败'));
       if (Number(root.dataset.requestSeq) !== seq) return;
       const summary = document.getElementById(scope === 'admin' ? 'multiDimensionResultSummary' : 'userMultiDimensionResultSummary');
       if (data.quota_estimate_status === 'truncated') {
-        status.textContent = data.quota_estimate_caveat || '额度估算已触及安全上限，结果可能不完整。';
+        status.textContent = data.quota_estimate_caveat || t('额度估算已触及安全上限，结果可能不完整。');
       } else if (data.quota_mode === 'member_estimate') {
-        status.textContent = `成员额度估算完成 · ${data.quota_estimates?.length || 0} 条估算`;
+        status.textContent = `${t('成员额度估算完成 ·')} ${data.quota_estimates?.length || 0} ${t('条估算')}`;
       } else {
-        status.textContent = isQuota ? `展示 ${data.rows.length} 个额度组合` : `展示 ${data.rows.length} 个组合（最多 30 个）${includeQuota ? ' · 供应商额度为账户参照，不分摊到个人' : ''}`;
+        status.textContent = isQuota ? `${t('展示')} ${data.rows.length} ${t('个额度组合')}` : `${t('展示')} ${data.rows.length} ${t('个组合（最多 30 个）')}${includeQuota ? t(' · 供应商额度为账户参照，不分摊到个人') : ''}`;
       }
       if (summary) summary.textContent = status.textContent;
       render(targetId, data);
@@ -255,7 +255,7 @@
         resultContainer?.classList?.remove('is-estimate-loading');
         destroy(targetId);
         document.getElementById(targetId).replaceChildren();
-        status.textContent = error.message || '加载失败';
+        status.textContent = error.message || t('加载失败');
         if (estimatingMembers) {
           const errorState = document.createElement('p');
           errorState.className = 'stats-insight-empty quota-member-estimate-error';

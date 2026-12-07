@@ -664,7 +664,7 @@
             return `<div class="stats-insight-item">
               <span class="stats-insight-rank">${medal}</span>
               <span class="stats-insight-name">${modelName}</span>
-              <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
+              <span class="stats-insight-value">${requests.toLocaleString()} ${t('次')}</span>
             </div>`;
           }).join(''));
         } else {
@@ -685,7 +685,7 @@
             return `<div class="stats-insight-item">
               <span class="stats-insight-rank">${i === 0 ? '<span data-fluent-icon="trophy-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : i === 1 ? '<span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span>' : '<span data-fluent-icon="data-bar-vertical-16-regular" data-fluent-size="16" aria-hidden="true"></span>'}</span>
               <span class="stats-insight-name">${timeRange}</span>
-              <span class="stats-insight-value">${requests.toLocaleString()} 次</span>
+              <span class="stats-insight-value">${requests.toLocaleString()} ${t('次')}</span>
             </div>`;
           }).join(''));
         } else {
@@ -759,17 +759,17 @@
         setHTML(costTrendContainer, `
           <div class="stats-insight-item">
             <span class="stats-insight-rank">💰</span>
-            <span class="stats-insight-name">最近 7 天</span>
-            <span class="stats-insight-value">${recent7Cost.toFixed(4)} 积分</span>
+            <span class="stats-insight-name">${t('最近 7 天')}</span>
+            <span class="stats-insight-value">${recent7Cost.toFixed(4)} ${t('积分')}</span>
           </div>
           <div class="stats-insight-item">
             <span class="stats-insight-rank">📅</span>
-            <span class="stats-insight-name">前 7 天</span>
-            <span class="stats-insight-value">${prev7Cost.toFixed(4)} 积分</span>
+            <span class="stats-insight-name">${t('前 7 天')}</span>
+            <span class="stats-insight-value">${prev7Cost.toFixed(4)} ${t('积分')}</span>
           </div>
           <div class="stats-insight-item">
             <span class="stats-insight-rank">${isUp ? '📈' : '📉'}</span>
-            <span class="stats-insight-name">环比变化</span>
+            <span class="stats-insight-name">${t('环比变化')}</span>
             <span class="stats-insight-value ${isUp ? 'trend-up-text' : 'trend-down-text'}">${isUp ? '+' : ''}${change}%</span>
           </div>`);
       }
@@ -788,22 +788,22 @@
         setHTML(keyMetricsContainer, `
           <div class="stats-insight-item">
             <span class="stats-insight-rank">📊</span>
-            <span class="stats-insight-name">日均请求</span>
+            <span class="stats-insight-name">${t('日均请求')}</span>
             <span class="stats-insight-value">${Math.round(totalReqs / days).toLocaleString()}</span>
           </div>
           <div class="stats-insight-item">
             <span class="stats-insight-rank">🎯</span>
-            <span class="stats-insight-name">平均 Token/请求</span>
+            <span class="stats-insight-name">${t('平均 Token/请求')}</span>
             <span class="stats-insight-value">${totalReqs > 0 ? this._formatBigNumber(Math.round(totalTokens / totalReqs)) : 0}</span>
           </div>
           <div class="stats-insight-item">
             <span class="stats-insight-rank">💵</span>
-            <span class="stats-insight-name">日均积分</span>
-            <span class="stats-insight-value">${(totalCost / days).toFixed(4)} 积分</span>
+            <span class="stats-insight-name">${t('日均积分')}</span>
+            <span class="stats-insight-value">${(totalCost / days).toFixed(4)} ${t('积分')}</span>
           </div>
           <div class="stats-insight-item">
             <span class="stats-insight-rank">⏱️</span>
-            <span class="stats-insight-name">平均延迟</span>
+            <span class="stats-insight-name">${t('平均延迟')}</span>
             <span class="stats-insight-value">${Math.round(avgLatency)}ms</span>
           </div>`);
       }

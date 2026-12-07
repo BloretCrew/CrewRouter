@@ -306,7 +306,7 @@
         <div class="pg-welcome">
           <span data-fluent-icon="chat-32-regular" data-fluent-size="32" style="margin-bottom:16px;opacity:0.6;color:var(--brand-blue)" aria-hidden="true"></span>
           <h2>Crant AI Playground</h2>
-          <p>选择模型，开始对话。按 Enter 发送，Shift+Enter 换行。</p>
+          <p>${t('选择模型，开始对话。按 Enter 发送，Shift+Enter 换行。')}</p>
         </div>`);
       return;
     }
@@ -354,8 +354,8 @@
         <div class="pg-thinking pg-thinking-collapsed">
           <div class="pg-thinking-toggle" onclick="this.parentElement.classList.toggle('pg-thinking-expanded')">
             <span class="pg-thinking-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            <span>思考过程</span>
-            <span class="pg-thinking-status">已完成</span>
+            <span>${t('思考过程')}</span>
+            <span class="pg-thinking-status">${t('已完成')}</span>
           </div>
           <div class="pg-thinking-content">${this.renderMarkdown(msg.reasoning)}</div>
         </div>`;
@@ -494,8 +494,8 @@
       <div class="pg-thinking pg-thinking-expanded">
         <div class="pg-thinking-toggle" onclick="this.parentElement.classList.toggle('pg-thinking-expanded')">
           <span class="pg-thinking-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-          <span>思考过程</span>
-          <span class="pg-thinking-status">思考中...</span>
+          <span>${t('思考过程')}</span>
+          <span class="pg-thinking-status">${t('思考中...')}</span>
         </div>
         <div class="pg-thinking-content">${this.renderMarkdown(reasoning)}</div>
       </div>
@@ -543,29 +543,29 @@
     setHTML(menu, `
       <div class="pg-context-menu-item" data-action="copy-text">
         <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-        复制纯文本
+        ${t('复制纯文本')}
       </div>
       <div class="pg-context-menu-item" data-action="copy-rich">
         <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-        复制富文本
+        ${t('复制富文本')}
       </div>
       <div class="pg-context-menu-item" data-action="copy-md">
         <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-        复制 Markdown
+        ${t('复制 Markdown')}
       </div>
       <div class="pg-context-menu-separator"></div>
       <div class="pg-context-menu-item" data-action="reply">
         <span data-fluent-icon="arrow-reply-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-        回复
+        ${t('回复')}
       </div>
       <div class="pg-context-menu-item" data-action="fork">
         <span data-fluent-icon="branch-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-        Fork 对话
+        ${t('Fork 对话')}
       </div>
       <div class="pg-context-menu-separator"></div>
       <div class="pg-context-menu-item pg-context-menu-danger" data-action="delete">
         <span data-fluent-icon="delete-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-        删除消息
+        ${t('删除消息')}
       </div>
     `);
     document.body.appendChild(menu);

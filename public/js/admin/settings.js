@@ -258,12 +258,12 @@
       set('Cache', activity.cache_hit_ratio == null ? '—' : percent.format(activity.cache_hit_ratio));
       renderMeter('CacheMeter', activity.cache_hit_ratio, 1);
       renderMetrics('Sessions', [
-        ['客户端连接总数', connections.database_total], ['执行中', connections.running],
-        ['空闲', connections.idle], ['事务内空闲', connections.idle_in_transaction],
-        ['等待锁', connections.waiting_on_lock], ['状态未知', connections.unknown],
+        [t('客户端连接总数'), connections.database_total], [t('执行中'), connections.running],
+        [t('空闲'), connections.idle], [t('事务内空闲'), connections.idle_in_transaction],
+        [t('等待锁'), connections.waiting_on_lock], [t('状态未知'), connections.unknown],
       ]);
       renderMetrics('Activity', [
-        ['事务提交', activity.commits], ['事务回滚', activity.rollbacks], ['死锁次数', activity.deadlocks],
+        [t('事务提交'), activity.commits], [t('事务回滚'), activity.rollbacks], [t('死锁次数'), activity.deadlocks],
       ]);
       set('Reset', t('统计重置时间') + ' · ' + (activity.stats_reset ? formatTime(activity.stats_reset) : t('无记录')));
 
@@ -273,7 +273,7 @@
       const table = document.createElement('table');
       table.className = 'data-table';
       const heading = table.createTHead().insertRow();
-      for (const label of ['数据表', '总占用', '索引占用', '估算有效行', '估算死元组', '上次清理']) {
+      for (const label of [t('数据表'), t('总占用'), t('索引占用'), t('估算有效行'), t('估算死元组'), t('上次清理')]) {
         const th = document.createElement('th');
         th.scope = 'col';
         th.textContent = t(label);
@@ -312,7 +312,7 @@
       if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
       const response = await fetch(url, { credentials: 'same-origin', ...options, headers });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+      if (!response.ok) throw new Error(data.error || `${t('请求失败（')}${response.status}）`);
       return data;
     },
 
@@ -667,7 +667,7 @@
       container.innerHTML = modelList.map(m => `
         <span class="model-tag" data-model="${escapeHtml(m)}" style="display:inline-flex;align-items:center;gap:4px;background:var(--primary);color:#fff;padding:2px 10px;border-radius:12px;font-size:12px;">
           ${escapeHtml(m)}
-          ${m !== 'fusion' ? '<span class="model-tag-remove" style="cursor:pointer;margin-left:2px;opacity:0.7;" title="删除">&times;</span>' : ''}
+          ${m !== 'fusion' ? `<span class="model-tag-remove" style="cursor:pointer;margin-left:2px;opacity:0.7;" title="${t('删除')}">&times;</span>` : ''}
         </span>
       `).join('');
 

@@ -42,13 +42,13 @@
           <thead>
             <tr>
               <th class="blora-table-select-col"><label class="blora-table-check"><input type="checkbox" aria-label="${t('全选')}" onchange="app.toggleSelectAllMyTeamModels(this.checked)"></label></th>
-              <th>模型名称</th>
-              <th>上游模型ID</th>
-              <th>供应商</th>
-              <th>系列</th>
-              <th>倍率</th>
-              <th>状态</th>
-              <th data-blora-fixed="right">操作</th>
+              <th>${t('模型名称')}</th>
+              <th>${t('上游模型ID')}</th>
+              <th>${t('供应商')}</th>
+              <th>${t('系列')}</th>
+              <th>${t('倍率')}</th>
+              <th>${t('状态')}</th>
+              <th data-blora-fixed="right">${t('操作')}</th>
             </tr>
           </thead>
           <tbody>
@@ -352,7 +352,7 @@
       const modal = Dialog.showModal({
         title: t('快速添加供应商到系统'),
         content: `
-          <p style="color:var(--muted-foreground);font-size:13px;line-height:1.5;">${escapeHtml(t(this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local' ? '粘贴供应商接入信息。继续后会用你的 CrewRouter Key 当前模型解析，并添加供应商。' : '粘贴供应商接入信息。继续后会用你的 CrewRouter Key 当前模型解析，并添加为系统供应商。'))}</p>
+          <p style="color:var(--muted-foreground);font-size:13px;line-height:1.5;">${escapeHtml(t(this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local' ? t('粘贴供应商接入信息。继续后会用你的 CrewRouter Key 当前模型解析，并添加供应商。') : t('粘贴供应商接入信息。继续后会用你的 CrewRouter Key 当前模型解析，并添加为系统供应商。')))}</p>
           <textarea id="quickAddProviderText" class="blora-input" rows="8" placeholder="${escapeHtml(t('例如名称、Base URL、API Key，或一段配置、curl、环境变量'))}" style="width:100%;box-sizing:border-box;resize:vertical;min-height:160px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px;line-height:1.5;"></textarea>
           <p id="quickAddProviderError" role="alert" style="display:none;color:var(--destructive);font-size:13px;"></p>
         `,
@@ -547,8 +547,8 @@
       const container = document.getElementById('providerListContainer');
       setHTML(container, `
         <div class="provider-list-item custom" onclick="app.selectProvider('custom')">
-          <span class="provider-list-name">列表中没有我想要添加的供应商</span>
-          <span class="provider-list-url">手动填写 →</span>
+          <span class="provider-list-name">${t('列表中没有我想要添加的供应商')}</span>
+          <span class="provider-list-url">${t('手动填写 →')}</span>
         </div>
         ${providers.map(p => `
           <div class="provider-list-item" onclick="app.selectProvider('${this._jsString(p.id)}')">

@@ -354,13 +354,13 @@ async loadProviderQuota() {
                     <span class="lib-ping" data-provider-id="${escapeHtml(String(provider.provider_id))}"></span>
                     <button type="button" class="blora-button model-action-icon" data-variant="ghost" data-size="icon" title="${t('检测连通性')}" aria-label="${t('检测连通性')}" onclick="event.stopPropagation();app.pingLibraryProvider('${this._jsString(provider.provider_id)}')"><span data-fluent-icon="plug-connected-20-regular" data-fluent-size="20" aria-hidden="true"></span></button>
                     ${this._renderLibraryMoreMenu(providerMoreItems)}
-                    <span class="ml-provider-model-count">${displayCount} 个模型</span>
+                    <span class="ml-provider-model-count">${displayCount} ${t('个模型')}</span>
                   </div>
                 </div>
                 <div class="model-library-list">
                     ${hasModels
                       ? `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
-                          <span class="placeholder-text">${provider.models.length} 个模型</span>
+                          <span class="placeholder-text">${provider.models.length} ${t('个模型')}</span>
                         </div>`
                       : `<div class="model-library-placeholder" data-placeholder="${escapeHtml(providerKey)}">
                           <span class="placeholder-text">${provider.models_loaded ? t('该供应商下暂无模型') : t('加载中…')}</span>

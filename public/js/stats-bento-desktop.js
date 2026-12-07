@@ -69,67 +69,67 @@
 
   const DESKTOP_SCHEMAS = {
     userStats: {
-      title: '自定义统计看板',
+      title: t('自定义统计看板'),
       pills: [
-        { id: 'pulse', label: '趋势脉冲入口', desc: '顶部快捷图标胶囊' },
-        { id: 'score', label: '缓存命中 / 识别率', desc: '环形效率评分徽章' },
-        { id: 'todayReqs', label: '今日请求', desc: '三环微缩与今日请求数' },
-        { id: 'pill3', label: '平均延迟', desc: '当前周期平均响应延迟' },
-        { id: 'pill4', label: '总 Token', desc: '周期累计 Token 消耗' },
-        { id: 'cost', label: '累计积分', desc: '周期累计积分消耗' }
+        { id: 'pulse', label: t('趋势脉冲入口'), desc: t('顶部快捷图标胶囊') },
+        { id: 'score', label: t('缓存命中 / 识别率'), desc: t('环形效率评分徽章') },
+        { id: 'todayReqs', label: t('今日请求'), desc: t('三环微缩与今日请求数') },
+        { id: 'pill3', label: t('平均延迟'), desc: t('当前周期平均响应延迟') },
+        { id: 'pill4', label: t('总 Token'), desc: t('周期累计 Token 消耗') },
+        { id: 'cost', label: t('累计积分'), desc: t('周期累计积分消耗') }
       ],
       cards: [
-        { id: 'cardRings', label: '今日用量三环卡', desc: '核心三环进度与周期四格总计' },
-        { id: 'cardCompare', label: '今日与昨日对比卡', desc: '实时脉冲曲线与日环比' },
-        { id: 'cardScore', label: '效率与 Token 构成卡', desc: '缓存命中/识别率及分段条' },
-        { id: 'sideInsight', label: '深度洞察与 Top 3', desc: '24 小时脉冲与周期峰值对比' },
-        { id: 'sideDaily', label: '近期每日趋势', desc: '最近活跃日请求/Token/积分列表' },
-        { id: 'sideDist', label: '模型与来源分布', desc: '常用模型、客户端与 API Key 占比' }
+        { id: 'cardRings', label: t('今日用量三环卡'), desc: t('核心三环进度与周期四格总计') },
+        { id: 'cardCompare', label: t('今日与昨日对比卡'), desc: t('实时脉冲曲线与日环比') },
+        { id: 'cardScore', label: t('效率与 Token 构成卡'), desc: t('缓存命中/识别率及分段条') },
+        { id: 'sideInsight', label: t('深度洞察与 Top 3'), desc: t('24 小时脉冲与周期峰值对比') },
+        { id: 'sideDaily', label: t('近期每日趋势'), desc: t('最近活跃日请求/Token/积分列表') },
+        { id: 'sideDist', label: t('模型与来源分布'), desc: t('常用模型、客户端与 API Key 占比') }
       ],
       hasGoals: true
     },
     adminStats: {
-      title: '自定义管理统计看板',
+      title: t('自定义管理统计看板'),
       pills: [
-        { id: 'pulse', label: '趋势脉冲入口', desc: '顶部快捷图标胶囊' },
-        { id: 'score', label: '客户端识别率', desc: '环形识别率徽章' },
-        { id: 'todayReqs', label: '今日请求', desc: '三环微缩与全站今日请求' },
-        { id: 'pill3', label: '活跃模型', desc: '活跃模型与供应商数量' },
-        { id: 'pill4', label: '总 Token', desc: '全站累计 Token 消耗' },
-        { id: 'cost', label: '累计积分', desc: '全站累计积分消耗' }
+        { id: 'pulse', label: t('趋势脉冲入口'), desc: t('顶部快捷图标胶囊') },
+        { id: 'score', label: t('客户端识别率'), desc: t('环形识别率徽章') },
+        { id: 'todayReqs', label: t('今日请求'), desc: t('三环微缩与全站今日请求') },
+        { id: 'pill3', label: t('活跃模型'), desc: t('活跃模型与供应商数量') },
+        { id: 'pill4', label: t('总 Token'), desc: t('全站累计 Token 消耗') },
+        { id: 'cost', label: t('累计积分'), desc: t('全站累计积分消耗') }
       ],
       cards: [
-        { id: 'cardRings', label: '今日用量三环卡', desc: '核心三环进度与全站四格总计' },
-        { id: 'cardCompare', label: '今日与昨日对比卡', desc: '路由负载曲线与日环比' },
-        { id: 'cardScore', label: '客户端识别率卡片', desc: '识别率评分与来源分布条' },
-        { id: 'sideInsight', label: '供应商分布与 Top 3', desc: '主力供应商柱图与周期峰值' },
-        { id: 'sideDaily', label: '近期每日趋势', desc: '全站活跃日请求/Token/积分列表' },
-        { id: 'sideDist', label: '模型/来源/供应商分布', desc: 'Top 模型、客户端与供应商占比' }
+        { id: 'cardRings', label: t('今日用量三环卡'), desc: t('核心三环进度与全站四格总计') },
+        { id: 'cardCompare', label: t('今日与昨日对比卡'), desc: t('路由负载曲线与日环比') },
+        { id: 'cardScore', label: t('客户端识别率卡片'), desc: t('识别率评分与来源分布条') },
+        { id: 'sideInsight', label: t('供应商分布与 Top 3'), desc: t('主力供应商柱图与周期峰值') },
+        { id: 'sideDaily', label: t('近期每日趋势'), desc: t('全站活跃日请求/Token/积分列表') },
+        { id: 'sideDist', label: t('模型/来源/供应商分布'), desc: t('Top 模型、客户端与供应商占比') }
       ],
       hasGoals: true
     },
     userModelPills: {
-      title: '自定义模型库徽章',
+      title: t('自定义模型库徽章'),
       pills: [
-        { id: 'pulse', label: '统计快捷入口', desc: '跳转至使用统计页面' },
-        { id: 'available', label: '可用模型', desc: '全部可见模型数量与系列' },
-        { id: 'providerTeam', label: '供应商 · Team', desc: '已接入供应商与 Team 数量' },
-        { id: 'binding', label: '当前绑定', desc: '当前选中密钥绑定的模型' },
-        { id: 'starred', label: '星标模型', desc: '已收藏星标模型数量' },
-        { id: 'apiKeys', label: 'API Key', desc: '当前账号 API Key 数量' }
+        { id: 'pulse', label: t('统计快捷入口'), desc: t('跳转至使用统计页面') },
+        { id: 'available', label: t('可用模型'), desc: t('全部可见模型数量与系列') },
+        { id: 'providerTeam', label: t('供应商 · Team'), desc: t('已接入供应商与 Team 数量') },
+        { id: 'binding', label: t('当前绑定'), desc: t('当前选中密钥绑定的模型') },
+        { id: 'starred', label: t('星标模型'), desc: t('已收藏星标模型数量') },
+        { id: 'apiKeys', label: 'API Key', desc: t('当前账号 API Key 数量') }
       ],
       cards: [],
       hasGoals: false
     },
     adminModelPills: {
-      title: '自定义管理模型库徽章',
+      title: t('自定义管理模型库徽章'),
       pills: [
-        { id: 'refresh', label: '刷新快捷入口', desc: '快速刷新管理模型库数据' },
-        { id: 'available', label: '可用模型', desc: '当前可用模型 / 总模型数' },
-        { id: 'sysProviders', label: '系统启用 · 供应商', desc: '系统启用模型与供应商数量' },
-        { id: 'scope', label: '当前作用域', desc: '系统全局或指定 Team 作用域' },
-        { id: 'filters', label: '筛选状态 / 系列', desc: '当前生效筛选项或模型系列数' },
-        { id: 'teams', label: 'TEAM 数量 / 授权', desc: 'Team 授权模型或 Team 总数' }
+        { id: 'refresh', label: t('刷新快捷入口'), desc: t('快速刷新管理模型库数据') },
+        { id: 'available', label: t('可用模型'), desc: t('当前可用模型 / 总模型数') },
+        { id: 'sysProviders', label: t('系统启用 · 供应商'), desc: t('系统启用模型与供应商数量') },
+        { id: 'scope', label: t('当前作用域'), desc: t('系统全局或指定 Team 作用域') },
+        { id: 'filters', label: t('筛选状态 / 系列'), desc: t('当前生效筛选项或模型系列数') },
+        { id: 'teams', label: t('TEAM 数量 / 授权'), desc: t('Team 授权模型或 Team 总数') }
       ],
       cards: [],
       hasGoals: false
@@ -1326,14 +1326,14 @@
       yesterdayCostText: `${yesterdayCost.toFixed(2)}`,
       cell4Kicker: tr('活跃模型与供应商'),
       cell4Val: `${activeModels} / ${activeProviders}`,
-      cell4Sub: `${tr('均消耗')} ${fmtBig(avgTokPerReq)} Tok/次`,
+      cell4Sub: `${tr('均消耗')} ${fmtBig(avgTokPerReq)} ${t('Tok/次')}`,
       heroSummary: computeDeltaSummary(todayReqs, yesterdayReqs, totalReqs, avgDailyReqs, tr('客户端识别率'), `${idRate.toFixed(1)}%`),
       card1Footnote: `${tr('全站累计活跃')} ${days} ${tr('天')}，${tr('覆盖')} ${activeModels} ${tr('个模型与')} ${activeProviders} ${tr('个供应商')}。`,
       card2Kicker: tr('今日与昨日对比 · 路由负载'),
       card2HeroVal: `${activeModels} ${tr('模型')}`,
       card2HeroTag: `${activeProviders} ${tr('活跃供应商')}`,
       card2RangeKicker: tr('单次请求均值'),
-      card2RangeVal: `${fmtBig(avgTokPerReq)} Token/次`,
+      card2RangeVal: `${fmtBig(avgTokPerReq)} ${t('Token/次')}`,
       card2Footnote: topModel
         ? `${tr('当前调用主力为')} ${topModel.name}（${topModel.valText}）。`
         : tr('当前时间范围内暂无模型调用记录。'),

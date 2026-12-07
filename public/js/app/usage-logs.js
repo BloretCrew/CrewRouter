@@ -145,14 +145,14 @@
             <colgroup><col class="usage-col-time"><col class="usage-col-model"><col class="usage-col-series"><col class="usage-col-source"><col class="usage-col-key"><col class="usage-col-tokens"><col class="usage-col-cache"><col class="usage-col-cost"></colgroup>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>模型</th>
-                <th>系列</th>
-                <th>客户端</th>
+                <th>${t('时间')}</th>
+                <th>${t('模型')}</th>
+                <th>${t('系列')}</th>
+                <th>${t('客户端')}</th>
                 <th>API Key</th>
                 <th>Token</th>
-                <th>缓存命中</th>
-                <th>积分</th>
+                <th>${t('缓存命中')}</th>
+                <th>${t('积分')}</th>
               </tr>
             </thead>
             <tbody>

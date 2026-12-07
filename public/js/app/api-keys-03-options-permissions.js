@@ -168,10 +168,10 @@
       }).join('');
       return `
         <div class="model-library-pagination">
-          <button class="blora-button model-library-page-btn" ${pagination.has_prev ? '' : 'disabled'} onclick="event.stopPropagation();app.loadKeyModelPickerProviderPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current - 1})">上一页</button>
+          <button class="blora-button model-library-page-btn" ${pagination.has_prev ? '' : 'disabled'} onclick="event.stopPropagation();app.loadKeyModelPickerProviderPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current - 1})">${t('上一页')}</button>
           ${pageButtons}
-          <button class="blora-button model-library-page-btn" ${pagination.has_next ? '' : 'disabled'} onclick="event.stopPropagation();app.loadKeyModelPickerProviderPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current + 1})">下一页</button>
-          <span class="model-library-page-summary">共 ${pagination.total} 个</span>
+          <button class="blora-button model-library-page-btn" ${pagination.has_next ? '' : 'disabled'} onclick="event.stopPropagation();app.loadKeyModelPickerProviderPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current + 1})">${t('下一页')}</button>
+          <span class="model-library-page-summary">${t('共')} ${pagination.total} ${t('个')}</span>
         </div>
       `;
     },
@@ -503,8 +503,8 @@
         setHTML(container, `
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding:10px 12px;background:var(--secondary);border-radius:8px;">
             <div>
-              <div style="font-size:14px;font-weight:500;">启用 Fusion</div>
-              <div style="font-size:12px;color:var(--muted-foreground);">禁用后，请求 fusion 模型将回退到当前绑定模型</div>
+              <div style="font-size:14px;font-weight:500;">${t('启用 Fusion')}</div>
+              <div style="font-size:12px;color:var(--muted-foreground);">${t('禁用后，请求 fusion 模型将回退到当前绑定模型')}</div>
             </div>
             <blora-switch id="fusionEnabledToggle" ${fusionEnabled ? 'checked' : ''} aria-label="启用 Fusion"></blora-switch>
           </div>
@@ -518,10 +518,10 @@
             <blora-switch id="fusionSynthesisPromptToggle" ${synthesisPromptEnabled ? 'checked' : ''} aria-label="${escapeHtml(t('启用 Fusion 综合提示'))}"></blora-switch>
           </div>
           <div style="margin-bottom:16px;">
-            <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:8px;">Panel 模型（多选，并行调用）</div>
+            <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:8px;">${t('Panel 模型（多选，并行调用）')}</div>
             <div style="display:flex;gap:8px;margin-bottom:8px;">
               <input type="text" id="fusionPanelSearch" class="blora-input input" placeholder="${escapeHtml(t('搜索模型...'))}" style="flex:1;font-size:13px;" oninput="app._filterFusionPanelModels()">
-              <button type="button" class="blora-button" onclick="app._toggleAllFusionPanels()" data-variant="secondary" data-size="sm">全选/取消</button>
+              <button type="button" class="blora-button" onclick="app._toggleAllFusionPanels()" data-variant="secondary" data-size="sm">${t('全选/取消')}</button>
             </div>
             <div id="fusionPanelList" class="kp-fusion-list" style="border:1px solid var(--border);border-radius:8px;padding:8px;">
               ${providerEntries.map(([provider, pModels]) => `
@@ -540,18 +540,18 @@
                 </div>
               `).join('')}
             </div>
-            <div id="fusionPanelCount" style="font-size:12px;color:var(--muted-foreground);margin-top:4px;">${selectedPanels.size} 个模型已选</div>
+            <div id="fusionPanelCount" style="font-size:12px;color:var(--muted-foreground);margin-top:4px;">${selectedPanels.size} ${t('个模型已选')}</div>
           </div>
 
           <div style="display:flex;gap:12px;margin-bottom:16px;">
             <div style="flex:1;">
-              <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:6px;">Judge 模型</div>
+              <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:6px;">${t('Judge 模型')}</div>
               <blora-select id="fusionJudgeSelect" name="judge_model_id" class="blora-select select" style="font-size:13px;">
                 ${models.map(m => `<blora-option value="${escapeHtml(String(m.id))}">${escapeHtml(m.name || m.id)}</blora-option>`).join('')}
               </blora-select>
             </div>
             <div style="flex:1;">
-              <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:6px;">合成模型</div>
+              <div style="font-size:13px;color:var(--muted-foreground);margin-bottom:6px;">${t('合成模型')}</div>
               <blora-select id="fusionOuterSelect" name="outer_model_id" class="blora-select select" style="font-size:13px;">
                 ${models.map(m => `<blora-option value="${escapeHtml(String(m.id))}">${escapeHtml(m.name || m.id)}</blora-option>`).join('')}
               </blora-select>
@@ -559,7 +559,7 @@
           </div>
 
           <div style="font-size:12px;color:var(--muted-foreground);background:var(--secondary);padding:10px;border-radius:8px;">
-            💡 <strong>Fusion</strong> 会将请求同时发送给多个 Panel 模型，由 Judge 模型分析差异后，由合成模型生成最终回答。留空则使用系统默认配置。
+            💡 <strong>Fusion</strong> ${t('会将请求同时发送给多个 Panel 模型，由 Judge 模型分析差异后，由合成模型生成最终回答。留空则使用系统默认配置。')}
           </div>
           </div>
         `);

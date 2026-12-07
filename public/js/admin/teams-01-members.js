@@ -121,7 +121,7 @@
       const pg = this._paginate(filtered, this.teamMemberPage, this.memberPageSize);
       this.teamMemberPage = pg.page;
       setHTML(container, `<table class="data-table"><thead><tr>
-        <th>用户名</th><th>邮箱</th><th>加入时间</th>${isPersonal ? '' : '<th>' + t('操作') + '</th>'}
+        <th>${t('用户名')}</th><th>${t('邮箱')}</th><th>${t('加入时间')}</th>${isPersonal ? '' : '<th>' + t('操作') + '</th>'}
       </tr></thead><tbody>${pg.items.map(m => `<tr>
         <td>${escapeHtml(m.username)}</td>
         <td>${escapeHtml(m.email || '-')}</td>

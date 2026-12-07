@@ -34,7 +34,7 @@
     }
 
     mount(host, teamId) {
-      if (!host || typeof host.replaceChildren !== 'function') throw new TypeError('需要有效的 TEAM 规则容器');
+      if (!host || typeof host.replaceChildren !== 'function') throw new TypeError(t('需要有效的 TEAM 规则容器'));
       if (this.host) this.destroy();
       const previous = mounts.get(host);
       if (previous && previous !== this) previous.destroy();
@@ -47,18 +47,18 @@
 
     build() {
       const section = element('section', undefined, 'blora-card');
-      section.append(element('h3', text('TEAM 限额规则')));
-      section.append(element('p', text('规则作用于 TEAM；多个规则同时生效。时间窗口单位为小时。')));
+      section.append(element('h3', text(t('TEAM 限额规则'))));
+      section.append(element('p', text(t('规则作用于 TEAM；多个规则同时生效。时间窗口单位为小时。'))));
       this.status = element('p');
       this.status.setAttribute('role', 'status');
       this.status.setAttribute('aria-live', 'polite');
-      this.retry = button('重试加载', () => this.load(this.teamId));
+      this.retry = button(t('重试加载'), () => this.load(this.teamId));
       this.retry.hidden = true;
       this.list = element('div');
       this.form = element('form');
       this.type = element('select', undefined, 'blora-select');
       this.type.name = 'rule_type';
-      [['requests', '请求次数'], ['tokens', 'Token 数量']].forEach(([value, label]) => {
+      [['requests', t('请求次数')], ['tokens', t('Token 数量')]].forEach(([value, label]) => {
         const option = element('option', text(label));
         option.value = value;
         this.type.append(option);
@@ -73,12 +73,12 @@
         input.step = 'any';
         input.required = true;
       });
-      [['规则类型', this.type], ['限额（大于 0）', this.value], ['时间窗口（小时，大于 0）', this.duration]].forEach(([title, input]) => {
+      [[t('规则类型'), this.type], [t('限额（大于 0）'), this.value], [t('时间窗口（小时，大于 0）'), this.duration]].forEach(([title, input]) => {
         const label = element('label', text(title));
         label.append(input);
         this.form.append(label);
       });
-      this.addButton = button('添加规则', () => {}, 'primary');
+      this.addButton = button(t('添加规则'), () => {}, 'primary');
       this.addButton.type = 'submit';
       this.form.append(this.addButton);
       this.form.addEventListener('submit', event => {
@@ -106,7 +106,7 @@
     async request(url, options = {}) {
       const response = await fetch(url, { credentials: 'same-origin', ...options });
       const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || text('请求失败，请重试'));
+      if (!response.ok) throw new Error(data?.error || text(t('请求失败，请重试')));
       return data;
     }
 
@@ -115,7 +115,7 @@
     }
 
     async load(teamId) {
-      if (!this.host) throw new Error('请先 mount TEAM 规则容器');
+      if (!this.host) throw new Error(t('请先 mount TEAM 规则容器'));
       const nextId = teamId == null ? null : String(teamId);
       const switched = this.teamId !== nextId;
       this.teamId = nextId;
@@ -132,16 +132,16 @@
       }
       this.retry.hidden = true;
       if (!nextId) {
-        this.status.textContent = text('请选择 TEAM');
+        this.status.textContent = text(t('请选择 TEAM'));
         this.setBusy(false);
         return false;
       }
-      this.status.textContent = text('正在加载限额规则…');
+      this.status.textContent = text(t('正在加载限额规则…'));
       this.setBusy(true);
       try {
         const rules = await this.request(this.endpoint(), { signal: this.controller.signal });
         if (!this.isCurrent(version)) return false;
-        if (!Array.isArray(rules)) throw new Error(text('规则响应无效，请重试'));
+        if (!Array.isArray(rules)) throw new Error(text(t('规则响应无效，请重试')));
         this.rules = rules;
         this.loaded = true;
         this.renderRules();
@@ -149,7 +149,7 @@
         return true;
       } catch (error) {
         if (!this.isCurrent(version)) return false;
-        this.status.textContent = error.message || text('加载失败，请重试');
+        this.status.textContent = error.message || text(t('加载失败，请重试'));
         this.retry.hidden = false;
         return false;
       } finally {
@@ -159,13 +159,13 @@
 
     renderRules() {
       this.list.replaceChildren();
-      if (!this.rules.length) this.list.append(element('p', text('暂无限额规则')));
+      if (!this.rules.length) this.list.append(element('p', text(t('暂无限额规则'))));
       this.rules.forEach(rule => {
         const row = element('div', undefined, 'blora-card');
-        const label = rule.rule_type === 'requests' ? text('请求次数') : text('Token 数量');
-        row.append(element('p', `${label}：${rule.rule_value} / ${rule.duration_hours} ${text('小时')}`));
+        const label = rule.rule_type === 'requests' ? text(t('请求次数')) : text(t('Token 数量'));
+        row.append(element('p', `${label}：${rule.rule_value} / ${rule.duration_hours} ${text(t('小时'))}`));
         if (rule.description) row.append(element('p', String(rule.description)));
-        row.append(button('删除规则', () => this.remove(rule), 'danger'));
+        row.append(button(t('删除规则'), () => this.remove(rule), 'danger'));
         this.list.append(row);
       });
     }
@@ -180,27 +180,27 @@
       if (!['requests', 'tokens'].includes(payload.rule_type) ||
           !Number.isFinite(payload.rule_value) || payload.rule_value <= 0 ||
           !Number.isFinite(payload.duration_hours) || payload.duration_hours <= 0) {
-        this.status.textContent = text('请输入有效的规则类型、限额和时间窗口');
+        this.status.textContent = text(t('请输入有效的规则类型、限额和时间窗口'));
         return false;
       }
       const version = this.version;
       const url = this.endpoint();
       this.setBusy(true);
-      this.status.textContent = text('正在添加规则…');
+      this.status.textContent = text(t('正在添加规则…'));
       try {
         const rule = await this.request(url, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
         if (!this.isCurrent(version)) return false;
-        if (!rule?.id) throw new Error(text('规则响应无效，请重试加载'));
+        if (!rule?.id) throw new Error(text(t('规则响应无效，请重试加载')));
         this.rules.push(rule);
         this.renderRules();
         this.value.value = '';
         this.duration.value = '';
-        this.status.textContent = text('规则已添加');
+        this.status.textContent = text(t('规则已添加'));
         return true;
       } catch (error) {
-        if (this.isCurrent(version)) this.status.textContent = error.message || text('添加失败，请重试');
+        if (this.isCurrent(version)) this.status.textContent = error.message || text(t('添加失败，请重试'));
         return false;
       } finally {
         if (this.isCurrent(version)) this.setBusy(false);
@@ -213,17 +213,17 @@
       const url = `${this.endpoint()}/${encodeURIComponent(rule.id)}`;
       this.setBusy(true);
       try {
-        const confirmed = await Dialog.confirm(text('删除 TEAM 限额规则'), text('确定删除此限额规则吗？删除后该规则将不再限制 TEAM 用量。'), { confirmText: text('删除'), danger: true });
+        const confirmed = await Dialog.confirm(text(t('删除 TEAM 限额规则')), text(t('确定删除此限额规则吗？删除后该规则将不再限制 TEAM 用量。')), { confirmText: text(t('删除')), danger: true });
         if (!this.isCurrent(version) || !confirmed) return false;
         const result = await this.request(url, { method: 'DELETE' });
         if (!this.isCurrent(version)) return false;
-        if (result?.success !== true) throw new Error(text('删除失败，请重试'));
+        if (result?.success !== true) throw new Error(text(t('删除失败，请重试')));
         this.rules = this.rules.filter(item => item.id !== rule.id);
         this.renderRules();
-        this.status.textContent = text('规则已删除');
+        this.status.textContent = text(t('规则已删除'));
         return true;
       } catch (error) {
-        if (this.isCurrent(version)) this.status.textContent = error.message || text('删除失败，请重试');
+        if (this.isCurrent(version)) this.status.textContent = error.message || text(t('删除失败，请重试'));
         return false;
       } finally {
         if (this.isCurrent(version)) this.setBusy(false);

@@ -98,14 +98,14 @@
                     ? `${'<span>' + t('最近')}${escapeHtml(this.formatRelativeTime(key.last_used_at))}</span>`
                     : '<span class="api-key-sub-muted">' + t('尚未使用') + '</span>'}
                   <span class="api-key-dot">·</span>
-                  <span class="api-key-sub-muted">创建于 ${CRTime.formatDate(key.created_at)}</span>
+                  <span class="api-key-sub-muted">${t('创建于')} ${CRTime.formatDate(key.created_at)}</span>
                   ${hasSchedule ? `<span class="api-key-dot">·</span><span class="api-key-sub-muted" title="${t('定时开关')}">${escapeHtml(scheduleText)}</span>` : ''}
                   ${coKeyMeta}
                   <span class="api-key-dot">·</span>
                   <span class="api-key-metrics">
-                    <span class="api-key-metric"><b>${reqs.toLocaleString()}</b> 次</span>
+                    <span class="api-key-metric"><b>${reqs.toLocaleString()}</b> ${t('次')}</span>
                     <span class="api-key-metric"><b>${escapeHtml(tokenDisplay)}</b> Token</span>
-                    <span class="api-key-metric"><b>${cost.toFixed(4)}</b> 积分</span>
+                    <span class="api-key-metric"><b>${cost.toFixed(4)}</b> ${t('积分')}</span>
                   </span>
                 </div>
               </div>
@@ -121,7 +121,7 @@
               </button>
               <button type="button" class="blora-button copy-btn" data-variant="ghost" data-size="sm" onclick="app.copyFullKey(this.closest('.api-key-prefix').querySelector('.api-key-value').dataset.fullkey, this)" title="${t('复制密钥')}">
                 <span data-fluent-icon="copy-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-                <span>复制</span>
+                <span>${t('复制')}</span>
               </button>
             </div>` : ''}
           </div>
@@ -129,7 +129,7 @@
           <div class="api-key-footer">
             ${this._renderApiKeyRoutePill(key, modelDisplay, queueLen)}
             <div class="api-key-actions">
-              <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.showKeyModels(${key.id})">模型队列</button>
+              <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.showKeyModels(${key.id})">${t('模型队列')}</button>
               ${this._renderApiKeyMoreMenu(key.id, moreItems)}
             </div>
           </div>
@@ -154,7 +154,7 @@
             title="${escapeHtml(title)}"
             onclick="app.showKeyModels(${key.id})"
             ${hoverAttrs}>
-            <span class="api-key-route-pill-label">路由</span>
+            <span class="api-key-route-pill-label">${t('路由')}</span>
             <span class="api-key-route-pill-model">${escapeHtml(label)}</span>
             ${hasQueue ? `<span class="blora-tag api-key-route-pill-count" data-variant="neutral">${queueLen}</span>` : ''}
           </button>
@@ -181,7 +181,7 @@
       tip.dataset.keyId = String(keyId);
       tip.className = 'api-key-route-queue-tip';
       tip.innerHTML = `
-        <div class="api-key-route-queue-tip-title">模型队列 · 按序回退</div>
+        <div class="api-key-route-queue-tip-title">${t('模型队列 · 按序回退')}</div>
         <ol class="api-key-route-queue-tip-list">
           ${queue.map((item, i) => {
             const name = item.name || item.model_id || item.id || t('未知模型');

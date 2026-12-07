@@ -47,16 +47,16 @@
       return `
         <div class="admin-empty-state provider-empty-state">
           <span data-fluent-icon="briefcase-32-regular" data-fluent-size="32" aria-hidden="true"></span>
-          <p class="provider-empty-title">还没有供应商</p>
-          <p class="provider-empty-desc">连接上游 API，导入模型后即可在模型管理中启用。</p>
+          <p class="provider-empty-title">${t('还没有供应商')}</p>
+          <p class="provider-empty-desc">${t('连接上游 API，导入模型后即可在模型管理中启用。')}</p>
           <ol class="provider-empty-steps">
-            <li>选择或自定义供应商</li>
-            <li>填写 API Key</li>
-            <li>同步模型列表</li>
+            <li>${t('选择或自定义供应商')}</li>
+            <li>${t('填写 API Key')}</li>
+            <li>${t('同步模型列表')}</li>
           </ol>
           <div class="provider-empty-actions">
-            <button class="blora-button" onclick="adminApp.showAddProviderWizard()" data-variant="primary">添加供应商</button>
-            <button class="blora-button" onclick="document.getElementById('importOpenCodeBtn')?.click()" data-variant="secondary">导入配置</button>
+            <button class="blora-button" onclick="adminApp.showAddProviderWizard()" data-variant="primary">${t('添加供应商')}</button>
+            <button class="blora-button" onclick="document.getElementById('importOpenCodeBtn')?.click()" data-variant="secondary">${t('导入配置')}</button>
           </div>
         </div>`;
     },
@@ -64,8 +64,8 @@
     _providerNoMatchHtml() {
       return `
         <div class="admin-empty-state">
-          <p>未找到匹配的供应商</p>
-          <button class="blora-button" style="margin-top:12px;" onclick="adminApp.clearProviderFilters()" data-variant="secondary" data-size="sm">清除筛选</button>
+          <p>${t('未找到匹配的供应商')}</p>
+          <button class="blora-button" style="margin-top:12px;" onclick="adminApp.clearProviderFilters()" data-variant="secondary" data-size="sm">${t('清除筛选')}</button>
         </div>`;
     },
 
@@ -112,7 +112,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${globalCount}</span>
-              <span class="admin-stat-card-label">全局供应商</span>
+              <span class="admin-stat-card-label">${t('全局供应商')}</span>
             </div>
           </div>
           <div class="admin-stat-card admin-stat-card-clickable ${scopeVal === 'user' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('user')" title="${t('筛选用户供应商')}">
@@ -121,7 +121,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${userCount}</span>
-              <span class="admin-stat-card-label">用户供应商</span>
+              <span class="admin-stat-card-label">${t('用户供应商')}</span>
             </div>
           </div>
           <div class="admin-stat-card admin-stat-card-clickable ${statusVal === 'enabled' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('enabled')" title="${t('筛选已启用')}">
@@ -130,7 +130,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${enabledCount}</span>
-              <span class="admin-stat-card-label">已启用</span>
+              <span class="admin-stat-card-label">${t('已启用')}</span>
             </div>
           </div>
           <div class="admin-stat-card admin-stat-card-clickable ${keyModeVal === 'script' ? 'active' : ''}" onclick="adminApp.applyProviderStatFilter('script')" title="${t('筛选脚本模式')}">
@@ -139,7 +139,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${scriptCount}</span>
-              <span class="admin-stat-card-label">脚本模式</span>
+              <span class="admin-stat-card-label">${t('脚本模式')}</span>
             </div>
           </div>
         `);
@@ -188,7 +188,7 @@
         <div class="provider-select-all-bar">
             <blora-checkbox id="providerSelectAllPage" label="全选本页" ${allPageSelected ? 'checked' : ''}
               onchange="adminApp.toggleSelectAllProvidersOnPage(this.checked)"></blora-checkbox>
-          <span class="provider-select-all-hint">勾选后可批量同步模型</span>
+          <span class="provider-select-all-hint">${t('勾选后可批量同步模型')}</span>
         </div>`;
 
       if (this.providerViewMode === 'card') {
@@ -198,13 +198,13 @@
           ${selectAllBar}
           ${globalProviders.length > 0 ? `
             <div style="margin-bottom:24px;">
-              <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${this._unifiedProviders ? t('供应商') : t('全局供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">(本页 ${globalProviders.length})</span></h3>
+              <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${this._unifiedProviders ? t('供应商') : t('全局供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">${t('(本页')} ${globalProviders.length})</span></h3>
               ${this._renderProviderTable(globalProviders)}
             </div>
           ` : ''}
           ${userProviders.length > 0 ? `
             <div>
-              <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${t('用户供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">(本页 ${userProviders.length})</span></h3>
+              <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${t('用户供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">${t('(本页')} ${userProviders.length})</span></h3>
               ${this._renderProviderTable(userProviders, true)}
             </div>
           ` : ''}
@@ -238,20 +238,20 @@
       return `
         <div class="provider-row-actions">
           <blora-switch aria-label="${provider.enabled ? t('禁用供应商') : t('启用供应商')}" ${provider.enabled ? 'checked' : ''} onchange="adminApp.toggleProviderEnabled('${pid}', this.checked)"></blora-switch>
-          <button class="blora-button" title="${t('同步模型')}" onclick="adminApp.fetchProviderModels('${pid}')" data-variant="secondary" data-size="sm">同步模型</button>
-          <button class="blora-button" title="${t('编辑')}" onclick="adminApp.editProviderById('${pid}')" data-variant="secondary" data-size="sm">编辑</button>
+          <button class="blora-button" title="${t('同步模型')}" onclick="adminApp.fetchProviderModels('${pid}')" data-variant="secondary" data-size="sm">${t('同步模型')}</button>
+          <button class="blora-button" title="${t('编辑')}" onclick="adminApp.editProviderById('${pid}')" data-variant="secondary" data-size="sm">${t('编辑')}</button>
           <div class="provider-row-more-wrap">
-            <button type="button" class="blora-button" data-row-menu-btn="${pid}" title="${t('更多操作')}" onclick="adminApp.toggleProviderRowMenu('${pid}', event)" data-variant="secondary" data-size="sm">更多 <span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="blora-button" data-row-menu-btn="${pid}" title="${t('更多操作')}" onclick="adminApp.toggleProviderRowMenu('${pid}', event)" data-variant="secondary" data-size="sm">${t('更多')} <span data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
             <div class="provider-row-dropdown" id="provider-row-menu-${pid}" style="display:none;" role="menu">
               <button type="button" class="provider-more-item" data-trace-provider="${pid}" role="menuitem">${t('模型归因')}</button>
-              <button type="button" class="provider-more-item" id="${pingBtnId}" onclick="adminApp.pingProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">检测连通性</button>
+              <button type="button" class="provider-more-item" id="${pingBtnId}" onclick="adminApp.pingProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">${t('检测连通性')}</button>
               ${isScriptKey ? `<button type="button" class="provider-more-item" style="color:var(--warning);" onclick="adminApp.refreshProviderKey('${pid}');adminApp.toggleProviderRowMenu('${pid}\', event);" role="menuitem">${t('刷新密钥')}</button>` : ''}
               <div class="provider-more-item provider-more-item-toggle" role="menuitem">
-                <span>额度查询</span>
-                <blora-switch aria-label="额度查询" ${quotaEnabled ? 'checked' : ''} onclick="event.stopPropagation()" onchange="adminApp.toggleProviderQuota('${pid}', this.checked)"></blora-switch>
+                <span>${t('额度查询')}</span>
+                <blora-switch aria-label="${t('额度查询')}" ${quotaEnabled ? 'checked' : ''} onclick="event.stopPropagation()" onchange="adminApp.toggleProviderQuota('${pid}', this.checked)"></blora-switch>
               </div>
-              <button type="button" class="provider-more-item" id="quota-btn-${pid}" onclick="adminApp.checkProviderQuota('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" ${!quotaEnabled ? 'disabled style="opacity:0.45;"' : ''} role="menuitem">查询额度</button>
-              <button type="button" class="provider-more-item provider-more-item-danger" onclick="adminApp.deleteProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">删除</button>
+              <button type="button" class="provider-more-item" id="quota-btn-${pid}" onclick="adminApp.checkProviderQuota('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" ${!quotaEnabled ? 'disabled style="opacity:0.45;"' : ''} role="menuitem">${t('查询额度')}</button>
+              <button type="button" class="provider-more-item provider-more-item-danger" onclick="adminApp.deleteProvider('${pid}');adminApp.toggleProviderRowMenu('${pid}', event);" role="menuitem">${t('删除')}</button>
             </div>
           </div>
         </div>`;
@@ -265,16 +265,16 @@
           <thead>
             <tr>
               <th class="provider-select-cell"></th>
-              <th>名称</th>
+              <th>${t('名称')}</th>
               ${showOwner ? '<th>' + t('创建者') + '</th>' : ''}
-              <th>标签</th>
-              <th>密钥</th>
-              <th>代理</th>
-              <th>额度</th>
-              <th>延迟</th>
-              <th>格式</th>
-              <th>状态</th>
-              <th>操作</th>
+              <th>${t('标签')}</th>
+              <th>${t('密钥')}</th>
+              <th>${t('代理')}</th>
+              <th>${t('额度')}</th>
+              <th>${t('延迟')}</th>
+              <th>${t('格式')}</th>
+              <th>${t('状态')}</th>
+              <th>${t('操作')}</th>
             </tr>
           </thead>
           <tbody>
@@ -290,7 +290,7 @@
                 : '';
               const keyCount = provider.api_key_count || 0;
               const keyModeDisplay = isScriptKey
-                ? `<span style="color:var(--warning);font-size:12px;" title="${t('脚本刷新模式')}${hasError ? '\n上次错误: ' + escapeHtml(lastError) : ''}"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('脚本')}${errorIcon}</span>`
+                ? `<span style="color:var(--warning);font-size:12px;" title="${t('脚本刷新模式')}${hasError ? t(' · 上次错误: ') + escapeHtml(lastError) : ''}"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ${t('脚本')}${errorIcon}</span>`
                 : (keyCount > 1
                   ? `<span style="font-size:12px;" title="${provider.api_key_select_mode === 'weight' ? t('权重模式') : t('顺序模式')}">${t('固定 ·')}${keyCount} Key${provider.api_key_select_mode === 'weight' ? t(' · 权重') : ''}</span>`
                   : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('固定') + '</span>');
@@ -436,7 +436,7 @@
         const mainBadge = isPrimary
           ? `<span class="provider-api-key-main-badge" title="${t('主 Key：获取模型列表 / 连通性 / 额度')}">${t('主 Key')}</span>`
           : `<button type="button" class="provider-api-key-make-primary" data-key-index="${index}"
-               onclick="adminApp.setProviderPrimaryKey(${index})" title="${t('设为主 Key')}">设为主</button>`;
+               onclick="adminApp.setProviderPrimaryKey(${index})" title="${t('设为主 Key')}">${t('设为主')}</button>`;
         const disableBtn = `<button type="button" class="provider-api-key-disable ${enabled ? '' : 'is-on'}" data-key-index="${index}"
                onclick="adminApp.toggleProviderApiKeyEnabled(${index})" title="${enabled ? t('禁用此 Key') : t('启用此 Key')}">
                ${enabled ? t('禁用') : t('已禁用')}</button>`;
@@ -444,7 +444,7 @@
           <div class="provider-api-key-row${enabled ? '' : ' is-disabled'}" data-key-index="${index}" draggable="${multi && enabled ? 'true' : 'false'}">
             <span class="provider-api-key-drag" title="${multi ? t('拖动排序') : t('仅 1 个 Key 时无需排序')}" aria-hidden="true">⋮⋮</span>
             <div class="provider-api-key-label-wrap">
-              <label>名称</label>
+              <label>${t('名称')}</label>
               <input type="text" class="input provider-api-key-label" data-key-index="${index}"
                 value="${escapeHtml(item.label || this._defaultKeyLabel(index))}"
                 placeholder="${escapeHtml(this._defaultKeyLabel(index))}"
@@ -466,14 +466,14 @@
             </div>
             <div class="provider-api-key-main-badge-wrap">${mainBadge}</div>
             <div class="provider-api-key-weight-wrap">
-              <label>权重</label>
+              <label>${t('权重')}</label>
               <input type="number" class="input" min="1" step="1" value="${Number(item.weight) > 0 ? Number(item.weight) : 1}"
                 oninput="adminApp.onProviderApiKeyWeightInput(${index}, this.value)">
             </div>
             ${disableBtn}
             <button type="button" class="blora-button provider-api-key-remove"
               style="${multi ? '' : 'visibility:hidden;'}"
-              onclick="adminApp.removeProviderApiKeyRow(${index})" title="${t('删除')}" data-variant="secondary" data-size="sm">删除</button>
+              onclick="adminApp.removeProviderApiKeyRow(${index})" title="${t('删除')}" data-variant="secondary" data-size="sm">${t('删除')}</button>
           </div>`;
       }).join(''));
 

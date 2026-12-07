@@ -227,16 +227,16 @@
         <div class="model-test-summary">
           <div class="model-test-summary-item">
             <div class="model-test-summary-value" style="color:var(--success);">${passed}</div>
-            <div class="model-test-summary-label">通过</div>
+            <div class="model-test-summary-label">${t('通过')}</div>
           </div>
           ${failed > 0 ? `
           <div class="model-test-summary-item">
             <div class="model-test-summary-value" style="color:var(--destructive);">${failed}</div>
-            <div class="model-test-summary-label">失败</div>
+            <div class="model-test-summary-label">${t('失败')}</div>
           </div>` : ''}
           <div class="model-test-summary-item">
             <div class="model-test-summary-value">${total}</div>
-            <div class="model-test-summary-label">总计</div>
+            <div class="model-test-summary-label">${t('总计')}</div>
           </div>
         </div>
         <blora-progress value="${completionPct}" label="${t('已完成')} ${total} / ${totalCount}"></blora-progress>
@@ -257,7 +257,7 @@
               <div class="model-test-row-stats">
                 <div class="model-test-stat">
                   <div class="model-test-stat-value">${r.latency_ms}ms</div>
-                  <div class="model-test-stat-label">延迟</div>
+                  <div class="model-test-stat-label">${t('延迟')}</div>
                 </div>
                 <div class="model-test-stat">
                   <div class="model-test-stat-value">${r.tokens_per_second.toFixed(1)}</div>

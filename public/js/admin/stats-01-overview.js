@@ -34,23 +34,23 @@
         setHTML(sumCards, `
           <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--chart-1),var(--chart-1));">
             <div class="stats-overview-content">
-              <span class="stats-overview-label">识别率</span>
+              <span class="stats-overview-label">${t('识别率')}</span>
               <span class="stats-overview-value">${((ss.identified_rate || 0) * 100).toFixed(1)}%</span>
-              <span class="stats-overview-sub">已知 ${(ss.known_requests || 0).toLocaleString()} / 共 ${(ss.total_requests || 0).toLocaleString()}</span>
+              <span class="stats-overview-sub">${t('已知')} ${(ss.known_requests || 0).toLocaleString()} ${t('/ 共')} ${(ss.total_requests || 0).toLocaleString()}</span>
             </div>
           </div>
           <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--chart-2),var(--chart-2));">
             <div class="stats-overview-content">
-              <span class="stats-overview-label">活跃客户端</span>
+              <span class="stats-overview-label">${t('活跃客户端')}</span>
               <span class="stats-overview-value">${ss.active_sources || 0}</span>
-              <span class="stats-overview-sub">不含未知/其他</span>
+              <span class="stats-overview-sub">${t('不含未知/其他')}</span>
             </div>
           </div>
           <div class="stats-overview-card" style="background:linear-gradient(135deg,var(--status-neutral),var(--text-muted-soft));">
             <div class="stats-overview-content">
-              <span class="stats-overview-label">未知请求</span>
+              <span class="stats-overview-label">${t('未知请求')}</span>
               <span class="stats-overview-value">${(ss.unknown_requests || 0).toLocaleString()}</span>
-              <span class="stats-overview-sub">历史或未识别</span>
+              <span class="stats-overview-sub">${t('历史或未识别')}</span>
             </div>
           </div>
         `);

@@ -232,7 +232,7 @@ async createKeyTag() {
         : '<div class="api-key-tags-overflow-empty">' + t('暂无标签') + '</div>';
 
       setHTML(pop, `
-        <div class="api-key-tags-overflow-title">已绑定标签（${tags.length}）</div>
+        <div class="api-key-tags-overflow-title">${t('已绑定标签（')}${tags.length}）</div>
         <div class="api-key-tags-overflow-list">${listHtml}</div>
         ${isOwner ? '<button type="button" class="blora-button api-key-tags-overflow-manage" data-variant="secondary" data-size="sm">' + t('管理全部标签') + '</button>' : ''}
       `);

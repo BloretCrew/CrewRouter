@@ -143,15 +143,15 @@
           <table>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>用户</th>
-                <th>模型</th>
-                <th>供应商</th>
-                <th>类型</th>
-                <th>客户端</th>
+                <th>${t('时间')}</th>
+                <th>${t('用户')}</th>
+                <th>${t('模型')}</th>
+                <th>${t('供应商')}</th>
+                <th>${t('类型')}</th>
+                <th>${t('客户端')}</th>
                 <th>Token</th>
-                <th>积分</th>
-                <th>延迟</th>
+                <th>${t('积分')}</th>
+                <th>${t('延迟')}</th>
                 <th></th>
               </tr>
             </thead>
@@ -200,7 +200,7 @@
                   </td>
                   <td style="white-space:nowrap;font-variant-numeric:tabular-nums;">${costDisplay}</td>
                   <td style="white-space:nowrap;">${log.latency_ms != null ? `${log.latency_ms}ms` : '<span style="color:var(--muted-foreground);">-</span>'}</td>
-                  <td class="cell-actions"><button type="button" class="blora-button" data-usage-detail-idx="${idx}" data-variant="secondary" data-size="sm">详情</button></td>
+                  <td class="cell-actions"><button type="button" class="blora-button" data-usage-detail-idx="${idx}" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
                 </tr>`;
               }).join('')}
             </tbody>

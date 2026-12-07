@@ -128,8 +128,8 @@
           <div class="binding-active binding-harness-mode">
             <div class="binding-mode-banner">
               ${iconHtml}
-              <span>正在为 <strong>${escapeHtml(harnessMeta.label)}</strong> 选择模型</span>
-              <button type="button" class="blora-button binding-mode-exit" data-variant="ghost" data-size="sm" onclick="app.exitLibraryHarnessBindMode()">退出</button>
+              <span>${t('正在为')} <strong>${escapeHtml(harnessMeta.label)}</strong> ${t('选择模型')}</span>
+              <button type="button" class="blora-button binding-mode-exit" data-variant="ghost" data-size="sm" onclick="app.exitLibraryHarnessBindMode()">${t('退出')}</button>
             </div>
             <div class="binding-key-row">
               ${item(t('Key'), `<span class="binding-key-name">${keyName}</span>`)}
@@ -138,7 +138,7 @@
               <span class="binding-arrow" aria-hidden="true"><span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true"></span></span>
               ${item(t('模型'), boundName ? `<span class="binding-model-name">${escapeHtml(boundName)}</span>` : `<span class="binding-model-unset">${t('跟随默认 · 点击下方模型单独绑定')}</span>`)}
             </div>
-            <div class="binding-hint">点击列表中的模型，仅影响 ${escapeHtml(harnessMeta.label)}；请求名映射可在当前 Key 菜单中管理。</div>
+            <div class="binding-hint">${t('点击列表中的模型，仅影响')} ${escapeHtml(harnessMeta.label)}${t('；请求名映射可在当前 Key 菜单中管理。')}</div>
           </div>`);
         this._renderLibraryStickyKeyBtn();
         return;
@@ -177,7 +177,7 @@
             </div>
             ${keySwitchRow}
             ${harnessChips}
-            <div class="binding-hint">在下方列表中点击一个模型即可绑定 · 再次点击 Key 可打开工具菜单</div>
+            <div class="binding-hint">${t('在下方列表中点击一个模型即可绑定 · 再次点击 Key 可打开工具菜单')}</div>
           </div>`);
         this._renderLibraryKeySelector();
         this._renderLibraryStickyKeyBtn();
@@ -232,9 +232,9 @@
           return;
         }
         const modes = [
-          ['inherit', '沿用现有行为'], ['passthrough', '透传客户端值'], ['fixed', '指定值'],
+          ['inherit', t('沿用现有行为')], ['passthrough', t('透传客户端值')], ['fixed', t('指定值')],
         ];
-        const fields = [['effort', '推理强度'], ['fast', '加速模式']];
+        const fields = [['effort', t('推理强度')], ['fast', t('加速模式')]];
         const option = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
         const dialog = Dialog.showModal({
           title: escapeHtml(`${t('路由参数')} · ${key.name || 'API Key'}`),
@@ -357,7 +357,7 @@
           const modelName = key.current_model_name || key.current_model_id || t('未绑定');
           const accessedAt = key.last_used_at ? new Date(key.last_used_at).getTime() : 0;
           const isRecentlyActive = accessedAt > 0 && Date.now() - accessedAt <= 5 * 60 * 1000;
-          return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? '<span class="ml-key-choice-activity" role="img" aria-label="最近 5 分钟内有请求"></span>' : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
+          return `<button type="button" class="ml-key-choice${String(key.id) === selectedId ? ' is-selected' : ''}" aria-pressed="${String(key.id) === selectedId}" title="${escapeHtml(`${keyName} → ${modelName}`)}" onclick="app.selectLibraryKey('${escapeHtml(String(key.id))}', event)">${isRecentlyActive ? `<span class="ml-key-choice-activity" role="img" aria-label="${t('最近 5 分钟内有请求')}"></span>` : ''}<span class="ml-key-choice-name">${escapeHtml(keyName)}</span><span class="ml-key-choice-model${!key.current_model_id && !key.current_model_name ? ' is-unbound' : ''}">${escapeHtml(String(modelName))}</span></button>`;
         }).join('')}${index === groupEntries.length - 1 ? expandButton : ''}</div>`).join('')}
       </div>`;
       setHTML(chipsContainer, html);
@@ -534,9 +534,9 @@
       }).join('');
 
       const managementItems = [
-        ['models', '模型队列'], ['route-parameters', '路由参数'], ['options', '密钥选项'],
-        ...(key.is_owner !== false ? [['permissions', '权限管理'], ['group', '设置分组']] : []),
-        ['usage', '用量详情'], ['manage', '管理此 Key']
+        ['models', t('模型队列')], ['route-parameters', t('路由参数')], ['options', t('密钥选项')],
+        ...(key.is_owner !== false ? [['permissions', t('权限管理')], ['group', t('设置分组')]] : []),
+        ['usage', t('用量详情')], ['manage', t('管理此 Key')]
       ].map(([action, label]) => `<button type="button" class="library-key-bubble-item" role="menuitem" onclick="app.onLibraryKeyBubbleManage('${action}')"><span class="library-key-bubble-item-main">${escapeHtml(t(label))}</span></button>`).join('');
       const bindTarget = this._libraryBindTarget || 'default';
       const hasBinding = bindTarget === 'default'
@@ -561,16 +561,16 @@
         ${switchKeyItem}
         <button type="button" class="library-key-bubble-item" role="menuitem"
                 onclick="app.onLibraryKeyBubbleLocate()">
-          <span class="library-key-bubble-item-main">跳转到绑定模型</span>
+          <span class="library-key-bubble-item-main">${t('跳转到绑定模型')}</span>
           <span class="library-key-bubble-item-meta">${escapeHtml(defaultModel)}</span>
         </button>
         <div class="expand-dropdown-divider"></div>
         <button type="button" class="library-key-bubble-item ${this._libraryBindTarget === 'default' ? 'active' : ''}" role="menuitem"
                 onclick="app.onLibraryKeyBubbleDefault()">
-          <span class="library-key-bubble-item-main">默认绑定</span>
+          <span class="library-key-bubble-item-main">${t('默认绑定')}</span>
           <span class="library-key-bubble-item-meta">${escapeHtml(defaultModel)}</span>
         </button>
-        <div class="library-key-bubble-section-label">按请求名映射</div>
+        <div class="library-key-bubble-section-label">${t('按请求名映射')}</div>
         <button type="button" class="library-key-bubble-item" role="menuitem"
                 onclick="app.onLibraryKeyBubbleRequestModelBindings()">
           <span class="library-key-bubble-item-main">${escapeHtml(t('配置请求模型名'))}</span>
@@ -591,7 +591,7 @@
         <div class="expand-dropdown-divider"></div>
         <button type="button" class="library-key-bubble-item" role="menuitem"
                 onclick="app.onLibraryKeyBubbleExportConfig()">
-          <span class="library-key-bubble-item-main">导出客户端配置</span>
+          <span class="library-key-bubble-item-main">${t('导出客户端配置')}</span>
         </button>
       `);
 

@@ -110,10 +110,10 @@ async _runBatchSyncProviders(items, options = {}) {
       const modal = Dialog.showModal({
         title: t('添加供应商'),
         content: `
-          <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 8px;">从常用列表选择，或自定义添加。完成后可立即同步模型。</p>
+          <p style="color:var(--muted-foreground);font-size:13px;margin:0 0 8px;">${t('从常用列表选择，或自定义添加。完成后可立即同步模型。')}</p>
           <input type="text" class="wizard-search" id="wizardSearch" placeholder="${t('搜索供应商名称或 Base URL...')}">
           <div class="wizard-provider-list" id="wizardProviderList">
-            <div class="wizard-empty"><div class="page-loading page-loading-compact" style="min-height:100px;padding:20px 12px;"><div class="loading-spinner md" role="status" aria-label="${t('加载中')}"></div><div class="page-loading-text">正在加载供应商列表...</div></div></div>
+            <div class="wizard-empty"><div class="page-loading page-loading-compact" style="min-height:100px;padding:20px 12px;"><div class="loading-spinner md" role="status" aria-label="${t('加载中')}"></div><div class="page-loading-text">${t('正在加载供应商列表...')}</div></div></div>
           </div>
         `,
         width: 480
@@ -157,7 +157,7 @@ async _runBatchSyncProviders(items, options = {}) {
           setHTML(listContainer, `
             <div class="wizard-empty">
               <p style="color:var(--destructive);margin-bottom:8px;">${escapeHtml(loadError)}</p>
-              <button type="button" class="blora-button" id="wizardRetryBtn" data-variant="secondary" data-size="sm">重试</button>
+              <button type="button" class="blora-button" id="wizardRetryBtn" data-variant="secondary" data-size="sm">${t('重试')}</button>
               <button type="button" class="blora-button" id="wizardManualFallback" data-variant="primary" data-size="sm">${t('手动添加')}</button>
             </div>`);
           document.getElementById('wizardRetryBtn')?.addEventListener('click', () => loadIndex());
@@ -177,8 +177,8 @@ async _runBatchSyncProviders(items, options = {}) {
           <div class="wizard-provider-item not-in-list" data-action="manual">
             <div class="wizard-provider-icon">+</div>
             <div class="wizard-provider-info">
-              <div class="wizard-provider-name">自定义添加（列表中没有）</div>
-              <div class="wizard-provider-id">手动填写名称、Base URL 和密钥</div>
+              <div class="wizard-provider-name">${t('自定义添加（列表中没有）')}</div>
+              <div class="wizard-provider-id">${t('手动填写名称、Base URL 和密钥')}</div>
             </div>
           </div>
         `;
@@ -237,16 +237,16 @@ async _runBatchSyncProviders(items, options = {}) {
         title: `${t('配置')}${provider.name}`,
         content: `
           <p style="color:var(--muted-foreground);font-size:13px;margin-bottom:12px;">
-            供应商: <strong>${escapeHtml(provider.name)}</strong><br>
-            API 地址: ${escapeHtml(provider.base_url || '')}
+            ${t('供应商:')} <strong>${escapeHtml(provider.name)}</strong><br>
+            ${t('API 地址:')} ${escapeHtml(provider.base_url || '')}
           </p>
-          <label style="font-size:13px;font-weight:500;display:block;margin-bottom:6px;">API Key <span style="font-weight:400;color:var(--muted-foreground);">（可稍后填写）</span></label>
+          <label style="font-size:13px;font-weight:500;display:block;margin-bottom:6px;">API Key <span style="font-weight:400;color:var(--muted-foreground);">${t('（可稍后填写）')}</span></label>
           <input type="password" class="wizard-apikey-input" id="wizardApiKey" placeholder="${t('输入 API Key，可留空稍后编辑补全')}">
         `,
         footer: `
-          <button class="wizard-back-btn" id="wizardBackBtn">← 返回</button>
+          <button class="wizard-back-btn" id="wizardBackBtn">${t('← 返回')}</button>
           <div style="flex:1"></div>
-          <button class="dialog-btn dialog-btn-primary" id="wizardSaveBtn">添加</button>
+          <button class="dialog-btn dialog-btn-primary" id="wizardSaveBtn">${t('添加')}</button>
         `,
         width: 420
       });
@@ -317,13 +317,13 @@ async _runBatchSyncProviders(items, options = {}) {
       const modal = Dialog.showModal({
         title: t('供应商已添加'),
         content: `
-          <p style="font-size:14px;margin:0 0 8px;"><strong>${escapeHtml(name)}</strong> 已创建成功。</p>
-          <p style="color:var(--muted-foreground);font-size:13px;margin:0;">建议下一步同步模型列表，导入后即可在模型管理中启用。</p>
+          <p style="font-size:14px;margin:0 0 8px;"><strong>${escapeHtml(name)}</strong> ${t('已创建成功。')}</p>
+          <p style="color:var(--muted-foreground);font-size:13px;margin:0;">${t('建议下一步同步模型列表，导入后即可在模型管理中启用。')}</p>
         `,
         footer: `
-          <button class="dialog-btn dialog-btn-cancel" id="providerSuccessLater">稍后再说</button>
-          <button class="dialog-btn dialog-btn-cancel" id="providerSuccessPing" ${providerId ? '' : 'disabled'}>检测连通性</button>
-          <button class="dialog-btn dialog-btn-primary" id="providerSuccessSync" ${providerId ? '' : 'disabled'}>同步模型</button>
+          <button class="dialog-btn dialog-btn-cancel" id="providerSuccessLater">${t('稍后再说')}</button>
+          <button class="dialog-btn dialog-btn-cancel" id="providerSuccessPing" ${providerId ? '' : 'disabled'}>${t('检测连通性')}</button>
+          <button class="dialog-btn dialog-btn-primary" id="providerSuccessSync" ${providerId ? '' : 'disabled'}>${t('同步模型')}</button>
         `,
         width: 440
       });

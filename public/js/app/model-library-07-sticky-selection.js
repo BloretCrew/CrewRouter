@@ -541,7 +541,7 @@
             <div class="ml-request-binding-form" id="mlRequestBindingForm">
               <div class="ml-request-binding-form-heading" id="mlRequestBindingFormHeading">${escapeHtml(t('新增规则'))}</div>
               <label>${escapeHtml(t('作用范围'))}<blora-select id="mlRequestBindingHarness" aria-label="${escapeHtml(t('作用范围'))}" placeholder="${escapeHtml(t('所有 Harness'))}" value="${allHarnessValue}"><blora-option value="${allHarnessValue}">${escapeHtml(t('所有 Harness'))}</blora-option>${harnessOptions}</blora-select></label>
-              <label>${escapeHtml(t('请求 model 名称'))}<input class="blora-input" type="text" id="mlRequestBindingName" list="mlRequestBindingNames" maxlength="255" placeholder="例如 fast-chat" autocomplete="off"><datalist id="mlRequestBindingNames">${nameSuggestions.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist></label>
+              <label>${escapeHtml(t('请求 model 名称'))}<input class="blora-input" type="text" id="mlRequestBindingName" list="mlRequestBindingNames" maxlength="255" placeholder="${t('例如 fast-chat')}" autocomplete="off"><datalist id="mlRequestBindingNames">${nameSuggestions.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist></label>
               <label>${escapeHtml(t('映射目标模型'))}<blora-select id="mlRequestBindingTarget" aria-label="${escapeHtml(t('映射目标模型'))}" placeholder="${escapeHtml(t('选择目标模型'))}"><blora-option value="">${escapeHtml(t('选择目标模型'))}</blora-option>${modelOptions}</blora-select></label>
               <p class="ml-request-binding-error" id="mlRequestBindingError" role="alert" hidden></p>
               <div class="ml-request-binding-form-actions">

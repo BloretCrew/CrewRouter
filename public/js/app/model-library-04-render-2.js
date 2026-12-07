@@ -120,7 +120,7 @@ async _expandLibraryProvidersInitial(container) {
           ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
           <div class="model-library-item-price">
             <span class="model-price-item">
-              <span class="model-price-label">倍率</span>
+              <span class="model-price-label">${t('倍率')}</span>
               <span class="model-price-value">×${modelMult.toFixed(2)}</span>
             </span>
           </div>
@@ -249,7 +249,7 @@ async _expandLibraryProvidersInitial(container) {
           ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
           <div class="model-library-item-price">
             <span class="ml-model-price-item">
-              <span class="ml-model-price-label">倍率</span>
+              <span class="ml-model-price-label">${t('倍率')}</span>
               <span class="ml-model-price-value">×${modelMult.toFixed(2)}</span>
             </span>
           </div>

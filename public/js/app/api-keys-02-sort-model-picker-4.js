@@ -245,7 +245,7 @@ _shouldUseKeyPickerGlobalSearch(ctx) {
               ${isProviderDisabled ? '<span class="blora-badge" data-variant="danger">' + t('已禁用') + '</span>' : ''}
             </div>
             <div class="model-library-provider-actions">
-              <span class="provider-model-count">${totalCount} 个模型</span>
+              <span class="provider-model-count">${totalCount} ${t('个模型')}</span>
             </div>
           </div>
           <div class="model-library-list">

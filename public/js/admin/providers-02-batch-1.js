@@ -46,7 +46,7 @@ setProviderView(mode) {
               </div>
               <div class="admin-card-body">
                 <div class="admin-card-row">
-                  <span class="admin-card-row-label">密钥模式</span>
+                  <span class="admin-card-row-label">${t('密钥模式')}</span>
                   <span class="admin-card-row-value">
                     ${isScriptKey
                       ? `${'<span style="color:var(--warning);"><span data-fluent-icon="flash-16-regular" data-fluent-size="16" aria-hidden="true"></span> ' + t('脚本')}${hasError ? ` <span style="color:var(--destructive);cursor:pointer;font-size:11px;" title="${escapeHtml(lastError).replace(/"/g, '&quot;')}" data-fluent-icon="warning-16-regular" data-fluent-size="16" aria-hidden="true"></span>` : ''}</span>`
@@ -56,18 +56,18 @@ setProviderView(mode) {
                   </span>
                 </div>
                 <div class="admin-card-row">
-                  <span class="admin-card-row-label">代理</span>
+                  <span class="admin-card-row-label">${t('代理')}</span>
                   <span class="admin-card-row-value">${this._formatProviderProxyDisplay(provider)}</span>
                 </div>
                 <div class="admin-card-row">
-                  <span class="admin-card-row-label">额度查询</span>
+                  <span class="admin-card-row-label">${t('额度查询')}</span>
                   <span class="admin-card-row-value" id="quota-display-card-${provider.id}">${provider.quota_enabled ? '<span style="color:var(--success);">' + t('已启用') + '</span>' : '<span style="color:var(--muted-foreground);">' + t('未启用') + '</span>'}</span>
                 </div>
                 <div class="admin-card-row">
-                  <span class="admin-card-row-label">格式</span>
+                  <span class="admin-card-row-label">${t('格式')}</span>
                   <span class="admin-card-row-value">${escapeHtml(formatDisplayName(provider.format))}</span>
                 </div>
-                <div id="ping-display-card-${provider.id}" class="admin-card-ping" style="margin-top:6px;font-size:12px;color:var(--muted-foreground);">延迟: -</div>
+                <div id="ping-display-card-${provider.id}" class="admin-card-ping" style="margin-top:6px;font-size:12px;color:var(--muted-foreground);">${t('延迟: -')}</div>
               </div>
               <div class="admin-card-footer">
                 ${this._renderProviderRowActions(provider, { isCard: true })}
@@ -81,13 +81,13 @@ setProviderView(mode) {
         ${selectAllBar || ''}
         ${globalPage.total > 0 ? `
           <div style="margin-bottom:24px;">
-            <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${this._unifiedProviders ? t('供应商') : t('全局供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">(本页 ${globalPage.total})</span></h3>
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${this._unifiedProviders ? t('供应商') : t('全局供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">${t('(本页')} ${globalPage.total})</span></h3>
             ${renderCardList(globalPage.items)}
           </div>
         ` : ''}
         ${userPage.total > 0 ? `
           <div>
-            <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${t('用户供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">(本页 ${userPage.total})</span></h3>
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:12px;">${t('用户供应商')} <span style="font-weight:400;color:var(--muted-foreground);font-size:13px;">${t('(本页')} ${userPage.total})</span></h3>
             ${renderCardList(userPage.items)}
           </div>
         ` : ''}
@@ -220,19 +220,19 @@ setProviderView(mode) {
 
       const content = `
         <p style="margin:0 0 8px;font-size:13px;color:var(--muted-foreground);">
-          将依次从上游拉取模型列表并同步到本地，共 <strong>${items.length}</strong> 个${scopeLabel}供应商。
+          ${t('将依次从上游拉取模型列表并同步到本地，共')} <strong>${items.length}</strong> ${t('个')}${scopeLabel}${t('供应商。')}
         </p>
         <div class="batch-sync-options">
           <label>
             <input type="checkbox" id="batchSyncEnableNew" class="checkbox" checked>
-            <span>新增上游模型默认<strong>启用</strong></span>
+            <span>${t('新增上游模型默认')}<strong>${t('启用')}</strong></span>
           </label>
           <label>
             <input type="checkbox" id="batchSyncDisableStale" class="checkbox">
-            <span>上游已下架的模型自动<strong>禁用</strong>（默认保留）</span>
+            <span>${t('上游已下架的模型自动')}<strong>${t('禁用')}</strong>${t('（默认保留）')}</span>
           </label>
         </div>
-        <div id="batchSyncProgressMeta" style="font-size:13px;color:var(--muted-foreground);margin-top:4px;">准备就绪，点击开始</div>
+        <div id="batchSyncProgressMeta" style="font-size:13px;color:var(--muted-foreground);margin-top:4px;">${t('准备就绪，点击开始')}</div>
         <div style="margin-top:8px;height:6px;background:var(--muted);border-radius:3px;overflow:hidden;">
           <div id="batchSyncProgressBar" style="height:100%;width:0%;background:var(--brand-blue);transition:width .25s;"></div>
         </div>
@@ -241,15 +241,15 @@ setProviderView(mode) {
             <div class="batch-sync-row" data-batch-sync-id="${escapeHtml(it.id)}">
               <span style="color:var(--muted-foreground);width:28px;">${i + 1}.</span>
               <span class="batch-sync-name" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</span>
-              <span class="batch-sync-status" data-status>等待</span>
+              <span class="batch-sync-status" data-status>${t('等待')}</span>
             </div>
           `).join('')}
         </div>
       `;
 
       const footer = `
-        <button type="button" class="dialog-btn dialog-btn-cancel" id="batchSyncCancelBtn">关闭</button>
-        <button type="button" class="dialog-btn dialog-btn-primary" id="batchSyncStartBtn">开始同步</button>
+        <button type="button" class="dialog-btn dialog-btn-cancel" id="batchSyncCancelBtn">${t('关闭')}</button>
+        <button type="button" class="dialog-btn dialog-btn-primary" id="batchSyncStartBtn">${t('开始同步')}</button>
       `;
 
       const modal = Dialog.showModal({

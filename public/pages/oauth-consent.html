@@ -61,7 +61,7 @@
           <img id="ocAppIcon" data-oauth-icon src="/icons/oauth-app.svg" width="32" height="32" alt=""> <strong id="ocAppName">-</strong>
           <span data-i18n="正在请求访问你的 CrewRouter 账号">正在请求访问你的 CrewRouter 账号</span>
         </p>
-        <p id="ocThirdPartyNotice" class="oc-hint" style="color:var(--destructive);" hidden>这是第三方应用。请确认你信任该应用及其回调地址后再授权。</p>
+        <p id="ocThirdPartyNotice" class="oc-hint" style="color:var(--destructive);" hidden><span data-i18n="这是第三方应用。请确认你信任该应用及其回调地址后再授权。">这是第三方应用。请确认你信任该应用及其回调地址后再授权。</span></p>
 
         <div class="oc-section-label" data-i18n="申请的权限">申请的权限</div>
         <ul id="ocScopeList" class="blora-list oc-scopes"></ul>
@@ -77,8 +77,8 @@
       </form>
 
       <footer class="auth-card__footer">
-        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="?lang=en">EN</blora-dropdown-item></blora-dropdown>
-        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
+        <blora-dropdown id="langToggle" class="auth-lang" align="center" placement="top" aria-label="选择语言" data-i18n-aria-label="选择语言"><button slot="trigger" type="button" class="blora-button" data-variant="ghost" data-size="sm"><span data-fluent-icon="globe-16-regular" data-fluent-size="16" aria-hidden="true"></span><span id="langToggleLabel">中文</span></button><blora-dropdown-item value="zh" href="?lang=zh">中文</blora-dropdown-item><blora-dropdown-item value="en" href="?lang=en">EN</blora-dropdown-item></blora-dropdown>
+        <button id="themeToggle" class="blora-button" data-variant="ghost" data-size="sm" type="button" title="切换主题" data-i18n-title="切换主题" aria-label="切换主题" data-i18n-aria-label="切换主题"><span class="icon-sun" data-fluent-icon="weather-sunny-20-regular" data-fluent-size="20" aria-hidden="true"></span><span class="icon-moon" data-fluent-icon="weather-moon-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span><span class="icon-system" data-fluent-icon="desktop-20-regular" data-fluent-size="20" style="display:none" aria-hidden="true"></span></button>
       </footer>
     </section>
   </main>

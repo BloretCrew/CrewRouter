@@ -85,11 +85,11 @@
         for (const [id, group] of this.groups) {
           if (group.error) {
             const grid = this.providerElement(id)?.querySelector('.aml-model-grid');
-            if (grid) grid.innerHTML = `<div class="aml-empty"><p>${html('模型加载失败：{error}', { error: group.error })}</p>${button('retry-provider', '重试', `data-id="${esc(id)}"`)}</div>`;
+            if (grid) grid.innerHTML = `<div class="aml-empty"><p>${html(t('模型加载失败：{error}'), { error: group.error })}</p>${button('retry-provider', t('重试'), `data-id="${esc(id)}"`)}</div>`;
           } else if (group.items && !group.loading) this.renderProvider(id);
           else {
             const grid = this.providerElement(id)?.querySelector('.aml-model-grid');
-            if (grid) grid.innerHTML = `<div class="aml-empty" role="status">${html('正在加载模型…')}</div>`;
+            if (grid) grid.innerHTML = `<div class="aml-empty" role="status">${html(t('正在加载模型…'))}</div>`;
           }
         }
       }
@@ -118,46 +118,46 @@
       this.teamId = this.canManageTeams() ? String(restored?.teamId ?? this.teamId ?? '') : '';
       container.classList.add('admin-model-library', 'blora-model-library', 'lg-page');
       this.shell = () => {
-        const sortOptions = `<blora-option value="name">${html('名称排序')}</blora-option><blora-option value="newest">${html('最新添加')}</blora-option><blora-option value="price_asc">${html('价格从低到高')}</blora-option><blora-option value="price_desc">${html('价格从高到低')}</blora-option><blora-option value="name_desc">${html('名称倒序')}</blora-option><blora-option value="test_latency">${html('测试延迟')}</blora-option><blora-option value="test_speed">${html('测试速度')}</blora-option>`;
-        const testOptions = `<blora-option value="">${html('全部结果')}</blora-option><blora-option value="untested">${html('未测试')}</blora-option><blora-option value="pass">${html('测试成功')}</blora-option><blora-option value="fail">${html('测试失败')}</blora-option>`;
+        const sortOptions = `<blora-option value="name">${html(t('名称排序'))}</blora-option><blora-option value="newest">${html(t('最新添加'))}</blora-option><blora-option value="price_asc">${html(t('价格从低到高'))}</blora-option><blora-option value="price_desc">${html(t('价格从高到低'))}</blora-option><blora-option value="name_desc">${html(t('名称倒序'))}</blora-option><blora-option value="test_latency">${html(t('测试延迟'))}</blora-option><blora-option value="test_speed">${html(t('测试速度'))}</blora-option>`;
+        const testOptions = `<blora-option value="">${html(t('全部结果'))}</blora-option><blora-option value="untested">${html(t('未测试'))}</blora-option><blora-option value="pass">${html(t('测试成功'))}</blora-option><blora-option value="fail">${html(t('测试失败'))}</blora-option>`;
         return `<div id="adminModelLibraryStickyBar" class="model-library-sticky-bar" aria-hidden="true" hidden>
           <div class="model-library-sticky-inner">
-            <select id="libraryStickyProviderFilter" class="model-library-sticky-select" data-filter="provider" data-sticky aria-label="${html('供应商')}"><blora-option value="">${html('全部供应商')}</blora-option></select>
-            <input type="search" id="libraryStickySearchInput" class="model-library-sticky-search" data-filter="q" data-sticky placeholder="${html('搜索模型、别名或供应商')}" aria-label="${html('搜索模型')}">
-            <button type="button" id="libraryStickyMoreFiltersBtn" class="blora-button model-library-sticky-more-btn" data-variant="secondary" data-size="sm" data-action="toggle-more-filters" title="${html('更多筛选')}"><span data-i18n="更多筛选">${html('更多筛选')}</span></button>
+            <select id="libraryStickyProviderFilter" class="model-library-sticky-select" data-filter="provider" data-sticky aria-label="${html(t('供应商'))}"><blora-option value="">${html(t('全部供应商'))}</blora-option></select>
+            <input type="search" id="libraryStickySearchInput" class="model-library-sticky-search" data-filter="q" data-sticky placeholder="${html(t('搜索模型、别名或供应商'))}" aria-label="${html(t('搜索模型'))}">
+            <button type="button" id="libraryStickyMoreFiltersBtn" class="blora-button model-library-sticky-more-btn" data-variant="secondary" data-size="sm" data-action="toggle-more-filters" title="${html(t('更多筛选'))}"><span data-i18n="更多筛选">${html(t('更多筛选'))}</span></button>
             <div class="model-library-sticky-key-wrap aml-sticky-team-wrap">
-              <button type="button" class="blora-button model-library-sticky-key" data-variant="outline" data-action="sticky-team"><span class="sticky-key-name" data-sticky-team-label>${html('全部模型')}</span></button>
+              <button type="button" class="blora-button model-library-sticky-key" data-variant="outline" data-action="sticky-team"><span class="sticky-key-name" data-sticky-team-label>${html(t('全部模型'))}</span></button>
             </div>
           </div>
           <div id="libraryStickyAdvancedFilters" class="model-library-sticky-advanced" style="display:none;" aria-hidden="true">
-            <select data-filter="series" data-sticky class="model-library-sticky-select" aria-label="${html('系列')}"><blora-option value="">${html('全部系列')}</blora-option></select>
-            <select data-filter="tag" data-sticky class="model-library-sticky-select" aria-label="${html('供应商标签')}"><blora-option value="">${html('全部标签')}</blora-option></select>
-            <select data-filter="test" data-sticky class="model-library-sticky-select" aria-label="${html('测试结果')}">${testOptions}</select>
-            <select data-filter="sort" data-sticky class="model-library-sticky-select model-library-sticky-sort" aria-label="${html('排序')}">${sortOptions}</select>
+            <select data-filter="series" data-sticky class="model-library-sticky-select" aria-label="${html(t('系列'))}"><blora-option value="">${html(t('全部系列'))}</blora-option></select>
+            <select data-filter="tag" data-sticky class="model-library-sticky-select" aria-label="${html(t('供应商标签'))}"><blora-option value="">${html(t('全部标签'))}</blora-option></select>
+            <select data-filter="test" data-sticky class="model-library-sticky-select" aria-label="${html(t('测试结果'))}">${testOptions}</select>
+            <select data-filter="sort" data-sticky class="model-library-sticky-select model-library-sticky-sort" aria-label="${html(t('排序'))}">${sortOptions}</select>
           </div>
         </div>
         <div id="adminModelLibraryPills" class="cr-library-pills-host"></div>
         <header class="aml-header model-library-header">
           <div class="aml-header-copy model-library-header-left">
-            <h2>${html('模型库')}</h2>
-            <span class="model-library-header-hint">${html('浏览供应商模型，管理系统可用状态与 TEAM 授权。')}</span>
+            <h2>${html(t('模型库'))}</h2>
+            <span class="model-library-header-hint">${html(t('浏览供应商模型，管理系统可用状态与 TEAM 授权。'))}</span>
           </div>
           <div class="aml-header-actions model-library-header-actions">
-            ${button('manage-providers', '供应商管理')}
-            ${button('add-provider', '添加供应商')}
-            ${button('add-model', '添加模型')}
-            ${this.canManageTeams() ? button('create-team', '创建 TEAM') : ''}
-            ${button('manage-models', '模型管理')}
-            ${this.canManageTeams() ? button('manage-teams', 'TEAM 管理') : ''}
-            ${button('refresh', '刷新')}
+            ${button('manage-providers', t('供应商管理'))}
+            ${button('add-provider', t('添加供应商'))}
+            ${button('add-model', t('添加模型'))}
+            ${this.canManageTeams() ? button('create-team', t('创建 TEAM')) : ''}
+            ${button('manage-models', t('模型管理'))}
+            ${this.canManageTeams() ? button('manage-teams', t('TEAM 管理')) : ''}
+            ${button('refresh', t('刷新'))}
           </div>
         </header>
-        <section class="aml-scope model-library-binding-bar" aria-label="${html('模型范围')}">
+        <section class="aml-scope model-library-binding-bar" aria-label="${html(t('模型范围'))}">
           <div class="model-library-binding-main">
             <div class="aml-scope-tabs">
-              <span class="aml-scope-label">${html('范围')}</span>
-              <div class="aml-team-tabs" role="group" aria-label="${html('选择 TEAM')}"></div>
-              <details class="aml-team-more"><summary>${html('更多 TEAM')}</summary><div class="aml-team-panel"><input type="search" data-team-search placeholder="${html('搜索 TEAM 名称')}" aria-label="${html('搜索更多 TEAM')}"><div class="aml-team-results"></div></div></details>
+              <span class="aml-scope-label">${html(t('范围'))}</span>
+              <div class="aml-team-tabs" role="group" aria-label="${html(t('选择 TEAM'))}"></div>
+              <details class="aml-team-more"><summary>${html(t('更多 TEAM'))}</summary><div class="aml-team-panel"><input type="search" data-team-search placeholder="${html(t('搜索 TEAM 名称'))}" aria-label="${html(t('搜索更多 TEAM'))}"><div class="aml-team-results"></div></div></details>
             </div>
             <div class="aml-toolbar-context model-library-binding-summary"></div>
             <span class="aml-team-error" role="status"></span>
@@ -166,29 +166,29 @@
         <div class="ml-model-quota-section aml-quota-overview model-quota-section">
           <div class="ml-model-quota-section-header aml-quota-heading model-quota-section-header">
             <div>
-              <h3>${html('供应商额度')}</h3>
-              <p>${html('最后有效观测，非实时余额；查询失败时可能保留旧值。')}</p>
+              <h3>${html(t('供应商额度'))}</h3>
+              <p>${html(t('最后有效观测，非实时余额；查询失败时可能保留旧值。'))}</p>
             </div>
-            <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html('刷新额度')}" aria-label="${html('刷新额度')}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html(t('刷新额度'))}" aria-label="${html(t('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
           </div>
           <div class="aml-quota-host" data-quota-scope="admin" data-quota-context="overview"></div>
         </div>
         <div class="aml-selection ml-library-reorder-toolbar" hidden>
           <div class="ml-library-reorder-toolbar-main">
-            <span data-selection-count>${html('未选择模型')}</span>
-            <span class="ml-library-reorder-toolbar-hint aml-selection-hint">${html('勾选只用于批量操作，不改变开关')}</span>
+            <span data-selection-count>${html(t('未选择模型'))}</span>
+            <span class="ml-library-reorder-toolbar-hint aml-selection-hint">${html(t('勾选只用于批量操作，不改变开关'))}</span>
           </div>
           <div class="ml-library-reorder-toolbar-actions">
-            ${button('enable', '启用选中', 'data-batch')}${button('disable', '关闭选中', 'data-batch')}${button('test-selected', '测试选中', 'data-batch')}
-            ${button('clear-selection', '清空选择')}
+            ${button('enable', t('启用选中'), 'data-batch')}${button('disable', t('关闭选中'), 'data-batch')}${button('test-selected', t('测试选中'), 'data-batch')}
+            ${button('clear-selection', t('清空选择'))}
           </div>
         </div>
         <div class="ml-model-filter-bar model-filter-bar aml-toolbar" id="adminModelLibraryFilters">
-          <select id="libraryProviderFilter" data-filter="provider" aria-label="${html('供应商')}"><blora-option value="">${html('全部供应商')}</blora-option></select>
-          <input type="search" id="librarySearchInput" class="model-library-search" data-filter="q" placeholder="${html('搜索模型、别名或供应商')}" aria-label="${html('搜索模型')}">
-          <details class="aml-more-filters"><summary id="libraryMoreFiltersBtn">${html('更多筛选')}</summary>${button('reset', '清空筛选')}<div class="ml-model-filter-selects ml-model-filter-advanced aml-filter-panel"><select data-filter="series" aria-label="${html('系列')}"><blora-option value="">${html('全部系列')}</blora-option></select><select data-filter="tag" aria-label="${html('供应商标签')}"><blora-option value="">${html('全部标签')}</blora-option></select><select data-filter="test" aria-label="${html('测试结果')}">${testOptions}</select><select data-filter="sort" aria-label="${html('排序')}">${sortOptions}</select><select data-filter="systemEnabled" aria-label="${html('系统状态')}"><blora-option value="">${html('全部状态')}</blora-option><blora-option value="true">${html('系统已启用')}</blora-option><blora-option value="false">${html('系统已关闭')}</blora-option></select><label class="aml-team-filter">${html('TEAM 授权')}<select data-filter="teamEnabled"><blora-option value="">${html('全部授权')}</blora-option><blora-option value="true">${html('已授权')}</blora-option><blora-option value="false">${html('未授权')}</blora-option></select></label></div></details>
+          <select id="libraryProviderFilter" data-filter="provider" aria-label="${html(t('供应商'))}"><blora-option value="">${html(t('全部供应商'))}</blora-option></select>
+          <input type="search" id="librarySearchInput" class="model-library-search" data-filter="q" placeholder="${html(t('搜索模型、别名或供应商'))}" aria-label="${html(t('搜索模型'))}">
+          <details class="aml-more-filters"><summary id="libraryMoreFiltersBtn">${html(t('更多筛选'))}</summary>${button('reset', t('清空筛选'))}<div class="ml-model-filter-selects ml-model-filter-advanced aml-filter-panel"><select data-filter="series" aria-label="${html(t('系列'))}"><blora-option value="">${html(t('全部系列'))}</blora-option></select><select data-filter="tag" aria-label="${html(t('供应商标签'))}"><blora-option value="">${html(t('全部标签'))}</blora-option></select><select data-filter="test" aria-label="${html(t('测试结果'))}">${testOptions}</select><select data-filter="sort" aria-label="${html(t('排序'))}">${sortOptions}</select><select data-filter="systemEnabled" aria-label="${html(t('系统状态'))}"><blora-option value="">${html(t('全部状态'))}</blora-option><blora-option value="true">${html(t('系统已启用'))}</blora-option><blora-option value="false">${html(t('系统已关闭'))}</blora-option></select><label class="aml-team-filter">${html(t('TEAM 授权'))}<select data-filter="teamEnabled"><blora-option value="">${html(t('全部授权'))}</blora-option><blora-option value="true">${html(t('已授权'))}</blora-option><blora-option value="false">${html(t('未授权'))}</blora-option></select></label></div></details>
           <span class="aml-filter-count" aria-live="polite"></span>
-          <div class="aml-batch-entry">${button('select-page', '选择已加载模型')}${button('enable-filtered', '启用当前筛选')}${button('disable-filtered', '关闭当前筛选')}</div>
+          <div class="aml-batch-entry">${button('select-page', t('选择已加载模型'))}${button('enable-filtered', t('启用当前筛选'))}${button('disable-filtered', t('关闭当前筛选'))}</div>
         </div>
         <div id="adminModelLibraryStickySentinel" class="model-library-sticky-sentinel" aria-hidden="true"></div>
         <div class="aml-active-filters" role="status"></div>
@@ -329,19 +329,19 @@
           this.container.querySelector('.aml-team-error').textContent = '';
         }
       } catch (error) {
-        if (error.name !== 'AbortError' && this.container) this.container.querySelector('.aml-team-error').innerHTML = `${html('TEAM 加载失败：{error}', { error: error.message })} ${button('retry-teams', '重试')}`;
+        if (error.name !== 'AbortError' && this.container) this.container.querySelector('.aml-team-error').innerHTML = `${html(t('TEAM 加载失败：{error}'), { error: error.message })} ${button('retry-teams', t('重试'))}`;
       }
     }
 
     renderTeams(query = '') {
       if (!this.container) return;
       this.container.querySelector('.aml-scope').hidden = !this.canManageTeams();
-      const teamLabel = team => `${esc(team.name ?? team.team_name)} <small>${html('{count} 成员', { count: team.member_count ?? 0 })}${team.is_default ? html(' · 默认') : ''}${team.is_frontier ? html(' · 前沿') : ''}${team.model_count != null || team.enabled_model_count != null ? ` · ${html('{count} 授权', { count: team.enabled_model_count ?? team.model_count })}` : ''}</small>`;
+      const teamLabel = team => `${esc(team.name ?? team.team_name)} <small>${html(t('{count} 成员'), { count: team.member_count ?? 0 })}${team.is_default ? html(t(' · 默认')) : ''}${team.is_frontier ? html(t(' · 前沿')) : ''}${team.model_count != null || team.enabled_model_count != null ? ` · ${html(t('{count} 授权'), { count: team.enabled_model_count ?? team.model_count })}` : ''}</small>`;
       const chip = (id, name) => button('team', name, `data-team="${esc(id)}" aria-pressed="${String(id) === this.teamId}"`, true);
       const current = this.teams.find(team => String(team.id ?? team.team_id) === this.teamId);
       const visible = this.teams.filter(team => !team.is_personal).slice(0, 5);
       if (current && !visible.includes(current)) visible.push(current);
-      this.container.querySelector('.aml-team-tabs').innerHTML = chip('', html('全部模型')) + visible.map(team => chip(String(team.id ?? team.team_id), teamLabel(team))).join('');
+      this.container.querySelector('.aml-team-tabs').innerHTML = chip('', html(t('全部模型'))) + visible.map(team => chip(String(team.id ?? team.team_id), teamLabel(team))).join('');
       const search = this.container.querySelector('[data-team-search]');
       query = query || search.value || '';
       const matches = this.teams.filter(team => `${team.name ?? team.team_name ?? ''} ${team.description || ''}`.toLowerCase().includes(query.toLowerCase()));
@@ -349,9 +349,9 @@
       const personal = matches.filter(team => team.is_personal);
       const results = this.container.querySelector('.aml-team-results');
       const personalOpen = results.querySelector?.('.aml-personal-teams')?.open || false;
-      results.innerHTML = chips(matches.filter(team => !team.is_personal)) + (personal.length ? `<details class="aml-personal-teams" ${query || personalOpen ? 'open' : ''}><summary>${html('个人')} TEAM (${personal.length})</summary>${chips(personal)}</details>` : '') || `<p>${html('没有匹配的 TEAM')}</p>`;
+      results.innerHTML = chips(matches.filter(team => !team.is_personal)) + (personal.length ? `<details class="aml-personal-teams" ${query || personalOpen ? 'open' : ''}><summary>${html(t('个人'))} TEAM (${personal.length})</summary>${chips(personal)}</details>` : '') || `<p>${html(t('没有匹配的 TEAM'))}</p>`;
       const context = this.container.querySelector('.aml-toolbar-context');
-      context.innerHTML = this.teamId ? `<strong>${esc(current?.name ?? current?.team_name ?? tr('当前 TEAM'))}</strong><span class="aml-team-stats">${html('{count} 成员', { count: current?.member_count ?? 0 })}${current?.is_default ? html(' · 默认') : ''}${current?.is_frontier ? html(' · 前沿') : ''} · ${html('{count} 个筛选内授权', { count: this.stats?.team_enabled_count ?? current?.enabled_model_count ?? current?.model_count ?? '—' })}</span><span>${html('开关控制 TEAM 授权；系统或供应商关闭时仍不可调用。')}</span>${button('manage-teams', '管理此 TEAM')}` : `<strong>${html('全部模型')}</strong><span>${html('开关控制系统启用状态，影响所有 TEAM。')}</span>`;
+      context.innerHTML = this.teamId ? `<strong>${esc(current?.name ?? current?.team_name ?? tr('当前 TEAM'))}</strong><span class="aml-team-stats">${html(t('{count} 成员'), { count: current?.member_count ?? 0 })}${current?.is_default ? html(t(' · 默认')) : ''}${current?.is_frontier ? html(t(' · 前沿')) : ''} · ${html(t('{count} 个筛选内授权'), { count: this.stats?.team_enabled_count ?? current?.enabled_model_count ?? current?.model_count ?? '—' })}</span><span>${html(t('开关控制 TEAM 授权；系统或供应商关闭时仍不可调用。'))}</span>${button('manage-teams', t('管理此 TEAM'))}` : `<strong>${html(t('全部模型'))}</strong><span>${html(t('开关控制系统启用状态，影响所有 TEAM。'))}</span>`;
       this.container.querySelector('.aml-team-filter').hidden = !this.teamId || !this.canManageTeams();
       const teamWrap = this.container.querySelector('.aml-sticky-team-wrap');
       if (teamWrap) teamWrap.hidden = !this.canManageTeams();
@@ -378,7 +378,7 @@
     }
 
     activeFilterEntries() {
-      const labels = { q: '搜索', provider: '供应商', series: '系列', tag: '标签', test: '测试', systemEnabled: '系统状态', teamEnabled: 'TEAM 授权', sort: '排序' };
+      const labels = { q: t('搜索'), provider: t('供应商'), series: t('系列'), tag: t('标签'), test: t('测试'), systemEnabled: t('系统状态'), teamEnabled: t('TEAM 授权'), sort: t('排序') };
       return Object.entries(this.filters)
         .filter(([key, value]) => value && !(key === 'sort' && value === 'name'))
         .map(([key, value]) => {
@@ -395,7 +395,7 @@
       const host = this.container.querySelector('.aml-active-filters');
       if (!host) return;
       const entries = this.activeFilterEntries();
-      host.innerHTML = entries.map(item => `<span class="aml-filter-chip"><span class="aml-filter-chip-label">${esc(item.label)}：${esc(item.value)}</span><button type="button" class="aml-filter-chip-remove" data-action="remove-filter" data-filter="${esc(item.key)}" aria-label="${html('移除筛选')}">×</button></span>`).join('') + (entries.length ? `<button type="button" class="blora-button aml-button aml-filter-clear" data-variant="ghost" data-size="sm" data-action="clear-filters">${html('清空全部')}</button>` : '');
+      host.innerHTML = entries.map(item => `<span class="aml-filter-chip"><span class="aml-filter-chip-label">${esc(item.label)}：${esc(item.value)}</span><button type="button" class="aml-filter-chip-remove" data-action="remove-filter" data-filter="${esc(item.key)}" aria-label="${html(t('移除筛选'))}">×</button></span>`).join('') + (entries.length ? `<button type="button" class="blora-button aml-button aml-filter-clear" data-variant="ghost" data-size="sm" data-action="clear-filters">${html(t('清空全部'))}</button>` : '');
       host.hidden = entries.length === 0;
     }
 
@@ -445,7 +445,7 @@
         await Promise.all(this.providers.filter(provider => this.expanded.has(providerId(provider))).map(provider => this.loadProvider(providerId(provider))));
       } catch (error) {
         if (generation !== this.generation || error.name === 'AbortError' || !this.container) return;
-        directory.innerHTML = `<div class="aml-empty"><strong>${html('供应商目录加载失败')}</strong><p>${esc(error.message)}</p>${button('refresh', '重试')}${button('manage-providers', '进入供应商管理')}</div>`;
+        directory.innerHTML = `<div class="aml-empty"><strong>${html(t('供应商目录加载失败'))}</strong><p>${esc(error.message)}</p>${button('refresh', t('重试'))}${button('manage-providers', t('进入供应商管理'))}</div>`;
       } finally {
         if (generation === this.generation && this.container) directory.setAttribute('aria-busy', 'false');
       }
@@ -464,11 +464,11 @@
     updateOptions(data) {
       this.optionData = data;
       const providers = data.provider_options || data.providers || this.providers;
-      let providerHtml = `<blora-option value="">${html('全部供应商')}</blora-option>` + providers.map(provider => `<blora-option value="${esc(providerId(provider))}">${esc(provider.provider_name ?? provider.name ?? provider.provider)}</blora-option>`).join('');
+      let providerHtml = `<blora-option value="">${html(t('全部供应商'))}</blora-option>` + providers.map(provider => `<blora-option value="${esc(providerId(provider))}">${esc(provider.provider_name ?? provider.name ?? provider.provider)}</blora-option>`).join('');
       if (this.filters.provider && !providers.some(provider => providerId(provider) === this.filters.provider)) providerHtml += `<blora-option value="${esc(this.filters.provider)}">${esc(this.filters.provider)}</blora-option>`;
       this.fillFilter('provider', providerHtml);
       const seriesItems = data.series || [];
-      let seriesHtml = `<blora-option value="">${html('全部系列')}</blora-option>` + seriesItems.map(item => {
+      let seriesHtml = `<blora-option value="">${html(t('全部系列'))}</blora-option>` + seriesItems.map(item => {
         const name = typeof item === 'string' ? item : item.name ?? item.series;
         return `<blora-option value="${esc(name)}">${esc(name)}</blora-option>`;
       }).join('');
@@ -476,19 +476,19 @@
       this.fillFilter('series', seriesHtml);
       const tags = new Map();
       providers.forEach(provider => (provider.tags || []).forEach(tag => tags.set(String(tag.id), tag.name)));
-      let tagHtml = `<blora-option value="">${html('全部标签')}</blora-option>` + [...tags].map(([id, name]) => `<blora-option value="${esc(id)}">${esc(name)}</blora-option>`).join('');
+      let tagHtml = `<blora-option value="">${html(t('全部标签'))}</blora-option>` + [...tags].map(([id, name]) => `<blora-option value="${esc(id)}">${esc(name)}</blora-option>`).join('');
       if (this.filters.tag && !tags.has(this.filters.tag)) tagHtml += `<blora-option value="${esc(this.filters.tag)}">${esc(this.filters.tag)}</blora-option>`;
       this.fillFilter('tag', tagHtml);
       this.syncControls();
     }
 
     skeleton(count = 4) {
-      return `<div class="aml-skeleton-grid" role="status" aria-label="${html('正在加载供应商目录…')}">${'<div class="aml-skeleton"></div>'.repeat(count)}</div>`;
+      return `<div class="aml-skeleton-grid" role="status" aria-label="${html(t('正在加载供应商目录…'))}">${'<div class="aml-skeleton"></div>'.repeat(count)}</div>`;
     }
 
     renderDirectory() {
       const directory = this.container.querySelector('.aml-directory');
-      directory.innerHTML = this.providers.map(provider => window.AdminLibraryConsoleView.provider(this, provider)).join('') || `<div class="aml-empty"><strong>${html('没有符合条件的供应商')}</strong><p>${html('清空筛选，或进入供应商管理添加供应商。')}</p>${button('reset', '清空筛选')}${button('manage-providers', '供应商管理')}</div>`;
+      directory.innerHTML = this.providers.map(provider => window.AdminLibraryConsoleView.provider(this, provider)).join('') || `<div class="aml-empty"><strong>${html(t('没有符合条件的供应商'))}</strong><p>${html(t('清空筛选，或进入供应商管理添加供应商。'))}</p>${button('reset', t('清空筛选'))}${button('manage-providers', t('供应商管理'))}</div>`;
       this.container.querySelector('.aml-directory-pages').innerHTML = this.pagination(this.page, this.limit, this.total, 'directory-page');
       window.FluentIcons?.mount(directory);
     }
@@ -500,7 +500,7 @@
     pagination(page, limit, total, action, id = '') {
       const pages = Math.max(1, Math.ceil(total / limit));
       if (pages <= 1) return '';
-      return `<div class="aml-pagination">${button(action, '上一页', `data-page="${page - 1}" data-id="${esc(id)}" ${page <= 1 ? 'disabled' : ''}`)}<span>${html('第 {page} / {pages} 页，共 {total} 个', { page, pages, total })}</span>${button(action, '下一页', `data-page="${page + 1}" data-id="${esc(id)}" ${page >= pages ? 'disabled' : ''}`)}</div>`;
+      return `<div class="aml-pagination">${button(action, t('上一页'), `data-page="${page - 1}" data-id="${esc(id)}" ${page <= 1 ? 'disabled' : ''}`)}<span>${html(t('第 {page} / {pages} 页，共 {total} 个'), { page, pages, total })}</span>${button(action, t('下一页'), `data-page="${page + 1}" data-id="${esc(id)}" ${page >= pages ? 'disabled' : ''}`)}</div>`;
     }
 
     async loadProvider(id, page = 1) {
@@ -510,7 +510,7 @@
       this.groups.set(id, { ...previous, token, loading: true });
       const element = this.providerElement(id);
       if (!element) return;
-      element.querySelector('.aml-model-grid').innerHTML = `<div class="aml-skeleton-grid" role="status" aria-label="${html('正在加载模型…')}">${'<div class="aml-skeleton"></div>'.repeat(3)}</div>`;
+      element.querySelector('.aml-model-grid').innerHTML = `<div class="aml-skeleton-grid" role="status" aria-label="${html(t('正在加载模型…'))}">${'<div class="aml-skeleton"></div>'.repeat(3)}</div>`;
       element.querySelector('.aml-model-pages').innerHTML = '';
       try {
         const data = await this.request(this.query('models', { provider: id, page: String(page), limit: String(this.modelLimit) }));
@@ -521,7 +521,7 @@
         if (generation !== this.generation || this.groups.get(id)?.token !== token || error.name === 'AbortError') return;
         this.groups.set(id, { token, items: [], error: error.message });
         const current = this.providerElement(id);
-        if (current) current.querySelector('.aml-model-grid').innerHTML = `<div class="aml-empty"><p>${html('模型加载失败：{error}', { error: error.message })}</p>${button('retry-provider', '重试', `data-id="${esc(id)}"`)}</div>`;
+        if (current) current.querySelector('.aml-model-grid').innerHTML = `<div class="aml-empty"><p>${html(t('模型加载失败：{error}'), { error: error.message })}</p>${button('retry-provider', t('重试'), `data-id="${esc(id)}"`)}</div>`;
       }
     }
 
@@ -529,7 +529,7 @@
       const group = this.groups.get(id);
       const element = this.providerElement(id);
       if (!group || !element) return;
-      element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。')}</div>`;
+      element.querySelector('.aml-model-grid').innerHTML = group.items.map(model => this.card(model)).join('') || `<div class="aml-empty">${html(t('该供应商下暂无符合条件的模型。可清空筛选或通过「同步模型」添加。'))}</div>`;
       element.querySelector('.aml-model-pages').innerHTML = this.pagination(group.page, group.limit, group.total, 'model-page', id);
       window.FluentIcons?.mount(element);
       this.renderSelection();
@@ -584,7 +584,7 @@
       if (teamId && enabled && single && !bool(this.findModel(ids[0])?.system_enabled ?? this.findModel(ids[0])?.enabled)) { this.notice(tr('系统模型已关闭，请先前往系统启用。'), true); return; }
       const team = this.teams.find(item => String(item.id ?? item.team_id) === teamId);
       const scope = teamId ? tr('TEAM「{name}」模型授权', { name: team?.name ?? team?.team_name ?? teamId }) : tr('系统模型状态（影响所有 TEAM）');
-      if ((!enabled || !single) && !await window.confirm(tr('{action}{scope}？\n范围：{range}；数量：{count} 个模型。{warning}', { action: tr(enabled ? '启用' : '关闭'), scope, range, count: ids.length, warning: !enabled ? tr('\n关闭后相关 API Key 模型绑定将被清理。') : '' }))) return;
+      if ((!enabled || !single) && !await window.confirm(tr('{action}{scope}？\n范围：{range}；数量：{count} 个模型。{warning}', { action: tr(enabled ? t('启用') : t('关闭')), scope, range, count: ids.length, warning: !enabled ? tr('\n关闭后相关 API Key 模型绑定将被清理。') : '' }))) return;
       if (generation !== this.generation || teamId !== (this.canManageTeams() ? this.teamId : '')) { this.notice(tr('范围已变更，请重新执行操作。'), true); return; }
       this.busy = true;
       this.mutating = true;
@@ -612,7 +612,7 @@
       }
       if (result) {
         await this.load();
-        this.notice(tr(result.cleared_keys ? '已{action} {count} 个模型，清理 {keys} 个 Key 绑定。' : '已{action} {count} 个模型。', { action: tr(enabled ? '启用' : '关闭'), count: result.updated ?? ids.length, keys: result.cleared_keys }));
+        this.notice(tr(result.cleared_keys ? t('已{action} {count} 个模型，清理 {keys} 个 Key 绑定。') : t('已{action} {count} 个模型。'), { action: tr(enabled ? t('启用') : t('关闭')), count: result.updated ?? ids.length, keys: result.cleared_keys }));
       }
     }
 

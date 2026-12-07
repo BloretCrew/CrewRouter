@@ -84,10 +84,10 @@
           </div>
           <div class="model-uptime-detail-label">${escapeHtml(label === 'No data' ? t('暂无调用数据') : label)}</div>
           <div class="model-uptime-detail-legend">
-            <span><i class="ok"></i>正常 (&lt;1% 失败)</span>
-            <span><i class="degraded"></i>降级 (1–5%)</span>
-            <span><i class="outage"></i>异常 (≥5%)</span>
-            <span><i class="none"></i>无流量</span>
+            <span><i class="ok"></i>${t('正常 (&lt;1% 失败)')}</span>
+            <span><i class="degraded"></i>${t('降级 (1–5%)')}</span>
+            <span><i class="outage"></i>${t('异常 (≥5%)')}</span>
+            <span><i class="none"></i>${t('无流量')}</span>
           </div>
         </div>`;
     },
@@ -388,7 +388,7 @@
             });
             const listEl = freshEl.querySelector('.model-library-list');
             if (listEl) {
-              setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text" style="color:var(--destructive);">渲染失败，<a href="#" onclick="event.preventDefault();app._retryLoadProviderModels('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}\')">${t('重试')}</a></span></div>`);
+              setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text" style="color:var(--destructive);">${t('渲染失败，')}<a href="#" onclick="event.preventDefault();app._retryLoadProviderModels('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}\')">${t('重试')}</a></span></div>`);
             }
           }
         }
@@ -407,7 +407,7 @@
         const failEl = this._findProviderEl(team.team_id, provider.provider_id, providerEl);
         if (failEl && !aborted) {
           const listEl = failEl.querySelector('.model-library-list');
-          if (listEl) setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text" style="color:var(--destructive);">加载失败，<a href="#" onclick="event.preventDefault();app._retryLoadProviderModels('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}\')">${t('重试')}</a></span></div>`);
+          if (listEl) setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text" style="color:var(--destructive);">${t('加载失败，')}<a href="#" onclick="event.preventDefault();app._retryLoadProviderModels('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}\')">${t('重试')}</a></span></div>`);
         }
       } finally {
         this._libraryLoadingProviders.delete(providerKey);
@@ -506,10 +506,10 @@
 
       return `
         <div class="model-library-pagination">
-          <button class="model-library-page-btn" ${pagination.has_prev ? '' : 'disabled'} onclick="event.stopPropagation();app.loadProviderModelsPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current - 1})">上一页</button>
+          <button class="model-library-page-btn" ${pagination.has_prev ? '' : 'disabled'} onclick="event.stopPropagation();app.loadProviderModelsPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current - 1})">${t('上一页')}</button>
           ${pageButtons}
-          <button class="model-library-page-btn" ${pagination.has_next ? '' : 'disabled'} onclick="event.stopPropagation();app.loadProviderModelsPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current + 1})">下一页</button>
-          <span class="model-library-page-summary">共 ${pagination.total} 个</span>
+          <button class="model-library-page-btn" ${pagination.has_next ? '' : 'disabled'} onclick="event.stopPropagation();app.loadProviderModelsPage('${this._jsString(team.team_id)}','${this._jsString(provider.provider_id)}',${current + 1})">${t('下一页')}</button>
+          <span class="model-library-page-summary">${t('共')} ${pagination.total} ${t('个')}</span>
         </div>
       `;
     },

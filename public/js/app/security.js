@@ -343,10 +343,10 @@
                 ID: ${pk.credentialID ? pk.credentialID.substring(0, 12) + '...' : 'Unknown'}
               </div>
               <div style="font-size:12px;color:var(--muted-foreground);">
-                创建于: ${pk.createdAt ? CRTime.formatDate(pk.createdAt) : t('未知')}
+                ${t('创建于:')} ${pk.createdAt ? CRTime.formatDate(pk.createdAt) : t('未知')}
               </div>
             </div>
-            <button class="blora-button" onclick="app.deletePasskey('${safeId}')" data-variant="danger" data-size="sm">删除</button>
+            <button class="blora-button" onclick="app.deletePasskey('${safeId}')" data-variant="danger" data-size="sm">${t('删除')}</button>
           </li>`;
         }).join(''));
       } catch (error) {

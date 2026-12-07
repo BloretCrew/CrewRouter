@@ -373,8 +373,8 @@
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;">${parseFloat(s.cost || 0).toFixed(4)}</td>
           <td style="text-align:right;padding:8px;border-bottom:1px solid var(--border);">${latency}</td>
           <td style="padding:8px;border-bottom:1px solid var(--border);white-space:nowrap;">
-            <button type="button" class="blora-button" style="font-size:11px;padding:2px 8px;" onclick="app.filterStatsBySource('${escapeHtml(sid)}')" data-variant="secondary" data-size="sm">筛选</button>
-            <button type="button" class="blora-button" style="font-size:11px;padding:2px 8px;margin-left:4px;" onclick="app.jumpToUsageLogsBySource('${escapeHtml(sid)}')" data-variant="secondary" data-size="sm">记录</button>
+            <button type="button" class="blora-button" style="font-size:11px;padding:2px 8px;" onclick="app.filterStatsBySource('${escapeHtml(sid)}')" data-variant="secondary" data-size="sm">${t('筛选')}</button>
+            <button type="button" class="blora-button" style="font-size:11px;padding:2px 8px;margin-left:4px;" onclick="app.jumpToUsageLogsBySource('${escapeHtml(sid)}')" data-variant="secondary" data-size="sm">${t('记录')}</button>
           </td>
         </tr>`;
       }).join(''));

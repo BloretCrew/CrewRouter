@@ -163,7 +163,7 @@
       </div>
 
       <div class="purchase-container" id="purchaseContent">
-        <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
+        <div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div>
       </div>
     </main>
   </div>
@@ -179,25 +179,25 @@
       const container = document.getElementById('purchaseContent');
 
       if (!productId) {
-        container.innerHTML = '<div class="error-text">商品ID不存在</div>';
+        container.innerHTML = `<div class="error-text">${t('商品ID不存在')}</div>`;
         return;
       }
 
       try {
         const res = await fetch('/api/user/products');
-        if (!res.ok) throw new Error('加载失败');
+        if (!res.ok) throw new Error(t('加载失败'));
         const products = await res.json();
         const product = products.find(p => p.id === parseInt(productId));
 
         if (!product) {
-          container.innerHTML = '<div class="error-text">商品不存在或已下架</div>';
+          container.innerHTML = `<div class="error-text">${t('商品不存在或已下架')}</div>`;
           return;
         }
 
         container.innerHTML = `
           <a href="/console" class="back-link">
             <span data-fluent-icon="arrow-left-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            返回余额
+            ${t('返回余额')}
           </a>
           <div class="purchase-card">
             ${product.image_url
@@ -207,13 +207,13 @@
             <div class="purchase-info">
               <div class="purchase-name">${product.name}</div>
               ${product.description ? `<div class="purchase-desc">${product.description}</div>` : ''}
-              <button class="purchase-btn blora-button" onclick="handlePurchase()">立即购买</button>
+              <button class="purchase-btn blora-button" onclick="handlePurchase()">${t('立即购买')}</button>
               <div id="purchaseStatus" class="purchase-status" style="display:none;"></div>
             </div>
           </div>
         `;
       } catch (error) {
-        container.innerHTML = '<div class="error-text">加载商品信息失败</div>';
+        container.innerHTML = `<div class="error-text">${t('加载商品信息失败')}</div>`;
       }
     }
 
@@ -222,10 +222,11 @@
       statusEl.style.display = 'block';
       statusEl.style.background = 'rgba(59,130,246,0.1)';
       statusEl.style.color = 'var(--brand-blue)';
-      statusEl.textContent = '购买功能暂未开放，敬请期待';
+      statusEl.textContent = t('购买功能暂未开放，敬请期待');
     }
 
-    loadProduct();
+    if (window.I18N && window.I18N.catalog && window.I18N.catalog.__loaded) loadProduct();
+    document.addEventListener('i18n:ready', loadProduct);
   </script>
 <script>
   // Page-level i18n: apply catalog to static DOM once ready.

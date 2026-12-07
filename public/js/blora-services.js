@@ -22,7 +22,7 @@ function syncNavigation() {
     navigationSignature = signature;
     const next = document.createElement('blora-sidebar-nav');
     next.className = 'business-navigation';
-    next.setAttribute('label', document.documentElement.lang.startsWith('zh') ? '主导航' : 'Navigation');
+    next.setAttribute('label', document.documentElement.lang.startsWith('zh') ? t('主导航') : 'Navigation');
     for (const section of source.querySelectorAll('.nav-section')) {
       const group = document.createElement('blora-sidebar-nav-group');
       const title = section.querySelector('.nav-section-title')?.textContent.trim();

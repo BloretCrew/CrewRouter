@@ -78,14 +78,14 @@
           <table>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>用户</th>
-                <th>模型</th>
-                <th>供应商</th>
-                <th>状态码</th>
-                <th>类型</th>
-                <th>错误信息</th>
-                <th>延迟</th>
+                <th>${t('时间')}</th>
+                <th>${t('用户')}</th>
+                <th>${t('模型')}</th>
+                <th>${t('供应商')}</th>
+                <th>${t('状态码')}</th>
+                <th>${t('类型')}</th>
+                <th>${t('错误信息')}</th>
+                <th>${t('延迟')}</th>
                 <th></th>
               </tr>
             </thead>
@@ -106,7 +106,7 @@
                   <td style="font-size:12px;">${escapeHtml(log.error_type || '-')}</td>
                   <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(msg)}">${escapeHtml(shortMsg || '-')}</td>
                   <td style="white-space:nowrap;">${log.latency_ms != null ? log.latency_ms + 'ms' : '-'}</td>
-                  <td><button class="blora-button" onclick="event.stopPropagation();adminApp.showErrorDetail(${idx})" data-variant="secondary" data-size="sm">详情</button></td>
+                  <td><button class="blora-button" onclick="event.stopPropagation();adminApp.showErrorDetail(${idx})" data-variant="secondary" data-size="sm">${t('详情')}</button></td>
                 </tr>`;
               }).join('')}
             </tbody>

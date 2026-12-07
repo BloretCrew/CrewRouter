@@ -60,35 +60,35 @@
     </div>
 
     <div class="setup-card" id="stepLoading">
-      <div class="setup-loading"><div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中"></div><div class="page-loading-text"><span data-i18n="正在检查系统状态…">正在检查系统状态…</span></div></div></div>
+      <div class="setup-loading"><div class="page-loading"><div class="loading-spinner" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="正在检查系统状态…">正在检查系统状态…</span></div></div></div>
     </div>
 
     <div class="setup-card" id="stepEdition" style="display:none;">
-      <h2>选择安装版本 / Choose edition</h2>
-      <p class="step-desc step-warning">安装后不可修改，请谨慎选择。 / This choice is permanent.</p>
+      <h2><span data-i18n="选择安装版本 / Choose edition">选择安装版本 / Choose edition</span></h2>
+      <p class="step-desc step-warning"><span data-i18n="安装后不可修改，请谨慎选择。 / This choice is permanent.">安装后不可修改，请谨慎选择。 / This choice is permanent.</span></p>
       <div class="setup-choice-list">
-        <button class="btn btn-primary blora-button" data-variant="primary" type="button" onclick="setup.chooseEdition('personal')">Personal Edition（个人版）</button>
-        <button class="btn btn-primary blora-button" data-variant="primary" type="button" onclick="setup.chooseEdition('team')">Team Edition（团队版）</button>
+        <button class="btn btn-primary blora-button" data-variant="primary" type="button" onclick="setup.chooseEdition('personal')"><span data-i18n="Personal Edition（个人版）">Personal Edition（个人版）</span></button>
+        <button class="btn btn-primary blora-button" data-variant="primary" type="button" onclick="setup.chooseEdition('team')"><span data-i18n="Team Edition（团队版）">Team Edition（团队版）</span></button>
       </div>
       <div class="blora-message setup-error" data-variant="danger" id="editionError" role="alert"></div>
     </div>
 
     <div class="setup-card" id="stepMode" style="display:none;">
-      <h2>选择账号系统模式</h2>
-      <p class="step-desc step-warning">选择后不可修改，请谨慎选择。</p>
+      <h2><span data-i18n="选择账号系统模式">选择账号系统模式</span></h2>
+      <p class="step-desc step-warning"><span data-i18n="选择后不可修改，请谨慎选择。">选择后不可修改，请谨慎选择。</span></p>
       <div class="setup-choice-list">
-        <button class="btn btn-primary blora-button" data-variant="primary" onclick="setup.chooseMode('passport')">Bloret PassPort 模式</button>
-        <button class="btn btn-primary blora-button" data-variant="primary" onclick="setup.chooseMode('feishu')">飞书模式</button>
+        <button class="btn btn-primary blora-button" data-variant="primary" onclick="setup.chooseMode('passport')"><span data-i18n="Bloret PassPort 模式">Bloret PassPort 模式</span></button>
+        <button class="btn btn-primary blora-button" data-variant="primary" onclick="setup.chooseMode('feishu')"><span data-i18n="飞书模式">飞书模式</span></button>
       </div>
       <div class="blora-message setup-error" data-variant="danger" id="modeError" role="alert"></div>
     </div>
 
     <div class="setup-card" id="stepPassport" style="display:none;">
       <div class="setup-success">
-        <h2>PassPort 首次授权</h2>
-        <p>请使用管理员身份完成 Bloret PassPort 授权，授权成功后将自动创建管理员账号并进入控制台。</p>
+        <h2><span data-i18n="PassPort 首次授权">PassPort 首次授权</span></h2>
+        <p><span data-i18n="请使用管理员身份完成 Bloret PassPort 授权，授权成功后将自动创建管理员账号并进入控制台。">请使用管理员身份完成 Bloret PassPort 授权，授权成功后将自动创建管理员账号并进入控制台。</span></p>
         <div class="blora-message setup-error" data-variant="danger" id="passportError" role="alert"></div>
-        <button class="btn btn-primary blora-button" data-variant="primary" type="button" onclick="setup.startPassportAuth()">前往 PassPort 授权</button>
+        <button class="btn btn-primary blora-button" data-variant="primary" type="button" onclick="setup.startPassportAuth()"><span data-i18n="前往 PassPort 授权">前往 PassPort 授权</span></button>
       </div>
     </div>
 
@@ -139,7 +139,7 @@
           console.log('[OOBE] 检查 setup 状态…');
           const res = await fetch('/api/setup/status');
           if (!res.ok) {
-            throw new Error('状态接口返回 ' + res.status);
+            throw new Error(t('状态接口返回 ') + res.status);
           }
           const data = await res.json();
           console.log('[OOBE] status:', data);
@@ -161,7 +161,7 @@
         } catch (e) {
           console.error('[OOBE] 状态检查失败:', e);
           const el = document.getElementById('stepLoading');
-          el.innerHTML = '<div class="blora-message setup-error" data-variant="danger" role="alert">无法连接服务器或数据库尚未就绪，请确认服务已启动并完成数据库初始化后刷新本页。<br><small>' +
+          el.innerHTML = `<div class="blora-message setup-error" data-variant="danger" role="alert">${t('无法连接服务器或数据库尚未就绪，请确认服务已启动并完成数据库初始化后刷新本页。')}<br><small>` +
             (e && e.message ? e.message : '') + '</small></div>';
         }
       },
@@ -171,11 +171,11 @@
         errorEl.style.display = 'none';
         try {
           const statusResponse = await fetch('/auth/status', { credentials: 'same-origin' });
-          if (!statusResponse.ok) throw new Error('暂时无法确认登录配置，请稍后重试');
+          if (!statusResponse.ok) throw new Error(t('暂时无法确认登录配置，请稍后重试'));
           const status = await statusResponse.json();
-          if (status.passportConfigured === false) throw new Error('PassPort 登录尚未配置，请联系实例管理员完成应用配置后重试');
+          if (status.passportConfigured === false) throw new Error(t('PassPort 登录尚未配置，请联系实例管理员完成应用配置后重试'));
         } catch (error) {
-          errorEl.textContent = error.message || '无法确认登录配置';
+          errorEl.textContent = error.message || t('无法确认登录配置');
           errorEl.style.display = 'block';
           return;
         }
@@ -190,23 +190,23 @@
         } catch (_) {}
 
         const answer = window.prompt(
-          `无法自动确认当前地址。\n请确认或输入 PassPort 接受的回调地址（例如 https://example.com）。`,
+          `${t('无法自动确认当前地址。 请确认或输入 PassPort 接受的回调地址（例如 https://example.com）。')}`,
           window.location.origin
         );
         if (answer === null) return;
         const origin = answer.trim().replace(/\/$/, '');
         if (!origin) {
-          errorEl.textContent = '请输入回调地址';
+          errorEl.textContent = t('请输入回调地址');
           errorEl.style.display = 'block';
           return;
         }
         try {
           const response = await fetch(`/auth/passport/redirect-uri?redirect_origin=${encodeURIComponent(origin)}`, { credentials: 'same-origin' });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok || !data.redirectUri) throw new Error(data.error || '公网地址无法使用');
+          if (!response.ok || !data.redirectUri) throw new Error(data.error || t('公网地址无法使用'));
           window.location.href = `/auth/passport?redirect_origin=${encodeURIComponent(origin)}`;
         } catch (error) {
-          errorEl.textContent = error.message || '无法确认公网地址，请检查后重试';
+          errorEl.textContent = error.message || t('无法确认公网地址，请检查后重试');
           errorEl.style.display = 'block';
         }
       },
@@ -217,11 +217,11 @@
         try {
           let res = await fetch('/api/setup/edition', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ edition }) });
           let data = await res.json().catch(() => ({}));
-          if (!res.ok && data.type === 'existing_installation_confirmation_required' && window.confirm(data.error + '\n\n继续后 edition 将永久固定，但不会删除或转换现有数据。')) {
+          if (!res.ok && data.type === 'existing_installation_confirmation_required' && window.confirm(data.error + t('\n\n继续后 edition 将永久固定，但不会删除或转换现有数据。'))) {
             res = await fetch('/api/setup/edition', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ edition, confirmExisting: true }) });
             data = await res.json().catch(() => ({}));
           }
-          if (!res.ok) throw new Error(data.error || 'edition 选择失败');
+          if (!res.ok) throw new Error(data.error || t('edition 选择失败'));
           if (window.CrewRouterEditionBadge) window.CrewRouterEditionBadge.refresh(data);
           document.getElementById('stepEdition').style.display = 'none';
           if (data.existingInstallation || data.setupComplete) {
@@ -238,7 +238,7 @@
         try {
           const res = await fetch('/api/setup/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) });
           const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || '模式选择失败');
+          if (!res.ok) throw new Error(data.error || t('模式选择失败'));
           document.getElementById('stepMode').style.display = 'none';
           if (mode === 'passport') {
             document.getElementById('stepPassport').style.display = 'block';
@@ -263,11 +263,11 @@
         const email = document.getElementById('adminEmail').value.trim();
         const password = document.getElementById('adminPassword').value;
 
-        if (!username) { this.showError('请输入用户名'); return; }
-        if (!password || password.length < 6) { this.showError('密码至少 6 位'); return; }
+        if (!username) { this.showError(t('请输入用户名')); return; }
+        if (!password || password.length < 6) { this.showError(t('密码至少 6 位')); return; }
 
         btn.disabled = true;
-        btn.innerHTML = `<span class="inline-loading"><div class="loading-spinner sm" role="status" aria-label="加载中"></div><span class="inline-loading-text">创建中…</span></span>`;
+        btn.innerHTML = `<span class="inline-loading"><div class="loading-spinner sm" role="status" aria-label="${t('加载中')}"></div><span class="inline-loading-text">${t('创建中…')}</span></span>`;
         console.log('[OOBE] 提交管理员创建:', username);
 
         try {
@@ -279,9 +279,9 @@
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
             console.error('[OOBE] 创建失败:', res.status, data);
-            this.showError(data.error || ('创建失败 (' + res.status + ')'));
+            this.showError(data.error || (t('创建失败 (') + res.status + ')'));
             btn.disabled = false;
-            btn.textContent = '完成初始化';
+            btn.textContent = t('完成初始化');
             return;
           }
           console.log('[OOBE] 创建成功:', data);
@@ -289,9 +289,9 @@
           document.getElementById('stepDone').style.display = 'block';
         } catch (error) {
           console.error('[OOBE] 请求异常:', error);
-          this.showError('请求失败，请重试');
+          this.showError(t('请求失败，请重试'));
           btn.disabled = false;
-          btn.textContent = '完成初始化';
+          btn.textContent = t('完成初始化');
         }
       }
     };

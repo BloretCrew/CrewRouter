@@ -35,13 +35,13 @@
             <thead>
               <tr>
                 <th class="blora-table-select-col"><label class="blora-table-check"><input type="checkbox" aria-label="${t('全选')}" onchange="app.toggleSelectAllProviders(this.checked)"></label></th>
-                <th>名称</th>
+                <th>${t('名称')}</th>
                 <th>Base URL</th>
-                <th>格式</th>
-                <th>状态</th>
-                <th>延迟</th>
-                <th>模型数</th>
-                <th data-blora-fixed="right">操作</th>
+                <th>${t('格式')}</th>
+                <th>${t('状态')}</th>
+                <th>${t('延迟')}</th>
+                <th>${t('模型数')}</th>
+                <th data-blora-fixed="right">${t('操作')}</th>
               </tr>
             </thead>
             <tbody>
@@ -595,8 +595,8 @@
       if (models.length === 0) {
         setHTML(container, `
           <div style="text-align:center;padding:40px;color:var(--muted-foreground);">
-            <p>暂无模型</p>
-            <p style="font-size:13px;">点击${t('刷新列表')}从供应商获取模型</p>
+            <p>${t('暂无模型')}</p>
+            <p style="font-size:13px;">${t('点击')}${t('刷新列表')}${t('从供应商获取模型')}</p>
           </div>
         `);
         return;

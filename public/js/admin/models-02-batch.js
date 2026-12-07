@@ -198,7 +198,7 @@
 
       if (btn) {
         btn.disabled = false;
-        setHTML(btn, '<span data-fluent-icon="checkmark-circle-16-regular" data-fluent-size="16" style="margin-right:4px;" aria-hidden="true"></span> 检测本页连通性');
+        setHTML(btn, `<span data-fluent-icon="checkmark-circle-16-regular" data-fluent-size="16" style="margin-right:4px;" aria-hidden="true"></span> ${t('检测本页连通性')}`);
       }
     },
 
@@ -435,7 +435,7 @@
         if (response.ok) {
           let msg = `${t('已更新')}${data.updated}${t('个模型的价格')}`;
           if (data.notFound && data.notFound.length > 0) {
-            msg += `${t('\\n未找到的模型:')}${data.notFound.join(', ')}`;
+            msg += `${t('；未找到的模型: ')}${data.notFound.join(', ')}`;
           }
           resultEl.style.display = 'block';
           resultEl.style.color = 'var(--success)';
@@ -502,7 +502,7 @@
         if (response.ok) {
           let msg = `${t('已更新')}${data.updated}${t('个模型的参考价')}`;
           if (data.notFound && data.notFound.length > 0) {
-            msg += `${t('\\n未找到的模型:')}${data.notFound.join(', ')}`;
+            msg += `${t('；未找到的模型: ')}${data.notFound.join(', ')}`;
           }
           resultEl.style.display = 'block';
           resultEl.style.color = 'var(--success)';

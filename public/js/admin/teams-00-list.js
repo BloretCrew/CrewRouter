@@ -174,7 +174,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${all.length}</span>
-              <span class="admin-stat-card-label">团队总数</span>
+              <span class="admin-stat-card-label">${t('团队总数')}</span>
             </div>
           </div>
           <div class="admin-stat-card">
@@ -183,7 +183,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${defaultCount}</span>
-              <span class="admin-stat-card-label">默认团队</span>
+              <span class="admin-stat-card-label">${t('默认团队')}</span>
             </div>
           </div>
           <div class="admin-stat-card">
@@ -192,7 +192,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${frontierCount}</span>
-              <span class="admin-stat-card-label">前沿团队</span>
+              <span class="admin-stat-card-label">${t('前沿团队')}</span>
             </div>
           </div>
           <div class="admin-stat-card">
@@ -201,7 +201,7 @@
             </div>
             <div class="admin-stat-card-info">
               <span class="admin-stat-card-value">${totalMembers}</span>
-              <span class="admin-stat-card-label">总成员数</span>
+              <span class="admin-stat-card-label">${t('总成员数')}</span>
             </div>
           </div>
         `);
@@ -251,7 +251,7 @@
             onclick="adminApp.togglePersonalTeams()" aria-expanded="${(!personalCollapsed).toString()}">
             <h3 style="margin:0;display:flex;align-items:center;gap:8px;">
               <span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" style="transition:transform .2s;transform:rotate(${personalCollapsed ? '-90deg' : '0deg'});" aria-hidden="true"></span>
-              个人 Team
+              ${t('个人 Team')}
               <span class="blora-badge" data-variant="neutral">${personalTeams.length}</span>
             </h3>
             <span class="text-muted" style="font-size:12px;">${personalCollapsed ? t('点击展开') : t('点击折叠')}</span>
@@ -282,11 +282,11 @@
       const content = `
         <div style="display:grid;gap:12px;">
           <div class="form-group">
-            <label>Team 名称</label>
+            <label>${t('Team 名称')}</label>
             <input type="text" id="teamNameInput" class="form-input" placeholder="${t('例如：研发组')}">
           </div>
           <div class="form-group">
-            <label>描述</label>
+            <label>${t('描述')}</label>
             <textarea id="teamDescInput" class="form-input" rows="3" placeholder="${t('可选描述')}"></textarea>
           </div>
         </div>

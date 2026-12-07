@@ -57,10 +57,10 @@
 
       return `
         <div style="display:flex;align-items:center;justify-content:center;gap:4px;margin-top:16px;padding:12px 0;">
-          <button style="${currentPage === 0 ? disabledStyle : btnStyle}" onclick="adminApp.${prefix}PageGo(${currentPage - 1})" ${currentPage === 0 ? 'disabled' : ''}>上一页</button>
+          <button style="${currentPage === 0 ? disabledStyle : btnStyle}" onclick="adminApp.${prefix}PageGo(${currentPage - 1})" ${currentPage === 0 ? 'disabled' : ''}>${t('上一页')}</button>
           ${pages.join('')}
-          <button style="${currentPage >= totalPages - 1 ? disabledStyle : btnStyle}" onclick="adminApp.${prefix}PageGo(${currentPage + 1})" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>下一页</button>
-          <span style="margin-left:12px;color:var(--muted-foreground);font-size:12px;">共 ${totalItems} 项，${totalPages} 页</span>
+          <button style="${currentPage >= totalPages - 1 ? disabledStyle : btnStyle}" onclick="adminApp.${prefix}PageGo(${currentPage + 1})" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>${t('下一页')}</button>
+          <span style="margin-left:12px;color:var(--muted-foreground);font-size:12px;">${t('共')} ${totalItems} ${t('项，')}${totalPages} ${t('页')}</span>
         </div>
       `;
     },
@@ -113,7 +113,7 @@
             </div>
             <div class="admin-card-body">
               <div class="admin-card-row">
-                <span class="admin-card-row-label">供应商</span>
+                <span class="admin-card-row-label">${t('供应商')}</span>
                 <span class="admin-card-row-value">${renderProviderNameTag(model.provider_name || model.provider) || '<span class="model-provider-missing">-</span>'}</span>
               </div>
               ${model.alias ? `${'<div class="admin-card-row"><span class="admin-card-row-label">' + t('别名')}</span><span class="admin-card-row-value">${escapeHtml(model.alias)}</span></div>` : ''}
@@ -121,15 +121,15 @@
               ${model.description ? `<div style="font-size:12px;color:var(--muted-foreground);margin-top:6px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;" title="${escapeHtml(model.description)}">${escapeHtml(model.description)}</div>` : ''}
               <div style="margin-top:8px;display:flex;gap:12px;">
                 <div>
-                  <div style="font-size:11px;color:var(--muted-foreground);">输入价</div>
+                  <div style="font-size:11px;color:var(--muted-foreground);">${t('输入价')}</div>
                   <div style="font-size:13px;font-weight:500;color:var(--brand-blue);">¥${inputPrice.toFixed(6)}</div>
                 </div>
                 <div>
-                  <div style="font-size:11px;color:var(--muted-foreground);">输出价</div>
+                  <div style="font-size:11px;color:var(--muted-foreground);">${t('输出价')}</div>
                   <div style="font-size:13px;font-weight:500;color:var(--brand-blue);">¥${outputPrice.toFixed(6)}</div>
                 </div>
                 <div>
-                  <div style="font-size:11px;color:var(--muted-foreground);">倍率</div>
+                  <div style="font-size:11px;color:var(--muted-foreground);">${t('倍率')}</div>
                   <div style="font-size:13px;font-weight:500;">${multiplier.toFixed(2)}×</div>
                 </div>
               </div>
@@ -142,7 +142,7 @@
               ` : ''}
               ${(rpm > 0 || tpm > 0) ? `
                 <div style="margin-top:4px;font-size:12px;color:var(--muted-foreground);">
-                  速率: ${rpm > 0 ? rpm + ' RPM' : ''}${rpm > 0 && tpm > 0 ? ' / ' : ''}${tpm > 0 ? tpm.toLocaleString() + ' TPM' : ''}
+                  ${t('速率:')} ${rpm > 0 ? rpm + ' RPM' : ''}${rpm > 0 && tpm > 0 ? ' / ' : ''}${tpm > 0 ? tpm.toLocaleString() + ' TPM' : ''}
                 </div>
               ` : ''}
               ${model.test_ok === true ? `
@@ -151,15 +151,15 @@
                 </div>
               ` : model.test_ok === false ? `
                 <div style="margin-top:4px;font-size:12px;">
-                  <span class="model-test-indicator fail" title="${escapeHtml((model.test_error || t('失败')) + ' · ' + this._formatTestTooltip(model.test_tested_at))}">失败</span>
+                  <span class="model-test-indicator fail" title="${escapeHtml((model.test_error || t('失败')) + ' · ' + this._formatTestTooltip(model.test_tested_at))}">${t('失败')}</span>
                 </div>
               ` : ''}
             </div>
             <div class="admin-card-footer">
               <button type="button" class="blora-button admin-model-action" data-variant="outline" data-size="sm" data-admin-model-action="trace" data-model-id="${escapeHtml(model.id)}">${t('模型归因')}</button>
-              <button type="button" class="blora-button admin-model-action" data-variant="outline" data-size="sm" data-admin-model-action="test" data-model-id="${escapeHtml(model.id)}">测试</button>
-              <button type="button" class="blora-button admin-model-action" data-variant="outline" data-size="sm" data-admin-model-action="edit" data-model-id="${escapeHtml(model.id)}">编辑</button>
-              <button type="button" class="blora-button admin-model-action" data-variant="danger" data-size="sm" data-admin-model-action="delete" data-model-id="${escapeHtml(model.id)}">删除</button>
+              <button type="button" class="blora-button admin-model-action" data-variant="outline" data-size="sm" data-admin-model-action="test" data-model-id="${escapeHtml(model.id)}">${t('测试')}</button>
+              <button type="button" class="blora-button admin-model-action" data-variant="outline" data-size="sm" data-admin-model-action="edit" data-model-id="${escapeHtml(model.id)}">${t('编辑')}</button>
+              <button type="button" class="blora-button admin-model-action" data-variant="danger" data-size="sm" data-admin-model-action="delete" data-model-id="${escapeHtml(model.id)}">${t('删除')}</button>
             </div>
           </div>
         `;

@@ -37,7 +37,7 @@
     if (totp) box.append(label);
     const note = document.createElement('p');
     note.setAttribute('role', 'status');
-    note.textContent = t(passkey || totp ? '高权限授权需要完成一次安全验证。' : '请先在账户安全中设置通行密钥或验证器。');
+    note.textContent = t(passkey || totp ? t('高权限授权需要完成一次安全验证。') : t('请先在账户安全中设置通行密钥或验证器。'));
     box.prepend(note);
     approve.disabled = !passkey && !totp;
     const passkeyButton = document.createElement('button');

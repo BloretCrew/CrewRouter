@@ -480,9 +480,9 @@
       button.style.display = '';
       button.disabled = state === 'loading' || state === 'done';
       button.querySelector('[data-i18n]')?.replaceChildren(document.createTextNode(t(
-        state === 'loading' ? '加载中...' : state === 'done' ? '已到最早消息' : '加载更早消息'
+        state === 'loading' ? t('加载中...') : state === 'done' ? t('已到最早消息') : t('加载更早消息')
       )));
-      button.title = t(state === 'done' ? '已到最早消息' : '加载更早消息');
+      button.title = t(state === 'done' ? t('已到最早消息') : t('加载更早消息'));
       button.classList.toggle('session-more-done', state === 'done');
     },
 

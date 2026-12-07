@@ -281,7 +281,7 @@
         const config = window.CrewRouterClientConfig.ccSwitchConfig
           ? window.CrewRouterClientConfig.ccSwitchConfig(app, { baseUrl, apiKey, model })
           : null;
-        if (!config) throw new Error('客户端配置生成器版本过旧，请刷新页面');
+        if (!config) throw new Error(t('客户端配置生成器版本过旧，请刷新页面'));
 
         const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(config))));
         let deepLink = `ccswitch://v1/import?resource=provider&app=${app}&name=${encodeURIComponent(name)}&configFormat=json&config=${encoded}`;

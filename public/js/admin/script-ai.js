@@ -56,10 +56,10 @@
         <div role="dialog" class="script-ai-model-picker" aria-label="${t('选择 AI 辅助模型')}">
           <div class="script-ai-model-picker-head">
             <div>
-              <div class="script-ai-model-picker-title">选择 AI 辅助模型</div>
-              <div class="script-ai-model-picker-desc">仅用于密钥脚本的分析/修复</div>
+              <div class="script-ai-model-picker-title">${t('选择 AI 辅助模型')}</div>
+              <div class="script-ai-model-picker-desc">${t('仅用于密钥脚本的分析/修复')}</div>
             </div>
-            <button type="button" id="scriptAiModelPickerClose" class="blora-button" data-variant="secondary" data-size="sm">关闭</button>
+            <button type="button" id="scriptAiModelPickerClose" class="blora-button" data-variant="secondary" data-size="sm">${t('关闭')}</button>
           </div>
           <div class="script-ai-model-picker-search">
             <input type="search" id="scriptAiModelSearch" class="input" placeholder="${t('搜索模型名称 / ID / 供应商...')}" style="width:100%;">
@@ -68,8 +68,8 @@
             ${pageLoadingHtml(t('加载中...'), { size: 'md', compact: true })}
           </div>
           <div class="script-ai-model-picker-foot">
-            <button type="button" class="blora-button" id="scriptAiModelClear" data-variant="secondary" data-size="sm">使用自动选择</button>
-            <span class="script-ai-model-picker-current">当前：${this._formatScriptAiModelLabel(selected)}</span>
+            <button type="button" class="blora-button" id="scriptAiModelClear" data-variant="secondary" data-size="sm">${t('使用自动选择')}</button>
+            <span class="script-ai-model-picker-current">${t('当前：')}${this._formatScriptAiModelLabel(selected)}</span>
           </div>
         </div>
       `;
@@ -170,25 +170,25 @@
       const content = `
         <div style="max-height:60vh;overflow-y:auto;">
           <div style="background:var(--destructive-bg,rgba(239,68,68,0.08));border:1px solid var(--destructive,var(--danger));border-radius:8px;padding:12px;margin-bottom:12px;">
-            <div style="font-weight:600;color:var(--destructive,var(--danger));margin-bottom:8px;">❌ 密钥刷新失败</div>
+            <div style="font-weight:600;color:var(--destructive,var(--danger));margin-bottom:8px;">${t('❌ 密钥刷新失败')}</div>
             <pre style="white-space:pre-wrap;word-break:break-all;font-size:13px;margin:0;max-height:200px;overflow-y:auto;color:var(--foreground);">${escHtml(errMsg)}</pre>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border:1px solid var(--border);border-radius:8px;background:var(--card);">
             <div style="min-width:0;flex:1;">
-              <div style="font-size:12px;color:var(--muted-foreground);margin-bottom:2px;">AI 辅助模型</div>
+              <div style="font-size:12px;color:var(--muted-foreground);margin-bottom:2px;">${t('AI 辅助模型')}</div>
               <div id="scriptAiModelLabel" style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${this._formatScriptAiModelLabel(this._scriptAiModel)}</div>
             </div>
-            <button type="button" class="blora-button" id="scriptAiSelectModelBtn" data-variant="secondary" data-size="sm">选择模型</button>
+            <button type="button" class="blora-button" id="scriptAiSelectModelBtn" data-variant="secondary" data-size="sm">${t('选择模型')}</button>
           </div>
           <div id="aiAnalysisSection" style="display:none;">
             <div style="font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px;">
-              <span>🤖</span> AI 分析结果
+              <span>🤖</span> ${t('AI 分析结果')}
             </div>
             <div id="aiAnalysisContent" style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:300px;overflow-y:auto;"></div>
           </div>
           <div id="aiFixSection" style="display:none;margin-top:12px;">
             <div style="font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px;">
-              <span>🔧</span> AI 修复代码
+              <span>🔧</span> ${t('AI 修复代码')}
             </div>
             <div id="aiFixContent" style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:300px;overflow-y:auto;font-family:monospace;"></div>
           </div>
@@ -200,9 +200,9 @@
         content: content,
         width: 600,
         footer: `
-          <button class="blora-button" id="aiAnalyzeBtn" data-variant="primary">🤖 让 AI 分析错误并给出修改建议</button>
-          <button class="blora-button" id="aiFixBtn" style="display:none;" data-variant="secondary">🔧 让 AI 修复错误</button>
-          <button class="blora-button" id="aiApplyBtn" style="display:none;" data-variant="primary">✅ 应用修复代码</button>
+          <button class="blora-button" id="aiAnalyzeBtn" data-variant="primary">${t('🤖 让 AI 分析错误并给出修改建议')}</button>
+          <button class="blora-button" id="aiFixBtn" style="display:none;" data-variant="secondary">${t('🔧 让 AI 修复错误')}</button>
+          <button class="blora-button" id="aiApplyBtn" style="display:none;" data-variant="primary">${t('✅ 应用修复代码')}</button>
         `
       });
 

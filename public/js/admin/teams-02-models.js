@@ -63,17 +63,17 @@
             ${m.description ? `<div class="model-library-item-desc">${escapeHtml(m.description)}</div>` : ''}
             <div class="model-library-item-price">
               <span class="model-price-item">
-                <span class="model-price-label">倍率</span>
+                <span class="model-price-label">${t('倍率')}</span>
                 <span class="model-price-value">×${modelMult.toFixed(2)}</span>
               </span>
               ${m.input_price_per_1k_tokens != null ? `
                 <span class="model-price-item">
-                  <span class="model-price-label">输入</span>
+                  <span class="model-price-label">${t('输入')}</span>
                   <span class="model-price-value">¥${parseFloat(m.input_price_per_1k_tokens || 0).toFixed(4)}</span>
                 </span>` : ''}
               ${m.output_price_per_1k_tokens != null ? `
                 <span class="model-price-item">
-                  <span class="model-price-label">输出</span>
+                  <span class="model-price-label">${t('输出')}</span>
                   <span class="model-price-value">¥${parseFloat(m.output_price_per_1k_tokens || 0).toFixed(4)}</span>
                 </span>` : ''}
             </div>
@@ -103,8 +103,8 @@
         setHTML(container, `
           <div class="empty-state model-library-empty" style="padding:48px 20px;text-align:center;">
             <span data-fluent-icon="box-32-regular" data-fluent-size="32" style="margin-bottom:16px;opacity:0.5;color:var(--muted-foreground)" aria-hidden="true"></span>
-            <p style="font-size:15px;color:var(--muted-foreground);margin:0;">暂无已启用模型</p>
-            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">请先在「模型管理」中启用模型</p>
+            <p style="font-size:15px;color:var(--muted-foreground);margin:0;">${t('暂无已启用模型')}</p>
+            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">${t('请先在「模型管理」中启用模型')}</p>
           </div>`);
         const countEl = document.getElementById('teamModelListCount');
         if (countEl) countEl.textContent = '';
@@ -197,12 +197,12 @@
                     <div class="model-library-provider-actions" onclick="event.stopPropagation()">
                       <button type="button" class="blora-button" style="padding:3px 8px;font-size:11px;"
                         title="${t('一键启用该供应商下全部模型')}"
-                        onclick="adminApp.batchToggleTeamModelsByProvider('${safeProviderKey}', true)" data-variant="primary" data-size="sm">全部启用</button>
+                        onclick="adminApp.batchToggleTeamModelsByProvider('${safeProviderKey}', true)" data-variant="primary" data-size="sm">${t('全部启用')}</button>
                       <button type="button" class="blora-button" style="padding:3px 8px;font-size:11px;"
                         title="${t('一键禁用该供应商下全部模型')}"
-                        onclick="adminApp.batchToggleTeamModelsByProvider('${safeProviderKey}', false)" data-variant="secondary" data-size="sm">全部禁用</button>
+                        onclick="adminApp.batchToggleTeamModelsByProvider('${safeProviderKey}', false)" data-variant="secondary" data-size="sm">${t('全部禁用')}</button>
                       <span class="provider-model-count" title="${countTitle}"
-                        style="color:${countColor};font-weight:600;">${totalCount} 个模型 · ${enabledCount} 启用</span>
+                        style="color:${countColor};font-weight:600;">${totalCount} ${t('个模型 ·')} ${enabledCount} ${t('启用')}</span>
                     </div>
                   </div>
                   <div class="model-library-list">
@@ -349,16 +349,16 @@
       const content = `
         <div style="display:grid;gap:12px;">
           <p style="margin:0;font-size:13px;color:var(--muted-foreground);line-height:1.5;">
-            按关键字匹配模型的上游 ID、名称、别名或系列（不区分大小写），对本 Team 批量启用。
+            ${t('按关键字匹配模型的上游 ID、名称、别名或系列（不区分大小写），对本 Team 批量启用。')}
           </p>
           <div class="form-group" style="margin:0;">
-            <label>名称关键字</label>
+            <label>${t('名称关键字')}</label>
             <input type="text" id="teamModelBatchNameInput" class="form-input" placeholder="${t('例如：claude、gpt-4、gemini')}" autofocus>
           </div>
           <div class="form-group" style="margin:0;">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
               <input type="checkbox" id="teamModelBatchNameDisable" >
-              <span>改为批量禁用（取消勾选则为启用）</span>
+              <span>${t('改为批量禁用（取消勾选则为启用）')}</span>
             </label>
           </div>
         </div>
@@ -405,17 +405,17 @@
         const content = `
           <div style="display:grid;gap:12px;">
             <div class="form-group">
-              <label for="editTeamNameInput">Team 名称</label>
+              <label for="editTeamNameInput">${t('Team 名称')}</label>
               <input type="text" id="editTeamNameInput" class="form-input" value="${escapeHtml(team.name)}" maxlength="100" required>
             </div>
             <div class="form-group">
-              <label>描述</label>
+              <label>${t('描述')}</label>
               <textarea id="editTeamDescInput" class="form-input" rows="3">${escapeHtml(team.description || '')}</textarea>
             </div>
             <div class="form-group">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                 <input type="checkbox" id="editTeamDefaultInput" ${team.is_default ? 'checked' : ''}>
-                <span>设为默认 Team（新用户自动加入）</span>
+                <span>${t('设为默认 Team（新用户自动加入）')}</span>
               </label>
             </div>
             <div class="form-group">

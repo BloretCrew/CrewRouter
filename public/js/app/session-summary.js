@@ -250,7 +250,7 @@
       setHTML(bodyEl, `
         <div class="summary-loading">
           <span class="blora-spinner" data-size="sm" aria-hidden="true"></span>
-          <span class="summary-loading-stage">${t(phase === 'generating' ? '正在生成...' : '正在阅读会话...')}</span>
+          <span class="summary-loading-stage">${t(phase === 'generating' ? t('正在生成...') : t('正在阅读会话...'))}</span>
         </div>${content}`);
     },
 
@@ -291,7 +291,7 @@
       document.querySelectorAll('#sessionDetailWrap [data-i18n]').forEach(el => {
         if (el.dataset.i18n === '生成总结' || el.dataset.i18n === '查看总结') {
           el.textContent = label;
-          el.dataset.i18n = hasCache ? '查看总结' : '生成总结';
+          el.dataset.i18n = hasCache ? t('查看总结') : t('生成总结');
         }
       });
     },

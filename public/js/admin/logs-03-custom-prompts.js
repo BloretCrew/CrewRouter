@@ -39,7 +39,7 @@
                 ${log.status ? ` · HTTP ${log.status}` : ''}
                 ${log.duration_ms != null ? ` · ${log.duration_ms}ms` : ''}
               </div>
-              ${log.details ? `<details style="margin-top:4px;"><summary style="font-size:12px;color:var(--muted-foreground);cursor:pointer;">详情</summary><pre style="font-size:12px;margin:4px 0 0;white-space:pre-wrap;word-break:break-all;">${escapeHtml(typeof log.details === 'string' ? log.details : JSON.stringify(log.details, null, 2))}</pre></details>` : ''}
+              ${log.details ? `<details style="margin-top:4px;"><summary style="font-size:12px;color:var(--muted-foreground);cursor:pointer;">${t('详情')}</summary><pre style="font-size:12px;margin:4px 0 0;white-space:pre-wrap;word-break:break-all;">${escapeHtml(typeof log.details === 'string' ? log.details : JSON.stringify(log.details, null, 2))}</pre></details>` : ''}
             </div>
             <div style="font-size:12px;color:var(--muted-foreground);white-space:nowrap;" title="${escapeHtml(CRTime.formatTime(log.created_at))}">${escapeHtml(this.formatRelativeTime(log.created_at))}</div>
           </div>`).join(''));
@@ -47,9 +47,9 @@
         const totalPages = Math.ceil(total / limit);
         if (totalPages > 1) {
           setHTML(paginationEl, `
-            <button type="button" class="blora-button" data-variant="outline" data-size="sm" ${page <= 1 ? 'disabled' : ''} onclick="adminApp.loadAdminAuditLogs(${page - 1})">上一页</button>
+            <button type="button" class="blora-button" data-variant="outline" data-size="sm" ${page <= 1 ? 'disabled' : ''} onclick="adminApp.loadAdminAuditLogs(${page - 1})">${t('上一页')}</button>
             <span style="padding:0 8px;font-size:13px;">${page} / ${totalPages}</span>
-            <button type="button" class="blora-button" data-variant="outline" data-size="sm" ${page >= totalPages ? 'disabled' : ''} onclick="adminApp.loadAdminAuditLogs(${page + 1})">下一页</button>`);
+            <button type="button" class="blora-button" data-variant="outline" data-size="sm" ${page >= totalPages ? 'disabled' : ''} onclick="adminApp.loadAdminAuditLogs(${page + 1})">${t('下一页')}</button>`);
         } else {
           setHTML(paginationEl, '');
         }

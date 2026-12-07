@@ -41,7 +41,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${totalUsers}</span>
-                <span class="admin-stat-card-label">总用户数</span>
+                <span class="admin-stat-card-label">${t('总用户数')}</span>
               </div>
             </div>
             <div class="admin-stat-card">
@@ -50,7 +50,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${adminCount}</span>
-                <span class="admin-stat-card-label">管理员</span>
+                <span class="admin-stat-card-label">${t('管理员')}</span>
               </div>
             </div>
             <div class="admin-stat-card">
@@ -59,7 +59,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${verifiedCount}</span>
-                <span class="admin-stat-card-label">已验证</span>
+                <span class="admin-stat-card-label">${t('已验证')}</span>
               </div>
             </div>
             <div class="admin-stat-card">
@@ -68,7 +68,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${Number(totalBalance).toFixed(0)}</span>
-                <span class="admin-stat-card-label">总积分</span>
+                <span class="admin-stat-card-label">${t('总积分')}</span>
               </div>
             </div>
           `);
@@ -88,7 +88,7 @@
       if (csrf.token) headers['X-CSRF-Token'] = csrf.token;
       const response = await fetch(url, { credentials: 'same-origin', ...options, headers });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+      if (!response.ok) throw new Error(data.error || `${t('请求失败（')}${response.status}）`);
       return data;
     },
 
@@ -107,23 +107,23 @@
       const list = document.getElementById('inviteList');
       if (!list) return;
       if (!rows.length) {
-        list.innerHTML = `<blora-empty title="暂无邀请链接"></blora-empty>`;
+        list.innerHTML = `<blora-empty title="${t('暂无邀请链接')}"></blora-empty>`;
         return;
       }
-      const statusLabel = { active: '有效', used: '已用完', expired: '已过期' };
+      const statusLabel = { active: t('有效'), used: t('已用完'), expired: t('已过期') };
       const fmt = (value) => value ? CRTime.formatTime(value) : '-';
-      list.innerHTML = `<table class="blora-table"><thead><tr><th>ID</th><th>状态</th><th>使用人数</th><th>有效期</th><th>Team</th><th>创建人</th><th>创建时间</th><th>最近使用</th><th>操作</th></tr></thead><tbody>${rows.map((row) => {
+      list.innerHTML = `<table class="blora-table"><thead><tr><th>ID</th><th>${t('状态')}</th><th>${t('使用人数')}</th><th>${t('有效期')}</th><th>Team</th><th>${t('创建人')}</th><th>${t('创建时间')}</th><th>${t('最近使用')}</th><th>${t('操作')}</th></tr></thead><tbody>${rows.map((row) => {
         const status = statusLabel[row.status] || row.status;
         const actions = [
-          this._inviteUrlMap?.[row.id] ? `<button class="blora-button" type="button" onclick="adminApp.copyInviteUrl(${row.id})" data-variant="outline" data-size="sm">复制链接</button>` : '',
-          row.status === 'active' ? `<button class="blora-button" type="button" onclick="adminApp.revokeInvite(${row.id})" data-variant="outline" data-size="sm">撤销</button>` : '',
+          this._inviteUrlMap?.[row.id] ? `<button class="blora-button" type="button" onclick="adminApp.copyInviteUrl(${row.id})" data-variant="outline" data-size="sm">${t('复制链接')}</button>` : '',
+          row.status === 'active' ? `<button class="blora-button" type="button" onclick="adminApp.revokeInvite(${row.id})" data-variant="outline" data-size="sm">${t('撤销')}</button>` : '',
         ].filter(Boolean).join(' ');
         return `<tr>
           <td>#${row.id}</td>
           <td>${escapeHtml(status)}</td>
           <td>${Number(row.used_count || 0)} / ${Number(row.max_uses || 1)}</td>
           <td>${fmt(row.expires_at)}</td>
-          <td>${escapeHtml(row.team_name || '未指定')}</td>
+          <td>${escapeHtml(row.team_name || t('未指定'))}</td>
           <td>${escapeHtml(row.created_by_name || '-')}</td>
           <td>${fmt(row.created_at)}</td>
           <td>${fmt(row.used_at)}</td>
@@ -139,18 +139,18 @@
       const teamOptions = (Array.isArray(teams) ? teams : []).map((t) => `<blora-option value="${t.id}">${escapeHtml(t.name)}</blora-option>`).join('');
       const content = `
         <div class="setup-form" style="display:grid;gap:12px;">
-          <div class="form-group"><label>使用人数 *</label><input id="inviteMaxUses" class="input" type="number" min="1" max="10000" value="1" required></div>
-          <div class="form-group"><label>有效天数 *</label><input id="inviteDays" class="input" type="number" min="1" max="365" value="7" required></div>
-          <div class="form-group"><label for="inviteTeamId">加入 Team</label><blora-select id="inviteTeamId" placeholder="不指定 Team" data-i18n-placeholder="不指定 Team"><blora-option value="">不指定 Team</blora-option>${teamOptions}</blora-select></div>
+          <div class="form-group"><label>${t('使用人数 *')}</label><input id="inviteMaxUses" class="input" type="number" min="1" max="10000" value="1" required></div>
+          <div class="form-group"><label>${t('有效天数 *')}</label><input id="inviteDays" class="input" type="number" min="1" max="365" value="7" required></div>
+          <div class="form-group"><label for="inviteTeamId">${t('加入 Team')}</label><blora-select id="inviteTeamId" placeholder="${t('不指定 Team')}" data-i18n-placeholder="不指定 Team"><blora-option value="">${t('不指定 Team')}</blora-option>${teamOptions}</blora-select></div>
         </div>`;
-      const footer = `<button type="button" class="blora-button" data-variant="primary" id="inviteGenerateBtn">生成</button>`;
-      const modal = Dialog.showModal({ title: '生成邀请链接', content, footer, width: 480 });
+      const footer = `<button type="button" class="blora-button" data-variant="primary" id="inviteGenerateBtn">${t('生成')}</button>`;
+      const modal = Dialog.showModal({ title: t('生成邀请链接'), content, footer, width: 480 });
       document.getElementById('inviteGenerateBtn')?.addEventListener('click', async () => {
         try {
           const maxUses = parseInt(document.getElementById('inviteMaxUses')?.value || '', 10);
           const days = parseInt(document.getElementById('inviteDays')?.value || '', 10);
-          if (!Number.isInteger(maxUses) || maxUses < 1) throw new Error('请填写使用人数');
-          if (!Number.isInteger(days) || days < 1) throw new Error('请填写有效天数');
+          if (!Number.isInteger(maxUses) || maxUses < 1) throw new Error(t('请填写使用人数'));
+          if (!Number.isInteger(days) || days < 1) throw new Error(t('请填写有效天数'));
           const payload = {
             maxUses,
             days,
@@ -165,12 +165,12 @@
           if (data.id && data.url) this._inviteUrlMap[data.id] = data.url;
           if (navigator.clipboard?.writeText && data.url) await navigator.clipboard.writeText(data.url);
           const result = document.getElementById('inviteResult');
-          if (result) result.innerHTML = `<div><strong>最新邀请链接</strong></div><div>${escapeHtml(data.url || '')}</div><div style="margin-top:6px;color:var(--muted-foreground);font-size:12px;">人数 ${data.max_uses} · ${days} 天 · 有效期至 ${CRTime.formatTime(data.expires_at)}</div>`;
+          if (result) result.innerHTML = `<div><strong>${t('最新邀请链接')}</strong></div><div>${escapeHtml(data.url || '')}</div><div style="margin-top:6px;color:var(--muted-foreground);font-size:12px;">${t('人数')} ${data.max_uses} · ${days} ${t('天 · 有效期至')} ${CRTime.formatTime(data.expires_at)}</div>`;
           modal?.close?.();
-          alert(`邀请链接已生成并复制：\n\n${data.url}\n使用人数：${data.max_uses}\n有效天数：${days}\n有效期至：${CRTime.formatTime(data.expires_at)}`);
+          alert(`${t('邀请链接已生成并复制：')}${data.url}${t('使用人数：')}${data.max_uses}${t('有效天数：')}${days}${t('有效期至：')}${CRTime.formatTime(data.expires_at)}`);
           await this.loadInvites();
         } catch (err) {
-          alert(err.message || '生成邀请链接失败');
+          alert(err.message || t('生成邀请链接失败'));
         }
       });
     },
@@ -178,7 +178,7 @@
     copyInviteUrl(id) {
       const url = this._inviteUrlMap?.[id];
       if (!url) {
-        alert('完整链接仅在本次生成后可复制，请重新生成。');
+        alert(t('完整链接仅在本次生成后可复制，请重新生成。'));
         return;
       }
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).catch(() => {});
@@ -190,7 +190,7 @@
         await this._inviteRequest(`/api/auth-invites/${id}/revoke`, { method: 'POST' });
         await this.loadInvites();
       } catch (error) {
-        alert(error.message || '撤销邀请失败');
+        alert(error.message || t('撤销邀请失败'));
       }
     },
 
@@ -209,14 +209,14 @@
         <table>
           <thead>
             <tr>
-              <th>用户名</th>
-              <th>邮箱</th>
-              <th>验证状态</th>
-              <th>积分</th>
-              <th>角色</th>
-              <th>速率限制</th>
-              <th>注册时间</th>
-              <th>操作</th>
+              <th>${t('用户名')}</th>
+              <th>${t('邮箱')}</th>
+              <th>${t('验证状态')}</th>
+              <th>${t('积分')}</th>
+              <th>${t('角色')}</th>
+              <th>${t('速率限制')}</th>
+              <th>${t('注册时间')}</th>
+              <th>${t('操作')}</th>
             </tr>
           </thead>
           <tbody>

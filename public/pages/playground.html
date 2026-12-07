@@ -106,7 +106,7 @@
       </div>
       <div class="pg-input-area">
         <div class="pg-input-wrapper">
-          <textarea id="pgInput" rows="1" class="blora-input" aria-label="输入消息" placeholder="输入消息..." data-i18n-placeholder="输入消息..."></textarea>
+          <textarea id="pgInput" rows="1" class="blora-input" aria-label="输入消息" placeholder="输入消息..." data-i18n-placeholder="输入消息..." data-i18n-aria-label="输入消息"></textarea>
           <button id="pgSendBtn" type="button" class="pg-send-btn blora-button" data-variant="primary" data-size="icon" title="发送" data-i18n-title="发送">
             <span data-fluent-icon="send-20-regular" data-fluent-size="20" aria-hidden="true"></span>
           </button>
@@ -126,7 +126,7 @@
       <div class="pg-settings-scroll">
         <div class="pg-setting-group">
           <label><span data-i18n="模型">模型</span></label>
-          <blora-select id="pgModel" name="model" aria-label="模型" data-blora-state="loading"></blora-select>
+          <blora-select id="pgModel" name="model" aria-label="模型" data-blora-state="loading" data-i18n-aria-label="模型"></blora-select>
         </div>
 
         <div class="pg-setting-group">
@@ -147,7 +147,7 @@
         <div class="pg-setting-group">
           <label><span data-i18n="思考模式">思考模式</span></label>
           <div class="pg-thinking-controls">
-            <blora-switch id="pgThinkingToggle" checked aria-label="思考模式"></blora-switch>
+            <blora-switch id="pgThinkingToggle" checked aria-label="思考模式" data-i18n-aria-label="思考模式"></blora-switch>
             <span class="pg-thinking-label" id="pgThinkingLabel"><span data-i18n="已启用">已启用</span></span>
           </div>
         </div>
@@ -159,7 +159,7 @@
 
         <div class="pg-setting-group" id="pgReasoningEffortGroup" style="display:none;">
           <label><span data-i18n="推理强度">推理强度</span></label>
-          <blora-select id="pgReasoningEffort" name="reasoning_effort" aria-label="推理强度">
+          <blora-select id="pgReasoningEffort" name="reasoning_effort" aria-label="推理强度" data-i18n-aria-label="推理强度">
             <blora-option value="low"><span data-i18n="低">低</span></blora-option>
             <blora-option value="medium" selected><span data-i18n="中">中</span></blora-option>
             <blora-option value="high"><span data-i18n="高">高</span></blora-option>
@@ -208,7 +208,7 @@
     <blora-dialog id="pgHistoryModal" class="pg-history-modal lg-scope" size="lg" close-on-outside-click aria-labelledby="pgHistoryModalTitle">
       <div slot="header" class="pg-history-modal-header">
         <h3 id="pgHistoryModalTitle"><span data-i18n="对话详情">对话详情</span></h3>
-        <button id="pgHistoryModalClose" type="button" class="blora-button pg-modal-close" data-variant="ghost" data-size="icon" aria-label="关闭">
+        <button id="pgHistoryModalClose" type="button" class="blora-button pg-modal-close" data-variant="ghost" data-size="icon" aria-label="关闭" data-i18n-aria-label="关闭">
           <span data-fluent-icon="dismiss-20-regular" data-fluent-size="20" aria-hidden="true"></span>
         </button>
       </div>

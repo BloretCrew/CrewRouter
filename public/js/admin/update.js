@@ -45,10 +45,10 @@
       const cur = escapeHtml(data.currentVersion || '?');
       const lat = escapeHtml(data.latestVersion || '?');
       setHTML(banner, `
-        <span>发现新版本 <strong>v${lat}</strong>（当前 v${cur}）。建议在系统设置中一键更新。</span>
+        <span>${t('发现新版本')} <strong>v${lat}</strong>${t('（当前 v')}${cur}${t('）。建议在系统设置中一键更新。')}</span>
         <span style="display:flex;gap:8px;">
-          <button type="button" class="blora-button" onclick="adminApp.navigateTo('adminSettings')" data-variant="secondary" data-size="sm">查看详情</button>
-          <button type="button" class="blora-button" id="bannerUpdateApplyBtn" onclick="adminApp.applyUpdate()" data-variant="primary" data-size="sm">一键更新</button>
+          <button type="button" class="blora-button" onclick="adminApp.navigateTo('adminSettings')" data-variant="secondary" data-size="sm">${t('查看详情')}</button>
+          <button type="button" class="blora-button" id="bannerUpdateApplyBtn" onclick="adminApp.applyUpdate()" data-variant="primary" data-size="sm">${t('一键更新')}</button>
         </span>
       `);
       banner.style.display = 'flex';

@@ -17,14 +17,14 @@
 
   // scope 标识 → i18n key（catalog 以中文原文为键，en.json 提供真翻译）
   var SCOPE_I18N_KEYS = {
-    'events:report': '仅向 CrewRouter 上报客户端使用事件',
-    'gateway:invoke': '通过网关调用模型接口',
-    'console:read': '读取控制台数据',
-    'console:write': '修改控制台设置',
-    'keys:manage': '管理 API Key 并读取密钥',
-    'providers:manage': '管理供应商和模型并读取供应商凭据',
-    'authorizations:manage': '查看和撤销账户的应用授权',
-    'admin:manage': '执行管理员操作'
+    'events:report': t('仅向 CrewRouter 上报客户端使用事件'),
+    'gateway:invoke': t('通过网关调用模型接口'),
+    'console:read': t('读取控制台数据'),
+    'console:write': t('修改控制台设置'),
+    'keys:manage': t('管理 API Key 并读取密钥'),
+    'providers:manage': t('管理供应商和模型并读取供应商凭据'),
+    'authorizations:manage': t('查看和撤销账户的应用授权'),
+    'admin:manage': t('执行管理员操作')
   };
 
   function t(key) {
@@ -76,7 +76,7 @@
     fetch('/oauth/authorize/info?' + qs.toString(), { credentials: 'same-origin' })
       .then(function (r) {
         if (r.status === 401) {
-          showError('请先登录后再进行授权。');
+          showError(t('请先登录后再进行授权。'));
           return null;
         }
         if (!r.ok) throw new Error('info failed');
@@ -100,7 +100,7 @@
         applyI18nToDynamicParts();
       })
       .catch(function () {
-        showError('加载失败');
+        showError(t('加载失败'));
       });
   }
 
@@ -117,5 +117,6 @@
   };
 
   document.addEventListener('i18n:ready', applyI18nToDynamicParts);
-  init();
+  if (window.I18N && window.I18N.catalog && window.I18N.catalog.__loaded) init();
+  else document.addEventListener('i18n:ready', init, { once: true });
 })();

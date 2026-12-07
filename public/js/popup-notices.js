@@ -23,7 +23,7 @@
   var OVERLAY_ENTER_MS = 340;
   var OVERLAY_EXIT_MS = 300;
   var CARD_LEAVE_MS = 300;
-  var DEFAULT_CLOSE_TEXT = '知道了';
+  var DEFAULT_CLOSE_TEXT = t('知道了');
 
   function nextFontDelay() {
     return FONT_SWAP_MS_MIN + Math.floor(Math.random() * (FONT_SWAP_MS_MAX - FONT_SWAP_MS_MIN + 1));
@@ -116,7 +116,7 @@
         if (Math.abs(width - fallbackBase) > 0.5) families.push(name);
       });
     } catch (error) {
-      warn('字体检测失败，使用完整候选清单', error);
+      warn(t('字体检测失败，使用完整候选清单'), error);
       return (detectedFamilies = fallbackList);
     }
     // 通用族本身也是「字体」：追加为轮播项，保证至少能切换出差异
@@ -143,7 +143,7 @@
         if (!moved) break;
       }
     }
-    debug('字体轮播候选', list.length, '个：', list.slice(0, 12).join(', '), list.length > 12 ? '…' : '');
+    debug(t('字体轮播候选'), list.length, t('个：'), list.slice(0, 12).join(', '), list.length > 12 ? '…' : '');
     detectedFamilies = list;
     return list;
   }
@@ -326,10 +326,10 @@
         body: body,
       });
       if (request && typeof request.then === 'function') {
-        request.then(function (response) { if (response && response.ok) done(); }).catch(function (error) { warn('上报已读失败', error); });
+        request.then(function (response) { if (response && response.ok) done(); }).catch(function (error) { warn(t('上报已读失败'), error); });
       }
     } catch (error) {
-      warn('上报已读失败', error);
+      warn(t('上报已读失败'), error);
     }
   }
 
@@ -349,7 +349,7 @@
     node.style.fontFamily = familyStackFor(state.fontList[state.fontIndex]);
     node.classList.add('is-swapping');
     global.setTimeout(function () { node.classList.remove('is-swapping'); }, FONT_SWAP_FLASH_MS);
-    debug('字体切换 →', state.fontList[state.fontIndex]);
+    debug(t('字体切换 →'), state.fontList[state.fontIndex]);
   }
 
   function scheduleFontTick() {
@@ -431,7 +431,7 @@
     card.style.setProperty('--d', '0');
     card.style.setProperty('--d-offset', '0');
     card.setAttribute('role', 'group');
-    card.setAttribute('aria-roledescription', global.t ? global.t('通知') : '通知');
+    card.setAttribute('aria-roledescription', global.t ? global.t('通知') : t('通知'));
 
     var hero = createEl('div', 'cr-pn-hero');
     hero.setAttribute('aria-hidden', 'true');
@@ -588,7 +588,7 @@
     var list = normalizeItems(items, options.preview === true);
     if (!list.length) return false;
     if (state.dialog) destroy();
-    debug(list.length === 1 ? '打开弹窗通知：' + list[0].title : '打开弹窗通知：' + list.length + ' 条');
+    debug(list.length === 1 ? t('打开弹窗通知：') + list[0].title : t('打开弹窗通知：') + list.length + t(' 条'));
 
     state.items = list;
     state.preview = options.preview === true;
@@ -608,7 +608,7 @@
 
     var layout = createEl('div', 'cr-pn-layout');
     var bubbles = createEl('nav', 'cr-pn-bubbles');
-    bubbles.setAttribute('aria-label', global.t ? global.t('通知列表') : '通知列表');
+    bubbles.setAttribute('aria-label', global.t ? global.t('通知列表') : t('通知列表'));
     bubbles.hidden = true;
     var stage = createEl('div', 'cr-pn-stage');
     layout.appendChild(bubbles);
@@ -630,7 +630,7 @@
       dialog.classList.add('is-fallback');
       dialog.setAttribute('open', '');
     } else {
-      try { dialog.showModal(); } catch (error) { warn('showModal 失败，回退 fixed 浮层', error); dialog.classList.add('is-fallback'); dialog.setAttribute('open', ''); }
+      try { dialog.showModal(); } catch (error) { warn(t('showModal 失败，回退 fixed 浮层'), error); dialog.classList.add('is-fallback'); dialog.setAttribute('open', ''); }
     }
 
     lockScroll();
@@ -754,7 +754,7 @@
         if (!Array.isArray(items) || !items.length) return false;
         return open(items);
       })
-      .catch(function (error) { warn('拉取弹窗通知失败', error); return false; });
+      .catch(function (error) { warn(t('拉取弹窗通知失败'), error); return false; });
   }
 
   function preview(items) {

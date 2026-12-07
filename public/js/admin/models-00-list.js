@@ -253,7 +253,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${this.modelsTotal}</span>
-                <span class="admin-stat-card-label">总模型数</span>
+                <span class="admin-stat-card-label">${t('总模型数')}</span>
               </div>
             </div>
             <div class="admin-stat-card">
@@ -262,7 +262,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${enabledCount}</span>
-                <span class="admin-stat-card-label">已启用</span>
+                <span class="admin-stat-card-label">${t('已启用')}</span>
               </div>
             </div>
             <div class="admin-stat-card">
@@ -271,7 +271,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">${providerCount}</span>
-                <span class="admin-stat-card-label">供应商数</span>
+                <span class="admin-stat-card-label">${t('供应商数')}</span>
               </div>
             </div>
             <div class="admin-stat-card">
@@ -280,7 +280,7 @@
               </div>
               <div class="admin-stat-card-info">
                 <span class="admin-stat-card-value">¥${Number(avgInputPrice).toFixed(4)}</span>
-                <span class="admin-stat-card-label">平均输入价</span>
+                <span class="admin-stat-card-label">${t('平均输入价')}</span>
               </div>
             </div>
           `);
@@ -564,20 +564,20 @@
             ${model.description ? `<div class="model-library-item-desc">${escapeHtml(model.description)}</div>` : ''}
             <div class="model-library-item-price">
               <span class="model-price-item">
-                <span class="model-price-label">倍率</span>
+                <span class="model-price-label">${t('倍率')}</span>
                 <span class="model-price-value">×${modelMult.toFixed(2)}</span>
               </span>
               <span class="model-price-item">
-                <span class="model-price-label">输入</span>
+                <span class="model-price-label">${t('输入')}</span>
                 <span class="model-price-value">¥${parseFloat(model.input_price_per_1k_tokens || 0).toFixed(4)}</span>
               </span>
               <span class="model-price-item">
-                <span class="model-price-label">输出</span>
+                <span class="model-price-label">${t('输出')}</span>
                 <span class="model-price-value">¥${parseFloat(model.output_price_per_1k_tokens || 0).toFixed(4)}</span>
               </span>
               ${(rpm > 0 || tpm > 0) ? `
                 <span class="model-price-item">
-                  <span class="model-price-label">速率</span>
+                  <span class="model-price-label">${t('速率')}</span>
                   <span class="model-price-value">${rpm > 0 ? rpm + 'RPM' : ''}${rpm > 0 && tpm > 0 ? '/' : ''}${tpm > 0 ? tpm.toLocaleString() + 'TPM' : ''}</span>
                 </span>` : ''}
             </div>
@@ -587,11 +587,11 @@
           <div class="model-library-item-actions" style="margin-left:0;margin-top:10px;justify-content:flex-end;">
             <button type="button" class="blora-button" data-admin-model-action="trace" data-model-id="${idAttr}" data-variant="outline" data-size="sm">${t('模型归因')}</button>
             <button type="button" class="blora-button model-test-btn" title="${t('测试')}"
-              data-admin-model-action="test" data-model-id="${idAttr}" data-variant="outline" data-size="sm">测试</button>
+              data-admin-model-action="test" data-model-id="${idAttr}" data-variant="outline" data-size="sm">${t('测试')}</button>
             <button type="button" class="blora-button"
-              data-admin-model-action="edit" data-model-id="${idAttr}" data-variant="outline" data-size="sm">编辑</button>
+              data-admin-model-action="edit" data-model-id="${idAttr}" data-variant="outline" data-size="sm">${t('编辑')}</button>
             <button type="button" class="blora-button" style="color:var(--destructive);"
-              data-admin-model-action="delete" data-model-id="${idAttr}" data-variant="outline" data-size="sm">删除</button>
+              data-admin-model-action="delete" data-model-id="${idAttr}" data-variant="outline" data-size="sm">${t('删除')}</button>
           </div>
         </div>
       `;
@@ -618,8 +618,8 @@
         setHTML(container, `
           <div class="empty-state model-library-empty" style="padding:48px 20px;text-align:center;">
             <span data-fluent-icon="box-32-regular" data-fluent-size="32" style="margin-bottom:16px;opacity:0.5;color:var(--muted-foreground)" aria-hidden="true"></span>
-            <p style="font-size:15px;color:var(--muted-foreground);margin:0;">暂无匹配的模型</p>
-            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">可调整筛选条件，或点击「添加模型」</p>
+            <p style="font-size:15px;color:var(--muted-foreground);margin:0;">${t('暂无匹配的模型')}</p>
+            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">${t('可调整筛选条件，或点击「添加模型」')}</p>
           </div>`);
         return;
       }
@@ -670,9 +670,9 @@
                       <blora-checkbox class="admin-models-provider-select-all" label="全选本页" data-provider-key="${keyAttr}" ${allSelected ? 'checked' : ''}></blora-checkbox>
                       <button type="button" class="blora-button model-test-btn" style="padding:4px 8px;font-size:11px;"
                         title="${t('测试此供应商下当前筛选模型')}"
-                        data-admin-model-action="test-provider" data-provider-key="${keyAttr}" data-variant="secondary" data-size="sm">测试</button>
+                        data-admin-model-action="test-provider" data-provider-key="${keyAttr}" data-variant="secondary" data-size="sm">${t('测试')}</button>
                       <button type="button" class="blora-button" data-admin-model-action="trace-provider" data-provider-key="${keyAttr}" data-variant="secondary" data-size="sm">${t('模型归因')}</button>
-                      <span class="provider-model-count">${totalCount} 个模型${enabledCount != null && enabledCount !== totalCount ? ` · ${enabledCount}${t('启用')}` : ''}</span>
+                      <span class="provider-model-count">${totalCount} ${t('个模型')}${enabledCount != null && enabledCount !== totalCount ? ` · ${enabledCount}${t('启用')}` : ''}</span>
                     </div>
                   </div>
                   <div class="model-library-list" data-admin-provider-list="${keyAttr}">
@@ -731,11 +731,11 @@
       return `
         <div class="model-library-pagination">
           <button type="button" class="model-library-page-btn" ${page > 1 ? '' : 'disabled'}
-            data-admin-model-action="provider-page" data-provider-key="${keyAttr}" data-page="${page - 1}">上一页</button>
+            data-admin-model-action="provider-page" data-provider-key="${keyAttr}" data-page="${page - 1}">${t('上一页')}</button>
           ${pageButtons}
           <button type="button" class="model-library-page-btn" ${page < totalPages ? '' : 'disabled'}
-            data-admin-model-action="provider-page" data-provider-key="${keyAttr}" data-page="${page + 1}">下一页</button>
-          <span class="model-library-page-summary">共 ${total} 个</span>
+            data-admin-model-action="provider-page" data-provider-key="${keyAttr}" data-page="${page + 1}">${t('下一页')}</button>
+          <span class="model-library-page-summary">${t('共')} ${total} ${t('个')}</span>
         </div>
       `;
     },
@@ -802,7 +802,7 @@
       } catch (e) {
         console.error(t('[模型管理] 加载供应商模型失败:'), key, e);
         if (listEl) {
-          setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text" style="color:var(--destructive);">加载失败，<a href="#" data-admin-model-action="retry-provider" data-provider-key="${escapeHtml(key)}" data-page="${pageNum}">${t('重试')}</a></span></div>`);
+          setHTML(listEl, `<div class="model-library-placeholder"><span class="placeholder-text" style="color:var(--destructive);">${t('加载失败，')}<a href="#" data-admin-model-action="retry-provider" data-provider-key="${escapeHtml(key)}" data-page="${pageNum}">${t('重试')}</a></span></div>`);
         }
       } finally {
         this._adminProviderLoading.delete(key);

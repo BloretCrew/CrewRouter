@@ -235,24 +235,24 @@ copyFullKey(key, btnEl) {
         <div class="model-picker key-model-picker kp-stack">
           <div class="kp-filters">
             <blora-search id="keyModelPickerSearch" class="kp-filters__search" label="${escapeHtml(t('搜索模型'))}" placeholder="${escapeHtml(t('搜索模型、供应商、Team...'))}"></blora-search>
-            <blora-select id="keyModelPickerProvider"><blora-option value="all">全部供应商</blora-option></blora-select>
-            <blora-select id="keyModelPickerSeries"><blora-option value="all">全部系列</blora-option></blora-select>
-            <blora-select id="keyModelPickerProviderTag"><blora-option value="all">全部标签</blora-option></blora-select>
+            <blora-select id="keyModelPickerProvider"><blora-option value="all">${t('全部供应商')}</blora-option></blora-select>
+            <blora-select id="keyModelPickerSeries"><blora-option value="all">${t('全部系列')}</blora-option></blora-select>
+            <blora-select id="keyModelPickerProviderTag"><blora-option value="all">${t('全部标签')}</blora-option></blora-select>
             <blora-select id="keyModelPickerTest" value="all">
-              <blora-option value="all">全部状态</blora-option>
-              <blora-option value="pass">测试通过</blora-option>
-              <blora-option value="fail">测试失败</blora-option>
-              <blora-option value="untested">未测试</blora-option>
+              <blora-option value="all">${t('全部状态')}</blora-option>
+              <blora-option value="pass">${t('测试通过')}</blora-option>
+              <blora-option value="fail">${t('测试失败')}</blora-option>
+              <blora-option value="untested">${t('未测试')}</blora-option>
             </blora-select>
             <blora-select id="keyModelPickerSort" value="default">
-              <blora-option value="default">默认排序</blora-option>
-              <blora-option value="price_asc">价格低→高</blora-option>
-              <blora-option value="price_desc">价格高→低</blora-option>
-              <blora-option value="name_asc">名称 A-Z</blora-option>
-              <blora-option value="name_desc">名称 Z-A</blora-option>
-              <blora-option value="test_latency_asc">测试最快</blora-option>
-              <blora-option value="test_latency_desc">测试最慢</blora-option>
-              <blora-option value="test_tps_desc">吞吐最高</blora-option>
+              <blora-option value="default">${t('默认排序')}</blora-option>
+              <blora-option value="price_asc">${t('价格低→高')}</blora-option>
+              <blora-option value="price_desc">${t('价格高→低')}</blora-option>
+              <blora-option value="name_asc">${t('名称 A-Z')}</blora-option>
+              <blora-option value="name_desc">${t('名称 Z-A')}</blora-option>
+              <blora-option value="test_latency_asc">${t('测试最快')}</blora-option>
+              <blora-option value="test_latency_desc">${t('测试最慢')}</blora-option>
+              <blora-option value="test_tps_desc">${t('吞吐最高')}</blora-option>
             </blora-select>
           </div>
           <section class="kp-queue" aria-labelledby="kpQueueTitle">

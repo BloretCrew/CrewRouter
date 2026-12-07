@@ -47,17 +47,17 @@
     overlay.setAttribute('aria-modal', 'true');
     const until = user.suspended_until
       ? (window.CRTime ? window.CRTime.formatTime(user.suspended_until, { seconds: true }) : new Date(user.suspended_until).toLocaleString())
-      : '管理员手动恢复';
+      : t('管理员手动恢复');
     overlay.innerHTML = `
       <div class="cr-suspension-card">
-        <h2>账号已被暂停</h2>
-        <p>你的团队管理员已暂停你的账号使用权限。</p>
+        <h2>${t('账号已被暂停')}</h2>
+        <p>${t('你的团队管理员已暂停你的账号使用权限。')}</p>
         ${user.suspended_reason ? `<div class="cr-suspension-reason">${escapeHtml(user.suspended_reason)}</div>` : ''}
-        <p>恢复时间：${escapeHtml(until)}</p>
-        <p>你仍可查看通知；如有疑问，请联系团队管理员或提交申诉。</p>
+        <p>${t('恢复时间：')}${escapeHtml(until)}</p>
+        <p>${t('你仍可查看通知；如有疑问，请联系团队管理员或提交申诉。')}</p>
         <div class="cr-suspension-actions">
-          <button type="button" class="blora-button" data-variant="secondary" id="crSuspensionAppeal">提交申诉</button>
-          <button type="button" class="blora-button" data-variant="primary" id="crSuspensionLogout">退出登录</button>
+          <button type="button" class="blora-button" data-variant="secondary" id="crSuspensionAppeal">${t('提交申诉')}</button>
+          <button type="button" class="blora-button" data-variant="primary" id="crSuspensionLogout">${t('退出登录')}</button>
         </div>
       </div>
     `;
@@ -77,8 +77,8 @@
     banner.className = 'cr-suspension-banner';
     const until = user.suspended_until
       ? (window.CRTime ? window.CRTime.formatTime(user.suspended_until, { seconds: true }) : new Date(user.suspended_until).toLocaleString())
-      : '管理员手动恢复';
-    banner.innerHTML = `API 访问已被暂停，恢复时间：${escapeHtml(until)} <button type="button" id="crSuspensionBannerLogout">退出登录</button>`;
+      : t('管理员手动恢复');
+    banner.innerHTML = `${t('API 访问已被暂停，恢复时间：')}${escapeHtml(until)} <button type="button" id="crSuspensionBannerLogout">${t('退出登录')}</button>`;
     document.body.prepend(banner);
     banner.querySelector('#crSuspensionBannerLogout')?.addEventListener('click', () => {
       fetch('/auth/logout', { credentials: 'same-origin' }).finally(() => { window.location.href = '/'; });
