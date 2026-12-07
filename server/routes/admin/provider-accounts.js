@@ -306,7 +306,7 @@ router.delete('/providers/:id', requireAuth, requireProviderManager, auditMiddle
 
     await client.query('COMMIT');
 
-    try { keyRefresher.unregisterProvider(providerId); } catch (_) {}
+    keyRefresher.unregisterProvider(providerId);
 
     Logger.info(
       `[删除供应商] id=${providerId} name=${exists.rows[0].name}, 清理模型 ${deletedModels} 个`

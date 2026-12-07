@@ -436,10 +436,8 @@
 
     handleKeyTagDragStart(event, tagId) {
       this._keyTagDragActive = true;
-      try {
-        event.dataTransfer.setData('text/tag-id', String(tagId));
-        event.dataTransfer.effectAllowed = 'copy';
-      } catch (_) { /* ignore */ }
+      event.dataTransfer.setData('text/tag-id', String(tagId));
+      event.dataTransfer.effectAllowed = 'copy';
       document.getElementById('apiKeysList')?.classList.add('api-keys-compact-drag');
       // 悬浮顶栏内拖拽时，提高列表接收区可见性
       document.getElementById('apiKeysPage')?.classList.add('is-tag-dragging');

@@ -192,7 +192,7 @@ async function proxyViaBridge({ provider, model, body, sourceDialect, clientDial
       requestContext: req._upstreamAttemptContext
     });
   } catch (error) {
-    try { attempt.finish({ completed: false }); } catch { /* ignore */ }
+    attempt.finish({ completed: false });
     throw error;
   }
 

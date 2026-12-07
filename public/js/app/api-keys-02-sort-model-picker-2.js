@@ -7,7 +7,7 @@ handleApiKeySortOver(event) {
       const card = event.currentTarget.closest('.api-key-card');
       if (!card || Number(card.dataset.keyId) === this._keySortDragId) return;
       event.preventDefault();
-      try { event.dataTransfer.dropEffect = 'move'; } catch (_) { /* ignore */ }
+      event.dataTransfer.dropEffect = 'move';
       const rect = card.getBoundingClientRect();
       const before = event.clientY < rect.top + rect.height / 2;
       this._keySortDropBefore = before;

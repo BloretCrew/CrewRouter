@@ -561,10 +561,8 @@
           }
           dragIndex = parseInt(row.dataset.keyIndex, 10);
           row.classList.add('provider-key-dragging');
-          try {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', String(dragIndex));
-          } catch (_) {}
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(dragIndex));
         });
         row.addEventListener('dragend', () => {
           row.classList.remove('provider-key-dragging');
@@ -574,7 +572,7 @@
         row.addEventListener('dragover', (e) => {
           e.preventDefault();
           row.classList.add('provider-key-drag-over');
-          try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+          e.dataTransfer.dropEffect = 'move';
         });
         row.addEventListener('dragleave', () => row.classList.remove('provider-key-drag-over'));
         row.addEventListener('drop', (e) => {
@@ -582,10 +580,8 @@
           row.classList.remove('provider-key-drag-over');
           const to = parseInt(row.dataset.keyIndex, 10);
           let from = dragIndex;
-          try {
-            const d = e.dataTransfer.getData('text/plain');
-            if (d !== '') from = parseInt(d, 10);
-          } catch (_) {}
+          const d = e.dataTransfer.getData('text/plain');
+          if (d !== '') from = parseInt(d, 10);
           if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return;
           const items = this._providerApiKeyEditorItems || [];
           if (from < 0 || from >= items.length || to < 0 || to >= items.length) return;

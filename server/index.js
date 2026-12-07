@@ -961,12 +961,8 @@ function stopServer() {
   }
   try { await stopLoadedModule('./plugins/registry', 'shutdown'); } catch (_) {}
   for (const handle of backgroundHandles.splice(0)) {
-    try {
-      clearInterval(handle);
-      clearTimeout(handle);
-    } catch (_) {
-      // ignore
-    }
+    clearInterval(handle);
+    clearTimeout(handle);
   }
   const stopResults = await Promise.all([
     stopLoadedModule('./routes/api', 'stopMaintenanceTimers'),

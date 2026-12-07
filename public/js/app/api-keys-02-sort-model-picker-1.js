@@ -60,7 +60,7 @@ showTagAssignDropdown(keyId, btnEl) {
     handleApiKeyDragOver(event) {
       if (!event.dataTransfer?.types?.includes('text/tag-id') && !this._keyTagDragActive) return;
       event.preventDefault();
-      try { event.dataTransfer.dropEffect = 'copy'; } catch (_) { /* ignore */ }
+      event.dataTransfer.dropEffect = 'copy';
       event.currentTarget.closest('.api-key-card')?.classList.add('api-key-drag-over');
     },
 
@@ -86,10 +86,8 @@ showTagAssignDropdown(keyId, btnEl) {
       const card = handleEl.closest('.api-key-card');
       if (!card) return;
       // 与标签拖拽（text/tag-id）区分
-      try {
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/key-sort', card.dataset.keyId);
-      } catch (_) { /* ignore */ }
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/key-sort', card.dataset.keyId);
       this._keySortDragId = Number(card.dataset.keyId);
       card.classList.add('api-key-sort-dragging');
     },

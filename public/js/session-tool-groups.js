@@ -17,7 +17,7 @@ function classifyToolEvent(evt) {
   if (!args && evt.argsPreview) { try { args = JSON.parse(evt.argsPreview); } catch (_) {} }
   const res = evt.resultPreview || '';
   for (const [cat, match] of TOOL_CATEGORY_RULES) {
-    try { if (match(evt.name || '', args, res)) return cat; } catch (_) {}
+    if (match(evt.name || '', args, res)) return cat;
   }
   return 'other';
 }

@@ -68,10 +68,9 @@
     },
 
     _readDraggedProviderTagId(event) {
-      let raw = '';
-      try { raw = event?.dataTransfer?.getData('text/tag-id') || ''; } catch (_) { /* ignore */ }
+      let raw = event?.dataTransfer?.getData('text/tag-id') || '';
       if (!raw) {
-        try { raw = event?.dataTransfer?.getData('text/plain') || ''; } catch (_) { /* ignore */ }
+        raw = event?.dataTransfer?.getData('text/plain') || '';
       }
       let tagId = parseInt(raw, 10);
       if (!Number.isFinite(tagId) || tagId <= 0) {
@@ -84,12 +83,10 @@
       const tid = Number(tagId);
       this._providerTagDragActive = true;
       this._providerTagDragId = Number.isFinite(tid) ? tid : null;
-      try {
-        // 同时写入 text/plain：部分浏览器 drop 时读不到自定义 MIME
-        event.dataTransfer.setData('text/tag-id', String(tid));
-        event.dataTransfer.setData('text/plain', String(tid));
-        event.dataTransfer.effectAllowed = 'copy';
-      } catch (_) { /* ignore */ }
+      // 同时写入 text/plain：部分浏览器 drop 时读不到自定义 MIME
+      event.dataTransfer.setData('text/tag-id', String(tid));
+      event.dataTransfer.setData('text/plain', String(tid));
+      event.dataTransfer.effectAllowed = 'copy';
       document.getElementById('adminProvidersList')?.classList.add('providers-compact-drag');
       // 悬浮顶栏内拖拽时，提示列表可投放
       document.getElementById('adminProvidersPage')?.classList.add('is-tag-dragging');
@@ -112,7 +109,7 @@
       );
       if (!hasTagType && !this._providerTagDragActive) return;
       event.preventDefault();
-      try { event.dataTransfer.dropEffect = 'copy'; } catch (_) { /* ignore */ }
+      event.dataTransfer.dropEffect = 'copy';
       const target = event.currentTarget;
       if (target) target.classList.add('provider-drag-over');
     },

@@ -281,20 +281,18 @@
         this._keyQueueDropTargetId = null;
         this._keyQueueDropBefore = true;
         item.classList.add('kp-queue__tag--dragging');
-        try {
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', modelId);
-          // 半透明拖拽预览
-          if (e.dataTransfer.setDragImage) {
-            e.dataTransfer.setDragImage(item, 24, 16);
-          }
-        } catch (_) { /* ignore */ }
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', modelId);
+        // 半透明拖拽预览
+        if (e.dataTransfer.setDragImage) {
+          e.dataTransfer.setDragImage(item, 24, 16);
+        }
       });
 
       listEl.addEventListener('dragover', (e) => {
         if (!this._keyQueueDragId) return;
         e.preventDefault();
-        try { e.dataTransfer.dropEffect = 'move'; } catch (_) { /* ignore */ }
+        e.dataTransfer.dropEffect = 'move';
         const target = e.target.closest('.kp-queue__tag');
         listEl.querySelectorAll('.kp-queue__tag--over, .kp-queue__tag--before, .kp-queue__tag--after')
           .forEach(el => el.classList.remove('kp-queue__tag--over', 'kp-queue__tag--before', 'kp-queue__tag--after'));
