@@ -147,7 +147,7 @@ _endpointSignature(e) {
           if (row.getAttribute('draggable') !== 'true') { event.preventDefault(); return; }
           row.classList.add('provider-key-dragging');
           event.dataTransfer.effectAllowed = 'move';
-          try { event.dataTransfer.setData('text/plain', row.dataset.endpointIndex); } catch (_) { /* ignore */ }
+          event.dataTransfer.setData('text/plain', row.dataset.endpointIndex);
         });
         row.addEventListener('dragover', event => {
           event.preventDefault();
