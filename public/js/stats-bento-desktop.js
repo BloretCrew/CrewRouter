@@ -72,7 +72,7 @@
   }
 
   function chevronSvg() {
-    return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
   function dotsSvg() {
@@ -231,18 +231,21 @@
     return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="#22c55e" stroke-width="1.9"/><path d="M12 7.5v9M9.8 10c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.6-1 1.4-2.2 1.6-2.2.7-2.2 1.7 1 1.6 2.2 1.6 2.2-.6 2.2-1.6" stroke="#22c55e" stroke-width="1.6" stroke-linecap="round"/></svg>';
   }
 
-  function renderDistGroup(title, rows, emptyText) {
+  function renderDistGroup(title, rows, emptyText, moreAction) {
+    const moreBtn = moreAction
+      ? `<button type="button" class="cr-health-dist-more" onclick="${moreAction}">${esc(tr('全部'))} ›</button>`
+      : '';
     if (!rows.length) {
       return `
         <div class="cr-health-dist-group">
-          <div class="cr-health-dist-head"><span>${esc(title)}</span></div>
+          <div class="cr-health-dist-head"><span>${esc(title)}</span>${moreBtn}</div>
           <div class="cr-health-empty">${esc(emptyText)}</div>
         </div>`;
     }
     const maxReqs = Math.max(...rows.map((r) => r.requests), 1);
     return `
       <div class="cr-health-dist-group">
-        <div class="cr-health-dist-head"><span>${esc(title)}</span></div>
+        <div class="cr-health-dist-head"><span>${esc(title)}</span>${moreBtn}</div>
         ${rows.map((r) => {
           const w = Math.max(4, Math.round((r.requests / maxReqs) * 100));
           const barStyle = r.color ? `width:${w}%;background:${esc(r.color)}` : `width:${w}%`;
@@ -265,8 +268,16 @@
       : '<div class="cr-health-mini-bar" style="height:18%"></div><div class="cr-health-mini-bar" style="height:26%"></div><div class="cr-health-mini-bar" style="height:14%"></div>';
 
     const dailyHtml = vm.dailyRows.length
-      ? vm.dailyRows.map((row) => `
-          <div class="cr-health-daily-row" title="${esc(row.date)}">
+      ? `
+        <div class="cr-health-daily-head">
+          <span>${esc(tr('日期'))}</span>
+          <span>${esc(tr('请求'))}</span>
+          <span></span>
+          <span>Token</span>
+          <span>${esc(tr('积分'))}</span>
+        </div>
+        ${vm.dailyRows.map((row) => `
+          <div class="cr-health-daily-row ${row.isToday ? 'is-today' : ''}" title="${esc(row.date)}">
             <span class="cr-health-daily-day">${esc(row.dayLabel)}</span>
             <span class="cr-health-daily-reqs">${esc(fmtBig(row.requests))}${esc(tr('次'))}</span>
             <div class="cr-health-daily-track">
@@ -274,7 +285,7 @@
             </div>
             <span class="cr-health-daily-tok">${esc(row.rightText)}</span>
             <span class="cr-health-daily-cost">${esc(row.costText)}</span>
-          </div>`).join('')
+          </div>`).join('')}`
       : `<div class="cr-health-empty">${esc(tr('暂无每日数据'))}</div>`;
 
     const reqDelta = formatDelta(vm.todayReqs, vm.yesterdayReqs);
@@ -292,7 +303,7 @@
       : '';
 
     const extraDistHtml = vm.extraDistGroup
-      ? renderDistGroup(vm.extraDistTitle, vm.extraDistGroup, vm.extraDistEmpty)
+      ? renderDistGroup(vm.extraDistTitle, vm.extraDistGroup, vm.extraDistEmpty, vm.extraDistAction)
       : '';
 
     return `
@@ -477,13 +488,13 @@
             <button type="button" class="cr-health-side-link" onclick="${vm.distAction}">${esc(tr('查看明细'))}</button>
           </div>
 
-          <div class="cr-health-insight-card" onclick="${vm.stripAction}" role="button" tabindex="0">
+          <button type="button" class="cr-health-insight-card" onclick="${vm.stripAction}">
             <div class="cr-health-insight-text">
               <div class="cr-health-insight-title">${esc(vm.insightTitle)}</div>
               <div class="cr-health-insight-desc">${esc(vm.insightDesc)}</div>
             </div>
             <div class="cr-health-mini-chart" aria-hidden="true">${miniBarsHtml}</div>
-          </div>
+          </button>
 
           <div class="cr-health-mini-grid">
             <section class="cr-health-mini-box">
@@ -529,8 +540,8 @@
           </button>
 
           <section class="cr-health-dist-card">
-            ${renderDistGroup(tr('常用模型 Top 5'), vm.modelRows, tr('暂无模型数据'))}
-            ${renderDistGroup(tr('客户端来源'), vm.sourceRows, tr('暂无客户端数据'))}
+            ${renderDistGroup(tr('常用模型 Top 5'), vm.modelRows, tr('暂无模型数据'), vm.distAction)}
+            ${renderDistGroup(tr('客户端来源'), vm.sourceRows, tr('暂无客户端数据'), vm.sourceAction)}
             ${extraDistHtml}
           </section>
         </aside>
@@ -668,6 +679,7 @@
       const cst = parseFloat(r.cost || 0);
       return {
         date: r.date,
+        isToday: r.date === todayStr,
         dayLabel: formatDayLabel(r.date, todayStr, yesterdayStr),
         requests: reqs,
         pct: (reqs / maxDayReq) * 100,
@@ -732,8 +744,10 @@
       dailyAction: "app.switchStatsTab('daily')",
       stripAction: "app.switchStatsTab('hourly')",
       distAction: "app.switchStatsTab('model')",
+      sourceAction: "app.switchStatsTab('source')",
       scoreAction: "app.switchStatsTab('daily')",
       logsAction: "app.switchStatsTab('logs')",
+      extraDistAction: "app.switchStatsTab('apikey')",
       scoreTitle,
       scorePillLabel: useCache ? tr('缓存命中') : tr('识别率'),
       scoreValue,
@@ -933,8 +947,10 @@
       dailyAction: "adminApp.switchStatsTab('daily')",
       stripAction: "adminApp.switchStatsTab('providers')",
       distAction: "adminApp.switchStatsTab('models')",
+      sourceAction: "adminApp.switchStatsTab('clients')",
       scoreAction: "adminApp.switchStatsTab('clients')",
       logsAction: "adminApp.switchStatsTab('logs')",
+      extraDistAction: "adminApp.switchStatsTab('providers')",
       scoreTitle: tr('客户端识别率'),
       scorePillLabel: tr('识别率'),
       scoreValue: `${idRate.toFixed(1)}%`,

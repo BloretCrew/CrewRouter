@@ -636,6 +636,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+    width: 100%;
+    text-align: left;
     padding: 15px 18px;
     border-radius: 20px;
     border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
@@ -645,12 +647,13 @@
     backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     cursor: pointer;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
   }
 
   .cr-health-insight-card:hover {
     transform: translateY(-1px);
     box-shadow: var(--lg-rim, none), 0 8px 24px rgba(15, 23, 42, 0.07);
+    border-color: var(--lg-accent, rgba(59, 130, 246, 0.3));
   }
 
   .cr-health-insight-text {
@@ -691,7 +694,14 @@
     min-height: 4px;
     border-radius: 999px;
     background: linear-gradient(180deg, #0ea5e9, #3b82f6);
-    opacity: 0.78;
+    opacity: 0.76;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    transform-origin: bottom;
+  }
+
+  .cr-health-mini-bar:hover {
+    opacity: 1;
+    transform: scaleY(1.06);
   }
 
   .cr-health-mini-bar.is-peak {
@@ -805,6 +815,24 @@
     background: #22c55e;
   }
 
+  .cr-health-daily-head {
+    display: grid;
+    grid-template-columns: 44px 48px minmax(42px, 1fr) 52px 54px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 2px 6px;
+    border-bottom: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.14));
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--lg-fg-tertiary, var(--muted-foreground));
+  }
+
+  .cr-health-daily-head span:nth-child(2),
+  .cr-health-daily-head span:nth-child(4),
+  .cr-health-daily-head span:nth-child(5) {
+    text-align: right;
+  }
+
   .cr-health-daily-list {
     display: flex;
     flex-direction: column;
@@ -820,6 +848,16 @@
     border-bottom: 1px solid var(--lg-divider, rgba(127, 127, 127, 0.1));
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+    border-radius: 6px;
+    transition: background-color 0.12s ease;
+  }
+
+  .cr-health-daily-row:hover {
+    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.06));
+  }
+
+  .cr-health-daily-row.is-today .cr-health-daily-day {
+    color: var(--lg-accent, #3b82f6);
   }
 
   .cr-health-daily-row:last-child {
@@ -880,16 +918,33 @@
     border-radius: 16px;
     border: 1px solid var(--lg-glass-border, rgba(127, 127, 127, 0.16));
     background-color: var(--lg-card-bg, rgba(255, 255, 255, 0.88));
+    background-image: var(--lg-sheen, none);
+    box-shadow: var(--lg-rim, none), 0 2px 12px rgba(15, 23, 42, 0.035);
+    backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
+    -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(var(--lg-saturate, 180%));
     color: var(--lg-fg, var(--foreground));
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, transform 0.15s ease;
+    transition: background-color 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
   }
 
   .cr-health-action-pill:hover {
     transform: translateY(-1px);
-    background: var(--lg-chip-bg, rgba(127, 127, 127, 0.1));
+    border-color: var(--lg-accent, rgba(59, 130, 246, 0.35));
+  }
+
+  .cr-health-action-pill > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    opacity: 0.6;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+
+  .cr-health-action-pill:hover > svg {
+    transform: translateX(2px);
+    opacity: 0.95;
   }
 
   .cr-health-action-pill-left {
@@ -938,9 +993,25 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     font-size: 12px;
     font-weight: 700;
     color: var(--lg-fg-secondary, var(--muted-foreground));
+  }
+
+  .cr-health-dist-more {
+    border: 0;
+    background: transparent;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--lg-accent, #3b82f6);
+    cursor: pointer;
+  }
+
+  .cr-health-dist-more:hover {
+    background: var(--lg-chip-bg, rgba(59, 130, 246, 0.1));
   }
 
   .cr-health-dist-row {
