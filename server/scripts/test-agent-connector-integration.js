@@ -226,7 +226,7 @@ async function main() {
     let error;
     try { await browser.post('/api/connectors/pairing', { totp: '000000' }); } catch (caught) { error = caught; }
     assert.equal(error.statusCode, 401);
-    const pairing = await browser.post('/api/connectors/pairing', { totp: speakeasy.totp({ secret, encoding: 'base32' }) });
+    const pairing = await browser.post('/api/connectors/pairing', { name: 'Integration laptop', totp: speakeasy.totp({ secret, encoding: 'base32' }) });
     assert.match(pairing.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
     const cli = spawnSync(CLI, ['pair', '--server', base, '--code', pairing.code, '--name', 'Published beta.4'],
@@ -340,12 +340,19 @@ async function main() {
     const rotated = await browser.post(`/api/connectors/${saved.connectorId}/rotate`, { totp: speakeasy.totp({ secret, encoding: 'base32' }) });
     assert.match(rotated.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     assert.equal('token' in rotated, false);
-    assert.equal((await browser.get('/api/connectors')).find(item => item.id === saved.connectorId).status, 'revoked');
+    // Safe rotation keeps the old connector until the replacement pairs.
+    assert.equal((await browser.get('/api/connectors')).find(item => item.id === saved.connectorId).status, 'active');
+    const rotationStatus = await browser.get(`/api/connectors/pairings/${rotated.pairingId}`);
+    assert.equal(rotationStatus.status, 'pending');
+    assert.equal(rotationStatus.purpose, 'rotate');
+    assert.equal(rotationStatus.replacesConnectorId, saved.connectorId);
     const replacement = spawnSync(CLI, ['pair', '--server', base, '--code', rotated.code, '--name', 'Published beta.4 replacement'],
       { env: { ...process.env, BLORA_CONNECTOR_CONFIG: connectorConfig }, encoding: 'utf8', timeout: 20000 });
     assert.equal(replacement.status, 0, replacement.stderr || replacement.stdout);
     const replacementConfig = JSON.parse(fs.readFileSync(connectorConfig, 'utf8'));
     assert.notEqual(replacementConfig.connectorId, saved.connectorId);
+    assert.equal((await browser.get('/api/connectors')).find(item => item.id === saved.connectorId).status, 'revoked');
+    assert.equal((await browser.get(`/api/connectors/pairings/${rotated.pairingId}`)).status, 'paired');
     await assert.rejects(connect(wsUrl, saved.token), e => e.statusCode === 403);
     const revoked = await browser.post(`/api/connectors/${replacementConfig.connectorId}/revoke`, { totp: speakeasy.totp({ secret, encoding: 'base32' }) });
     assert.equal(revoked.status, 'revoked');

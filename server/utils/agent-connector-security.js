@@ -1,8 +1,6 @@
 'use strict';
 
 const crypto = require('crypto');
-const speakeasy = require('speakeasy');
-const { pool } = require('../models/database');
 
 const buckets = new Map();
 
@@ -35,31 +33,10 @@ function parseTotpSecret(value) {
   return secret && typeof secret.base32 === 'string' ? secret : null;
 }
 
+// 兼容旧调用方：统一走 step-up 的 TOTP 校验（含重放保护），但不授予 sudo。
 async function verifyStepUp(userId, code, scope) {
-  const limit = consumeRateLimit(`totp:${scope}:${userId}`, 8, 10 * 60_000);
-  if (!limit.allowed) {
-    return { ok: false, status: 429, code: 'rate_limited', error: '验证尝试过于频繁，请稍后再试', retryAfterMs: limit.retryAfterMs };
-  }
-  const result = await pool.query('SELECT two_factor_enabled, totp_secret FROM users WHERE id = $1', [userId]);
-  const user = result.rows[0];
-  if (!user?.two_factor_enabled) {
-    return { ok: false, status: 403, code: 'totp_setup_required', error: '连接器操作需要已配置的 TOTP，请先启用双重认证' };
-  }
-  const secret = parseTotpSecret(user.totp_secret);
-  if (!secret) {
-    return { ok: false, status: 403, code: 'totp_setup_required', error: 'TOTP 配置不可用，请重新配置双重认证' };
-  }
-  if (!/^\d{6}$/.test(String(code || ''))) {
-    return { ok: false, status: 400, code: 'totp_required', error: '请输入 6 位 TOTP 验证码' };
-  }
-  const verified = speakeasy.totp.verify({
-    secret: secret.base32,
-    encoding: 'base32',
-    token: String(code).replace(/\s/g, ''),
-    window: 1,
-  });
-  if (!verified) return { ok: false, status: 401, code: 'invalid_totp', error: '验证码错误' };
-  return { ok: true };
+  const { verifyTotpForUser } = require('./step-up');
+  return verifyTotpForUser(userId, code, scope);
 }
 
 function pairingCode() {

@@ -321,6 +321,8 @@ router.post('/login/2fa', async (req, res) => {
       balance: user.balance,
       refund_balance: user.refund_balance || 0
     };
+    // 登录时的 2FA 本身就是一次 step-up：在会话内开启 sudo，避免连接器操作再次输入验证码。
+    require('../utils/step-up').grantSudo(req, user, 'totp');
 
     Logger.info(`[登录] 用户 ${user.username} 通过 2FA 验证登录`);
     req.session.save((err) => {
@@ -477,6 +479,9 @@ router.post('/set-password', async (req, res) => {
     if (updateResult.rowCount !== 1) {
       return res.status(409).json({ error: '凭证已更改，请重新验证后重试', code: 'credential_changed' });
     }
+    const stepUp = require('../utils/step-up');
+    await stepUp.bumpSecurityEpoch(user.id);
+    stepUp.clearSudo(req);
 
     req.session.user.needsPasswordSetup = false;
     Logger.info(`[设置密码] 用户 ${user.username || user.email} 完成首次密码设置`);
@@ -542,6 +547,9 @@ router.post('/change-password', async (req, res) => {
       if (updateResult.rowCount !== 1) {
         return res.status(409).json({ error: '凭证已更改，请重新验证后重试', code: 'credential_changed' });
       }
+      const stepUp = require('../utils/step-up');
+      await stepUp.bumpSecurityEpoch(user.id);
+      stepUp.clearSudo(req);
       req.session.user.needsPasswordSetup = false;
       Logger.info(`[修改密码] 用户 ${req.session.user.email} 首次设置密码`);
       return res.json({ message: '密码设置成功', success: true });
@@ -566,6 +574,9 @@ router.post('/change-password', async (req, res) => {
     if (updateResult.rowCount !== 1) {
       return res.status(409).json({ error: '凭证已更改，请重新验证后重试', code: 'credential_changed' });
     }
+    const stepUp = require('../utils/step-up');
+    await stepUp.bumpSecurityEpoch(user.id);
+    stepUp.clearSudo(req);
 
     Logger.info(`[修改密码] 用户 ${req.session.user.email} 修改了密码`);
     logAction({

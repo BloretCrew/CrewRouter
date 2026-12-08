@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { ensureAgentConnectorSchema } = require('../utils/agent-connector-schema');
+const { ensureSudoSecuritySchema } = require('../db/migrations/security');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../routes/connectors.js'), 'utf8');
 
@@ -60,7 +61,8 @@ async function fixture(cluster) {
   await pool.query(`
     CREATE TABLE users (
       id SERIAL PRIMARY KEY, username TEXT, two_factor_enabled BOOLEAN DEFAULT TRUE,
-      totp_secret JSONB, suspended_until TIMESTAMPTZ, suspended_scope VARCHAR(16)
+      totp_secret JSONB, passkeys JSONB DEFAULT '[]', security_epoch INTEGER NOT NULL DEFAULT 0,
+      suspended_until TIMESTAMPTZ, suspended_scope VARCHAR(16)
     );
     INSERT INTO users (username, two_factor_enabled, totp_secret) VALUES
       ('one', TRUE, '{"base32":"JBSWY3DPEHPK3PXP"}'),
@@ -80,6 +82,8 @@ async function fixture(cluster) {
   `);
   await ensureAgentConnectorSchema(pool);
   await ensureAgentConnectorSchema(pool);
+  await ensureSudoSecuritySchema(pool);
+  await ensureSudoSecuritySchema(pool);
   return pool;
 }
 
@@ -173,6 +177,7 @@ async function main() {
       VALUES (1,'conn_test',1,'req_2','running','${'b'.repeat(64)}')`), { code: '23505' });
     await assert.rejects(pool.query(`INSERT INTO agent_connector_runs (thread_id,connector_id,user_id,request_id,status,prompt_digest)
       VALUES (1,'conn_test',1,'req_1','interrupted','${'c'.repeat(64)}')`), { code: '23505' });
+    await pool.query(`UPDATE agent_connector_runs SET status='succeeded' WHERE request_id='req_1'`);
 
     // Cross-user access does not reveal another user's connector or thread.
     const sessionsRoute = handlerFor(router, 'get', '/:id/sessions');

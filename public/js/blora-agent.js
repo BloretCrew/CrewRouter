@@ -573,82 +573,233 @@
     async openConnectorManager() {
       if (typeof Dialog === 'undefined') return;
       const escape = Dom.escapeHtml;
+      const scope = 'connector.manage';
+      const defaultName = navigator.platform || 'my-computer';
       const modal = Dialog.showModal({
         title: t('本地连接器'),
         width: 720,
-        content: `<div class="ba-connector-management"><div class="ba-connector-pairing"><strong>${t('配对新的电脑')}</strong><p>${t('输入当前账号的 6 位 TOTP，生成 10 分钟有效的一次性配对码。')}</p><div class="form-group"><label for="baConnectorTotp">TOTP</label><input id="baConnectorTotp" class="blora-input input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div><button type="button" class="blora-button" data-variant="primary" data-generate-pairing>${t('生成配对码')}</button><div data-pairing-result></div></div><div class="ba-connector-list" data-connector-list></div></div>`,
+        content: `<div class="ba-connector-management">
+          <div class="ba-connector-pairing">
+            <div class="ba-connector-pairing__head">
+              <strong>${t('配对新的电脑')}</strong>
+              <span class="ba-connector-sudo" data-sudo-state></span>
+              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-sudo-exit hidden>${t('退出 sudo')}</button>
+            </div>
+            <p data-pairing-hint>${t('生成配对码前需要完成一次二次验证。')}</p>
+            <div class="form-group">
+              <label for="baConnectorName">${t('设备名称')}</label>
+              <input id="baConnectorName" class="blora-input input" maxlength="100" autocomplete="off" value="${escape(defaultName)}">
+            </div>
+            <button type="button" class="blora-button" data-variant="primary" data-generate-pairing>${t('生成配对码')}</button>
+            <div data-pairing-result></div>
+          </div>
+          <div class="ba-connector-list" data-connector-list></div>
+        </div>`,
         footer: `<button type="button" class="blora-button" data-variant="outline" data-connector-close>${t('关闭')}</button>`,
       });
       const element = modal.element;
       const list = element.querySelector('[data-connector-list]');
+      const resultHost = () => element.querySelector('[data-pairing-result]');
+      let sudoInfo = { active: false, methods: [] };
+      let sudoTimer = null;
+      let resultTimer = null;
+      let statusTimer = null;
+      let closed = false;
+      const clearTimers = () => {
+        closed = true;
+        for (const timer of [sudoTimer, resultTimer, statusTimer]) if (timer) clearInterval(timer);
+        sudoTimer = null;
+        resultTimer = null;
+        statusTimer = null;
+      };
+      element.addEventListener('blora-close', clearTimers, { once: true });
+      element.querySelector('[data-connector-close]')?.addEventListener('click', () => element.close('close'));
+
       const render = () => {
         if (!this.connectors.length) {
           list.innerHTML = `<blora-empty title="${t('还没有连接器')}" description="${t('生成配对码后，在本机运行 blora-connector pair。')}"></blora-empty>`;
           return;
         }
-        setHTML(list, this.connectors.map(connector => `<article class="ba-connector-card" data-connector-id="${escape(connector.id)}">`
-          + `<div><strong>${escape(connector.name)}</strong><small>${escape(connector.tokenPrefix)} · ${connector.online ? t('在线') : t('离线')}</small><span class="ba-connector-online" data-online="${connector.online ? 'true' : 'false'}">${connector.status === 'active' ? (connector.online ? t('在线') : t('离线')) : t('已撤销')}</span></div>`
-          + `<div class="ba-connector-card__actions">${connector.status === 'active' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${escape(connector.id)}">${t('轮换')}</button><button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${escape(connector.id)}">${t('撤销')}</button>` : ''}</div></article>`).join(''));
+        setHTML(list, this.connectors.map(connector => {
+          const rotation = connector.rotationPending
+            ? `<small class="ba-connector-rotation" data-rotation-expires="${Number(new Date(connector.rotationExpiresAt).getTime()) || ''}">${t('等待新设备配对')} · ${escape(BloraStepUp.formatRemaining((Number(new Date(connector.rotationExpiresAt).getTime()) || 0) - Date.now()))}</small>`
+            : '';
+          return `<article class="ba-connector-card" data-connector-id="${escape(connector.id)}">`
+            + `<div><strong>${escape(connector.name)}</strong><small>${escape(connector.tokenPrefix)} · ${connector.online ? t('在线') : t('离线')}</small>${rotation}<span class="ba-connector-online" data-online="${connector.online ? 'true' : 'false'}">${connector.status === 'active' ? (connector.online ? t('在线') : t('离线')) : t('已撤销')}</span></div>`
+            + `<div class="ba-connector-card__actions">${connector.status === 'active' ? `<button type="button" class="blora-button" data-variant="outline" data-size="sm" data-rotate="${escape(connector.id)}">${t('轮换')}</button><button type="button" class="blora-button" data-variant="danger" data-size="sm" data-revoke="${escape(connector.id)}">${t('撤销')}</button>` : ''}</div></article>`;
+        }).join(''));
       };
+
+      const refreshSudo = async () => {
+        try {
+          sudoInfo = await BloraStepUp.getMethods(scope);
+        } catch (_) {
+          sudoInfo = { active: false, methods: [] };
+        }
+        if (closed) return { active: false };
+        const state = sudoInfo.sudo?.active ? sudoInfo.sudo : { active: false };
+        const stateHost = element.querySelector('[data-sudo-state]');
+        const hint = element.querySelector('[data-pairing-hint]');
+        const exit = element.querySelector('[data-sudo-exit]');
+        if (sudoTimer) { clearInterval(sudoTimer); sudoTimer = null; }
+        if (state.active) {
+          stateHost.dataset.active = 'true';
+          stateHost.textContent = `${t('sudo 已开启，剩余')} ${BloraStepUp.formatRemaining(state.expiresAt - Date.now())}`;
+          exit.hidden = false;
+          hint.textContent = t('当前处于 sudo 模式，生成配对码、轮换或撤销无需再次验证。');
+          sudoTimer = setInterval(() => {
+            const remaining = Number(state.expiresAt) - Date.now();
+            if (remaining <= 0) {
+              if (sudoTimer) clearInterval(sudoTimer);
+              sudoTimer = null;
+              refreshSudo();
+              return;
+            }
+            stateHost.textContent = `${t('sudo 已开启，剩余')} ${BloraStepUp.formatRemaining(remaining)}`;
+          }, 1000);
+        } else {
+          stateHost.dataset.active = 'false';
+          stateHost.textContent = '';
+          exit.hidden = true;
+          hint.textContent = (sudoInfo.methods && sudoInfo.methods.length)
+            ? t('生成配对码前需要完成一次二次验证。')
+            : t('请先在安全设置中启用双重认证或注册通行密钥。');
+        }
+        return state;
+      };
+
+      const ensureSudo = async () => {
+        try {
+          await BloraStepUp.ensureSudo(scope);
+          await refreshSudo();
+          return true;
+        } catch (error) {
+          if (error?.code !== 'step_up_cancelled') this.appendError(error.message || t('二次验证失败'));
+          return false;
+        }
+      };
+
+      const postWithSudo = async (url, body) => {
+        const sendWithHeaders = async () => fetch(url, {
+          method: 'POST', credentials: 'same-origin',
+          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(body || {}),
+        });
+        let response = await sendWithHeaders();
+        let data = await response.json().catch(() => ({}));
+        if (BloraStepUp.isStepUpRequired(response, data)) {
+          if (!(await ensureSudo())) return null;
+          response = await sendWithHeaders();
+          data = await response.json().catch(() => ({}));
+        }
+        if (!response.ok) throw new Error(data.error || t('操作失败'));
+        return data;
+      };
+
+      const commandFor = (data, name) => {
+        const origin = /^http:\/\/localhost(?::\d+)?$/.test(location.origin)
+          ? location.origin.replace('localhost', '127.0.0.1')
+          : location.origin;
+        return `blora-connector pair --server ${origin} --code ${data.code} --name ${name}`;
+      };
+
+      const pollingStatus = async (pairingId, statusHost, expiresAt) => {
+        if (closed) return;
+        try {
+          const response = await fetch(`/api/connectors/pairings/${encodeURIComponent(pairingId)}`, { credentials: 'same-origin' });
+          const data = response.ok ? await response.json() : {};
+          if (closed) return;
+          if (data.status === 'paired') {
+            if (statusTimer) clearInterval(statusTimer);
+            if (resultTimer) clearInterval(resultTimer);
+            statusTimer = null;
+            resultTimer = null;
+            setHTML(statusHost, `<span class="ba-pairing-status" data-tone="success">${t('配对完成')}${data.connector?.name ? ` · ${escape(data.connector.name)}` : ''}</span>`);
+            await this.loadConnectors();
+            render();
+          } else if (data.status === 'expired' || Date.now() >= expiresAt) {
+            if (statusTimer) clearInterval(statusTimer);
+            if (resultTimer) clearInterval(resultTimer);
+            statusTimer = null;
+            resultTimer = null;
+            statusHost.textContent = t('配对码已过期');
+          }
+        } catch (_) {}
+      };
+
+      const showPairing = (data, name) => {
+        if (resultTimer) clearInterval(resultTimer);
+        if (statusTimer) clearInterval(statusTimer);
+        resultTimer = null;
+        statusTimer = null;
+        const expiresAt = Number(new Date(data.expiresAt).getTime()) || (Date.now() + 10 * 60_000);
+        setHTML(resultHost(), `<div class="ba-pairing-result">
+          <div class="ba-pairing-result__head"><code>${escape(data.code)}</code><span data-pairing-countdown>${escape(BloraStepUp.formatRemaining(expiresAt - Date.now()))}</span></div>
+          <p>${t('10 分钟内有效。连接器 token 不会写入浏览器存储。')}</p>
+          <pre><code>${escape(commandFor(data, name))}</code></pre>
+          <p class="ba-pairing-status" data-pairing-status>${t('等待本机配对…')}</p>
+        </div>`);
+        const statusHost = resultHost().querySelector('[data-pairing-status]');
+        const countdown = resultHost().querySelector('[data-pairing-countdown]');
+        resultTimer = setInterval(() => {
+          const remaining = expiresAt - Date.now();
+          if (countdown) countdown.textContent = BloraStepUp.formatRemaining(Math.max(0, remaining));
+          if (remaining <= 0 && resultTimer) { clearInterval(resultTimer); resultTimer = null; }
+        }, 1000);
+        if (data.pairingId) {
+          statusTimer = setInterval(() => pollingStatus(data.pairingId, statusHost, expiresAt), 4000);
+          pollingStatus(data.pairingId, statusHost, expiresAt);
+        }
+      };
+
       render();
       await this.loadConnectors();
       render();
-      let pendingPairingResult = null;
-      const showPairingResult = () => {
-        if (pendingPairingResult) setHTML(element.querySelector('[data-pairing-result]'), pendingPairingResult);
-      };
-      element.querySelector('[data-connector-close]')?.addEventListener('click', () => element.close('close'));
+      await refreshSudo();
+
       element.querySelector('[data-generate-pairing]')?.addEventListener('click', async () => {
-        const status = element.querySelector('[data-pairing-result]');
-        const totp = element.querySelector('#baConnectorTotp')?.value.trim() || '';
-        if (!/^\d{6}$/.test(totp)) { status.textContent = t('请输入 6 位 TOTP'); return; }
+        const status = resultHost();
+        const name = element.querySelector('#baConnectorName')?.value.trim() || '';
+        if (!name) { setHTML(status, `<span data-tone="danger">${t('请输入设备名称')}</span>`); return; }
         status.textContent = t('正在生成...');
         try {
-          const response = await fetch('/api/connectors/pairing', {
-            method: 'POST', credentials: 'same-origin',
-            headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ totp }),
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || t('生成配对码失败'));
-          const origin = /^http:\/\/localhost(?::\d+)?$/.test(location.origin)
-            ? location.origin.replace('localhost', '127.0.0.1')
-            : location.origin;
-          setHTML(status, `<code>${escape(data.code)}</code><p>${t('10 分钟内有效。连接器 token 不会写入浏览器存储。')}</p><pre><code>blora-connector pair --server ${escape(origin)} --code ${escape(data.code)} --name ${escape(navigator.platform || 'my-computer')}</code></pre>`);
-        } catch (error) { status.textContent = error.message; }
+          if (!(await ensureSudo())) { status.textContent = ''; return; }
+          status.textContent = t('正在生成...');
+          const data = await postWithSudo('/api/connectors/pairing', { name });
+          if (!data) { status.textContent = ''; return; }
+          showPairing(data, data.name || name);
+        } catch (error) { setHTML(status, `<span data-tone="danger">${escape(error.message)}</span>`); }
       });
+
+      element.querySelector('[data-sudo-exit]')?.addEventListener('click', async () => {
+        try {
+          await fetch('/api/security/sudo', {
+            method: 'DELETE', credentials: 'same-origin',
+            headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          });
+        } catch (_) {}
+        await refreshSudo();
+      });
+
       list.addEventListener('click', async (event) => {
         const revoke = event.target.closest('[data-revoke]');
         const rotate = event.target.closest('[data-rotate]');
         if (!revoke && !rotate) return;
-        const totp = element.querySelector('#baConnectorTotp')?.value.trim() || '';
-        if (!/^\d{6}$/.test(totp)) { event.target.closest('.ba-connector-card').querySelector('small').textContent = t('请在上方输入 6 位 TOTP'); return; }
         const id = (revoke || rotate).dataset.revoke || (revoke || rotate).dataset.rotate;
-        const action = revoke ? 'revoke' : 'rotate';
+        const connector = this.connectorById(id);
+        if (!(await ensureSudo())) return;
         try {
-          const response = await fetch(`/api/connectors/${encodeURIComponent(id)}/${action}`, {
-            method: 'POST', credentials: 'same-origin',
-            headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ totp }),
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || t('操作失败'));
+          if (revoke) {
+            await postWithSudo(`/api/connectors/${encodeURIComponent(id)}/revoke`, {});
+            await this.loadConnectors();
+            render();
+            return;
+          }
+          const data = await postWithSudo(`/api/connectors/${encodeURIComponent(id)}/rotate`, { name: connector?.name });
+          if (!data) return;
           await this.loadConnectors();
           render();
-          if (rotate) {
-            const origin = /^http:\/\/localhost(?::\d+)?$/.test(location.origin)
-              ? location.origin.replace('localhost', '127.0.0.1')
-              : location.origin;
-            pendingPairingResult = `<p>${t('旧连接已撤销。请在本机运行以下命令完成重新配对，新 token 才会写入本机。')}</p><code>${escape(data.code)}</code><p>${t('10 分钟内有效。')}</p><pre><code>blora-connector pair --server ${escape(origin)} --code ${escape(data.code)} --name ${escape(navigator.platform || 'my-computer')}</code></pre>`;
-            setHTML(element.querySelector('[data-pairing-result]'), pendingPairingResult);
-            if (this.connectorId === id) {
-              this.runLocation = 'cloud';
-              this.connectorId = null;
-              this.localInterrupted = null;
-              this.renderRunLocation();
-              this.renderConnectorStatus();
-            }
-          } else showPairingResult();
+          showPairing(data, data.name || connector?.name || defaultName);
         } catch (error) { this.appendError(error.message); }
       });
     },

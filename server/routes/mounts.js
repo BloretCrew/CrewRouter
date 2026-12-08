@@ -55,6 +55,7 @@ const REAL_MOUNTS = [
   { id: 'connectors', mount: '/api/connectors', module: './connectors', feature: 'console', runtime: 'index' },
   { id: 'two-factor', mount: '/api/2fa', module: './two-factor', feature: 'console', runtime: 'index' },
   { id: 'passkey', mount: '/api/passkey', module: './passkey', feature: 'console', runtime: 'index' },
+  { id: 'security-step-up', mount: '/api/security', module: './security-step-up', feature: 'console', runtime: 'index' },
   { id: 'oauth', mount: '/', module: './oauth', feature: 'oauth', runtime: 'index' },
   { id: 'github-actions-oidc', mount: '/', module: './github-actions-oidc', feature: 'oauth', runtime: 'index' },
   { id: 'api-v1', mount: '/v1', module: './api', feature: 'gateway', runtime: 'index', sameInstance: 'api-core' },

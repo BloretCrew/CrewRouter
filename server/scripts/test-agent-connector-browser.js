@@ -319,9 +319,8 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
       await wait("!document.querySelector('#statsConsentModal[open]')");
     }
     await click('#baConnectorManage');
-    await wait("!!document.querySelector('#baConnectorTotp')");
-    await click('#baConnectorTotp');
-    await page.type(speakeasy.totp({ secret, encoding: 'base32' }));
+    await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
+    assert.equal(await page.js("!!document.querySelector('#baConnectorTotp') || !!document.querySelector('#baStepUpTotp')"), false);
     await click('[data-generate-pairing]');
     await wait("document.querySelector('[data-pairing-result] > code')?.textContent.match(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/) !== null");
     await wait("document.querySelector('[data-pairing-result] pre code')?.textContent.includes('blora-connector pair')");
@@ -329,13 +328,27 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     assert.equal(pairingText.includes('blora-connector pair'), true);
     assert.equal(pairingText.includes(`--server ${browserBase.replace('localhost', '127.0.0.1')}`), true);
     assert.equal(pairingText.includes('crc_'), false);
+    assert.ok(await page.js("document.querySelector('[data-pairing-countdown]')?.textContent.match(/^\\d+:\\d{2}$/)"));
     await screenshot('desktop-connectors');
     await click('[data-connector-close]');
 
+    // Clearing sudo exposes the step-up UI; a successful TOTP grant retries the action.
+    await page.js("fetch('/api/security/sudo',{method:'DELETE',credentials:'same-origin'}).then(r=>r.ok)");
     await click('#baConnectorManage');
-    await wait("!!document.querySelector('#baConnectorTotp')");
-    await click('#baConnectorTotp');
+    await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'false'");
+    await click('[data-generate-pairing]');
+    await wait("!!document.querySelector('#baStepUpTotp')");
+    await screenshot('desktop-step-up');
+    await click('#baStepUpTotp');
     await page.type(speakeasy.totp({ secret, encoding: 'base32' }));
+    await click('[data-step-up-totp-submit]');
+    await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
+    await wait("document.querySelector('[data-pairing-result] > code')?.textContent.match(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/) !== null");
+    await click('[data-connector-close]');
+
+    // Rotation does not require another factor while sudo is active.
+    await click('#baConnectorManage');
+    await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
     await click(`[data-rotate="${connectorId}"]`);
     await wait("document.querySelector('[data-pairing-result] pre code')?.textContent.includes('--server http://127.0.0.1')").catch(async (error) => {
       const state = await page.js(`({
@@ -346,7 +359,8 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
       })`);
       throw new Error(`${error.message}: ${JSON.stringify(state)}`);
     });
-    await wait("window.BloraAgentPage.connectors.find(item => item.id === " + JSON.stringify(connectorId) + ")?.status === 'revoked'");
+    await wait("window.BloraAgentPage.connectors.find(item => item.id === " + JSON.stringify(connectorId) + ")?.status === 'active'");
+    await wait("document.querySelector('.ba-connector-rotation')?.textContent.includes('等待新设备配对')");
     const rotationText = await page.js("document.querySelector('[data-pairing-result]').textContent");
     assert.equal(rotationText.includes('blora-connector pair'), true);
     assert.equal(rotationText.includes('localhost'), false);
@@ -361,6 +375,7 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     assert.notEqual(replacement.connectorId, connectorId);
     assert.match(replacement.token, /^crc_/);
     assert.equal(replacement.wsUrl, `${base.replace('http:', 'ws:')}/api/connectors/ws`);
+    await wait("window.BloraAgentPage.connectors.find(item => item.id === " + JSON.stringify(connectorId) + ")?.status === 'revoked'", 20000);
     await screenshot('desktop-rotation');
     await click('[data-connector-close]');
     ws = await connect(`${base.replace(/^http:/, 'ws:')}/api/connectors/ws`, replacement.token);
@@ -487,9 +502,7 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
       requestId: resumedStart.params.requestId, status: 'cancelled', lastSequence: 2 });
     await wait("document.querySelector('#baStop').hidden");
     await click('#baConnectorManage');
-    await wait("!!document.querySelector('#baConnectorTotp')");
-    await click('#baConnectorTotp');
-    await page.type(speakeasy.totp({ secret, encoding: 'base32' }));
+    await wait("document.querySelector('[data-sudo-state]')?.dataset.active === 'true'");
     await click(`[data-revoke="${replacement.connectorId}"]`);
     await wait("window.BloraAgentPage.connectors.find(item => item.id === " + JSON.stringify(replacement.connectorId) + ")?.status === 'revoked'");
     await screenshot('desktop-revoked');
@@ -603,7 +616,7 @@ async function main() {
 
       const browser = new CliClient({ baseUrl: base });
       await loginPassword(browser, { login: 'connector-browser', password, otp: speakeasy.totp({ secret, encoding: 'base32' }) });
-      const pairing = await browser.post('/api/connectors/pairing', { totp: speakeasy.totp({ secret, encoding: 'base32' }) });
+      const pairing = await browser.post('/api/connectors/pairing', { name: 'Browser fake connector', totp: speakeasy.totp({ secret, encoding: 'base32' }) });
       const pair = await browser.post('/api/connectors/pair', { code: pairing.code, name: 'Browser fake connector', platform: 'linux', version: '27.0.0-beta.4' });
       assert.match(pair.token, /^crc_/);
       const ws = await connect(`${base.replace(/^http:/, 'ws:')}/api/connectors/ws`, pair.token);

@@ -37,6 +37,7 @@ const routeModules = {
   './connectors': () => require('./connectors'),
   './two-factor': () => require('./two-factor'),
   './passkey': () => require('./passkey'),
+  './security-step-up': () => require('./security-step-up'),
   './oauth': () => require('./oauth'),
   './github-actions-oidc': () => require('./github-actions-oidc'),
   './gemini': () => require('./gemini'),

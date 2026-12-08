@@ -69,6 +69,11 @@ const ACTIONS = {
   USER_PASSKEY_DELETE: 'user.passkey_delete',
   USER_CONVERSATION: 'user.conversation',
 
+  // 会话级 sudo / 二次验证
+  SECURITY_SUDO_GRANT: 'security.sudo_grant',
+  SECURITY_SUDO_REVOKE: 'security.sudo_revoke',
+  SECURITY_SUDO_USE: 'security.sudo_use',
+
   // 本地连接器
   CONNECTOR_PAIRING_CREATE: 'connector.pairing_create',
   CONNECTOR_PAIR: 'connector.pair',

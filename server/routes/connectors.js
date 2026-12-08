@@ -7,12 +7,12 @@ const { pool } = require('../models/database');
 const Logger = require('../logger');
 const config = require('../config-loader');
 const { requireAuth } = require('../middleware/auth');
+const { requireSudo } = require('../middleware/sudo');
 const { logAction, ACTIONS } = require('../utils/audit-log');
 const { hub } = require('../utils/agent-connector-hub');
 const { isSafeId } = require('../utils/agent-connector-protocol');
 const {
   consumeRateLimit,
-  verifyStepUp,
   pairingCode,
   connectorId,
   connectorToken,
@@ -20,6 +20,7 @@ const {
   sha256,
   normalizeConnectorName,
 } = require('../utils/agent-connector-security');
+const { SCOPE_CONNECTOR_MANAGE } = require('../utils/step-up');
 
 const router = express.Router();
 const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
@@ -167,9 +168,8 @@ router.post('/pair', async (req, res) => {
     return fail(res, 429, 'rate_limited', '配对请求过于频繁，请稍后再试');
   }
   const { code, name: rawName, platform, version } = req.body || {};
-  const name = normalizeConnectorName(rawName);
   const normalizedCode = String(code || '').trim().toUpperCase();
-  if (!/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(normalizedCode) || !name) {
+  if (!/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(normalizedCode)) {
     return fail(res, 400, 'invalid_pairing', '配对码或连接器名称无效');
   }
   if (normalizedCode.length > 9 || String(platform || '').length > 40 || String(version || '').length > 40) {
@@ -179,10 +179,12 @@ router.post('/pair', async (req, res) => {
   let pairing;
   let token;
   let id;
+  let name;
+  let replacedConnector = null;
   try {
     await client.query('BEGIN');
     const found = await client.query(
-      `SELECT id, user_id, expires_at, consumed_at, attempts
+      `SELECT id, user_id, expires_at, consumed_at, attempts, name, purpose, replaces_connector_id
        FROM agent_connector_pairings WHERE code_hash = $1 FOR UPDATE`,
       [sha256(normalizedCode)]
     );
@@ -193,6 +195,12 @@ router.post('/pair', async (req, res) => {
       }
       await client.query('COMMIT');
       return fail(res, 401, 'invalid_pairing', '配对码无效或已过期');
+    }
+    // 配对码创建时记录的建议设备名可被客户端显式名称覆盖。
+    name = normalizeConnectorName(rawName) || normalizeConnectorName(pairing.name);
+    if (!name) {
+      await client.query('ROLLBACK');
+      return fail(res, 400, 'invalid_pairing', '连接器名称无效');
     }
     id = connectorId();
     token = connectorToken();
@@ -210,12 +218,42 @@ router.post('/pair', async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, 'active')`,
       [id, consumed.rows[0].user_id, name, sha256(token), tokenPrefix(token)]
     );
+    await client.query(`UPDATE agent_connector_pairings SET connector_id = $1 WHERE id = $2`, [id, pairing.id]);
+    if (pairing.replaces_connector_id) {
+      const revoked = await client.query(
+        `UPDATE agent_connectors SET status = 'revoked', revoked_at = now()
+         WHERE id = $1 AND user_id = $2 AND status = 'active'
+         RETURNING id, name, token_prefix`,
+        [pairing.replaces_connector_id, consumed.rows[0].user_id]
+      );
+      replacedConnector = revoked.rows[0] || null;
+      if (replacedConnector) {
+        await client.query(
+          `UPDATE agent_connector_runs SET status = 'interrupted', updated_at = now()
+           WHERE connector_id = $1 AND user_id = $2 AND status = 'running'`,
+          [replacedConnector.id, consumed.rows[0].user_id]
+        );
+      }
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     Logger.error(`[连接器] 配对失败: ${error.message}`);
     return fail(res, 500, 'pairing_failed', '配对失败');
   } finally { client.release(); }
+  if (replacedConnector) {
+    // 安全轮换：旧连接器在新连接器完成配对后才撤销并断开。
+    await denyPendingApprovals(replacedConnector.id, pairing.user_id, OFFLINE_APPROVAL_TIMEOUT_MS);
+    await hub.disconnect(replacedConnector.id, 'connector replaced');
+    const interrupted = await pool.query(
+      `SELECT thread_id, request_id FROM agent_connector_runs
+       WHERE connector_id = $1 AND user_id = $2 AND status = 'interrupted'`,
+      [replacedConnector.id, pairing.user_id]
+    );
+    for (const row of interrupted.rows) hub.publish(row.thread_id, {
+      kind: 'run.status', threadId: row.thread_id, requestId: row.request_id, status: 'interrupted', reason: 'connector_rotated',
+    });
+  }
   await logAction({
     userId: pairing.user_id,
     username: '连接器配对',
@@ -223,21 +261,31 @@ router.post('/pair', async (req, res) => {
     resourceType: 'agent_connector',
     resourceId: id,
     description: `连接器 ${name} 完成配对`,
-    details: { connectorId: id, tokenPrefix: tokenPrefix(token), platform: String(platform || '').slice(0, 40), version: String(version || '').slice(0, 40) },
+    details: {
+      connectorId: id,
+      pairingId: pairing.id,
+      purpose: pairing.purpose || 'pair',
+      replacedConnectorId: replacedConnector?.id || null,
+      tokenPrefix: tokenPrefix(token),
+      platform: String(platform || '').slice(0, 40),
+      version: String(version || '').slice(0, 40),
+    },
     ip: req.ip,
     userAgent: req.get('user-agent'),
   });
-  return res.json({ connectorId: id, token, wsUrl: websocketUrl(req) });
+  return res.json({ connectorId: id, token, wsUrl: websocketUrl(req), replacedConnectorId: replacedConnector?.id || null });
 });
 
-router.post('/pairing', requireAuth, async (req, res) => {
+router.post('/pairing', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
+  before: (req, res) => rateLimit(req, res, 'connector-pairing', 5, 60 * 60_000),
+}), async (req, res) => {
   const userId = userIdOf(req);
-  if (!rateLimit(req, res, 'connector-pairing', 5, 60 * 60_000)) return;
-  const stepUp = await verifyStepUp(userId, req.body?.totp, 'connector-pairing');
-  if (!stepUp.ok) return fail(res, stepUp.status, stepUp.code, stepUp.error);
+  const name = normalizeConnectorName(req.body?.name);
+  if (!name) return fail(res, 400, 'invalid_name', '请输入连接器设备名称');
   const code = pairingCode();
   const expiresAt = new Date(Date.now() + 10 * 60_000);
   const client = await pool.connect();
+  let pairingId = null;
   try {
     await client.query('BEGIN');
     // The in-memory limit protects a single process, while this lock and the
@@ -251,10 +299,12 @@ router.post('/pairing', requireAuth, async (req, res) => {
       await client.query('ROLLBACK');
       return fail(res, 429, 'rate_limited', '每小时最多生成 5 个配对码');
     }
-    await client.query(
-      `INSERT INTO agent_connector_pairings (user_id, code_hash, expires_at) VALUES ($1, $2, $3)`,
-      [userId, sha256(code), expiresAt]
+    const inserted = await client.query(
+      `INSERT INTO agent_connector_pairings (user_id, code_hash, expires_at, name, purpose)
+       VALUES ($1, $2, $3, $4, 'pair') RETURNING id`,
+      [userId, sha256(code), expiresAt, name]
     );
+    pairingId = inserted.rows[0].id;
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -262,8 +312,58 @@ router.post('/pairing', requireAuth, async (req, res) => {
   } finally {
     client.release();
   }
-  await audit(req, ACTIONS.CONNECTOR_PAIRING_CREATE, null, '生成连接器配对码', { expiresAt: expiresAt.toISOString() });
-  return res.json({ code, expiresAt: expiresAt.toISOString() });
+  await audit(req, ACTIONS.CONNECTOR_PAIRING_CREATE, String(pairingId), '生成连接器配对码', {
+    pairingId,
+    name,
+    expiresAt: expiresAt.toISOString(),
+    sudoMethod: req.sudo?.method || null,
+  });
+  return res.json({ code, expiresAt: expiresAt.toISOString(), pairingId, name });
+});
+
+router.get('/pairings/:pairingId', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  const pairingId = Number(req.params.pairingId);
+  if (!Number.isSafeInteger(pairingId) || pairingId < 1) {
+    return fail(res, 400, 'invalid_pairing_id', '配对记录无效');
+  }
+  const result = await pool.query(
+    `SELECT id, name, purpose, expires_at, consumed_at, connector_id, replaces_connector_id, created_at
+     FROM agent_connector_pairings WHERE id = $1 AND user_id = $2`,
+    [pairingId, userId]
+  );
+  const pairing = result.rows[0];
+  if (!pairing) return fail(res, 404, 'pairing_not_found', '配对记录不存在');
+  const expiresAt = new Date(pairing.expires_at).getTime();
+  let status = 'pending';
+  if (pairing.consumed_at && pairing.connector_id) status = 'paired';
+  else if (!pairing.consumed_at && expiresAt <= Date.now()) status = 'expired';
+  let connector = null;
+  if (pairing.connector_id) {
+    const found = await pool.query(
+      `SELECT id, name, status, last_seen_at FROM agent_connectors WHERE id = $1 AND user_id = $2`,
+      [pairing.connector_id, userId]
+    );
+    connector = found.rows[0] || null;
+  }
+  return res.json({
+    pairingId: pairing.id,
+    status,
+    name: pairing.name,
+    purpose: pairing.purpose,
+    createdAt: pairing.created_at,
+    expiresAt: pairing.expires_at,
+    remainingMs: status === 'pending' ? Math.max(0, expiresAt - Date.now()) : 0,
+    connectorId: pairing.connector_id || null,
+    replacesConnectorId: pairing.replaces_connector_id || null,
+    connector: connector ? {
+      id: connector.id,
+      name: connector.name,
+      status: connector.status,
+      lastSeenAt: connector.last_seen_at,
+      online: connector.status === 'active' && hub.isOnline(connector.id),
+    } : null,
+  });
 });
 
 router.get('/', requireAuth, async (req, res) => {
@@ -272,22 +372,34 @@ router.get('/', requireAuth, async (req, res) => {
     `SELECT id, name, status, token_prefix, last_seen_at, created_at
      FROM agent_connectors WHERE user_id = $1 ORDER BY created_at DESC`, [userId]
   );
-  return res.json(result.rows.map(row => ({
-    id: row.id,
-    name: row.name,
-    status: row.status,
-    tokenPrefix: row.token_prefix,
-    lastSeenAt: row.last_seen_at,
-    createdAt: row.created_at,
-    online: row.status === 'active' && hub.isOnline(row.id),
-  })));
+  const rotations = await pool.query(
+    `SELECT DISTINCT ON (replaces_connector_id) replaces_connector_id, id, name, expires_at
+     FROM agent_connector_pairings
+     WHERE user_id = $1 AND purpose = 'rotate' AND consumed_at IS NULL AND expires_at > now()
+     ORDER BY replaces_connector_id, created_at DESC`, [userId]
+  );
+  const pendingByConnector = new Map(rotations.rows.map(row => [row.replaces_connector_id, row]));
+  return res.json(result.rows.map(row => {
+    const rotation = pendingByConnector.get(row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      status: row.status,
+      tokenPrefix: row.token_prefix,
+      lastSeenAt: row.last_seen_at,
+      createdAt: row.created_at,
+      online: row.status === 'active' && hub.isOnline(row.id),
+      rotationPending: Boolean(rotation),
+      rotationPairingId: rotation?.id || null,
+      rotationExpiresAt: rotation?.expires_at || null,
+    };
+  }));
 });
 
-router.post('/:id/revoke', requireAuth, async (req, res) => {
+router.post('/:id/revoke', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
+  before: (req, res) => rateLimit(req, res, 'connector-revoke', 10, 10 * 60_000),
+}), async (req, res) => {
   const userId = userIdOf(req);
-  if (!rateLimit(req, res, 'connector-revoke', 10, 10 * 60_000)) return;
-  const stepUp = await verifyStepUp(userId, req.body?.totp, 'connector-revoke');
-  if (!stepUp.ok) return fail(res, stepUp.status, stepUp.code, stepUp.error);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector) return fail(res, 404, 'connector_not_found', '连接器不存在');
   if (connector.status === 'revoked') {
@@ -315,52 +427,60 @@ router.post('/:id/revoke', requireAuth, async (req, res) => {
   for (const row of interrupted.rows) hub.publish(row.thread_id, {
     kind: 'run.status', threadId: row.thread_id, requestId: row.request_id, status: 'interrupted', reason: 'connector_revoked',
   });
-  await audit(req, ACTIONS.CONNECTOR_REVOKE, connector.id, `撤销连接器 ${connector.name}`, { tokenPrefix: connector.token_prefix });
+  await audit(req, ACTIONS.CONNECTOR_REVOKE, connector.id, `撤销连接器 ${connector.name}`, {
+    tokenPrefix: connector.token_prefix,
+    sudoMethod: req.sudo?.method || null,
+  });
   return res.json({ success: true, status: 'revoked' });
 });
 
-router.post('/:id/rotate', requireAuth, async (req, res) => {
+router.post('/:id/rotate', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
+  before: (req, res) => rateLimit(req, res, 'connector-rotate', 10, 10 * 60_000),
+}), async (req, res) => {
   const userId = userIdOf(req);
-  if (!rateLimit(req, res, 'connector-rotate', 10, 10 * 60_000)) return;
-  const stepUp = await verifyStepUp(userId, req.body?.totp, 'connector-rotate');
-  if (!stepUp.ok) return fail(res, stepUp.status, stepUp.code, stepUp.error);
   const connector = await ownedConnector(userId, req.params.id);
   if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  const name = normalizeConnectorName(req.body?.name) || connector.name;
   const code = pairingCode();
   const expiresAt = new Date(Date.now() + 10 * 60_000);
   const client = await pool.connect();
+  let pairingId = null;
   try {
     await client.query('BEGIN');
+    // 同一连接器只保留最新的待配对轮换码；旧连接器保持可用直到新连接器完成配对。
     await client.query(
-      `INSERT INTO agent_connector_pairings (user_id, code_hash, expires_at) VALUES ($1, $2, $3)`,
-      [userId, sha256(code), expiresAt]
+      `UPDATE agent_connector_pairings SET expires_at = now()
+       WHERE user_id = $1 AND replaces_connector_id = $2 AND consumed_at IS NULL AND expires_at > now()`,
+      [userId, connector.id]
     );
-    const updated = await client.query(
-      `UPDATE agent_connectors SET status = 'revoked', revoked_at = now()
-       WHERE id = $1 AND user_id = $2 AND status = 'active'`,
-      [connector.id, userId]
+    const inserted = await client.query(
+      `INSERT INTO agent_connector_pairings (user_id, code_hash, expires_at, name, purpose, replaces_connector_id)
+       VALUES ($1, $2, $3, $4, 'rotate', $5) RETURNING id`,
+      [userId, sha256(code), expiresAt, name, connector.id]
     );
-    if (!updated.rowCount) {
-      await client.query('ROLLBACK');
-      return fail(res, 409, 'connector_not_active', '连接器状态已变化');
-    }
-    await client.query(`UPDATE agent_connector_runs SET status = 'interrupted', updated_at = now()
-      WHERE connector_id = $1 AND user_id = $2 AND status = 'running'`, [connector.id, userId]);
+    pairingId = inserted.rows[0].id;
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     Logger.error(`[连接器] 创建轮换配对码失败 connector=${connector.id}: ${error.message}`);
     return fail(res, 500, 'rotation_failed', '轮换失败');
   } finally { client.release(); }
-  await denyPendingApprovals(connector.id, userId, OFFLINE_APPROVAL_TIMEOUT_MS);
-  await hub.disconnect(connector.id, 'connector token rotated');
-  const interrupted = await pool.query(`SELECT thread_id, request_id FROM agent_connector_runs
-    WHERE connector_id = $1 AND user_id = $2 AND status = 'interrupted'`, [connector.id, userId]);
-  for (const row of interrupted.rows) hub.publish(row.thread_id, {
-    kind: 'run.status', threadId: row.thread_id, requestId: row.request_id, status: 'interrupted', reason: 'connector_rotated',
+  await audit(req, ACTIONS.CONNECTOR_ROTATE, connector.id, `生成轮换配对码 ${connector.name}`, {
+    tokenPrefix: connector.token_prefix,
+    pairingId,
+    name,
+    expiresAt: expiresAt.toISOString(),
+    sudoMethod: req.sudo?.method || null,
   });
-  await audit(req, ACTIONS.CONNECTOR_ROTATE, connector.id, `轮换连接器 ${connector.name}`, { tokenPrefix: connector.token_prefix });
-  return res.json({ code, expiresAt: expiresAt.toISOString(), connectorId: connector.id, wsUrl: websocketUrl(req) });
+  return res.json({
+    code,
+    expiresAt: expiresAt.toISOString(),
+    pairingId,
+    name,
+    connectorId: connector.id,
+    replacesConnectorId: connector.id,
+    wsUrl: websocketUrl(req),
+  });
 });
 
 router.get('/threads', requireAuth, async (req, res) => {

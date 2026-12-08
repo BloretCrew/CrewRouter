@@ -10,9 +10,10 @@ const providers = require('./providers');
 const modelLibrary = require('./model-library');
 const system = require('./system');
 const connectors = require('./connectors');
+const security = require('./security');
 const agent = require('../../utils/agent-schema');
 
-const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...agent, ...connectors };
+const ALL = { ...base, ...usage, ...apiKeys, ...providers, ...modelLibrary, ...system, ...agent, ...connectors, ...security };
 
 // 让启动顺序表可以直接引用函数名（同时保持单一来源：各领域文件）。
 const {
@@ -97,6 +98,7 @@ const {
   ensureApiErrorRecordsTable,
   ensureAgentSchema,
   ensureAgentConnectorSchema,
+  ensureSudoSecuritySchema,
   ensurePluginsTables,
   migrateUtcWallTimestampsToShanghai,
   migrateUsageModelIdToLocalId
@@ -194,6 +196,8 @@ const STARTUP_MIGRATIONS = [
     ensureApiErrorRecordsTable,
     ensureAgentSchema,
     ensureAgentConnectorSchema,
+    // security_epoch / 配对元数据 / TOTP 重放保护，须在 users 与连接器表之后
+    ensureSudoSecuritySchema,
     ensurePluginsTables,
     // 须在 usage/fusion 表就绪后执行：UTC 墙钟 → 上海墙钟
     migrateUtcWallTimestampsToShanghai,

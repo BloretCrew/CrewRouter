@@ -102,6 +102,9 @@ router.post('/register/verify', requireAuth, requirePasskeyLogin, async (req, re
       throw httpError(401, '注册验证失败，请重新获取选项');
     }
     await withLockedPasskeys(pool, req.session.user.id, (_user, passkeys) => { passkeys.push(newPasskey); }, newPasskey.credentialID);
+    const stepUp = require('../utils/step-up');
+    await stepUp.bumpSecurityEpoch(req.session.user.id);
+    stepUp.clearSudo(req);
     audit(req, req.session.user, ACTIONS.USER_PASSKEY_REGISTER, { method: 'passkey', credentialIdSha256: crypto.createHash('sha256').update(newPasskey.credentialID).digest('hex') });
     res.json({ success: true, passkey: { credentialID: newPasskey.credentialID, deviceType: newPasskey.deviceType, createdAt: newPasskey.createdAt } });
   } catch (error) { respondError(res, error, '注册验证失败'); }
@@ -169,6 +172,8 @@ router.post('/login/verify', requirePasskeyLogin, async (req, res) => {
       return res.json({ success: true, require2FA: true, userId: user.id });
     }
     req.session.user = buildSessionUser(user);
+    // 通行密钥登录已完成一次强验证，直接开启会话级 sudo。
+    require('../utils/step-up').grantSudo(req, user, 'passkey');
     await saveSession(req);
     audit(req, user, ACTIONS.AUTH_LOGIN, { method: 'passkey', credentialIdSha256: crypto.createHash('sha256').update(body.id).digest('hex') });
     require('../utils/login-reporter').reportLoginEvent(req);
@@ -187,6 +192,9 @@ router.delete('/:credentialID', requireAuth, async (req, res) => {
       if (index < 0) throw httpError(404, '未找到该通行密钥');
       passkeys.splice(index, 1);
     });
+    const stepUp = require('../utils/step-up');
+    await stepUp.bumpSecurityEpoch(req.session.user.id);
+    stepUp.clearSudo(req);
     audit(req, req.session.user, ACTIONS.USER_PASSKEY_DELETE, { method: 'passkey', credentialIdSha256: crypto.createHash('sha256').update(req.params.credentialID).digest('hex') });
     res.json({ success: true });
   } catch (error) { respondError(res, error, '删除通行密钥失败'); }

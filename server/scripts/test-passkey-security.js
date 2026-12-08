@@ -190,6 +190,11 @@ async function routeFixture(t, { twoFactor = false, mode = 'feishu', edition = '
       async getAuthenticationOptions(_passkeys, options) { assert(options.owner); return { challenge: 'offline-challenge' }; },
       async verifyAuthentication() { state.verified++; return { newCounter: 1 }; },
     },
+    '../utils/step-up': {
+      grantSudo(req, user, method) { req.session.sudo = { userId: user.id, method, expiresAt: Date.now() + 30 * 60_000 }; },
+      clearSudo(req) { delete req.session.sudo; },
+      bumpSecurityEpoch: async () => {},
+    },
   };
   const module = { exports: {} };
   vm.runInNewContext(read('../routes/passkey.js'), { module, exports: module.exports,
@@ -201,7 +206,7 @@ async function routeFixture(t, { twoFactor = false, mode = 'feishu', edition = '
   const app = express();
   app.use(express.json());
   app.use(session({ store, secret: 'offline-only-passkey-cookie-secret', resave: false, saveUninitialized: false }));
-  app.get('/me', (req, res) => res.status(req.session.user ? 200 : 401).json({ user: req.session.user }));
+  app.get('/me', (req, res) => res.status(req.session.user ? 200 : 401).json({ user: req.session.user, sudo: req.session.sudo || null }));
   app.use('/passkey', module.exports);
   const authModule = { exports: {} };
   vm.runInNewContext(read('../routes/auth.js'), { module: authModule, exports: authModule.exports,
@@ -245,7 +250,10 @@ test('successful login rotates the anonymous session ID and reports the correct 
   assert.equal(logged.status, 200);
   assert(logged.cookie && logged.cookie !== options.cookie);
   assert.equal((await f.request('/me', undefined, options.cookie)).status, 401);
-  assert.equal((await f.request('/me', undefined, logged.cookie)).status, 200);
+  const me = await f.request('/me', undefined, logged.cookie);
+  assert.equal(me.status, 200);
+  assert.equal(me.body.sudo.method, 'passkey');
+  assert.equal(me.body.sudo.userId, 7);
   assert.equal(f.state.audit[0].isAdmin, true);
   assert.equal(f.state.audit[0].details.method, 'passkey');
   assert.equal(f.state.audit[0].details.credentialIdSha256, crypto.createHash('sha256').update(credential.credentialID).digest('hex'));

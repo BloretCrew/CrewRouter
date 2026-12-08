@@ -140,6 +140,97 @@
   background: color-mix(in srgb, var(--blora-color-text, #000) 7%, transparent);
 }
 
+.ba-connector-pairing__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ba-connector-sudo {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  background: color-mix(in srgb, var(--blora-color-text, #000) 8%, transparent);
+}
+
+.ba-connector-sudo[data-active="true"] {
+  color: var(--blora-color-success, #278a52);
+  background: color-mix(in srgb, var(--blora-color-success, #278a52) 14%, transparent);
+}
+
+.ba-connector-rotation {
+  color: var(--blora-color-warning, #a06a00) !important;
+}
+
+.ba-pairing-result {
+  margin-top: 12px;
+}
+
+.ba-pairing-result__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ba-pairing-result__head span {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+}
+
+.ba-pairing-status {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+}
+
+.ba-pairing-status[data-tone="success"] {
+  color: var(--blora-color-success, #278a52);
+}
+
+.ba-step-up {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ba-step-up p {
+  margin: 0;
+}
+
+.ba-step-up__error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--blora-color-danger, #a22);
+  background: color-mix(in srgb, var(--blora-color-danger, #c33) 10%, transparent);
+}
+
+.ba-step-up__method {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ba-step-up__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ba-step-up__row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ba-step-up__hint {
+  font-size: 12px;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+}
+
 .ba-body {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
@@ -345,6 +436,8 @@
   .ba-run-location { flex-wrap: wrap; width: 100%; }
   .ba-run-location blora-select { min-width: 0; flex: 1; }
   .ba-connector-card { grid-template-columns: 1fr; }
+  .ba-connector-pairing__head { align-items: flex-start; flex-direction: column; }
+  .ba-step-up__row { flex-direction: column; align-items: stretch; }
 }
 
 @media (min-width: 801px) {

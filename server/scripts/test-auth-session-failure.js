@@ -88,6 +88,11 @@ async function fixture(t, { twoFactor = false, failureTarget, persistBeforeError
     if (name === '../utils/policy/login-policy') return { evaluateLoginPolicy: async () => ({ allowed: true }) };
     if (name === '../utils/policy/login-events') return { recordLoginEvent() {} };
     if (name === '../middleware/session-cookie') return sessionCookie;
+    if (name === '../utils/step-up') return {
+      grantSudo(req, user, method) { req.session.sudo = { userId: user.id, method }; },
+      clearSudo(req) { delete req.session.sudo; },
+      bumpSecurityEpoch: async () => {},
+    };
     if (name === '../utils/audit-log') return { ACTIONS: { AUTH_LOGIN: 'auth.login', AUTH_LOGIN_2FA: 'auth.login_2fa' },
       logAction(event) { events.auditActions.push(event.action); } };
     throw new Error(`Unexpected offline authentication dependency: ${name}`);

@@ -129,6 +129,9 @@ router.post('/enable', requireAuth, async (req, res) => {
        WHERE id = $2`,
       [JSON.stringify(permanentSecret), userId]
     );
+    const stepUp = require('../utils/step-up');
+    await stepUp.bumpSecurityEpoch(userId);
+    stepUp.clearSudo(req);
 
     Logger.info(`[2FA 启用] 用户 ${user.username} 启用了 2FA`);
     res.json({ success: true });
@@ -172,6 +175,9 @@ router.post('/disable', requireAuth, async (req, res) => {
       'UPDATE users SET two_factor_enabled = FALSE, totp_secret = NULL WHERE id = $1',
       [userId]
     );
+    const stepUp = require('../utils/step-up');
+    await stepUp.bumpSecurityEpoch(userId);
+    stepUp.clearSudo(req);
 
     Logger.info(`[2FA 禁用] 用户 ${user.username} 禁用了 2FA`);
     res.json({ success: true });

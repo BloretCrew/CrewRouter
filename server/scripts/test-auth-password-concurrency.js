@@ -8,6 +8,7 @@ const { test } = require('node:test');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
+const sessionCookie = require('../middleware/session-cookie');
 
 const source = fs.readFileSync(path.join(__dirname, '../routes/auth.js'), 'utf8');
 const originalPassword = 'offline-original-password';
@@ -58,6 +59,15 @@ function fixture(pool, { afterHash, failUpdate = false } = {}) {
     },
     '../utils/login-reporter': { reportLoginEvent() {}, reportLogoutEvent() {} },
     '../utils/instance-edition': { loadPersistedEdition: async () => 'team' },
+    '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
+    '../utils/policy/login-policy': { evaluateLoginPolicy: async () => ({ allowed: true }) },
+    '../utils/policy/login-events': { recordLoginEvent() {} },
+    '../middleware/session-cookie': sessionCookie,
+    '../utils/step-up': {
+      grantSudo(req, user, method) { req.session.sudo = { userId: user.id, method }; },
+      clearSudo(req) { delete req.session.sudo; },
+      bumpSecurityEpoch: async () => {},
+    },
   };
   vm.runInNewContext(source, {
     module: fixtureModule, exports: fixtureModule.exports,

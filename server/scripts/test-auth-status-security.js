@@ -10,6 +10,7 @@ const { test } = require('node:test');
 const express = require('express');
 const { metadata } = require('../utils/instance-edition');
 const credentials = require('../utils/passport-credentials');
+const sessionCookie = require('../middleware/session-cookie');
 
 async function status(t, { runtime = 'server', mode = 'passport', passport, edition = 'team' } = {}) {
   const config = { edition, passport };
@@ -24,8 +25,17 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
     '../utils/instance-edition': { metadata, loadPersistedEdition: async () => edition },
     '../utils/auth-mode': { getAuthMode: async () => mode },
     '../utils/feishu-config': { isFeishuLoginAvailable: async () => false },
+    '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
+    '../utils/policy/login-policy': { evaluateLoginPolicy: async () => ({ allowed: true }) },
+    '../utils/policy/login-events': { recordLoginEvent() {} },
+    '../utils/step-up': {
+      grantSudo(req, user, method) { req.session.sudo = { userId: user.id, method }; },
+      clearSudo(req) { delete req.session.sudo; },
+      bumpSecurityEpoch: async () => {},
+    },
     '../config-loader': config,
     '../utils/passport-credentials': credentials,
+    '../middleware/session-cookie': sessionCookie,
   };
   const source = fs.readFileSync(path.resolve(__dirname, '../routes/auth.js'), 'utf8');
   vm.runInNewContext(source, {
