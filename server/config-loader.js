@@ -56,6 +56,11 @@ const DEFAULTS = {
     appSecret: '',
     redirectCallbackHost: '',
   },
+  github: {
+    clientId: '',
+    clientSecret: '',
+    redirectUri: '',
+  },
   githubActionsOidc: {
     enabled: false,
     userId: null,

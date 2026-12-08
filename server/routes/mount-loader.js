@@ -5,6 +5,7 @@ const routeModules = {
   './setup': () => require('./setup'),
   './i18n': () => require('./i18n'),
   './auth': () => require('./auth'),
+  './github-auth': () => require('./github-auth'),
   './oauth-github': () => require('./oauth-github'),
   './feishu': () => require('./feishu'),
   './passport-auth': () => require('./passport-auth'),

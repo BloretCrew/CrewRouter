@@ -55,6 +55,18 @@ function fixture(options = {}) {
       calls.passwords += 1;
       return password === 'correct-password' && hash === 'fixture-hash';
     } };
+    if (name === '../services/account/session') return { issueSession: async (req, account, opts = {}) => {
+      req.session.user = { id: account.id, username: account.username, ...(opts.extras || {}) };
+    } };
+    if (name === '../services/account/provision') return { provisionAccount: async () => { throw new Error('unexpected provisioning'); } };
+    if (name === '../services/account/identity') return { upsertIdentity: async () => ({ userId: user.id }) };
+    if (name === '../services/account/password') return { verifyPassword: async (password, hash) => {
+      calls.passwords += 1;
+      return password === 'correct-password' && hash === 'fixture-hash';
+    } };
+    if (name === '../services/account/config') return { getAuthProviders: async () => ({ feishu: { enabled: true } }) };
+    if (name === '../services/account/signup-policy') return { resolveSignupPolicy: () => ({
+      provider: 'feishu', forcePasswordSetup: false, effectiveSignup: 'closed', allowedTenants: [] }) };
     if (name === '../utils/pinned-axios') return { pinnedAxiosRequest: async (url) => {
       calls.upstream.push(url);
       if (url.endsWith('/oidc/access_token')) return { data: { code: 0, data: { access_token: 'fixture-user-token' } } };

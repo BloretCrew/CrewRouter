@@ -22,6 +22,7 @@ const REAL_MOUNTS = [
   { id: 'setup', mount: '/api', module: './setup', feature: 'console', runtime: 'index' },
   { id: 'i18n', mount: '/api/i18n', module: './i18n', feature: 'public', runtime: 'index' },
   { id: 'auth', mount: '/auth', module: './auth', feature: 'console', runtime: 'index' },
+  { id: 'github-auth', mount: '/auth/github', module: './github-auth', feature: 'console', runtime: 'index' },
   { id: 'oauth-github-legacy', mount: '/auth/github-legacy', module: './oauth-github', feature: 'console', runtime: 'index' },
   { id: 'feishu', mount: '/auth', module: './feishu', feature: 'console', runtime: 'index' },
   { id: 'passport-auth', mount: '/auth', module: './passport-auth', feature: 'console', runtime: 'index' },

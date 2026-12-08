@@ -19,6 +19,8 @@ const { issueSession } = require('../services/account/session');
 const { provisionAccount } = require('../services/account/provision');
 const { upsertIdentity } = require('../services/account/identity');
 const { verifyPassword } = require('../services/account/password');
+const { getAuthProviders } = require('../services/account/config');
+const { resolveSignupPolicy } = require('../services/account/signup-policy');
 
 const FEISHU_STATE_TTL_MS = 10 * 60 * 1000;
 const BIND_TTL_MS = 5 * 60 * 1000;
@@ -179,6 +181,7 @@ router.get('/feishu', async (req, res) => {
     req.session.feishuStateExpiresAt = Date.now() + FEISHU_STATE_TTL_MS;
     req.session.feishuStateConfiguration = configurationHash(cfg);
     req.session.feishuPublicDevice = req.query.publicDevice === '1' || req.query.public_device === '1';
+    req.session.feishuInvite = typeof req.query.invite === 'string' ? req.query.invite.slice(0, 512) : '';
 
     const authUrl = `https://open.feishu.cn/open-apis/authen/v1/authorize?` +
       `app_id=${cfg.appId}&redirect_uri=${redirectUri}&state=${state}`;
@@ -209,10 +212,12 @@ router.get('/feishu/callback', async (req, res) => {
   }
   const stateConfiguration = req.session.feishuStateConfiguration;
   const publicDevice = req.session.feishuPublicDevice === true;
+  const inviteToken = typeof req.session.feishuInvite === 'string' ? req.session.feishuInvite : '';
   delete req.session.feishuState;
   delete req.session.feishuStateExpiresAt;
   delete req.session.feishuStateConfiguration;
   delete req.session.feishuPublicDevice;
+  delete req.session.feishuInvite;
 
   if (typeof code !== 'string' || !code || code.length > 4096) {
     return res.redirect('/?error=feishu_no_code');
@@ -363,15 +368,32 @@ router.get('/feishu/callback', async (req, res) => {
         }
 
         // 用户名不存在，创建新用户（余额、身份、Team、提示词、默认 Key 同事务）
+        const providers = await getAuthProviders(pool);
+        const feishuPolicy = resolveSignupPolicy(providers, 'feishu');
+        if (feishuPolicy.allowedTenants.length
+            && !feishuPolicy.allowedTenants.includes(String(userInfo.tenant_key || '').toLowerCase())) {
+          return res.redirect('/?error=feishu_tenant_not_allowed');
+        }
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
+          let inviteRow = null;
+          if (feishuPolicy.effectiveSignup === 'invite') {
+            const { validateInvite, inviteMatches } = require('./auth-invites');
+            inviteRow = await validateInvite(inviteToken, client);
+            if (!inviteRow || !inviteMatches(inviteRow, { provider: 'feishu', email: normalizedEmail })) {
+              await client.query('ROLLBACK');
+              return res.redirect('/?error=feishu_invite_required');
+            }
+          }
           const provisioned = await provisionAccount(client, {
             provider: 'feishu',
             username: feishuName,
             email: normalizedEmail,
             emailVerified: true,
             avatar,
+            invite: inviteRow,
+            role: inviteRow?.role,
             identity: {
               provider: 'feishu',
               subject: feishuOpenId,
@@ -383,6 +405,14 @@ router.get('/feishu/callback', async (req, res) => {
               metadata: { loginName: userInfo.name || null },
             },
           });
+          if (inviteRow) {
+            const { consumeInvite } = require('./auth-invites');
+            const consumed = await consumeInvite(inviteRow, provisioned.user.id, client);
+            if (!consumed) {
+              await client.query('ROLLBACK');
+              return res.redirect('/?error=feishu_invite_required');
+            }
+          }
           await client.query('COMMIT');
           user = provisioned.user;
           Logger.info(`[飞书注册] 新用户注册: ${feishuName} (email=${normalizedEmail}, id=${user.id}, balance=${provisioned.initialBalance})`);
@@ -404,7 +434,9 @@ router.get('/feishu/callback', async (req, res) => {
     if (fresh.rows.length !== 1 || fresh.rows[0].feishu_open_id !== feishuOpenId) return res.redirect('/?error=feishu_conflict');
     user = fresh.rows[0];
 
-    const needsPasswordSetup = user.password_hash == null || user.password_hash === '';
+    const loginProviders = await getAuthProviders(pool);
+    const loginPolicy = resolveSignupPolicy(loginProviders, 'feishu');
+    const needsPasswordSetup = loginPolicy.forcePasswordSetup && !user.password_hash;
 
     // 设置 session
     await issueSession(req, user, {
@@ -538,7 +570,9 @@ router.post('/feishu/bind', async (req, res) => {
     delete req.session.feishuPending;
     await regenerateSession(req);
 
-    const needsPasswordSetup = user.password_hash == null || user.password_hash === '';
+    const bindProviders = await getAuthProviders(pool);
+    const bindPolicy = resolveSignupPolicy(bindProviders, 'feishu');
+    const needsPasswordSetup = bindPolicy.forcePasswordSetup && !user.password_hash;
 
     // 设置 session
     await issueSession(req, user, {
