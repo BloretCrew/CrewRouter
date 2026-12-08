@@ -4,17 +4,17 @@
   Object.assign(parts, {
     _canUseLibraryReorderMode() {
       return !this.librarySearch &&
+        (!this.libraryTeamFilter || this.libraryTeamFilter === 'all') &&
         this.libraryProviderFilter === 'all' &&
+        (!this.libraryFormatFilter || this.libraryFormatFilter === 'all') &&
         this.librarySeriesFilter === 'all' &&
         this.libraryTestFilter === 'all' &&
+        !this.libraryStarredOnly &&
+        !this.libraryFreeOnly &&
         this.librarySort === 'default';
     },
 
     _ensureLibraryReorderControls() {
-      // 排序/隐藏控件已放入「更多」菜单（console.html），此处仅同步状态
-      const sortSelect = document.getElementById('librarySort');
-      const defaultOption = sortSelect?.querySelector('blora-option[value="default"]');
-      if (defaultOption) defaultOption.textContent = t('默认 / 自定义排序');
       this._updateLibraryHiddenButtons();
       this._updateLibraryReorderButtons();
     },
@@ -29,55 +29,27 @@
     },
 
     toggleLibraryMoreFilters() {
-      const panel = document.getElementById('libraryAdvancedFilters');
-      const stickyPanel = document.getElementById('libraryStickyAdvancedFilters');
-      // 以主面板当前状态为准（若缺失则看悬浮栏）
-      const currentlyOpen = panel
-        ? panel.style.display !== 'none'
-        : (stickyPanel?.classList.contains('is-open') || stickyPanel?.style.display === 'flex');
-      this._setLibraryMoreFiltersOpen(!currentlyOpen);
+      const bar = this._libraryFilterBar;
+      if (!bar) return;
+      bar.advancedOpen = !bar.advancedOpen;
+      bar.syncControls();
+      bar._syncStickyHeight();
     },
 
     _setLibraryMoreFiltersOpen(open) {
-      const shouldOpen = !!open;
-      const panel = document.getElementById('libraryAdvancedFilters');
-      const stickyPanel = document.getElementById('libraryStickyAdvancedFilters');
-      if (panel) panel.style.display = shouldOpen ? 'flex' : 'none';
-      if (stickyPanel) {
-        stickyPanel.style.display = shouldOpen ? 'flex' : 'none';
-        stickyPanel.classList.toggle('is-open', shouldOpen);
-        stickyPanel.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
-      }
-      for (const id of ['libraryMoreFiltersBtn', 'libraryStickyMoreFiltersBtn']) {
-        const btn = document.getElementById(id);
-        if (!btn) continue;
-        const highlight = shouldOpen || this._hasLibraryAdvancedFiltersActive();
-        btn.setAttribute('aria-pressed', highlight ? 'true' : 'false');
-
-        this._setLibraryMoreFiltersLabel(btn, shouldOpen ? t('收起筛选') : t('更多筛选'));
-        btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
-      }
+      const bar = this._libraryFilterBar;
+      if (!bar) return;
+      bar.advancedOpen = !!open;
+      bar.syncControls();
+      bar._syncStickyHeight();
     },
 
     _hasLibraryAdvancedFiltersActive() {
-      return (this.librarySeriesFilter && this.librarySeriesFilter !== 'all')
-        || (this.libraryTestFilter && this.libraryTestFilter !== 'all')
-        || (this.libraryProviderTagFilter && this.libraryProviderTagFilter !== 'all')
-        || (this.librarySort && this.librarySort !== 'default');
+      return (this._libraryFilterBar?.countAdvancedActive?.() || 0) > 0;
     },
 
     _updateLibraryMoreFiltersButtons() {
-      const open = document.getElementById('libraryAdvancedFilters')?.style.display !== 'none'
-        || document.getElementById('libraryStickyAdvancedFilters')?.classList.contains('is-open');
-      for (const id of ['libraryMoreFiltersBtn', 'libraryStickyMoreFiltersBtn']) {
-        const btn = document.getElementById(id);
-        if (!btn) continue;
-        const highlight = open || this._hasLibraryAdvancedFiltersActive();
-        // Blora 按钮没有自定义高亮 class：用 aria-pressed + variant 表达筛选生效态
-        btn.setAttribute('aria-pressed', highlight ? 'true' : 'false');
-
-        if (!open) this._setLibraryMoreFiltersLabel(btn, t('更多筛选'));
-      }
+      this._libraryFilterBar?.syncControls();
     },
 
     _countLibraryHidden() {

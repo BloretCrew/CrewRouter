@@ -1,4 +1,4 @@
-// public/js/app/model-library-01-filters.js — extracted model library methods.
+// public/js/app/model-library-01-filters.js — 控制台模型库筛选器（基于共享 ModelLibraryFilterBar 重写）
 (function (parts) {
   'use strict';
   Object.assign(parts, {
@@ -7,43 +7,135 @@
       return html.replace(/<option /g, '<blora-option ').replace(/<\/option>/g, '</blora-option>');
     },
 
+    _ensureLibraryFilterBar() {
+      if (this._libraryFilterBar) return this._libraryFilterBar;
+      const host = document.getElementById('modelLibraryFilters');
+      if (!host || typeof window.ModelLibraryFilterBar !== 'function') return null;
+
+      const bar = new window.ModelLibraryFilterBar({
+        container: host,
+        t: (k) => t(k),
+        hashPrefix: '#modelLibrary',
+        searchLabel: '搜索模型',
+        searchPlaceholder: '搜索模型、供应商、Team...',
+        defaults: {
+          q: '',
+          sort: 'default',
+          provider: 'all',
+          series: 'all',
+          tag: 'all',
+          test: 'all',
+          team: 'all',
+          format: 'all',
+          starred: '',
+          free: ''
+        },
+        labels: {
+          starred: '星标',
+          free: '价格'
+        },
+        quickChips: [
+          { id: 'starred', key: 'starred', value: '1', label: '仅看星标', groupLabel: '星标' },
+          { id: 'test-pass', key: 'test', value: 'pass', label: '测试通过', groupLabel: '测试' },
+          { id: 'free', key: 'free', value: '1', label: '免费模型', groupLabel: '价格' }
+        ],
+        sortOptions: [
+          { value: 'default', label: '默认 / 自定义排序' },
+          { value: 'price_asc', label: '价格低→高' },
+          { value: 'price_desc', label: '价格高→低' },
+          { value: 'name_asc', label: '名称 A-Z' },
+          { value: 'name_desc', label: '名称 Z-A' },
+          { value: 'test_latency_asc', label: '测试最快' },
+          { value: 'test_latency_desc', label: '测试最慢' },
+          { value: 'test_tps_desc', label: '吞吐最高' }
+        ],
+        advancedFields: [
+          {
+            key: 'team',
+            label: 'Team',
+            allLabel: '全部 Team',
+            visible: () => (this._libraryData?.teams?.length || 0) > 1
+          },
+          { key: 'provider', label: '供应商', allLabel: '全部供应商' },
+          { key: 'series', label: '系列', allLabel: '全部系列' },
+          { key: 'tag', label: '供应商标签', allLabel: '全部标签' },
+          {
+            key: 'format',
+            label: '协议格式',
+            allLabel: '全部格式',
+            options: [
+              { value: 'openai', label: 'Chat Completions' },
+              { value: 'responses', label: 'Responses' },
+              { value: 'anthropic', label: 'Anthropic' },
+              { value: 'gemini', label: 'Gemini' }
+            ]
+          },
+          {
+            key: 'test',
+            label: '测试状态',
+            allLabel: '全部状态',
+            options: [
+              { value: 'pass', label: '测试通过' },
+              { value: 'fail', label: '测试失败' },
+              { value: 'untested', label: '未测试' }
+            ]
+          }
+        ],
+        stickyRightHtml: `
+          <div class="model-library-sticky-key-wrap" id="libraryStickyKeyWrap" style="display:none;">
+            <button type="button" id="libraryStickyKeyBtn" class="blora-button model-library-sticky-key" data-variant="outline" aria-haspopup="menu" aria-expanded="false" onclick="app.toggleLibraryStickyKeyOrBubble(event)">
+              <span class="sticky-key-name">API Key</span>
+            </button>
+          </div>`,
+        onChange: (state) => {
+          this._syncLibraryFilterStateFromBar(state);
+          this.filterAndRenderModelLibrary();
+        }
+      });
+
+      bar.mount();
+      this._libraryFilterBar = bar;
+      this._syncLibraryFilterStateFromBar(bar.getState());
+      return bar;
+    },
+
+    _syncLibraryFilterStateFromBar(state) {
+      const s = state || {};
+      this.librarySearch = s.q || '';
+      this.libraryProviderFilter = s.provider || 'all';
+      this.librarySeriesFilter = s.series || 'all';
+      this.libraryTestFilter = s.test || 'all';
+      this.libraryProviderTagFilter = s.tag || 'all';
+      this.librarySort = s.sort || 'default';
+      this.libraryTeamFilter = s.team || 'all';
+      this.libraryFormatFilter = s.format || 'all';
+      this.libraryStarredOnly = s.starred === '1';
+      this.libraryFreeOnly = s.free === '1';
+    },
+
     _populateProviderTagFilter() {
       const tags = this._providerTags || [];
-      const prev = this.libraryProviderTagFilter;
-      const optionsHtml = '<option value="all">' + t('全部标签') + '</option>' +
-        tags.map(t => `<option value="tag:${t.id}">${escapeHtml(t.name)}</option>`).join('');
-      const values = ['all', ...tags.map(t => `tag:${t.id}`)];
-      const keepValue = values.includes(prev) ? prev : 'all';
+      const bar = this._ensureLibraryFilterBar();
+      const values = ['all', ...tags.map(tg => `tag:${tg.id}`)];
+      const keepValue = values.includes(this.libraryProviderTagFilter) ? this.libraryProviderTagFilter : 'all';
       this.libraryProviderTagFilter = keepValue;
-      for (const id of ['libraryProviderTagFilter', 'libraryStickyProviderTagFilter']) {
-        const tagSelect = document.getElementById(id);
-        if (!tagSelect) continue;
-        setHTML(tagSelect, this._mlOptionsFor(tagSelect, optionsHtml));
-        tagSelect.value = keepValue;
+      if (bar) {
+        bar.setOptions('tag', tags.map(tg => ({ value: `tag:${tg.id}`, label: tg.name })));
+        if (bar.getState().tag !== keepValue) {
+          bar.setState({ tag: keepValue }, { silent: true, syncHash: false });
+        }
       }
     },
-
-    // 根据 seriesSet 重建系列筛选下拉，保留当前选中值
-
-    _renderSeriesFilter(seriesSelect, seriesSet) {
-      if (!seriesSelect) return;
-      const prev = this.librarySeriesFilter;
-      setHTML(seriesSelect, this._mlOptionsFor(seriesSelect, '<option value="all">' + t('全部系列') + '</option>' +
-        [...seriesSet].sort().map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('')));
-      if ([...seriesSet].includes(prev) || prev === 'all') {
-        seriesSelect.value = prev;
-      } else {
-        seriesSelect.value = 'all';
-      }
-    },
-
-    // 模型明细加载后，合并所有已加载供应商的系列，刷新系列筛选器
 
     _rebuildSeriesFilter() {
       const series = new Set(this._libraryData?.available_series || []);
       if (this._libraryData) {
+        const selectedProvider = this.libraryProviderFilter;
+        const selectedTeam = this.libraryTeamFilter;
         for (const team of this._libraryData.teams || []) {
+          if (selectedTeam && selectedTeam !== 'all' && String(team.team_id) !== String(selectedTeam)) continue;
           for (const p of team.providers || []) {
+            if (selectedProvider && selectedProvider !== 'all' && p.provider_name !== selectedProvider) continue;
             if (p.models_loaded) {
               for (const m of p.models || []) {
                 if (m.series) series.add(m.series);
@@ -52,14 +144,20 @@
           }
         }
       }
-      this._renderSeriesFilter(document.getElementById('librarySeriesFilter'), series);
-      this._renderSeriesFilter(document.getElementById('libraryStickySeriesFilter'), series);
+      const bar = this._ensureLibraryFilterBar();
+      if (bar) {
+        const sorted = [...series].sort();
+        bar.setOptions('series', sorted.map(s => ({ value: s, label: s })));
+      }
     },
 
     _shouldUseLibraryGlobalSearch() {
       return !!(this.librarySearch || '').trim() ||
-        this.librarySeriesFilter !== 'all' ||
-        this.libraryTestFilter !== 'all';
+        (this.librarySeriesFilter && this.librarySeriesFilter !== 'all') ||
+        (this.libraryTestFilter && this.libraryTestFilter !== 'all') ||
+        (this.librarySort && this.librarySort !== 'default') ||
+        !!this.libraryStarredOnly ||
+        !!this.libraryFreeOnly;
     },
 
     _buildLibraryGlobalSearchParams(page = 1) {
@@ -68,8 +166,14 @@
       params.set('limit', '30');
       const q = (this.librarySearch || '').trim();
       if (q) params.set('q', q);
+      if (this.libraryTeamFilter && this.libraryTeamFilter !== 'all') {
+        params.set('team_id', this.libraryTeamFilter);
+      }
       if (this.libraryProviderFilter && this.libraryProviderFilter !== 'all') {
         params.set('provider', this.libraryProviderFilter);
+      }
+      if (this.libraryFormatFilter && this.libraryFormatFilter !== 'all') {
+        params.set('format', this.libraryFormatFilter);
       }
       if (this.librarySeriesFilter && this.librarySeriesFilter !== 'all') {
         params.set('series', this.librarySeriesFilter);
@@ -80,6 +184,8 @@
       if (this.libraryProviderTagFilter && this.libraryProviderTagFilter !== 'all') {
         params.set('tag', this.libraryProviderTagFilter);
       }
+      if (this.libraryStarredOnly) params.set('starred', '1');
+      if (this.libraryFreeOnly) params.set('free', '1');
       if (this.librarySort && this.librarySort !== 'default') {
         params.set('sort', this.librarySort);
       }
@@ -98,15 +204,18 @@
         const res = await fetch(`/api/user/model-library/search?${this._buildLibraryGlobalSearchParams(page).toString()}`);
         if (!res.ok) throw new Error(t('搜索失败'));
         const data = await res.json();
-        if (seq !== this._libraryGlobalSearchSeq) return; // 过期响应
+        if (seq !== this._libraryGlobalSearchSeq) return;
         if (!this._shouldUseLibraryGlobalSearch()) return;
 
         this._libraryGlobalSearchMode = true;
         this._libraryGlobalSearchResults = data;
         this._renderLibraryGlobalSearchResults(data);
+        const total = data.pagination?.total ?? (data.models || []).length;
+        const summary = `${t('找到')} ${total} ${t('个模型')}`;
+        this._libraryFilterBar?.setResultCount(summary);
         if (countEl) {
           countEl.hidden = false;
-          countEl.textContent = `${t('找到')}${data.pagination?.total ?? (data.models || []).length}${t('个模型')}`;
+          countEl.textContent = summary;
         }
       } catch (e) {
         if (seq !== this._libraryGlobalSearchSeq) return;
@@ -128,12 +237,13 @@
         setHTML(container, `
           <div class="empty-state model-library-empty" style="padding:48px 20px;text-align:center;">
             <p style="font-size:15px;color:var(--muted-foreground);margin:0;">${t('没有符合条件的模型')}</p>
-            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 0;opacity:0.7;">${t('试试缩短关键词，或清空系列/测试筛选')}</p>
+            <p style="font-size:13px;color:var(--muted-foreground);margin:8px 0 14px;opacity:0.7;">${t('试试调整关键词，或点击清空筛选重置条件')}</p>
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app._libraryFilterBar?.reset()">${t('清空筛选')}</button>
           </div>`);
         return;
       }
 
-      // 按 Team 分组展示，仍是扁平搜索结果
+      // 按 Team 分组展示，保持跨供应商排序结果顺序
       const teamMap = new Map();
       for (const model of models) {
         const tid = model.team_id;
@@ -153,7 +263,7 @@
         const items = team.models.map(model => {
           const isDisabled = model.provider_enabled === false;
           return this._renderModelLibraryItem(model, team, currentModel, isDisabled, {
-            subtitle: ''
+            subtitle: model.provider_name ? `${t('供应商')}: ${model.provider_name}` : ''
           });
         }).join('');
         return `
@@ -197,7 +307,7 @@
         this._updateLibraryReorderButtons();
       }
 
-      // 模型级筛选：走服务端全局搜索（不再前端展开全部供应商）
+      // 只要有搜索、模型级筛选或非默认排序，统一走服务端全局搜索，保证跨供应商排序与分页准确
       if (this._shouldUseLibraryGlobalSearch()) {
         this._runLibraryGlobalSearch(1);
         return;
@@ -208,94 +318,79 @@
 
       const data = this._libraryData;
       const currentModel = this._libraryCurrentModel;
-      const provider = this.libraryProviderFilter;
-      const tagFilter = this.libraryProviderTagFilter;
-      const sort = this.librarySort;
+      const teamFilter = this.libraryTeamFilter || 'all';
+      const provider = this.libraryProviderFilter || 'all';
+      const formatFilter = (this.libraryFormatFilter || 'all').toLowerCase();
+      const tagFilter = this.libraryProviderTagFilter || 'all';
       const showHidden = this.libraryShowHidden;
 
-      // 供应商筛选：若选定了具体供应商，则自动展开并加载该供应商的模型
       if (provider !== 'all') {
         this._ensureProviderModelsLoadedByName(provider);
       }
 
-      // 过滤每个 team → provider（供应商层级，模型明细按需加载）
+      const matchesTag = (tags) => {
+        if (!tagFilter || tagFilter === 'all' || !tagFilter.startsWith('tag:')) return true;
+        const filterTagId = parseInt(tagFilter.replace('tag:', ''), 10);
+        return Array.isArray(tags) && tags.some(tg => tg.id === filterTagId);
+      };
+
       const filtered = {
         ...data,
         starred_models: (data.starred_models || []).filter(m => {
           if (!showHidden && m.is_hidden) return false;
+          if (teamFilter !== 'all' && String(m.team_id) !== String(teamFilter)) return false;
           if (provider !== 'all' && m.provider_name !== provider) return false;
-          if (tagFilter !== 'all' && tagFilter.startsWith('tag:')) {
-            const filterTagId = parseInt(tagFilter.replace('tag:', ''), 10);
-            const tags = m.tags || [];
-            if (tags.length && !tags.some(t => t.id === filterTagId)) return false;
-          }
+          if (formatFilter !== 'all' && String(m.provider_format || '').toLowerCase() !== formatFilter) return false;
+          if (!matchesTag(m.tags)) return false;
           return true;
         }),
-        teams: (data.teams || []).map(team => ({
-          ...team,
-          providers: (team.providers || [])
-            .filter(p => {
-              if (!showHidden && p.is_hidden) return false;
-              if (provider !== 'all' && p.provider_name !== provider) return false;
-              if (tagFilter !== 'all' && tagFilter.startsWith('tag:')) {
-                const filterTagId = parseInt(tagFilter.replace('tag:', ''));
-                if (!(p.tags || []).some(t => t.id === filterTagId)) return false;
-              }
-              return true;
-            })
-            .map(p => ({
-              ...p,
-              models: p.models_loaded
-                ? (p.models || []).filter(m => !(!showHidden && m.is_hidden))
-                : []
-            }))
-        })).filter(t => t.providers && t.providers.length > 0)
+        teams: (data.teams || [])
+          .filter(team => teamFilter === 'all' || String(team.team_id) === String(teamFilter))
+          .map(team => ({
+            ...team,
+            providers: (team.providers || [])
+              .filter(p => {
+                if (!showHidden && p.is_hidden) return false;
+                if (provider !== 'all' && p.provider_name !== provider) return false;
+                if (formatFilter !== 'all' && String(p.format || '').toLowerCase() !== formatFilter) return false;
+                if (!matchesTag(p.tags)) return false;
+                return true;
+              })
+              .map(p => ({
+                ...p,
+                models: p.models_loaded
+                  ? (p.models || []).filter(m => !(!showHidden && m.is_hidden))
+                  : []
+              }))
+          })).filter(t => t.providers && t.providers.length > 0)
       };
 
-      // 排序（仅对已加载模型明细的供应商生效）
-      if (sort !== 'default') {
-        filtered.teams.forEach(team => {
-          this._sortProviders(team.providers, sort, team.team_id);
-          team.providers.forEach(p => {
-            if (!p.models) return;
-            if (sort === 'price_asc')
-              p.models.sort((a, b) => (a.input_price_per_1k_tokens || 0) - (b.input_price_per_1k_tokens || 0));
-            else if (sort === 'price_desc')
-              p.models.sort((a, b) => (b.input_price_per_1k_tokens || 0) - (a.input_price_per_1k_tokens || 0));
-            else if (sort === 'name_asc')
-              p.models.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-            else if (sort === 'name_desc')
-              p.models.sort((a, b) => (b.name || '').localeCompare(a.name || ''));
-            else if (sort === 'test_latency_asc')
-              this._sortTestModels(p.models, 'latency', 'asc');
-            else if (sort === 'test_latency_desc')
-              this._sortTestModels(p.models, 'latency', 'desc');
-            else if (sort === 'test_tps_desc')
-              this._sortTestModels(p.models, 'tps');
+      const countEl = document.getElementById('modelLibraryCount');
+      const hasDirFilter = teamFilter !== 'all' || provider !== 'all' || tagFilter !== 'all' || formatFilter !== 'all';
+      if (hasDirFilter) {
+        let totalModels = 0;
+        let totalProviders = 0;
+        filtered.teams.forEach(tm => {
+          totalProviders += tm.providers.length;
+          tm.providers.forEach(p => {
+            totalModels += p.model_count ?? p.visible_model_count ?? (p.models?.length || 0);
           });
         });
-      }
-
-      const countEl = document.getElementById('modelLibraryCount');
-      if (countEl) {
-        if (provider !== 'all' || tagFilter !== 'all') {
-          let totalModels = 0;
-          filtered.teams.forEach(t => t.providers.forEach(p => {
-            totalModels += p.model_count ?? p.visible_model_count ?? (p.models?.length || 0);
-          }));
+        const summary = `${totalProviders} ${t('个供应商')} · ${totalModels} ${t('个模型')}`;
+        this._libraryFilterBar?.setResultCount(summary);
+        if (countEl) {
           countEl.hidden = false;
-          countEl.textContent = `${t('共')}${totalModels}${t('个模型（骨架统计）')}`;
-        } else {
-          countEl.hidden = true;
+          countEl.textContent = summary;
         }
+      } else {
+        this._libraryFilterBar?.setResultCount('');
+        if (countEl) countEl.hidden = true;
       }
 
       const expandedState = this._captureLibraryExpandedState();
       this.renderModelLibrary(filtered, currentModel);
       this._restoreLibraryExpandedState(expandedState);
     },
-
-    // 按供应商名称找到对应 provider 并触发加载（用于供应商筛选下拉框）
 
     _ensureProviderModelsLoadedByName(providerName) {
       if (!this._libraryData) return;
@@ -312,8 +407,6 @@
       }
     },
 
-    // 刷新当前已展开供应商的模型列表 DOM（筛选/排序变更后）
-
     _refreshExpandedProviderLists() {
       const expanded = document.querySelectorAll('.model-library-provider:not(.collapsed)');
       for (const providerEl of expanded) {
@@ -326,7 +419,6 @@
           this._renderProviderModelsInto(providerEl, provider, team);
         }
       }
-      // 星标区也要跟着刷新，否则「已绑定」状态停在旧模型上
       const starredEl = document.querySelector('#modelLibraryContent [data-starred-section]');
       if (starredEl && this._libraryData) {
         const wrap = document.createElement('div');
@@ -359,45 +451,11 @@
       });
     },
 
-    // 按模型维度对供应商排序
-
-    _sortProviders(providers, sort, teamId) {
-      if (!providers || providers.length < 2) return;
-      if (sort === 'name_asc')
-        providers.sort((a, b) => (a.provider_name || '').localeCompare(b.provider_name || ''));
-      else if (sort === 'name_desc')
-        providers.sort((a, b) => (b.provider_name || '').localeCompare(a.provider_name || ''));
-      else if (sort === 'price_asc' || sort === 'price_desc') {
-        const getMinPrice = p => {
-          const orig = this._getOriginalProvider(p, teamId);
-          if (!orig || !orig.models_loaded || !orig.models?.length) return Infinity;
-          return Math.min(...orig.models.map(m => m.input_price_per_1k_tokens ?? Infinity));
-        };
-        providers.sort((a, b) => sort === 'price_asc' ? getMinPrice(a) - getMinPrice(b) : getMinPrice(b) - getMinPrice(a));
-      } else if (sort === 'test_latency_asc' || sort === 'test_latency_desc' || sort === 'test_tps_desc') {
-        const getMetric = p => {
-          const orig = this._getOriginalProvider(p, teamId);
-          if (!orig || !orig.models_loaded) return Infinity;
-          const ok = orig.models.filter(m => m.test_ok === true);
-          if (!ok.length) return Infinity;
-          return sort === 'test_tps_desc'
-            ? Math.max(...ok.map(m => m.test_tokens_per_second ?? 0))
-            : Math.min(...ok.map(m => m.test_latency_ms ?? Infinity));
-        };
-        providers.sort((a, b) => {
-          const aM = getMetric(a), bM = getMetric(b);
-          if (aM === Infinity && bM === Infinity) return 0;
-          if (aM === Infinity) return 1;
-          if (bM === Infinity) return -1;
-          return sort === 'test_latency_asc' ? aM - bM : sort === 'test_latency_desc' ? bM - aM : bM - aM;
-        });
-      }
-    },
-
+    _sortProviders() {},
     _getOriginalProvider(filteredProvider, teamId) {
       if (!this._libraryData || !filteredProvider) return null;
       const team = (this._libraryData.teams || []).find(t => String(t.team_id) === String(teamId));
       return team?.providers?.find(p => String(p.provider_id) === String(filteredProvider.provider_id)) || null;
-    },
+    }
   });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

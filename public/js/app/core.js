@@ -315,24 +315,7 @@
       // Model library filters
       this._ensureLibraryReorderControls();
       this._initLibraryDragDrop();
-      document.getElementById('librarySearchInput')?.addEventListener('input', (e) => {
-        this._onLibrarySearchInput(e.target.value, 'main');
-      });
-      document.getElementById('libraryProviderFilter')?.addEventListener('change', (e) => {
-        this._onLibraryProviderFilterChange(e.target.value, 'main');
-      });
-      document.getElementById('librarySeriesFilter')?.addEventListener('change', (e) => {
-        this._onLibrarySeriesFilterChange(e.target.value, 'main');
-      });
-      document.getElementById('libraryTestFilter')?.addEventListener('change', (e) => {
-        this._onLibraryTestFilterChange(e.target.value, 'main');
-      });
-      document.getElementById('libraryProviderTagFilter')?.addEventListener('change', (e) => {
-        this._onLibraryProviderTagFilterChange(e.target.value, 'main');
-      });
-      document.getElementById('librarySort')?.addEventListener('change', (e) => {
-        this._onLibrarySortChange(e.target.value, 'main');
-      });
+      // 模型库筛选事件由 ModelLibraryFilterBar 统一管理
 
       // 模型测试徽章悬停动态时间提示
       document.getElementById('modelLibraryPage')?.addEventListener('blora-select', (e) => {

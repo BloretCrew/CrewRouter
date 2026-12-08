@@ -122,17 +122,16 @@
     },
 
     _populateProviderFilter(libraryData) {
-      const providerSelect = document.getElementById('libraryProviderFilter');
-      const stickyProviderSelect = document.getElementById('libraryStickyProviderFilter');
-      const seriesSelect = document.getElementById('librarySeriesFilter');
-      if (!libraryData.teams) return;
+      const bar = this._ensureLibraryFilterBar();
+      if (!libraryData?.teams) return;
 
       const providers = new Set();
       const series = new Set(libraryData.available_series || []);
+      const teams = [];
 
       libraryData.teams.forEach(team => {
+        teams.push({ value: String(team.team_id), label: team.team_name || 'Team' });
         (team.providers || []).forEach(p => {
-          // 默认不在筛选下拉中展示已隐藏供应商（显示已隐藏模式下仍包含）
           if (!this.libraryShowHidden && p.is_hidden) return;
           providers.add(p.provider_name);
           (p.models || []).forEach(m => {
@@ -142,22 +141,20 @@
         });
       });
 
-      // 填充供应商筛选器（主栏 + 悬浮栏）
-      const optionsHtml = '<option value="all">' + t('全部供应商') + '</option>' +
-        [...providers].sort().map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
-      const keepValue = [...providers].includes(this.libraryProviderFilter) || this.libraryProviderFilter === 'all'
+      const keepProvider = [...providers].includes(this.libraryProviderFilter) || this.libraryProviderFilter === 'all'
         ? this.libraryProviderFilter
         : 'all';
-      this.libraryProviderFilter = keepValue;
-      for (const select of [providerSelect, stickyProviderSelect]) {
-        if (!select) continue;
-        setHTML(select, this._mlOptionsFor(select, optionsHtml));
-        select.value = keepValue;
-      }
+      this.libraryProviderFilter = keepProvider;
 
-      // 填充系列筛选器（主栏 + 悬浮栏，优先用服务端 available_series）
-      this._renderSeriesFilter(seriesSelect, series);
-      this._renderSeriesFilter(document.getElementById('libraryStickySeriesFilter'), series);
+      if (bar) {
+        bar.setOptions('team', teams);
+        bar.setOptions('provider', [...providers].sort().map(p => ({ value: p, label: p })));
+        bar.setOptions('series', [...series].sort().map(s => ({ value: s, label: s })));
+        if (bar.getState().provider !== keepProvider) {
+          bar.setState({ provider: keepProvider }, { silent: true, syncHash: false });
+        }
+        bar.refreshVisibility();
+      }
     },
 
     // 悬浮栏用 blora-select，主栏仍是原生 select：按目标元素输出对应的选项标签

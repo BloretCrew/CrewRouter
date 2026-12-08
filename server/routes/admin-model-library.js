@@ -28,6 +28,7 @@ function parseQuery(query) {
   const options = {
     view: text('view', 'providers'), teamId: text('teamId'), q: text('q'),
     provider: text('provider'), series: text('series'), tag: text('tag'),
+    format: text('format'), free: boolean('free'),
     test: text('test'), systemEnabled: boolean('systemEnabled'), teamEnabled: boolean('teamEnabled'),
     sort: text('sort', 'name'), page: integer('page', 1, 1000000), limit: integer('limit', 50, 200),
   };
@@ -46,6 +47,7 @@ function buildLibraryQuery(options) {
   const team = bind(options.teamId || null);
   const providerWhere = options.teamId ? ['p.created_by IS NULL'] : [];
   if (options.provider) providerWhere.push(`p.id = ${bind(options.provider)}`);
+  if (options.format) providerWhere.push(`LOWER(COALESCE(p.format, '')) = LOWER(${bind(options.format)})`);
   if (options.tag) providerWhere.push(`EXISTS (SELECT 1 FROM provider_tag_assignments pa WHERE pa.provider_id = p.id AND pa.tag_id = ${bind(options.tag)})`);
   const modelWhere = [];
   let searchParam;
@@ -54,6 +56,8 @@ function buildLibraryQuery(options) {
     modelWhere.push(`(p.name ILIKE ${q} OR m.id ILIKE ${q} OR m.name ILIKE ${q} OR m.upstream_model_id ILIKE ${q} OR m.alias ILIKE ${q} OR m.series ILIKE ${q} OR m.description ILIKE ${q})`);
   }
   if (options.series) modelWhere.push(`m.series = ${bind(options.series)}`);
+  if (options.free === true) modelWhere.push('(COALESCE(m.input_price_per_1k_tokens, 0) = 0 AND COALESCE(m.output_price_per_1k_tokens, 0) = 0)');
+  else if (options.free === false) modelWhere.push('(COALESCE(m.input_price_per_1k_tokens, 0) > 0 OR COALESCE(m.output_price_per_1k_tokens, 0) > 0)');
   if (options.systemEnabled !== null) modelWhere.push(`m.enabled = ${bind(options.systemEnabled)}`);
   if (options.teamEnabled !== null) modelWhere.push(`COALESCE(tm.enabled, FALSE) = ${bind(options.teamEnabled)}`);
   if (options.test) modelWhere.push(`mtr.ok IS ${options.test === 'pass' ? 'TRUE' : options.test === 'fail' ? 'FALSE' : 'NULL'}`);
@@ -120,10 +124,17 @@ router.get('/model-library', requireAuth, requireProviderManager, async (req, re
     const items = await pool.query(`${cte} SELECT * FROM ${source} ORDER BY ${order} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, options.limit, (options.page - 1) * options.limit]);
     const seriesQuery = buildLibraryQuery({ ...options, series: '' });
     const series = await pool.query(`${seriesQuery.cte} SELECT DISTINCT series FROM filtered_models WHERE COALESCE(series, '') <> '' ORDER BY series`, seriesQuery.params);
+    const optionsQuery = buildLibraryQuery({
+      view: 'providers', teamId: options.teamId, q: '', provider: '', series: '', tag: '',
+      format: '', free: null, test: '', systemEnabled: null, teamEnabled: null, sort: 'name', page: 1, limit: 50
+    });
+    const providerOptions = await pool.query(`${optionsQuery.cte} SELECT id, name, format, tags, provider_enabled FROM visible_providers ORDER BY name, id`, optionsQuery.params);
     const stats = { ...counts.rows[0], provider_count: providers.rows.length };
     res.json({ view: options.view, team_id: options.teamId ? Number(options.teamId) : null,
       items: items.rows, total: options.view === 'models' ? stats.model_count : stats.provider_count,
-      page: options.page, limit: options.limit, stats, providers: providers.rows, series: series.rows.map(row => row.series) });
+      page: options.page, limit: options.limit, stats, providers: providers.rows,
+      provider_options: providerOptions.rows,
+      series: series.rows.map(row => row.series) });
   } catch (error) {
     Logger.error('[管理模型库] 错误:', error);
     res.status(500).json({ error: '服务器错误' });

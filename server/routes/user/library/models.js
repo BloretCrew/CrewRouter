@@ -160,7 +160,7 @@ router.get('/model-library', requireAuth, async (req, res) => {
                m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
                m.billing_mode, m.model_multiplier, m.completion_multiplier,
                m.thinking_model_id, m.non_thinking_model_id,
-               p.name AS provider_name, p.notes AS provider_notes, p.enabled AS provider_enabled,
+               p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
                s.icon_url AS series_icon_url,
                COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
                t.id AS team_id, t.name AS team_name, t.is_personal, t.is_default,
@@ -250,10 +250,15 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     const offset = (page - 1) * limit;
     const search = String(req.query.q || req.query.search || '').trim();
     const provider = String(req.query.provider || 'all');
+    const providerId = String(req.query.provider_id || '').trim();
+    const teamId = String(req.query.team_id || '').trim();
+    const format = String(req.query.format || 'all').trim();
     const series = String(req.query.series || 'all');
     const testFilter = String(req.query.test || 'all');
     const tagFilter = String(req.query.tag || 'all');
     const sort = String(req.query.sort || 'default');
+    const starredOnly = req.query.starred === '1' || req.query.starred === 'true';
+    const freeOnly = req.query.free === '1' || req.query.free === 'true';
     const includeHidden = req.query.include_hidden === '1' || req.query.include_hidden === 'true';
 
     const queryParams = [userId];
@@ -277,7 +282,8 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
     }
 
     if (search) {
-      queryParams.push(`%${search}%`);
+      const escapedSearch = search.replace(/[\\%_]/g, '\\$&');
+      queryParams.push(`%${escapedSearch}%`);
       const i = queryParams.length;
       whereClauses.push(`(
         m.name ILIKE $${i}
@@ -290,9 +296,34 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       )`);
     }
 
-    if (provider && provider !== 'all') {
+    if (providerId && providerId !== 'all') {
+      queryParams.push(providerId);
+      whereClauses.push(`p.id = $${queryParams.length}`);
+    } else if (provider && provider !== 'all') {
       queryParams.push(provider);
       whereClauses.push(`p.name = $${queryParams.length}`);
+    }
+
+    if (teamId && teamId !== 'all' && /^[1-9]\d*$/.test(teamId)) {
+      queryParams.push(parseInt(teamId, 10));
+      whereClauses.push(`t.id = $${queryParams.length}`);
+    }
+
+    if (format && format !== 'all') {
+      queryParams.push(format);
+      whereClauses.push(`LOWER(COALESCE(p.format, '')) = LOWER($${queryParams.length})`);
+    }
+
+    if (starredOnly) {
+      whereClauses.push(`EXISTS (
+        SELECT 1 FROM user_model_library_starred_models ums_f
+        WHERE ums_f.user_id = $1 AND ums_f.team_id = tm.team_id
+          AND ums_f.provider_id = m.provider AND ums_f.model_id = m.id
+      )`);
+    }
+
+    if (freeOnly) {
+      whereClauses.push('(COALESCE(m.input_price_per_1k_tokens, 0) = 0 AND COALESCE(m.output_price_per_1k_tokens, 0) = 0)');
     }
 
     if (series && series !== 'all') {
@@ -355,7 +386,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier,
              m.thinking_model_id, m.non_thinking_model_id,
-             p.name AS provider_name, p.notes AS provider_notes, p.enabled AS provider_enabled,
+             p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
              t.id AS team_id, t.name AS team_name, t.is_personal, t.is_default,
@@ -412,6 +443,7 @@ router.get('/model-library/search', requireAuth, async (req, res) => {
       upstream_model_id: row.upstream_model_id,
       provider_id: row.provider,
       provider_name: row.provider_name,
+      provider_format: row.provider_format || '',
       provider_notes: row.provider_notes || '',
       provider_enabled: row.provider_enabled,
       team_id: row.team_id,
@@ -543,7 +575,7 @@ router.get('/team/:teamId/provider/:providerId/models', requireAuth, async (req,
              m.rate_limit_rpm, m.rate_limit_tpm, m.icon_url, m.created_by, m.enabled,
              m.billing_mode, m.model_multiplier, m.completion_multiplier,
              m.thinking_model_id, m.non_thinking_model_id,
-             p.name AS provider_name, p.notes AS provider_notes, p.enabled AS provider_enabled,
+             p.name AS provider_name, p.format AS provider_format, p.notes AS provider_notes, p.enabled AS provider_enabled,
              s.icon_url AS series_icon_url,
              COALESCE(NULLIF(m.upstream_model_id, ''), m.id) AS upstream_model_id,
              mtr.ok AS test_ok, mtr.latency_ms AS test_latency_ms,

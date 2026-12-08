@@ -62,101 +62,12 @@
       }
     },
 
-    // ===== 模型库悬浮顶栏 =====
-
-    _onLibrarySearchInput(value, source) {
-      this.librarySearch = value;
-      // 在悬浮栏里搜索时，结果变少页面变短也要让悬浮栏留着，才能在里面清空
-      this._libraryStickySearchActive = source === 'sticky' && !!value;
-      const mainInput = document.getElementById('librarySearchInput');
-      const stickyInput = document.getElementById('libraryStickySearchInput');
-      if (source !== 'main' && mainInput && mainInput.value !== value) mainInput.value = value;
-      if (source !== 'sticky' && stickyInput && stickyInput.value !== value) stickyInput.value = value;
-      if (this._libraryGlobalSearchTimer) clearTimeout(this._libraryGlobalSearchTimer);
-      this._libraryGlobalSearchTimer = setTimeout(() => this.filterAndRenderModelLibrary(), 280);
-    },
-
-    _onLibraryProviderFilterChange(value, source) {
-      this.libraryProviderFilter = value;
-      const mainSelect = document.getElementById('libraryProviderFilter');
-      const stickySelect = document.getElementById('libraryStickyProviderFilter');
-      if (source !== 'main' && mainSelect && mainSelect.value !== value) mainSelect.value = value;
-      if (source !== 'sticky' && stickySelect && stickySelect.value !== value) stickySelect.value = value;
-      this.filterAndRenderModelLibrary();
-    },
-
-    _syncPairedSelects(mainId, stickyId, value, source) {
-      const mainSelect = document.getElementById(mainId);
-      const stickySelect = document.getElementById(stickyId);
-      if (source !== 'main' && mainSelect && mainSelect.value !== value) mainSelect.value = value;
-      if (source !== 'sticky' && stickySelect && stickySelect.value !== value) stickySelect.value = value;
-    },
-
-    _onLibrarySeriesFilterChange(value, source) {
-      this.librarySeriesFilter = value;
-      this._syncPairedSelects('librarySeriesFilter', 'libraryStickySeriesFilter', value, source);
-      this._updateLibraryMoreFiltersButtons();
-      this.filterAndRenderModelLibrary();
-    },
-
-    _onLibraryTestFilterChange(value, source) {
-      this.libraryTestFilter = value;
-      this._syncPairedSelects('libraryTestFilter', 'libraryStickyTestFilter', value, source);
-      this._updateLibraryMoreFiltersButtons();
-      this.filterAndRenderModelLibrary();
-    },
-
-    _onLibraryProviderTagFilterChange(value, source) {
-      this.libraryProviderTagFilter = value;
-      this._syncPairedSelects('libraryProviderTagFilter', 'libraryStickyProviderTagFilter', value, source);
-      this._updateLibraryMoreFiltersButtons();
-      this.filterAndRenderModelLibrary();
-    },
-
-    _onLibrarySortChange(value, source) {
-      this.librarySort = value;
-      this._syncPairedSelects('librarySort', 'libraryStickySort', value, source);
-      if (this.librarySort !== 'default' && this.libraryReorderMode) {
-        this.libraryReorderMode = false;
-        this._updateLibraryReorderButtons();
-      }
-      this._updateLibraryMoreFiltersButtons();
-      this.filterAndRenderModelLibrary();
-    },
+    // ===== 模型库悬浮顶栏（由 ModelLibraryFilterBar 单实例托管） =====
 
     _initLibraryStickyBar() {
-      const sentinel = document.getElementById('modelLibraryStickySentinel');
-      if (!sentinel) return;
-
-      if (!this._libraryStickyEventsBound) {
-        this._libraryStickyEventsBound = true;
-        // 焦点离开悬浮栏且搜索为空时，回到按滚动位置判断显隐
-        document.getElementById('modelLibraryStickyBar')?.addEventListener('focusout', () => {
-          setTimeout(() => this._resyncLibraryStickyByScroll(), 0);
-        });
-        window.addEventListener('scroll', () => {
-          if (!this._libraryStickySearchActive) return;
-          const bar = document.getElementById('modelLibraryStickyBar');
-          if (bar && !bar.contains(document.activeElement) && !this.librarySearch) this._resyncLibraryStickyByScroll();
-        }, { passive: true });
-        document.getElementById('libraryStickySearchInput')?.addEventListener('input', (e) => {
-          this._onLibrarySearchInput(e.target.value, 'sticky');
-        });
-        document.getElementById('libraryStickyProviderFilter')?.addEventListener('change', (e) => {
-          this._onLibraryProviderFilterChange(e.target.value, 'sticky');
-        });
-        document.getElementById('libraryStickySeriesFilter')?.addEventListener('change', (e) => {
-          this._onLibrarySeriesFilterChange(e.target.value, 'sticky');
-        });
-        document.getElementById('libraryStickyTestFilter')?.addEventListener('change', (e) => {
-          this._onLibraryTestFilterChange(e.target.value, 'sticky');
-        });
-        document.getElementById('libraryStickyProviderTagFilter')?.addEventListener('change', (e) => {
-          this._onLibraryProviderTagFilterChange(e.target.value, 'sticky');
-        });
-        document.getElementById('libraryStickySort')?.addEventListener('change', (e) => {
-          this._onLibrarySortChange(e.target.value, 'sticky');
-        });
+      this._ensureLibraryFilterBar?.();
+      if (!this._libraryStickyEscBound) {
+        this._libraryStickyEscBound = true;
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') {
             this.closeLibraryStickyKeyMenu();
@@ -164,87 +75,18 @@
           }
         });
       }
-
-      if (this._libraryStickyObserver) {
-        this._libraryStickyObserver.disconnect();
-        this._libraryStickyObserver = null;
-      }
-
-      this._libraryStickyObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        // 仅当筛选哨兵滚过视口顶部才显示（下方未进入视口时不显示）
-        const show = this._isStickySentinelPastTop(entry) && this.currentPage === 'modelLibrary';
-        this._syncLibraryStickyVisibility(show);
-      }, { root: null, threshold: [0, 0.01, 1], rootMargin: '0px' });
-
-      this._libraryStickyObserver.observe(sentinel);
-      // 初始化时根据当前滚动位置同步一次
-      this._syncLibraryStickyVisibility(
-        this._isStickySentinelPastTop(sentinel) && this.currentPage === 'modelLibrary'
-      );
       this._renderLibraryStickyKeyBtn();
     },
 
     _syncLibraryStickyVisibility(visible) {
-      const bar = document.getElementById('modelLibraryStickyBar');
-      if (!bar) return;
-      const onLibrary = this.currentPage === 'modelLibrary';
-      const keep = bar.contains(document.activeElement) || this._libraryStickySearchActive;
-      const shouldShow = onLibrary && (!!visible || (keep && !bar.hidden));
-      if (shouldShow) this._positionLibraryStickyBar(bar);
-      const wasVisible = bar.classList.contains('is-visible');
-      if (shouldShow === wasVisible) return;
-      bar.classList.toggle('is-visible', shouldShow);
-      bar.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
-      bar.hidden = !shouldShow;
-      if (!shouldShow) this.closeLibraryStickyKeyMenu();
-    },
-
-    _resyncLibraryStickyByScroll() {
-      const bar = document.getElementById('modelLibraryStickyBar');
-      const sentinel = document.getElementById('modelLibraryStickySentinel');
-      if (!bar || !sentinel || bar.contains(document.activeElement)) return;
-      if (!this.librarySearch) this._libraryStickySearchActive = false;
-      this._syncLibraryStickyVisibility(this._isStickySentinelPastTop(sentinel));
-    },
-
-    // 悬浮栏对齐内容区（侧栏宽度会随折叠/响应式变化，不写死）
-
-    _positionLibraryStickyBar(bar) {
-      const page = document.getElementById('modelLibraryPage');
-      if (!page) return;
-      const r = page.getBoundingClientRect();
-      bar.style.setProperty('--ml-sticky-left', `${r.left}px`);
-      bar.style.setProperty('--ml-sticky-width', `${r.width}px`);
+      if (!visible) {
+        this._libraryFilterBar?._setSticky?.(false);
+        this.closeLibraryStickyKeyMenu();
+      }
     },
 
     _syncLibraryStickyControlsFromState() {
-      const stickySearch = document.getElementById('libraryStickySearchInput');
-      const mainSearch = document.getElementById('librarySearchInput');
-      const value = this.librarySearch || '';
-      if (stickySearch && stickySearch.value !== value) stickySearch.value = value;
-      if (mainSearch && mainSearch.value !== value) mainSearch.value = value;
-
-      const pairs = [
-        ['libraryProviderFilter', 'libraryStickyProviderFilter', this.libraryProviderFilter || 'all'],
-        ['librarySeriesFilter', 'libraryStickySeriesFilter', this.librarySeriesFilter || 'all'],
-        ['libraryProviderTagFilter', 'libraryStickyProviderTagFilter', this.libraryProviderTagFilter || 'all'],
-        ['libraryTestFilter', 'libraryStickyTestFilter', this.libraryTestFilter || 'all'],
-        ['librarySort', 'libraryStickySort', this.librarySort || 'default'],
-      ];
-      for (const [mainId, stickyId, val] of pairs) {
-        const mainEl = document.getElementById(mainId);
-        const stickyEl = document.getElementById(stickyId);
-        if (mainEl) mainEl.value = val;
-        if (stickyEl) stickyEl.value = val;
-      }
-
-      // 保持「更多筛选」展开态与按钮高亮一致
-      const mainOpen = document.getElementById('libraryAdvancedFilters')?.style.display !== 'none';
-      if (mainOpen) this._setLibraryMoreFiltersOpen(true);
-      else this._updateLibraryMoreFiltersButtons();
-
+      this._libraryFilterBar?.syncControls?.();
       this._renderLibraryStickyKeyBtn();
     },
 

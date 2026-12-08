@@ -22,6 +22,7 @@ function library({ personal = false, admin = true, edition = 'team', missingTeam
     if (sql.startsWith('SELECT id, name FROM teams')) return { rows: missingTeam ? [] : [{ id: 1, name: 'Team' }] };
     if (sql.includes('SELECT DISTINCT series')) return { rows: [{ series: 'Claude' }] };
     if (sql.includes('SELECT COUNT(*)::int AS model_count')) return { rows: [{ model_count: 2, system_enabled_count: 1, team_enabled_count: 1, available_count: 0 }] };
+    if (sql.includes('SELECT id, name, format, tags, provider_enabled FROM visible_providers')) return { rows: providerRows };
     if (sql.includes('SELECT * FROM provider_stats')) return { rows: sql.includes('LIMIT') ? providerRows.slice(0, 1) : providerRows };
     if (sql.includes('SELECT * FROM filtered_models')) return { rows: modelRows };
     throw new Error(sql);

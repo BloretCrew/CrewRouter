@@ -422,10 +422,15 @@ router.get('/model-library/search', (req, res) => {
   // 演示：和真实接口一样支持 q / provider / series / test / tag / sort（main 上演示接口只认 q，选模型面板的测试筛选和排序看起来没用）
   const q = String(req.query.q || req.query.search || '').trim().toLowerCase();
   const providerFilter = String(req.query.provider || 'all');
+  const providerIdFilter = String(req.query.provider_id || '').trim();
+  const teamIdFilter = String(req.query.team_id || '').trim();
+  const formatFilter = String(req.query.format || 'all').toLowerCase();
   const series = String(req.query.series || 'all');
   const testFilter = String(req.query.test || 'all');
   const tagFilter = String(req.query.tag || 'all');
   const sort = String(req.query.sort || 'default');
+  const starredOnly = req.query.starred === '1' || req.query.starred === 'true';
+  const freeOnly = req.query.free === '1' || req.query.free === 'true';
   const seen = new Set();
   let models = [];
   for (const team of data.modelLibrary().teams || []) {
@@ -434,12 +439,17 @@ router.get('/model-library/search', (req, res) => {
         const key = `${provider.provider_id}:${m.id}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        models.push({ ...m, provider_id: provider.provider_id, provider_name: provider.provider_name, provider_tags: provider.tags || [], team_id: team.team_id, team_name: team.team_name });
+        models.push({ ...m, provider_id: provider.provider_id, provider_name: provider.provider_name, provider_format: provider.format || '', provider_tags: provider.tags || [], team_id: team.team_id, team_name: team.team_name });
       }
     }
   }
-  if (q) models = models.filter(m => [m.id, m.name, m.alias, m.series, m.description].some(v => String(v || '').toLowerCase().includes(q)));
-  if (providerFilter !== 'all') models = models.filter(m => m.provider_name === providerFilter || String(m.provider_id) === providerFilter);
+  if (q) models = models.filter(m => [m.id, m.name, m.alias, m.series, m.description, m.provider_name, m.team_name].some(v => String(v || '').toLowerCase().includes(q)));
+  if (providerIdFilter && providerIdFilter !== 'all') models = models.filter(m => String(m.provider_id) === providerIdFilter);
+  else if (providerFilter !== 'all') models = models.filter(m => m.provider_name === providerFilter || String(m.provider_id) === providerFilter);
+  if (teamIdFilter && teamIdFilter !== 'all') models = models.filter(m => String(m.team_id) === teamIdFilter);
+  if (formatFilter && formatFilter !== 'all') models = models.filter(m => String(m.provider_format || '').toLowerCase() === formatFilter);
+  if (starredOnly) models = models.filter(m => m.is_starred);
+  if (freeOnly) models = models.filter(m => !(m.input_price_per_1k_tokens > 0 || m.output_price_per_1k_tokens > 0));
   if (series !== 'all') models = models.filter(m => m.series === series);
   if (testFilter === 'pass') models = models.filter(m => m.test_ok === true);
   if (testFilter === 'fail') models = models.filter(m => m.test_ok === false);
