@@ -91,12 +91,13 @@ router.get('/api-keys/:id/models', requireAuth, async (req, res) => {
     // 获取所有 Team 可用的模型（去重），并标记当前 Key 队列中的模型
     const placeholders = teamIds.map((_, i) => `$${i + 2}`).join(', ');
     const result = await pool.query(`
-      SELECT DISTINCT m.id, m.name, m.provider, m.series, m.description, m.enabled, m.icon_url,
+      SELECT DISTINCT m.id, m.name, m.provider, p.name AS provider_name, m.series, m.description, m.enabled, m.icon_url,
              m.input_price_per_1k_tokens, m.output_price_per_1k_tokens,
              COALESCE(akm.model_id IS NOT NULL, FALSE) AS assigned,
              akm.sort_order
       FROM team_models tm
       JOIN models m ON tm.model_id = m.id
+      LEFT JOIN providers p ON p.id = m.provider
       LEFT JOIN api_key_models akm ON akm.model_id = m.id AND akm.api_key_id = $1
       WHERE tm.team_id IN (${placeholders}) AND tm.enabled = TRUE AND m.enabled = TRUE
       ORDER BY m.provider, m.name

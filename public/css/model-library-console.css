@@ -915,3 +915,108 @@ body.blora-page #libraryKeyBubbleMenu .expand-dropdown-divider { margin: 5px 8px
   #modelLibraryPage .model-library-provider .model-library-list { gap: 10px; }
   #modelLibraryPage .model-library-item-actions > .blora-button { min-height: 42px; }
 }
+
+/* ---------- 批量设置：多选 Key 卡片 + 单选模型 ---------- */
+.lg-scope .ml-batch-bind { display: grid; gap: 12px; }
+.lg-scope .ml-batch-bind__intro { margin: 0; color: var(--lg-fg-secondary); font-size: 12.5px; line-height: 1.55; }
+.lg-scope .ml-batch-bind__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 12px; }
+.lg-scope .ml-batch-bind__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 12px;
+  border: 1px solid var(--lg-divider);
+  border-radius: var(--lg-radius-item);
+  background: var(--lg-group-bg);
+}
+.lg-scope .ml-batch-bind__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lg-scope .ml-batch-bind__title { color: var(--lg-fg); font-size: 13.5px; font-weight: 650; }
+.lg-scope .ml-batch-bind__count { overflow: hidden; color: var(--lg-fg-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-bind__tools { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+.lg-scope .ml-batch-bind__tools .blora-input { flex: 1 1 auto; min-inline-size: 0; min-block-size: 32px; }
+.lg-scope .ml-batch-bind__tools .blora-button { flex: 0 0 auto; }
+.lg-scope .ml-batch-bind__list {
+  display: grid;
+  gap: 6px;
+  min-block-size: 120px;
+  max-block-size: min(46vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 2px;
+}
+.lg-scope .ml-batch-bind__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 120px;
+  padding: 18px 12px;
+  border-radius: var(--lg-radius-item);
+  color: var(--lg-fg-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+.lg-scope .ml-batch-bind__error { margin: 0; color: var(--lg-red-ink); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; }
+.lg-scope .ml-batch-bind__error[hidden] { display: none; }
+
+.lg-scope .ml-batch-key-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--lg-surface);
+  cursor: pointer;
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease);
+}
+.lg-scope .ml-batch-key-card:hover { background: var(--lg-card-bg-hover); }
+.lg-scope .ml-batch-key-card.is-selected { border-color: color-mix(in srgb, var(--lg-accent) 38%, transparent); background: var(--lg-accent-tint); }
+.lg-scope .ml-batch-key-card__check { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--lg-accent); }
+.lg-scope .ml-batch-key-card__body { display: grid; gap: 3px; min-inline-size: 0; }
+.lg-scope .ml-batch-key-card__top { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+.lg-scope .ml-batch-key-card__name { overflow: hidden; color: var(--lg-fg); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-key-card__group {
+  flex: 0 0 auto;
+  max-inline-size: 45%;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: var(--lg-radius-pill);
+  background: var(--lg-chip-bg);
+  color: var(--lg-fg-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-scope .ml-batch-key-card__model { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-key-card__model.is-unbound { color: var(--lg-red-ink); }
+
+.lg-scope .ml-batch-model-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--lg-surface);
+  cursor: pointer;
+  transition: background-color var(--lg-dur-fast) var(--lg-ease), border-color var(--lg-dur-fast) var(--lg-ease);
+}
+.lg-scope .ml-batch-model-row:hover { background: var(--lg-card-bg-hover); }
+.lg-scope .ml-batch-model-row.is-selected { border-color: color-mix(in srgb, var(--lg-accent) 38%, transparent); background: var(--lg-accent-tint); }
+.lg-scope .ml-batch-model-row input { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--lg-accent); }
+.lg-scope .ml-batch-model-row__body { display: grid; gap: 2px; min-inline-size: 0; }
+.lg-scope .ml-batch-model-row__name { overflow: hidden; color: var(--lg-fg); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.lg-scope .ml-batch-model-row__meta { overflow: hidden; color: var(--lg-fg-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .lg-scope .ml-batch-bind__grid { grid-template-columns: minmax(0, 1fr); }
+  .lg-scope .ml-batch-bind__list { max-block-size: 30vh; }
+}

@@ -137,6 +137,8 @@
       if (!host) return;
       const hiddenCount = this._libraryData ? this._countLibraryHidden().total : 0;
       const items = [
+        { label: t('批量设置'), onClick: 'app.openLibraryBatchBindDialog()' },
+        { type: 'divider' },
         { label: t('展开全部 Team'), onClick: 'app.expandAllTeams()' },
         { label: t('折叠全部 Team'), onClick: 'app.collapseAllTeams()' },
         { label: t('展开全部 供应商'), onClick: 'app.expandAllProviders()' },

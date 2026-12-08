@@ -5379,5 +5379,15 @@
   "已取消二次验证": "Verification cancelled",
   "需要二次验证": "Verification required",
   "无法打开二次验证窗口": "Could not open the verification dialog",
-  "二次验证失败": "Verification failed"
+  "二次验证失败": "Verification failed",
+  "批量设置": "Batch settings",
+  "批量绑定": "Bulk bind",
+  "选择要批量绑定的 API Key，然后选择一个模型。": "Select the API keys to bind in bulk, then choose a model.",
+  "批量绑定会将该模型设为这些 Key 的当前模型，并替换原有模型队列。": "Bulk binding sets this model as the current model for these keys and replaces their existing model queues.",
+  "无法加载可用模型": "Could not load available models",
+  "所选 Key 没有共用的可用模型": "The selected keys have no available model in common",
+  "请先选择 API Key": "Select API keys first",
+  "绑定到 {count} 个 Key": "Bind to {count} keys",
+  "已为 {count} 个 Key 绑定模型": "Bound the model to {count} keys",
+  "部分 Key 绑定失败：": "Some keys failed to bind: "
 }
