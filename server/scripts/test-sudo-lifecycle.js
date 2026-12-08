@@ -3,6 +3,12 @@
 // Sudo lifecycle: TOTP step-up, finite TTL, expiry, security epoch invalidation,
 // logout/session loss, TOTP replay rejection, and API-key ineligibility.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const http = require('node:http');
+const express = require('express');
+const session = require('express-session');
 const speakeasy = require('speakeasy');
 const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { Pool } = require('pg');
@@ -38,6 +44,98 @@ function sessionRequest(pool, overrides = {}) {
     ...overrides,
     app: { locals: { db: pool } },
   };
+}
+
+// Load the shipped auth router so the logout assertion exercises the real
+// route and express-session destroy path rather than a hand-built empty session.
+function loadAuthRouter() {
+  const source = fs.readFileSync(path.resolve(__dirname, '../routes/auth.js'), 'utf8');
+  const module = { exports: {} };
+  const mocks = {
+    express,
+    bcryptjs: require('bcryptjs'),
+    '../models/database': { pool: { query() { throw new Error('logout test must not query the database'); } } },
+    '../logger': { info() {}, warn() {}, error() {} },
+    '../utils/audit-log': { ACTIONS: new Proxy({}, { get: (_t, key) => String(key) }), logAction: async () => {} },
+    '../utils/login-reporter': { reportLoginEvent() {}, reportLogoutEvent() {} },
+    '../utils/instance-edition': { loadPersistedEdition: async () => null, metadata: () => ({ auth: { methods: ['password'] } }) },
+    '../utils/policy/suspension': { suspensionState: () => ({ suspended: false }) },
+    '../utils/policy/login-policy': { evaluateLoginPolicy: async () => ({ allowed: true }) },
+    '../utils/policy/login-events': { recordLoginEvent() {} },
+    '../middleware/session-cookie': { applyEmbeddedSessionCookie() {}, clearSessionCookies() {} },
+    '../utils/step-up': stepUp,
+  };
+  vm.runInNewContext(source, {
+    module,
+    exports: module.exports,
+    process: { env: { CR_RUNTIME: 'server' } },
+    setInterval: () => ({ unref() {} }),
+    require(name) {
+      assert(Object.hasOwn(mocks, name), `unexpected auth dependency: ${name}`);
+      return mocks[name];
+    },
+  }, { filename: 'auth-sudo-logout.js' });
+  return module.exports;
+}
+
+async function verifyLogoutInvalidatesSudo(userDepth) {
+  const router = loadAuthRouter();
+  const store = new session.MemoryStore();
+  const app = express();
+  app.use(session({ store, secret: 'sudo-logout-test-secret', resave: false, saveUninitialized: false }));
+  app.get('/grant', async (req, res) => {
+    req.session.user = { id: userDepth.id, username: userDepth.username };
+    stepUp.grantSudo(req, userDepth, 'totp');
+    await stepUp.saveSession(req);
+    res.json({ active: req.session.sudo.expiresAt > Date.now() });
+  });
+  app.use('/auth', router);
+  app.get('/state', (req, res) => {
+    if (!req.session.user) return res.json({ loggedIn: false, sudo: { active: false } });
+    return res.json({ loggedIn: true, sudo: stepUp.getSudoState(req, userDepth) });
+  });
+  const server = await new Promise(resolve => {
+    const handle = app.listen(0, '127.0.0.1', () => resolve(handle));
+  });
+  const request = (route, cookie) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: server.address().port, path: route, method: 'GET',
+      headers: cookie ? { Cookie: cookie } : {} }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString();
+        let body;
+        try { body = JSON.parse(text || '{}'); } catch { body = { raw: text }; }
+        resolve({
+          status: res.statusCode,
+          body,
+          cookie: res.headers['set-cookie']?.map(item => item.split(';')[0]).join('; '),
+        });
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(5000, () => req.destroy(new Error('logout test HTTP timeout')));
+    req.end();
+  });
+  try {
+    const granted = await request('/grant');
+    assert.equal(granted.status, 200);
+    assert.equal(granted.body.active, true);
+    let state = await request('/state', granted.cookie);
+    assert.equal(state.body.loggedIn, true);
+    assert.equal(state.body.sudo.active, true);
+
+    const logout = await request('/auth/logout', granted.cookie);
+    assert.equal(logout.status, 302);
+    state = await request('/state', granted.cookie);
+    assert.equal(state.body.loggedIn, false, 'logout must destroy the authenticated session');
+    assert.equal(state.body.sudo.active, false);
+
+    const remaining = await new Promise((resolve, reject) => store.all((error, rows) => error ? reject(error) : resolve(rows)));
+    assert.equal(Object.keys(remaining).length, 0, 'logout must remove the session from the store');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 }
 
 (async () => {
@@ -112,11 +210,8 @@ function sessionRequest(pool, overrides = {}) {
     assert.equal(apiKey.status, 403);
     assert.equal(apiKey.code, 'sudo_session_required');
 
-    // Logout destroys the session; a fresh session has no grant.
-    const loggedOut = sessionRequest(pool, { session: { save(callback) { callback(); } } });
-    const afterLogout = await stepUp.ensureSudo(loggedOut, SCOPE, { db: pool });
-    assert.equal(afterLogout.ok, false);
-    assert.equal(afterLogout.status, 403);
+    // Logout destroys the real express-session entry; the grant cannot be reused.
+    await verifyLogoutInvalidatesSudo({ id: 1, username: 'alice', security_epoch: nextEpoch });
 
     // Explicit revoke clears the grant.
     const thirdCode = codeAt(30);

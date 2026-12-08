@@ -160,6 +160,17 @@
   background: color-mix(in srgb, var(--blora-color-success, #278a52) 14%, transparent);
 }
 
+/* 弹窗挂在 .blora-agent-page 之外，需自行覆盖厂商 .blora-button 的 display。 */
+.ba-connector-pairing [hidden],
+.ba-step-up [hidden] {
+  display: none !important;
+}
+
+/* sudo 未激活时不渲染空的状态胶囊。 */
+.ba-connector-sudo:not([data-active="true"]) {
+  display: none;
+}
+
 .ba-connector-rotation {
   color: var(--blora-color-warning, #a06a00) !important;
 }
