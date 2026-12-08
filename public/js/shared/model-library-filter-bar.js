@@ -46,6 +46,7 @@
       this._onClick = this._handleClick.bind(this);
       this._onKeydown = this._handleKeydown.bind(this);
       this._onResize = this._syncStickyPosition.bind(this);
+      this._onScroll = this.recheckSticky.bind(this);
     }
 
     mount() {
@@ -65,10 +66,13 @@
       if (this.container) {
         this.container.removeEventListener('input', this._onInput);
         this.container.removeEventListener('change', this._onChange);
+        this.container.removeEventListener('blora-change', this._onChange);
+        this.container.removeEventListener('blora-clear', this._onInput);
         this.container.removeEventListener('click', this._onClick);
         this.container.removeEventListener('keydown', this._onKeydown);
       }
       window.removeEventListener('resize', this._onResize);
+      window.removeEventListener('scroll', this._onScroll);
       this._mounted = false;
     }
 
@@ -357,9 +361,14 @@
     _bindEvents() {
       this.container.addEventListener('input', this._onInput);
       this.container.addEventListener('change', this._onChange);
+      this.container.addEventListener('blora-change', this._onChange);
+      this.container.addEventListener('blora-clear', this._onInput);
       this.container.addEventListener('click', this._onClick);
       this.container.addEventListener('keydown', this._onKeydown);
       window.addEventListener('resize', this._onResize, { passive: true });
+      if (this.config.sticky !== false) {
+        window.addEventListener('scroll', this._onScroll, { passive: true });
+      }
     }
 
     _handleInput(e) {
@@ -392,21 +401,38 @@
       const target = e.target?.closest?.('[data-ml-filter]');
       if (!target) return;
       const key = target.dataset.mlFilter;
+      const nextVal = e.detail?.value !== undefined ? e.detail.value : (target.value ?? '');
       if (key === 'q') {
         clearTimeout(this._searchTimer);
-        this.state.q = target.value ?? '';
+        this.state.q = nextVal;
         this.syncControls();
         this.syncToHash();
         this.config.onChange?.(this.getState(), { source: 'search' });
         return;
       }
-      this.state[key] = target.value ?? '';
+      if (String(this.state[key] ?? '') === String(nextVal)) return;
+      this.state[key] = nextVal;
       this.syncControls();
       this.syncToHash();
       this.config.onChange?.(this.getState(), { source: key });
     }
 
     _handleClick(e) {
+      if (e.target?.closest?.('.blora-search__clear')) {
+        const searchEl = e.target.closest('[data-ml-filter="q"]');
+        if (searchEl) {
+          setTimeout(() => {
+            const val = searchEl.value ?? '';
+            if (this.state.q !== val) {
+              this.state.q = val;
+              this.renderActiveBar();
+              this.syncToHash();
+              this.config.onChange?.(this.getState(), { source: 'search' });
+            }
+          }, 0);
+          return;
+        }
+      }
       const chip = e.target?.closest?.('[data-ml-chip]');
       if (chip) {
         const key = chip.dataset.mlChipKey;
@@ -444,6 +470,28 @@
       }
     }
 
+    _isVisibleForSticky() {
+      const anchor = this.container?.querySelector('.ml-filter-anchor');
+      if (!anchor || anchor.offsetParent === null) return false;
+      const rect = anchor.getBoundingClientRect();
+      return rect.width > 0;
+    }
+
+    recheckSticky() {
+      if (this.config.sticky === false) {
+        this._setSticky(false);
+        return;
+      }
+      if (!this._isVisibleForSticky()) {
+        this._setSticky(false);
+        return;
+      }
+      const sentinel = this.container?.querySelector('.ml-filter-sticky-sentinel');
+      if (!sentinel) return;
+      const rect = sentinel.getBoundingClientRect();
+      this._setSticky(rect.bottom < 0);
+    }
+
     _initStickyObserver() {
       this._observer?.disconnect?.();
       if (this.config.sticky === false) return;
@@ -451,16 +499,22 @@
       if (!sentinel || typeof IntersectionObserver !== 'function') return;
       this._observer = new IntersectionObserver((entries) => {
         const entry = entries[0];
-        if (!entry) return;
-        const past = entry.boundingClientRect.top < 12;
+        if (!entry || !this._isVisibleForSticky()) {
+          this._setSticky(false);
+          return;
+        }
+        const past = entry.boundingClientRect.bottom < 0;
         this._setSticky(past);
       }, { threshold: [0, 1] });
       this._observer.observe(sentinel);
     }
 
     _setSticky(flag) {
-      const next = !!flag;
-      if (next === this.sticky) return;
+      const next = !!flag && this._isVisibleForSticky();
+      if (next === this.sticky) {
+        if (next) this._syncStickyPosition();
+        return;
+      }
       this.sticky = next;
       const anchor = this.container?.querySelector('.ml-filter-anchor');
       const shell = this.container?.querySelector('.ml-filter-shell');

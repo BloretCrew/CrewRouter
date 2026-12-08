@@ -425,6 +425,8 @@
         queueMicrotask(() => { this._ignoreHashChange = false; });
       }
 
+      this._libraryFilterBar?.recheckSticky?.();
+      this._apiKeysFilterBar?.recheckSticky?.();
       await this.loadPage(targetPage);
     },
 

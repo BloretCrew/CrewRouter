@@ -192,6 +192,8 @@
     _setApiKeysSearchVisible(visible) {
       const filterHost = document.getElementById('apiKeysFilterHost');
       if (filterHost) filterHost.hidden = !visible;
+      if (visible) this._apiKeysFilterBar?.recheckSticky?.();
+      else this._apiKeysFilterBar?._setSticky?.(false);
       const filterEmpty = document.getElementById('apiKeysFilterEmpty');
       if (!visible && filterEmpty) filterEmpty.hidden = true;
     },

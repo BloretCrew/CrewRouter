@@ -40,14 +40,32 @@
   gap: 8px;
 }
 
-.ml-filter-search {
+.ml-filter-search,
+blora-search.ml-filter-search {
+  display: block;
   flex: 1 1 220px;
   min-width: 160px;
+  width: auto;
 }
 
 .ml-filter-sort-wrap {
   flex: 0 0 auto;
   min-width: 156px;
+}
+
+.ml-filter-sort-wrap blora-select,
+.ml-filter-field blora-select {
+  display: block;
+  width: 100%;
+}
+
+.ml-filter-left,
+.ml-filter-extra,
+.ml-filter-sticky-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
 }
 
 .ml-filter-more-btn {
@@ -266,6 +284,58 @@
 .ml-filter-anchor.is-compact .ml-filter-shell {
   padding: 6px 8px;
   border-radius: 16px;
+}
+
+/* 我的上游：去除外层 .up-toolbar-slot 重复胶囊背景，避免双层套壳与错位 */
+#myUpstreamPage .up-toolbar-slot {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  margin-block-end: 16px;
+}
+#myUpstreamPage .up-toolbar-slot > [data-up-off] {
+  display: none;
+}
+#myUpstreamPage .up-toolbar {
+  display: block;
+  width: 100%;
+}
+#myUpstreamPage .up-toolbar .ml-filter-anchor {
+  margin-block-end: 0;
+}
+
+/* Blora Agent：历史搜索框与弹窗筛选器全宽与层级保障 */
+#bloraAgentPage .ba-history__filter blora-search {
+  display: block;
+  width: 100%;
+}
+.ba-model-library #baModelLibraryFilterHost {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+/* 统计页：同步兼容 Bento 桌面端与移动端折叠开关 */
+@media (min-width: 769px) {
+  #statsPage.cr-bento-enabled .stats-filter-host {
+    display: none;
+    margin-block-end: 14px;
+  }
+  #statsPage.cr-bento-enabled.cr-filters-open .stats-filter-host {
+    display: block;
+  }
+}
+@media (max-width: 768px) {
+  .blora-page #statsPage .stats-filter-host {
+    display: none;
+    margin-block-end: 14px;
+  }
+  .blora-page #statsPage.m-filters-open .stats-filter-host {
+    display: block;
+  }
 }
 
 @media (max-width: 720px) {
