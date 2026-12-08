@@ -7,7 +7,7 @@ const { permissionHint } = require('./lib/auth');
 const BOOLEAN_FLAGS = new Set([
   'json', 'help', 'yes', 'force', 'follow', 'demo', 'login', 'oauth', 'oauth-low-scope', 'no-color', 'skip-dsh-plugin',
   'enabled', 'disabled', 'password-stdin', 'api-key-stdin', 'version',
-  'no-pull', 'no-setup', 'mirror', 'fix',
+  'no-pull', 'no-setup', 'mirror', 'fix', 'dry-run',
 ]);
 
 const VALUE_FLAGS = new Set([
@@ -15,6 +15,7 @@ const VALUE_FLAGS = new Set([
   'port', 'host', 'config', 'days', 'page', 'page-size', 'lines', 'search',
   'expires-in', 'expiresIn', 'model', 'otp', 'timeout',
   'domain', 'dir', 'image', 'edition', 'auth-mode', 'admin-user', 'admin-email', 'admin-pass', 'out',
+  'harness', 'event',
 ]);
 
 function parseArgs(argv) {
@@ -72,7 +73,7 @@ async function dispatch(argv = process.argv.slice(2)) {
   if (args.noColor || (!process.stdout.isTTY && !process.env.FORCE_COLOR)) { process.env.NO_COLOR = '1'; delete process.env.FORCE_COLOR; }
   const command = args._[0] || (args.help ? 'help' : args.version ? 'version' : 'tui');
   const json = args.json === true;
-  if (command !== 'dsh-plugin' && command !== 'help' && command !== 'version' && command !== 'status' && command !== 'overview' && command !== 'doctor' && args['skip-dsh-plugin'] !== true) {
+  if (!['dsh-plugin', 'help', 'version', 'status', 'overview', 'doctor', 'hook', 'hooks'].includes(command) && args['skip-dsh-plugin'] !== true) {
     try { await require('./lib/dsh-plugin').offerFirstRun(); }
     catch (error) { process.stderr.write(`cr: DSH 插件自动安装未完成：${error.message}\n手动重试：cr dsh-plugin install --profile <名称>\n`); }
   }
@@ -100,6 +101,12 @@ async function dispatch(argv = process.argv.slice(2)) {
       }
       case 'harness': {
         return await require('./lib/commands/harness').harnessCommand(args, { json });
+      }
+      case 'hook': {
+        return await require('./lib/commands/hook').hookCommand(args, { json });
+      }
+      case 'hooks': {
+        return await require('./lib/commands/hooks').hooksCommand(args, { json });
       }
       case 'version': {
         const status = require('./lib/commands/status');

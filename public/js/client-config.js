@@ -1,6 +1,9 @@
 (function (root) {
   'use strict';
 
+  // Browser pages provide a translator; CLI/TUI callers load this file in Node.
+  const t = (value, ...args) => typeof root.t === 'function' ? root.t(value, ...args) : String(value);
+
   const DEFAULT_MODEL = 'claude-fable-5';
   const GEMINI_MODEL = 'gemini-2.5-pro';
   const DEFAULT_MODEL_BY_TOOL = Object.freeze({ gemini_cli: GEMINI_MODEL });

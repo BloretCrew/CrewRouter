@@ -1,0 +1,86 @@
+'use strict';
+
+const { createContext } = require('../context');
+const { printJson, success } = require('../output');
+const { version } = require('../version');
+const { normalizeHook } = require('../hooks/events');
+const { reportHook, clientSender } = require('../hooks/reporter');
+
+const STDIN_LIMIT = 64 * 1024;
+const STDIN_TIMEOUT_MS = 1000;
+
+function readStdin({ limit = STDIN_LIMIT, timeoutMs = STDIN_TIMEOUT_MS } = {}) {
+  return new Promise(resolve => {
+    if (process.stdin.isTTY) return resolve('');
+    let text = '';
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      process.stdin.removeAllListeners('data');
+      process.stdin.removeAllListeners('end');
+      process.stdin.removeAllListeners('error');
+      try { process.stdin.pause(); } catch { /* ignore */ }
+      resolve(text.slice(0, limit));
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', chunk => {
+      if (text.length < limit) text += chunk.slice(0, limit - text.length);
+      if (text.length >= limit) finish();
+    });
+    process.stdin.on('end', finish);
+    process.stdin.on('error', finish);
+  });
+}
+
+function parsePayload(text) {
+  if (!text || !text.trim()) return null;
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Internal harness hook entrypoint. Always exits 0: a hook must never block or
+ * fail the calling agent. Unavailable delivery is retained in the bounded spool.
+ */
+async function hookCommand(args = {}, { json = false } = {}) {
+  let profileName = 'hook';
+  let result = { ok: false, skipped: true };
+  try {
+    const harness = args.harness || args._[2];
+    const payload = parsePayload(await readStdin());
+    if (!payload) {
+      if (json) printJson(success(profileName, { skipped: true, reason: 'no payload' }));
+      return 0;
+    }
+    const normalized = normalizeHook(payload, harness, args.event, {
+      clientVersion: version,
+    });
+    if (!normalized.harness || !normalized.event) {
+      if (json) printJson(success(profileName, { skipped: true, reason: 'unmapped event' }));
+      return 0;
+    }
+    let send;
+    try {
+      const context = createContext(args);
+      profileName = context.profileName;
+      send = clientSender(context);
+    } catch {
+      send = undefined;
+    }
+    result = await reportHook(normalized, { send });
+  } catch (error) {
+    result = { ok: false, error: error.message || 'hook failed' };
+  }
+  if (json) printJson(success(profileName, result));
+  return 0;
+}
+
+module.exports = { hookCommand, readStdin, parsePayload };

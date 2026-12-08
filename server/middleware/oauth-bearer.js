@@ -86,7 +86,14 @@ function touchOAuthToken(row) {
     .catch(err => Logger.warn('[OAuth鉴权] 更新 last_used_at 失败:', err.message));
 }
 
-module.exports = { oauthBearer, loadOAuthToken, touchOAuthToken };
+/** 检查 token scope 是否满足当前请求端点（供路由级测试与调用方复用） */
+function scopeDecision(scopeValue, req) {
+  const required = requiredScope(req);
+  const granted = Array.isArray(scopeValue) ? scopeValue : String(scopeValue || '').split(/\s+/);
+  return { required, allowed: granted.includes(required) };
+}
+
+module.exports = { oauthBearer, loadOAuthToken, touchOAuthToken, requiredScope, scopeDecision };
 
 async function authenticateOAuthAccessToken(req, res, next) {
   const token = req.headers.authorization.slice('Bearer '.length);
@@ -98,10 +105,11 @@ async function authenticateOAuthAccessToken(req, res, next) {
     const auth = await loadOAuthToken(token);
     if (!auth) return deny(401, 'invalid_token', 'invalid access token');
     const { row, user, scopes } = auth;
-    const required = requiredScope(req);
-    if (!(scopes || String(row.scope || '').split(/\s+/)).includes(required)) {
-      return deny(403, 'insufficient_scope', `token missing required scope: ${required}`);
+    const decision = scopeDecision(scopes || row.scope, req);
+    if (!decision.allowed) {
+      return deny(403, 'insufficient_scope', `token missing required scope: ${decision.required}`);
     }
+    const required = decision.required;
     const proceed = () => {
       req.apiUser.viaOAuth = true;
       req.apiUser.oauthClientId = row.client_id;

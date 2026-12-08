@@ -2,8 +2,8 @@
  * 客户端事件上报接收端（主站专用，demo 分支不挂载）
  *
  * 各 AI 客户端（Claude Code / Qwen Code / OpenCode / Codex / Grok / Hermes /
- * OpenClaw / DeepSeek Harness）通过统一上报器 cr-report.py 将本地 hook 事件
- * （会话开始/结束、工具调用）POST 到本端点，用于控制台「实时活动」看板。
+ * OpenClaw / DeepSeek Harness）通过统一上报器 cr-report.py 或 cr hook 将本地
+ * hook 事件（会话开始/结束、工具调用）POST 到本端点，用于控制台「实时活动」看板。
  *
  * 设计要点：
  *  - 双鉴权：Bearer crh_ 前缀走自有 OAuth access token（middleware/oauth-bearer.js），
@@ -21,10 +21,7 @@ const Logger = require('../logger');
 const { HARNESS_SOURCES, normalizeRequestSource } = require('../utils/request-source');
 const { extractEventIdentity } = require('../utils/session-identity');
 const { oauthBearer } = require('../middleware/oauth-bearer');
-const { requireAuth } = require('../middleware/auth');
 const { createNotification, sendBark } = require('../utils/notifications');
-
-const router = express.Router();
 
 const HARNESS_SET = new Set(HARNESS_SOURCES);
 const EVENT_TYPES = new Set([
@@ -32,6 +29,7 @@ const EVENT_TYPES = new Set([
   'permission_denied', 'notification', 'response_stop', 'response_stop_failure',
   'subagent_start', 'subagent_stop', 'pre_compact', 'post_compact',
 ]);
+const HOOK_HARNESSES = Object.freeze(['claude_code', 'codex', 'qwen_code', 'grok', 'opencode']);
 
 // ---------- 事件推送（订阅规则命中 → 站内通知 + Bark） ----------
 // 频控：同 (userId, harness, sessionId, event) 60 秒内只推一次（内存即可，重启清零可接受）
@@ -112,105 +110,138 @@ function safeDetail(detail, maxBytes = 8192) {
   };
 }
 
-// ---------- 上报 ----------
-// 双鉴权：Bearer crh_ 前缀走自有 OAuth access token，其余回落 API Key 校验
-router.post('/', oauthBearer, async (req, res) => {
-  const body = req.body || {};
-  const harness = normalizeRequestSource(body.harness);
-  const event = strOrNull(body.event, 32);
-  const identity = extractEventIdentity(body);
-
-  if (!harness || !HARNESS_SET.has(harness)) {
-    return res.status(400).json({ ok: false, error: 'invalid harness' });
+/**
+ * 构造路由。默认使用真实数据库与鉴权；测试可注入假 pool / 鉴权 / 写入器。
+ * 上报仍是 fail-open：落库失败只记日志并返回 ok（幂等事件除外）。
+ */
+function createClientEventsRouter({
+  pool: eventPool = pool,
+  ensureSchema = ensureClientEventsSchema,
+  insertEvent = insertClientEvent,
+  notify = notifyHookEvent,
+  auth = oauthBearer,
+} = {}) {
+  const router = express.Router();
+  function clientEventsAuth(req, res, next) {
+    if (req.authUser) { req.apiUser = req.apiUser || { userId: req.authUser.id }; return next(); }
+    return auth(req, res, next);
   }
-  if (!event || !EVENT_TYPES.has(event)) {
-    return res.status(400).json({ ok: false, error: 'invalid event' });
-  }
 
-  try {
-    await ensureClientEventsSchema(pool);
-    // 控制体积：hook 原始输入可能很大（如 Bash 命令全文），截断保护。
-    const payload = safeDetail(body.detail);
-    if (body.machine_id) payload.machine_id = strOrNull(body.machine_id, 32);
-    if (body.machine_name) payload.machine_name = strOrNull(body.machine_name, 64);
-    if (Number.isFinite(Number(body.latency_ms))) payload.latency_ms = Math.max(0, Math.min(600000, Number(body.latency_ms)));
-    const eventId = strOrNull(body.event_id, 128);
-    const userId = req.apiUser?.userId || null;
-    const isRemoteTest = body.remote_test === true;
-    if (eventId) payload.event_id = eventId;
-    if (isRemoteTest) payload.remote_test = true;
-    const timestamp = typeof body.ts === 'number' ? new Date(body.ts < 1e12 ? body.ts * 1000 : body.ts) : null;
-    const inserted = await insertClientEvent(pool, [
-      req.apiUser?.keyId || null, userId, harness, event, identity.sessionId,
-      strOrNull(body.tool_name, 128), strOrNull(body.cwd, 512), timestamp, JSON.stringify(payload),
-      identity.logicalSessionKey, identity.parentSessionKey, identity.sessionIdSource, identity.confidence,
-    ], eventId);
-    if (!inserted) return res.json({ ok: true, duplicate: true });
-  } catch (err) {
-    Logger.error('[客户端事件] 落库失败:', err.message);
-    if (body.event_id) return res.status(500).json({ ok: false, error: 'event persistence failed' });
-  }
-  // 订阅规则推送：异步执行，失败只记日志，绝不阻塞客户端上报应答
-  if (req.apiUser?.userId && body.remote_test !== true) {
-    notifyHookEvent({
-      userId: req.apiUser.userId,
-      harness,
-      event,
-      sessionId: identity.sessionId,
-      toolName: strOrNull(body.tool_name, 128),
-      cwd: strOrNull(body.cwd, 512),
-    }).catch(err => Logger.warn(`[客户端事件] 事件推送失败: ${err.message}`));
-  }
-  // 无 event_id 的旧客户端仍保持 fail-open；幂等事件的错误已明确报告。
-  res.json({ ok: true });
-});
+  // ---------- 上报 ----------
+  // 双鉴权：Bearer crh_ 前缀走自有 OAuth access token，其余回落 API Key 校验
+  router.post('/', auth, async (req, res) => {
+    const body = req.body || {};
+    const harness = normalizeRequestSource(body.harness);
+    const event = strOrNull(body.event, 32);
+    const identity = extractEventIdentity(body);
 
-// ---------- 客户端能力与最近事件（只读、最小字段） ----------
-function clientEventsAuth(req, res, next) { if (req.authUser) { req.apiUser = req.apiUser || { userId: req.authUser.id }; return next(); } return oauthBearer(req, res, next); }
-router.get('/capabilities', clientEventsAuth, (req, res) => res.json({ helper: { event_schema: 1, events: Array.from(EVENT_TYPES) }, server: { event_schema: 1, remote_tests: true } }));
-router.get('/recent-events', clientEventsAuth, async (req, res) => {
-  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
-  try { await ensureClientEventsSchema(pool); const result = await pool.query('SELECT harness, event, session_id, ts FROM client_events WHERE user_id = $1 ORDER BY ts DESC LIMIT $2', [req.apiUser?.userId || null, limit]);
-    res.json({ events: result.rows.map(row => ({ harness: row.harness, event: row.event, session: row.session_id ? String(row.session_id).slice(0, 24) : null, time: row.ts })) });
-  } catch (err) { Logger.error('[客户端事件] recent 查询失败:', err.message); res.status(500).json({ error: 'query failed' }); }
-});
+    if (!harness || !HARNESS_SET.has(harness)) {
+      return res.status(400).json({ ok: false, error: 'invalid harness' });
+    }
+    if (!event || !EVENT_TYPES.has(event)) {
+      return res.status(400).json({ ok: false, error: 'invalid event' });
+    }
 
-// ---------- 看板：最近窗口内各 harness 活跃度 ----------
-router.get('/live', clientEventsAuth, async (req, res) => {
-  const windowSec = Math.min(Math.max(parseInt(req.query.window, 10) || 300, 30), 86400);
-  try {
-    await ensureClientEventsSchema(pool);
-    const agg = await pool.query(
-      `SELECT harness,
-              COUNT(DISTINCT logical_session_id) AS active_sessions,
-              COUNT(*) FILTER (WHERE event = 'tool_use') AS tool_calls,
-              COUNT(*) FILTER (WHERE event IN ('tool_use_failure','response_stop_failure')) AS failure_count,
-              COUNT(*) AS total_events,
-              MAX(ts) AS last_event_at,
-              AVG(CASE WHEN payload->>'latency_ms' ~ '^[0-9]+(\\.[0-9]+)?$' THEN NULLIF((payload->>'latency_ms')::numeric, 0) END) AS avg_latency_ms
-         FROM client_events
-        WHERE user_id = $2 AND ts > now() - ($1 || ' seconds')::interval
-        GROUP BY harness`,
-      [windowSec, req.apiUser.userId]
-    );
-    const sessions = await pool.query(
-      `SELECT DISTINCT ON (logical_session_id)
-              harness, session_id, logical_session_id, cwd, tool_name, ts, payload->>'machine_id' AS machine_id, payload->>'machine_name' AS machine_name
-         FROM client_events
-        WHERE user_id = $2 AND ts > now() - ($1 || ' seconds')::interval AND logical_session_id IS NOT NULL
-        ORDER BY logical_session_id, ts DESC`,
-      [windowSec, req.apiUser.userId]
-    );
-    res.json({
-      window: windowSec,
-      sources: agg.rows.map(row => ({ ...row, failure_count: Number(row.failure_count) || 0, avg_latency_ms: Number(row.avg_latency_ms) || 0, suspected_offline: row.last_event_at ? (Date.now() - new Date(row.last_event_at).getTime() > Math.max(windowSec * 1000, 120000)) : true })),
-      machines: sessions.rows.reduce((out, row) => { const id = row.machine_id || `${row.harness}:unknown`; if (!out[id]) out[id] = { id, name: row.machine_name || '未命名机器', harness: row.harness, last_event_at: row.ts, last_session: row.session_id, failure_count: 0, latency_ms: 0, suspected_offline: Date.now() - new Date(row.ts).getTime() > Math.max(windowSec * 1000, 120000) }; return out; }, {}),
-      sessions: sessions.rows.map(row => ({ ...row, session_id: row.logical_session_id || row.session_id })),
-    });
-  } catch (err) {
-    Logger.error('[客户端事件] live 查询失败:', err.message);
-    res.status(500).json({ error: 'query failed' });
-  }
-});
+    try {
+      await ensureSchema(eventPool);
+      // 控制体积：hook 原始输入可能很大（如 Bash 命令全文），截断保护。
+      const payload = safeDetail(body.detail);
+      if (body.machine_id) payload.machine_id = strOrNull(body.machine_id, 32);
+      if (body.machine_name) payload.machine_name = strOrNull(body.machine_name, 64);
+      if (body.tool_use_id) payload.tool_use_id = strOrNull(body.tool_use_id, 128);
+      if (body.hook_version) payload.hook_version = strOrNull(body.hook_version, 32);
+      if (body.client_version) payload.client_version = strOrNull(body.client_version, 64);
+      if (Number.isFinite(Number(body.latency_ms))) payload.latency_ms = Math.max(0, Math.min(600000, Number(body.latency_ms)));
+      const eventId = strOrNull(body.event_id, 128);
+      const userId = req.apiUser?.userId || null;
+      const isRemoteTest = body.remote_test === true;
+      if (eventId) payload.event_id = eventId;
+      if (isRemoteTest) payload.remote_test = true;
+      const timestamp = typeof body.ts === 'number' ? new Date(body.ts < 1e12 ? body.ts * 1000 : body.ts) : null;
+      const inserted = await insertEvent(eventPool, [
+        req.apiUser?.keyId || null, userId, harness, event, identity.sessionId,
+        strOrNull(body.tool_name, 128), strOrNull(body.cwd, 512), timestamp, JSON.stringify(payload),
+        identity.logicalSessionKey, identity.parentSessionKey, identity.sessionIdSource, identity.confidence,
+      ], eventId);
+      if (!inserted) return res.json({ ok: true, duplicate: true });
+    } catch (err) {
+      Logger.error('[客户端事件] 落库失败:', err.message);
+      if (body.event_id) return res.status(500).json({ ok: false, error: 'event persistence failed' });
+    }
+    // 订阅规则推送：异步执行，失败只记日志，绝不阻塞客户端上报应答
+    if (req.apiUser?.userId && body.remote_test !== true) {
+      notify({
+        userId: req.apiUser.userId,
+        harness,
+        event,
+        sessionId: identity.sessionId,
+        toolName: strOrNull(body.tool_name, 128),
+        cwd: strOrNull(body.cwd, 512),
+      }).catch(err => Logger.warn(`[客户端事件] 事件推送失败: ${err.message}`));
+    }
+    // 无 event_id 的旧客户端仍保持 fail-open；幂等事件的错误已明确报告。
+    res.json({ ok: true });
+  });
 
+  // ---------- 客户端能力与最近事件（只读、最小字段） ----------
+  router.get('/capabilities', clientEventsAuth, (req, res) => res.json({
+    helper: {
+      event_schema: 2,
+      events: Array.from(EVENT_TYPES),
+      hooks: { supported: true, transport: 'cr-hook', harnesses: HOOK_HARNESSES },
+    },
+    server: { event_schema: 2, remote_tests: true, hooks: true, local_delivery: false },
+    harnesses: HOOK_HARNESSES,
+  }));
+  router.get('/recent-events', clientEventsAuth, async (req, res) => {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+    try { await ensureSchema(eventPool); const result = await eventPool.query('SELECT harness, event, session_id, ts FROM client_events WHERE user_id = $1 ORDER BY ts DESC LIMIT $2', [req.apiUser?.userId || null, limit]);
+      res.json({ events: result.rows.map(row => ({ harness: row.harness, event: row.event, session: row.session_id ? String(row.session_id).slice(0, 24) : null, time: row.ts })) });
+    } catch (err) { Logger.error('[客户端事件] recent 查询失败:', err.message); res.status(500).json({ error: 'query failed' }); }
+  });
+
+  // ---------- 看板：最近窗口内各 harness 活跃度 ----------
+  router.get('/live', clientEventsAuth, async (req, res) => {
+    const windowSec = Math.min(Math.max(parseInt(req.query.window, 10) || 300, 30), 86400);
+    try {
+      await ensureSchema(eventPool);
+      const agg = await eventPool.query(
+        `SELECT harness,
+                COUNT(DISTINCT logical_session_id) AS active_sessions,
+                COUNT(*) FILTER (WHERE event = 'tool_use') AS tool_calls,
+                COUNT(*) FILTER (WHERE event IN ('tool_use_failure','response_stop_failure')) AS failure_count,
+                COUNT(*) AS total_events,
+                MAX(ts) AS last_event_at,
+                AVG(CASE WHEN payload->>'latency_ms' ~ '^[0-9]+(\\.[0-9]+)?$' THEN NULLIF((payload->>'latency_ms')::numeric, 0) END) AS avg_latency_ms
+           FROM client_events
+          WHERE user_id = $2 AND ts > now() - ($1 || ' seconds')::interval
+          GROUP BY harness`,
+        [windowSec, req.apiUser.userId]
+      );
+      const sessions = await eventPool.query(
+        `SELECT DISTINCT ON (logical_session_id)
+                harness, session_id, logical_session_id, cwd, tool_name, ts, payload->>'machine_id' AS machine_id, payload->>'machine_name' AS machine_name
+           FROM client_events
+          WHERE user_id = $2 AND ts > now() - ($1 || ' seconds')::interval AND logical_session_id IS NOT NULL
+          ORDER BY logical_session_id, ts DESC`,
+        [windowSec, req.apiUser.userId]
+      );
+      res.json({
+        window: windowSec,
+        sources: agg.rows.map(row => ({ ...row, failure_count: Number(row.failure_count) || 0, avg_latency_ms: Number(row.avg_latency_ms) || 0, suspected_offline: row.last_event_at ? (Date.now() - new Date(row.last_event_at).getTime() > Math.max(windowSec * 1000, 120000)) : true })),
+        machines: sessions.rows.reduce((out, row) => { const id = row.machine_id || `${row.harness}:unknown`; if (!out[id]) out[id] = { id, name: row.machine_name || '未命名机器', harness: row.harness, last_event_at: row.ts, last_session: row.session_id, failure_count: 0, latency_ms: 0, suspected_offline: Date.now() - new Date(row.ts).getTime() > Math.max(windowSec * 1000, 120000) }; return out; }, {}),
+        sessions: sessions.rows.map(row => ({ ...row, session_id: row.logical_session_id || row.session_id })),
+      });
+    } catch (err) {
+      Logger.error('[客户端事件] live 查询失败:', err.message);
+      res.status(500).json({ error: 'query failed' });
+    }
+  });
+
+  return router;
+}
+
+const router = createClientEventsRouter();
 module.exports = router;
+module.exports.createClientEventsRouter = createClientEventsRouter;
+module.exports.HOOK_HARNESSES = HOOK_HARNESSES;

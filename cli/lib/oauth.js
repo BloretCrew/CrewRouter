@@ -6,7 +6,7 @@ const { isLoopbackBase } = require('./config');
 const CLIENT_ID = 'crewrouter-cli';
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const LOW_SCOPE = 'gateway:invoke';
-const CLI_SCOPE = `${LOW_SCOPE} console:read console:write keys:manage providers:manage authorizations:manage admin:manage`;
+const CLI_SCOPE = `${LOW_SCOPE} events:report console:read console:write keys:manage providers:manage authorizations:manage admin:manage`;
 
 function sameOrigin(value, base) {
   const url = new URL(value);

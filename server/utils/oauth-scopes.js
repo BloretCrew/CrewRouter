@@ -1,8 +1,10 @@
 'use strict';
 
-const CLI_SCOPES = Object.freeze(['gateway:invoke', 'console:read', 'console:write', 'keys:manage',
+const CLI_SCOPES = Object.freeze(['gateway:invoke', 'events:report', 'console:read', 'console:write', 'keys:manage',
   'providers:manage', 'authorizations:manage', 'admin:manage']);
-const HIGH_RISK_SCOPES = new Set(CLI_SCOPES.slice(2));
+// Reporting usage events is deliberately not high risk; the console/admin scopes are.
+const HIGH_RISK_SCOPES = new Set(['console:read', 'console:write', 'keys:manage',
+  'providers:manage', 'authorizations:manage', 'admin:manage']);
 
 function accountScopes(scope, user) {
   return String(scope || '').split(/\s+/).filter(s => s && (s !== 'admin:manage' || user.is_admin === true));

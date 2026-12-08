@@ -75,6 +75,11 @@ cr sessions [--days N] [--page N] [--json]
 cr sessions messages <KEY> [--page N] [--json]
 
 cr doctor [--json]
+cr hooks status [--json]
+cr hooks install <ID> [--dry-run] [--yes]
+cr hooks uninstall <ID> [--dry-run] [--yes]
+cr hooks flush [--json]
+cr hook --harness <ID>
 cr dsh-plugin status
 cr dsh-plugin install --profile <名称>
 cr dsh-plugin uninstall --profile <名称> [--yes]
@@ -116,6 +121,22 @@ CR_THEME / CR_PALETTE / CR_COLOR_SCHEME
 ```
 
 仅日志命令可使用 `-f` 跟随；删除/变更命令默认需要 `--yes`。全屏 TUI 支持键盘、方向键、鼠标、`q` 退出；非 TTY 默认退化为 JSON 状态查询。TUI 顶部设“控制台/管理后台”双Tab，按网页对应区域切换左侧子导航；“管理后台”仅在登录状态确认具有管理员权限后显示；网页 `home` 旧入口映射到模型库，管理员策略下的成员/审批/客户端/通知/设置作为策略子页呈现。当前覆盖模型库/模型、上游、API Key、用量、项目、排行榜、积分/余额与限额、操作日志、提示词、会话、Agent 管理历史（只读）、用户与 Team、安全策略、错误日志及部分设置。已提供的主要交互包括搜索/筛选/分页、Key 模型队列与标签管理、OAuth 授权吊销、项目和排行榜筛选、用量延迟/消息分析/调用记录/实时活动快照、提示词历史详情与注入条目启停/Key 绑定、缓存会话摘要查看、错误详情、Team 成员/限额/模型授权、策略设置/成员/审批/通知渠道、邀请列表与确认撤销、个人通知和安全设置入口；有副作用的写操作会显示确认。管理员页面要求 CLI 已确认管理员身份，最终权限仍由服务端端点校验。策略页含成员、审批、客户端统计、通知渠道和策略设置等子页；客户端拦截快捷写入和紧急停止未开放，避免误改实时流量规则。API Key 支持定时启停、Fusion 配置、完整明文查看与多客户端配置生成；策略支持作用域选择、版本回滚、导入导出与分组；统计支持调用记录 CSV、聚合 JSON 与额度周期报告导出；模型库支持供应商/模型隐藏、系列图标、24 小时在线率与按参考价批量调价；用量表支持列排序，日志详情展示模型身份核验与自定义提示词；OAuth 应用支持图标路径，插件私有数据可逐键删除；供应商页支持批量同步上游模型、默认/CPA 额度脚本以及 Codex/SuperGrok/OpenCode 配置导入；跟踪报告可查看并导出 JSON/CSV。终端按列宽自适应信息层级，不追求浏览器像素级效果。我的上游供应商支持编辑（API Key 留空保留已有密钥）；“我的模型”支持完整表单编辑、确认删除及批量启停/编辑/删除，批量选择使用 TUI 多选对话框。仍未等价移植的网页能力包括一键更新安装/重启、头像上传与 Passkey 注册等浏览器专属流程、模型指纹归因检测的发起（仅提供网页入口），以及 Liquid Glass 的像素级视觉细节。本机服务和 profile 管理为 CLI 专属页面。
+
+### Harness Hook 上报
+
+`cr` 可以为本地 Harness 安装轻量 Hook。Hook 只把原生事件 JSON 通过 stdin 交给 `cr hook`；`cr` 负责事件名映射、脱敏、稳定 `event_id`、离线 spool 和上报到 `/api/client-events`。服务端仍负责订阅规则与通知发送。
+
+支持的 P1 客户端：`claude-code`、`codex`、`qwen-code`、`grok`、`opencode`。
+
+```bash
+cr hooks status
+cr hooks install claude-code --dry-run   # 默认就是 dry-run，不写文件
+cr hooks install claude-code --yes       # 合并已有 Hook，必要时备份
+cr hooks uninstall claude-code --yes     # 只移除 CrewRouter 条目
+cr hooks flush                           # 补发离线 spool
+```
+
+安装会保留用户已有的其他 Hook。JSON 配置写入前会创建 `*.bak.<时间戳>` 备份，文件权限为 `0600`；OpenCode 使用受托管标记的 `plugins/crewrouter.js`。`cr hook` 始终退出 `0`，即使未登录或服务器不可达；事件会留在 `~/.cache/crewrouter/hook-spool/`（目录 `0700`、文件 `0600`，最多 500 条或 5 MiB），之后由 `cr hooks flush` 重试。`CR_HOOK_HOME` 可替换探测的用户主目录，`CR_HOOK_SPOOL_DIR` 可替换 spool 目录。
 
 ### DSH 插件自动安装
 

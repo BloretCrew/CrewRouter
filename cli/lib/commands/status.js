@@ -50,6 +50,13 @@ DSH 插件：
   cr dsh-plugin install --profile <名称>
   cr dsh-plugin uninstall --profile <名称> [--yes]
 
+Harness Hook：
+  cr hooks status [--json]
+  cr hooks install <ID> [--dry-run] [--yes]
+  cr hooks uninstall <ID> [--dry-run] [--yes]
+  cr hooks flush [--json]
+  cr hook --harness <ID>          内部入口：从 stdin 读取原生 hook JSON 并上报
+
 其他：
   cr doctor [--json]
   cr version
