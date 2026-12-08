@@ -88,7 +88,8 @@ async function rebuild(db, series, linkRequests, options) {
     baseline = item;
   }
   for (const sample of samples) {
-    const item = { ...sample.snapshot, sample_id: sample.id, observation_id: sample.observation_id, observed_at: iso(sample.observed_at), quality: json(sample.snapshot.quality) };
+    // 旧样本（quota_cycle_samples.snapshot 加列前写入）为 NULL，按空快照处理
+    const item = { ...(sample.snapshot ?? {}), sample_id: sample.id, observation_id: sample.observation_id, observed_at: iso(sample.observed_at), quality: json(sample.snapshot?.quality) };
     const event = classify(previous, item);
     const usedPercent = percent(item);
     if (cycle && isCycleBoundary(event)) {

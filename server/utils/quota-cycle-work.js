@@ -20,7 +20,10 @@ async function lockObservationSeries(db, seriesKeys) {
 }
 
 async function lockReconciliationSeries(db, series, now) {
-  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(series)]);
+  // 试锁：系列正被采集/请求事务占用时直接跳过，下一轮再对账，避免 2s lock_timeout 反复失败
+  const { rows: [{ locked }] } = await db.query(
+    'SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked', [JSON.stringify(series)]);
+  if (!locked) return null;
   const { rows: [state] } = await db.query(`SELECT request_dirty,rebuild_required,CASE WHEN request_dirty THEN EXISTS(
     SELECT 1 FROM quota_cycle_dirty_attempts WHERE account_id=$1
   ) ELSE FALSE END AS has_dirty_attempts

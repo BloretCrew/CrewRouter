@@ -489,7 +489,9 @@ function startWorker(options = {}) {
         nextRun = Date.now() + config.worker_interval_ms;
         await runWorker(options);
         await require('./quota-cycle-analysis').reconcileCycles(db, { reconciliationSeconds:config.reconciliation_seconds });
-      } catch { Logger.warn('[请求额度] worker 执行失败'); }
+      } catch (error) {
+        Logger.warn(`[请求额度] worker 执行失败: ${error?.code ? `[${error.code}] ` : ''}${error?.message || error}`);
+      }
       finally {
         ticking = false;
         workerRunPromise = null;
