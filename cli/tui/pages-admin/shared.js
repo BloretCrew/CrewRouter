@@ -31,7 +31,12 @@ function collectionPage({ id, label, description, path, pick, map, actions = [] 
 }
 
 const array = value => Array.isArray(value) ? value : [];
-const modelMultiplierLabel = value => `计费倍率 ×${Number(value || 1).toFixed(2)}`;
+const modelMultiplierValue = value => {
+  const raw = value === null || value === undefined || value === '' ? 1 : Number(value);
+  const number = Number.isFinite(raw) && raw >= 0 ? raw : 1;
+  return number === 0 ? '无限制' : `×${number.toFixed(2)}`;
+};
+const modelMultiplierLabel = value => `计费倍率 ${modelMultiplierValue(value)}`;
 const clientSourceLabel = value => ({ claude_code: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', grok: 'Grok', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness', unknown: '未知客户端' })[String(value || '').toLowerCase()] || value || '未知客户端';
 const itemsOf = payload => Array.isArray(payload) ? payload : array(payload && (payload.items || payload.records || payload.data));
 const display = (...values) => values.map(value => String(value || '').trim()).filter(Boolean).join(' · ');
@@ -104,4 +109,4 @@ async function runRetentionTask(api, ctx, kind, dryRun) {
 }
 
 
-module.exports = { fs, path, text, barSpans, sparklineSpans, kpiCard, verticalBarChartRows, stackedBarSpans, formatBigNumber, formatCost, formatTime, asRows, collectionPage, array, modelMultiplierLabel, clientSourceLabel, itemsOf, display, editOAuthClient, runRetentionTask };
+module.exports = { fs, path, text, barSpans, sparklineSpans, kpiCard, verticalBarChartRows, stackedBarSpans, formatBigNumber, formatCost, formatTime, asRows, collectionPage, array, modelMultiplierLabel, modelMultiplierValue, clientSourceLabel, itemsOf, display, editOAuthClient, runRetentionTask };

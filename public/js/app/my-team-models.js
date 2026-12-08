@@ -63,7 +63,7 @@
                 <td><div class="up-cell-id up-mono" title="${escapeHtml(m.upstream_model_id || m.name || m.id)}">${escapeHtml(m.upstream_model_id || m.name || m.id)}</div></td>
                 <td>${renderProviderNameTag(m.provider_name || m.provider) || '—'}</td>
                 <td>${m.series ? `<span class="blora-tag" data-variant="neutral">${escapeHtml(m.series)}</span>` : '—'}</td>
-                <td>×${parseFloat(m.model_multiplier || 1.0).toFixed(2)}</td>
+                <td>${window.ModelMultiplier.format(m.model_multiplier)}</td>
                 <td>${m.enabled !== false
                   ? `<span class="blora-tag" data-variant="success">${t('启用')}</span>`
                   : `<span class="blora-tag" data-variant="neutral">${t('禁用')}</span>`}</td>
@@ -166,8 +166,8 @@
       });
 
       if (sort === 'name_asc') list = [...list].sort((a, b) => String(a.alias || a.name || a.id).localeCompare(String(b.alias || b.name || b.id)));
-      else if (sort === 'price_asc') list = [...list].sort((a, b) => (parseFloat(a.model_multiplier || 1) - parseFloat(b.model_multiplier || 1)));
-      else if (sort === 'price_desc') list = [...list].sort((a, b) => (parseFloat(b.model_multiplier || 1) - parseFloat(a.model_multiplier || 1)));
+      else if (sort === 'price_asc') list = [...list].sort((a, b) => (window.ModelMultiplier.number(a.model_multiplier) - window.ModelMultiplier.number(b.model_multiplier)));
+      else if (sort === 'price_desc') list = [...list].sort((a, b) => (window.ModelMultiplier.number(b.model_multiplier) - window.ModelMultiplier.number(a.model_multiplier)));
 
       this._myTeamModelsFiltered = list;
       this._renderMyTeamModels(this._myTeamModelsFiltered);

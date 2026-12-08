@@ -96,7 +96,7 @@
       setHTML(container, `<div class="admin-card-grid">${pageModels.map(model => {
         const inputPrice = parseFloat(model.input_price_per_1k_tokens || 0);
         const outputPrice = parseFloat(model.output_price_per_1k_tokens || 0);
-        const multiplier = parseFloat(model.model_multiplier || 1.0);
+        const multiplier = window.ModelMultiplier.format(model.model_multiplier);
         const rpm = parseInt(model.rate_limit_rpm) || 0;
         const tpm = parseInt(model.rate_limit_tpm) || 0;
         const thinkingName = model.thinking_model_id ? (modelNameMap[model.thinking_model_id] || t('(未知)')) : null;
@@ -130,7 +130,7 @@
                 </div>
                 <div>
                   <div style="font-size:11px;color:var(--muted-foreground);">${t('倍率')}</div>
-                  <div style="font-size:13px;font-weight:500;">${multiplier.toFixed(2)}×</div>
+                  <div style="font-size:13px;font-weight:500;">${multiplier}</div>
                 </div>
               </div>
               ${(thinkingName || nonThinkingName) ? `

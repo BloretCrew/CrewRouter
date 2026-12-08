@@ -61,6 +61,7 @@
   <script src="/js/liquid-glass.js?v=lg-25" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <script src="/js/i18n.js?v=restore-0930-20261003"></script>
+  <script src="/js/shared/model-multiplier.js?v=unlimited-multiplier-20261208"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
     (function() {
@@ -1914,8 +1915,8 @@
           </span></small>
           <div class="form-group">
             <label for="modelMultiplier"><span data-i18n="倍率">倍率</span></label>
-            <input type="number" id="modelMultiplier" class="input" step="0.01" value="1.0">
-            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1">模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1</span></small>
+            <input type="number" id="modelMultiplier" class="input" min="0" step="0.01" value="1.0">
+            <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1；设为 0 表示无限制">模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1；设为 0 表示无限制</span></small>
           </div>
         </div>
         <div style="border-top:1px solid var(--border);margin:16px 0;padding-top:16px;">

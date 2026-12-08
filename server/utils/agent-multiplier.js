@@ -13,6 +13,8 @@
  * 本模块只处理 model_multiplier，不修改 completion_multiplier、价格列或计费公式。
  */
 
+const { normalizeModelMultiplier } = require('./billing');
+
 const MAX_BATCH = 100;
 const MIN_MULTIPLIER = 0.0001;
 const MAX_MULTIPLIER = 10000;
@@ -76,7 +78,7 @@ function normalizeModel(row) {
     providerName: row.provider_name || row.provider || '',
     providerEnabled: row.provider_enabled !== false,
     enabled: row.enabled === true,
-    currentMultiplier: Number(row.model_multiplier || 1),
+    currentMultiplier: normalizeModelMultiplier(row.model_multiplier),
     inputPrice: Number(row.input_price_per_1k_tokens || 0),
     outputPrice: Number(row.output_price_per_1k_tokens || 0),
     cachedOutputPrice: Number(row.cached_output_price_per_1k_tokens || 0)
@@ -396,7 +398,7 @@ async function applyMultiplierBatch(db, args) {
     'SELECT id, model_multiplier FROM models WHERE id = ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE',
     [ids]
   );
-  const byId = new Map(rows.rows.map(row => [row.id, Number(row.model_multiplier)]));
+  const byId = new Map(rows.rows.map(row => [row.id, normalizeModelMultiplier(row.model_multiplier)]));
   if (byId.size !== ids.length) {
     const error = new Error('模型不存在或已被删除');
     error.code = 'model_not_found';

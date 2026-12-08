@@ -2090,6 +2090,8 @@
   "无可退款余额": "No refundable balance",
   "暂无匹配的模型": "No matching models",
   "不限制": "Unlimited",
+  "无限制": "Unlimited",
+  "模型越贵倍率越高。例如 GPT-4 设为 10，GPT-3.5 设为 1；设为 0 表示无限制": "Pricier models get higher multipliers. e.g. GPT-4 = 10, GPT-3.5 = 1; set 0 for unlimited",
   "暂无": "None",
   "固定": "Static",
   "未找到匹配的供应商": "No matching providers found",

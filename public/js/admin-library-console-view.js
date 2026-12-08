@@ -8,6 +8,7 @@
   const button = (action, label, id = '') => `<button type="button" class="blora-button aml-button" data-variant="secondary" data-size="sm" data-action="${action}" data-id="${esc(id)}">${html(label)}</button>`;
   const icon = '<span class="ml-collapse-icon aml-chevron" aria-hidden="true"><span class="collapse-icon" data-fluent-icon="chevron-down-16-regular" data-fluent-size="16" aria-hidden="true"></span></span>';
   const formatLabel = format => ({ openai: 'Chat Completions', responses: 'Responses', anthropic: 'Anthropic', gemini: 'Gemini' }[String(format || '').toLowerCase()] || format || '');
+  const multiplierLabel = value => (window.ModelMultiplier ? window.ModelMultiplier.label(value) : String(value ?? ''));
 
   function menu(items, label = text('更多操作')) {
     return `<blora-dropdown class="library-more-menu" align="end"><button slot="trigger" type="button" class="blora-button library-more-trigger ml-library-more-trigger" data-variant="outline" data-size="sm" aria-label="${html(label)}">${html(label)}⌄</button>${items.map(([action, name, id = '']) => `<blora-dropdown-item value="admin-library:${esc(encodeURIComponent(JSON.stringify([action, id])))}">${html(name)}</blora-dropdown-item>`).join('')}</blora-dropdown>`;
@@ -103,7 +104,7 @@
           ${model.series ? `<span class="blora-tag" data-variant="neutral">${esc(model.series)}</span>` : ''}
         </div>
         ${model.description ? `<div class="model-library-item-desc">${esc(model.description)}</div>` : ''}
-        <div class="model-library-item-price aml-card-meta">${hasPrice ? `<span class="model-price-item ml-model-price-item">${html('输入价/百万Token')} ${input == null ? '—' : `¥${esc(input)}`} · ${html('输出价/百万Token')} ${output == null ? '—' : `¥${esc(output)}`}</span>` : `<span class="model-price-item ml-model-price-item">${html('价格未设置')}</span>`}${model.model_multiplier != null ? `<span class="model-price-item model-price-value ml-model-price-value">${html('倍率 {multiplier}', { multiplier: model.model_multiplier })}</span>` : ''}</div>
+        <div class="model-library-item-price aml-card-meta">${hasPrice ? `<span class="model-price-item ml-model-price-item">${html('输入价/百万Token')} ${input == null ? '—' : `¥${esc(input)}`} · ${html('输出价/百万Token')} ${output == null ? '—' : `¥${esc(output)}`}</span>` : `<span class="model-price-item ml-model-price-item">${html('价格未设置')}</span>`}${model.model_multiplier != null ? `<span class="model-price-item model-price-value ml-model-price-value">${html('倍率 {multiplier}', { multiplier: multiplierLabel(model.model_multiplier) })}</span>` : ''}</div>
       </div>
       <div class="model-library-item-actions aml-card-actions">
         <blora-switch role="switch" class="aml-model-switch" aria-checked="${enabled}" ${enabled ? 'checked' : ''} aria-label="${html(library.teamId ? 'TEAM 授权 {name}' : '系统启用 {name}', { name })}" data-action="toggle-model" data-id="${esc(id)}" data-enabled="${!enabled}" ${switchDisabled ? 'disabled' : ''} data-system-locked="${locked}"></blora-switch>

@@ -40,7 +40,7 @@ async _expandLibraryProvidersInitial(container) {
         }
       }
       const isCurrent = (currentModel && String(currentModel.id) === String(modelId)) || inQueue;
-      const modelMult = parseFloat(model.model_multiplier || 1.0);
+      const modelMult = window.ModelMultiplier.format(model.model_multiplier);
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
       const providerId = model.provider_id || model.provider || '';
@@ -121,7 +121,7 @@ async _expandLibraryProvidersInitial(container) {
           <div class="model-library-item-price">
             <span class="model-price-item">
               <span class="model-price-label">${t('倍率')}</span>
-              <span class="model-price-value">×${modelMult.toFixed(2)}</span>
+              <span class="model-price-value">${modelMult}</span>
             </span>
           </div>
           ${isKeyPicker ? '' : `<div class="trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>`}
@@ -168,7 +168,7 @@ async _expandLibraryProvidersInitial(container) {
         }
       }
       const isCurrent = (currentModel && String(currentModel.id) === String(modelId)) || inQueue;
-      const modelMult = parseFloat(model.model_multiplier || 1.0);
+      const modelMult = window.ModelMultiplier.format(model.model_multiplier);
       const isModelHidden = !!model.is_hidden;
       const isStarred = !!model.is_starred;
       const providerId = model.provider_id || model.provider || '';
@@ -250,7 +250,7 @@ async _expandLibraryProvidersInitial(container) {
           <div class="model-library-item-price">
             <span class="ml-model-price-item">
               <span class="ml-model-price-label">${t('倍率')}</span>
-              <span class="ml-model-price-value">×${modelMult.toFixed(2)}</span>
+              <span class="ml-model-price-value">${modelMult}</span>
             </span>
           </div>
           ${isKeyPicker ? '' : `<div class="ml-trace-latest" data-trace-latest="${escapeHtml(modelId)}"></div>`}

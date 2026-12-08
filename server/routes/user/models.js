@@ -10,6 +10,7 @@ const { pool } = require('../../models/database');
 const { requireAuth, requireProviderAccessContext } = require('../../middleware/auth');
 const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
+const { normalizeModelMultiplier } = require('../../utils/billing');
 
 const { checkModelOwnership, getUserPersonalTeam } = require('./shared');
 
@@ -65,7 +66,7 @@ router.post('/models', requireAuth, async (req, res) => {
       rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0,
       model_price || 0, billing_mode || 'ratio',
-      model_multiplier || 1.0, completion_multiplier || 1.0,
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0,
       upstreamModelId, thinking_model_id || '', non_thinking_model_id || '',
       req.personalProviderManager ? null : req.authUser.id]);
 
@@ -118,7 +119,7 @@ router.put('/models/:id', requireAuth, auditMiddleware(ACTIONS.USER_MODEL_UPDATE
       rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0,
       model_price || 0, billing_mode || 'ratio',
-      model_multiplier || 1.0, completion_multiplier || 1.0,
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0,
       upstreamModelId, thinking_model_id || '', non_thinking_model_id || '']);
 
     Logger.info(`[用户编辑模型] 用户 ${req.authUser.username} 编辑了模型 ${modelId}`);

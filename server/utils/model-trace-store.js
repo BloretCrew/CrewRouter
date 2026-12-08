@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomUUID, createHash } = require('crypto');
-const { calculateCost } = require('./billing');
+const { calculateCost, normalizeModelMultiplier } = require('./billing');
 const { moneyToString } = require('./money');
 const { checkQuotaRules } = require('./points-deduct');
 const MAX_OUTPUT_TOKENS = 4096;
@@ -112,7 +112,7 @@ function createStore({ pool, getKeys }) {
       const target = { model_id: model.id, model_name: model.name, upstream_model_id: model.upstream_model_id || model.name || model.id,
         provider_id: model.provider_id, provider_name: model.provider_name, key_id,
         key_label: entry.label || `Key ${getKeys(model).findIndex(item => keyId(item.key) === key_id) + 1}`,
-        protocol: model.format || 'openai', model_multiplier: Number(model.model_multiplier) || 1,
+        protocol: model.format || 'openai', model_multiplier: normalizeModelMultiplier(model.model_multiplier),
         configuration_hash: configurationHash(model), path: 'provider_direct', max_output_tokens: MAX_OUTPUT_TOKENS, timeout_ms: 60000 };
       return (await db.query(`INSERT INTO model_trace_jobs(id,user_id,team_id,model_id,provider_id,idempotency_key,parent_job_id,target,version)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [randomUUID(), userId, model.team_id, model.id, model.provider_id, body.idempotency_key, body.parent_job_id || null, target, version])).rows[0];

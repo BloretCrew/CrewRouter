@@ -39,7 +39,7 @@
     _renderTeamModelLibraryItem(teamId, m) {
       const displayName = this._teamModelDisplayName(m);
       const modelId = m.model_id;
-      const modelMult = parseFloat(m.model_multiplier || 1.0);
+      const modelMult = window.ModelMultiplier.format(m.model_multiplier);
       const isDisabled = !m.enabled;
       const isProviderDisabled = m.provider_enabled === false;
 
@@ -64,7 +64,7 @@
             <div class="model-library-item-price">
               <span class="model-price-item">
                 <span class="model-price-label">${t('倍率')}</span>
-                <span class="model-price-value">×${modelMult.toFixed(2)}</span>
+                <span class="model-price-value">${modelMult}</span>
               </span>
               ${m.input_price_per_1k_tokens != null ? `
                 <span class="model-price-item">

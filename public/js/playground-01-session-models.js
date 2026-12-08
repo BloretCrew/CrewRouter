@@ -43,8 +43,8 @@
           const id = this.escapeHtml(String(m.id || ''));
           const label = this.escapeHtml(String(m.name || m.id || ''));
           const providerLabel = this.escapeHtml(String(provider || t('其他')));
-          const mult = Number(m.model_multiplier || 1.0);
-          html += `<blora-option value="${id}">${label} · ${providerLabel} (×${mult.toFixed(2)})</blora-option>`;
+          const mult = window.ModelMultiplier.format(m.model_multiplier);
+          html += `<blora-option value="${id}">${label} · ${providerLabel} (${mult})</blora-option>`;
         });
       }
       setHTML(select, html);
@@ -58,7 +58,7 @@
       this.modelInfo = {};
       this.models.forEach(m => {
         this.modelPricing[m.id] = {
-          multiplier: Number(m.model_multiplier || 1.0)
+          multiplier: window.ModelMultiplier.number(m.model_multiplier)
         };
         this.modelInfo[m.id] = {
           name: m.name,

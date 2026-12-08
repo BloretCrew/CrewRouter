@@ -70,6 +70,15 @@ function estimateImageTokens(body, perImage = DEFAULT_IMAGE_TOKEN_ESTIMATE) {
 }
 
 /**
+ * 倍率为 0 表示不消耗积分（无限制）；缺失或非法值回退为 1。
+ */
+function normalizeModelMultiplier(value) {
+  if (value === null || value === undefined || value === '') return 1.0;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : 1.0;
+}
+
+/**
  * Calculate weighted tokens and points cost for a single API request.
  *
  * @param {object} modelConfig - Model configuration from DB
@@ -84,8 +93,8 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
     cachedTokens = 0
   } = tokenUsage;
 
-  // 唯一倍率系数
-  const multiplier = parseFloat(modelConfig.model_multiplier) || 1.0;
+  // 唯一倍率系数；0 表示无限制（不消耗积分）
+  const multiplier = normalizeModelMultiplier(modelConfig.model_multiplier);
 
   // 计算输入 token（区分缓存命中和未命中）
   const cachedInputTokens = Math.min(cachedTokens, promptTokens);
@@ -134,6 +143,7 @@ function calculateCost(modelConfig, tokenUsage, requestBody) {
 
 module.exports = {
   calculateCost,
+  normalizeModelMultiplier,
   countImageBlocks,
   estimateImageTokens,
   CACHE_HIT_DISCOUNT,

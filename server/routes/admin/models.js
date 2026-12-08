@@ -13,6 +13,7 @@ const { requireAuth, requireAdmin, requireProviderManager } = require('../../mid
 const Logger = require('../../logger');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const { normalizeTestUserAgent } = require('../../utils/model-test');
+const { normalizeModelMultiplier } = require('../../utils/billing');
 
 const { addModelsToFrontierTeams, purgeModelsCompletely } = require('./shared');
 
@@ -73,7 +74,7 @@ router.post('/models', requireAuth, requireProviderManager, auditMiddleware(ACTI
         forward_reasoning_effort = EXCLUDED.forward_reasoning_effort
     `, [modelId, name, provider, series || '', description, enabled === undefined ? null : enabled, input_price_per_1k_tokens || 0, output_price_per_1k_tokens || 0, cached_output_price_per_1k_tokens || 0, reference_input_price_per_1k_tokens || 0, reference_output_price_per_1k_tokens || 0, reference_cached_output_price_per_1k_tokens || 0, rate_limit_rpm || 0, rate_limit_tpm || 0, icon_url || '', alias || '',
       completion_ratio || 1.0, image_ratio || 0.0, audio_ratio || 0.0, model_price || 0, billing_mode || 'ratio', thinking_model_id || '', non_thinking_model_id || '',
-      model_multiplier || 1.0, completion_multiplier || 1.0, upstreamModelId, forward_reasoning_effort === true]);
+      normalizeModelMultiplier(model_multiplier), completion_multiplier || 1.0, upstreamModelId, forward_reasoning_effort === true]);
 
     if (enabled === false) {
       const keyIds = await clearDisabledModelBindings(client, [modelId]);

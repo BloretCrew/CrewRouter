@@ -1,5 +1,5 @@
 'use strict';
-const { text, formatTime, array, modelMultiplierLabel, itemsOf, display, fs, path } = require('./shared');
+const { text, formatTime, array, modelMultiplierLabel, modelMultiplierValue, itemsOf, display, fs, path } = require('./shared');
 const { progressSpans, uptimeSpans } = require('../graphics');
 
 async function saveTraceReportExport(ctx, api, publicId, format) {
@@ -276,7 +276,7 @@ module.exports = (runtime, adminOnly) => ({
           const badgeSpans = [
             testSpan,
             ...(item.series ? [{ text: `  [${item.series}]`, fg: 'dim' }] : []),
-            { text: `  ×${Number(item.model_multiplier || 1).toFixed(2)}`, fg: 'amber' },
+            { text: `  ${modelMultiplierValue(item.model_multiplier)}`, fg: 'amber' },
             ...(item.is_hidden ? [{ text: '  [已隐藏]', fg: 'amber' }] : []),
           ];
           const detailText = [

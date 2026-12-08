@@ -211,7 +211,7 @@
           this.totalTokens += estTotal;
           document.getElementById('pgTokens').textContent = this.totalTokens.toLocaleString();
           const pricing = this.modelPricing?.[model];
-          const multiplier = pricing?.multiplier || 1.0;
+          const multiplier = pricing?.multiplier ?? 1.0;
           if (multiplier > 0) {
             const weightedTokens = Math.round((estPrompt + estCompletion) * multiplier);
             const cost = weightedTokens / 1000000;

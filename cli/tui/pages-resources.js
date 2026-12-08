@@ -687,7 +687,7 @@ function personalModelDetail(model) {
   return [
     `显示名称：${item.alias || item.name || '未命名'}`, `上游模型ID：${item.upstream_model_id || item.name || item.id || '—'}`,
     `所属供应商：${item.provider_name || item.provider || '未知'}`, `模型系列：${item.series || '无'}`,
-    `状态：${item.enabled === false ? '已停用' : '已启用'}`, `计费倍率：×${Number(item.model_multiplier || 1).toFixed(2)}`,
+    `状态：${item.enabled === false ? '已停用' : '已启用'}`, `计费倍率：${modelMultiplierValue(item.model_multiplier)}`,
     `回复内容倍率：×${Number(item.completion_multiplier || 1).toFixed(2)}`,
     `输入价格：${price(item.input_price_per_1k_tokens)}`, `输出价格：${price(item.output_price_per_1k_tokens)}`,
     `缓存输出价格：${price(item.cached_output_price_per_1k_tokens)}`,
@@ -700,7 +700,12 @@ function personalModelDetail(model) {
 
 function myUpstreamPage(runtime) {
   const updateLabels = { enabled: '启用状态', input_price_per_1k_tokens: '输入价格（人民币/1,000 Token）', output_price_per_1k_tokens: '输出价格（人民币/1,000 Token）', cached_output_price_per_1k_tokens: '缓存输出价格（人民币/1,000 Token）', series: '模型系列', description: '模型说明', alias: '显示名称/别名' };
-  const modelMultiplierLabel = value => `计费倍率 ×${Number(value || 1).toFixed(2)}`;
+  const modelMultiplierValue = value => {
+    const raw = value === null || value === undefined || value === '' ? 1 : Number(value);
+    const number = Number.isFinite(raw) && raw >= 0 ? raw : 1;
+    return number === 0 ? '无限制' : `×${number.toFixed(2)}`;
+  };
+  const modelMultiplierLabel = value => `计费倍率 ${modelMultiplierValue(value)}`;
   const describeUpdates = updates => Object.entries(updates).map(([name, value]) => `${updateLabels[name] || name}：${name === 'enabled' ? (value ? '启用' : '停用') : value}`).join('\n');
   return {
     id: 'my-upstream', label: '我的上游', description: '管理自有供应商及其模型。',
@@ -947,7 +952,7 @@ function myUpstreamPage(runtime) {
             { key: 'series', label: '系列', ratio: 0.08 }, { key: 'multiplier', label: '倍率', ratio: 0.08 }, { key: 'status', label: '状态', ratio: 0.08 }, { key: 'description', label: '说明', ratio: 0.15 }, { key: 'actions', label: '操作', ratio: 0.15 },
           ], description: `${visibleModels.length}/${models.length} 个模型${modelQuery ? ` · 搜索 ${modelQuery}` : ''}`, rows: visibleModels.length ? visibleModels.map(item => ({
             label: item.alias || item.name || item.id,
-            cells: { name: item.alias || item.name || item.id, upstream_id: item.upstream_model_id || item.name || item.id, provider: item.provider_name || item.provider || '—', series: item.series || '—', multiplier: `×${Number(item.model_multiplier || 1).toFixed(2)}`, status: item.enabled === false ? '已停用' : '已启用', description: item.description || '—', actions: '编辑 / 删除' },
+            cells: { name: item.alias || item.name || item.id, upstream_id: item.upstream_model_id || item.name || item.id, provider: item.provider_name || item.provider || '—', series: item.series || '—', multiplier: modelMultiplierValue(item.model_multiplier), status: item.enabled === false ? '已停用' : '已启用', description: item.description || '—', actions: '编辑 / 删除' },
             detail: item.description,
             run: async ctx => {
             const choice = await ctx.choose(`模型 · ${item.alias || item.name || item.id}`, [{ label: '查看详情', value: 'detail' }, { label: '编辑模型', value: 'edit' }, { label: '发布到默认 Team', value: 'publish' }, { label: '删除模型', value: 'delete' }]);
@@ -963,7 +968,7 @@ function myUpstreamPage(runtime) {
                 { name: 'reference_input_price_per_1k_tokens', label: '参考输入价格（人民币/1,000 Token）', value: String(item.reference_input_price_per_1k_tokens || 0) },
                 { name: 'reference_output_price_per_1k_tokens', label: '参考输出价格（人民币/1,000 Token）', value: String(item.reference_output_price_per_1k_tokens || 0) },
                 { name: 'rate_limit_rpm', label: '每分钟最大请求数（不限制填 0）', value: String(item.rate_limit_rpm || 0) }, { name: 'rate_limit_tpm', label: '每分钟最大 Token 数（不限制填 0）', value: String(item.rate_limit_tpm || 0) },
-                { name: 'model_multiplier', label: '计费倍率', value: String(item.model_multiplier || 1) }, { name: 'completion_multiplier', label: '补全倍率', value: String(item.completion_multiplier || 1) },
+                { name: 'model_multiplier', label: '计费倍率', value: String(item.model_multiplier ?? 1) }, { name: 'completion_multiplier', label: '补全倍率', value: String(item.completion_multiplier ?? 1) },
                 { name: 'thinking_model_id', label: '思考模式模型 ID（可空）', value: item.thinking_model_id || '' }, { name: 'non_thinking_model_id', label: '普通模式模型 ID（可空）', value: item.non_thinking_model_id || '' },
               ]);
               if (!values) return;

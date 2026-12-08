@@ -11,7 +11,7 @@
       document.getElementById('modelDescription').value = model.description || '';
       document.getElementById('modelRateLimitRpm').value = model.rate_limit_rpm || 0;
       document.getElementById('modelRateLimitTpm').value = model.rate_limit_tpm || 0;
-      document.getElementById('modelMultiplier').value = model.model_multiplier || 1.0;
+      document.getElementById('modelMultiplier').value = model.model_multiplier != null && model.model_multiplier !== '' ? model.model_multiplier : 1.0;
       document.getElementById('modelEnabled').value = model.enabled.toString();
       const freEl = document.getElementById('modelForwardReasoningEffort');
       if (freEl) freEl.value = (model.forward_reasoning_effort === true).toString();
@@ -91,7 +91,8 @@
       const description = document.getElementById('modelDescription').value;
       const rate_limit_rpm = parseInt(document.getElementById('modelRateLimitRpm').value);
       const rate_limit_tpm = parseInt(document.getElementById('modelRateLimitTpm').value);
-      const model_multiplier = parseFloat(document.getElementById('modelMultiplier').value) || 1.0;
+      const multiplierInput = parseFloat(document.getElementById('modelMultiplier').value);
+      const model_multiplier = Number.isFinite(multiplierInput) ? multiplierInput : 1.0;
       const enabled = document.getElementById('modelEnabled').value === 'true';
       const thinking_model_id = document.getElementById('modelThinkingModel').value;
       const non_thinking_model_id = document.getElementById('modelNonThinkingModel').value;

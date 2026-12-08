@@ -523,7 +523,7 @@
       const modelId = model.id;
       const selected = this.selectedModels.has(modelId);
       const displayName = this._adminModelDisplayName(model);
-      const modelMult = parseFloat(model.model_multiplier || 1.0);
+      const modelMult = window.ModelMultiplier.format(model.model_multiplier);
       const isDisabled = !model.enabled;
       const rpm = parseInt(model.rate_limit_rpm) || 0;
       const tpm = parseInt(model.rate_limit_tpm) || 0;
@@ -565,7 +565,7 @@
             <div class="model-library-item-price">
               <span class="model-price-item">
                 <span class="model-price-label">${t('倍率')}</span>
-                <span class="model-price-value">×${modelMult.toFixed(2)}</span>
+                <span class="model-price-value">${modelMult}</span>
               </span>
               <span class="model-price-item">
                 <span class="model-price-label">${t('输入')}</span>

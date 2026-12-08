@@ -16,6 +16,7 @@ function fixture(teamAdmin = true) {
   const listeners = new Map();
   const document = { addEventListener: (name, listener) => listeners.set(name, listener), removeEventListener: name => listeners.delete(name) };
   const context = { document, window: { location: { hash: '#adminModelLibrary/team/12' }, confirm: async message => { calls.push({ confirm: message }); return true; } }, URLSearchParams, AbortController, setTimeout, clearTimeout, CustomEvent: class {}, fetch: async (url, options) => { calls.push({ url, options }); return { ok: true, json: async () => url === '/api/admin/teams' ? [{ id: 12, name: '研发', member_count: 3, is_default: true, is_frontier: true }] : { items: [], total: 0, stats: {} } }; } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/shared/model-multiplier.js'), 'utf8'), { window: context.window });
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/js/admin-library-console-view.js'), 'utf8'), context);
   context.window.AdminLibraryConsoleView.shell = markup => markup;
   vm.runInNewContext(source, context);
@@ -76,6 +77,7 @@ test('cards escape content, lock system-disabled TEAM switches and expose shortc
   const priced = lib.card({ model_id: 'm', input_price_per_1k_tokens: 0, output_price_per_1k_tokens: 1.5 });
   assert.match(priced, /输入价\/百万Token ¥0/);
   assert.match(priced, /输出价\/百万Token ¥1\.5/);
+  assert.match(lib.card({ model_id: 'm', model_multiplier: 0 }), /无限制/);
   assert.match(lib.card({ model_id: 'm' }), /价格未设置/);
   assert.match(lib.card({ model_id: 'm', system_enabled: true, team_enabled: false }), /TEAM 未授权/);
   for (const className of ['blora-card model-library-item', 'model-library-item-info', 'model-library-item-name', 'model-item-badges', 'model-library-item-price', 'model-library-item-actions']) assert.ok(html.includes(className));

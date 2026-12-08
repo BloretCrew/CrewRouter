@@ -1,5 +1,5 @@
 'use strict';
-const { kpiCard, array, display, fs, path } = require('./shared');
+const { kpiCard, array, display, fs, path, modelMultiplierValue } = require('./shared');
 const { uptimeSpans } = require('../graphics');
 
 async function writeModelsCsv(ctx, all) {
@@ -36,14 +36,14 @@ module.exports = (runtime, adminOnly) => (adminOnly({
             `输入价格：${input ?? '—'} 元/千 Token`, `输出价格：${output ?? '—'} 元/千 Token`, `缓存输出价格：${cached ?? '—'} 元/千 Token`,
             `参考输入/输出价：${item.reference_input_price_per_1k_tokens ?? '—'} / ${item.reference_output_price_per_1k_tokens ?? '—'} 元/千 Token`,
             item.reference_cached_output_price_per_1k_tokens != null && `参考缓存输出价：${item.reference_cached_output_price_per_1k_tokens} 元/千 Token`,
-            `计费倍率：${Number(item.model_multiplier ?? 1).toFixed(2)} · 输出倍率 ${Number(item.completion_multiplier ?? 1).toFixed(2)}`,
+            `计费倍率：${modelMultiplierValue(item.model_multiplier)} · 输出倍率 ${Number(item.completion_multiplier ?? 1).toFixed(2)}`,
             `速率限制：${Number(item.rate_limit_rpm || 0) || '不限'} 次/分钟 · ${Number(item.rate_limit_tpm || 0) || '不限'} Token/分钟`,
             `状态：${item.enabled === false ? '已停用' : '已启用'}`, `接口测试：${testState}`,
             item.test_error && `测试错误：${String(item.test_error).replace(/\s+/g, ' ').slice(0, 240)}`, item.description && `模型说明：${item.description}`,
           ].filter(Boolean).join('\n');
           return { label: display(item.alias || item.name, item.name !== item.alias ? item.name : '', item.id), cells: {
             name: item.alias || item.name || item.id, provider: item.provider_name || item.provider || '未知', series: item.series || '无',
-            multiplier: `×${Number(item.model_multiplier ?? 1).toFixed(2)}`, input: `${input ?? '—'} 元`, output: `${output ?? '—'} 元`, cached: `${cached ?? '—'} 元`,
+            multiplier: modelMultiplierValue(item.model_multiplier), input: `${input ?? '—'} 元`, output: `${output ?? '—'} 元`, cached: `${cached ?? '—'} 元`,
             limits: `${Number(item.rate_limit_rpm || 0) || '不限'} 次/分 · ${Number(item.rate_limit_tpm || 0) || '不限'} Token/分`,
             state: `${item.enabled === false ? '已停用' : '已启用'} · ${testState}`,
           }, detail: `${selectedIds.has(String(item.id)) ? '已选中 · ' : ''}${details}`, run: async ctx => {

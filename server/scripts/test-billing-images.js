@@ -35,6 +35,16 @@ test('image token weighting respects cache discount and model multiplier', () =>
   assert.equal(result.weightedTokens, 1410);
 });
 
+test('zero model multiplier means unlimited (no points cost)', () => {
+  const result = calculateCost(
+    { model_multiplier: 0, image_ratio: 1 },
+    { promptTokens: 1000, completionTokens: 100, cachedTokens: 200, imageTokens: 100 }
+  );
+  assert.equal(result.weightedTokens, 0);
+  assert.equal(result.pointsCost, 0);
+  assert.equal(result.breakdown.multiplier, 0);
+});
+
 test('missing or zero image_ratio falls back to 1.0', () => {
   for (const ratio of [undefined, 0, -1, Number.NaN]) {
     const result = calculateCost(

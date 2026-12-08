@@ -1,6 +1,6 @@
 'use strict';
 
-const { kpiCard, itemsOf, array, display, formatTime, modelMultiplierLabel } = require('./shared');
+const { kpiCard, itemsOf, array, display, formatTime, modelMultiplierLabel, modelMultiplierValue } = require('./shared');
 const { progressSpans, uptimeSpans } = require('../graphics');
 
 module.exports = (runtime, adminOnly) => (adminOnly({
@@ -333,7 +333,7 @@ module.exports = (runtime, adminOnly) => (adminOnly({
           ...(teamId ? [{ text: teamOn ? ' [TEAM开]' : ' [TEAM关]', fg: teamOn ? 'rose' : 'mute' }] : []),
         ],
         lines: [
-          { spans: [testSpan, ...(m.series ? [{ text: `  [${m.series}]`, fg: 'dim' }] : []), { text: `  ×${Number(m.model_multiplier || 1).toFixed(2)}`, fg: 'amber' }] },
+          { spans: [testSpan, ...(m.series ? [{ text: `  [${m.series}]`, fg: 'dim' }] : []), { text: `  ${modelMultiplierValue(m.model_multiplier)}`, fg: 'amber' }] },
           { spans: [{ text: '24h ', fg: 'dim' }, ...uptimeSpans(uptimeMap[mid], 18)] },
           { spans: [{ text: `输入价：${fmtPrice(m.input_price_per_1k_tokens)} · 输出：${fmtPrice(m.output_price_per_1k_tokens)} /1K`, fg: 'fg' }] },
         ],

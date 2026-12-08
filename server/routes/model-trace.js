@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { createStore, keyId, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } = require('../utils/model-trace-store');
+const { normalizeModelMultiplier } = require('../utils/billing');
 const { createRunner } = require('../utils/model-trace-runner');
 
 function uuid(value) { return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value); }
@@ -40,7 +41,7 @@ function createRouter({ pool, getKeys, loadCore, loadBank, transport, score }) {
       provider_id: model.provider_id, provider_name: model.provider_name, protocol: model.format || 'openai',
       keys: getKeys(model).map((entry, index) => ({ id: keyId(entry.key), key_id: keyId(entry.key), label: entry.label || `Key ${index + 1}`, enabled: entry.enabled !== false })).filter(entry => entry.enabled),
       budget: 3, max_output_tokens: MAX_OUTPUT_TOKENS, max_input_tokens: MAX_INPUT_TOKENS, timeout_ms: 60000,
-      estimated_max_points_per_probe: Math.ceil((MAX_INPUT_TOKENS + MAX_OUTPUT_TOKENS) * (Number(model.model_multiplier) || 1) / 100) / 10000 })) });
+      estimated_max_points_per_probe: Math.ceil((MAX_INPUT_TOKENS + MAX_OUTPUT_TOKENS) * normalizeModelMultiplier(model.model_multiplier) / 100) / 10000 })) });
   }));
 
   router.post('/jobs', action(async (req, res) => {
