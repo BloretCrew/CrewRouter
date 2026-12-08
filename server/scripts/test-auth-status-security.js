@@ -11,10 +11,13 @@ const express = require('express');
 const { metadata } = require('../utils/instance-edition');
 const credentials = require('../utils/passport-credentials');
 const sessionCookie = require('../middleware/session-cookie');
+const accountConfig = require('../services/account/config');
+const signupPolicy = require('../services/account/signup-policy');
 
 async function status(t, { runtime = 'server', mode = 'passport', passport, edition = 'team' } = {}) {
   const config = { edition, passport };
-  const pool = { query() { throw new Error('Status must not query a live database'); } };
+  // 状态接口只读取 auth_providers；未配置时使用默认值，不触达真实数据库。
+  const pool = { query: async sql => (String(sql).includes('FROM settings') ? { rows: [] } : { rows: [] }) };
   const module = { exports: {} };
   const mocks = {
     express, bcryptjs: {},
@@ -36,6 +39,20 @@ async function status(t, { runtime = 'server', mode = 'passport', passport, edit
     '../config-loader': config,
     '../utils/passport-credentials': credentials,
     '../middleware/session-cookie': sessionCookie,
+    '../services/account/config': accountConfig,
+    '../services/account/signup-policy': signupPolicy,
+    '../services/account/provision': { provisionAccount: async () => ({ user: {}, teamId: null, role: 'member' }) },
+    '../services/account/password': {
+      verifyPassword: async () => false,
+      hashPassword: async () => 'not-used',
+      needsRehash: () => false,
+    },
+    '../services/account/session': { issueSession: async () => {} },
+    '../services/account/invite': {
+      validateInvite: async () => null,
+      consumeInvite: async () => null,
+      inviteMatches: () => false,
+    },
   };
   const source = fs.readFileSync(path.resolve(__dirname, '../routes/auth.js'), 'utf8');
   vm.runInNewContext(source, {

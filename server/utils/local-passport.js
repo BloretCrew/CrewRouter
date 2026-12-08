@@ -173,10 +173,7 @@ async function ensureDesktopLocalPersonalTeam(client, user) {
     'INSERT INTO teams (name, description, is_personal) VALUES ($1, $2, TRUE) RETURNING id',
     [`${user.username} 的个人账户`, '个人账户，系统自动创建']
   );
-  await client.query(
-    'INSERT INTO user_teams (user_id, team_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-    [user.id, team.rows[0].id]
-  );
+  await require('./team-membership').setUserTeam(client, user.id, team.rows[0].id, user.is_admin === true ? 'owner' : 'member');
   return team.rows[0];
 }
 

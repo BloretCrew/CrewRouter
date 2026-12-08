@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const crypto = require('crypto');
 const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { getAuthMode, setAuthMode, decodeMode } = require('../utils/auth-mode');
@@ -132,72 +131,23 @@ router.post('/setup/admin', requireSetupMode, async (req, res) => {
       return res.status(403).json({ error: '系统已初始化，无法再次执行 OOBE' });
     }
 
-    const bcrypt = require('bcryptjs');
-    const passwordHash = bcrypt.hashSync(password, 10);
+    const { hashPassword } = require('../services/account/password');
+    const { provisionAccount } = require('../services/account/provision');
+    const passwordHash = await hashPassword(password);
 
-    const result = await client.query(
-      `INSERT INTO users (username, email, password_hash, is_admin, email_verified, balance)
-       VALUES ($1, $2, $3, TRUE, TRUE, 999)
-       RETURNING id, username, email, is_admin`,
-      [username.trim(), normalizedEmail, passwordHash]
-    );
+    const provisioned = await provisionAccount(client, {
+      provider: 'password',
+      username: username.trim(),
+      email: normalizedEmail,
+      passwordHash,
+      isAdmin: true,
+      emailVerified: true,
+      role: 'owner',
+    });
+    const adminUser = provisioned.user;
 
     Logger.info(`[OOBE] 管理员账号已创建: ${username}`);
-    const adminId = result.rows[0].id;
-
-    // 播种使用当前事务，确保可见尚未提交的管理员；失败仅回滚此步骤。
-    await client.query('SAVEPOINT sp_default_prompt');
-    try {
-      const { seedDefaultPrompt } = require('../utils/inject-prompt');
-      await seedDefaultPrompt(adminId, client);
-      await client.query('RELEASE SAVEPOINT sp_default_prompt');
-    } catch (e) {
-      await client.query('ROLLBACK TO SAVEPOINT sp_default_prompt');
-      await client.query('RELEASE SAVEPOINT sp_default_prompt');
-      Logger.warn('[OOBE] 默认注入提示词播种跳过:', e.message);
-    }
-
-    // 分配默认 Team（若尚未配置则稍后使用个人 Team）
-    const defaultTeam = await client.query('SELECT id FROM teams WHERE is_default = TRUE LIMIT 1');
-
-    // 自动创建默认 API Key（与普通 Key 无异，可删除）
-    await client.query('SAVEPOINT sp_default_key');
-    try {
-      const rawKey = `sk-${crypto.randomBytes(24).toString('hex')}`;
-      const keyPrefix = rawKey.substring(0, 12);
-      await client.query(
-        `INSERT INTO api_keys (user_id, key_hash, key_value, key_prefix, name, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions)
-         VALUES ($1, $2, $3, $4, 'CrewRouter', 'claude-fable-5', FALSE, FALSE, $5::jsonb)`,
-        [adminId, require('../utils/key-hash').sha256Hex(rawKey), rawKey, keyPrefix,
-          JSON.stringify(require('../utils/api-key-permissions').defaultPermissions())]
-      );
-      await client.query('RELEASE SAVEPOINT sp_default_key');
-      Logger.info('[OOBE] 已为管理员创建默认 API Key');
-    } catch (keyErr) {
-      await client.query('ROLLBACK TO SAVEPOINT sp_default_key');
-      Logger.warn('[OOBE] 创建默认 API Key 跳过:', keyErr.message);
-    }
-
-    // 分配唯一 Team（SAVEPOINT）
-    await client.query('SAVEPOINT sp_personal_team');
-    try {
-      let assignedTeamId = defaultTeam.rows[0]?.id || null;
-      let teamName = `${username.trim()} 的个人账户`;
-      if (!assignedTeamId) {
-        const teamResult = await client.query(
-          'INSERT INTO teams (name, description, is_personal) VALUES ($1, $2, TRUE) RETURNING id',
-          [teamName, '个人账户，系统自动创建']
-        );
-        assignedTeamId = teamResult.rows[0].id;
-      }
-      await client.query('INSERT INTO user_teams (user_id, team_id) VALUES ($1, $2)', [adminId, assignedTeamId]);
-      await client.query('UPDATE users SET team_id = $1 WHERE id = $2', [assignedTeamId, adminId]);
-      await client.query('RELEASE SAVEPOINT sp_personal_team');
-      Logger.info(`[OOBE] 已分配管理员 Team id=${assignedTeamId}`);
-    } catch (teamErr) {
-      await client.query('ROLLBACK TO SAVEPOINT sp_personal_team');
-      Logger.warn('[OOBE] 创建个人账户 Team 跳过:', teamErr.message);
-    }
+    Logger.info(`[OOBE] 已为管理员分配 Team id=${provisioned.teamId}`);
 
     // 标记 OOBE 完成；模式必须先存在且为合法值
     const selected = await client.query("SELECT value FROM settings WHERE key = 'auth_mode' FOR UPDATE");
@@ -212,7 +162,7 @@ router.post('/setup/admin', requireSetupMode, async (req, res) => {
 
     await client.query('COMMIT');
     const edition = await loadPersistedEdition(pool);
-    res.json({ success: true, user: result.rows[0], ...(edition ? metadata(edition) : {}) });
+    res.json({ success: true, user: adminUser, ...(edition ? metadata(edition) : {}) });
   } catch (error) {
     try {
       await client.query('ROLLBACK');

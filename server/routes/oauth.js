@@ -35,6 +35,7 @@ const { ensureCsrfToken, csrfProtection } = require('../middleware/csrf');
 const oauthClients = require('../utils/oauth-clients');
 const stepUp = require('../utils/oauth-step-up');
 const { accountScopes } = require('../utils/oauth-scopes');
+const { issueSession } = require('../services/account/session');
 const asyncRoute = handler => (req, res, next) => handler(req, res, next).catch(next);
 
 const router = express.Router();
@@ -533,8 +534,7 @@ router.post('/oauth/desktop-session', async (req, res) => {
   const userResult = await pool.query('SELECT id, username, email, avatar, is_admin, balance, refund_balance FROM users WHERE id = $1', [row.user_id]);
   const user = userResult.rows[0];
   if (!user) return sendTokenError(res, 'invalid_grant');
-  await new Promise((resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve()));
-  req.session.user = { id: user.id, username: user.username, email: user.email, avatar: user.avatar, isAdmin: user.is_admin, balance: user.balance, refund_balance: user.refund_balance || 0 };
+  await issueSession(req, user, { extras: { method: 'oauth_desktop' } });
   await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve()));
   Logger.info(`[OAuth授权] Desktop Web Session 已建立: user=${user.username}`);
   res.json({ ok: true });

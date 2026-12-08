@@ -15,6 +15,8 @@ const speakeasy = require('speakeasy');
 const bcrypt = require('bcryptjs');
 const { metadata } = require('../utils/instance-edition');
 const sessionCookie = require('../middleware/session-cookie');
+const accountSession = require('../services/account/session');
+const { providerAvailable } = require('../services/account/signup-policy');
 const read = name => fs.readFileSync(path.resolve(__dirname, name), 'utf8');
 
 function managerFixture() {
@@ -180,10 +182,17 @@ async function routeFixture(t, { twoFactor = false, mode = 'feishu', edition = '
       logAction(event) { state.audit.push(event); } },
     '../utils/login-reporter': { reportLoginEvent() { state.reports++; }, reportLogoutEvent() {} },
     '../logger': { error() {}, warn() {}, info() {} },
-    '../utils/passkey-store': { async withLockedPasskeys(_pool, id, mutate) {
-      assert.equal(id, 7);
-      return mutate(user, state.revoked ? [] : [...user.passkeys]);
-    } },
+    '../utils/passkey-store': {
+      async withLockedPasskeys(_pool, id, mutate) {
+        assert.equal(id, 7);
+        return mutate(user, state.revoked ? [] : [...user.passkeys]);
+      },
+      async listPasskeys() { return [...user.passkeys]; },
+      async findUserIdsByCredential() { return state.ambiguous ? [7, 8] : [7]; },
+    },
+    '../services/account/session': accountSession,
+    '../services/account/password': require('../services/account/password'),
+    '../services/account/signup-policy': { providerAvailable },
     '../utils/PassKey': {
       getWebAuthnConfig: () => ({ rpID: 'localhost', origin: 'http://localhost' }),
       normalizePasskeys: value => Array.isArray(value) ? value : [],
@@ -234,8 +243,15 @@ async function routeFixture(t, { twoFactor = false, mode = 'feishu', edition = '
   return { state, store, request, login };
 }
 
-test('PassPort-only and desktop-local policies reject options and assertions before verification', async t => {
-  for (const options of [{ edition: 'personal', mode: 'passport' }, { runtime: 'desktop-local' }]) {
+test('passkeys are available on Personal and Team but rejected for desktop-local', async t => {
+  const personal = await routeFixture(t, { edition: 'personal', mode: 'passport' });
+  const options = await personal.request('/passkey/login/options', {});
+  assert.equal(options.status, 200);
+  const personalLogin = await personal.login(options.cookie);
+  assert.equal(personalLogin.status, 200, JSON.stringify(personalLogin.body));
+  assert.equal(personal.state.verified, 1);
+
+  for (const options of [{ edition: 'personal', mode: 'passport', runtime: 'desktop-local' }]) {
     const f = await routeFixture(t, options);
     assert.equal((await f.request('/passkey/login/options', {})).status, 403);
     assert.equal((await f.login()).status, 403);

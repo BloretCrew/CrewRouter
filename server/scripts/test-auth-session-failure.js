@@ -61,10 +61,10 @@ async function fixture(t, { twoFactor = false, failureTarget, persistBeforeError
     two_factor_enabled: twoFactor, totp_secret: { base32: totpSecret }, is_admin: true, balance: '1.0000' };
   const events = { logins: 0, auditActions: [] };
   const pool = { async query(sql, params) {
-    if (sql.startsWith('SELECT * FROM users WHERE LOWER(email)')) {
+    if (sql.includes('LOWER(email) = LOWER($1)')) {
       return { rows: ['offline-user', 'offline@example.test'].includes(params[0]) ? [{ ...user }] : [] };
     }
-    if (sql === 'SELECT * FROM users WHERE id = $1 AND two_factor_enabled = TRUE') {
+    if (sql.includes('two_factor_enabled = TRUE') && sql.includes('deleted_at IS NULL')) {
       return { rows: String(params[0]) === String(user.id) && twoFactor ? [{ ...user }] : [] };
     }
     if (sql === 'SELECT password_hash FROM users WHERE id = $1') {
@@ -93,8 +93,14 @@ async function fixture(t, { twoFactor = false, failureTarget, persistBeforeError
       clearSudo(req) { delete req.session.sudo; },
       bumpSecurityEpoch: async () => {},
     };
-    if (name === '../utils/audit-log') return { ACTIONS: { AUTH_LOGIN: 'auth.login', AUTH_LOGIN_2FA: 'auth.login_2fa' },
+    if (name === '../utils/audit-log') return { ACTIONS: { AUTH_LOGIN: 'auth.login', AUTH_LOGIN_2FA: 'auth.login_2fa', AUTH_REGISTER: 'auth.register' },
       logAction(event) { events.auditActions.push(event.action); } };
+    if (name === '../services/account/session') return require('../services/account/session');
+    if (name === '../services/account/password') return require('../services/account/password');
+    if (name === '../services/account/config') return require('../services/account/config');
+    if (name === '../services/account/signup-policy') return require('../services/account/signup-policy');
+    if (name === '../services/account/provision') return { provisionAccount: async () => ({ user: {}, teamId: null, role: 'member' }) };
+    if (name === '../services/account/invite') return { validateInvite: async () => null, consumeInvite: async () => null, inviteMatches: () => false };
     throw new Error(`Unexpected offline authentication dependency: ${name}`);
   }
   vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {

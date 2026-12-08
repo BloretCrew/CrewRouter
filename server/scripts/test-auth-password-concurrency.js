@@ -68,6 +68,21 @@ function fixture(pool, { afterHash, failUpdate = false } = {}) {
       clearSudo(req) { delete req.session.sudo; },
       bumpSecurityEpoch: async () => {},
     },
+    '../services/account/session': {
+      async issueSession(req, user) { req.session.user = { id: user.id, username: user.username }; },
+    },
+    '../services/account/password': {
+      async hashPassword(value) {
+        const salt = await dependencies.bcryptjs.genSalt();
+        return dependencies.bcryptjs.hash(value, salt);
+      },
+      verifyPassword: (value, hash) => dependencies.bcryptjs.compare(value, hash),
+      needsRehash: () => false,
+    },
+    '../services/account/config': { getAuthProviders: async () => ({}) },
+    '../services/account/signup-policy': { resolveSignupPolicy: () => ({ enabled: true, effectiveSignup: 'invite' }), providerAvailable: () => true },
+    '../services/account/provision': { provisionAccount: async () => ({}) },
+    '../services/account/invite': { validateInvite: async () => null, consumeInvite: async () => null, inviteMatches: () => false },
   };
   vm.runInNewContext(source, {
     module: fixtureModule, exports: fixtureModule.exports,

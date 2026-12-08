@@ -23,10 +23,10 @@ function keyFor(req, state) {
   return crypto.createHash('sha256').update(`${req.sessionID}\0${state}`).digest('hex');
 }
 
-function issueState(req, origin, context, invite = '', now = Date.now()) {
+function issueState(req, origin, context, invite = '', publicDevice = false, now = Date.now()) {
   if (!req.session || typeof req.sessionID !== 'string' || !req.sessionID) throw stateError();
   const state = crypto.randomBytes(32).toString('hex');
-  req.session.passportLogin = { state, sessionId: req.sessionID, origin, context, invite, expiresAt: now + STATE_TTL_MS };
+  req.session.passportLogin = { state, sessionId: req.sessionID, origin, context, invite, publicDevice: publicDevice === true, expiresAt: now + STATE_TTL_MS };
   // Do not keep old, unbounded state values that older callbacks accepted.
   delete req.session.passportState;
   delete req.session.passportInvite;
@@ -51,7 +51,7 @@ function consumeState(req, origin, context, now = Date.now()) {
   delete req.session.passportLogin;
   delete req.session.passportState;
   delete req.session.passportInvite;
-  return { code, invite: typeof pending.invite === 'string' ? pending.invite : '' };
+  return { code, invite: typeof pending.invite === 'string' ? pending.invite : '', publicDevice: pending.publicDevice === true };
 }
 
 module.exports = { STATE_TTL_MS, issueState, consumeState };

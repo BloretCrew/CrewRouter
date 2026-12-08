@@ -4,10 +4,12 @@ const router = express.Router();
 const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
 const passkeyManager = require('../utils/PassKey');
-const { getWebAuthnConfig, normalizePasskeys } = passkeyManager;
-const { withLockedPasskeys } = require('../utils/passkey-store');
-const { metadata, loadPersistedEdition } = require('../utils/instance-edition');
+const { getWebAuthnConfig } = passkeyManager;
+const { withLockedPasskeys, listPasskeys, findUserIdsByCredential } = require('../utils/passkey-store');
+const { loadPersistedEdition } = require('../utils/instance-edition');
 const { getAuthMode } = require('../utils/auth-mode');
+const { providerAvailable } = require('../services/account/signup-policy');
+const { issueSession } = require('../services/account/session');
 const { ACTIONS, logAction } = require('../utils/audit-log');
 const Logger = require('../logger');
 
@@ -39,18 +41,14 @@ router.use((req, res, next) => {
 async function requirePasskeyLogin(req, res, next) {
   try {
     const edition = await loadPersistedEdition(pool) || require('../config-loader').edition || 'personal';
-    const allowed = metadata(edition, { runtime: process.env.CR_RUNTIME || 'server', authMode: await getAuthMode() }).auth.methods;
-    if (!allowed.includes('password')) return res.status(403).json({ error: '当前实例不支持通行密钥登录', type: 'auth_method_disabled' });
+    const runtime = process.env.CR_RUNTIME || 'server';
+    if (!providerAvailable('passkey', { edition, runtime, authMode: await getAuthMode() })) {
+      return res.status(403).json({ error: '当前实例不支持通行密钥登录', type: 'auth_method_disabled' });
+    }
     next();
   } catch (error) { respondError(res, error, '读取登录策略失败'); }
 }
 
-function buildSessionUser(user) {
-  return {
-    id: user.id, username: user.username, email: user.email, avatar: user.avatar,
-    isAdmin: user.is_admin, balance: user.balance, refund_balance: user.refund_balance || 0,
-  };
-}
 function httpError(status, message) { return Object.assign(new Error(message), { status }); }
 function respondError(res, error, message) {
   Logger.error(`[PassKey] ${message}:`, error);
@@ -82,7 +80,7 @@ function audit(req, user, action, details) {
 
 router.get('/register/options', requireAuth, requirePasskeyLogin, async (req, res) => {
   try {
-    const user = (await pool.query('SELECT * FROM users WHERE id = $1', [req.session.user.id])).rows[0];
+    const user = (await pool.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [req.session.user.id])).rows[0];
     if (!user) throw httpError(404, '用户不存在');
     const options = await passkeyManager.getRegistrationOptions(user, { ...getWebAuthnConfig(req), owner: owner(req, true) });
     await saveSession(req);
@@ -115,8 +113,11 @@ router.post('/login/options', requirePasskeyLogin, async (req, res) => {
     const { username } = req.body || {};
     let passkeys = [];
     if (username) {
-      const result = await pool.query('SELECT passkeys FROM users WHERE LOWER(username) = $1 OR LOWER(email) = $1 LIMIT 1', [String(username).toLowerCase().trim()]);
-      passkeys = normalizePasskeys(result.rows[0]?.passkeys);
+      const result = await pool.query(
+        "SELECT id FROM users WHERE deleted_at IS NULL AND (LOWER(username) = $1 OR LOWER(email) = $1) LIMIT 1",
+        [String(username).toLowerCase().trim()]
+      );
+      if (result.rows[0]) passkeys = await listPasskeys(pool, result.rows[0].id);
     }
     const options = await passkeyManager.getAuthenticationOptions(passkeys, { ...getWebAuthnConfig(req), owner: owner(req, true) });
     // Persist a browser-specific owner, including on previously anonymous visits.
@@ -131,12 +132,12 @@ router.post('/login/verify', requirePasskeyLogin, async (req, res) => {
     const { body, challenge } = req.body || {};
     if (!body || typeof body.id !== 'string' || typeof challenge !== 'string' || !challenge) throw httpError(400, '缺少必要参数');
     const challengeOwner = owner(req);
-    const result = await pool.query(`SELECT id FROM users WHERE EXISTS (
-      SELECT 1 FROM jsonb_array_elements(COALESCE(passkeys, '[]'::jsonb)) pk
-      WHERE pk->>'credentialID' = $1) LIMIT 2`, [body.id]);
+    const userIds = await findUserIdsByCredential(pool, body.id, 2);
     // Ambiguous legacy credentials must never pick an arbitrary account.
-    if (result.rows.length !== 1) throw httpError(401, '未找到唯一匹配的通行密钥');
-    const user = await withLockedPasskeys(pool, result.rows[0].id, async (current, passkeys) => {
+    if (userIds.length !== 1) throw httpError(401, '未找到唯一匹配的通行密钥');
+    const account = await pool.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [userIds[0]]);
+    if (!account.rows.length) throw httpError(401, '未找到唯一匹配的通行密钥');
+    const user = await withLockedPasskeys(pool, userIds[0], async (current, passkeys) => {
       const passkey = passkeys.find(pk => pk.credentialID === body.id);
       if (!passkey?.credentialPublicKey) throw httpError(401, '通行密钥已失效，请重新登录');
       let verification;
@@ -165,13 +166,20 @@ router.post('/login/verify', requirePasskeyLogin, async (req, res) => {
       });
     }
     sessionChanged = true;
-    await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
     if (user.two_factor_enabled) {
-      req.session.pendingTwoFactor = { userId: user.id, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0, method: 'passkey', credentialIdSha256: crypto.createHash('sha256').update(body.id).digest('hex') };
+      await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
+      req.session.pendingTwoFactor = {
+        userId: user.id,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+        attempts: 0,
+        method: 'passkey',
+        publicDevice: req.body?.publicDevice === true,
+        credentialIdSha256: crypto.createHash('sha256').update(body.id).digest('hex'),
+      };
       await saveSession(req);
       return res.json({ success: true, require2FA: true, userId: user.id });
     }
-    req.session.user = buildSessionUser(user);
+    await issueSession(req, user, { publicDevice: req.body?.publicDevice === true });
     // 通行密钥登录已完成一次强验证，直接开启会话级 sudo。
     require('../utils/step-up').grantSudo(req, user, 'passkey');
     await saveSession(req);
@@ -202,8 +210,8 @@ router.delete('/:credentialID', requireAuth, async (req, res) => {
 
 router.get('/list', requireAuth, async (req, res) => {
   try {
-    const result = await pool.query('SELECT passkeys FROM users WHERE id = $1', [req.session.user.id]);
-    res.json(normalizePasskeys(result.rows[0]?.passkeys).map(pk => ({ credentialID: pk.credentialID, deviceType: pk.deviceType, createdAt: pk.createdAt })));
+    const passkeys = await listPasskeys(pool, req.session.user.id);
+    res.json(passkeys.map(pk => ({ credentialID: pk.credentialID, deviceType: pk.deviceType, createdAt: pk.createdAt })));
   } catch (error) { respondError(res, error, '获取通行密钥列表失败'); }
 });
 

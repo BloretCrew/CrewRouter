@@ -3,7 +3,7 @@
 const speakeasy = require('speakeasy');
 const { pool } = require('../models/database');
 const PassKey = require('./PassKey');
-const { withLockedPasskeys } = require('./passkey-store');
+const { withLockedPasskeys, listPasskeys } = require('./passkey-store');
 const Logger = require('../logger');
 
 const { getWebAuthnConfig, normalizePasskeys } = PassKey;
@@ -80,7 +80,16 @@ async function loadSecurityUser(userId, db = pool) {
        FROM users WHERE id = $1`,
     [userId]
   );
-  return result.rows[0] || null;
+  const user = result.rows[0] || null;
+  if (user) {
+    try {
+      const stored = await listPasskeys(db, userId);
+      if (stored.length) user.passkeys = stored;
+    } catch (error) {
+      if (error?.code !== '42P01') throw error;
+    }
+  }
+  return user;
 }
 
 function clearSudo(req) {
@@ -187,8 +196,16 @@ async function verifyPasskeyFactor(req, user, passkeyBody, challenge, db = pool)
   const owner = sessionOwner(req);
   if (!owner) return { ok: false, status: 401, code: 'session_required', error: '请重新获取通行密钥选项' };
 
-  const fresh = await db.query('SELECT passkeys FROM users WHERE id = $1', [user.id]);
-  const keys = passkeysOf(fresh.rows[0]);
+  let keys;
+  try {
+    keys = await listPasskeys(db, user.id);
+  } catch (error) {
+    if (error?.code !== '42P01') throw error;
+  }
+  if (!keys?.length) {
+    const fresh = await db.query('SELECT passkeys FROM users WHERE id = $1', [user.id]);
+    keys = passkeysOf(fresh.rows[0]);
+  }
   const key = keys.find(item => item.credentialID === passkeyBody.id);
   if (!key) return { ok: false, status: 401, code: 'invalid_passkey', error: '通行密钥不存在或已失效' };
 

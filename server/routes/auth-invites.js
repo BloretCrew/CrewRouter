@@ -6,6 +6,7 @@ const config = require('../config-loader');
 
 const router = express.Router();
 const { requireTeamEdition, loadPersistedEdition } = require('../utils/instance-edition');
+const inviteService = require('../services/account/invite');
 router.use('/auth-invites', requireTeamEdition(() => loadPersistedEdition(pool)));
 
 function getPublicOrigin(req) {
@@ -20,16 +21,8 @@ function getPublicOrigin(req) {
   if (!host) throw new Error('无法安全确定公开 origin');
   return `${protocol}://${host}`;
 }
-const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
-
-function inviteStatus(row) {
-  if (row.revoked) return 'revoked';
-  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return 'expired';
-  const maxUses = Number(row.max_uses || 1);
-  const usedCount = Number(row.used_count || 0);
-  if (usedCount >= maxUses) return 'used';
-  return 'active';
-}
+const hashToken = inviteService.hashInviteToken;
+const inviteStatus = inviteService.inviteStatus;
 
 async function resolveInviteTargets(teamId) {
   if (!teamId) return { team: null };
@@ -38,36 +31,72 @@ async function resolveInviteTargets(teamId) {
   return { team: result.rows[0] };
 }
 
+const INVITE_PROVIDERS = new Set(['password', 'feishu', 'passport', 'github']);
+const TEAM_ROLES = new Set(['owner', 'admin', 'member', 'viewer']);
+
+function normalizeInviteProvider(value) {
+  if (value == null || value === '') return null;
+  const provider = String(value).trim().toLowerCase();
+  if (!INVITE_PROVIDERS.has(provider)) {
+    throw Object.assign(new Error('不支持的邀请登录方式'), { status: 400 });
+  }
+  return provider;
+}
+
+function normalizeInviteEmail(value) {
+  if (value == null || value === '') return null;
+  const email = String(value).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error('邀请邮箱格式不正确'), { status: 400 });
+  }
+  return email;
+}
+
+function normalizeInviteRole(value) {
+  if (value == null || value === '') return null;
+  const role = String(value).trim().toLowerCase();
+  if (!TEAM_ROLES.has(role)) {
+    throw Object.assign(new Error('不支持的 Team 角色'), { status: 400 });
+  }
+  return role;
+}
+
 router.post('/auth-invites', requireAdmin, async (req, res) => {
   try {
     const maxUses = Math.max(1, Math.min(10000, parseInt(req.body?.maxUses || req.body?.max_uses || 1, 10) || 1));
     const days = Math.max(1, Math.min(365, parseInt(req.body?.days || 7, 10) || 7));
     const teamId = req.body?.teamId ? parseInt(req.body.teamId, 10) : null;
+    const provider = normalizeInviteProvider(req.body?.provider);
+    const email = normalizeInviteEmail(req.body?.email);
+    const role = normalizeInviteRole(req.body?.role);
     if (req.body?.groupId) return res.status(400).json({ error: '邀请仅支持设置一个 Team' });
     const { team } = await resolveInviteTargets(Number.isInteger(teamId) ? teamId : null);
     const token = crypto.randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
     const inserted = await pool.query(
-      `INSERT INTO auth_invites (token_hash, created_by, expires_at, max_uses, used_count, team_id)
-       VALUES ($1, $2, $3, $4, 0, $5)
-       RETURNING id, created_at, expires_at, max_uses, used_count, team_id`,
-      [hashToken(token), req.authUser.id, expiresAt, maxUses, team?.id || null]
+      `INSERT INTO auth_invites (token_hash, created_by, expires_at, max_uses, used_count, team_id, provider, email, role)
+       VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8)
+       RETURNING id, created_at, expires_at, max_uses, used_count, team_id, provider, email, role`,
+      [hashToken(token), req.authUser.id, expiresAt, maxUses, team?.id || null, provider, email, role]
     );
     const origin = getPublicOrigin(req);
     const row = inserted.rows[0];
     res.json({
       id: row.id,
       token,
-      url: `${origin}/?invite=${encodeURIComponent(token)}`,
+      url: `${origin}/register?invite=${encodeURIComponent(token)}`,
       expires_at: row.expires_at,
       max_uses: row.max_uses,
       used_count: row.used_count,
       team_id: row.team_id,
       team_name: team?.name || null,
+      provider: row.provider,
+      email: row.email,
+      role: row.role,
       status: 'active',
     });
   } catch (err) {
-    res.status(400).json({ error: err.message || '生成邀请链接失败' });
+    res.status(err.status || 400).json({ error: err.message || '生成邀请链接失败' });
   }
 });
 
@@ -75,7 +104,7 @@ router.get('/auth-invites', requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT i.id, i.created_by, i.created_at, i.expires_at, i.used, i.used_by, i.used_at,
-             i.max_uses, i.used_count, i.team_id,
+             i.max_uses, i.used_count, i.team_id, i.provider, i.email, i.role,
              creator.username AS created_by_name,
              used_user.username AS used_by_name,
              t.name AS team_name,
@@ -105,37 +134,8 @@ router.post('/auth-invites/:id/revoke', requireAdmin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: '撤销邀请失败' }); }
 });
 
-async function validateInvite(token, client = pool) {
-  if (!token) return null;
-  const result = await client.query(
-    `SELECT * FROM auth_invites
-      WHERE token_hash = $1
-        AND expires_at > CURRENT_TIMESTAMP
-        AND COALESCE(used_count, 0) < COALESCE(max_uses, 1)
-      FOR UPDATE`,
-    [hashToken(String(token))]
-  );
-  return result.rows[0] || null;
-}
-
-async function consumeInvite(invite, userId, client = pool) {
-  if (!invite) return null;
-  const result = await client.query(
-    `UPDATE auth_invites
-        SET used_count = COALESCE(used_count, 0) + 1,
-            used = (COALESCE(used_count, 0) + 1) >= COALESCE(max_uses, 1),
-            used_by = COALESCE(used_by, $2),
-            used_at = CURRENT_TIMESTAMP
-      WHERE id = $1
-        AND expires_at > CURRENT_TIMESTAMP
-        AND COALESCE(used_count, 0) < COALESCE(max_uses, 1)
-      RETURNING *`,
-    [invite.id, userId]
-  );
-  return result.rows[0] || null;
-}
-
 module.exports = router;
-module.exports.validateInvite = validateInvite;
-module.exports.consumeInvite = consumeInvite;
-module.exports.inviteStatus = inviteStatus;
+module.exports.validateInvite = (token, client = pool) => inviteService.validateInvite(token, client);
+module.exports.consumeInvite = (invite, userId, client = pool) => inviteService.consumeInvite(invite, userId, client);
+module.exports.inviteStatus = inviteService.inviteStatus;
+module.exports.inviteMatches = inviteService.inviteMatches;

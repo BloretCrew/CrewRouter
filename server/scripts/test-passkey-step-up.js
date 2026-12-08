@@ -127,11 +127,28 @@ async function startServer(pool, user) {
       )
     `);
     await pool.query(`
+      CREATE TABLE user_passkeys (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        credential_id TEXT NOT NULL UNIQUE,
+        credential_public_key TEXT NOT NULL,
+        counter BIGINT DEFAULT 0,
+        device_type TEXT,
+        backed_up BOOLEAN DEFAULT FALSE,
+        transports JSONB DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ DEFAULT now()
+      )
+    `);
+    await pool.query(`
       INSERT INTO users (username, two_factor_enabled, totp_secret, passkeys) VALUES
         ('both', TRUE, $1, $2),
         ('passkey-only', FALSE, NULL, $2),
         ('totp-only', TRUE, $1, '[]'::jsonb)
     `, [JSON.stringify(TOTP_SECRET), JSON.stringify([PASSKEY])]);
+    await pool.query(`
+      INSERT INTO user_passkeys (user_id, credential_id, credential_public_key, counter, device_type)
+      SELECT id, $1, $2, $3, $4 FROM users WHERE username = 'both'
+    `, [PASSKEY.credentialID, PASSKEY.credentialPublicKey, PASSKEY.counter, PASSKEY.deviceType]);
     await ensureSudoSecuritySchema(pool);
 
     installPassKeyStub();

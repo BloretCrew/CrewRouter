@@ -2,15 +2,15 @@
 
 // Callers own a transaction and lock the destination Team before the user.
 // A pool would auto-commit each statement and can split the two projections.
-async function setUserTeam(client, userId, teamId) {
+async function setUserTeam(client, userId, teamId, role = 'member') {
   if (!client || typeof client.release !== 'function') throw new TypeError('setUserTeam requires a checked-out transactional client');
   const user = await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
   if (!user.rows.length) throw Object.assign(new Error('用户不存在'), { status: 404 });
   await client.query('DELETE FROM user_teams WHERE user_id = $1', [userId]);
   if (teamId != null && teamId !== '') {
     await client.query(
-      'INSERT INTO user_teams (user_id, team_id) VALUES ($1, $2)',
-      [userId, teamId]
+      'INSERT INTO user_teams (user_id, team_id, role) VALUES ($1, $2, $3)',
+      [userId, teamId, role]
     );
   }
   await client.query('UPDATE users SET team_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [teamId || null, userId]);
@@ -18,7 +18,7 @@ async function setUserTeam(client, userId, teamId) {
 
 // Used for a newly registered Feishu user. Assignment is atomic and does not
 // overwrite an administrator's assignment made while registration was running.
-async function assignInitialUserTeam(pool, userId, username) {
+async function assignInitialUserTeam(pool, userId, username, role = 'member') {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -38,7 +38,7 @@ async function assignInitialUserTeam(pool, userId, username) {
       );
       teamId = personal.rows[0].id;
     }
-    await setUserTeam(client, userId, teamId);
+    await setUserTeam(client, userId, teamId, role);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

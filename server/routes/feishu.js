@@ -15,6 +15,10 @@ const { normalizeEmail, isUniqueViolation } = require('../utils/user-identity');
 const { loadPersistedEdition } = require('../utils/instance-edition');
 const { pinnedAxiosRequest } = require('../utils/pinned-axios');
 const { ACTIONS, logAction } = require('../utils/audit-log');
+const { issueSession } = require('../services/account/session');
+const { provisionAccount } = require('../services/account/provision');
+const { upsertIdentity } = require('../services/account/identity');
+const { verifyPassword } = require('../services/account/password');
 
 const FEISHU_STATE_TTL_MS = 10 * 60 * 1000;
 const BIND_TTL_MS = 5 * 60 * 1000;
@@ -174,6 +178,7 @@ router.get('/feishu', async (req, res) => {
     req.session.feishuState = state;
     req.session.feishuStateExpiresAt = Date.now() + FEISHU_STATE_TTL_MS;
     req.session.feishuStateConfiguration = configurationHash(cfg);
+    req.session.feishuPublicDevice = req.query.publicDevice === '1' || req.query.public_device === '1';
 
     const authUrl = `https://open.feishu.cn/open-apis/authen/v1/authorize?` +
       `app_id=${cfg.appId}&redirect_uri=${redirectUri}&state=${state}`;
@@ -203,9 +208,11 @@ router.get('/feishu/callback', async (req, res) => {
     return res.redirect('/?error=feishu_state_invalid');
   }
   const stateConfiguration = req.session.feishuStateConfiguration;
+  const publicDevice = req.session.feishuPublicDevice === true;
   delete req.session.feishuState;
   delete req.session.feishuStateExpiresAt;
   delete req.session.feishuStateConfiguration;
+  delete req.session.feishuPublicDevice;
 
   if (typeof code !== 'string' || !code || code.length > 4096) {
     return res.redirect('/?error=feishu_no_code');
@@ -302,7 +309,7 @@ router.get('/feishu/callback', async (req, res) => {
 
     // 先按 feishu_open_id 查找
     let user = null;
-    const byOpenId = await pool.query('SELECT * FROM users WHERE feishu_open_id = $1', [feishuOpenId]);
+    const byOpenId = await pool.query('SELECT * FROM users WHERE feishu_open_id = $1 AND deleted_at IS NULL', [feishuOpenId]);
     Logger.info(`[飞书回调] 按 open_id 查询: ${byOpenId.rows.length} 条记录`);
     if (byOpenId.rows.length > 0) {
       user = byOpenId.rows[0];
@@ -317,10 +324,26 @@ router.get('/feishu/callback', async (req, res) => {
         Logger.warn(`[飞书登录] 邮箱已被其他用户占用，登录失败: ${user.username}`);
         return res.redirect('/?error=email_conflict');
       }
+      try {
+        await upsertIdentity(pool, {
+          userId: user.id,
+          provider: 'feishu',
+          subject: feishuOpenId,
+          tenant: userInfo.tenant_key || null,
+          appId: cfg.appId || null,
+          providerEmail: normalizedEmail,
+          displayName: userInfo.name || null,
+          avatar,
+          metadata: { loginName: userInfo.name || null },
+        }, { touchLogin: true });
+      } catch (error) {
+        if (error.status === 409) return res.redirect('/?error=feishu_conflict');
+        throw error;
+      }
       Logger.info(`[飞书登录] 已有用户登录: ${user.username} (id=${user.id})`);
     } else {
       // 按邮箱查找（可能通过其他方式注册过）
-      const byEmail = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1', [normalizedEmail]);
+      const byEmail = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1 AND deleted_at IS NULL', [normalizedEmail]);
       Logger.info(`[飞书回调] 按邮箱查询: ${byEmail.rows.length} 条记录`);
       if (byEmail.rows.length > 0) {
         return await requestBinding(req, res, byEmail.rows[0], {
@@ -329,7 +352,7 @@ router.get('/feishu/callback', async (req, res) => {
       } else {
         // 按飞书用户名查找
         const feishuName = userInfo.name || normalizedEmail.split('@')[0];
-        const byUsername = await pool.query('SELECT * FROM users WHERE username = $1', [feishuName]);
+        const byUsername = await pool.query('SELECT * FROM users WHERE username = $1 AND deleted_at IS NULL', [feishuName]);
         Logger.info(`[飞书回调] 按用户名查询: ${byUsername.rows.length} 条记录`);
 
         if (byUsername.rows.length > 0) {
@@ -339,50 +362,39 @@ router.get('/feishu/callback', async (req, res) => {
           }, cfg);
         }
 
-        // 用户名不存在，创建新用户
-        let newUser;
+        // 用户名不存在，创建新用户（余额、身份、Team、提示词、默认 Key 同事务）
+        const client = await pool.connect();
         try {
-          newUser = await pool.query(
-            `INSERT INTO users (username, email, feishu_open_id, avatar, email_verified, balance)
-             VALUES ($1, $2, $3, $4, TRUE, 10) RETURNING *`,
-            [feishuName, normalizedEmail, feishuOpenId, avatar]
-          );
+          await client.query('BEGIN');
+          const provisioned = await provisionAccount(client, {
+            provider: 'feishu',
+            username: feishuName,
+            email: normalizedEmail,
+            emailVerified: true,
+            avatar,
+            identity: {
+              provider: 'feishu',
+              subject: feishuOpenId,
+              tenant: userInfo.tenant_key || null,
+              appId: cfg.appId || null,
+              providerEmail: normalizedEmail,
+              displayName: userInfo.name || null,
+              avatar,
+              metadata: { loginName: userInfo.name || null },
+            },
+          });
+          await client.query('COMMIT');
+          user = provisioned.user;
+          Logger.info(`[飞书注册] 新用户注册: ${feishuName} (email=${normalizedEmail}, id=${user.id}, balance=${provisioned.initialBalance})`);
         } catch (error) {
-          if (!isUniqueViolation(error)) throw error;
-          Logger.warn(`[飞书登录] 并发创建邮箱或飞书账号冲突: ${normalizedEmail}`);
-          return res.redirect('/?error=email_conflict');
-        }
-        user = newUser.rows[0];
-        Logger.info(`[飞书注册] 新用户注册: ${feishuName} (email=${normalizedEmail}, id=${user.id})`);
-
-        // 播种默认注入提示词（忽略 @CrewRouter；失败不阻断注册）
-        try {
-          const { seedDefaultPrompt } = require('../utils/inject-prompt');
-          await seedDefaultPrompt(user.id);
-        } catch (e) {
-          Logger.warn('[飞书注册] 默认注入提示词播种跳过:', e.message);
-        }
-
-        // 两个 Team 投影在同一事务写入；保留注册期间管理员已设置的归属。
-        try {
-          await require('../utils/team-membership').assignInitialUserTeam(pool, user.id, feishuName);
-        } catch (teamErr) {
-          Logger.error('[飞书注册] 分配 Team 失败:', teamErr);
-        }
-
-        // 自动创建默认 API Key（与普通 Key 无异，可删除）
-        try {
-          const rawKey = `sk-${crypto.randomBytes(24).toString('hex')}`;
-          const keyPrefix = rawKey.substring(0, 12);
-          await pool.query(
-            `INSERT INTO api_keys (user_id, key_hash, key_value, key_prefix, name, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions)
-             VALUES ($1, $2, $3, $4, 'CrewRouter', 'claude-fable-5', FALSE, FALSE, $5::jsonb)`,
-            [user.id, require('../utils/key-hash').sha256Hex(rawKey), rawKey, keyPrefix,
-              JSON.stringify(require('../utils/api-key-permissions').defaultPermissions())]
-          );
-          Logger.info(`[飞书注册] 已为用户 ${feishuName} 创建默认 API Key`);
-        } catch (keyErr) {
-          Logger.error('[飞书注册] 创建默认 API Key 失败:', keyErr);
+          await client.query('ROLLBACK').catch(() => {});
+          if (error.status === 409 || isUniqueViolation(error)) {
+            Logger.warn(`[飞书登录] 并发创建邮箱或飞书账号冲突: ${normalizedEmail}`);
+            return res.redirect('/?error=email_conflict');
+          }
+          throw error;
+        } finally {
+          client.release();
         }
       }
     }
@@ -395,17 +407,10 @@ router.get('/feishu/callback', async (req, res) => {
     const needsPasswordSetup = user.password_hash == null || user.password_hash === '';
 
     // 设置 session
-    await regenerateSession(req);
-    req.session.user = {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      avatar: user.avatar || avatar,
-      isAdmin: user.is_admin,
-      balance: parseFloat(user.balance || 0),
-      refund_balance: parseFloat(user.refund_balance || 0),
-      needsPasswordSetup,
-    };
+    await issueSession(req, user, {
+      publicDevice,
+      extras: { needsPasswordSetup, avatar: user.avatar || avatar },
+    });
 
     try {
       await saveSession(req);
@@ -462,8 +467,7 @@ router.post('/feishu/bind', async (req, res) => {
     if (!consumeBindingAttempt(req, pending.existingUserId)) return res.status(429).json({ error: '验证尝试过于频繁，请稍后再试' });
     pending.attempts += 1;
     await saveSession(req);
-    const bcrypt = require('bcryptjs');
-    const userResult = await pool.query('SELECT * FROM users WHERE id = $1', [pending.existingUserId]);
+    const userResult = await pool.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL', [pending.existingUserId]);
 
     if (userResult.rows.length === 0) {
       return res.status(404).json({ error: '用户不存在' });
@@ -478,7 +482,7 @@ router.post('/feishu/bind', async (req, res) => {
       return res.status(400).json({ error: '该账号未设置密码，请联系管理员' });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password_hash);
+    const isMatch = await verifyPassword(password, user.password_hash);
     if (!isMatch) {
       Logger.warn(`[飞书绑定] 密码验证失败: ${pending.existingUsername}`);
       return res.status(401).json({ error: '密码错误' });
@@ -510,6 +514,20 @@ router.post('/feishu/bind', async (req, res) => {
       return res.status(409).json({ error: '飞书账号或邮箱已被其他用户绑定' });
     }
 
+    try {
+      await upsertIdentity(pool, {
+        userId: user.id,
+        provider: 'feishu',
+        subject: pending.feishuOpenId,
+        providerEmail: pending.email || null,
+        displayName: pending.feishuName || null,
+        avatar: pending.avatar || null,
+      }, { touchLogin: true });
+    } catch (error) {
+      if (error.status === 409) return res.status(409).json({ error: '飞书账号已绑定其他用户' });
+      throw error;
+    }
+
     Logger.info(`[飞书绑定] 绑定成功: ${user.username} (id=${user.id})`);
 
     await logAction({ userId: user.id, username: user.username, isAdmin: !!user.is_admin,
@@ -523,16 +541,9 @@ router.post('/feishu/bind', async (req, res) => {
     const needsPasswordSetup = user.password_hash == null || user.password_hash === '';
 
     // 设置 session
-    req.session.user = {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      avatar: user.avatar || pending.avatar,
-      isAdmin: user.is_admin,
-      balance: parseFloat(user.balance || 0),
-      refund_balance: parseFloat(user.refund_balance || 0),
-      needsPasswordSetup,
-    };
+    await issueSession(req, user, {
+      extras: { needsPasswordSetup, avatar: user.avatar || pending.avatar },
+    });
 
     try {
       await saveSession(req);

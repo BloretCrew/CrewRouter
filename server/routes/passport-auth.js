@@ -1,5 +1,4 @@
 const express = require('express');
-const crypto = require('crypto');
 const { pool } = require('../models/database');
 const config = require('../config-loader');
 const Logger = require('../logger');
@@ -8,6 +7,11 @@ const { getAuthMode, AUTH_MODE_LOCK } = require('../utils/auth-mode');
 const { loadPersistedEdition } = require('../utils/instance-edition');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { verifyPassportCode } = require('../utils/passport-verifier');
+const { issueSession } = require('../services/account/session');
+const { provisionAccount } = require('../services/account/provision');
+const { upsertIdentity, findBySubject } = require('../services/account/identity');
+const { getAuthProviders } = require('../services/account/config');
+const { resolveSignupPolicy } = require('../services/account/signup-policy');
 
 const router = express.Router();
 const passport = config.passport || {};
@@ -53,9 +57,6 @@ router.get('/passport/redirect-uri', (req, res) => {
   }
 });
 
-function sessionUser(user) {
-  return { id: user.id, username: user.username, email: user.email, avatar: user.avatar, isAdmin: user.is_admin, balance: parseFloat(user.balance || 0), refund_balance: parseFloat(user.refund_balance || 0) };
-}
 function saveSession(req, res, next) { req.session.save((err) => err ? next(err) : next()); }
 
 function persistSession(req) {
@@ -89,30 +90,6 @@ async function requirePassportLogin(db = pool) {
 
 async function verifyPassport(code) {
   return verifyPassportCode({ ...passport, baseUrl }, code, { method: 'POST', requireAppToken: true });
-}
-
-async function seedPassportUser(client, user, username, invite = null) {
-  const rawKey = `sk-${crypto.randomBytes(24).toString('hex')}`;
-  await client.query(
-    `INSERT INTO api_keys (user_id, key_hash, key_value, key_prefix, name, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions)
-     VALUES ($1, $2, $3, $4, 'CrewRouter', 'claude-fable-5', FALSE, FALSE, $5::jsonb)`,
-    [user.id, require('../utils/key-hash').sha256Hex(rawKey), rawKey, rawKey.substring(0, 12),
-      JSON.stringify(require('../utils/api-key-permissions').defaultPermissions())]
-  );
-  const defaultTeam = await client.query('SELECT id FROM teams WHERE is_default = TRUE LIMIT 1');
-  const selectedTeamId = invite?.team_id || defaultTeam.rows[0]?.id || null;
-  let assignedTeamId = selectedTeamId;
-  if (!assignedTeamId) {
-    const teamName = `${username} 的个人账户`;
-    const personal = await client.query('INSERT INTO teams (name, description, is_personal) VALUES ($1, $2, TRUE) RETURNING id', [teamName, '个人账户，系统自动创建']);
-    assignedTeamId = personal.rows[0].id;
-  }
-  await client.query('DELETE FROM user_teams WHERE user_id = $1', [user.id]);
-  if (assignedTeamId) {
-    await client.query('INSERT INTO user_teams (user_id, team_id) VALUES ($1, $2) ON CONFLICT (user_id, team_id) DO NOTHING', [user.id, assignedTeamId]);
-    await client.query('UPDATE users SET team_id = $1 WHERE id = $2', [assignedTeamId, user.id]);
-  }
-  await require('../utils/inject-prompt').seedDefaultPrompt(user.id, client);
 }
 
 router.get('/passport', async (req, res) => {
@@ -184,15 +161,29 @@ async function localCallback(req, res) {
       localPassport.assertActive(pending);
       await client.query('BEGIN');
       user = await localPassport.bindLocalUser(client, identity, async () => {
-        const inserted = await client.query(
-          `INSERT INTO users (username, passport_username, email, avatar, is_admin, email_verified, balance)
-           VALUES ($1, $2, $3, $4, TRUE, TRUE, 10) RETURNING *`,
-          [identity, identity, normalizeEmail(data.email), String(data.avatar || '').slice(0, 500) || null]
-        );
-        const created = inserted.rows[0];
-        await seedPassportUser(client, created, created.username);
-        return created;
+        const provisioned = await provisionAccount(client, {
+          provider: 'passport',
+          username: identity,
+          email: normalizeEmail(data.email),
+          avatar: String(data.avatar || '').slice(0, 500) || null,
+          isAdmin: true,
+          emailVerified: true,
+          identity: {
+            provider: 'passport',
+            subject: identity,
+            providerEmail: normalizeEmail(data.email),
+            avatar: String(data.avatar || '').slice(0, 500) || null,
+          },
+        });
+        return provisioned.user;
       });
+      await upsertIdentity(client, {
+        userId: user.id,
+        provider: 'passport',
+        subject: identity,
+        providerEmail: normalizeEmail(data.email),
+        avatar: String(data.avatar || '').slice(0, 500) || null,
+      }, { touchLogin: true });
       const team = await localPassport.ensureDesktopLocalPersonalTeam(client, user);
       await localPassport.ensureDesktopLocalPersonalModels(client, team);
       await client.query(
@@ -206,12 +197,13 @@ async function localCallback(req, res) {
       throw error;
     } finally { client.release(); }
     localPassport.assertActive(pending);
-    await localPassport.regenerateSession(req);
+    await issueSession(req, user, {
+      extras: { passportUsername: identity, needsPasswordSetup: false },
+      sessionData: { localPassportAuth: true },
+    });
     authenticatedSession = true;
     pending.sessionIds.add(req.sessionID);
     localPassport.assertActive(pending);
-    req.session.user = { ...sessionUser(user), passportUsername: identity, needsPasswordSetup: false };
-    req.session.localPassportAuth = true;
     await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
     localPassport.assertActive(pending);
     res.redirect('/console');
@@ -232,7 +224,7 @@ router.get('/passport/callback', async (req, res) => {
   let authenticatedSession = false;
   try {
     const origin = new URL(getRedirectUri(req)).origin;
-    const { code, invite } = passportLoginState.consumeState(req, origin, loginContext);
+    const { code, invite, publicDevice } = passportLoginState.consumeState(req, origin, loginContext);
     // Persist consumption before any external exchange. The shared session is
     // usable across instances; the helper also rejects same-process concurrent
     // stale copies. Cross-process atomicity still relies on the IdP's one-use code.
@@ -250,17 +242,28 @@ router.get('/passport/callback', async (req, res) => {
       await client.query('SELECT pg_advisory_xact_lock($1)', [AUTH_MODE_LOCK]);
       await client.query('SELECT pg_advisory_xact_lock($1)', [731947]);
       await requirePassportLogin(client);
-      let result = await client.query('SELECT * FROM users WHERE passport_username = $1 FOR UPDATE', [passportUsername]);
+      let result = await client.query('SELECT * FROM users WHERE passport_username = $1 AND deleted_at IS NULL FOR UPDATE', [passportUsername]);
       user = result.rows[0];
+      if (!user) {
+        const linked = await findBySubject(client, 'passport', passportUsername);
+        if (linked) {
+          const found = await client.query('SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [linked.user_id]);
+          user = found.rows[0];
+        }
+      }
       if (!user) {
         const setupState = await client.query("SELECT 1 FROM settings WHERE key = 'setup_complete' LIMIT 1");
         const userCount = await client.query('SELECT COUNT(*)::int AS count FROM users');
         const isFirstAdmin = setupState.rows.length === 0 && userCount.rows[0].count === 0;
+        const email = normalizeEmail(data.email);
         let inviteRow = null;
         if (!isFirstAdmin) {
-          const { validateInvite } = require('./auth-invites');
+          const { validateInvite, inviteMatches } = require('./auth-invites');
           inviteRow = await validateInvite(inviteForUser, client);
-          if (!inviteRow) { await client.query('ROLLBACK'); return res.status(403).send('该登录需要有效邀请链接，请使用管理员提供的邀请链接访问。'); }
+          if (!inviteRow || !inviteMatches(inviteRow, { provider: 'passport', email })) {
+            await client.query('ROLLBACK');
+            return res.status(403).send('该登录需要有效邀请链接，请使用管理员提供的邀请链接访问。');
+          }
         }
         const nickname = String(data.nickname || passportUsername).trim().slice(0, 255) || passportUsername;
         let username = nickname;
@@ -270,23 +273,34 @@ router.get('/passport/callback', async (req, res) => {
           if (!collision.rows.length) { username = candidate; break; }
           if (suffix === 999) throw new Error('无法生成唯一用户名');
         }
-        const email = normalizeEmail(data.email);
-        let inserted;
         try {
-          inserted = await client.query(`INSERT INTO users (username, passport_username, email, avatar, is_admin, email_verified, balance) VALUES ($1, $2, $3, $4, $5, TRUE, 10) RETURNING *`, [username, passportUsername, email, String(data.avatar || '').slice(0, 500) || null, isFirstAdmin]);
+          const provisioned = await provisionAccount(client, {
+            provider: 'passport',
+            username,
+            email,
+            avatar: String(data.avatar || '').slice(0, 500) || null,
+            isAdmin: isFirstAdmin,
+            emailVerified: true,
+            identity: {
+              provider: 'passport',
+              subject: passportUsername,
+              providerEmail: email,
+              avatar: String(data.avatar || '').slice(0, 500) || null,
+            },
+            invite: inviteRow,
+          });
+          user = provisioned.user;
         } catch (error) {
-          if (isUniqueViolation(error)) {
+          if (isUniqueViolation(error) || error.status === 409) {
             throw Object.assign(new Error('该邮箱或用户标识已被其他用户使用'), { code: 'EMAIL_OR_ID_CONFLICT' });
           }
           throw error;
         }
-        user = inserted.rows[0];
         if (inviteRow) {
           const { consumeInvite } = require('./auth-invites');
           const consumed = await consumeInvite(inviteRow, user.id, client);
           if (!consumed) throw new Error('邀请已被使用或已过期');
         }
-        await seedPassportUser(client, user, username, inviteRow);
         if (isFirstAdmin) {
           await client.query(
             "INSERT INTO settings (key, value) VALUES ('setup_complete', $1::jsonb) ON CONFLICT (key) DO NOTHING",
@@ -295,12 +309,32 @@ router.get('/passport/callback', async (req, res) => {
           Logger.info(`[OOBE] PassPort 管理员授权完成: ${passportUsername}`);
         }
       }
+      if (user) {
+        try {
+          await upsertIdentity(client, {
+            userId: user.id,
+            provider: 'passport',
+            subject: passportUsername,
+            providerEmail: normalizeEmail(data.email),
+            avatar: String(data.avatar || '').slice(0, 500) || null,
+          }, { touchLogin: true });
+        } catch (error) {
+          if (error.status === 409) {
+            throw Object.assign(new Error('该 PassPort 身份已绑定其他账号'), { code: 'EMAIL_OR_ID_CONFLICT' });
+          }
+          throw error;
+        }
+      }
       await client.query('COMMIT');
     } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
-    await localPassport.regenerateSession(req);
+    const providers = await getAuthProviders(pool);
+    const passportPolicy = resolveSignupPolicy(providers, 'passport');
+    const needsPasswordSetup = passportPolicy.forcePasswordSetup && !user.password_hash;
+    await issueSession(req, user, {
+      publicDevice,
+      extras: { passportUsername, needsPasswordSetup },
+    });
     authenticatedSession = true;
-    req.session.user = sessionUser(user);
-    req.session.user.passportUsername = passportUsername;
     await persistSession(req);
     require('../utils/login-reporter').reportLoginEvent(req);
     res.redirect('/console');

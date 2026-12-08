@@ -25,6 +25,7 @@ const OUTBOX_ENABLED = process.env.OUTBOX_ENABLED === 'true';
 const ACTIONS = {
   // 认证
   AUTH_LOGIN: 'auth.login',
+  AUTH_REGISTER: 'auth.register',
   AUTH_LOGIN_2FA: 'auth.login_2fa',
   AUTH_LOGOUT: 'auth.logout',
   AUTH_BIND_FEISHU: 'auth.bind_feishu',
