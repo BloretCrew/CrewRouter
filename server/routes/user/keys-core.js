@@ -319,10 +319,10 @@ router.post('/api-keys', requireAuth, auditMiddleware(ACTIONS.API_KEY_CREATE, {
 
     const result = await pool.query(
       `INSERT INTO api_keys
-         (user_id, key_hash, key_value, key_prefix, name, expires_at, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions, key_group)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, FALSE, $8::jsonb, $9)
-       RETURNING id, name, key_prefix, key_value, custom_model_name, created_at, expires_at, permissions, key_group`,
-      [req.authUser.id, keyHash, rawKey, keyPrefix, name || 'API Key', expiresAt, customModelName || 'claude-fable-5', JSON.stringify(grant.value), typeof req.body?.key_group === 'string' ? req.body.key_group.trim().slice(0, 100) : '']
+         (user_id, key_hash, key_prefix, name, expires_at, custom_model_name, quota_warning_enabled, crewrouter_commands, permissions, key_group)
+       VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, $7::jsonb, $8)
+       RETURNING id, name, key_prefix, custom_model_name, created_at, expires_at, permissions, key_group`,
+      [req.authUser.id, keyHash, keyPrefix, name || 'API Key', expiresAt, customModelName || 'claude-fable-5', JSON.stringify(grant.value), typeof req.body?.key_group === 'string' ? req.body.key_group.trim().slice(0, 100) : '']
     );
 
     // 插件 apikey:created 钩子：创建后回调（异步、错误隔离）

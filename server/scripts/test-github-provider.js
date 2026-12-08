@@ -51,6 +51,14 @@ function buildApp(pool, state) {
       logAction(event) { state.audit.push(event); },
     },
     '../utils/instance-edition': { loadPersistedEdition: async () => state.edition },
+    '../utils/github-login-config': {
+      getGithubLoginConfig: async () => ({
+        clientId: 'test-client-id',
+        clientSecret: 'test-client-secret',
+        redirectUri: 'http://localhost/auth/github/callback',
+        source: 'settings',
+      }),
+    },
     '../utils/auth-mode': { getAuthMode: async () => 'passport' },
     '../middleware/auth': {
       requireAuth(req, res, next) {

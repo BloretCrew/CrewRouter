@@ -9,6 +9,7 @@ const Logger = require('../logger');
 const config = require('../config-loader');
 const { ACTIONS, logAction } = require('../utils/audit-log');
 const { loadPersistedEdition } = require('../utils/instance-edition');
+const { getGithubLoginConfig } = require('../utils/github-login-config');
 const { requireAuth } = require('../middleware/auth');
 const { applyEmbeddedSessionCookie } = require('../middleware/session-cookie');
 const { getAuthProviders } = require('../services/account/config');
@@ -35,7 +36,8 @@ async function loadContext() {
   const providers = await getAuthProviders(pool);
   const policy = resolveSignupPolicy(providers, 'github');
   const available = providerAvailable('github', { edition, runtime, authMode });
-  const runtimeConfig = githubOauth.githubConfig(config, policy);
+  const stored = await getGithubLoginConfig(pool);
+  const runtimeConfig = githubOauth.githubConfig({ github: stored }, policy);
   return { runtime, edition, authMode, policy, available, runtimeConfig };
 }
 

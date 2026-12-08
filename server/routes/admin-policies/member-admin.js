@@ -105,12 +105,21 @@ router.post('/policy-members/:userId/role', async (req, res) => {
     if (req.policyTeamIds && !req.policyTeamIds.includes(teamId)) return res.status(403).json({ error: '无权设置该 Team 角色' });
     if (!await canAccessSubject(req, 'user', userId)) return res.status(403).json({ error: '无权操作该成员' });
     if (!['owner', 'admin', 'member', 'viewer'].includes(role)) return res.status(400).json({ error: '角色无效' });
+    const target = await pool.query('SELECT id, team_id FROM users WHERE id = $1', [userId]);
+    if (!target.rows.length) return res.status(404).json({ error: '成员不存在' });
+    if (Number(target.rows[0].team_id) !== teamId) {
+      return res.status(409).json({
+        error: '只能设置成员所属 Team 的角色',
+        code: 'team_not_authoritative',
+        team_id: target.rows[0].team_id ?? null,
+      });
+    }
     await pool.query(
       `INSERT INTO user_teams (user_id, team_id, role) VALUES ($1, $2, $3)
-       ON CONFLICT (user_id, team_id) DO UPDATE SET role = EXCLUDED.role`,
+       ON CONFLICT (user_id) DO UPDATE SET team_id = EXCLUDED.team_id, role = EXCLUDED.role`,
       [userId, teamId, role]
     );
-    audit(req, ACTIONS.POLICY_MEMBER_BYPASS, 'user', userId, `设置成员 Team 角色为 ${role}`, { team_id: teamId, role });
+    audit(req, ACTIONS.POLICY_MEMBER_ROLE, 'user', userId, `设置成员 Team 角色为 ${role}`, { team_id: teamId, role });
     res.json({ success: true });
   } catch (error) {
     handleError(res, error, 'member-role');

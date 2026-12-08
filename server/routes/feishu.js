@@ -93,10 +93,7 @@ function consumeBindingAttempt(req, userId) {
 function bindingTotpValid(user, code) {
   if (!user.two_factor_enabled) return true;
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
-  let secret = user.totp_secret;
-  for (let i = 0; i < 2 && typeof secret === 'string'; i++) {
-    try { secret = JSON.parse(secret); } catch { secret = { base32: secret }; }
-  }
+  const secret = require('../utils/totp-secret').parseTotpSecret(user.totp_secret);
   if (!secret || typeof secret.base32 !== 'string' || !secret.base32) return false;
   return require('speakeasy').totp.verify({ secret: secret.base32, encoding: 'base32', token: code, window: 1 });
 }

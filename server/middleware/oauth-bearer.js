@@ -68,8 +68,10 @@ async function loadOAuthToken(token, { accountOnly = false } = {}) {
   const row = found.rows[0];
   if (!row || row.kind !== 'access' || row.revoked || !(new Date(row.expires_at).getTime() > Date.now())) return null;
   if (row.authorization_id == null) return accountOnly ? null : { row };
-  const account = await pool.query(`SELECT u.* FROM oauth_authorizations a JOIN users u ON u.id = a.user_id
-    WHERE a.id = $1 AND a.user_id = $2 AND a.client_id = $3 AND a.revoked_at IS NULL`,
+  const account = await pool.query(`SELECT u.*,
+      (SELECT role FROM user_teams ut WHERE ut.user_id = u.id AND ut.team_id = u.team_id) AS team_role
+    FROM oauth_authorizations a JOIN users u ON u.id = a.user_id
+    WHERE a.id = $1 AND a.user_id = $2 AND a.client_id = $3 AND a.revoked_at IS NULL AND u.deleted_at IS NULL`,
   [row.authorization_id, row.user_id, row.client_id]);
   const user = account.rows[0];
   if (!user) return null;

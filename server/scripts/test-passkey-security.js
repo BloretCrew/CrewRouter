@@ -193,6 +193,10 @@ async function routeFixture(t, { twoFactor = false, mode = 'feishu', edition = '
     '../services/account/session': accountSession,
     '../services/account/password': require('../services/account/password'),
     '../services/account/signup-policy': { providerAvailable },
+    '../services/account/config': require('../services/account/config'),
+    '../services/account/provision': require('../services/account/provision'),
+    '../services/account/invite': require('../services/account/invite'),
+    '../utils/totp-secret': require('../utils/totp-secret'),
     '../utils/PassKey': {
       getWebAuthnConfig: () => ({ rpID: 'localhost', origin: 'http://localhost' }),
       normalizePasskeys: value => Array.isArray(value) ? value : [],

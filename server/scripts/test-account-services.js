@@ -218,7 +218,7 @@ async function main() {
     assert.deepEqual(aliceMembership, [{ team_id: 10, role: 'member' }]);
     assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM inject_prompts WHERE user_id = $1', [alice.id])).rows[0].n, 1);
     const aliceKey = (await pool.query('SELECT key_hash, key_value FROM api_keys WHERE user_id = $1', [alice.id])).rows[0];
-    assert.match(aliceKey.key_value, /^sk-/);
+    assert.equal(aliceKey.key_value, null);
     assert.equal(aliceKey.key_hash.length, 64);
 
     // ---- 邀请指定 Team 与角色，密码 provider 使用默认余额 ----

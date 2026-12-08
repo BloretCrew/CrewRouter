@@ -36,6 +36,7 @@ function buildContextFromSample(sample = {}) {
       keyCreatedAt: sample.api_key_created_at || null,
       keyShared: sample.api_key_shared === true,
       isAdmin: sample.admin === true,
+      teamRole: sample.team_role || null,
       tags: sample.tags || [],
       oauthClientId: sample.oauth_client || null,
     },

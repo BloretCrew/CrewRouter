@@ -103,6 +103,7 @@ const ACTIONS = {
   ADMIN_PRODUCT: 'admin.product',
   ADMIN_SETTINGS: 'admin.settings',
   ADMIN_ACCOUNT_SETTINGS: 'admin.account_settings',
+  ADMIN_GITHUB: 'admin.github',
   ADMIN_FEISHU: 'admin.feishu',
   ADMIN_OAUTH_CLIENT: 'admin.oauth_client',
   ADMIN_FUSION_CONFIG: 'admin.fusion_config',
@@ -125,6 +126,7 @@ const ACTIONS = {
   POLICY_MEMBER_SUSPEND: 'policy.member_suspend',
   POLICY_MEMBER_RESUME: 'policy.member_resume',
   POLICY_MEMBER_BYPASS: 'policy.member_bypass',
+  POLICY_MEMBER_ROLE: 'policy.member_role',
   POLICY_CHANNEL_UPDATE: 'policy.channel_update',
   POLICY_KILL_SWITCH: 'policy.kill_switch',
 

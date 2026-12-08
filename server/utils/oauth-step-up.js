@@ -16,10 +16,7 @@ function requestHash(request) {
 }
 
 function totpSecret(user) {
-  let value = user.totp_secret;
-  for (let i = 0; i < 2 && typeof value === 'string'; i++) {
-    try { value = JSON.parse(value); } catch { value = { base32: value }; }
-  }
+  const value = require('./totp-secret').parseTotpSecret(user.totp_secret);
   return user.two_factor_enabled === true && /^[A-Z2-7]+=*$/i.test(value?.base32 || '') ? value.base32 : '';
 }
 

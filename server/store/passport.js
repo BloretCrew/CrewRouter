@@ -11,6 +11,7 @@ const Logger = require('../logger');
 const { hasPassportCredentials } = require('../utils/passport-credentials');
 const { verifyPassportCode } = require('../utils/passport-verifier');
 const { isStoreSessionSecretValid } = require('../utils/store-session-secret');
+const { decryptSecret } = require('../utils/secret-crypto');
 
 function firstConfigured(...values) {
   return values.find(value => value !== undefined);
@@ -23,7 +24,9 @@ function getPassportConfig(config = {}) {
     process.env.PASSPORT_BASE_URL || process.env.CR_STORE_PASSPORT_BASE_URL || p.baseUrl || 'https://passport.bloret.net'
   ).replace(/\/$/, '');
   const appId = firstConfigured(process.env.PASSPORT_APP_ID, process.env.CR_STORE_PASSPORT_APP_ID, p.appId, '');
-  const appSecret = firstConfigured(process.env.PASSPORT_APP_SECRET, process.env.CR_STORE_PASSPORT_APP_SECRET, p.appSecret, '');
+  const rawAppSecret = firstConfigured(process.env.PASSPORT_APP_SECRET, process.env.CR_STORE_PASSPORT_APP_SECRET, p.appSecret, '');
+  let appSecret = rawAppSecret;
+  try { appSecret = rawAppSecret ? decryptSecret(String(rawAppSecret)) : ''; } catch { appSecret = ''; }
   const redirectUri = process.env.PASSPORT_REDIRECT_URI || process.env.CR_STORE_PASSPORT_REDIRECT_URI || p.redirectUri || '';
   const selectedSessionSecret = firstConfigured(
     process.env.CR_STORE_SESSION_SECRET,

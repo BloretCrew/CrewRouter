@@ -101,6 +101,7 @@ async function fixture(t, { twoFactor = false, failureTarget, persistBeforeError
     if (name === '../services/account/signup-policy') return require('../services/account/signup-policy');
     if (name === '../services/account/provision') return { provisionAccount: async () => ({ user: {}, teamId: null, role: 'member' }) };
     if (name === '../services/account/invite') return { validateInvite: async () => null, consumeInvite: async () => null, inviteMatches: () => false };
+    if (name === '../utils/totp-secret') return require('../utils/totp-secret');
     throw new Error(`Unexpected offline authentication dependency: ${name}`);
   }
   vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {

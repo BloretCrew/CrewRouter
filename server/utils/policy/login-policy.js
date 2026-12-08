@@ -30,8 +30,11 @@ function compare(a, b) {
  */
 async function evaluateLoginPolicy({ userId, method = 'password', mfa = false, ip = null, userAgent = null, now = new Date() }) {
   const userResult = await pool.query(
-    `SELECT id, team_id, is_admin, tags, policy_bypass, policy_bypass_until
-       FROM users WHERE id = $1`,
+    `SELECT u.id, u.team_id, u.is_admin, u.tags, u.policy_bypass, u.policy_bypass_until,
+            ut.role AS team_role
+       FROM users u
+       LEFT JOIN user_teams ut ON ut.user_id = u.id AND ut.team_id = u.team_id
+      WHERE u.id = $1`,
     [userId]
   );
   if (!userResult.rows.length) return { allowed: false, code: 'invalid_user', message: '用户不存在' };
@@ -69,6 +72,7 @@ async function evaluateLoginPolicy({ userId, method = 'password', mfa = false, i
       userId: user.id,
       teamId: user.team_id,
       isAdmin: user.is_admin === true,
+      teamRole: user.team_role || null,
       tags: Array.isArray(user.tags) ? user.tags : [],
     },
     network: { ip },

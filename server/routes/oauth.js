@@ -360,7 +360,7 @@ router.post('/oauth/authorize/approve', requireAuth, csrfProtection, asyncRoute(
     await conn.query(
       `INSERT INTO oauth_auth_codes (code, client_id, user_id, authorization_id, scope, redirect_uri, code_challenge, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' seconds')::interval)`,
-      [code, v.client.client_id, userId, authorizationId, scope, v.redirectUri, v.codeChallenge, String(CODE_TTL_SEC)]
+      [sha256Hex(code), v.client.client_id, userId, authorizationId, scope, v.redirectUri, v.codeChallenge, String(CODE_TTL_SEC)]
     );
     return proof;
   });
@@ -526,10 +526,11 @@ router.post('/oauth/desktop-session', async (req, res) => {
   if (!client || client.enabled === false || client.type !== 'public' || client.client_id !== 'crewrouter-desktop') {
     return sendClientAuthError(res, client);
   }
-  const found = await pool.query('SELECT * FROM oauth_auth_codes WHERE code = $1', [String(code)]);
+  const codeHash = sha256Hex(String(code));
+  const found = await pool.query('SELECT * FROM oauth_auth_codes WHERE code = $1 OR code = $2', [codeHash, String(code)]);
   const row = found.rows[0];
   if (!row || row.client_id !== clientId) return sendTokenError(res, 'invalid_grant');
-  const claim = await pool.query('UPDATE oauth_auth_codes SET used = TRUE WHERE code = $1 AND used = FALSE RETURNING code', [String(code)]);
+  const claim = await pool.query('UPDATE oauth_auth_codes SET used = TRUE WHERE code = $1 AND used = FALSE RETURNING code', [row.code]);
   if (claim.rowCount === 0 || new Date(row.expires_at) < new Date() || !pkceMatches(verifier, row.code_challenge)) return sendTokenError(res, 'invalid_grant');
   const userResult = await pool.query('SELECT id, username, email, avatar, is_admin, balance, refund_balance FROM users WHERE id = $1', [row.user_id]);
   const user = userResult.rows[0];
@@ -907,7 +908,8 @@ async function handleAuthorizationCodeGrant(p, req, res) {
     return sendClientAuthError(res, client);
   }
 
-  const found = await pool.query(`SELECT * FROM oauth_auth_codes WHERE code = $1`, [String(code)]);
+  const codeHash = sha256Hex(String(code));
+  const found = await pool.query(`SELECT * FROM oauth_auth_codes WHERE code = $1 OR code = $2`, [codeHash, String(code)]);
   const row = found.rows[0];
   if (!row || row.client_id !== clientId || row.redirect_uri !== redirectUri) {
     return sendTokenError(res, 'invalid_grant');
@@ -915,7 +917,7 @@ async function handleAuthorizationCodeGrant(p, req, res) {
 
   // 原子认领保证一次性：并发/重放只可能有一方成功
   // （先认领后验 PKCE：错误 verifier 也会烧掉 code，阻止对 challenge 的暴力枚举）
-  const claim = await pool.query(`UPDATE oauth_auth_codes SET used = TRUE WHERE code = $1 AND used = FALSE RETURNING code`, [String(code)]);
+  const claim = await pool.query(`UPDATE oauth_auth_codes SET used = TRUE WHERE code = $1 AND used = FALSE RETURNING code`, [row.code]);
   if (claim.rowCount === 0) {
     Logger.warn(`[OAuth授权] code 重放被拒: client=${clientId}`);
     return sendTokenError(res, 'invalid_grant', '授权码已被使用或不存在');

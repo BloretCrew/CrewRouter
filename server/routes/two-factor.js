@@ -6,33 +6,8 @@ const { pool } = require('../models/database');
 const { requireAuth } = require('../middleware/auth');
 const Logger = require('../logger');
 
-/**
- * 解析 DB 中的 TOTP secret（兼容 JSONB 对象 / 字符串 / 双重 stringify）
- */
-function parseTotpSecret(raw) {
-  if (!raw) return null;
-  let value = raw;
-  if (typeof value === 'string') {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      // 可能本身就是 base32 字符串
-      return { base32: raw };
-    }
-  }
-  // 双重编码：JSONB 里存的是 JSON 字符串
-  if (typeof value === 'string') {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      return { base32: value };
-    }
-  }
-  if (value && typeof value === 'object' && value.base32) {
-    return value;
-  }
-  return null;
-}
+const { parseTotpSecret, encryptTotpSecret } = require('../utils/totp-secret');
+const { verifyPassword } = require('../services/account/password');
 
 // 生成 2FA 密钥
 router.get('/generate', requireAuth, async (req, res) => {
@@ -66,10 +41,9 @@ router.get('/generate', requireAuth, async (req, res) => {
 
     const dataUrl = await QRCode.toDataURL(secret.otpauth_url);
 
-    // 直接传对象，由 node-pg 序列化为 JSONB
     await pool.query(
       'UPDATE users SET temp_totp_secret = $1::jsonb WHERE id = $2',
-      [JSON.stringify(tempSecret), userId]
+      [JSON.stringify(encryptTotpSecret(tempSecret)), userId]
     );
 
     res.json({
@@ -119,7 +93,7 @@ router.post('/enable', requireAuth, async (req, res) => {
       return res.status(400).json({ error: '验证码错误或已过期，请重试' });
     }
 
-    const permanentSecret = { base32: tempSecret.base32 };
+    const permanentSecret = encryptTotpSecret({ base32: tempSecret.base32 });
 
     await pool.query(
       `UPDATE users
@@ -158,14 +132,13 @@ router.post('/disable', requireAuth, async (req, res) => {
     }
 
     const user = userResult.rows[0];
-    const bcrypt = require('bcryptjs');
 
     // 验证密码
     if (!user.password_hash) {
       return res.status(400).json({ error: '该账号需要重置密码' });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password_hash);
+    const isMatch = await verifyPassword(password, user.password_hash);
     if (!isMatch) {
       return res.status(401).json({ error: '密码错误' });
     }

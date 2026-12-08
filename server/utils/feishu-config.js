@@ -4,9 +4,15 @@
 const { pool } = require('../models/database');
 const config = require('../config-loader');
 const Logger = require('../logger');
+const { encryptSecret, decryptSecret } = require('./secret-crypto');
 
 const SETTINGS_KEY = 'feishu_login';
 const MASKED_SECRET = '********';
+
+function readSecret(value) {
+  if (!value || typeof value !== 'string') return '';
+  try { return decryptSecret(value); } catch { return ''; }
+}
 
 // 应用级 Access Token 缓存（凭证变更时需失效）
 let appAccessToken = null;
@@ -32,7 +38,7 @@ function buildRedirectUri(req) {
 
 function configFileFallback() {
   const appId = config.feishu?.appId || '';
-  const appSecret = config.feishu?.appSecret || '';
+  const appSecret = readSecret(config.feishu?.appSecret);
   const tenantKey = config.feishu?.tenantKey || '';
   return {
     enabled: !!appId,
@@ -66,7 +72,7 @@ async function getFeishuConfig() {
         return {
           enabled: raw.enabled === true,
           appId: raw.appId || '',
-          appSecret: raw.appSecret || '',
+          appSecret: readSecret(raw.appSecret),
           tenantKey: raw.tenantKey || '',
           source: 'settings',
         };
@@ -105,7 +111,7 @@ async function saveFeishuConfig(input, options = {}) {
   const next = {
     enabled: input.enabled === true,
     appId: (input.appId || '').trim(),
-    appSecret: appSecret || '',
+    appSecret: appSecret ? encryptSecret(appSecret) : '',
     tenantKey: (input.tenantKey || '').trim(),
   };
 

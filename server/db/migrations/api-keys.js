@@ -519,4 +519,33 @@ async function ensureApiKeyGroupsColumn() {
   await pool.query(`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS key_group VARCHAR(100) NOT NULL DEFAULT ''`);
 }
 
-module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };
+// ========== 自动迁移：旧 API Key 明文回填哈希 ==========
+// 只补 key_hash，不删除 key_value；旧 Key 在宽限期内仍可按明文鉴权。
+async function ensureApiKeyHashBackfill() {
+  try {
+    if (!(await tableExists('api_keys'))) return;
+    const { sha256Hex } = require('../../utils/key-hash');
+    const rows = await pool.query(
+      `SELECT id, key_value FROM api_keys
+       WHERE key_value IS NOT NULL AND key_value <> ''
+         AND (key_hash IS NULL OR key_hash = '')`
+    );
+    for (const row of rows.rows) {
+      await pool.query('UPDATE api_keys SET key_hash = $1 WHERE id = $2', [sha256Hex(row.key_value), row.id]);
+    }
+    if (rows.rowCount > 0) Logger.info(`[迁移] 已回填 ${rows.rowCount} 条 API Key 哈希`);
+  } catch (err) {
+    Logger.error(`[迁移] API Key 哈希回填失败: ${err.message}`);
+    throw err;
+  }
+}
+
+async function tableExists(name) {
+  const result = await pool.query(
+    `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`,
+    [name]
+  );
+  return result.rows.length > 0;
+}
+
+module.exports = { ensureApiKeyGroupsColumn, ensureApiKeyHashBackfill, ensureApiKeyModelsTable, ensureApiKeyModelRouteParametersTable, ensureApiKeyRequestModelBindingsTable, ensureApiKeyHarnessModelsTable, ensureApiKeyMembersTable, ensureOperationLogsTable, ensureKeyTagsTables, ensureApiKeyFusionConfig, ensureApiKeyFusionEnabled, ensureFusionTables, ensureApiSignatureColumns, ensureApiKeySignatureColumns, ensureApiKeyEnabledColumns, ensureApiKeySwallowImages, ensureApiKeyCrewRouterCommands, ensureApiKeyPermissions, ensureApiKeyUserOrders, ensureApiKeySortOrder, ensureInjectPromptsTable };

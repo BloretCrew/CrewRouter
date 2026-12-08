@@ -75,6 +75,7 @@ function fixture(options = {}) {
       throw new Error('Unexpected upstream endpoint');
     } };
     if (['crypto', 'speakeasy', '../utils/user-identity'].includes(name)) return require(name);
+    if (name === '../utils/totp-secret') return require('../utils/totp-secret');
     throw new Error(`Unexpected dependency: ${name}`);
   };
   vm.runInNewContext('(function(require,module,exports){' + source + '\n})', {

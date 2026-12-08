@@ -2,6 +2,7 @@
 
 // GitHub OAuth App 外部 HTTP 边界。access token 只在本模块内短暂使用，调用方不得落库。
 const { normalizeStringList } = require('./signup-policy');
+const { decryptSecret } = require('../../utils/secret-crypto');
 
 const DEFAULT_BASE_URL = 'https://github.com';
 const DEFAULT_API_BASE_URL = 'https://api.github.com';
@@ -15,7 +16,9 @@ function resolveFetch(fetchImpl) {
 
 function githubConfig(config, policy = {}) {
   const clientId = String(config?.github?.clientId || '').trim();
-  const clientSecret = String(config?.github?.clientSecret || '').trim();
+  const rawSecret = String(config?.github?.clientSecret || '').trim();
+  let clientSecret = rawSecret;
+  try { clientSecret = rawSecret ? decryptSecret(rawSecret) : ''; } catch { clientSecret = ''; }
   const redirectUri = String(config?.github?.redirectUri || '').trim();
   const baseUrl = String(policy.baseUrl || DEFAULT_BASE_URL).replace(/\/$/, '');
   const apiBaseUrl = String(policy.apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/$/, '');

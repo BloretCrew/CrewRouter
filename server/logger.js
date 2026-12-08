@@ -35,8 +35,24 @@ function looksLikeAbsoluteUrl(value) {
   return typeof value === 'string' && !/\s/.test(value) && /^https?:\/\//i.test(value);
 }
 
+// 兜底脱敏：即使调用方误把凭证放进日志，也不把原文写入控制台或文件。
+const SECRET_PATTERNS = [
+  [/\bsk-[A-Za-z0-9_-]{16,}\b/g, 'sk-***'],
+  [/aesgcm:[0-9a-fA-F]+:[0-9a-fA-F]+:[0-9a-fA-F]+/g, 'aesgcm:***'],
+  [/\$2[aby]\$\d{2}\$[./A-Za-z0-9]{20,}/g, '[bcrypt-hash]'],
+  [/\$argon2(?:id|i|d)\$[^\s"',}]+/g, '[argon2-hash]'],
+  [/((?:appSecret|clientSecret|client_secret|password_hash|password|totp_secret|access_token|refresh_token|device_code|code_verifier|api_key|key_value|secret)"\s*:\s*")[^"]*"/g, '$1***"'],
+];
+
+function redactSecrets(text) {
+  let result = String(text);
+  for (const [pattern, replacement] of SECRET_PATTERNS) result = result.replace(pattern, replacement);
+  return result;
+}
+
 function formatArgs(args) {
-  return args.map(a => (typeof a === 'object' ? JSON.stringify(a) : (looksLikeAbsoluteUrl(a) ? sanitizeUrl(String(a)) : String(a)))).join(' ');
+  const text = args.map(a => (typeof a === 'object' ? JSON.stringify(a) : (looksLikeAbsoluteUrl(a) ? sanitizeUrl(String(a)) : String(a)))).join(' ');
+  return redactSecrets(text);
 }
 
 const Logger = {
@@ -96,4 +112,5 @@ const Logger = {
   }
 };
 
+Logger.redactSecrets = redactSecrets;
 module.exports = Logger;

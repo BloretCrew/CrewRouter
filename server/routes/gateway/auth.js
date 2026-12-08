@@ -50,7 +50,8 @@ async function validateOAuthGateway(req, res, next, { row, user }, required) {
   const send = (status, type, message, extra) => res.status(status).json(buildApiErrorBody(req, type, message, extra));
   const apiUser = {
     userId: user.id, username: user.username, keyId: null, teamId: user.team_id,
-    balance: user.balance, isAdmin: user.is_admin === true, tags: user.tags || [], timezone: user.timezone,
+    balance: user.balance, isAdmin: user.is_admin === true, teamRole: user.team_role || null,
+    tags: user.tags || [], timezone: user.timezone,
     policyBypass: user.policy_bypass === true, policyBypassUntil: user.policy_bypass_until,
     userRateLimitRpm: user.rate_limit_rpm || 0, userRateLimitTpm: user.rate_limit_tpm || 0,
     oauthAuthorizationId: row.authorization_id, oauthClientId: row.client_id,
@@ -138,13 +139,20 @@ async function validateApiKey(req, res, next, boundKey = null) {
 
       // 余额、成员关系与策略字段每次重新读取，不使用凭据缓存中的旧值。
       const membership = await pool.query(
-        `SELECT team_id, balance, is_admin, tags, timezone, policy_bypass, policy_bypass_until,
-                suspended_at, suspended_until, suspended_reason, suspended_scope
-           FROM users WHERE id = $1`,
+        `SELECT u.team_id, u.balance, u.is_admin, u.tags, u.timezone, u.policy_bypass, u.policy_bypass_until,
+                u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope,
+                ut.role AS team_role
+           FROM users u
+           LEFT JOIN user_teams ut ON ut.user_id = u.id AND ut.team_id = u.team_id
+          WHERE u.id = $1 AND u.deleted_at IS NULL`,
         [apiUser.userId]
       );
       const member = membership.rows[0] || {};
+      if (!membership.rows.length) {
+        return sendAuthError(401, 'authentication_error', 'Account is disabled');
+      }
       apiUser.teamId = member.team_id || null;
+      apiUser.teamRole = member.team_role || null;
       apiUser.balance = member.balance || 0;
       apiUser.isAdmin = member.is_admin === true;
       apiUser.tags = Array.isArray(member.tags) ? member.tags : [];
@@ -179,10 +187,12 @@ async function validateApiKey(req, res, next, boundKey = null) {
       `SELECT ak.*, u.id as user_id, u.username, u.balance, u.team_id,
               u.rate_limit_rpm as user_rate_limit_rpm, u.rate_limit_tpm as user_rate_limit_tpm,
               u.is_admin, u.tags, u.timezone, u.policy_bypass, u.policy_bypass_until,
-              u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope
+              u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope,
+              ut.role AS team_role
        FROM api_keys ak
        JOIN users u ON ak.user_id = u.id
-       WHERE ${boundKey ? 'ak.id = $1 AND ak.user_id = $2' : 'ak.key_value = $1 OR ak.key_hash = $2'}`,
+       LEFT JOIN user_teams ut ON ut.user_id = u.id AND ut.team_id = u.team_id
+       WHERE u.deleted_at IS NULL AND ${boundKey ? 'ak.id = $1 AND ak.user_id = $2' : 'ak.key_value = $1 OR ak.key_hash = $2'}`,
       boundKey ? [boundKey.keyId, boundKey.userId] : [apiKey, sha256Hex(apiKey)]
     );
 
@@ -225,6 +235,7 @@ async function validateApiKey(req, res, next, boundKey = null) {
       userRateLimitRpm: keyData.user_rate_limit_rpm || 0,
       userRateLimitTpm: keyData.user_rate_limit_tpm || 0,
       isAdmin: keyData.is_admin === true,
+      teamRole: keyData.team_role || null,
       tags: Array.isArray(keyData.tags) ? keyData.tags : [],
       timezone: keyData.timezone || null,
       policyBypass: keyData.policy_bypass === true,

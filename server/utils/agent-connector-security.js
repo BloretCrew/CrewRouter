@@ -22,16 +22,7 @@ function consumeRateLimit(key, limit, windowMs) {
   };
 }
 
-function parseTotpSecret(value) {
-  let secret = value;
-  if (typeof secret === 'string') {
-    try { secret = JSON.parse(secret); } catch { secret = { base32: secret }; }
-  }
-  if (typeof secret === 'string') {
-    try { secret = JSON.parse(secret); } catch { secret = { base32: secret }; }
-  }
-  return secret && typeof secret.base32 === 'string' ? secret : null;
-}
+const { parseTotpSecret } = require('./totp-secret');
 
 // 兼容旧调用方：统一走 step-up 的 TOTP 校验（含重放保护），但不授予 sudo。
 async function verifyStepUp(userId, code, scope) {

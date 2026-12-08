@@ -34,7 +34,7 @@ function worker(state) {
     },
     pool: { query: async sql => ({ rows: sql.includes('SELECT ak.*') ? [key]
       : sql.includes('SELECT signature_enabled') ? [{ signature_enabled: null }]
-        : sql.includes('SELECT team_id') ? [state.member || { team_id: null }] : [] }) },
+        : sql.includes('ut.role AS team_role') ? [state.member || { team_id: null, team_role: null }] : [] }) },
   });
   vm.runInContext(`${cache}\n${middleware}\nthis.api = { validateApiKey, getCachedApiKey, invalidateUserApiKeyCache };`, context);
   return {

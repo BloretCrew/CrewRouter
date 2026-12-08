@@ -325,15 +325,9 @@ router.post('/login/2fa', async (req, res) => {
 
     const user = result.rows[0];
 
-    // 验证 TOTP（兼容 JSONB 对象 / 字符串 / 双重 stringify）
+    // 验证 TOTP（加密存储与历史明文均由统一解析器处理）
     const speakeasy = require('speakeasy');
-    let secret = user.totp_secret;
-    if (typeof secret === 'string') {
-      try { secret = JSON.parse(secret); } catch { /* keep */ }
-    }
-    if (typeof secret === 'string') {
-      try { secret = JSON.parse(secret); } catch { secret = { base32: secret }; }
-    }
+    const secret = require('../utils/totp-secret').parseTotpSecret(user.totp_secret);
     if (!secret?.base32) {
       return res.status(400).json({ error: '用户 2FA 配置异常' });
     }

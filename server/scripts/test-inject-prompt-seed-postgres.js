@@ -89,22 +89,25 @@ async function waitForLock(pool, pid) {
     await pool.query('DELETE FROM inject_prompts WHERE user_id=2');
     await seed(2);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM inject_prompts WHERE user_id=2')).rows[0].n, 1);
-    // Execute the exact setup/admin seeding block, using a pool with only one
+    // Execute the exact provisioning seeding block, using a pool with only one
     // connection. A fresh user is visible only through the enclosing client.
-    const setupSource = fs.readFileSync(path.join(__dirname, '../routes/setup.js'), 'utf8');
-    const start = setupSource.indexOf('    // 播种使用当前事务');
-    const end = setupSource.indexOf('    // 分配默认 Team', start);
+    const provisionSource = fs.readFileSync(path.join(__dirname, '../services/account/provision.js'), 'utf8');
+    const start = provisionSource.indexOf('  if (seedPrompt) {');
+    const end = provisionSource.indexOf('  if (createApiKey) {', start);
     assert.ok(start >= 0 && end > start);
-    const runSetupSeed = vm.runInNewContext(`(async function(client, adminId) {${setupSource.slice(start, end)}})`, {
-      require(name) { assert.equal(name, '../utils/inject-prompt'); return { seedDefaultPrompt: seed }; },
-      Logger: { warn() {} },
+    const runSetupSeed = vm.runInNewContext(`(async function(client, user) { const seedPrompt = true;${provisionSource.slice(start, end)}})`, {
+      require(name) {
+        if (name === '../../utils/inject-prompt') return { seedDefaultPrompt: seed };
+        if (name === '../../logger') return { warn() {} };
+        throw new Error(`unexpected require: ${name}`);
+      },
     });
     const singlePool = new Pool({ ...cluster.connection, max: 1, connectionTimeoutMillis: 1000 });
     const setupClient = await singlePool.connect();
     try {
       await setupClient.query('BEGIN');
       await setupClient.query('INSERT INTO users VALUES (6)');
-      await runSetupSeed(setupClient, 6);
+      await runSetupSeed(setupClient, { id: 6 });
       assert.equal((await setupClient.query('SELECT count(*)::int AS n FROM inject_prompts WHERE user_id=6')).rows[0].n, 1);
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM users WHERE id=6')).rows[0].n, 0);
       await setupClient.query('ROLLBACK');
@@ -113,7 +116,7 @@ async function waitForLock(pool, pid) {
       await setupClient.query('ALTER TABLE inject_prompts ADD CONSTRAINT setup_seed_failure CHECK (user_id <> 7)');
       await setupClient.query('BEGIN');
       await setupClient.query('INSERT INTO users VALUES (7)');
-      await runSetupSeed(setupClient, 7);
+      await runSetupSeed(setupClient, { id: 7 });
       // The savepoint recovers the failed INSERT without poisoning OOBE.
       assert.equal((await setupClient.query('SELECT count(*)::int AS n FROM inject_prompts WHERE user_id=7')).rows[0].n, 0);
       await setupClient.query('INSERT INTO users VALUES (8)');

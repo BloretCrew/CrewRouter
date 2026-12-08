@@ -210,8 +210,7 @@ async function matchOneCondition(key, cond, ctx, deps) {
       const actor = ctx.actor || {};
       if (cond.admin != null && Boolean(actor.isAdmin) !== cond.admin) return false;
       if (Array.isArray(cond.roles) && cond.roles.length) {
-        const role = actor.isAdmin ? 'admin' : 'member';
-        if (!cond.roles.includes(role)) return false;
+        if (!cond.roles.includes(policyRole(actor))) return false;
       }
       if (Array.isArray(cond.tags) && cond.tags.length) {
         const tags = actor.tags || [];
@@ -325,6 +324,13 @@ async function matchOneCondition(key, cond, ctx, deps) {
     default:
       return true;
   }
+}
+
+function policyRole(actor) {
+  const teamRole = String(actor.teamRole || '').toLowerCase();
+  if (teamRole === 'owner' || teamRole === 'admin') return 'admin';
+  if (teamRole === 'member' || teamRole === 'viewer') return 'member';
+  return actor.isAdmin ? 'admin' : 'member';
 }
 
 async function matchConditions(conditions, ctx, deps) {

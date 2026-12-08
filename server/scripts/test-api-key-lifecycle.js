@@ -62,7 +62,10 @@ function fixture() {
           expires_at: state.expires_at, crewrouter_commands: state.optIn, quota_warning_enabled: state.optIn, api_signature_enabled: state.optIn, balance: state.balance, refund_balance: state.refund, team_id: state.teamId, current_model_id: 'fixture-model' }] : [] };
       }
       if (sql.includes('SELECT signature_enabled')) return { rows: [{ signature_enabled: null }] };
-      if (sql.startsWith('SELECT team_id, balance')) return { rows: [{ team_id: state.teamId, balance: state.balance }] };
+      if (sql.includes('ut.role AS team_role') && sql.includes('WHERE u.id = $1 AND u.deleted_at IS NULL')) {
+        return { rows: state.exists && state.ownerExists ? [{ team_id: state.teamId, balance: state.balance,
+          is_admin: false, tags: [], policy_bypass: false, team_role: 'member' }] : [] };
+      }
       if (sql.startsWith('UPDATE api_keys SET last_used_at')) { state.writes++; return { rows: [] }; }
       throw new Error(`Unexpected isolated query: ${sql}`);
     } },
