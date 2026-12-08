@@ -1,13 +1,35 @@
 /* public/css/model-library-filter.css — 模型库统一筛选器样式（控制台 & 管理后台共用） */
 
+#modelLibraryFilters,
+#adminModelLibraryFilters,
+#apiKeysFilterHost,
+#statsFilterHost,
+#projectWorkFilterHost,
+#leaderboardFilterHost,
+#sessionsFilterHost,
+#auditLogsFilterHost,
+#myUpstreamProvidersFilterHost,
+#myUpstreamModelsFilterHost,
+#baModelLibraryFilterHost {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .ml-filter-anchor {
   position: relative;
   z-index: 30;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin-block-end: 12px;
 }
 
 .ml-filter-shell {
   box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -45,18 +67,35 @@ blora-search.ml-filter-search {
   display: block;
   flex: 1 1 220px;
   min-width: 160px;
+  max-width: 100%;
   width: auto;
 }
 
+blora-search.ml-filter-search .blora-search,
+blora-search.ml-filter-search input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .ml-filter-sort-wrap {
-  flex: 0 0 auto;
-  min-width: 156px;
+  flex: 0 1 172px;
+  min-width: 140px;
+  max-width: 220px;
 }
 
 .ml-filter-sort-wrap blora-select,
 .ml-filter-field blora-select {
   display: block;
   width: 100%;
+  min-width: 0;
+}
+
+.ml-filter-sort-wrap blora-select::part(trigger),
+.ml-filter-field blora-select::part(trigger) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .ml-filter-left,
@@ -133,6 +172,11 @@ blora-search.ml-filter-search {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.ml-filter-quick-row--inline {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .ml-filter-chip-btn {
@@ -309,9 +353,13 @@ blora-search.ml-filter-search {
 }
 
 /* Blora Agent：历史搜索框与弹窗筛选器全宽与层级保障 */
-#bloraAgentPage .ba-history__filter blora-search {
+#bloraAgentPage .ba-history__filter blora-search,
+#bloraAgentPage .ba-history__filter blora-search .blora-search,
+#bloraAgentPage .ba-history__filter blora-search input {
   display: block;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .ba-model-library #baModelLibraryFilterHost {
   width: 100%;

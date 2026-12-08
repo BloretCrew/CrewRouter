@@ -228,11 +228,13 @@
           </div>`;
       }).join('');
 
+      const inlineQuick = !showSearch && !showSort && quickChipsHtml;
       this.container.innerHTML = `
         <div class="ml-filter-anchor${this.config.compact ? ' is-compact' : ''}">
           <div class="ml-filter-shell ${this.sticky ? 'is-sticky' : ''}">
             <div class="ml-filter-primary">
               ${this.config.primaryLeftHtml ? `<div class="ml-filter-left">${this.config.primaryLeftHtml}</div>` : ''}
+              ${inlineQuick ? `<div class="ml-filter-quick-row ml-filter-quick-row--inline">${quickChipsHtml}</div>` : ''}
               ${showSearch ? `<blora-search class="ml-filter-search" data-ml-filter="q"
                 label="${esc(t(this.config.searchLabel || '搜索'))}"
                 placeholder="${esc(t(this.config.searchPlaceholder || '搜索...'))}"></blora-search>` : ''}
@@ -251,7 +253,7 @@
               ${this.config.primaryExtraHtml ? `<div class="ml-filter-extra">${this.config.primaryExtraHtml}</div>` : ''}
               ${this.config.stickyRightHtml ? `<div class="ml-filter-sticky-right" ${this.sticky ? '' : 'hidden'}>${this.config.stickyRightHtml}</div>` : ''}
             </div>
-            ${quickChipsHtml ? `<div class="ml-filter-quick-row">${quickChipsHtml}</div>` : ''}
+            ${!inlineQuick && quickChipsHtml ? `<div class="ml-filter-quick-row">${quickChipsHtml}</div>` : ''}
             ${hasAdvFields ? `<div class="ml-filter-advanced" ${this.advancedOpen ? '' : 'hidden'}>
               <div class="ml-filter-advanced-grid">${advFieldsHtml}</div>
             </div>` : ''}
