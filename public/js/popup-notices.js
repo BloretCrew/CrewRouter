@@ -442,6 +442,13 @@
     hero.appendChild(createEl('div', 'cr-pn-hero-blob cr-pn-hero-blob--d'));
     hero.appendChild(createEl('div', 'cr-pn-hero-sheen'));
     var wordmark = createEl('div', 'cr-pn-wordmark');
+    var mark = createEl('img', 'cr-pn-wordmark-icon');
+    mark.src = '/icon-192.png';
+    mark.alt = '';
+    mark.width = 44;
+    mark.height = 44;
+    mark.decoding = 'async';
+    wordmark.appendChild(mark);
     wordmark.appendChild(createEl('span', null, 'CrewRouter'));
     hero.appendChild(wordmark);
 

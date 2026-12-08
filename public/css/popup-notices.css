@@ -477,8 +477,18 @@ html.cr-pn-lock { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   padding-inline: 16px;
   z-index: 3;
+}
+
+.cr-pn-wordmark-icon {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  border-radius: 11px;
+  object-fit: cover;
+  box-shadow: 0 4px 14px rgba(120, 53, 15, 0.18);
 }
 
 .cr-pn-wordmark span {

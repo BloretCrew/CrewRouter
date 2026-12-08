@@ -108,6 +108,19 @@ function getBaseUrl() {
   return `https://${host}`;
 }
 
+/** 邮件客户端需要公网可访问的绝对地址；未配置 publicOrigin 时不放图标。 */
+function getPublicIconUrl() {
+  const origin = String(config.app?.publicOrigin || '').trim().replace(/\/$/, '');
+  if (!origin) return '';
+  try {
+    const url = new URL(origin);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+    return `${url.origin}/icon-192.png`;
+  } catch {
+    return '';
+  }
+}
+
 function generateVerifyEmailHtml(token, username) {
   const baseUrl = getBaseUrl();
   const verifyUrl = `${baseUrl}/auth/verify-email?token=${token}`;
@@ -166,6 +179,10 @@ function generateAlertEmailHtml(username, alertType, message, details) {
   };
 
   const title = alertTitles[alertType] || '系统预警';
+  const iconUrl = getPublicIconUrl();
+  const iconHtml = iconUrl
+    ? `<img src="${iconUrl}" alt="CrewRouter" width="56" height="56" style="display:block;margin:0 auto 12px;border-radius:14px;">`
+    : '';
 
   return `
 <!DOCTYPE html>
@@ -189,6 +206,7 @@ function generateAlertEmailHtml(username, alertType, message, details) {
 <body>
   <div class="container">
     <div class="header">
+      ${iconHtml}
       <h1>${title}</h1>
     </div>
     <div class="content">

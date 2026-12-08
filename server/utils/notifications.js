@@ -1,4 +1,5 @@
 const axios = require('axios');
+const config = require('../config-loader');
 const { pool } = require('../models/database');
 const Logger = require('../logger');
 const { validateUrl, normalizeAllowlistOrigin } = require('./url-validator');
@@ -46,6 +47,19 @@ async function validateBarkEndpoint(endpoint) {
 function truncate(value, max = 4000) {
   const text = String(value == null ? '' : value);
   return text.length > max ? text.slice(0, max) : text;
+}
+
+/** Bark 图标必须能被手机公网访问，未配置 publicOrigin 时不传，避免推送到错误地址。 */
+function barkIconUrl() {
+  const origin = String(config.app?.publicOrigin || '').trim().replace(/\/$/, '');
+  if (!origin) return '';
+  try {
+    const url = new URL(origin);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+    return `${url.origin}/icon-192.png`;
+  } catch {
+    return '';
+  }
 }
 
 async function getNotificationSettings(userId) {
@@ -98,12 +112,16 @@ async function sendBark(userId, title, body) {
   const endpoint = endpointCheck.url.toString().replace(/\/$/, '');
   try {
     const agents = createPinnedHttpAgents(endpointCheck);
+    const payload = {
+      title: truncate(title, 200),
+      body: truncate(body),
+      group: 'CrewRouter',
+    };
+    const icon = barkIconUrl();
+    if (icon) payload.icon = icon;
     try {
-      await axios.post(`${endpoint}/${encodeURIComponent(settings.barkServerKey)}`, {
-        title: truncate(title, 200),
-        body: truncate(body),
-        group: 'CrewRouter',
-      }, { timeout: 10000, maxRedirects: 0, proxy: false, httpAgent: agents.httpAgent, httpsAgent: agents.httpsAgent,
+      await axios.post(`${endpoint}/${encodeURIComponent(settings.barkServerKey)}`, payload, {
+        timeout: 10000, maxRedirects: 0, proxy: false, httpAgent: agents.httpAgent, httpsAgent: agents.httpsAgent,
         validateStatus: status => status >= 200 && status < 300 });
     } finally {
       agents.destroy();

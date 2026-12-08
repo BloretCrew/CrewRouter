@@ -247,7 +247,9 @@
   border-inline-start: 3px solid var(--lg-accent);
   background-color: var(--lg-accent-tint);
 }
-.lg-page.blora-settings-page .notification-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.lg-page.blora-settings-page .notification-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lg-page.blora-settings-page .notification-icon { inline-size: 28px; block-size: 28px; flex: none; border-radius: 7px; object-fit: cover; }
+.lg-page.blora-settings-page .notification-icon + strong { margin-inline-end: auto; }
 .lg-page.blora-settings-page .notification-header strong { color: var(--lg-fg); font-size: 13.5px; font-weight: 600; }
 .lg-page.blora-settings-page .notification-header time { color: var(--lg-fg-tertiary); font-size: 11.5px; }
 .lg-page.blora-settings-page .notification-body { margin-block-start: 6px; color: var(--lg-fg-secondary); font-size: 12.5px; }
