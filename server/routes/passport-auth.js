@@ -22,6 +22,16 @@ const isLocal = () => process.env.CR_RUNTIME === 'desktop-local';
 const baseUrl = String(passport.baseUrl || 'https://passport.bloret.net').replace(/\/$/, '');
 const loginContext = JSON.stringify([baseUrl, passport.appId || '']);
 
+function redirectBind(res, result) {
+  return res.redirect(`/console?settings=security&binding=${encodeURIComponent(result)}`);
+}
+
+function sessionUserId(req) {
+  const value = req.session?.user?.id;
+  const numeric = typeof value === 'number' ? value : Number(value);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
+}
+
 function normalizeOrigin(value) {
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error('PassPort 回调来源地址无效'); }
@@ -102,6 +112,15 @@ router.get('/passport', async (req, res) => {
       if (isLocal()) return res.status(503).type('html').send('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>PassPort 未配置</title><p>Local PassPort 登录未配置，请配置应用 ID 和密钥后重试。</p></html>');
       return res.redirect('/?error=passport_not_configured');
     }
+    const wantsBind = req.query.bind === '1';
+    const bindUserId = wantsBind ? sessionUserId(req) : null;
+    if (wantsBind && isLocal()) {
+      return res.status(400).send('本地桌面连接不支持手动绑定 PassPort。');
+    }
+    if (wantsBind && !bindUserId) {
+      return res.status(401).send('请先登录后再绑定 PassPort。');
+    }
+
     const redirectUri = getRedirectUri(req);
     if (isLocal()) {
       localPassport.cancelSession(req, config.app.sessionSecret);
@@ -110,7 +129,7 @@ router.get('/passport', async (req, res) => {
     const invite = typeof req.query.invite === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(req.query.invite) ? req.query.invite : '';
     const state = isLocal()
       ? localPassport.issueState(req, new URL(redirectUri).origin)
-      : passportLoginState.issueState(req, new URL(redirectUri).origin, loginContext, invite);
+      : passportLoginState.issueState(req, new URL(redirectUri).origin, loginContext, invite, false, bindUserId);
     if (isLocal()) {
       req.session.passportState = state;
       req.session.passportInvite = invite;
@@ -221,10 +240,12 @@ async function localCallback(req, res) {
 
 router.get('/passport/callback', async (req, res) => {
   if (isLocal()) return localCallback(req, res);
+  const pendingBind = Number(req.session?.passportLogin?.bindUserId);
+  const bindIntent = Number.isSafeInteger(pendingBind) && pendingBind > 0;
   let authenticatedSession = false;
   try {
     const origin = new URL(getRedirectUri(req)).origin;
-    const { code, invite, publicDevice } = passportLoginState.consumeState(req, origin, loginContext);
+    const { code, invite, publicDevice, bindUserId } = passportLoginState.consumeState(req, origin, loginContext);
     // Persist consumption before any external exchange. The shared session is
     // usable across instances; the helper also rejects same-process concurrent
     // stale copies. Cross-process atomicity still relies on the IdP's one-use code.
@@ -233,6 +254,65 @@ router.get('/passport/callback', async (req, res) => {
     const data = await verifyPassport(code);
     const passportUsername = localPassport.passportIdentity(data);
     const inviteForUser = String(invite || '');
+
+    if (bindUserId) {
+      if (sessionUserId(req) !== bindUserId) {
+        throw Object.assign(new Error('登录会话已失效，请重新发起绑定'), { code: 'passport_bind_session_expired' });
+      }
+      const bindClient = await pool.connect();
+      let boundUser;
+      try {
+        await bindClient.query('BEGIN');
+        const found = await bindClient.query(
+          'SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [bindUserId]
+        );
+        if (!found.rows.length) {
+          throw Object.assign(new Error('当前账号不可用'), { code: 'passport_account_disabled' });
+        }
+        boundUser = found.rows[0];
+        try {
+          await upsertIdentity(bindClient, {
+            userId: boundUser.id,
+            provider: 'passport',
+            subject: passportUsername,
+            providerEmail: normalizeEmail(data.email),
+            avatar: String(data.avatar || '').slice(0, 500) || null,
+          }, { touchLogin: false });
+        } catch (error) {
+          if (error.code === 'identity_conflict') {
+            throw Object.assign(new Error('该 PassPort 账号已绑定其他账号'), { code: 'passport_identity_conflict' });
+          }
+          if (error.code === 'provider_already_bound') {
+            throw Object.assign(new Error('当前账号已绑定其他 PassPort 账号'), { code: 'passport_provider_already_bound' });
+          }
+          throw error;
+        }
+        await bindClient.query('COMMIT');
+      } catch (error) {
+        await bindClient.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        bindClient.release();
+      }
+
+      await require('../utils/audit-log').logAction({
+        userId: boundUser.id,
+        username: boundUser.username,
+        isAdmin: boundUser.is_admin === true,
+        action: require('../utils/audit-log').ACTIONS.AUTH_BIND_PASSPORT,
+        resourceType: 'user',
+        resourceId: String(boundUser.id),
+        description: '在设置中绑定 PassPort 账号',
+        details: { method: 'passport', provider: 'passport' },
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        status: 200,
+      });
+      Logger.info(`[PassPort 绑定] 绑定成功: ${boundUser.username} (id=${boundUser.id})`);
+      return redirectBind(res, 'passport_bound');
+    }
+
     const client = await pool.connect();
     let user;
     try {
@@ -345,6 +425,12 @@ router.get('/passport/callback', async (req, res) => {
       await discardFailedSession(req);
     }
     Logger.error('[PassPort] 回调失败:', err.message);
+    if (bindIntent) {
+      const code = err.code === 'PASSPORT_STATE_INVALID'
+        ? 'passport_state_invalid'
+        : (err.code || 'passport_bind_failed');
+      return redirectBind(res, code);
+    }
     if (err.code === 'PASSPORT_STATE_INVALID') return res.status(400).send('PassPort 登录状态无效或已过期，请重新发起登录。');
     if (err.code === 'PASSPORT_DISABLED') return res.status(403).send('当前实例不支持 PassPort 登录。');
     if (err.code === 'PASSPORT_NOT_CONFIGURED') return res.status(503).send('PassPort 登录未配置。');

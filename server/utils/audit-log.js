@@ -29,6 +29,11 @@ const ACTIONS = {
   AUTH_LOGIN_2FA: 'auth.login_2fa',
   AUTH_LOGOUT: 'auth.logout',
   AUTH_BIND_FEISHU: 'auth.bind_feishu',
+  AUTH_BIND_GITHUB: 'auth.bind_github',
+  AUTH_BIND_PASSPORT: 'auth.bind_passport',
+  AUTH_UNBIND_FEISHU: 'auth.unbind_feishu',
+  AUTH_UNBIND_GITHUB: 'auth.unbind_github',
+  AUTH_UNBIND_PASSPORT: 'auth.unbind_passport',
   AUTH_SET_PASSWORD: 'auth.set_password',
   AUTH_CHANGE_PASSWORD: 'auth.change_password',
 

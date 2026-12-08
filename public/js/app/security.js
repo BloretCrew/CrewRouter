@@ -3,6 +3,86 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    // ========== 账号绑定 ==========
+    async loadAccountBindings() {
+      const list = document.getElementById('accountBindingsList');
+      if (!list) return;
+      try {
+        const res = await fetch('/api/account-bindings', { credentials: 'same-origin' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('加载账号绑定失败'));
+        const providers = (data.providers || []).filter(item => item.available || item.bound);
+        if (!providers.length) {
+          list.innerHTML = `<li style="list-style:none;padding:12px 0;color:var(--muted-foreground);font-size:13px;">${escapeHtml(t('当前实例没有可用的第三方账号绑定。'))}</li>`;
+          return;
+        }
+        list.innerHTML = providers.map((item, index) => {
+          const statusText = item.bound ? t('已绑定') : t('未绑定');
+          const statusColor = item.bound ? 'var(--success)' : 'var(--muted-foreground)';
+          const statusBackground = item.bound ? 'rgba(34,197,94,0.1)' : 'var(--muted)';
+          const detail = item.detail
+            ? `<p style="margin:4px 0 0;font-size:12px;color:var(--muted-foreground);word-break:break-all;">${escapeHtml(item.detail)}</p>`
+            : '';
+          let action;
+          if (item.bound) {
+            action = item.canUnbind
+              ? `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.unbindAccount('${escapeHtml(item.provider)}')">${escapeHtml(t('解绑'))}</button>`
+              : `<span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(t('当前唯一登录方式'))}</span>`;
+          } else if (item.canBind) {
+            action = `<button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.bindAccount('${escapeHtml(item.provider)}')">${escapeHtml(t('绑定'))}</button>`;
+          } else {
+            action = `<span style="font-size:12px;color:var(--muted-foreground);">${escapeHtml(t('当前不可用'))}</span>`;
+          }
+          return `<li style="list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;${index ? 'border-top:1px solid var(--border);' : ''}">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:14px;">${escapeHtml(item.label || item.provider)}</strong>
+                <span style="padding:2px 8px;border-radius:12px;font-size:12px;color:${statusColor};background:${statusBackground};">${escapeHtml(statusText)}</span>
+              </div>
+              ${detail}
+            </div>
+            <div style="flex-shrink:0;">${action}</div>
+          </li>`;
+        }).join('');
+      } catch (error) {
+        list.innerHTML = `<li style="list-style:none;padding:12px 0;color:var(--destructive);font-size:13px;">${escapeHtml(error.message || t('加载账号绑定失败'))}</li>`;
+      }
+    },
+
+    bindAccount(provider) {
+      const targets = {
+        github: '/auth/github?bind=1',
+        feishu: '/auth/feishu?bind=1',
+        passport: '/auth/passport?bind=1',
+      };
+      if (!targets[provider]) return;
+      window.location.href = targets[provider];
+    },
+
+    async unbindAccount(provider) {
+      if (!await confirm(t('确定解绑该账号吗？解绑后将无法再用它登录。'))) return;
+      const status = document.getElementById('accountBindingStatus');
+      try {
+        const res = await fetch(`/api/account-bindings/${encodeURIComponent(provider)}/unbind`, {
+          method: 'POST',
+          headers: await this._csrfHeaders(),
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || t('解绑失败'));
+        if (status) {
+          status.textContent = t('已解绑');
+          status.style.color = 'var(--success)';
+        }
+        await this.loadAccountBindings();
+      } catch (error) {
+        if (status) {
+          status.textContent = error.message || t('解绑失败');
+          status.style.color = 'var(--destructive)';
+        }
+      }
+    },
+
     // ========== 2FA 管理 ==========
     async load2FAStatus() {
       try {

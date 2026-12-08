@@ -10,6 +10,7 @@ const SESSION_ONLY = [
   /^\/auth(?:\/|$)/,
   /^\/api\/2fa(?:\/|$)/,
   /^\/api\/passkey(?:\/|$)/,
+  /^\/api\/account-bindings(?:\/|$)/,
   /^\/api\/setup(?:\/|$)/,
   /^\/api\/admin\/update(?:\/|$)/,
   /^\/oauth\/authorize(?:\/|$)/,

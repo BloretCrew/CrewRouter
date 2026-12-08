@@ -123,7 +123,8 @@
         ? 'modelLibrary'
         : (teamHashPages.has(restored.page) && this.instance?.capabilities?.teamProjects === false ? 'modelLibrary' : restored.page);
       if (safePage !== restored.page) this._writeConsoleHash(safePage);
-      const requestedStartPage = safePage || 'modelLibrary';
+      const requestedCategory = new URLSearchParams(location.search).get('settings');
+      const requestedStartPage = requestedCategory ? 'settings' : (safePage || 'modelLibrary');
       const startPage = requestedStartPage === 'home' ? 'modelLibrary' : requestedStartPage;
       await this.navigateTo(startPage, {
         skipHash: true,

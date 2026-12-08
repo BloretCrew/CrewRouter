@@ -32,7 +32,14 @@ function stateKey(sessionId, state) {
   return crypto.createHash('sha256').update(`${sessionId}\0${state}`).digest('hex');
 }
 
-function issueState(req, { configurationHash: configHash, codeVerifier, invite = '', publicDevice = false, now = Date.now() }) {
+function issueState(req, {
+  configurationHash: configHash,
+  codeVerifier,
+  invite = '',
+  publicDevice = false,
+  bindUserId = null,
+  now = Date.now(),
+}) {
   if (!req.session || typeof req.sessionID !== 'string' || !req.sessionID) throw stateError('缺少登录会话');
   const state = crypto.randomBytes(32).toString('hex');
   req.session.githubLogin = {
@@ -42,6 +49,7 @@ function issueState(req, { configurationHash: configHash, codeVerifier, invite =
     codeVerifier,
     invite: typeof invite === 'string' ? invite.slice(0, 512) : '',
     publicDevice: publicDevice === true,
+    bindUserId: Number.isSafeInteger(bindUserId) && bindUserId > 0 ? bindUserId : null,
     expiresAt: now + STATE_TTL_MS,
   };
   return state;
@@ -70,6 +78,9 @@ function consumeState(req, { configurationHash: configHash, now = Date.now() } =
     invite: typeof pending.invite === 'string' ? pending.invite : '',
     publicDevice: pending.publicDevice === true,
     codeVerifier: pending.codeVerifier,
+    bindUserId: Number.isSafeInteger(pending.bindUserId) && pending.bindUserId > 0
+      ? pending.bindUserId
+      : null,
   };
 }
 

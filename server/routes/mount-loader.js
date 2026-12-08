@@ -10,6 +10,7 @@ const routeModules = {
   './feishu': () => require('./feishu'),
   './passport-auth': () => require('./passport-auth'),
   './auth-invites': () => require('./auth-invites'),
+  './account-bindings': () => require('./account-bindings'),
   './api': () => require('./api'),
   './admin': () => require('./admin'),
   './admin-oauth-clients': () => require('./admin-oauth-clients'),

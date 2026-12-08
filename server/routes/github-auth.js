@@ -25,6 +25,16 @@ function redirectError(res, code) {
   return res.redirect(`/?error=${encodeURIComponent(code)}`);
 }
 
+function redirectBind(res, result) {
+  return res.redirect(`/console?settings=security&binding=${encodeURIComponent(result)}`);
+}
+
+function sessionUserId(req) {
+  const value = req.session?.user?.id;
+  const numeric = typeof value === 'number' ? value : Number(value);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
+}
+
 function httpError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
 }
@@ -87,11 +97,17 @@ router.get('/', async (req, res) => {
     });
     const invite = typeof req.query.invite === 'string' ? req.query.invite : '';
     const publicDevice = req.query.publicDevice === '1' || req.query.public_device === '1';
+    const wantsBind = req.query.bind === '1';
+    const bindUserId = wantsBind ? sessionUserId(req) : null;
+    if (wantsBind && !bindUserId) {
+      return res.status(401).json({ error: '请先登录后再绑定 GitHub', type: 'session_required' });
+    }
     const state = githubState.issueState(req, {
       configurationHash,
       codeVerifier: pkce.verifier,
       invite,
       publicDevice,
+      bindUserId,
     });
     const location = githubOauth.authorizeUrl(context.runtimeConfig, {
       redirectUri: context.runtimeConfig.redirectUri,
@@ -110,11 +126,13 @@ router.get('/', async (req, res) => {
 
 router.get('/callback', async (req, res) => {
   let accessToken = null;
+  const pendingBind = Number(req.session?.githubLogin?.bindUserId);
+  const bindIntent = Number.isSafeInteger(pendingBind) && pendingBind > 0;
   try {
     const context = await loadContext();
-    if (!context.available) return redirectError(res, 'github_method_disabled');
-    if (!context.policy.enabled) return redirectError(res, 'github_disabled');
-    if (!githubOauth.configured(context.runtimeConfig)) return redirectError(res, 'github_not_configured');
+    if (!context.available) return bindIntent ? redirectBind(res, 'github_method_disabled') : redirectError(res, 'github_method_disabled');
+    if (!context.policy.enabled) return bindIntent ? redirectBind(res, 'github_disabled') : redirectError(res, 'github_disabled');
+    if (!githubOauth.configured(context.runtimeConfig)) return bindIntent ? redirectBind(res, 'github_not_configured') : redirectError(res, 'github_not_configured');
     assertGithubHost(context.runtimeConfig);
 
     const configurationHash = githubState.configurationHash({
@@ -156,6 +174,64 @@ router.get('/callback', async (req, res) => {
         organizations: organizationLogins,
       },
     };
+
+    if (consumed.bindUserId) {
+      if (sessionUserId(req) !== consumed.bindUserId) {
+        throw httpError(403, 'github_bind_session_expired', '登录会话已失效，请重新发起绑定');
+      }
+      if (context.policy.requireVerifiedEmail && !email) {
+        throw httpError(403, 'github_email_unverified', 'GitHub 未返回已验证的主邮箱');
+      }
+      if (context.policy.allowedOrganizations.length
+          && !organizationLogins.some(org => context.policy.allowedOrganizations.includes(org.toLowerCase()))) {
+        throw httpError(403, 'github_organization_not_allowed', '该 GitHub 账号不在允许的组织内');
+      }
+
+      const client = await pool.connect();
+      let user;
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          'SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [consumed.bindUserId]
+        );
+        if (!found.rows.length) throw httpError(403, 'github_account_disabled', '当前账号不可用');
+        user = found.rows[0];
+        try {
+          await upsertIdentity(client, { ...identity, userId: user.id }, { touchLogin: false });
+        } catch (error) {
+          if (error.code === 'identity_conflict') {
+            throw httpError(409, 'github_identity_conflict', '该 GitHub 账号已绑定其他账号');
+          }
+          if (error.code === 'provider_already_bound') {
+            throw httpError(409, 'github_provider_already_bound', '当前账号已绑定其他 GitHub 账号');
+          }
+          throw error;
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      logAction({
+        userId: user.id,
+        username: user.username,
+        isAdmin: user.is_admin === true,
+        action: ACTIONS.AUTH_BIND_GITHUB,
+        resourceType: 'user',
+        resourceId: String(user.id),
+        description: '在设置中绑定 GitHub 账号',
+        details: { method: 'github', provider: 'github', githubId: subject },
+        ip: req.ip,
+        userAgent: req.get?.('user-agent') || null,
+        status: 200,
+      });
+      Logger.info(`[GitHub 绑定] 绑定成功: ${user.username} (id=${user.id})`);
+      return redirectBind(res, 'github_bound');
+    }
 
     const client = await pool.connect();
     let user = null;
@@ -250,6 +326,13 @@ router.get('/callback', async (req, res) => {
     });
     return res.redirect(needsPasswordSetup ? '/set-password' : '/console');
   } catch (error) {
+    if (bindIntent) {
+      const code = error.code === 'GITHUB_STATE_INVALID'
+        ? 'github_state_invalid'
+        : (error.code || 'github_bind_failed');
+      Logger.warn(`[GitHub 绑定] 拒绝: code=${code}`);
+      return redirectBind(res, code);
+    }
     if (error.code === 'GITHUB_STATE_INVALID') return redirectError(res, 'github_state_invalid');
     if (error.status) {
       Logger.warn(`[GitHub 登录] 拒绝: code=${error.code || 'unknown'}`);

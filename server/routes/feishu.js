@@ -39,6 +39,16 @@ function startMaintenanceTimers() {
 }
 startMaintenanceTimers();
 
+function redirectBind(res, result) {
+  return res.redirect(`/console?settings=security&binding=${encodeURIComponent(result)}`);
+}
+
+function sessionUserId(req) {
+  const value = req.session?.user?.id;
+  const numeric = typeof value === 'number' ? value : Number(value);
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
+}
+
 const saveSession = (req) => new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
 const regenerateSession = (req) => new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
 
@@ -170,6 +180,12 @@ router.get('/feishu', async (req, res) => {
       return res.status(503).json({ error: '飞书登录未启用或未配置' });
     }
 
+    const wantsBind = req.query.bind === '1';
+    const bindUserId = wantsBind ? sessionUserId(req) : null;
+    if (wantsBind && !bindUserId) {
+      return res.status(401).json({ error: '请先登录后再绑定飞书', type: 'session_required' });
+    }
+
     const redirectUriValue = buildRedirectUri(req);
     const redirectUri = encodeURIComponent(redirectUriValue);
     const state = crypto.randomBytes(16).toString('hex');
@@ -179,6 +195,15 @@ router.get('/feishu', async (req, res) => {
     req.session.feishuStateConfiguration = configurationHash(cfg);
     req.session.feishuPublicDevice = req.query.publicDevice === '1' || req.query.public_device === '1';
     req.session.feishuInvite = typeof req.query.invite === 'string' ? req.query.invite.slice(0, 512) : '';
+    if (bindUserId) {
+      req.session.feishuBind = {
+        userId: bindUserId,
+        configurationHash: req.session.feishuStateConfiguration,
+        expiresAt: req.session.feishuStateExpiresAt,
+      };
+    } else {
+      delete req.session.feishuBind;
+    }
 
     const authUrl = `https://open.feishu.cn/open-apis/authen/v1/authorize?` +
       `app_id=${cfg.appId}&redirect_uri=${redirectUri}&state=${state}`;
@@ -200,12 +225,23 @@ router.get('/feishu', async (req, res) => {
 // 飞书回调
 router.get('/feishu/callback', async (req, res) => {
   const { code, state } = req.query;
+  const pendingBind = req.session?.feishuBind;
+  const bindUserId = pendingBind
+    && Number.isSafeInteger(pendingBind.userId) && pendingBind.userId > 0
+    && Number.isFinite(pendingBind.expiresAt) && pendingBind.expiresAt > Date.now()
+    ? pendingBind.userId
+    : null;
+  const bindIntent = bindUserId !== null;
+  delete req.session.feishuBind;
+  const fail = (errorCode) => bindIntent
+    ? redirectBind(res, errorCode)
+    : res.redirect(`/?error=${encodeURIComponent(errorCode)}`);
 
   // 校验 state
   if (typeof state !== 'string' || !state || state !== req.session.feishuState
       || !Number.isFinite(req.session.feishuStateExpiresAt) || req.session.feishuStateExpiresAt <= Date.now()) {
     Logger.warn('[飞书回调] State 校验失败');
-    return res.redirect('/?error=feishu_state_invalid');
+    return fail('feishu_state_invalid');
   }
   const stateConfiguration = req.session.feishuStateConfiguration;
   const publicDevice = req.session.feishuPublicDevice === true;
@@ -217,18 +253,18 @@ router.get('/feishu/callback', async (req, res) => {
   delete req.session.feishuInvite;
 
   if (typeof code !== 'string' || !code || code.length > 4096) {
-    return res.redirect('/?error=feishu_no_code');
+    return fail('feishu_no_code');
   }
 
   try {
     await saveSession(req);
-    if (!await feishuMethodEnabled()) return res.redirect('/?error=feishu_disabled');
+    if (!await feishuMethodEnabled()) return fail('feishu_disabled');
     const cfg = await getFeishuConfig();
     if (!cfg.enabled || !cfg.appId || !cfg.appSecret) {
       Logger.warn('[飞书回调] 配置已失效或不完整');
-      return res.redirect('/?error=feishu_error');
+      return fail('feishu_error');
     }
-    if (stateConfiguration !== configurationHash(cfg)) return res.redirect('/?error=feishu_state_invalid');
+    if (stateConfiguration !== configurationHash(cfg)) return fail('feishu_state_invalid');
 
     // 1. 用 code 换取 user access_token
     const appToken = await getAppAccessToken();
@@ -246,7 +282,7 @@ router.get('/feishu/callback', async (req, res) => {
 
     if (tokenRes.data.code !== 0) {
       Logger.error(`[飞书回调] 换取 token 失败: code=${tokenRes.data.code}, msg=${tokenRes.data.msg}`);
-      return res.redirect('/?error=feishu_token_failed');
+      return fail('feishu_token_failed');
     }
 
     const accessToken = tokenRes.data.data.access_token;
@@ -260,13 +296,13 @@ router.get('/feishu/callback', async (req, res) => {
 
     if (userRes.data.code !== 0) {
       Logger.error(`[飞书回调] 获取用户信息失败: code=${userRes.data.code}, msg=${userRes.data.msg}`);
-      return res.redirect('/?error=feishu_userinfo_failed');
+      return fail('feishu_userinfo_failed');
     }
 
     const userInfo = userRes.data.data;
     const feishuOpenId = userInfo?.open_id;
     if (typeof feishuOpenId !== 'string' || !feishuOpenId.trim() || feishuOpenId.length > 255) {
-      return res.redirect('/?error=feishu_userinfo_failed');
+      return fail('feishu_userinfo_failed');
     }
     Logger.info(`[飞书回调] 用户信息: name=${userInfo.name}, open_id=${userInfo.open_id}, tenant=${userInfo.tenant_key}, email=${userInfo.email}`);
 
@@ -298,14 +334,72 @@ router.get('/feishu/callback', async (req, res) => {
     // 3. 校验 tenant_key（企业隔离）
     if (cfg.tenantKey && userInfo.tenant_key !== cfg.tenantKey) {
       Logger.warn(`[飞书回调] 非企业用户拒绝: ${userInfo.name}, tenant=${userInfo.tenant_key}, expected=${cfg.tenantKey}`);
-      return res.redirect('/?error=feishu_not_enterprise');
+      return fail('feishu_not_enterprise');
     }
 
     // 4. 查找或创建用户
     const email = userInfo.email || `${feishuOpenId}@feishu.local`;
     let normalizedEmail;
-    try { normalizedEmail = normalizeEmail(email); } catch (error) { return res.redirect('/?error=invalid_email'); }
+    try { normalizedEmail = normalizeEmail(email); } catch (error) { return fail('invalid_email'); }
     const avatar = userInfo.avatar_url || null;
+
+    if (bindUserId) {
+      const currentUserId = sessionUserId(req);
+      if (currentUserId !== bindUserId) throw new Error('飞书绑定会话已失效');
+      const bindPolicy = resolveSignupPolicy(await getAuthProviders(pool), 'feishu');
+      const bindTenant = String(userInfo.tenant_key || '').toLowerCase();
+      if (bindPolicy.allowedTenants.length && !bindPolicy.allowedTenants.includes(bindTenant)) {
+        return fail('feishu_tenant_not_allowed');
+      }
+
+      const client = await pool.connect();
+      let boundUser;
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(
+          'SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+          [bindUserId]
+        );
+        if (!found.rows.length) throw Object.assign(new Error('账号不可用'), { code: 'feishu_account_disabled' });
+        boundUser = found.rows[0];
+        try {
+          await upsertIdentity(client, {
+            userId: boundUser.id,
+            provider: 'feishu',
+            subject: feishuOpenId,
+            tenant: userInfo.tenant_key || null,
+            appId: cfg.appId || null,
+            providerEmail: normalizedEmail,
+            displayName: userInfo.name || null,
+            avatar,
+            metadata: { loginName: userInfo.name || null },
+          }, { touchLogin: false });
+        } catch (error) {
+          if (error.code === 'identity_conflict') {
+            throw Object.assign(new Error('该飞书账号已绑定其他账号'), { code: 'feishu_identity_conflict' });
+          }
+          if (error.code === 'provider_already_bound') {
+            throw Object.assign(new Error('当前账号已绑定其他飞书账号'), { code: 'feishu_provider_already_bound' });
+          }
+          throw error;
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      await logAction({
+        userId: boundUser.id, username: boundUser.username, isAdmin: boundUser.is_admin === true,
+        action: ACTIONS.AUTH_BIND_FEISHU, resourceType: 'user', resourceId: String(boundUser.id),
+        description: '在设置中绑定飞书账号', details: { method: 'feishu', provider: 'feishu' },
+        ip: req.ip, userAgent: req.headers['user-agent'], status: 200,
+      });
+      Logger.info(`[飞书绑定] 设置中绑定成功: ${boundUser.username} (id=${boundUser.id})`);
+      return redirectBind(res, 'feishu_bound');
+    }
 
     Logger.info(`[飞书回调] 查找用户: feishu_open_id=${feishuOpenId}, email=${normalizedEmail}`);
 
@@ -456,7 +550,7 @@ router.get('/feishu/callback', async (req, res) => {
     res.redirect('/console');
   } catch (error) {
     Logger.error('[飞书回调] 错误:', error.message);
-    res.redirect('/?error=feishu_error');
+    return fail(bindIntent ? (error.code || 'feishu_bind_failed') : 'feishu_error');
   }
 });
 

@@ -27,6 +27,7 @@ const REAL_MOUNTS = [
   { id: 'feishu', mount: '/auth', module: './feishu', feature: 'console', runtime: 'index' },
   { id: 'passport-auth', mount: '/auth', module: './passport-auth', feature: 'console', runtime: 'index' },
   { id: 'auth-invites', mount: '/api', module: './auth-invites', feature: 'console', runtime: 'index' },
+  { id: 'account-bindings', mount: '/api/account-bindings', module: './account-bindings', feature: 'console', runtime: 'index' },
   { id: 'api', mount: '/api', module: './api', feature: 'gateway', runtime: 'index', sameInstance: 'api-core' },
   { id: 'admin', mount: '/api/admin', module: './admin', feature: 'management', runtime: 'index' },
   { id: 'admin-model-library', mount: '/api/admin', module: './admin-model-library', feature: 'management', runtime: 'nested', parent: 'admin' },

@@ -1353,7 +1353,7 @@
               <span class="settings-category-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="站内通知与 Bark 推送">站内通知与 Bark 推送</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
             <button type="button" class="settings-category-card" data-settings-category="security">
-              <span class="settings-category-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="安全">安全</span></strong><small><span data-i18n="双重认证、通行密钥与密码">双重认证、通行密钥与密码</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+              <span class="settings-category-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="安全">安全</span></strong><small><span data-i18n="双重认证、通行密钥、账号绑定与密码">双重认证、通行密钥、账号绑定与密码</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
             <button type="button" class="settings-category-card" data-settings-category="signature">
               <span class="settings-category-icon" data-fluent-icon="signature-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="API 签名">API 签名</span></strong><small><span data-i18n="自定义 API 回复签名">自定义 API 回复签名</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
@@ -1614,6 +1614,18 @@
               <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
             </ul>
             <div id="passkeyStatus" style="margin-top:8px;font-size:13px;"></div>
+          </div>
+
+          <!-- 账号绑定 -->
+          <div style="margin-bottom:24px;padding:20px;border:1px solid var(--border);border-radius:12px;">
+            <div style="margin-bottom:16px;">
+              <h3 style="margin:0;font-size:16px;"><span data-i18n="账号绑定">账号绑定</span></h3>
+              <p style="margin:4px 0 0;font-size:13px;color:var(--muted-foreground);"><span data-i18n="绑定第三方账号后，可直接使用它登录当前账号。">绑定第三方账号后，可直接使用它登录当前账号。</span></p>
+            </div>
+            <ul id="accountBindingsList" style="list-style:none;padding:0;margin:0;">
+              <li style="list-style:none;"><div class="page-loading page-loading-compact"><div class="loading-spinner md" role="status" aria-label="加载中" data-i18n-title="加载中" data-i18n-aria-label="加载中"></div><div class="page-loading-text"><span data-i18n="加载中...">加载中...</span></div></div></li>
+            </ul>
+            <div id="accountBindingStatus" role="status" style="margin-top:8px;font-size:13px;"></div>
           </div>
 
         </div>

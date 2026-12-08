@@ -115,6 +115,7 @@
         // 加载安全设置
         this.load2FAStatus();
         this.loadPasskeys();
+        await this.loadAccountBindings();
         // 加载签名设置与通知
         this.loadSignatureSettings();
         this.loadNotificationSettings();
@@ -122,6 +123,62 @@
         this.loadNotifications();
         this.loadPluginPrefOptin();
       }
+
+      const params = new URLSearchParams(location.search);
+      const category = params.get('settings');
+      if (category) this.showSettingsCategory(category);
+      const binding = params.get('binding');
+      if (binding) this.showAccountBindingResult(binding);
+      if (category || binding) {
+        params.delete('settings');
+        params.delete('binding');
+        const query = params.toString();
+        history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+      }
+    },
+
+    showAccountBindingResult(code) {
+      if (!code) return;
+      const status = document.getElementById('accountBindingStatus');
+      if (!status) return;
+      const messages = {
+        github_bound: t('GitHub 账号已绑定'),
+        feishu_bound: t('飞书账号已绑定'),
+        passport_bound: t('PassPort 账号已绑定'),
+        github_method_disabled: t('当前实例不支持 GitHub 登录'),
+        github_disabled: t('GitHub 登录已关闭'),
+        github_not_configured: t('GitHub 登录尚未配置'),
+        github_state_invalid: t('GitHub 授权已过期，请重新发起绑定'),
+        github_bind_session_expired: t('登录会话已失效，请重新发起绑定'),
+        github_email_unverified: t('GitHub 未返回已验证的主邮箱'),
+        github_organization_not_allowed: t('该 GitHub 账号不在允许的组织内'),
+        github_account_disabled: t('当前账号不可用'),
+        github_identity_conflict: t('该 GitHub 账号已绑定其他账号'),
+        github_provider_already_bound: t('当前账号已绑定其他 GitHub 账号'),
+        feishu_disabled: t('当前实例不支持飞书登录'),
+        feishu_error: t('飞书登录配置不可用'),
+        feishu_state_invalid: t('飞书授权已过期，请重新发起绑定'),
+        feishu_no_code: t('飞书未返回授权码，请重试'),
+        feishu_token_failed: t('飞书授权失败，请重试'),
+        feishu_userinfo_failed: t('无法读取飞书账号信息'),
+        feishu_not_enterprise: t('该飞书账号不属于允许的企业'),
+        feishu_tenant_not_allowed: t('该飞书账号所属企业不在允许列表内'),
+        feishu_account_disabled: t('当前账号不可用'),
+        feishu_conflict: t('该飞书账号已绑定其他账号'),
+        feishu_identity_conflict: t('该飞书账号已绑定其他账号'),
+        feishu_provider_already_bound: t('当前账号已绑定其他飞书账号'),
+        invalid_email: t('第三方账号返回的邮箱格式无效'),
+        passport_state_invalid: t('PassPort 授权已过期，请重新发起绑定'),
+        passport_disabled: t('当前实例不支持 PassPort 登录'),
+        passport_not_configured: t('PassPort 尚未配置'),
+        passport_bind_session_expired: t('登录会话已失效，请重新发起绑定'),
+        passport_account_disabled: t('当前账号不可用'),
+        passport_identity_conflict: t('该 PassPort 账号已绑定其他账号'),
+        passport_provider_already_bound: t('当前账号已绑定其他 PassPort 账号'),
+      };
+      const success = code === 'github_bound' || code === 'feishu_bound' || code === 'passport_bound';
+      status.textContent = messages[code] || t('绑定失败（{code}）', { code });
+      status.style.color = success ? 'var(--success)' : 'var(--destructive)';
     },
 
     // 插件偏好授权（preferences:read opt-in）
