@@ -4,40 +4,110 @@
   'use strict';
   Object.assign(parts, {
     _ensureSessionControlsBound() {
-      if (this._sessionControlsBound) return;
-      this._sessionControlsBound = true;
-      document.getElementById('sessionDaysFilter')?.addEventListener('blora-change', () => this.loadSessions(1));
-      document.getElementById('sessionSourceFilter')?.addEventListener('blora-change', () => this.loadSessions(1));
-      const searchInput = document.getElementById('sessionsSearchInput');
-      if (searchInput) {
-        const restoreIfEmpty = () => {
-          const wrap = document.getElementById('sessionsSearchResultsWrap');
-          const value = (searchInput.value || '').trim();
-          if (!value && wrap && wrap.style.display !== 'none') this.clearSessionsSearch();
-        };
-        searchInput.addEventListener('blora-clear', restoreIfEmpty);
-        searchInput.addEventListener('input', restoreIfEmpty);
+      if (this._sessionsFilterBar) return this._sessionsFilterBar;
+      const host = document.getElementById('sessionsFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        hashPrefix: '#sessions',
+        searchLabel: '搜索会话内容',
+        searchPlaceholder: '搜索会话内容（消息全文与回复）...',
+        defaults: { q: '', days: '7', source: '', pressure: '', sort: 'recent' },
+        labels: { days: '时间', source: '客户端', pressure: '上下文压力' },
+        quickChips: [
+          { id: 'ss-1', key: 'days', value: '1', label: '最近 1 天', groupLabel: '时间' },
+          { id: 'ss-7', key: 'days', value: '7', label: '最近 7 天', groupLabel: '时间' },
+          { id: 'ss-30', key: 'days', value: '30', label: '最近 30 天', groupLabel: '时间' },
+          { id: 'ss-crit', key: 'pressure', value: 'critical', label: '高压会话', groupLabel: '上下文压力' }
+        ],
+        sortOptions: [
+          { value: 'recent', label: '最近活跃' },
+          { value: 'tokens', label: 'Token 最多' },
+          { value: 'requests', label: '请求最多' }
+        ],
+        advancedFields: [
+          {
+            key: 'source',
+            label: '客户端来源',
+            allLabel: '全部客户端',
+            options: [
+              { value: 'grok', label: 'Grok' },
+              { value: 'codex', label: 'Codex' },
+              { value: 'claude_code', label: 'Claude Code' },
+              { value: 'opencode', label: 'OpenCode' },
+              { value: 'qwen_code', label: 'Qwen Code' },
+              { value: 'hermes', label: 'Hermes' },
+              { value: 'openclaw', label: 'OpenClaw' },
+              { value: 'deepseek_harness', label: 'DeepSeek Harness' },
+              { value: 'unknown', label: '未知/其他' }
+            ]
+          },
+          {
+            key: 'pressure',
+            label: '上下文压力',
+            allLabel: '全部压力',
+            options: [
+              { value: 'critical', label: '高压' },
+              { value: 'warning', label: '注意' }
+            ]
+          }
+        ],
+        primaryExtraHtml: `<button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.loadSessions(app._sessionsPage || 1)" title="${t('刷新会话列表')}"><span data-fluent-icon="arrow-clockwise-16-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('刷新')}</span></button>`,
+        onChange: (state, meta) => {
+          const q = (state.q || '').trim();
+          if (q) {
+            this.runSessionsSearch();
+          } else if (meta?.source === 'sort' || meta?.source === 'chip' && meta.key === 'pressure' || meta?.key === 'pressure') {
+            this._renderCurrentSessionsList?.();
+          } else {
+            this.loadSessions(1);
+          }
+        }
+      });
+      bar.mount();
+      this._sessionsFilterBar = bar;
+      return bar;
+    },
+
+    _renderCurrentSessionsList() {
+      const container = document.getElementById('sessionsList');
+      if (!container || !Array.isArray(this._sessionsRawItems)) return;
+      const st = this._sessionsFilterBar?.getState?.() || {};
+      const pressure = st.pressure || '';
+      const sort = st.sort || 'recent';
+      let items = this._sessionsRawItems.filter(it => !pressure || it.pressureLevel === pressure);
+      if (sort === 'tokens') items = [...items].sort((a, b) => Number(b.totalTokens || 0) - Number(a.totalTokens || 0));
+      else if (sort === 'requests') items = [...items].sort((a, b) => Number(b.requestCount || 0) - Number(a.requestCount || 0));
+      if (!items.length) {
+        setBloraState('sessionsList', 'empty');
+        setHTML(container, `<div class="session-list__notice"><blora-empty title="${escapeHtml(t('所选条件下暂无会话'))}"></blora-empty></div>`);
+        return;
       }
+      setHTML(container, items.map(item => this.renderSessionCard(item)).join(''));
+      setBloraState('sessionsList', 'success');
     },
 
     async loadSessions(page = 1) {
       this._ensureSessionControlsBound();
+      const st = this._sessionsFilterBar?.getState?.() || { q: '', days: '7', source: '' };
+      if ((st.q || '').trim()) {
+        await this.runSessionsSearch();
+        return;
+      }
       this._sessionsPage = Math.max(parseInt(page, 10) || 1, 1);
       const seq = this._sessionsLoadSeq = (this._sessionsLoadSeq || 0) + 1;
       const container = document.getElementById('sessionsList');
       if (!container) return;
-      // 正常列表加载时退出内容搜索视图（清空搜索框 = 恢复列表）
       const searchWrap = document.getElementById('sessionsSearchResultsWrap');
-      if (searchWrap) {
-        searchWrap.style.display = 'none';
-        const input = document.getElementById('sessionsSearchInput');
-        if (input) input.value = '';
-      }
+      if (searchWrap) searchWrap.style.display = 'none';
+      container.style.display = '';
       setBloraState('sessionsList', 'loading');
       setHTML(container, this._sessionLoadingHtml(t('加载会话...')));
 
-      const days = (document.getElementById('sessionDaysFilter')?.value || '7').trim();
-      const source = (document.getElementById('sessionSourceFilter')?.value || '').trim();
+      const days = (st.days || '7').trim();
+      const source = (st.source || '').trim();
       const params = new URLSearchParams({ days, page: String(this._sessionsPage), pageSize: '20' });
       if (source) params.set('source', source);
 
@@ -49,17 +119,10 @@
 
         const total = Number(data.total || 0);
         const totalPages = Math.ceil(total / (data.pageSize || 20)) || 1;
-        const countEl = document.getElementById('sessionsCountInfo');
-        if (countEl) countEl.textContent = `${t('共')} ${total} ${t('个会话')}`;
+        this._sessionsFilterBar?.setResultCount(`${t('共')} ${total} ${t('个会话')}`);
         this._syncSessionsPagination(this._sessionsPage, totalPages);
-
-        if (!data.items || !data.items.length) {
-          setBloraState('sessionsList', 'empty');
-          setHTML(container, `<div class="session-list__notice"><blora-empty title="${escapeHtml(t('所选时间范围内暂无会话'))}"></blora-empty></div>`);
-          return;
-        }
-        setHTML(container, data.items.map(item => this.renderSessionCard(item)).join(''));
-        setBloraState('sessionsList', 'success');
+        this._sessionsRawItems = data.items || [];
+        this._renderCurrentSessionsList();
       } catch (error) {
         if (seq !== this._sessionsLoadSeq) return;
         setBloraState('sessionsList', 'error');
@@ -131,16 +194,18 @@
     },
 
     async runSessionsSearch() {
+      this._ensureSessionControlsBound();
       const seq = this._sessionsSearchSeq = (this._sessionsSearchSeq || 0) + 1;
       const container = document.getElementById('sessionsSearchResults');
       const wrap = document.getElementById('sessionsSearchResultsWrap');
       const listEl = document.getElementById('sessionsList');
       if (!container || !wrap) return;
-      const q = (document.getElementById('sessionsSearchInput')?.value || '').trim();
-      // 空关键词 = 清空搜索，恢复列表
+      const st = this._sessionsFilterBar?.getState?.() || {};
+      const q = (st.q || '').trim();
       if (!q) { this.clearSessionsSearch(); return; }
 
-      const days = (document.getElementById('sessionDaysFilter')?.value || '7').trim();
+      const days = (st.days || '7').trim();
+      const source = (st.source || '').trim();
       wrap.style.display = '';
       if (listEl) listEl.style.display = 'none';
       const pagerWrap = document.getElementById('sessionsPager');
@@ -150,12 +215,15 @@
 
       try {
         const params = new URLSearchParams({ q, days });
+        if (source) params.set('source', source);
         const res = await fetch(`/api/user/sessions/search?${params}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || t('加载失败'));
         if (seq !== this._sessionsSearchSeq) return;
         const results = Array.isArray(data.results) ? data.results : [];
-        if (infoEl) infoEl.textContent = `${t('共')} ${Number(data.totalSessions || 0)} ${t('个匹配会话')}`;
+        const totalMsg = `${t('共')} ${Number(data.totalSessions || 0)} ${t('个匹配会话')}`;
+        if (infoEl) infoEl.textContent = totalMsg;
+        this._sessionsFilterBar?.setResultCount(totalMsg);
         if (!results.length) {
           setHTML(container, `<div class="session-list__notice"><blora-empty title="${escapeHtml(t('无匹配结果'))}"></blora-empty></div>`);
           return;

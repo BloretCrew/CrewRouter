@@ -190,12 +190,10 @@
     },
 
     _setApiKeysSearchVisible(visible) {
-      const searchBar = document.querySelector('#apiKeysPage .ak-search-bar');
-      if (searchBar) searchBar.hidden = !visible;
+      const filterHost = document.getElementById('apiKeysFilterHost');
+      if (filterHost) filterHost.hidden = !visible;
       const filterEmpty = document.getElementById('apiKeysFilterEmpty');
       if (!visible && filterEmpty) filterEmpty.hidden = true;
-      const summary = document.getElementById('apiKeysSearchSummary');
-      if (!visible && summary) summary.hidden = true;
     },
 
     _buildApiKeySearchIndex(key) {

@@ -175,6 +175,9 @@
       const sortOpts = (this.config.sortOptions || []).map(opt =>
         `<blora-option value="${esc(opt.value)}">${esc(t(opt.label))}</blora-option>`
       ).join('');
+      const showSearch = !this.config.hideSearch;
+      const showSort = (this.config.sortOptions || []).length > 0;
+      const hasAdvFields = (this.config.advancedFields || []).length > 0;
 
       const quickChipsHtml = (this.config.quickChips || []).map(chip => {
         const chipId = chip.id || `${chip.key}:${chip.value}`;
@@ -196,6 +199,19 @@
 
       const advFieldsHtml = (this.config.advancedFields || []).map(field => {
         const hiddenAttr = typeof field.visible === 'function' && !field.visible(this.state) ? 'hidden' : '';
+        if (field.type === 'date-range') {
+          const sk = field.startKey || 'start';
+          const ek = field.endKey || 'end';
+          return `
+            <div class="ml-filter-field ml-filter-field--daterange" data-ml-field-wrap="${esc(field.key || sk)}" ${hiddenAttr}>
+              <span class="ml-filter-field-label">${esc(t(field.label || '日期范围'))}</span>
+              <div class="ml-filter-daterange-inputs">
+                <input type="date" class="blora-input ml-filter-date" data-ml-filter="${esc(sk)}" aria-label="${esc(t('开始日期'))}">
+                <span class="ml-filter-date-sep">${esc(t('至'))}</span>
+                <input type="date" class="blora-input ml-filter-date" data-ml-filter="${esc(ek)}" aria-label="${esc(t('结束日期'))}">
+              </div>
+            </div>`;
+        }
         const defaultVal = this.defaults[field.key] ?? '';
         const baseOpts = [
           `<blora-option value="${esc(defaultVal)}">${esc(t(field.allLabel || '全部'))}</blora-option>`,
@@ -209,34 +225,35 @@
       }).join('');
 
       this.container.innerHTML = `
-        <div class="ml-filter-anchor">
+        <div class="ml-filter-anchor${this.config.compact ? ' is-compact' : ''}">
           <div class="ml-filter-shell ${this.sticky ? 'is-sticky' : ''}">
             <div class="ml-filter-primary">
-              <blora-search class="ml-filter-search" data-ml-filter="q"
-                label="${esc(t(this.config.searchLabel || '搜索模型'))}"
-                placeholder="${esc(t(this.config.searchPlaceholder || '搜索模型、别名、供应商...'))}"></blora-search>
-              <div class="ml-filter-sort-wrap">
+              ${this.config.primaryLeftHtml ? `<div class="ml-filter-left">${this.config.primaryLeftHtml}</div>` : ''}
+              ${showSearch ? `<blora-search class="ml-filter-search" data-ml-filter="q"
+                label="${esc(t(this.config.searchLabel || '搜索'))}"
+                placeholder="${esc(t(this.config.searchPlaceholder || '搜索...'))}"></blora-search>` : ''}
+              ${showSort ? `<div class="ml-filter-sort-wrap">
                 <blora-select class="ml-filter-sort" data-ml-filter="sort" aria-label="${esc(t('排序'))}">
                   ${sortOpts}
                 </blora-select>
-              </div>
-              <button type="button" class="blora-button ml-filter-more-btn" data-variant="secondary" data-size="sm"
+              </div>` : ''}
+              ${hasAdvFields ? `<button type="button" class="blora-button ml-filter-more-btn" data-variant="secondary" data-size="sm"
                 data-ml-action="toggle-more" aria-expanded="${this.advancedOpen}" aria-pressed="false">
                 <span data-fluent-icon="options-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-                <span class="ml-filter-more-text">${esc(t('更多筛选'))}</span>
+                <span class="ml-filter-more-text">${esc(t(this.config.moreLabel || '更多筛选'))}</span>
                 <span class="ml-filter-more-badge" hidden>0</span>
-              </button>
+              </button>` : ''}
               ${viewToggleHtml}
               ${this.config.primaryExtraHtml ? `<div class="ml-filter-extra">${this.config.primaryExtraHtml}</div>` : ''}
               ${this.config.stickyRightHtml ? `<div class="ml-filter-sticky-right" ${this.sticky ? '' : 'hidden'}>${this.config.stickyRightHtml}</div>` : ''}
             </div>
             ${quickChipsHtml ? `<div class="ml-filter-quick-row">${quickChipsHtml}</div>` : ''}
-            <div class="ml-filter-advanced" ${this.advancedOpen ? '' : 'hidden'}>
+            ${hasAdvFields ? `<div class="ml-filter-advanced" ${this.advancedOpen ? '' : 'hidden'}>
               <div class="ml-filter-advanced-grid">${advFieldsHtml}</div>
-            </div>
+            </div>` : ''}
           </div>
         </div>
-        <div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>
+        ${this.config.sticky !== false ? '<div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>' : ''}
         <div class="ml-filter-active-bar" hidden>
           <div class="ml-filter-active-chips"></div>
           <div class="ml-filter-active-meta">
@@ -429,6 +446,7 @@
 
     _initStickyObserver() {
       this._observer?.disconnect?.();
+      if (this.config.sticky === false) return;
       const sentinel = this.container?.querySelector('.ml-filter-sticky-sentinel');
       if (!sentinel || typeof IntersectionObserver !== 'function') return;
       this._observer = new IntersectionObserver((entries) => {
@@ -510,4 +528,5 @@
   }
 
   global.ModelLibraryFilterBar = ModelLibraryFilterBar;
+  global.PageFilterBar = ModelLibraryFilterBar;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,18 +2,118 @@
 (function (parts) {
   'use strict';
   Object.assign(parts, {
+    _ensureProjectWorkFilterBar() {
+      if (this._projectWorkFilterBar) return this._projectWorkFilterBar;
+      const host = document.getElementById('projectWorkFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        hashPrefix: '#projectWork',
+        searchLabel: '搜索项目',
+        searchPlaceholder: '搜索项目名称或工作区路径...',
+        defaults: { q: '', days: '30', source: '', sort: 'recent', start: '', end: '' },
+        labels: { days: '时间', source: '客户端', start: '开始日期', end: '结束日期' },
+        quickChips: [
+          { id: 'pw-7', key: 'days', value: '7', label: '最近 7 天', groupLabel: '时间' },
+          { id: 'pw-30', key: 'days', value: '30', label: '最近 30 天', groupLabel: '时间' },
+          { id: 'pw-90', key: 'days', value: '90', label: '最近 90 天', groupLabel: '时间' },
+          { id: 'pw-custom', key: 'days', value: 'custom', label: '自定义', groupLabel: '时间' }
+        ],
+        sortOptions: [
+          { value: 'recent', label: '最近活跃' },
+          { value: 'tokens', label: 'Token 最多' },
+          { value: 'requests', label: '请求最多' },
+          { value: 'days', label: '活跃天数最多' }
+        ],
+        advancedFields: [
+          {
+            key: 'source',
+            label: '客户端',
+            allLabel: '全部客户端',
+            options: [
+              { value: 'grok', label: 'Grok' },
+              { value: 'codex', label: 'Codex' },
+              { value: 'claude_code', label: 'Claude Code' },
+              { value: 'opencode', label: 'OpenCode' },
+              { value: 'qwen_code', label: 'Qwen Code' },
+              { value: 'hermes', label: 'Hermes' },
+              { value: 'openclaw', label: 'OpenClaw' },
+              { value: 'deepseek_harness', label: 'DeepSeek Harness' },
+              { value: 'unknown', label: '未知/其他' }
+            ]
+          },
+          {
+            type: 'date-range',
+            key: 'customRange',
+            startKey: 'start',
+            endKey: 'end',
+            label: '自定义日期',
+            visible: (s) => s.days === 'custom'
+          }
+        ],
+        primaryExtraHtml: `<button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="app.navigateTo('stats')">${t('返回总统计')}</button>`,
+        onChange: (state, meta) => {
+          if (state.days === 'custom' && meta?.source === 'chip') bar.advancedOpen = true;
+          bar.refreshVisibility();
+          if (meta?.source === 'search' || meta?.source === 'sort') {
+            this._renderProjectWorkCards();
+          } else {
+            this.loadProjectWorkStats();
+          }
+        }
+      });
+
+      bar.mount();
+      this._projectWorkFilterBar = bar;
+      return bar;
+    },
+
+    _renderProjectWorkCards() {
+      const projectsEl = document.getElementById('projectWorkProjects');
+      if (!projectsEl || !Array.isArray(this._projectWorkRawProjects)) return;
+      const st = this._projectWorkFilterBar?.getState?.() || {};
+      const kw = (st.q || '').trim().toLowerCase();
+      const sort = st.sort || 'recent';
+      const fmt = (value) => Number(value || 0).toLocaleString();
+      const fmtTok = (value) => { const n = Number(value || 0); return `<span title="${n.toLocaleString()}">${this._formatBigNumber(n)}</span>`; };
+      const money = (value) => Number(value || 0).toFixed(2);
+      const date = (value) => value ? CRTime.formatDate(value) : '-';
+
+      let list = this._projectWorkRawProjects.filter(p => {
+        if (!kw) return true;
+        const name = this.projectDisplayName(p.workspace_path).toLowerCase();
+        const path = String(p.workspace_path || '').toLowerCase();
+        return name.includes(kw) || path.includes(kw);
+      });
+
+      if (sort === 'tokens') list = [...list].sort((a, b) => Number(b.tokens || 0) - Number(a.tokens || 0));
+      else if (sort === 'requests') list = [...list].sort((a, b) => Number(b.requests || 0) - Number(a.requests || 0));
+      else if (sort === 'days') list = [...list].sort((a, b) => Number(b.active_days || 0) - Number(a.active_days || 0));
+      else list = [...list].sort((a, b) => new Date(b.last_activity || 0) - new Date(a.last_activity || 0));
+
+      this._projectWorkFilterBar?.setResultCount(`${list.length} / ${this._projectWorkRawProjects.length} ${t('个项目')}`);
+      if (!list.length) {
+        setHTML(projectsEl, '<div class="project-work-empty"><strong>' + t('没有匹配的项目') + '</strong></div>');
+        return;
+      }
+      setHTML(projectsEl, list.map((p) => `<article class="project-work-project-card"><div class="project-work-project-top"><div class="project-work-project-icon">${escapeHtml(this.projectProjectMark(p.workspace_path))}</div><div class="project-work-project-title"><h4>${escapeHtml(this.projectDisplayName(p.workspace_path))}</h4><button type="button" onclick="app.copyProjectPath(${JSON.stringify(p.workspace_path)})" title="${t('复制工作区路径')}">${escapeHtml(p.workspace_path)}</button></div></div><div class="project-work-project-metrics"><div><span>${t('请求')}</span><strong>${fmt(p.requests)}</strong></div><div><span>Token</span><strong>${fmtTok(p.tokens)}</strong></div><div><span>${t('活跃')}</span><strong>${fmt(p.active_days)}${t('天')}</strong></div><div><span>${t('最近')}</span><strong>${date(p.last_activity)}</strong></div></div><div class="project-work-project-footer"><span>${Object.keys(p.sources || {}).map(escapeHtml).join(' · ') || t('未标记客户端')}</span><span>${money(p.cost)}${t('积分')}</span></div></article>`).join(''));
+    },
+
     async loadProjectWorkStats() {
-      const range = document.getElementById('projectWorkTimeRange')?.value || document.getElementById('statsTimeRange')?.value || '30';
-      const source = document.getElementById('projectWorkSourceFilter')?.value || document.getElementById('statsSourceFilter')?.value || '';
+      this._ensureProjectWorkFilterBar();
+      const st = this._projectWorkFilterBar?.getState?.() || { days: '30', source: '', start: '', end: '' };
+      const range = st.days || '30';
+      const source = st.source || '';
       const statusEl = document.getElementById('projectWorkStatus');
       const summaryEl = document.getElementById('projectWorkSummary');
       const recentEl = document.getElementById('projectWorkRecent');
       const projectsEl = document.getElementById('projectWorkProjects');
       const seq = this._projectWorkLoadSeq = (this._projectWorkLoadSeq || 0) + 1;
       if (range === 'custom') {
-        const start = document.getElementById('projectWorkStartDate')?.value || document.getElementById('statsStartDate')?.value || '';
-        const end = document.getElementById('projectWorkEndDate')?.value || document.getElementById('statsEndDate')?.value || '';
-        if (!start || !end || start > end) {
+        if (!st.start || !st.end || st.start > st.end) {
           const message = '<div class="project-work-empty">' + t('请选择有效的开始和结束日期') + '</div>';
           [summaryEl, recentEl, projectsEl].forEach(el => { if (el) setHTML(el, message); });
           if (statusEl) statusEl.textContent = t('请选择有效的开始和结束日期');
@@ -24,10 +124,8 @@
       try {
         const params = new URLSearchParams();
         if (range === 'custom') {
-          const start = document.getElementById('projectWorkStartDate')?.value || document.getElementById('statsStartDate')?.value || '';
-          const end = document.getElementById('projectWorkEndDate')?.value || document.getElementById('statsEndDate')?.value || '';
-          params.set('start', start);
-          params.set('end', end);
+          params.set('start', st.start);
+          params.set('end', st.end);
         } else {
           params.set('days', range);
         }
@@ -38,15 +136,16 @@
         if (seq !== this._projectWorkLoadSeq) return;
         const summary = data.summary || {};
         const projects = Array.isArray(data.projects) ? data.projects : [];
+        this._projectWorkRawProjects = projects;
         const fmt = (value) => Number(value || 0).toLocaleString();
         const fmtTok = (value) => { const n = Number(value || 0); return `<span title="${n.toLocaleString()}">${this._formatBigNumber(n)}</span>`; };
-        const money = (value) => Number(value || 0).toFixed(2);
         const date = (value) => value ? CRTime.formatDate(value) : '-';
         const status = summary.analysis_status || {};
         if (statusEl) statusEl.textContent = status.pending_requests ? `${t('后台还有')}${fmt(status.pending_requests)}${t('条记录待整理')}` : `${t('已同步 · 最近更新')}${date(status.last_scanned_at)}`;
           if (!projects.length) {
           const empty = '<div class="project-work-empty"><strong>' + t('还没有项目活动') + '</strong><span>' + t('当你的 Harness 请求包含工作区信息后，这里会自动形成项目工作记录。') + '</span></div>';
           [summaryEl, recentEl, projectsEl].forEach((el) => { if (el) setHTML(el, empty); });
+          this._projectWorkFilterBar?.setResultCount('');
           return;
         }
         const cards = [
@@ -58,7 +157,7 @@
         ];
         setHTML(summaryEl, cards.map(([label, value, sub]) => `<div class="project-work-stat"><span>${escapeHtml(label)}</span><strong>${value}</strong><small>${sub}</small></div>`).join(''));
         setHTML(recentEl, projects.slice(0, 4).map((p, i) => `<button class="project-work-recent-item" type="button" onclick="app.copyProjectPath(${JSON.stringify(p.workspace_path)})"><span class="project-work-rank">0${i + 1}</span><span class="project-work-recent-main"><strong>${escapeHtml(this.projectDisplayName(p.workspace_path))}</strong><small>${fmt(p.requests)}${t('次 ·')}${fmtTok(p.tokens)}${t('Token · 最近')}${date(p.last_activity)}</small></span><span class="project-work-arrow">→</span></button>`).join(''));
-        setHTML(projectsEl, projects.map((p) => `<article class="project-work-project-card"><div class="project-work-project-top"><div class="project-work-project-icon">${escapeHtml(this.projectProjectMark(p.workspace_path))}</div><div class="project-work-project-title"><h4>${escapeHtml(this.projectDisplayName(p.workspace_path))}</h4><button type="button" onclick="app.copyProjectPath(${JSON.stringify(p.workspace_path)})" title="${t('复制工作区路径')}">${escapeHtml(p.workspace_path)}</button></div></div><div class="project-work-project-metrics"><div><span>${t('请求')}</span><strong>${fmt(p.requests)}</strong></div><div><span>Token</span><strong>${fmtTok(p.tokens)}</strong></div><div><span>${t('活跃')}</span><strong>${fmt(p.active_days)}${t('天')}</strong></div><div><span>${t('最近')}</span><strong>${date(p.last_activity)}</strong></div></div><div class="project-work-project-footer"><span>${Object.keys(p.sources || {}).map(escapeHtml).join(' · ') || t('未标记客户端')}</span><span>${money(p.cost)}${t('积分')}</span></div></article>`).join(''));
+        this._renderProjectWorkCards();
         if (typeof Chart !== 'undefined') this._upsertChart('_userProjectDailyChart', document.getElementById('userProjectDailyChart'), 'line', { labels: (data.daily || []).map(r => r.date), datasets: [{ label: t('AI 请求'), data: (data.daily || []).map(r => r.requests), borderColor: 'var(--chart-6, #0f766e)', backgroundColor: 'rgba(15,118,110,.14)', fill: true, tension: .3 }, { label: t('活跃项目'), data: (data.daily || []).map(r => r.projects), borderColor: 'var(--warning)', backgroundColor: 'transparent', fill: false, tension: .3, yAxisID: 'projects' }] }, { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true }, projects: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } } } });
       } catch (error) {
         if (seq !== this._projectWorkLoadSeq) return;

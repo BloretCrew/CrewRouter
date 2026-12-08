@@ -349,16 +349,7 @@
         if (event.key === 'Enter') { event.preventDefault(); this.loadUsageLogs(1); }
       });
 
-      document.getElementById('statsTimeRange')?.addEventListener('change', (e) => {
-        const custom = document.getElementById('statsCustomDateRange');
-        if (custom) custom.style.display = e.target.value === 'custom' ? 'flex' : 'none';
-        this.loadStats();
-      });
-      document.getElementById('projectWorkTimeRange')?.addEventListener('change', (e) => {
-        const custom = document.getElementById('projectWorkCustomRange');
-        if (custom) custom.style.display = e.target.value === 'custom' ? 'flex' : 'none';
-        if (e.target.value !== 'custom') this.loadProjectWorkStats();
-      });
+      // 统计页与项目工作筛选事件由 PageFilterBar 统一管理
     },
 
     async navigateTo(page, options = {}) {

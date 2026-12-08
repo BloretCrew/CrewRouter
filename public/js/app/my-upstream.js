@@ -46,7 +46,7 @@
             </thead>
             <tbody>
               ${providers.map(p => `
-                <tr data-provider-id="${escapeHtml(p.id)}" data-provider-enabled="${p.enabled === false ? 'false' : 'true'}">
+                <tr data-provider-id="${escapeHtml(p.id)}" data-provider-enabled="${p.enabled === false ? 'false' : 'true'}" data-provider-format="${escapeHtml(String(p.format || '').toLowerCase())}" data-ping-status="${p.last_ping ? (p.last_ping.ok ? 'ok' : 'fail') : 'untested'}">
                   <td class="blora-table-select-col"><label class="blora-table-check"><input type="checkbox" class="provider-checkbox" value="${escapeHtml(p.id)}" aria-label="${escapeHtml(p.name)}" onchange="app.updateBatchButtons()"></label></td>
                   <td>
                     <div class="up-cell-title">${escapeHtml(p.name)}</div>
@@ -75,7 +75,8 @@
           </div>
         `);
         window.FluentIcons?.mount(container);
-        this.filterMyProviders(document.getElementById('myProvidersSearch')?.value || '');
+        this._ensureMyProvidersFilterBar?.();
+        this.filterMyProviders();
         this.updateBatchButtons();
       } catch (error) {
         setBloraState('myProvidersTable', 'error');
@@ -85,8 +86,10 @@
     },
 
     toggleSelectAllProviders(checked) {
-      document.querySelectorAll('.provider-checkbox').forEach(cb => {
-        cb.checked = checked;
+      document.querySelectorAll('#myProvidersTable tbody tr').forEach(row => {
+        if (row.hidden) return;
+        const cb = row.querySelector('.provider-checkbox');
+        if (cb) cb.checked = checked;
       });
       this.updateBatchButtons();
     },
@@ -113,18 +116,78 @@
       this._syncMyUpstreamBulk('Models', 0);
     },
 
+    _ensureMyProvidersFilterBar() {
+      if (this._myProvidersFilterBar) return this._myProvidersFilterBar;
+      const host = document.getElementById('myUpstreamProvidersFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        compact: true,
+        searchLabel: '搜索供应商',
+        searchPlaceholder: '搜索名称、Base URL 或格式',
+        defaults: { q: '', status: '', format: '', ping: '' },
+        labels: { status: '状态', format: '协议格式', ping: '连通性' },
+        quickChips: [
+          { id: 'up-en', key: 'status', value: 'enabled', label: '已启用', groupLabel: '状态' },
+          { id: 'up-dis', key: 'status', value: 'disabled', label: '已禁用', groupLabel: '状态' },
+          { id: 'up-ok', key: 'ping', value: 'ok', label: '连通性正常', groupLabel: '连通性' },
+          { id: 'up-fail', key: 'ping', value: 'fail', label: '连通性异常', groupLabel: '连通性' }
+        ],
+        advancedFields: [
+          {
+            key: 'format',
+            label: '协议格式',
+            allLabel: '全部格式',
+            options: [
+              { value: 'openai', label: 'Chat Completions' },
+              { value: 'responses', label: 'Responses' },
+              { value: 'anthropic', label: 'Anthropic' },
+              { value: 'gemini', label: 'Gemini' }
+            ]
+          },
+          {
+            key: 'status',
+            label: '启用状态',
+            allLabel: '全部状态',
+            options: [{ value: 'enabled', label: '已启用' }, { value: 'disabled', label: '已禁用' }]
+          }
+        ],
+        primaryExtraHtml: `
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="blora-button" data-variant="secondary" data-size="sm" onclick="app.pingAllUserProviders()"><span data-fluent-icon="pulse-20-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('检测本页')}</span></button>
+            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.showAddProviderModal()"><span data-fluent-icon="add-16-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('添加供应商')}</span></button>
+          </div>`,
+        onChange: () => this.filterMyProviders()
+      });
+      bar.mount();
+      this._myProvidersFilterBar = bar;
+      return bar;
+    },
+
     filterMyProviders(keyword) {
-      const kw = String(keyword || '').trim().toLowerCase();
-      const status = document.getElementById('myProviderStatusFilter')?.value || '';
+      const state = this._myProvidersFilterBar?.getState?.() || {};
+      const kw = String(keyword !== undefined ? keyword : (state.q || '')).trim().toLowerCase();
+      const status = state.status || '';
+      const format = (state.format || '').toLowerCase();
+      const ping = state.ping || '';
       const rows = document.querySelectorAll('#myProvidersTable tbody tr');
       rows.forEach(row => {
         const disabled = row.dataset.providerEnabled === 'false';
+        const rowFmt = (row.dataset.providerFormat || '').toLowerCase();
+        const rowPing = row.dataset.pingStatus || 'untested';
         row.hidden = (kw !== '' && !row.textContent.toLowerCase().includes(kw)) ||
-          (status === 'enabled' && disabled) || (status === 'disabled' && !disabled);
+          (status === 'enabled' && disabled) ||
+          (status === 'disabled' && !disabled) ||
+          (format !== '' && rowFmt !== format) ||
+          (ping !== '' && rowPing !== ping);
       });
       const visibleCount = [...rows].filter(row => !row.hidden).length;
       const empty = document.getElementById('myProvidersNoMatch');
       if (empty) empty.hidden = visibleCount > 0 || rows.length === 0;
+      const filtering = !!(kw || status || format || ping);
+      this._myProvidersFilterBar?.setResultCount(filtering ? `${visibleCount} / ${rows.length} ${t('个供应商')}` : '');
     },
 
     renderMyProviderStats(providers = this._myProviders || []) {
@@ -171,18 +234,8 @@
         const value = e.detail?.value || tabs.getAttribute('value');
         if (value && value !== this._myUpstreamTab) this.switchMyUpstreamTab(value);
       });
-      // blora-search 的清除按钮只清空输入框、不发 input 事件，所以另外监听它的点击
-      const bindSearch = (el, run) => {
-        if (!el) return;
-        el.addEventListener('input', () => run(el.value));
-        el.addEventListener('change', () => run(el.value));
-        el.addEventListener('click', (e) => {
-          if (e.target.closest('.blora-search__clear')) setTimeout(() => run(el.value), 0);
-        });
-      };
-      bindSearch(providerSearch, (v) => this.filterMyProviders(v));
-      document.getElementById('myProviderStatusFilter')?.addEventListener('change', () => this.filterMyProviders(providerSearch?.value || ''));
-      bindSearch(modelSearch, (v) => this.filterMyTeamModels(v));
+      this._ensureMyProvidersFilterBar?.();
+      this._ensureMyTeamModelsFilterBar?.();
       window.FluentIcons?.mount(document.getElementById('myUpstreamPage'));
     },
 

@@ -240,7 +240,38 @@
   display: none;
 }
 
+.ml-filter-field--daterange {
+  grid-column: span 2;
+}
+
+.ml-filter-daterange-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ml-filter-date {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 34px;
+  padding: 4px 8px;
+}
+
+.ml-filter-date-sep {
+  font-size: 12px;
+  color: var(--muted-foreground, #64748b);
+  flex: 0 0 auto;
+}
+
+.ml-filter-anchor.is-compact .ml-filter-shell {
+  padding: 6px 8px;
+  border-radius: 16px;
+}
+
 @media (max-width: 720px) {
+  .ml-filter-field--daterange {
+    grid-column: span 1;
+  }
   .ml-filter-search {
     flex: 1 1 100%;
   }

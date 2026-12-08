@@ -151,8 +151,11 @@ router.get('/stats/filters', requireAuth, async (req, res) => {
 // 排行榜
 router.get('/leaderboard', requireAuth, async (req, res) => {
   try {
-    const days = Math.max(1, parseInt(req.query.days) || 30);
+    const rawDays = String(req.query.days || '30').trim();
+    const isAll = rawDays === 'all';
+    const days = isAll ? null : Math.max(1, parseInt(rawDays, 10) || 30);
     const sort = req.query.sort || 'tokens';
+    const q = String(req.query.q || '').trim();
     const currentUserId = req.authUser.id;
 
     // 白名单验证排序字段，防 SQL 注入
@@ -164,6 +167,18 @@ router.get('/leaderboard', requireAuth, async (req, res) => {
       'cache': { sql: 'total_tokens', dir: 'DESC' }
     };
     const sortDef = sortMap[sort] || sortMap['tokens'];
+
+    const mainParams = [];
+    let qdTimeClause = '';
+    if (!isAll) {
+      mainParams.push(`${days} days`);
+      qdTimeClause = `AND qd.created_at >= NOW() - $${mainParams.length}::INTERVAL`;
+    }
+    let userWhereClause = '';
+    if (q) {
+      mainParams.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
+      userWhereClause = `WHERE u.username ILIKE $${mainParams.length}`;
+    }
 
     // 1. 从 quota_data 获取主排行数据（已按小时聚合，性能好）
     const mainQuery = `
@@ -177,14 +192,15 @@ router.get('/leaderboard', requireAuth, async (req, res) => {
         COALESCE(u.balance, 0) + COALESCE(u.refund_balance, 0) AS balance
       FROM users u
       LEFT JOIN quota_data qd ON qd.user_id = u.id
-        AND qd.created_at >= NOW() - $1::INTERVAL
+        ${qdTimeClause}
+      ${userWhereClause}
       GROUP BY u.id, u.username, u.avatar, u.balance, u.refund_balance
       HAVING COALESCE(SUM(qd.count), 0) > 0
       ORDER BY ${sortDef.sql} ${sortDef.dir} NULLS LAST
       LIMIT 100
     `;
 
-    const mainResult = await pool.query(mainQuery, [`${days} days`]);
+    const mainResult = await pool.query(mainQuery, mainParams);
     const users = mainResult.rows;
 
     if (users.length === 0) {
@@ -193,16 +209,22 @@ router.get('/leaderboard', requireAuth, async (req, res) => {
 
     // 2. 从 usage_records 获取缓存命中率（只查排行榜中的用户）
     const userIds = users.map(u => u.user_id);
+    const cacheParams = [userIds];
+    let cacheTimeClause = '';
+    if (!isAll) {
+      cacheParams.push(`${days} days`);
+      cacheTimeClause = `AND created_at >= NOW() - $${cacheParams.length}::INTERVAL`;
+    }
     const cacheResult = await pool.query(`
       SELECT
         user_id,
         COALESCE(SUM(prompt_tokens), 0)::BIGINT AS total_prompt,
         COALESCE(SUM(cached_tokens), 0)::BIGINT AS total_cached
       FROM usage_records
-      WHERE created_at >= NOW() - $1::INTERVAL
-        AND user_id = ANY($2::INT[])
+      WHERE user_id = ANY($1::INT[])
+        ${cacheTimeClause}
       GROUP BY user_id
-    `, [`${days} days`, userIds]);
+    `, cacheParams);
 
     const cacheMap = Object.fromEntries(
       cacheResult.rows.map(r => [r.user_id, {

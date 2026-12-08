@@ -179,29 +179,81 @@
       }
     },
 
+    _ensureStatsFilterBar() {
+      if (this._statsFilterBar) return this._statsFilterBar;
+      const host = document.getElementById('statsFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        hideSearch: true,
+        hashPrefix: '#stats',
+        moreLabel: '维度筛选',
+        defaults: { days: '30', model_id: '', provider_id: '', team_id: '', request_source: '', start: '', end: '' },
+        labels: { days: '时间', model_id: '模型', provider_id: '供应商', team_id: 'Team', request_source: '客户端', start: '开始日期', end: '结束日期' },
+        quickChips: [
+          { id: 'st-7', key: 'days', value: '7', label: '最近 7 天', groupLabel: '时间' },
+          { id: 'st-30', key: 'days', value: '30', label: '最近 30 天', groupLabel: '时间' },
+          { id: 'st-90', key: 'days', value: '90', label: '最近 90 天', groupLabel: '时间' },
+          { id: 'st-365', key: 'days', value: '365', label: '最近 1 年', groupLabel: '时间' },
+          { id: 'st-custom', key: 'days', value: 'custom', label: '自定义', groupLabel: '时间' }
+        ],
+        advancedFields: [
+          { key: 'model_id', label: '模型', allLabel: '全部模型' },
+          { key: 'provider_id', label: '供应商', allLabel: '全部供应商' },
+          { key: 'team_id', label: 'Team', allLabel: '全部 Team' },
+          {
+            key: 'request_source',
+            label: '客户端',
+            allLabel: '全部客户端',
+            options: [
+              { value: 'grok', label: 'Grok' },
+              { value: 'codex', label: 'Codex' },
+              { value: 'claude_code', label: 'Claude Code' },
+              { value: 'opencode', label: 'OpenCode' },
+              { value: 'qwen_code', label: 'Qwen Code' },
+              { value: 'hermes', label: 'Hermes' },
+              { value: 'openclaw', label: 'OpenClaw' },
+              { value: 'deepseek_harness', label: 'DeepSeek Harness' },
+              { value: 'unknown', label: '未知/其他' }
+            ]
+          },
+          {
+            type: 'date-range',
+            key: 'customRange',
+            startKey: 'start',
+            endKey: 'end',
+            label: '自定义日期',
+            visible: (s) => s.days === 'custom'
+          }
+        ],
+        onChange: (state, meta) => {
+          if (state.days === 'custom' && meta?.source === 'chip') {
+            bar.advancedOpen = true;
+          }
+          bar.refreshVisibility();
+          this.loadStats();
+        }
+      });
+
+      bar.mount();
+      this._statsFilterBar = bar;
+      return bar;
+    },
+
     async _loadStatsFilters() {
       try {
         const res = await fetch('/api/user/stats/filters');
         if (!res.ok) return;
         const data = await res.json();
-
-        const modelSelect = document.getElementById('statsModelFilter');
-        const providerSelect = document.getElementById('statsProviderFilter');
-        const teamSelect = document.getElementById('statsTeamFilter');
-
-        if (modelSelect && data.models) {
-          setHTML(modelSelect, '<blora-option value="">' + t('全部模型') + '</blora-option>' +
-            data.models.map(m => `<blora-option value="${escapeHtml(m.model_id)}">${escapeHtml(m.name)}</blora-option>`).join(''));
+        const bar = this._ensureStatsFilterBar();
+        if (bar) {
+          if (data.models) bar.setOptions('model_id', data.models.map(m => ({ value: m.model_id, label: m.name })));
+          if (data.providers) bar.setOptions('provider_id', data.providers.map(p => ({ value: p.provider_id, label: p.name })));
+          if (data.teams) bar.setOptions('team_id', data.teams.map(tm => ({ value: String(tm.id), label: tm.name })));
         }
-        if (providerSelect && data.providers) {
-          setHTML(providerSelect, '<blora-option value="">' + t('全部供应商') + '</blora-option>' +
-            data.providers.map(p => `<blora-option value="${escapeHtml(p.provider_id)}">${escapeHtml(p.name)}</blora-option>`).join(''));
-        }
-        if (teamSelect && data.teams) {
-          setHTML(teamSelect, '<blora-option value="">' + t('全部 Team') + '</blora-option>' +
-            data.teams.map(t => `<blora-option value="${t.id}">${escapeHtml(t.name)}</blora-option>`).join(''));
-        }
-
         this._statsFiltersLoaded = true;
       } catch (e) {
         console.error(t('加载统计筛选选项失败:'), e);
@@ -209,42 +261,79 @@
     },
 
     resetStatsFilters() {
-      document.getElementById('statsTimeRange').value = '30';
-      document.getElementById('statsModelFilter').value = '';
-      document.getElementById('statsProviderFilter').value = '';
-      document.getElementById('statsTeamFilter').value = '';
-      const sourceEl = document.getElementById('statsSourceFilter');
-      if (sourceEl) sourceEl.value = '';
-      document.getElementById('statsCustomDateRange').style.display = 'none';
+      this._statsFilterBar?.reset({ silent: true });
+      this._statsFilterBar?.refreshVisibility?.();
       this.loadStats();
     },
 
     filterStatsBySource(sourceId) {
-      const el = document.getElementById('statsSourceFilter');
-      if (el) el.value = sourceId || '';
+      this._ensureStatsFilterBar()?.setState({ request_source: sourceId || '' }, { silent: true });
       this.loadStats();
     },
 
     jumpToUsageLogsBySource(sourceId) {
-      const statsSource = document.getElementById('statsSourceFilter');
-      if (statsSource) statsSource.value = sourceId || '';
+      this._ensureStatsFilterBar()?.setState({ request_source: sourceId || '' }, { silent: true });
       const logSource = document.getElementById('usageLogRequestSourceFilter');
       if (logSource) logSource.value = sourceId || '';
       this.switchStatsTab('logs');
       this.loadUsageLogs(1);
     },
 
+    _ensureLeaderboardFilterBar() {
+      if (this._leaderboardFilterBar) return this._leaderboardFilterBar;
+      const host = document.getElementById('leaderboardFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        hashPrefix: '#leaderboard',
+        searchLabel: '搜索用户',
+        searchPlaceholder: '搜索用户名...',
+        defaults: { q: '', days: '30', sort: 'tokens' },
+        labels: { days: '时间' },
+        quickChips: [
+          { id: 'lb-1', key: 'days', value: '1', label: '今日', groupLabel: '时间' },
+          { id: 'lb-7', key: 'days', value: '7', label: '最近 7 天', groupLabel: '时间' },
+          { id: 'lb-30', key: 'days', value: '30', label: '最近 30 天', groupLabel: '时间' },
+          { id: 'lb-90', key: 'days', value: '90', label: '最近 90 天', groupLabel: '时间' },
+          { id: 'lb-all', key: 'days', value: 'all', label: '总榜', groupLabel: '时间' }
+        ],
+        sortOptions: [
+          { value: 'tokens', label: 'Token 数' },
+          { value: 'requests', label: '请求数' },
+          { value: 'points', label: '消耗积分' },
+          { value: 'cache', label: '缓存命中率' },
+          { value: 'balance', label: '当前余额' }
+        ],
+        primaryExtraHtml: `<button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.locateMeInLeaderboard()">${t('定位我')}</button>`,
+        onChange: () => this.loadLeaderboard()
+      });
+      bar.mount();
+      this._leaderboardFilterBar = bar;
+      return bar;
+    },
+
+    locateMeInLeaderboard() {
+      const row = document.querySelector('#leaderboardContent .leaderboard-current-row');
+      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else this.showToast(t('当前筛选范围内未上榜'), 'info');
+    },
+
     async loadLeaderboard() {
+      this._ensureLeaderboardFilterBar();
       const seq = this._leaderboardLoadSeq = (this._leaderboardLoadSeq || 0) + 1;
       const container = document.getElementById('leaderboardContent');
       if (container) setHTML(container, pageLoadingHtml(t('正在加载排行榜...'), { compact: true }));
       try {
-        const days = document.getElementById('leaderboardTimeRange').value;
-        const sort = document.getElementById('leaderboardSort').value;
-        const res = await fetch(`/api/user/leaderboard?days=${days}&sort=${sort}`);
+        const st = this._leaderboardFilterBar?.getState?.() || { days: '30', sort: 'tokens', q: '' };
+        const params = new URLSearchParams({ days: st.days || '30', sort: st.sort || 'tokens' });
+        if (st.q) params.set('q', st.q.trim());
+        const res = await fetch(`/api/user/leaderboard?${params}`);
         if (!res.ok) throw new Error(t('加载排行榜失败'));
         const data = await res.json();
         if (seq !== this._leaderboardLoadSeq) return;
+        this._leaderboardFilterBar?.setResultCount(data.leaderboard?.length ? `${data.leaderboard.length} ${t('位用户')}` : '');
         this._renderLeaderboard(data);
       } catch (error) {
         if (seq !== this._leaderboardLoadSeq) return;
@@ -262,7 +351,8 @@
         return;
       }
 
-      const sort = document.getElementById('leaderboardSort')?.value || 'tokens';
+      const st = this._leaderboardFilterBar?.getState?.() || {};
+      const sort = st.sort || 'tokens';
       const primaryMetric = (u, cacheRate) => {
         if (sort === 'requests') return { val: u.totalRequests.toLocaleString(), unit: t('请求') };
         if (sort === 'points') return { val: u.totalPoints.toFixed(2), unit: t('积分') };

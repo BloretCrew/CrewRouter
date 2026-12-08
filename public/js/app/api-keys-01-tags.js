@@ -77,6 +77,13 @@
 
       return `
         <div class="blora-card api-key-card ${isEnabled ? '' : 'key-disabled'}" data-key-id="${key.id}"
+             data-enabled="${isEnabled ? '1' : '0'}"
+             data-bound="${key.current_model ? '1' : '0'}"
+             data-cokey="${key.is_co_key ? '1' : '0'}"
+             data-requests="${reqs}"
+             data-cost="${cost}"
+             data-last-used="${key.last_used_at ? new Date(key.last_used_at).getTime() || 0 : 0}"
+             data-created-at="${key.created_at ? new Date(key.created_at).getTime() || 0 : 0}"
              data-search="${escapeHtml(searchIndex)}"
              ondragover="app.handleApiKeyDragOver(event);app.handleApiKeySortOver(event)" ondragleave="app.handleApiKeyDragLeave(event);app.handleApiKeySortLeave(event)" ondrop="app.handleApiKeyDrop(event, ${key.id});app.handleApiKeySortDrop(event, ${key.id})">
           <div class="api-key-header">
@@ -315,75 +322,107 @@
     renderKeyTagBar() {
       const container = document.getElementById('keyTagBar');
       const chips = document.getElementById('keyTagChips');
-      const stickyChips = document.getElementById('apiKeysStickyTags');
-      if (!container && !chips && !stickyChips) return;
+      if (!container && !chips) return;
 
-      // 始终显示标签栏（至少显示 + 按钮）
       if (container) container.style.display = 'flex';
       const html = this._renderKeyTagChipsHtml();
       if (chips) setHTML(chips, html);
-      if (stickyChips) setHTML(stickyChips, html);
+      this._apiKeysFilterBar?.setOptions('tag', (this._keyTags || []).map(tg => ({ value: String(tg.id), label: tg.name })));
     },
-
-    // apiKeys step0b：点击标签按标签筛选 Key 卡片，再点一次取消（main 上标签只能拖拽，不能筛选）
 
     toggleKeyTagFilter(tagId) {
       if (this._keyTagDragActive) return;
       this._keyTagFilter = this._keyTagFilter === tagId ? null : tagId;
       if (this._keyTagFilter != null && !(this._keyTags || []).some(tag => tag.id === this._keyTagFilter)) this._keyTagFilter = null;
       this.renderKeyTagBar();
+      const val = this._keyTagFilter != null ? String(this._keyTagFilter) : '';
+      if (this._apiKeysFilterBar) {
+        this._apiKeysFilterBar.setState({ tag: val }, { silent: true, syncHash: true });
+      }
       this._applyKeyTagFilter();
     },
 
-    _setApiKeySearchFieldValue(el, value) {
-      if (!el) return;
-      el.setAttribute('value', value);
-      const input = el.querySelector('input');
-      if (input && input.value !== value) input.value = value;
-      const clear = el.querySelector('.blora-search__clear');
-      if (clear) clear.hidden = !value;
+    _ensureApiKeysFilterBar() {
+      const host = document.getElementById('apiKeysFilterHost');
+      if (!host) return null;
+      if (this._apiKeysFilterBar) return this._apiKeysFilterBar;
+      if (typeof window.PageFilterBar !== 'function') return null;
+
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        hashPrefix: '#apiKeys',
+        searchLabel: '搜索密钥',
+        searchPlaceholder: '搜索密钥、模型、标签或成员...',
+        defaults: { q: '', status: '', bound: '', cokey: '', tag: '', sort: 'default' },
+        labels: { status: '状态', bound: '模型绑定', cokey: '类型', tag: '标签' },
+        quickChips: [
+          { id: 'status-on', key: 'status', value: 'enabled', label: '启用中', groupLabel: '状态' },
+          { id: 'status-off', key: 'status', value: 'disabled', label: '已禁用', groupLabel: '状态' },
+          { id: 'bound', key: 'bound', value: '1', label: '已绑定模型', groupLabel: '模型绑定' },
+          { id: 'cokey', key: 'cokey', value: '1', label: 'Co-Key', groupLabel: '类型' }
+        ],
+        sortOptions: [
+          { value: 'default', label: '默认排序' },
+          { value: 'last_used', label: '最近使用' },
+          { value: 'created_desc', label: '最新创建' },
+          { value: 'requests_desc', label: '调用次数最多' },
+          { value: 'cost_desc', label: '消耗积分最多' }
+        ],
+        advancedFields: [
+          { key: 'tag', label: '标签', allLabel: '全部标签' },
+          {
+            key: 'status',
+            label: '启用状态',
+            allLabel: '全部状态',
+            options: [{ value: 'enabled', label: '启用中' }, { value: 'disabled', label: '已禁用' }]
+          },
+          {
+            key: 'cokey',
+            label: '密钥类型',
+            allLabel: '全部类型',
+            options: [{ value: '0', label: '自有密钥' }, { value: '1', label: 'Co-Key' }]
+          }
+        ],
+        stickyRightHtml: `<button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.openCreateApiKeyModal()"><span data-fluent-icon="add-16-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('创建密钥')}</span></button>`,
+        onChange: (state) => {
+          this._apiKeysSearch = state.q || '';
+          this._keyTagFilter = state.tag ? Number(state.tag) : null;
+          this._apiKeysStatusFilter = state.status || '';
+          this._apiKeysBoundFilter = state.bound || '';
+          this._apiKeysCoKeyFilter = state.cokey || '';
+          this._apiKeysSort = state.sort || 'default';
+          this.renderKeyTagBar();
+          this._applyKeyTagFilter();
+        }
+      });
+
+      bar.mount();
+      bar.setOptions('tag', (this._keyTags || []).map(tg => ({ value: String(tg.id), label: tg.name })));
+      const st = bar.getState();
+      this._apiKeysSearch = st.q || '';
+      this._keyTagFilter = st.tag ? Number(st.tag) : null;
+      this._apiKeysStatusFilter = st.status || '';
+      this._apiKeysBoundFilter = st.bound || '';
+      this._apiKeysCoKeyFilter = st.cokey || '';
+      this._apiKeysSort = st.sort || 'default';
+      this._apiKeysFilterBar = bar;
+      return bar;
     },
 
     _bindApiKeysSearch() {
-      if (this._apiKeysSearchBound) return;
-      this._apiKeysSearchBound = true;
-      const bind = (el, source) => {
-        if (!el) return;
-        el.addEventListener('input', () => this._onApiKeySearchInput(el.value, source));
-        el.addEventListener('change', () => this._onApiKeySearchInput(el.value, source));
-        // blora-search 的清除按钮只清空输入框、不发 input 事件，所以另外监听它的点击
-        el.addEventListener('click', (e) => {
-          if (e.target.closest('.blora-search__clear')) setTimeout(() => this._onApiKeySearchInput(el.value, source), 0);
-        });
-        el.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && el.value) {
-            e.stopPropagation();
-            this._setApiKeySearchFieldValue(el, '');
-            this._onApiKeySearchInput('', source);
-          }
-        });
-      };
-      bind(document.getElementById('apiKeysSearch'), 'main');
-      bind(document.getElementById('apiKeysStickySearch'), 'sticky');
-    },
-
-    _onApiKeySearchInput(value, source) {
-      this._apiKeysSearch = String(value || '');
-      // 悬浮栏里搜索时，结果变少页面变短也要让悬浮栏留着，才能在里面清空
-      this._apiKeysStickySearchActive = source === 'sticky' && !!this._apiKeysSearch;
-      if (source !== 'main') this._setApiKeySearchFieldValue(document.getElementById('apiKeysSearch'), this._apiKeysSearch);
-      if (source !== 'sticky') this._setApiKeySearchFieldValue(document.getElementById('apiKeysStickySearch'), this._apiKeysSearch);
-      this._applyKeyTagFilter();
-      // 过滤后页面高度变化，需要重新确认悬浮栏显隐（悬浮栏内搜索时保持可见）
-      if (this.currentPage === 'apiKeys') this._resyncApiKeysStickyByScroll();
+      this._ensureApiKeysFilterBar();
     },
 
     clearApiKeyFilters() {
       this._keyTagFilter = null;
       this._apiKeysSearch = '';
+      this._apiKeysStatusFilter = '';
+      this._apiKeysBoundFilter = '';
+      this._apiKeysCoKeyFilter = '';
+      this._apiKeysSort = 'default';
       this._apiKeysStickySearchActive = false;
-      this._setApiKeySearchFieldValue(document.getElementById('apiKeysSearch'), '');
-      this._setApiKeySearchFieldValue(document.getElementById('apiKeysStickySearch'), '');
+      this._apiKeysFilterBar?.reset({ silent: true });
       this.renderKeyTagBar();
       this._applyKeyTagFilter();
     },
@@ -394,18 +433,40 @@
       const tagId = this._keyTagFilter;
       const keyword = String(this._apiKeysSearch || '').trim().toLowerCase();
       const terms = keyword.split(/\s+/).filter(Boolean);
+      const status = this._apiKeysStatusFilter || '';
+      const bound = this._apiKeysBoundFilter || '';
+      const cokey = this._apiKeysCoKeyFilter || '';
+      const sort = this._apiKeysSort || 'default';
       let totalVisible = 0;
       let totalCards = 0;
+
       list.querySelectorAll('.api-key-group').forEach(group => {
         let visible = 0;
-        group.querySelectorAll('.api-key-card[data-key-id]').forEach(card => {
+        const cards = [...group.querySelectorAll('.api-key-card[data-key-id]')];
+        if (sort !== 'default' && cards.length > 1) {
+          const metric = (card) => {
+            if (sort === 'last_used') return Number(card.dataset.lastUsed || 0);
+            if (sort === 'created_desc') return Number(card.dataset.createdAt || 0);
+            if (sort === 'requests_desc') return Number(card.dataset.requests || 0);
+            if (sort === 'cost_desc') return Number(card.dataset.cost || 0);
+            return 0;
+          };
+          cards.sort((a, b) => metric(b) - metric(a));
+          const frag = document.createDocumentFragment();
+          cards.forEach(c => frag.appendChild(c));
+          const container = cards[0].parentElement;
+          if (container) container.appendChild(frag);
+        }
+        cards.forEach(card => {
           totalCards++;
           const ids = [...card.querySelectorAll('.key-tag-chip-sm[data-tag-id]')].map(el => Number(el.dataset.tagId));
           const tagOk = tagId == null || ids.includes(tagId);
-          // 多个关键词按 AND 匹配，任一命中卡片搜索索引即可继续
+          const statusOk = !status || (status === 'enabled' ? card.dataset.enabled === '1' : card.dataset.enabled === '0');
+          const boundOk = !bound || card.dataset.bound === bound;
+          const cokeyOk = !cokey || card.dataset.cokey === cokey;
           const haystack = card.dataset.search || '';
           const searchOk = !terms.length || terms.every(term => haystack.includes(term));
-          const show = tagOk && searchOk;
+          const show = tagOk && statusOk && boundOk && cokeyOk && searchOk;
           card.style.display = show ? '' : 'none';
           if (show) { visible++; totalVisible++; }
         });
@@ -414,23 +475,13 @@
         if (count) count.textContent = String(visible);
       });
 
-      const filtering = !!terms.length || tagId != null;
+      const filtering = !!terms.length || tagId != null || !!status || !!bound || !!cokey || sort !== 'default';
       const empty = document.getElementById('apiKeysFilterEmpty');
       if (empty) empty.hidden = !(filtering && totalCards > 0 && totalVisible === 0);
       if (filtering && totalCards > 0) list.classList.add('is-filtering');
       else list.classList.remove('is-filtering');
 
-      const summary = document.getElementById('apiKeysSearchSummary');
-      const summaryText = document.getElementById('apiKeysSearchSummaryText');
-      if (summary && summaryText) {
-        if (filtering) {
-          summary.hidden = false;
-          summaryText.textContent = t('显示 {shown} / {total} 个 Key', { shown: totalVisible, total: totalCards });
-        } else {
-          summary.hidden = true;
-          summaryText.textContent = '';
-        }
-      }
+      this._apiKeysFilterBar?.setResultCount(filtering ? t('显示 {shown} / {total} 个 Key', { shown: totalVisible, total: totalCards }) : '');
       return totalVisible;
     },
 
@@ -450,77 +501,14 @@
       document.querySelectorAll('.api-key-drag-over').forEach(el => el.classList.remove('api-key-drag-over'));
     },
 
-    // ===== API 密钥悬浮顶栏 =====
+    // ===== API 密钥悬浮顶栏（由 PageFilterBar 单实例托管） =====
 
     _initApiKeysStickyBar() {
-      const sentinel = document.getElementById('apiKeysStickySentinel');
-      if (!sentinel) return;
-
-      if (this._apiKeysStickyObserver) {
-        this._apiKeysStickyObserver.disconnect();
-        this._apiKeysStickyObserver = null;
-      }
-
-      // 页面重新进入时把上一次的关键词回填到悬浮栏搜索框
-      this._setApiKeySearchFieldValue(document.getElementById('apiKeysStickySearch'), this._apiKeysSearch || '');
-
-      this._bindApiKeysSearch();
-      if (!this._apiKeysStickyEventsBound) {
-        this._apiKeysStickyEventsBound = true;
-        // 焦点离开悬浮栏且搜索为空时，回到按滚动位置判断显隐
-        document.getElementById('apiKeysStickyBar')?.addEventListener('focusout', () => {
-          setTimeout(() => this._resyncApiKeysStickyByScroll(), 0);
-        });
-        // 滚动后哨兵进出视口时重新判断（悬浮栏内操作或仍有搜索词时保持）
-        window.addEventListener('scroll', () => {
-          if (this.currentPage !== 'apiKeys') return;
-          const bar = document.getElementById('apiKeysStickyBar');
-          if (bar && bar.contains(document.activeElement)) return;
-          if (this._apiKeysStickySearchActive && this._apiKeysSearch) return;
-          this._resyncApiKeysStickyByScroll();
-        }, { passive: true });
-      }
-
-      this._apiKeysStickyObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        // 仅当哨兵滚过视口顶部（筛选区已离开屏幕上方）才显示
-        const show = this._isStickySentinelPastTop(entry) && this.currentPage === 'apiKeys';
-        this._syncApiKeysStickyVisibility(show);
-      }, { root: null, threshold: [0, 0.01, 1], rootMargin: '0px' });
-
-      this._apiKeysStickyObserver.observe(sentinel);
-      this._syncApiKeysStickyVisibility(
-        this._isStickySentinelPastTop(sentinel) && this.currentPage === 'apiKeys'
-      );
-    },
-
-    _isStickySentinelPastTop(entryOrEl) {
-      const rect = entryOrEl?.boundingClientRect || entryOrEl?.getBoundingClientRect?.();
-      return !!(rect && rect.bottom < 0);
-    },
-
-    _resyncApiKeysStickyByScroll() {
-      const bar = document.getElementById('apiKeysStickyBar');
-      const sentinel = document.getElementById('apiKeysStickySentinel');
-      if (!bar || !sentinel) return;
-      if (!this._apiKeysSearch) this._apiKeysStickySearchActive = false;
-      this._syncApiKeysStickyVisibility(
-        this._isStickySentinelPastTop(sentinel) && this.currentPage === 'apiKeys'
-      );
+      this._ensureApiKeysFilterBar();
     },
 
     _syncApiKeysStickyVisibility(visible) {
-      const bar = document.getElementById('apiKeysStickyBar');
-      if (!bar) return;
-      const onPage = this.currentPage === 'apiKeys';
-      // 悬浮栏内搜索时保持可见，否则清空搜索后页面变短，悬浮栏会跟着消失
-      const keep = bar.contains(document.activeElement) || this._apiKeysStickySearchActive;
-      const shouldShow = onPage && (!!visible || keep);
-      const wasVisible = bar.classList.contains('is-visible');
-      if (shouldShow === wasVisible) return;
-      bar.classList.toggle('is-visible', shouldShow);
-      bar.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
+      if (!visible) this._apiKeysFilterBar?._setSticky?.(false);
     },
 
     selectKeyTag(tagId) {

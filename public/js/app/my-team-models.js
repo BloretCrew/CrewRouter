@@ -9,8 +9,9 @@
         const res = await fetch('/api/user/my-team-models');
         if (!res.ok) throw new Error(t('获取模型列表失败'));
         this._myTeamModels = await res.json();
-        this._myTeamModelsFiltered = [...this._myTeamModels];
-        this._renderMyTeamModels(this._myTeamModelsFiltered);
+        this._ensureMyTeamModelsFilterBar?.();
+        this._populateMyTeamModelsFilterOptions?.();
+        this.filterMyTeamModels();
         setBloraState('myTeamModelsTable', this._myTeamModelsFiltered.length ? 'success' : 'empty');
       } catch (error) {
         console.error(t('加载个人Team模型失败:'), error);
@@ -21,8 +22,8 @@
 
     _renderMyTeamModels(models) {
       const container = document.getElementById('myTeamModelsTable');
-      const countEl = document.getElementById('myTeamModelsCount');
-      countEl.textContent = `${t('共')}${models.length}${t('个模型')}`;
+      const total = Array.isArray(this._myTeamModels) ? this._myTeamModels.length : models.length;
+      this._myTeamModelsFilterBar?.setResultCount(`${models.length} / ${total} ${t('个模型')}`);
 
       // 更新批量按钮显示
       this.updateMyModelsBatchButtons();
@@ -90,16 +91,85 @@
       return `<div class="blora-table-wrap" data-empty><table class="blora-table"></table><div class="blora-table-empty blora-empty" role="status"><div class="blora-empty__icon"><span data-fluent-icon="mail-inbox-32-regular" data-fluent-size="32" aria-hidden="true"></span></div><div class="blora-empty__title">${escapeHtml(title)}</div>${desc ? `<div class="blora-empty__desc">${escapeHtml(desc)}</div>` : ''}</div></div>`;
     },
 
+    _ensureMyTeamModelsFilterBar() {
+      if (this._myTeamModelsFilterBar) return this._myTeamModelsFilterBar;
+      const host = document.getElementById('myUpstreamModelsFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        compact: true,
+        searchLabel: '搜索模型',
+        searchPlaceholder: '搜索模型名称、别名、ID 或供应商...',
+        defaults: { q: '', provider: '', series: '', status: '', free: '', sort: 'default' },
+        labels: { provider: '供应商', series: '系列', status: '状态', free: '价格' },
+        quickChips: [
+          { id: 'mtm-en', key: 'status', value: 'enabled', label: '已启用', groupLabel: '状态' },
+          { id: 'mtm-dis', key: 'status', value: 'disabled', label: '已禁用', groupLabel: '状态' },
+          { id: 'mtm-free', key: 'free', value: '1', label: '免费模型', groupLabel: '价格' }
+        ],
+        sortOptions: [
+          { value: 'default', label: '默认排序' },
+          { value: 'name_asc', label: '名称 A-Z' },
+          { value: 'price_asc', label: '倍率低→高' },
+          { value: 'price_desc', label: '倍率高→低' }
+        ],
+        advancedFields: [
+          { key: 'provider', label: '供应商', allLabel: '全部供应商' },
+          { key: 'series', label: '系列', allLabel: '全部系列' },
+          {
+            key: 'status',
+            label: '启用状态',
+            allLabel: '全部状态',
+            options: [{ value: 'enabled', label: '已启用' }, { value: 'disabled', label: '已禁用' }]
+          }
+        ],
+        primaryExtraHtml: `<button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.showAddModelModal()"><span data-fluent-icon="add-16-regular" data-fluent-size="16" aria-hidden="true"></span><span>${t('添加模型')}</span></button>`,
+        onChange: () => this.filterMyTeamModels()
+      });
+      bar.mount();
+      this._myTeamModelsFilterBar = bar;
+      return bar;
+    },
+
+    _populateMyTeamModelsFilterOptions() {
+      const bar = this._myTeamModelsFilterBar;
+      if (!bar || !Array.isArray(this._myTeamModels)) return;
+      const providers = new Set();
+      const series = new Set();
+      this._myTeamModels.forEach(m => {
+        if (m.provider_name || m.provider) providers.add(m.provider_name || m.provider);
+        if (m.series) series.add(m.series);
+      });
+      bar.setOptions('provider', [...providers].sort().map(p => ({ value: p, label: p })));
+      bar.setOptions('series', [...series].sort().map(s => ({ value: s, label: s })));
+    },
+
     filterMyTeamModels(keyword) {
-      const kw = keyword.toLowerCase();
-      this._myTeamModelsFiltered = this._myTeamModels.filter(m =>
-        (m.name || '').toLowerCase().includes(kw) ||
-        (m.alias || '').toLowerCase().includes(kw) ||
-        (m.id || '').toLowerCase().includes(kw) ||
-        (m.provider || '').toLowerCase().includes(kw) ||
-        (m.provider_name || '').toLowerCase().includes(kw) ||
-        (m.series || '').toLowerCase().includes(kw)
-      );
+      const state = this._myTeamModelsFilterBar?.getState?.() || {};
+      const kw = String(keyword !== undefined ? keyword : (state.q || '')).trim().toLowerCase();
+      const provider = state.provider || '';
+      const series = state.series || '';
+      const status = state.status || '';
+      const freeOnly = state.free === '1';
+      const sort = state.sort || 'default';
+
+      let list = (this._myTeamModels || []).filter(m => {
+        if (kw && ![m.name, m.alias, m.id, m.provider, m.provider_name, m.series].some(v => String(v || '').toLowerCase().includes(kw))) return false;
+        if (provider && (m.provider_name || m.provider) !== provider) return false;
+        if (series && m.series !== series) return false;
+        if (status === 'enabled' && m.enabled === false) return false;
+        if (status === 'disabled' && m.enabled !== false) return false;
+        if (freeOnly && ((Number(m.input_price_per_1k_tokens) || 0) > 0 || (Number(m.output_price_per_1k_tokens) || 0) > 0)) return false;
+        return true;
+      });
+
+      if (sort === 'name_asc') list = [...list].sort((a, b) => String(a.alias || a.name || a.id).localeCompare(String(b.alias || b.name || b.id)));
+      else if (sort === 'price_asc') list = [...list].sort((a, b) => (parseFloat(a.model_multiplier || 1) - parseFloat(b.model_multiplier || 1)));
+      else if (sort === 'price_desc') list = [...list].sort((a, b) => (parseFloat(b.model_multiplier || 1) - parseFloat(a.model_multiplier || 1)));
+
+      this._myTeamModelsFiltered = list;
       this._renderMyTeamModels(this._myTeamModelsFiltered);
     },
 

@@ -56,35 +56,26 @@
 
     async loadStats() {
       window.CrewRouterQuotaStats?.refresh('user');
-      const rangeSelect = document.getElementById('statsTimeRange');
-      const customRange = document.getElementById('statsCustomDateRange');
-      const range = rangeSelect?.value || '30';
-      if (customRange) customRange.style.display = range === 'custom' ? 'flex' : 'none';
+      this._ensureStatsFilterBar?.();
 
       // 并发加载筛选选项（不阻塞主统计请求）
       if (!this._statsFiltersLoaded) {
         this._loadStatsFilters();
       }
 
-      const modelId = document.getElementById('statsModelFilter')?.value || '';
-      const providerId = document.getElementById('statsProviderFilter')?.value || '';
-      const teamId = document.getElementById('statsTeamFilter')?.value || '';
-      const sourceId = document.getElementById('statsSourceFilter')?.value || '';
+      const st = this._statsFilterBar?.getState?.() || { days: '30', model_id: '', provider_id: '', team_id: '', request_source: '', start: '', end: '' };
+      const range = st.days || '30';
       const filterParams = [
-        modelId && `model_id=${encodeURIComponent(modelId)}`,
-        providerId && `provider_id=${encodeURIComponent(providerId)}`,
-        teamId && `team_id=${encodeURIComponent(teamId)}`,
-        sourceId && `request_source=${encodeURIComponent(sourceId)}`
+        st.model_id && `model_id=${encodeURIComponent(st.model_id)}`,
+        st.provider_id && `provider_id=${encodeURIComponent(st.provider_id)}`,
+        st.team_id && `team_id=${encodeURIComponent(st.team_id)}`,
+        st.request_source && `request_source=${encodeURIComponent(st.request_source)}`
       ].filter(Boolean).join('&');
 
       if (range === 'custom') {
-        customRange.style.display = 'flex';
-        const start = document.getElementById('statsStartDate').value;
-        const end = document.getElementById('statsEndDate').value;
-        if (!start || !end) return;
-        await this._fetchStats(`start=${start}&end=${end}${filterParams ? '&' + filterParams : ''}`);
+        if (!st.start || !st.end) return;
+        await this._fetchStats(`start=${st.start}&end=${st.end}${filterParams ? '&' + filterParams : ''}`);
       } else {
-        customRange.style.display = 'none';
         await this._fetchStats(`days=${range}${filterParams ? '&' + filterParams : ''}`);
       }
       if (document.getElementById('statsTabMulti')?.style.display === 'block') {

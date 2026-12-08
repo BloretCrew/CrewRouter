@@ -42,11 +42,17 @@ router.get('/sessions/search', requireAuth, async (req, res) => {
       }
     }
 
+    const source = String(req.query.source || '').trim();
+    let results = [...sessions.values()];
+    if (source) {
+      results = results.filter(entry => (entry.harness || 'unknown') === source);
+    }
+
     res.json({
       q,
       days,
-      totalSessions: rows[0]?.total_sessions ?? 0,
-      results: [...sessions.values()],
+      totalSessions: source ? results.length : (rows[0]?.total_sessions ?? 0),
+      results,
     });
   } catch (error) {
     Logger.error('[会话搜索] 查询错误:', error);

@@ -426,26 +426,91 @@
       const escape = Dom.escapeHtml;
       const modal = Dialog.showModal({
         title: t('模型库'),
-        content: `<div class="ba-model-library"><input type="search" class="blora-input" data-model-search placeholder="${escape(t('搜索模型、供应商、Team...'))}" aria-label="${escape(t('搜索模型、供应商、Team...'))}"><div class="ba-model-library-list" data-model-list></div></div>`,
+        content: `<div class="ba-model-library"><div id="baModelLibraryFilterHost"></div><div class="ba-model-library-list" data-model-list></div></div>`,
         width: 960
       });
       this.modelLibraryDialog = modal.element;
       modal.element.classList.add('ba-model-library-dialog');
-      modal.promise.finally(() => { this.modelLibraryDialog = null; document.getElementById('baModelPicker')?.focus(); });
-      const search = modal.element.querySelector('[data-model-search]');
       const list = modal.element.querySelector('[data-model-list]');
-      const render = () => {
-        const keyword = search.value.trim().toLowerCase();
-        const models = this.modelsForMode().filter(model => `${model.name || ''} ${model.id} ${model.provider_name || ''} ${model.team_name || ''}`.toLowerCase().includes(keyword));
-        setHTML(list, models.length ? models.map(model => `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === this.selectedModel()}"><strong>${escape(model.name || String(model.id))}</strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}</button>`).join('') : `<p role="status">${t('暂无可用模型')}</p>`);
+      const filterHost = modal.element.querySelector('#baModelLibraryFilterHost');
+
+      const allModels = this.modelsForMode();
+      const providers = [...new Set(allModels.map(m => m.provider_name || m.provider).filter(Boolean))].sort();
+      const teams = [...new Set(allModels.map(m => m.team_name).filter(Boolean))].sort();
+
+      let filterBar = null;
+      const render = (state) => {
+        const st = state || filterBar?.getState?.() || {};
+        const keyword = (st.q || '').trim().toLowerCase();
+        const provider = st.provider || '';
+        const team = st.team || '';
+        const freeOnly = st.free === '1';
+        const thinkingOnly = st.thinking === '1';
+        const sort = st.sort || 'default';
+
+        let models = allModels.filter(model => {
+          if (keyword && !`${model.name || ''} ${model.id} ${model.provider_name || ''} ${model.team_name || ''}`.toLowerCase().includes(keyword)) return false;
+          if (provider && (model.provider_name || model.provider) !== provider) return false;
+          if (team && model.team_name !== team) return false;
+          if (freeOnly && ((Number(model.input_price_per_1k_tokens) || 0) > 0 || (Number(model.output_price_per_1k_tokens) || 0) > 0)) return false;
+          if (thinkingOnly && !this.thinking?.[model.id]?.supports_thinking) return false;
+          return true;
+        });
+
+        if (sort === 'name_asc') models = [...models].sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)));
+        else if (sort === 'price_asc') models = [...models].sort((a, b) => (Number(a.input_price_per_1k_tokens || 0) - Number(b.input_price_per_1k_tokens || 0)));
+        else if (sort === 'price_desc') models = [...models].sort((a, b) => (Number(b.input_price_per_1k_tokens || 0) - Number(a.input_price_per_1k_tokens || 0)));
+
+        filterBar?.setResultCount(`${models.length} / ${allModels.length} ${t('个模型')}`);
+        setHTML(list, models.length ? models.map(model => {
+          const price = model.input_price_per_1k_tokens != null ? `¥${model.input_price_per_1k_tokens}/1K` : '';
+          const okBadge = model.test_ok === true ? `<span class="blora-tag" data-variant="success">${model.test_latency_ms != null ? `${model.test_latency_ms}ms` : t('通过')}</span>` : '';
+          return `<button type="button" class="blora-card ba-model-card" data-model-id="${escape(String(model.id))}" aria-pressed="${String(model.id) === this.selectedModel()}"><strong>${escape(model.name || String(model.id))}</strong><span>${escape(model.provider_name || model.provider || '')}</span>${model.team_name ? `<span>${escape(model.team_name)}</span>` : ''}${price ? `<small>${escape(price)}</small>` : ''}${okBadge}</button>`;
+        }).join('') : `<p role="status">${t('暂无可用模型')}</p>`);
         list.querySelectorAll('[data-model-id]').forEach(button => button.addEventListener('click', () => {
           this.setModel(button.dataset.modelId);
           modal.element.close('api');
         }));
       };
-      search.addEventListener('input', render);
+
+      if (filterHost && typeof window.PageFilterBar === 'function') {
+        filterBar = new window.PageFilterBar({
+          container: filterHost,
+          t: (k) => t(k),
+          sticky: false,
+          compact: true,
+          searchLabel: '搜索模型',
+          searchPlaceholder: '搜索模型、供应商、Team...',
+          defaults: { q: '', provider: '', team: '', free: '', thinking: '', sort: 'default' },
+          labels: { provider: '供应商', team: 'Team', free: '价格', thinking: '能力' },
+          quickChips: [
+            { id: 'ba-free', key: 'free', value: '1', label: '免费模型', groupLabel: '价格' },
+            { id: 'ba-think', key: 'thinking', value: '1', label: '支持思考', groupLabel: '能力', visible: () => this.mode !== 'imagine' }
+          ],
+          sortOptions: [
+            { value: 'default', label: '默认排序' },
+            { value: 'name_asc', label: '名称 A-Z' },
+            { value: 'price_asc', label: '价格低→高' },
+            { value: 'price_desc', label: '价格高→低' }
+          ],
+          advancedFields: [
+            { key: 'provider', label: '供应商', allLabel: '全部供应商' },
+            { key: 'team', label: 'Team', allLabel: '全部 Team', visible: () => teams.length > 1 }
+          ],
+          onChange: (st) => render(st)
+        });
+        filterBar.mount();
+        filterBar.setOptions('provider', providers.map(p => ({ value: p, label: p })));
+        filterBar.setOptions('team', teams.map(tm => ({ value: tm, label: tm })));
+      }
+
+      modal.promise.finally(() => {
+        filterBar?.destroy?.();
+        this.modelLibraryDialog = null;
+        document.getElementById('baModelPicker')?.focus();
+      });
       render();
-      search.focus();
+      filterHost?.querySelector('[data-ml-filter="q"]')?.focus();
     },
 
     async loadThinking() {
@@ -835,15 +900,38 @@
     },
 
     renderHistory(items, titleOf, metaOf) {
+      this._lastHistoryArgs = { items, titleOf, metaOf };
+      const searchEl = document.getElementById('baHistorySearch');
+      if (searchEl && !searchEl.dataset.baBound) {
+        searchEl.dataset.baBound = '1';
+        const refilter = () => {
+          if (this._lastHistoryArgs) {
+            const a = this._lastHistoryArgs;
+            this.renderHistory(a.items, a.titleOf, a.metaOf);
+          }
+        };
+        searchEl.addEventListener('input', refilter);
+        searchEl.addEventListener('change', refilter);
+        searchEl.addEventListener('click', (e) => {
+          if (e.target.closest('.blora-search__clear')) setTimeout(refilter, 0);
+        });
+      }
+      const kw = (searchEl?.value || '').trim().toLowerCase();
+      const filtered = kw
+        ? items.filter(item => `${titleOf(item)} ${metaOf(item)}`.toLowerCase().includes(kw))
+        : items;
+
       const list = document.getElementById('baHistoryList');
-      if (!items.length) {
-        const description = this.mode === 'imagine'
-          ? t('管理员可以在 Manage 里把模型标成图像。')
-          : t('发送后会保存在这里。');
-        setHTML(list, `<blora-empty title="${Dom.escapeHtml(this.mode === 'imagine' ? t('还没有图片') : t('还没有对话'))}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
+      if (!filtered.length) {
+        const description = kw
+          ? t('没有匹配的对话记录。')
+          : (this.mode === 'imagine'
+            ? t('管理员可以在 Manage 里把模型标成图像。')
+            : t('发送后会保存在这里。'));
+        setHTML(list, `<blora-empty title="${Dom.escapeHtml(kw ? t('无匹配结果') : (this.mode === 'imagine' ? t('还没有图片') : t('还没有对话')))}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
-      setHTML(list, items.map(item => `
+      setHTML(list, filtered.map(item => `
         <button type="button" class="ba-history__item${Number(item.id) === Number(this.activeId) ? ' is-active' : ''}" data-id="${Number(item.id)}">
           ${Dom.escapeHtml(titleOf(item))}
           <small>${Dom.escapeHtml(metaOf(item))}</small>

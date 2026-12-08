@@ -79,7 +79,55 @@
       });
     },
 
+    _ensureAuditLogsFilterBar() {
+      if (this._auditLogsFilterBar) return this._auditLogsFilterBar;
+      const host = document.getElementById('auditLogsFilterHost');
+      if (!host || typeof window.PageFilterBar !== 'function') return null;
+      const bar = new window.PageFilterBar({
+        container: host,
+        t: (k) => t(k),
+        sticky: false,
+        hashPrefix: '#auditLogs',
+        searchLabel: '搜索操作日志',
+        searchPlaceholder: '搜索操作、描述、IP 或资源 ID...',
+        defaults: { q: '', resource_type: '', status: '', start: '', end: '' },
+        labels: { resource_type: '操作类型', status: '状态', start: '开始日期', end: '结束日期' },
+        quickChips: [
+          { id: 'al-ok', key: 'status', value: 'success', label: '成功', groupLabel: '状态' },
+          { id: 'al-err', key: 'status', value: 'error', label: '失败', groupLabel: '状态' }
+        ],
+        advancedFields: [
+          {
+            key: 'resource_type',
+            label: '操作类型',
+            allLabel: '全部操作',
+            options: [
+              { value: 'api_key', label: 'API Key' },
+              { value: 'cokey', label: 'Co-Key' },
+              { value: 'user', label: '用户' },
+              { value: 'auth', label: '认证' },
+              { value: 'provider', label: '供应商' },
+              { value: 'model', label: '模型' }
+            ]
+          },
+          {
+            type: 'date-range',
+            key: 'dateRange',
+            startKey: 'start',
+            endKey: 'end',
+            label: '日期范围'
+          }
+        ],
+        primaryExtraHtml: `<button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.loadAuditLogs(1)">${t('刷新')}</button>`,
+        onChange: () => this.loadAuditLogs(1)
+      });
+      bar.mount();
+      this._auditLogsFilterBar = bar;
+      return bar;
+    },
+
     async loadAuditLogs(page = 1) {
+      this._ensureAuditLogsFilterBar();
       this._auditLogPage = page;
       const seq = this._auditLogLoadSeq = (this._auditLogLoadSeq || 0) + 1;
       const listEl = document.getElementById('auditLogsList');
@@ -87,14 +135,19 @@
       if (!listEl) return;
       setHTML(listEl, pageLoadingHtml(t('加载操作日志...')));
       try {
-        const resourceType = document.getElementById('auditLogActionFilter')?.value || '';
+        const st = this._auditLogsFilterBar?.getState?.() || {};
         const params = new URLSearchParams({ page: String(page), limit: '50' });
-        if (resourceType) params.set('resource_type', resourceType);
+        if (st.resource_type) params.set('resource_type', st.resource_type);
+        if (st.q) params.set('q', st.q.trim());
+        if (st.status) params.set('status', st.status);
+        if (st.start) params.set('start', st.start);
+        if (st.end) params.set('end', st.end);
         const res = await fetch(`/api/user/audit-logs?${params}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || t('加载失败'));
         if (seq !== this._auditLogLoadSeq) return;
         const { items, total, limit } = data;
+        this._auditLogsFilterBar?.setResultCount(`${t('共')} ${total} ${t('条日志')}`);
         if (!items.length) {
           setHTML(listEl, '<p class="api-key-sub-muted" style="text-align:center;padding:24px;">' + t('暂无操作日志') + '</p>');
           setHTML(paginationEl, '');

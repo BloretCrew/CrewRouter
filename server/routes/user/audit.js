@@ -18,12 +18,31 @@ router.get('/audit-logs', requireAuth, async (req, res) => {
     const offset = (page - 1) * limit;
     const action = (req.query.action || '').trim();
     const resourceType = (req.query.resource_type || '').trim();
+    const q = (req.query.q || '').trim();
+    const status = (req.query.status || '').trim();
+    const start = (req.query.start || '').trim();
+    const end = (req.query.end || '').trim();
 
     const whereParts = ['user_id = $1'];
     const params = [req.authUser.id];
     let idx = 2;
     if (action) { whereParts.push(`action = $${idx++}`); params.push(action); }
     if (resourceType) { whereParts.push(`resource_type = $${idx++}`); params.push(resourceType); }
+    if (q) {
+      whereParts.push(`(action ILIKE $${idx} OR COALESCE(resource_type, '') ILIKE $${idx} OR COALESCE(CAST(resource_id AS TEXT), '') ILIKE $${idx} OR COALESCE(description, '') ILIKE $${idx} OR COALESCE(ip_address, '') ILIKE $${idx})`);
+      params.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
+      idx++;
+    }
+    if (status === 'success') { whereParts.push('COALESCE(status, 200) < 400'); }
+    else if (status === 'error') { whereParts.push('status >= 400'); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+      whereParts.push(`created_at >= $${idx++}::date`);
+      params.push(start);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+      whereParts.push(`created_at < ($${idx++}::date + INTERVAL '1 day')`);
+      params.push(end);
+    }
     const where = whereParts.join(' AND ');
 
     const countResult = await pool.query(`SELECT COUNT(*)::int AS count FROM operation_logs WHERE ${where}`, params);

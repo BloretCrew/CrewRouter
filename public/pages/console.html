@@ -320,10 +320,7 @@
                 <div id="myProviderStats" class="up-provider-stats" aria-label="供应商统计" data-i18n-aria-label="供应商统计"></div>
                 <div class="up-toolbar-slot">
                   <div class="up-toolbar" id="myUpstreamProvidersToolbar">
-                    <blora-search id="myProvidersSearch" class="up-search" label="搜索供应商" placeholder="搜索名称、Base URL 或格式" data-i18n-label="搜索供应商" data-i18n-placeholder="搜索名称、Base URL 或格式"></blora-search>
-                    <blora-select id="myProviderStatusFilter" class="up-provider-filter" aria-label="供应商状态" onchange="app.filterMyProviders(document.getElementById('myProvidersSearch')?.value || '')" data-i18n-aria-label="供应商状态"><blora-option value=""><span data-i18n="全部状态">全部状态</span></blora-option><blora-option value="enabled"><span data-i18n="已启用">已启用</span></blora-option><blora-option value="disabled"><span data-i18n="已禁用">已禁用</span></blora-option></blora-select>
-                    <button type="button" class="blora-button" data-variant="secondary" onclick="app.pingAllUserProviders()"><span data-fluent-icon="pulse-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="检测本页">检测本页</span></button>
-                    <button type="button" class="blora-button" data-variant="primary" onclick="app.showAddProviderModal()"><span data-fluent-icon="add-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="添加供应商">添加供应商</span></button>
+                    <div id="myUpstreamProvidersFilterHost" style="flex:1 1 auto;min-width:0;"></div>
                   </div>
                   <div class="blora-table-bulk" id="myUpstreamProvidersBulk" data-up-off inert>
                     <span class="blora-table-bulk__count" id="myProvidersBulkCount"></span>
@@ -342,9 +339,7 @@
                 <p class="up-hint"><span data-i18n="管理个人 Team 下的模型（启用、价格、别名等）。也可从「供应商」页签刷新导入。">管理个人 Team 下的模型（启用、价格、别名等）。也可从「供应商」页签刷新导入。</span></p>
                 <div class="up-toolbar-slot">
                   <div class="up-toolbar" id="myUpstreamModelsToolbar">
-                    <blora-search id="myTeamModelsSearch" class="up-search" label="搜索模型" placeholder="搜索模型" data-i18n-label="搜索模型" data-i18n-placeholder="搜索模型"></blora-search>
-                    <span id="myTeamModelsCount" class="up-count"></span>
-                    <button type="button" class="blora-button" data-variant="primary" onclick="app.showAddModelModal()"><span data-fluent-icon="add-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="添加模型">添加模型</span></button>
+                    <div id="myUpstreamModelsFilterHost" style="flex:1 1 auto;min-width:0;"></div>
                   </div>
                   <div class="blora-table-bulk" id="myUpstreamModelsBulk" data-up-off inert>
                     <span class="blora-table-bulk__count" id="myTeamModelsBulkCount"></span>
@@ -390,16 +385,6 @@
 
       <!-- API密钥页面 -->
       <div id="apiKeysPage" class="page blora-api-keys-page lg-page">
-        <!-- 滚动后悬浮顶栏：创建密钥 + 可拖拽标签（默认隐藏，由 JS 控制） -->
-        <div id="apiKeysStickyBar" class="model-library-sticky-bar" aria-hidden="true">
-          <div class="model-library-sticky-inner">
-            <span class="page-sticky-title"><span data-i18n="API 密钥">API 密钥</span></span>
-            <div id="apiKeysStickyTags" class="key-tag-chips page-sticky-tag-chips" title="拖拽标签到下方密钥卡片" aria-label="拖拽标签到下方密钥卡片" data-i18n-title="拖拽标签到下方密钥卡片" data-i18n-aria-label="拖拽标签到下方密钥卡片"></div>
-            <blora-search id="apiKeysStickySearch" class="ak-sticky-search" label="搜索密钥" placeholder="搜索密钥" data-i18n-placeholder="搜索密钥" title="搜索密钥" data-i18n-title="搜索密钥" data-i18n-label="搜索密钥"></blora-search>
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.openCreateApiKeyModal()"><span data-fluent-icon="add-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="创建密钥">创建密钥</span></button>
-          </div>
-        </div>
-
         <div class="content-section">
           <div class="section-header ak-header">
             <h2><span data-i18n="API 密钥">API 密钥</span></h2>
@@ -413,21 +398,13 @@
             <blora-statistic id="totalCost" label="我的 Key 积分消耗" value="—" suffix="积分" data-i18n-label="我的 Key 积分消耗"></blora-statistic>
           </div>
 
-          <!-- 标签筛选栏 -->
+          <!-- 标签筛选栏（支持拖拽到下方密钥卡片，也可点击筛选） -->
           <div id="keyTagBar" class="key-tag-bar" style="display:none;margin-bottom:12px;">
             <div class="key-tag-chips" id="keyTagChips"></div>
           </div>
 
-          <!-- 搜索栏：按名称、密钥、路由模型、标签或成员过滤密钥卡片；无密钥时由 JS 隐藏 -->
-          <div class="ak-search-bar" hidden>
-            <blora-search id="apiKeysSearch" class="ak-search" label="搜索密钥" placeholder="搜索密钥、模型、标签或成员..." data-i18n-placeholder="搜索密钥、模型、标签或成员..." title="搜索密钥、模型、标签或成员..." data-i18n-title="搜索密钥、模型、标签或成员..." data-i18n-label="搜索密钥"></blora-search>
-            <div id="apiKeysSearchSummary" class="ak-search-summary" hidden>
-              <span id="apiKeysSearchSummaryText" role="status" aria-live="polite"></span>
-              <button type="button" class="blora-button ak-search-clear" data-variant="ghost" data-size="sm" onclick="app.clearApiKeyFilters()"><span data-i18n="清除筛选">清除筛选</span></button>
-            </div>
-          </div>
-          <!-- 悬浮顶栏显隐哨兵：滚出视口后显示 sticky bar -->
-          <div id="apiKeysStickySentinel" class="model-library-sticky-sentinel" aria-hidden="true"></div>
+          <!-- 统一筛选栏挂载点（由 PageFilterBar 渲染并支持单实例吸顶） -->
+          <div id="apiKeysFilterHost" class="ak-filter-host" hidden></div>
 
           <!-- 创建/编辑标签浮层 -->
           <div id="apiKeysList" data-blora-state="loading" class="api-keys-list"></div>
@@ -467,67 +444,8 @@
             </button>
           </div>
 
-          <!-- 筛选器区域 -->
-          <div class="stats-filters">
-            <div class="stats-filter-group">
-              <label class="stats-filter-label"><span data-i18n="时间范围">时间范围</span></label>
-              <blora-select id="statsTimeRange" value="30" onchange="app.loadStats()">
-                <blora-option value="7"><span data-i18n="最近 7 天">最近 7 天</span></blora-option>
-                <blora-option value="30" selected><span data-i18n="最近 30 天">最近 30 天</span></blora-option>
-                <blora-option value="90"><span data-i18n="最近 90 天">最近 90 天</span></blora-option>
-                <blora-option value="180"><span data-i18n="最近 180 天">最近 180 天</span></blora-option>
-                <blora-option value="365"><span data-i18n="最近 1 年">最近 1 年</span></blora-option>
-                <blora-option value="custom"><span data-i18n="自定义">自定义</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="stats-filter-group">
-              <label class="stats-filter-label"><span data-i18n="模型">模型</span></label>
-              <blora-select id="statsModelFilter" placeholder="全部模型" data-i18n-placeholder="全部模型" onchange="app.loadStats()">
-                <blora-option value=""><span data-i18n="全部模型">全部模型</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="stats-filter-group">
-              <label class="stats-filter-label"><span data-i18n="供应商">供应商</span></label>
-              <blora-select id="statsProviderFilter" placeholder="全部供应商" data-i18n-placeholder="全部供应商" onchange="app.loadStats()">
-                <blora-option value=""><span data-i18n="全部供应商">全部供应商</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="stats-filter-group">
-              <label class="stats-filter-label">Team</label>
-              <blora-select id="statsTeamFilter" placeholder="全部 Team" data-i18n-placeholder="全部 Team" onchange="app.loadStats()">
-                <blora-option value=""><span data-i18n="全部 Team">全部 Team</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="stats-filter-group">
-              <label class="stats-filter-label"><span data-i18n="客户端">客户端</span></label>
-              <blora-select id="statsSourceFilter" placeholder="全部客户端" data-i18n-placeholder="全部客户端" onchange="app.loadStats()" title="按 harness / 客户端筛选" data-i18n-title="按 harness / 客户端筛选">
-                <blora-option value=""><span data-i18n="全部客户端">全部客户端</span></blora-option>
-                <blora-option value="grok">Grok</blora-option>
-                <blora-option value="codex">Codex</blora-option>
-                <blora-option value="claude_code">Claude Code</blora-option>
-                <blora-option value="opencode">OpenCode</blora-option>
-                <blora-option value="qwen_code">Qwen Code</blora-option>
-                <blora-option value="hermes">Hermes</blora-option>
-                <blora-option value="openclaw">OpenClaw</blora-option>
-                <blora-option value="deepseek_harness">DeepSeek Harness</blora-option>
-                <blora-option value="unknown"><span data-i18n="未知/其他">未知/其他</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="stats-filter-group" style="align-self:flex-end;">
-              <button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="app.resetStatsFilters()">
-                <span data-fluent-icon="arrow-reset-20-regular" data-fluent-size="20" aria-hidden="true"></span><span data-i18n="重置">
-                重置
-              </span></button>
-            </div>
-          </div>
-
-          <div id="statsCustomDateRange" class="stats-custom-range" style="display:none;">
-            <label style="font-size:13px;color:var(--muted-foreground);"><span data-i18n="自定义范围：">自定义范围：</span></label>
-            <input type="date" id="statsStartDate" class="blora-input input" style="padding:6px 10px;height:36px;">
-            <span style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="至">至</span></span>
-            <input type="date" id="statsEndDate" class="blora-input input" style="padding:6px 10px;height:36px;">
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.loadStats()"><span data-i18n="查询">查询</span></button>
-          </div>
+          <!-- 筛选器区域（由 PageFilterBar 渲染） -->
+          <div id="statsFilterHost" class="stats-filter-host"></div>
 
           <!-- 移动端 Apple Health 风格摘要与提要卡片（桌面端隐藏） -->
           <div id="mStatsHealth" class="m-stats-health"></div>
@@ -1139,30 +1057,7 @@
               <p><span data-i18n="经过网关的客户端会话，按逻辑会话聚合展示消息时间线与工具调用">经过网关的客户端会话，按逻辑会话聚合展示消息时间线与工具调用</span></p>
             </div>
           </div>
-          <div class="session-filter-bar">
-            <blora-select id="sessionDaysFilter" name="days" value="7" aria-label="时间范围" data-i18n-aria-label="时间范围">
-              <blora-option value="1"><span data-i18n="最近 1 天">最近 1 天</span></blora-option>
-              <blora-option value="7"><span data-i18n="最近 7 天">最近 7 天</span></blora-option>
-              <blora-option value="30"><span data-i18n="最近 30 天">最近 30 天</span></blora-option>
-            </blora-select>
-            <blora-select id="sessionSourceFilter" name="source" placeholder="全部客户端" data-i18n-placeholder="全部客户端" aria-label="客户端来源" title="客户端来源" data-i18n-title="客户端来源" data-i18n-aria-label="客户端来源">
-              <blora-option value=""><span data-i18n="全部客户端">全部客户端</span></blora-option>
-              <blora-option value="grok">Grok</blora-option>
-              <blora-option value="codex">Codex</blora-option>
-              <blora-option value="claude_code">Claude Code</blora-option>
-              <blora-option value="opencode">OpenCode</blora-option>
-              <blora-option value="qwen_code">Qwen Code</blora-option>
-              <blora-option value="hermes">Hermes</blora-option>
-              <blora-option value="openclaw">OpenClaw</blora-option>
-              <blora-option value="deepseek_harness">DeepSeek Harness</blora-option>
-              <blora-option value="unknown"><span data-i18n="未知/其他">未知/其他</span></blora-option>
-            </blora-select>
-            <button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.loadSessions(1)"><span data-i18n="查询">查询</span></button>
-            <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.loadSessions(app._sessionsPage || 1)" title="刷新会话列表" data-i18n-title="刷新会话列表"><span data-fluent-icon="arrow-clockwise-16-regular" data-fluent-size="16" aria-hidden="true"></span><span data-i18n="刷新">刷新</span></button>
-            <span id="sessionsCountInfo" class="session-filter-info"></span>
-            <blora-search id="sessionsSearchInput" class="session-search" label="搜索会话内容" placeholder="搜索会话内容" data-i18n-placeholder="搜索会话内容" title="搜索会话内容（消息全文与回复，回车触发）" data-i18n-title="搜索会话内容（消息全文与回复，回车触发）" onkeydown="if(event.key==='Enter')app.runSessionsSearch();" data-i18n-label="搜索会话内容"></blora-search>
-            <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.runSessionsSearch()"><span data-i18n="搜索">搜索</span></button>
-          </div>
+          <div id="sessionsFilterHost" class="sessions-filter-host"></div>
           <!-- 内容搜索结果视图（与正常列表互斥显示） -->
           <div id="sessionsSearchResultsWrap" class="session-search-results" style="display:none;">
             <div class="session-search-results__bar">
@@ -1221,6 +1116,9 @@
               <strong id="baHistoryTitle"><span data-i18n="对话历史">对话历史</span></strong>
               <button type="button" id="baNew" class="blora-button" data-variant="primary" data-size="sm"><span data-i18n="新对话">新对话</span></button>
             </div>
+            <div class="ba-history__filter" style="padding:0 10px 8px;">
+              <blora-search id="baHistorySearch" class="ba-history__search" label="搜索历史" placeholder="搜索标题或模型..." data-i18n-label="搜索历史" data-i18n-placeholder="搜索标题或模型..."></blora-search>
+            </div>
             <div id="baHistoryList" class="ba-history__list"></div>
           </aside>
           <div id="baOverlay" class="ba-overlay"></div>
@@ -1277,12 +1175,7 @@
             <div><div class="project-work-kicker">WORKSPACE ACTIVITY</div><h3><span data-i18n="项目工作台">项目工作台</span></h3><p><span data-i18n="系统会根据已保存的工作区信息，整理你的项目活动。">系统会根据已保存的工作区信息，整理你的项目活动。</span></p></div>
             <div id="projectWorkStatus" class="project-work-status"><span data-i18n="正在同步活动...">正在同步活动...</span></div>
           </div>
-          <div class="stats-filters project-work-filters">
-            <div class="stats-filter-group"><label class="stats-filter-label"><span data-i18n="时间范围">时间范围</span></label><blora-select id="projectWorkTimeRange" value="30" onchange="app.loadProjectWorkStats()"><blora-option value="7"><span data-i18n="最近 7 天">最近 7 天</span></blora-option><blora-option value="30" selected><span data-i18n="最近 30 天">最近 30 天</span></blora-option><blora-option value="90"><span data-i18n="最近 90 天">最近 90 天</span></blora-option><blora-option value="180"><span data-i18n="最近 180 天">最近 180 天</span></blora-option><blora-option value="365"><span data-i18n="最近 1 年">最近 1 年</span></blora-option><blora-option value="custom"><span data-i18n="自定义">自定义</span></blora-option></blora-select></div>
-            <div class="stats-filter-group"><label class="stats-filter-label"><span data-i18n="客户端">客户端</span></label><blora-select id="projectWorkSourceFilter" placeholder="全部客户端" data-i18n-placeholder="全部客户端" onchange="app.loadProjectWorkStats()"><blora-option value=""><span data-i18n="全部客户端">全部客户端</span></blora-option><blora-option value="grok">Grok</blora-option><blora-option value="codex">Codex</blora-option><blora-option value="claude_code">Claude Code</blora-option><blora-option value="opencode">OpenCode</blora-option><blora-option value="qwen_code">Qwen Code</blora-option><blora-option value="hermes">Hermes</blora-option><blora-option value="openclaw">OpenClaw</blora-option><blora-option value="deepseek_harness">DeepSeek Harness</blora-option><blora-option value="unknown"><span data-i18n="未知/其他">未知/其他</span></blora-option></blora-select></div>
-            <div class="stats-filter-group"><button type="button" class="blora-button" data-variant="ghost" data-size="sm" onclick="app.navigateTo('stats')"><span data-i18n="返回总统计">返回总统计</span></button></div>
-          </div>
-          <div id="projectWorkCustomRange" class="stats-custom-range" style="display:none;"><label style="font-size:13px;color:var(--muted-foreground);"><span data-i18n="自定义范围：">自定义范围：</span></label><input type="date" id="projectWorkStartDate" class="blora-input input"><span style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="至">至</span></span><input type="date" id="projectWorkEndDate" class="blora-input input"><button type="button" class="blora-button" data-variant="primary" data-size="sm" onclick="app.loadProjectWorkStats()"><span data-i18n="查询">查询</span></button></div>
+          <div id="projectWorkFilterHost" class="project-work-filter-host"></div>
           <div id="projectWorkSummary" class="project-work-summary"><div class="project-work-loading"><span data-i18n="正在读取项目活动...">正在读取项目活动...</span></div></div>
           <div class="project-work-grid"><div class="project-work-chart-card"><div class="project-work-card-title"><strong><span data-i18n="最近活动">最近活动</span></strong><span><span data-i18n="每日请求与活跃项目">每日请求与活跃项目</span></span></div><div class="project-work-chart"><canvas id="userProjectDailyChart"></canvas></div></div><div class="project-work-focus-card"><div class="project-work-card-title"><strong><span data-i18n="最近活跃项目">最近活跃项目</span></strong><span><span data-i18n="按最近活动排序">按最近活动排序</span></span></div><div id="projectWorkRecent" class="project-work-recent"><div class="project-work-loading"><span data-i18n="正在读取...">正在读取...</span></div></div></div></div>
           <div class="project-work-list-card"><div class="project-work-card-title"><strong><span data-i18n="项目工作台">项目工作台</span></strong><span><span data-i18n="点击项目可复制工作区路径">点击项目可复制工作区路径</span></span></div><div id="projectWorkProjects" class="project-work-projects"><div class="project-work-loading"><span data-i18n="正在读取项目...">正在读取项目...</span></div></div></div>
@@ -1299,28 +1192,8 @@
             </div>
           </div>
 
-          <!-- 筛选区域 -->
-          <div class="stats-filters">
-            <div class="stats-filter-group">
-              <label class="stats-filter-label"><span data-i18n="时间范围">时间范围</span></label>
-              <blora-select id="leaderboardTimeRange" value="30" onchange="app.loadLeaderboard()">
-                <blora-option value="7"><span data-i18n="最近 7 天">最近 7 天</span></blora-option>
-                <blora-option value="30" selected><span data-i18n="最近 30 天">最近 30 天</span></blora-option>
-                <blora-option value="90"><span data-i18n="最近 90 天">最近 90 天</span></blora-option>
-                <blora-option value="365"><span data-i18n="最近 1 年">最近 1 年</span></blora-option>
-              </blora-select>
-            </div>
-            <div class="stats-filter-group">
-              <label class="stats-filter-label"><span data-i18n="排序方式">排序方式</span></label>
-              <blora-select id="leaderboardSort" value="tokens" onchange="app.loadLeaderboard()">
-                <blora-option value="tokens"><span data-i18n="Token 数">Token 数</span></blora-option>
-                <blora-option value="requests"><span data-i18n="请求数">请求数</span></blora-option>
-                <blora-option value="points"><span data-i18n="消耗积分">消耗积分</span></blora-option>
-                <blora-option value="cache"><span data-i18n="缓存命中率">缓存命中率</span></blora-option>
-                <blora-option value="balance"><span data-i18n="当前余额">当前余额</span></blora-option>
-              </blora-select>
-            </div>
-          </div>
+          <!-- 筛选区域（由 PageFilterBar 渲染） -->
+          <div id="leaderboardFilterHost" class="leaderboard-filter-host"></div>
 
           <!-- 排行榜表格 -->
           <div id="leaderboardContent">
@@ -1426,19 +1299,8 @@
         <div class="content-section">
           <div class="section-header">
             <h2><span data-i18n="操作日志">操作日志</span></h2>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <blora-select id="auditLogActionFilter" placeholder="全部操作" data-i18n-placeholder="全部操作" style="width:auto;" onchange="app.loadAuditLogs(1)">
-                <blora-option value=""><span data-i18n="全部操作">全部操作</span></blora-option>
-                <blora-option value="api_key">API Key</blora-option>
-                <blora-option value="cokey">Co-Key</blora-option>
-                <blora-option value="user"><span data-i18n="用户">用户</span></blora-option>
-                <blora-option value="auth"><span data-i18n="认证">认证</span></blora-option>
-                <blora-option value="provider"><span data-i18n="供应商">供应商</span></blora-option>
-                <blora-option value="model"><span data-i18n="模型">模型</span></blora-option>
-              </blora-select>
-              <button type="button" class="blora-button" data-variant="outline" data-size="sm" onclick="app.loadAuditLogs(1)"><span data-i18n="刷新">刷新</span></button>
-            </div>
           </div>
+          <div id="auditLogsFilterHost" class="audit-logs-filter-host"></div>
           <div id="auditLogsList" style="display:flex;flex-direction:column;gap:8px;"></div>
           <div id="auditLogsPagination" style="display:flex;justify-content:center;gap:8px;margin-top:16px;"></div>
         </div>
