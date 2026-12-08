@@ -94,6 +94,52 @@ function normalizeBalance(value, fallback = 0) {
   return Math.round(numeric * 10000) / 10000;
 }
 
+// 管理接口写入前的严格校验：明确拒绝负数、超上限、超过 4 位小数和非数字。
+function parseConfiguredBalance(value) {
+  if (typeof value === 'number' ? !Number.isFinite(value) : typeof value !== 'string') return null;
+  const text = typeof value === 'number' ? String(value) : value.trim();
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(text)) return null;
+  const numeric = Number(text);
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > MAX_INITIAL_BALANCE) return null;
+  return numeric;
+}
+
+function validateAccountOnboarding(input) {
+  if (!isPlainObject(input)) return { ok: false, error: '配置必须是 JSON 对象' };
+  for (const key of Object.keys(input)) {
+    if (key !== 'default_initial_balance' && key !== 'providers') {
+      return { ok: false, error: `未知配置项: ${key}` };
+    }
+  }
+  const defaultBalance = input.default_initial_balance === undefined
+    ? 0
+    : parseConfiguredBalance(input.default_initial_balance);
+  if (defaultBalance === null) {
+    return { ok: false, error: '默认初始余额必须为 0 到 1000000 之间、最多 4 位小数的数字' };
+  }
+  const rawProviders = input.providers === undefined ? {} : input.providers;
+  if (!isPlainObject(rawProviders)) return { ok: false, error: 'providers 必须是 JSON 对象' };
+  const providers = {};
+  for (const [provider, value] of Object.entries(rawProviders)) {
+    if (!Object.hasOwn(DEFAULT_AUTH_PROVIDERS, provider)) {
+      return { ok: false, error: `未知登录方式: ${provider}` };
+    }
+    if (!isPlainObject(value)) return { ok: false, error: `${provider} 的余额配置必须是 JSON 对象` };
+    for (const key of Object.keys(value)) {
+      if (key !== 'initial_balance') return { ok: false, error: `${provider} 包含未知配置项: ${key}` };
+    }
+    if (value.initial_balance === undefined) {
+      return { ok: false, error: `${provider} 缺少 initial_balance` };
+    }
+    const balance = parseConfiguredBalance(value.initial_balance);
+    if (balance === null) {
+      return { ok: false, error: `${provider} 的初始余额必须为 0 到 1000000 之间、最多 4 位小数的数字` };
+    }
+    providers[provider] = { initial_balance: balance };
+  }
+  return { ok: true, value: { default_initial_balance: defaultBalance, providers } };
+}
+
 function resolveInitialBalance(onboarding, provider) {
   if (!isPlainObject(onboarding)) return 0;
   const providerConfig = isPlainObject(onboarding.providers?.[provider]) ? onboarding.providers[provider] : null;
@@ -112,5 +158,7 @@ module.exports = {
   getAuthProviders,
   getAccountOnboarding,
   normalizeBalance,
+  parseConfiguredBalance,
+  validateAccountOnboarding,
   resolveInitialBalance,
 };

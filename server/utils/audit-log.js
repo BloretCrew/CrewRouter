@@ -102,6 +102,7 @@ const ACTIONS = {
   ADMIN_REDEMPTION_CODE: 'admin.redemption_code',
   ADMIN_PRODUCT: 'admin.product',
   ADMIN_SETTINGS: 'admin.settings',
+  ADMIN_ACCOUNT_SETTINGS: 'admin.account_settings',
   ADMIN_FEISHU: 'admin.feishu',
   ADMIN_OAUTH_CLIENT: 'admin.oauth_client',
   ADMIN_FUSION_CONFIG: 'admin.fusion_config',
