@@ -128,7 +128,7 @@ module.exports = (runtime, adminOnly) => ({
             { label: `事件推送总开关：${hookSettings.pushEnabled === true ? '已开启' : '已关闭'}` },
             { label: `客户端：${harnessLabel}` },
             { label: `事件：${hookEventsLabel}`, detail: '支持会话开始/结束、用户提问、工具调用/失败、权限拒绝、客户端通知、回复完成/中断、子代理开始/结束、压缩前后；留空表示全部。' },
-            { label: `本地 Harness Hook：${managedHooks.length}/${localHooks.length} 已接入`, detail: `待上报 ${hookSpool.count} 条（${hookSpool.bytes} 字节）· ${hookSpool.dir || 'spool 目录未知'}` },
+            { label: `本地 Harness Hook：${managedHooks.length}/${localHooks.length} 已接入`, detail: `待上报 ${hookSpool.count} 条（${hookSpool.bytes} 字节）· ${hookSpool.dir || 'spool 目录未知'}\n${localHooks.map(item => `${item.name}：${item.managed ? '已接入' : item.detected ? '未接入' : '未检测到'}`).join(' · ')}` },
             ...(hookResult.status === 'rejected' ? [{ label: `事件通知设置读取失败：${hookResult.reason.message || '未知错误'}` }] : []),
           ] },
           { title: '安全设置', description: '双重认证（2FA）与通行密钥管理。', rows: [{ label: '打开独立安全设置页面', run: async ctx => { await ctx.navigate('security-settings'); } }] },
@@ -146,11 +146,11 @@ module.exports = (runtime, adminOnly) => ({
           toggleHookPushAction,
           { label: '选择事件推送范围', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const harnesses = availableHarnesses; const events = availableEvents; const selectedHarnesses = new Set((hookSelection.harnesses || []).filter(value => value !== '*')); const selectedEvents = new Set((hookSelection.eventTypes || []).filter(value => value !== '*')); const selectSet = async (title, values, selected, labels) => { while (true) { const value = await ctx.choose(title, [...values.map(id => ({ label: `${selected.has(id) ? '☑' : '☐'} ${labels[id] || id}`, value: id })), { label: `完成选择（${selected.size} 项）`, value: '__done__' }], { description: '不选择任何项表示全部。' }); if (value === null) return false; if (value === '__done__') return true; if (selected.has(value)) selected.delete(value); else selected.add(value); } }; if (!await selectSet('选择接收事件的客户端', harnesses, selectedHarnesses, harnessNames)) return; if (!await selectSet('选择要推送的事件', events, selectedEvents, hookEventNames)) return; const nextHarnesses = [...selectedHarnesses]; const nextEvents = [...selectedEvents]; if (!await ctx.confirm('保存事件推送范围', `客户端：${nextHarnesses.length ? nextHarnesses.map(value => harnessNames[value]).join('、') : '全部'}\n事件：${nextEvents.length ? nextEvents.map(value => hookEventNames[value] || value).join('、') : '全部支持事件'}`)) return; await api('/api/user/hook-notify-rules/selection', { method: 'PUT', body: { harnesses: nextHarnesses, eventTypes: nextEvents } }); ctx.notify('事件推送范围已保存。'); await ctx.refresh(); } },
           { label: '安装本地 Harness Hook', disabled: localHooks.length === 0 || localHooks.every(item => item.managed), run: async ctx => {
-            const pending = localHooks.filter(item => !item.managed);
-            if (!pending.length) return;
-            const id = await ctx.choose('选择要安装 Hook 的 Harness', pending.map(item => ({ label: `${item.name}${item.detected ? '' : '（未检测到配置目录）'}`, value: item.id })));
+            if (!localHooks.length) return;
+            const id = await ctx.choose('选择要安装 Hook 的 Harness', localHooks.map(item => ({ label: `${item.name}（${item.managed ? '已接入' : item.detected ? '未接入' : '未检测到配置目录'}）`, value: item.id })));
             if (!id) return;
-            const target = pending.find(item => item.id === id);
+            const target = localHooks.find(item => item.id === id);
+            if (target.managed) { ctx.notify(`${target.name} 已接入 CrewRouter Hook。`); return; }
             if (!await ctx.confirm('安装 Harness Hook', `将把 CrewRouter 上报 Hook 写入：\n${target.config_path}\n\n已有其他 Hook 会保留，修改前会创建备份。`)) return;
             const result = require('../../lib/hooks/adapters').installHooks(id, { dryRun: false });
             ctx.notify(result.wrote ? `已为 ${result.name} 安装 Harness Hook。` : `${result.name} 的 Hook 已是最新。`);

@@ -201,11 +201,13 @@ test('notify events maps CLI harness ids, preserves unset dimensions and accepts
 test('notify status reports settings, local hooks and recent harness reports', async () => {
   const cliHome = temporary('notify-home');
   const hookHome = temporary('notify-hook-home');
+  const spoolDir = temporary('notify-spool');
   const capture = await startServer();
   try {
     const env = {
       CR_CLI_HOME: cliHome,
       CR_HOOK_HOME: hookHome,
+      CR_HOOK_SPOOL_DIR: spoolDir,
       CREWROUTER_URL: `http://127.0.0.1:${capture.port}`,
       CREWROUTER_API_KEY: 'test-api-key',
     };
@@ -230,6 +232,7 @@ test('notify status reports settings, local hooks and recent harness reports', a
     await new Promise(resolve => capture.server.close(resolve));
     fs.rmSync(cliHome, { recursive: true, force: true });
     fs.rmSync(hookHome, { recursive: true, force: true });
+    fs.rmSync(spoolDir, { recursive: true, force: true });
   }
 });
 
