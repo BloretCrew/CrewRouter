@@ -74,6 +74,14 @@ cr usage [--days N] [--json]
 cr sessions [--days N] [--page N] [--json]
 cr sessions messages <KEY> [--page N] [--json]
 
+cr notify status [--json]
+cr notify bark --enabled|--disabled [--key KEY|--key-stdin] [--clear-key] [--endpoint URL] [--quota on|off] [--errors on|off] [--json]
+cr notify events --enabled|--disabled [--harnesses LIST|all] [--event-types LIST|all] [--json]
+cr notify test [--json]
+cr notify list [--limit N] [--json]
+cr notify clear --yes
+cr notify hooks status|install|uninstall|flush ...
+
 cr doctor [--json]
 cr hooks status [--json]
 cr hooks install <ID> [--dry-run] [--yes]
@@ -121,6 +129,25 @@ CR_THEME / CR_PALETTE / CR_COLOR_SCHEME
 ```
 
 仅日志命令可使用 `-f` 跟随；删除/变更命令默认需要 `--yes`。全屏 TUI 支持键盘、方向键、鼠标、`q` 退出；非 TTY 默认退化为 JSON 状态查询。TUI 顶部设“控制台/管理后台”双Tab，按网页对应区域切换左侧子导航；“管理后台”仅在登录状态确认具有管理员权限后显示；网页 `home` 旧入口映射到模型库，管理员策略下的成员/审批/客户端/通知/设置作为策略子页呈现。当前覆盖模型库/模型、上游、API Key、用量、项目、排行榜、积分/余额与限额、操作日志、提示词、会话、Agent 管理历史（只读）、用户与 Team、安全策略、错误日志及部分设置。已提供的主要交互包括搜索/筛选/分页、Key 模型队列与标签管理、OAuth 授权吊销、项目和排行榜筛选、用量延迟/消息分析/调用记录/实时活动快照、提示词历史详情与注入条目启停/Key 绑定、缓存会话摘要查看、错误详情、Team 成员/限额/模型授权、策略设置/成员/审批/通知渠道、邀请列表与确认撤销、个人通知和安全设置入口；有副作用的写操作会显示确认。管理员页面要求 CLI 已确认管理员身份，最终权限仍由服务端端点校验。策略页含成员、审批、客户端统计、通知渠道和策略设置等子页；客户端拦截快捷写入和紧急停止未开放，避免误改实时流量规则。API Key 支持定时启停、Fusion 配置、完整明文查看与多客户端配置生成；策略支持作用域选择、版本回滚、导入导出与分组；统计支持调用记录 CSV、聚合 JSON 与额度周期报告导出；模型库支持供应商/模型隐藏、系列图标、24 小时在线率与按参考价批量调价；用量表支持列排序，日志详情展示模型身份核验与自定义提示词；OAuth 应用支持图标路径，插件私有数据可逐键删除；供应商页支持批量同步上游模型、默认/CPA 额度脚本以及 Codex/SuperGrok/OpenCode 配置导入；跟踪报告可查看并导出 JSON/CSV。终端按列宽自适应信息层级，不追求浏览器像素级效果。我的上游供应商支持编辑（API Key 留空保留已有密钥）；“我的模型”支持完整表单编辑、确认删除及批量启停/编辑/删除，批量选择使用 TUI 多选对话框。仍未等价移植的网页能力包括一键更新安装/重启、头像上传与 Passkey 注册等浏览器专属流程、模型指纹归因检测的发起（仅提供网页入口），以及 Liquid Glass 的像素级视觉细节。本机服务和 profile 管理为 CLI 专属页面。
+
+### 通知设置
+
+通知相关的服务端设置可以直接在 `cr` 中修改，不必打开网页。`cr settings` 是 `cr notify` 的别名。
+
+```bash
+cr notify status                      # Bark、事件推送、本地 Hook 与最近上报
+cr notify bark --enabled --key-stdin < key.txt
+cr notify bark --quota off --errors off
+cr notify bark --endpoint https://api.day.app
+cr notify bark --disabled --clear-key # 关闭并删除已保存的 Server Key
+cr notify events --enabled --harnesses claude-code,codex --event-types tool_use,session_start
+cr notify events --event-types all    # 清空选择表示全部事件
+cr notify test                        # 发送 Bark 测试通知
+cr notify list --limit 20
+cr notify clear --yes
+```
+
+`--key` 会在进程参数中暴露密钥，推荐用 `--key-stdin`。输出不会回显 Server Key。`--enabled` / `--disabled` 也可写作 `--enable` / `--disable`；`--harnesses` 接受 CLI ID（如 `claude-code`）或服务端 ID（如 `claude_code`），`all` 表示全部。事件类型支持 `session_start`、`session_end`、`prompt_submit`、`tool_use`、`tool_use_failure`、`permission_denied`、`notification`、`response_stop`、`response_stop_failure`、`subagent_start`、`subagent_stop`、`pre_compact`、`post_compact`。
 
 ### Harness Hook 上报
 

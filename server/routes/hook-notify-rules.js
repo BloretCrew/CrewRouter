@@ -15,7 +15,13 @@ const { requireAuth } = require('../middleware/auth');
 const { HARNESS_SOURCES } = require('../utils/request-source');
 
 const HARNESS_SET = new Set([...HARNESS_SOURCES, '*']);
-const EVENT_TYPE_SET = new Set(['session_start', 'session_end', 'tool_use', '*']);
+// Keep in sync with server/routes/client-events.js canonical events.
+const EVENT_TYPES = Object.freeze([
+  'session_start', 'session_end', 'prompt_submit', 'tool_use', 'tool_use_failure',
+  'permission_denied', 'notification', 'response_stop', 'response_stop_failure',
+  'subagent_start', 'subagent_stop', 'pre_compact', 'post_compact',
+]);
+const EVENT_TYPE_SET = new Set([...EVENT_TYPES, '*']);
 
 // GET：返回 pushEnabled + 当前勾选集合（从规则行反推）
 router.get('/hook-notify-rules', requireAuth, async (req, res) => {
@@ -42,6 +48,7 @@ router.get('/hook-notify-rules', requireAuth, async (req, res) => {
       pushEnabled: setting.rows[0]?.hook_notify_push_enabled === true,
       rules: [],
       selection: { harnesses: [...harnesses], eventTypes: [...eventTypes] },
+      available: { harnesses: [...HARNESS_SOURCES], eventTypes: [...EVENT_TYPES] },
     });
   } catch (error) {
     Logger.error('[事件通知] 读取失败:', error);
@@ -106,3 +113,4 @@ router.put('/hook-notify-rules/selection', requireAuth, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.EVENT_TYPES = EVENT_TYPES;
