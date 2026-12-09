@@ -866,6 +866,12 @@ async function startServer(options = {}) {
         Logger.warn(`[额度定时查询] 调度器启动失败: ${err.message}`);
       }
       try {
+        const { startModelSyncScheduler } = require('./utils/provider-model-sync');
+        startModelSyncScheduler();
+      } catch (err) {
+        Logger.warn(`[模型自动同步] 调度器启动失败: ${err.message}`);
+      }
+      try {
         require('./plugins/registry').startTaskWorker();
       } catch (err) {
         Logger.warn(`[插件任务] worker 启动失败: ${err.message}`);
@@ -975,6 +981,7 @@ function stopServer() {
     stopLoadedModule('./utils/error-records', 'stopErrorRecordsCleanup'),
     stopLoadedModule('./key-refresher', 'stopAll'),
     stopLoadedModule('./utils/provider-quota', 'stopQuotaScheduler'),
+    stopLoadedModule('./utils/provider-model-sync', 'stopModelSyncScheduler'),
     stopLoadedModule('./utils/request-quota-capture', 'stopWorker'),
     stopLoadedModule('./utils/message-analysis-store', 'stopMessageAnalysisWorker'),
     stopLoadedModule('./utils/stats-reporter', 'stopStatsReporter'),

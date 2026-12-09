@@ -36,6 +36,12 @@
       const statsGranularityEl = document.getElementById('statsReportGranularity');
       if (statsGranularityEl) settings['stats_report_granularity'] = statsGranularityEl.value;
 
+      // 模型列表自动同步：全局总开关与统一间隔
+      const modelSyncEnabledEl = document.getElementById('modelSyncEnabled');
+      if (modelSyncEnabledEl) settings['model_sync_enabled'] = modelSyncEnabledEl.checked;
+      const modelSyncIntervalEl = document.getElementById('modelSyncInterval');
+      if (modelSyncIntervalEl) settings['model_sync_interval_sec'] = parseInt(modelSyncIntervalEl.value, 10) || 21600;
+
       try {
         const response = await fetch('/api/admin/settings', {
           method: 'PUT',
@@ -57,6 +63,12 @@
         console.error(t('保存设置失败:'), error);
         alert(t('保存失败'));
       }
+    },
+
+    toggleModelSyncSettings() {
+      const enabled = !!document.getElementById('modelSyncEnabled')?.checked;
+      const group = document.getElementById('modelSyncIntervalGroup');
+      if (group) group.style.display = enabled ? 'block' : 'none';
     },
 
     bindRetentionThresholdControls() {
@@ -570,6 +582,13 @@
         if (refreshInput) refreshInput.value = String(refreshSec);
         // 若已在统计页，应用最新间隔
         this._startStatsRefreshTimer();
+
+        // 模型列表自动同步
+        const modelSyncEl = document.getElementById('modelSyncEnabled');
+        if (modelSyncEl) modelSyncEl.checked = settings['model_sync_enabled'] === true;
+        const modelSyncIntervalEl = document.getElementById('modelSyncInterval');
+        if (modelSyncIntervalEl) modelSyncIntervalEl.value = String(settings['model_sync_interval_sec'] || 21600);
+        this.toggleModelSyncSettings();
 
         // 数据保留配置
         const retentionResponse = await fetch('/api/admin/retention-config');

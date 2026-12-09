@@ -73,8 +73,7 @@ async function fetchProvidersIndex() {
   }
 }
 
-function inferFormat(npm, providerId) {
-  if (!npm) {
+function inferFormat(npm, providerId) {  if (!npm) {
     if (providerId.includes('anthropic')) return 'anthropic';
     return 'openai';
   }
@@ -118,4 +117,85 @@ async function searchProviders(keyword) {
   return results.slice(0, 20);
 }
 
-module.exports = { lookupProvider, searchProviders, fetchProvidersIndex, getCacheStatus, resetCacheStats };
+// ========== 模型级元数据匹配（供自动同步使用，纯函数便于离线测试） ==========
+// models.dev 的 cost 单位为「每百万 token」，本地价格字段为「每千 token」。
+
+function toPerThousandPrice(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round((n / 1000) * 1e6) / 1e6;
+}
+
+function pricesFromModelsDevCost(cost) {
+  if (!cost || typeof cost !== 'object') return null;
+  const input = toPerThousandPrice(cost.input);
+  const output = toPerThousandPrice(cost.output);
+  const cachedOutput = toPerThousandPrice(cost.cache_read);
+  if (input == null && output == null && cachedOutput == null) return null;
+  const prices = {};
+  if (input != null) prices.input = input;
+  if (output != null) prices.output = output;
+  if (cachedOutput != null) prices.cached_output = cachedOutput;
+  return prices;
+}
+
+function findModelEntry(models, modelId) {
+  if (!models || typeof models !== 'object') return null;
+  if (models[modelId]) return models[modelId];
+  const target = String(modelId);
+  for (const model of Object.values(models)) {
+    if (!model || typeof model !== 'object') continue;
+    const canonical = typeof model.canonical_model_id === 'string' ? model.canonical_model_id : '';
+    if (!canonical) continue;
+    if (canonical === target || canonical.endsWith(`/${target}`)) return model;
+  }
+  return null;
+}
+
+// 匹配优先级：供应商登记的 models.dev id 精确匹配 → 全局模型 id 唯一匹配。
+// 全局匹配到多个供应商视为置信度不足，返回 null（只同步目录、跳过元数据）。
+function resolveModelMetadata(index, provider, modelId) {
+  if (!index || typeof index !== 'object' || !modelId) return null;
+  const registered = String(provider?.models_dev_provider_id || '').trim();
+  if (registered && index[registered]) {
+    const model = findModelEntry(index[registered].models, modelId);
+    if (model) return { provider_id: registered, model, confidence: 'registered' };
+  }
+  const matches = [];
+  for (const [providerId, entry] of Object.entries(index)) {
+    const model = findModelEntry(entry?.models, modelId);
+    if (model) {
+      matches.push({ provider_id: providerId, model, confidence: 'global' });
+      if (matches.length > 1) return null;
+    }
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+// 参考价始终刷新；实际价仅在本地为 0/空时回填，管理员已设价格不被覆盖。
+function buildModelPriceUpdate(current, modelEntry) {
+  const prices = pricesFromModelsDevCost(modelEntry?.cost);
+  if (!prices) return null;
+  const update = {};
+  if (prices.input != null) update.reference_input_price_per_1k_tokens = prices.input;
+  if (prices.output != null) update.reference_output_price_per_1k_tokens = prices.output;
+  if (prices.cached_output != null) update.reference_cached_output_price_per_1k_tokens = prices.cached_output;
+  const actualPairs = [
+    ['input', 'input_price_per_1k_tokens'],
+    ['output', 'output_price_per_1k_tokens'],
+    ['cached_output', 'cached_output_price_per_1k_tokens'],
+  ];
+  for (const [priceKey, column] of actualPairs) {
+    if (prices[priceKey] == null) continue;
+    const currentValue = Number(current?.[column]);
+    if (!Number.isFinite(currentValue) || currentValue === 0) update[column] = prices[priceKey];
+  }
+  return Object.keys(update).length ? update : null;
+}
+
+async function lookupModelMetadata(provider, modelId) {
+  const index = await fetchProvidersIndex();
+  return resolveModelMetadata(index, provider, modelId);
+}
+
+module.exports = { lookupProvider, searchProviders, fetchProvidersIndex, getCacheStatus, resetCacheStats, resolveModelMetadata, buildModelPriceUpdate, pricesFromModelsDevCost, lookupModelMetadata };

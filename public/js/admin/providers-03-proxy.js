@@ -153,6 +153,12 @@
       if (scheduleIntervalEl) scheduleIntervalEl.value = '3600';
       this._setProviderQuotaScheduleMeta(null);
       this.toggleQuotaScheduleFields();
+      const modelSyncEl = document.getElementById('providerModelSyncEnabled');
+      if (modelSyncEl) modelSyncEl.value = 'false';
+      const modelsDevIdEl = document.getElementById('providerModelsDevProviderId');
+      if (modelsDevIdEl) modelsDevIdEl.value = '';
+      this._setProviderModelSyncMeta(null);
+      this.toggleProviderModelSyncFields();
       this.toggleArkQuotaConfig();
       const arkAccessEl = document.getElementById('providerArkAccessKey');
       if (arkAccessEl) arkAccessEl.value = '';
@@ -265,6 +271,12 @@
       if (scheduleIntervalEl) scheduleIntervalEl.value = String(provider.quota_schedule_interval || 3600);
       this._setProviderQuotaScheduleMeta(provider);
       this.toggleQuotaScheduleFields();
+      const modelSyncEl = document.getElementById('providerModelSyncEnabled');
+      if (modelSyncEl) modelSyncEl.value = (provider.model_sync_enabled || false).toString();
+      const modelsDevIdEl = document.getElementById('providerModelsDevProviderId');
+      if (modelsDevIdEl) modelsDevIdEl.value = provider.models_dev_provider_id || '';
+      this._setProviderModelSyncMeta(provider);
+      this.toggleProviderModelSyncFields();
       const arkAccessEl = document.getElementById('providerArkAccessKey');
       if (arkAccessEl) arkAccessEl.value = provider.ark_access_key || '';
       const arkSecretEl = document.getElementById('providerArkSecretKey');
@@ -342,6 +354,8 @@
       } : null;
       const quota_schedule_enabled = document.getElementById('providerQuotaScheduleEnabled')?.value === 'true';
       const quota_schedule_interval = parseInt(document.getElementById('providerQuotaScheduleInterval')?.value, 10) || 3600;
+      const model_sync_enabled = document.getElementById('providerModelSyncEnabled')?.value === 'true';
+      const models_dev_provider_id = (document.getElementById('providerModelsDevProviderId')?.value || '').trim();
       const notes = document.getElementById('providerNotes')?.value || '';
       const key_mode = document.getElementById('providerKeyMode')?.value || 'fixed';
       const key_script = document.getElementById('providerKeyScript')?.value || '';
@@ -373,6 +387,7 @@
           name, base_url, format, enabled, quota_enabled, quota_mode, notes, key_mode, key_script,
           key_refresh_interval, content_type_mode, forward_headers, test_user_agent,
           quota_schedule_enabled, quota_schedule_interval,
+          model_sync_enabled, models_dev_provider_id,
           api_key_select_mode,
           ark_access_key: document.getElementById('providerArkAccessKey')?.value.trim() || '',
           ark_secret_key: document.getElementById('providerArkSecretKey')?.value || '',

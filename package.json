@@ -86,6 +86,7 @@
     "audit:team-consistency": "node server/scripts/audit-team-consistency.js --dry-run",
     "test:fusion-synthesis-prompt": "node server/scripts/test-fusion-synthesis-prompt.js",
     "test:frontier-auto-add": "node server/scripts/test-frontier-auto-add.js",
+    "test:provider-model-sync": "node --test server/scripts/test-provider-model-sync.js server/scripts/test-provider-model-sync-save.js server/scripts/test-provider-model-sync-ui.js",
     "build": "node deploy/build/build-release.js release",
     "build:saas": "node deploy/build/build-release.js saas",
     "docker:build": "docker build -f deploy/docker/Dockerfile -t crewrouter/crewrouter:latest .",

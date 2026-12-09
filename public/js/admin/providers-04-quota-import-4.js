@@ -101,6 +101,51 @@ async resetQuotaScript() {
         meta.textContent = `${t('上次定时查询：')}${timeText}${t('，失败')}${provider.quota_last_error ? ' — ' + provider.quota_last_error : ''}`;
       }
       meta.dataset.hasMeta = '1';
+    },
+
+    toggleProviderModelSyncFields() {
+      const enabled = document.getElementById('providerModelSyncEnabled')?.value === 'true';
+      const idGroup = document.getElementById('providerModelsDevIdGroup');
+      const meta = document.getElementById('providerModelSyncMeta');
+      if (idGroup) idGroup.style.display = enabled ? 'block' : 'none';
+      if (meta) meta.style.display = enabled && meta.dataset.hasMeta === '1' ? 'block' : 'none';
+    },
+
+    _setProviderModelSyncMeta(provider) {
+      const meta = document.getElementById('providerModelSyncMeta');
+      if (!meta) return;
+      if (!provider || !provider.model_sync_last_checked_at) {
+        meta.textContent = '';
+        meta.dataset.hasMeta = '';
+        meta.style.display = 'none';
+        return;
+      }
+      const checkedAt = new Date(provider.model_sync_last_checked_at);
+      const timeText = Number.isNaN(checkedAt.getTime())
+        ? String(provider.model_sync_last_checked_at)
+        : CRTime.formatTime(checkedAt);
+      if (provider.model_sync_last_ok) {
+        const result = provider.model_sync_last_result || {};
+        meta.textContent = `${t('上次自动同步：')}${timeText}${t('，新增 ')}${result.added || 0}${t('，禁用 ')}${result.disabled || 0}${t('，上游 ')}${result.upstream_count || 0}`;
+      } else {
+        meta.textContent = `${t('上次自动同步：')}${timeText}${t('，失败')}${provider.model_sync_last_error ? ' — ' + provider.model_sync_last_error : ''}`;
+      }
+      meta.dataset.hasMeta = '1';
+    },
+
+    _formatProviderModelSyncStatus(provider) {
+      if (!provider?.model_sync_enabled) {
+        return `<span style="color:var(--muted-foreground);font-size:12px;">${t('未开启')}</span>`;
+      }
+      const parts = [t('已开启')];
+      if (provider.model_sync_last_checked_at) {
+        const checkedAt = new Date(provider.model_sync_last_checked_at);
+        parts.push(Number.isNaN(checkedAt.getTime()) ? String(provider.model_sync_last_checked_at) : CRTime.formatTime(checkedAt));
+        if (provider.model_sync_last_ok === false) parts.push(t('失败'));
+      }
+      const color = provider.model_sync_last_ok === false ? 'var(--destructive)' : 'var(--success)';
+      const title = provider.model_sync_last_error ? escapeHtml(provider.model_sync_last_error).replace(/"/g, '&quot;') : '';
+      return `<span style="color:${color};font-size:12px;" title="${title}">${parts.join(' · ')}</span>`;
     }
   });
 })(window.__CR_ADMIN_PARTS = window.__CR_ADMIN_PARTS || {});

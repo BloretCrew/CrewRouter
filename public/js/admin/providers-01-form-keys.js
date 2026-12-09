@@ -271,6 +271,7 @@
               <th>${t('密钥')}</th>
               <th>${t('代理')}</th>
               <th>${t('额度')}</th>
+              <th>${t('模型同步')}</th>
               <th>${t('延迟')}</th>
               <th>${t('格式')}</th>
               <th>${t('状态')}</th>
@@ -325,10 +326,10 @@
                       : '<span style="color:var(--muted-foreground);font-size:12px;">' + t('未启用') + '</span>'}
                   </div>
                 </td>
+                <td>${this._formatProviderModelSyncStatus(provider)}</td>
                 <td>
                   <div id="ping-display-${provider.id}" style="min-width:80px;font-size:12px;color:var(--muted-foreground);">-</div>
-                </td>
-                <td>${escapeHtml(formatDisplayName(provider.format))}</td>
+                </td>                <td>${escapeHtml(formatDisplayName(provider.format))}</td>
                 <td>${statusPill}</td>
                 <td>${this._renderProviderRowActions(provider)}</td>
               </tr>`;

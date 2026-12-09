@@ -9,6 +9,7 @@ const router = express.Router();
 const { pool } = require('../../models/database');
 const { requireAuth, requireAdmin, requireProviderManager } = require('../../middleware/auth');
 const Logger = require('../../logger');
+const { normalizeModelSyncInterval } = require('../../utils/provider-model-sync');
 const { ACTIONS, logAction, auditMiddleware } = require('../../utils/audit-log');
 const {
   loadAgentWebConfig,
@@ -59,7 +60,7 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
         }
         await pool.query(
           'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2',
-          [key, JSON.stringify(value)]
+          [key, JSON.stringify(key === 'model_sync_interval_sec' ? normalizeModelSyncInterval(value) : value)]
         );
       }
       invalidateStatsReporter(entries.map(e => e[0]));
@@ -86,7 +87,7 @@ router.put('/settings', requireAuth, requireAdmin, auditMiddleware(ACTIONS.ADMIN
     }
     await pool.query(
       'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2',
-      [key, JSON.stringify(value)]
+      [key, JSON.stringify(key === 'model_sync_interval_sec' ? normalizeModelSyncInterval(value) : value)]
     );
     invalidateStatsReporter(key);
     res.json({ success: true });

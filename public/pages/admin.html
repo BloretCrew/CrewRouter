@@ -1589,6 +1589,23 @@
             </div>
             <div class="form-group">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="modelSyncEnabled" style="width:16px;height:16px;" onchange="adminApp.toggleModelSyncSettings()">
+                <span style="font-weight:600;"><span data-i18n="模型列表自动同步">模型列表自动同步</span></span>
+              </label>
+              <small style="color:var(--muted-foreground);font-size:12px;display:block;margin-top:6px;"><span data-i18n="开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。">开启后，按间隔自动拉取已开启同步的全局供应商模型列表：新增模型自动启用并加入前沿 Team，上游下架的模型自动禁用（保留记录），并按 models.dev 回填参考价格。默认关闭。</span></small>
+            </div>
+            <div class="form-group" id="modelSyncIntervalGroup" style="display:none;">
+              <label for="modelSyncInterval"><span data-i18n="模型同步间隔">模型同步间隔</span></label>
+              <blora-select id="modelSyncInterval">
+                <blora-option value="3600"><span data-i18n="每 1 小时">每 1 小时</span></blora-option>
+                <blora-option value="21600"><span data-i18n="每 6 小时">每 6 小时</span></blora-option>
+                <blora-option value="43200"><span data-i18n="每 12 小时">每 12 小时</span></blora-option>
+                <blora-option value="86400"><span data-i18n="每 24 小时">每 24 小时</span></blora-option>
+                <blora-option value="604800"><span data-i18n="每 7 天">每 7 天</span></blora-option>
+              </blora-select>
+            </div>
+            <div class="form-group">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                 <input type="checkbox" id="loginReportEnabled" style="width:16px;height:16px;" checked>
                 <span style="font-weight:600;"><span data-i18n="登录状态上报">登录状态上报</span></span>
               </label>
@@ -2183,6 +2200,20 @@
               </blora-select>
             </div>
             <div id="providerQuotaScheduleMeta" style="display:none;font-size:12px;color:var(--muted-foreground);margin:-4px 0 12px;"></div>
+            <div class="form-group" id="providerModelSyncGroup">
+              <label for="providerModelSyncEnabled"><span data-i18n="模型列表自动同步">模型列表自动同步</span></label>
+              <blora-select id="providerModelSyncEnabled" onchange="adminApp.toggleProviderModelSyncFields()">
+                <blora-option value="false"><span data-i18n="关闭">关闭</span></blora-option>
+                <blora-option value="true"><span data-i18n="开启">开启</span></blora-option>
+              </blora-select>
+              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="需先在系统设置开启「模型列表自动同步」全局总开关。开启后该供应商按全局间隔自动同步目录；新增模型启用并加入前沿 Team，下架模型禁用但保留记录。">需先在系统设置开启「模型列表自动同步」全局总开关。开启后该供应商按全局间隔自动同步目录；新增模型启用并加入前沿 Team，下架模型禁用但保留记录。</span></small>
+            </div>
+            <div class="form-group" id="providerModelsDevIdGroup" style="display:none;">
+              <label for="providerModelsDevProviderId"><span data-i18n="models.dev 供应商 ID（可选）">models.dev 供应商 ID（可选）</span></label>
+              <input type="text" id="providerModelsDevProviderId" class="input" placeholder="例如 anthropic，用于匹配模型价格元数据" data-i18n-placeholder="例如 anthropic，用于匹配模型价格元数据">
+              <small style="color:var(--muted-foreground);margin-top:4px;display:block;"><span data-i18n="留空时按模型 ID 全局唯一匹配；匹配不唯一则只同步目录、跳过价格元数据。">留空时按模型 ID 全局唯一匹配；匹配不唯一则只同步目录、跳过价格元数据。</span></small>
+            </div>
+            <div id="providerModelSyncMeta" style="display:none;font-size:12px;color:var(--muted-foreground);margin:-4px 0 12px;"></div>
             <div class="form-group" id="providerQuotaModeGroup">
               <label for="providerQuotaMode"><span data-i18n="额度查询方式">额度查询方式</span></label>
               <blora-select id="providerQuotaMode" onchange="adminApp.toggleCodexQuotaImport();adminApp.toggleArkQuotaConfig()">

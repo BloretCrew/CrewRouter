@@ -101,6 +101,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
   const { id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, quota_enabled, quota_mode, notes,
           key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
           content_type_mode, forward_headers, test_user_agent, quota_schedule_enabled, quota_schedule_interval,
+          model_sync_enabled, models_dev_provider_id,
           ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params } = req.body;
   if (!name || !base_url) {
     return res.status(400).json({ error: '供应商名称和URL不能为空' });
@@ -131,6 +132,12 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_ok BOOLEAN`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_result JSONB`);
       await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS quota_last_error TEXT`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_enabled BOOLEAN DEFAULT FALSE`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS models_dev_provider_id VARCHAR(200) DEFAULT ''`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_checked_at TIMESTAMPTZ`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_ok BOOLEAN`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_result JSONB`);
+      await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_error TEXT`);
     } catch (_) { /* 迁移可能已完成 */ }
 
     // 有 id → 更新已有供应商；无 id → 生成随机 id 创建新供应商
@@ -172,6 +179,12 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       || Object.prototype.hasOwnProperty.call(req.body, 'quota_schedule_interval');
     const finalScheduleEnabled = quota_schedule_enabled === true || quota_schedule_enabled === 'true';
     const finalScheduleInterval = normalizeQuotaScheduleInterval(quota_schedule_interval);
+    const modelSyncProvided = Object.prototype.hasOwnProperty.call(req.body, 'model_sync_enabled');
+    const finalModelSyncEnabled = model_sync_enabled === true || model_sync_enabled === 'true';
+    const modelsDevIdProvided = Object.prototype.hasOwnProperty.call(req.body, 'models_dev_provider_id');
+    const finalModelsDevProviderId = typeof models_dev_provider_id === 'string'
+      ? models_dev_provider_id.trim().slice(0, 200)
+      : '';
 
     // 多端点：仅在请求体显式包含 endpoints 时校验并写入，未触碰则保留原配置
     const endpointsProvided = Object.prototype.hasOwnProperty.call(req.body, 'endpoints');
@@ -209,8 +222,9 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
       INSERT INTO providers (id, name, base_url, api_key, api_keys, api_key_select_mode, format, enabled, grp, models_url, quota_enabled, quota_mode, notes,
                              key_mode, key_script, key_refresh_interval, proxy_enabled, proxy_mode, proxy_url, proxy_use_system,
                              content_type_mode, forward_headers, test_user_agent, ark_access_key, ark_secret_key, ark_region, ark_service, ark_usage_action, ark_usage_params,
-                             quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb))
+                             quota_schedule_enabled, quota_schedule_interval, quota_script, cpa_management_url, cpa_management_key, endpoints,
+                             model_sync_enabled, models_dev_provider_id)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $31, $32, $34, $35, $36, COALESCE($38::jsonb, '[]'::jsonb), $40, $41)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         base_url = EXCLUDED.base_url,
@@ -251,6 +265,8 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_usage_params = EXCLUDED.ark_usage_params,
         quota_schedule_enabled = CASE WHEN $33 THEN EXCLUDED.quota_schedule_enabled ELSE providers.quota_schedule_enabled END,
         quota_schedule_interval = CASE WHEN $33 THEN EXCLUDED.quota_schedule_interval ELSE providers.quota_schedule_interval END,
+        model_sync_enabled = CASE WHEN $42 THEN EXCLUDED.model_sync_enabled ELSE providers.model_sync_enabled END,
+        models_dev_provider_id = CASE WHEN $43 THEN EXCLUDED.models_dev_provider_id ELSE providers.models_dev_provider_id END,
         endpoints = CASE WHEN $39 THEN EXCLUDED.endpoints ELSE providers.endpoints END
     `, [providerId, name, base_url, finalApiKey || '', finalApiKeys, selectMode, format || 'openai', enabled !== false, grp || '',
         models_url || '', quota_enabled === true, finalQuotaMode, notes || '', keyMode, keyScript, keyRefreshInterval,
@@ -259,7 +275,7 @@ router.post('/providers', requireAuth, requireProviderManager, auditMiddleware(
         ark_access_key || '', ark_secret_key || '', ark_region || 'cn-north-1', ark_service || 'ark',
         ark_usage_action || (finalQuotaMode === 'ark_afp' ? 'GetAFPUsage' : 'GetInferenceUsage'), ark_usage_params || '{}',
         testUaProvided, finalScheduleEnabled, finalScheduleInterval, scheduleProvided, cpaQuotaScript, cpaManagementUrl, encryptedCpaKey, cpaUrlProvided,
-        finalEndpoints, endpointsProvided]);
+        finalEndpoints, endpointsProvided, finalModelSyncEnabled, finalModelsDevProviderId, modelSyncProvided, modelsDevIdProvided]);
 
     // 注册/更新密钥刷新计划
     keyRefresher.registerProvider({ id: providerId, key_mode: keyMode, key_refresh_interval: keyRefreshInterval });

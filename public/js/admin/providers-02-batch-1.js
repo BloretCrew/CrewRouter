@@ -64,6 +64,10 @@ setProviderView(mode) {
                   <span class="admin-card-row-value" id="quota-display-card-${provider.id}">${provider.quota_enabled ? '<span style="color:var(--success);">' + t('已启用') + '</span>' : '<span style="color:var(--muted-foreground);">' + t('未启用') + '</span>'}</span>
                 </div>
                 <div class="admin-card-row">
+                  <span class="admin-card-row-label">${t('模型同步')}</span>
+                  <span class="admin-card-row-value">${this._formatProviderModelSyncStatus(provider)}</span>
+                </div>
+                <div class="admin-card-row">
                   <span class="admin-card-row-label">${t('格式')}</span>
                   <span class="admin-card-row-value">${escapeHtml(formatDisplayName(provider.format))}</span>
                 </div>

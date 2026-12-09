@@ -131,6 +131,22 @@ async function ensureProviderQuotaSchedule() {
   }
 }
 
+// 为 providers 添加模型列表自动同步字段（开关、models.dev 登记 id、上次同步状态）
+async function ensureProviderModelSyncColumns() {
+  try {
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_enabled BOOLEAN DEFAULT FALSE`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS models_dev_provider_id VARCHAR(200) DEFAULT ''`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_checked_at TIMESTAMPTZ`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_ok BOOLEAN`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_result JSONB`);
+    await pool.query(`ALTER TABLE providers ADD COLUMN IF NOT EXISTS model_sync_last_error TEXT`);
+    Logger.info('[迁移] providers 模型列表自动同步字段已就绪');
+  } catch (err) {
+    Logger.error(`[迁移] providers 模型同步字段迁移跳过: ${err.message}`);
+    throw err;
+  }
+}
+
 // 扩大 providers.api_key 字段长度（VARCHAR(500) → TEXT，兼容长密钥）
 async function ensureProviderApiKeyLength() {
   try {
@@ -289,4 +305,4 @@ async function ensureProviderHeaderFields() {
   }
 }
 
-module.exports = { ensureProviderQuotaScript, ensureProviderGrokOAuthColumns, ensureProviderQuotaMode, ensureProviderQuotaEnabled, ensureProviderArkUsageColumns, ensureProviderNotes, ensureProviderTestUserAgent, ensureProviderQuotaSchedule, ensureProviderApiKeyLength, ensureProviderKeyScript, ensureProviderKeyEncryption, ensureProviderMultiApiKeyColumns, ensureProviderEndpointsColumn, ensureProviderProxyPool, ensureProviderHeaderFields };
+module.exports = { ensureProviderQuotaScript, ensureProviderGrokOAuthColumns, ensureProviderQuotaMode, ensureProviderQuotaEnabled, ensureProviderArkUsageColumns, ensureProviderNotes, ensureProviderTestUserAgent, ensureProviderQuotaSchedule, ensureProviderModelSyncColumns, ensureProviderApiKeyLength, ensureProviderKeyScript, ensureProviderKeyEncryption, ensureProviderMultiApiKeyColumns, ensureProviderEndpointsColumn, ensureProviderProxyPool, ensureProviderHeaderFields };
