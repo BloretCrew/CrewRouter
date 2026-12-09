@@ -191,24 +191,20 @@ const INJECTED_TITLE_BLOCKS = [
 function clampTitle(value, max = TITLE_MAX) {
   const text = String(value || '')
     .replace(/<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^>]*)?>/g, ' ')
-    .replace(/[*_`>#]+/g, ' ')
+    .replace(/[*`>#]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!text) return '';
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-/** Pull the "## 目标" line from a cached session summary. */
+/** Pull the "目标" line from a cached session summary (several historical formats). */
 function sessionTitleFromSummary(summary) {
   const text = String(summary || '');
   if (!text.trim()) return '';
-  const match = text.match(/^#{1,6}\s*目标\s*\n+([^\n#]+)/m) || text.match(/目标[：:]\s*([^\n#]+)/);
-  if (match) {
-    const title = clampTitle(match[1]);
-    if (title) return title;
-  }
-  const line = text.split('\n').map(item => item.trim()).find(item => item && !item.startsWith('#'));
-  return clampTitle(line || '');
+  const match = text.match(/^[ \t>*#-]*目标[ \t>*#]*[：:]?[ \t]*\n+([^\n#]+)/m)
+    || text.match(/目标[ \t>*#]*[：:][ \t]*([^\n#]+)/);
+  return match ? clampTitle(match[1]) : '';
 }
 
 /** Extract the first explicit user query from a prompt payload, ignoring injected context. */

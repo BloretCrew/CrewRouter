@@ -77,6 +77,16 @@ test('session titles come from the summary goal or the first user query', () => 
     sessionTitleFromSummary('## 分类标签\n修 Bug\n\n## 目标\n修复重复推送\n\n## 做了什么\n…'),
     '修复重复推送'
   );
+  // Older cached summaries use a bold label on the same line as the goal.
+  assert.equal(
+    sessionTitleFromSummary('**目标**：执行任务书（20260825_taskbar_btn_task.md）'),
+    '执行任务书（20260825_taskbar_btn_task.md）'
+  );
+  assert.equal(
+    sessionTitleFromSummary('**目标**\n梳理保证用户唯一的机制'),
+    '梳理保证用户唯一的机制'
+  );
+  assert.equal(sessionTitleFromSummary('z-ai/glm-5.3-flash · 11.0k tokens · 缓存'), '');
   assert.equal(
     sessionTitleFromPrompt('<user_info>OS Version: linux</user_info>\n<user_query>把通知里的会话 ID 换成标题</user_query>'),
     '把通知里的会话 ID 换成标题'
