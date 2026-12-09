@@ -111,12 +111,12 @@ resp = client.chat.completions.create(
 
 | 形态 | 包 | 状态 |
 |------|-----|------|
-| Node/TypeScript SDK | npm `@bloret-crew/crewrouter-sdk@beta` | beta.5 已发布；beta.6 candidate |
+| Node/TypeScript SDK | npm `@bloret-crew/crewrouter-sdk@beta` | beta.6 已发布 |
 | Python 客户端 | PyPI | beta.6 candidate，待发布 |
 | Go 客户端 | Go module | beta.6 candidate，待发布 |
 | 可嵌入服务端 SDK | `crewrouter/embedded` | 预览可用（Node） |
 
-npm `beta` 标签当前指向已发布的 beta.5；beta.6 候选通过发布门禁和人工 publish 后才会进入该标签。固定已发布版本可使用 `@bloret-crew/crewrouter-sdk@27.0.0-beta.5`。
+npm `beta` 标签当前指向已发布的 beta.6。固定已发布版本可使用 `@bloret-crew/crewrouter-sdk@27.0.0-beta.6`。
 
 ### TypeScript SDK 安装（beta）
 
