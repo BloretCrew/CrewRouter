@@ -29,6 +29,9 @@ test('管理后台包含模型同步控件与读写键', () => {
   for (const key of ['model_sync_enabled', 'models_dev_provider_id']) {
     assert.ok(saveJs.includes(key), `供应商保存缺少 ${key}`);
   }
+  // 编辑回填：重开编辑时从供应商行读取这两个字段
+  assert.match(saveJs, /providerModelSyncEnabled[\s\S]{0,120}provider\.model_sync_enabled/);
+  assert.match(saveJs, /providerModelsDevProviderId[\s\S]{0,120}provider\.models_dev_provider_id/);
   const formJs = fs.readFileSync(path.join(ROOT, 'public/js/admin/providers-01-form-keys.js'), 'utf8');
   assert.ok(formJs.includes('_formatProviderModelSyncStatus'), '列表未渲染同步状态');
   console.log('UI_CONTROLS_AND_KEYS_OK');
