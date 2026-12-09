@@ -24,6 +24,7 @@
     "qrcode": "1.5.4",
     "socks-proxy-agent": "7.0.0",
     "speakeasy": "2.0.0",
-    "uuid": "8.3.2"
+    "uuid": "8.3.2",
+    "ws": "8.23.1"
   }
 }
