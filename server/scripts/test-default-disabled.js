@@ -70,16 +70,18 @@ test('fresh database, every key creation entry and prompt creation default to di
   const flags = row => [row.quota_warning_enabled, row.crewrouter_commands];
   assert.deepEqual(flags((await pool.query('SELECT * FROM api_keys')).rows[0]), [false, false]);
 
-  for (const file of ['user.js', 'setup.js', 'passport-auth.js', 'feishu.js']) {
-    const statements = [...read(`routes/${file}`).matchAll(/`(INSERT INTO api_keys[\s\S]*?)`/g)];
-    assert.equal(statements.length, 1, `${file}: cover each creation statement`);
-    const sql = statements[0][1];
-    const args = file === 'user.js'
-      ? [1, file, `sk-${file}`, 'prefix', 'fixture', null, 'model', '[]', '']
-      : [1, file, `sk-${file}`, 'prefix', '[]'];
-    await pool.query(sql, args);
-    const row = (await pool.query('SELECT * FROM api_keys WHERE key_hash=$1', [file])).rows[0];
-    assert.deepEqual(flags(row), [false, false], file);
+  // Account creation funnels into provision.js; the console creation route keeps
+  // its own statement. Both must leave the opt-in flags off.
+  const keySources = [
+    { label: 'routes/user.js', file: 'routes/user.js', args: [1, 'user.js', 'prefix', 'fixture', null, 'model', '[]', ''] },
+    { label: 'services/account/provision.js', file: 'services/account/provision.js', args: [1, 'provision.js', 'prefix', '[]'] },
+  ];
+  for (const { label, file, args } of keySources) {
+    const statements = [...read(file).matchAll(/`(INSERT INTO api_keys[\s\S]*?)`/g)];
+    assert.equal(statements.length, 1, `${label}: cover each creation statement`);
+    await pool.query(statements[0][1], args);
+    const row = (await pool.query('SELECT * FROM api_keys WHERE key_hash=$1', [args[1]])).rows[0];
+    assert.deepEqual(flags(row), [false, false], label);
   }
   const prompts = promptModule(pool);
   await prompts.seedDefaultPrompt(1);
