@@ -57,6 +57,7 @@
     "test:github-actions-oidc": "node --test server/scripts/test-github-actions-token-source.js server/scripts/test-github-oidc.js server/scripts/test-github-actions-oidc-route.js",
     "test:oauth-clients": "node --test server/scripts/test-oauth-clients.js",
     "test:client-events": "node --test server/scripts/test-client-events.js server/scripts/test-client-events-route.js",
+    "test:console-settings": "node --test server/scripts/test-console-notifications-settings.js",
     "test:oauth-clients-postgres": "node server/scripts/test-oauth-clients-postgres.js",
     "test:api-key-permissions": "node --test server/scripts/test-api-key-permissions.js server/scripts/test-console-key-auth.js && node server/scripts/test-console-route-auth-coverage.js",
     "test:csrf-boundaries": "node server/scripts/test-csrf-boundaries.js",

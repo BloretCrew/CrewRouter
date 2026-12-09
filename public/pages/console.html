@@ -1350,7 +1350,7 @@
               <span class="settings-category-icon" data-fluent-icon="paint-brush-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="界面">界面</span></strong><small><span data-i18n="玻璃效果、动态性能、背景与主题">玻璃效果、动态性能、背景与主题</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
             <button type="button" class="settings-category-card" data-settings-category="notifications">
-              <span class="settings-category-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="站内通知与 Bark 推送">站内通知与 Bark 推送</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
+              <span class="settings-category-icon" data-fluent-icon="alert-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="通知">通知</span></strong><small><span data-i18n="站内通知、Bark 推送与客户端事件">站内通知、Bark 推送与客户端事件</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
             <button type="button" class="settings-category-card" data-settings-category="security">
               <span class="settings-category-icon" data-fluent-icon="shield-lock-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="安全">安全</span></strong><small><span data-i18n="双重认证、通行密钥、账号绑定与密码">双重认证、通行密钥、账号绑定与密码</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
@@ -1360,9 +1360,6 @@
             </button>
             <button type="button" class="settings-category-card" data-settings-category="plugins">
               <span class="settings-category-icon" data-fluent-icon="puzzle-piece-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="插件">插件</span></strong><small><span data-i18n="插件数据授权">插件数据授权</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="settings-category-card" data-settings-category="events">
-              <span class="settings-category-icon" data-fluent-icon="list-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="事件通知">事件通知</span></strong><small><span data-i18n="客户端事件推送偏好">客户端事件推送偏好</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
             </button>
             <button type="button" class="settings-category-card desktop-settings-card" id="desktopSettingsCard" hidden>
               <span class="settings-category-icon" data-fluent-icon="desktop-20-regular" data-fluent-size="20" aria-hidden="true"></span><span><strong><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></strong><small><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></small></span><span class="settings-category-arrow" data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span>
@@ -1507,6 +1504,67 @@
           </div>
         </div>
 
+        <!-- 事件通知（hook 上报事件推送开关） -->
+        <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
+          <div class="section-header">
+            <div>
+              <h2><span data-i18n="事件通知">事件通知</span></h2>
+              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。">客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。</span></p>
+            </div>
+          </div>
+          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+            <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
+              <div><label style="margin:0;"><span data-i18n="启用事件推送">启用事件推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。">总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。</span></small></div>
+              <blora-switch id="hookNotifyPushEnabled" aria-label="启用事件推送" data-i18n-aria-label="启用事件推送"></blora-switch>
+            </div>
+            <button type="button" class="blora-button" style="margin-top:12px;" onclick="app.showHookNotifySelection()" data-variant="secondary"><span data-i18n="选择要推送的事件">选择要推送的事件</span></button>
+          </div>
+        </div>
+
+        <!-- Harness Hook 上报 -->
+        <div class="content-section settings-section settings-category-notifications" style="margin-top:24px;">
+          <div class="section-header">
+            <div>
+              <h2><span data-i18n="Harness Hook 上报">Harness Hook 上报</span></h2>
+              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。">在本地终端运行命令，为各 AI 客户端安装 CrewRouter hook，将会话与工具调用事件上报到本机网关。</span></p>
+            </div>
+          </div>
+          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
+            <div class="harness-hook-list">
+              <div class="harness-hook-row" data-hook-row="claude_code">
+                <div class="harness-hook-main"><strong>Claude Code</strong><code>cr hooks install claude-code --yes</code></div>
+                <span class="harness-hook-last" data-hook-last="claude_code"><span data-i18n="尚未检查">尚未检查</span></span>
+                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('claude-code')"><span data-i18n="复制命令">复制命令</span></button>
+              </div>
+              <div class="harness-hook-row" data-hook-row="codex">
+                <div class="harness-hook-main"><strong>Codex</strong><code>cr hooks install codex --yes</code></div>
+                <span class="harness-hook-last" data-hook-last="codex"><span data-i18n="尚未检查">尚未检查</span></span>
+                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('codex')"><span data-i18n="复制命令">复制命令</span></button>
+              </div>
+              <div class="harness-hook-row" data-hook-row="qwen_code">
+                <div class="harness-hook-main"><strong>Qwen Code</strong><code>cr hooks install qwen-code --yes</code></div>
+                <span class="harness-hook-last" data-hook-last="qwen_code"><span data-i18n="尚未检查">尚未检查</span></span>
+                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('qwen-code')"><span data-i18n="复制命令">复制命令</span></button>
+              </div>
+              <div class="harness-hook-row" data-hook-row="grok">
+                <div class="harness-hook-main"><strong>Grok</strong><code>cr hooks install grok --yes</code></div>
+                <span class="harness-hook-last" data-hook-last="grok"><span data-i18n="尚未检查">尚未检查</span></span>
+                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('grok')"><span data-i18n="复制命令">复制命令</span></button>
+              </div>
+              <div class="harness-hook-row" data-hook-row="opencode">
+                <div class="harness-hook-main"><strong>OpenCode</strong><code>cr hooks install opencode --yes</code></div>
+                <span class="harness-hook-last" data-hook-last="opencode"><span data-i18n="尚未检查">尚未检查</span></span>
+                <button type="button" class="blora-button" data-size="sm" data-variant="outline" onclick="app.copyHarnessHookCommand('opencode')"><span data-i18n="复制命令">复制命令</span></button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;">
+              <button type="button" class="blora-button" onclick="app.refreshHarnessHookStatus()" data-variant="secondary"><span data-i18n="刷新最近上报">刷新最近上报</span></button>
+              <span id="harnessHookStatus" style="font-size:13px;color:var(--muted-foreground);"></span>
+            </div>
+            <p class="ak-dialog-note" style="margin-top:12px;"><span data-i18n="安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用">安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用</span> <code>cr hooks uninstall &lt;ID&gt; --yes</code></p>
+          </div>
+        </div>
+
         <!-- 插件数据授权 -->
         <div class="content-section settings-section settings-category-plugins" style="margin-top:24px;">
           <div class="section-header">
@@ -1529,28 +1587,11 @@
           <div id="notificationsList"><div style="color:var(--muted-foreground);font-size:13px;"><span data-i18n="加载中...">加载中...</span></div></div>
         </div>
 
-        <!-- 事件通知（hook 上报事件推送开关） -->
+        <!-- CrewRouter Desktop 设置 -->
         <div class="content-section settings-section settings-category-desktop" id="desktopSettingsSection" style="margin-top:24px;">
           <div class="section-header"><div><h2><span data-i18n="CrewRouter Desktop 设置">CrewRouter Desktop 设置</span></h2><p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="连接、配置文件与桌面应用行为">连接、配置文件与桌面应用行为</span></p></div></div>
           <div class="settings-desktop-embed" id="desktopSettingsEmbed"><p style="margin:0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="Desktop 设置正在加载">Desktop 设置正在加载</span></p></div>
         </div>
-
-        <div class="content-section settings-section settings-category-events" style="margin-top:24px;">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="事件通知">事件通知</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。">客户端上报的会话开始/结束、工具调用事件，开启总开关后推送到站内通知与 Bark。</span></p>
-            </div>
-          </div>
-          <div style="padding:20px;border:1px solid var(--border);border-radius:12px;">
-            <div class="form-group" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;">
-              <div><label style="margin:0;"><span data-i18n="启用事件推送">启用事件推送</span></label><small style="display:block;color:var(--muted-foreground);margin-top:4px;"><span data-i18n="总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。">总开关关闭时不推送任何事件；Bark 推送还需在上方开启并配置 Server Key。</span></small></div>
-              <blora-switch id="hookNotifyPushEnabled" aria-label="启用事件推送" data-i18n-aria-label="启用事件推送"></blora-switch>
-            </div>
-            <button type="button" class="blora-button" style="margin-top:12px;" onclick="app.showHookNotifySelection()" data-variant="secondary"><span data-i18n="选择要推送的事件">选择要推送的事件</span></button>
-          </div>
-        </div>
-
 
         <!-- 安全设置 -->
         <div class="content-section settings-section settings-category-security" style="margin-top:24px;">
@@ -2526,7 +2567,7 @@
   <script src="/js/app/prompts.js?v=refactor-20261129"></script>
   <script src="/js/app/balance.js?v=refactor-20261129"></script>
   <script src="/js/app/suites.js?v=suites-20261206b"></script>
-  <script src="/js/app/settings.js?v=refactor-20261129"></script>
+  <script src="/js/app/settings.js?v=notifications-20261209"></script>
   <script src="/js/app/security.js?v=refactor-20261129"></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129"></script>
   <script src="/js/app/my-upstream.js?v=refactor-20261129"></script>
@@ -3374,6 +3415,18 @@
     .live-activity-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
     .live-activity-tool { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: rgba(99,102,241,.15); color: #818cf8; }
     .live-activity-empty { color: var(--muted-foreground); font-size: 13px; padding: 8px 0; }
+    /* Harness Hook 上报 */
+    .harness-hook-list { display: flex; flex-direction: column; }
+    .harness-hook-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border); flex-wrap: wrap; }
+    .harness-hook-row:last-child { border-bottom: none; }
+    .harness-hook-main { display: flex; flex-direction: column; gap: 4px; flex: 1 1 240px; min-width: 0; }
+    .harness-hook-main code { font-size: 12px; color: var(--muted-foreground); word-break: break-all; }
+    .harness-hook-last { margin-left: auto; font-size: 12px; color: var(--muted-foreground); }
+    .harness-hook-last.is-active { color: var(--success); }
+    @media (max-width: 640px) {
+      .harness-hook-row { align-items: flex-start; }
+      .harness-hook-last { margin-left: 0; width: 100%; }
+    }
   </style>
 
   <!-- 模型测试结果弹窗 -->

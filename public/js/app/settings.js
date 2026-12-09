@@ -24,6 +24,7 @@
       sections[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (category === 'interface') window.CrewRouterLiquid?.scan?.();
       if (category === 'desktop') this.loadDesktopSettingsEmbed();
+      if (category === 'notifications') this.refreshHarnessHookStatus();
     },
 
     async loadDesktopSettingsEmbed() {
@@ -347,6 +348,58 @@
         const toggle = document.getElementById('hookNotifyPushEnabled');
         if (toggle) toggle.checked = !enabled;
         this.showToast(error.message || t('保存失败'), 'error');
+      }
+    },
+
+    // ========== Harness Hook 上报 ==========
+    copyHarnessHookCommand(cli) {
+      const text = `cr hooks install ${cli} --yes`;
+      const doCopy = async () => {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      };
+      doCopy().then((ok) => {
+        this.showToast(ok ? t('已复制安装命令') : t('复制失败'), ok ? 'success' : 'error');
+      }).catch(() => this.showToast(t('复制失败'), 'error'));
+    },
+
+    async refreshHarnessHookStatus() {
+      const status = document.getElementById('harnessHookStatus');
+      const harnesses = ['claude_code', 'codex', 'qwen_code', 'grok', 'opencode'];
+      if (status) status.textContent = t('加载中...');
+      try {
+        const res = await fetch('/api/client-events/live?window=86400');
+        if (!res.ok) throw new Error(t('加载失败'));
+        const data = await res.json();
+        const byHarness = {};
+        (Array.isArray(data.sources) ? data.sources : []).forEach(source => {
+          if (source && source.harness) byHarness[source.harness] = source;
+        });
+        harnesses.forEach((id) => {
+          const el = document.querySelector(`[data-hook-last="${id}"]`);
+          if (!el) return;
+          const source = byHarness[id];
+          if (!source || !source.last_event_at) {
+            el.textContent = t('近 24 小时无上报');
+            el.classList.remove('is-active');
+            return;
+          }
+          el.textContent = `${t('最近上报')} ${this.formatRelativeTime(source.last_event_at)}`;
+          el.classList.add('is-active');
+        });
+        if (status) status.textContent = t('已刷新');
+      } catch (error) {
+        if (status) status.textContent = error.message || t('加载失败');
       }
     },
 
