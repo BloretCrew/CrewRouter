@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CrewRouter API",
-    "version": "27.0.0-beta.5",
+    "version": "27.0.0-beta.6",
     "description": "OpenAI/Anthropic/Gemini-compatible model gateway plus management API."
   },
   "servers": [
@@ -19202,6 +19202,62 @@
         "x-crewrouter-body-limit": "2mb"
       }
     },
+    "/.well-known/oauth-protected-resource": {
+      "get": {
+        "operationId": "wellKnown.oauthProtectedResource.list",
+        "summary": "GET /.well-known/oauth-protected-resource",
+        "tags": [
+          "oauth"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb"
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "operationId": "wellKnown.oauthProtectedResource.mcp.list",
+        "summary": "GET /.well-known/oauth-protected-resource/mcp",
+        "tags": [
+          "oauth"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb"
+      }
+    },
     "/api/2fa/disable": {
       "post": {
         "operationId": "2fa.disable",
@@ -19372,6 +19428,167 @@
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
         "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account-bindings": {
+      "get": {
+        "operationId": "accountBindings.list",
+        "summary": "GET /api/account-bindings",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/account-bindings/{provider}/unbind": {
+      "post": {
+        "operationId": "accountBindings.byProvider.unbind.create",
+        "summary": "POST /api/account-bindings/:provider/unbind",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/account-settings": {
+      "get": {
+        "operationId": "admin.accountSettings.list",
+        "summary": "GET /api/admin/account-settings",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": "admin.settings.read",
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb"
+      },
+      "put": {
+        "operationId": "admin.accountSettings.update",
+        "summary": "PUT /api/admin/account-settings",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": "admin.settings.write",
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
         "requestBody": {
           "required": false,
           "content": {
@@ -20329,6 +20546,85 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb"
+      }
+    },
+    "/api/admin/github-login": {
+      "get": {
+        "operationId": "admin.githubLogin.list",
+        "summary": "GET /api/admin/github-login",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": "admin.settings.read",
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb"
+      },
+      "put": {
+        "operationId": "admin.githubLogin.update",
+        "summary": "PUT /api/admin/github-login",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": "admin.settings.write",
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
       }
     },
     "/api/admin/import-codex": {
@@ -31036,6 +31332,897 @@
         "x-crewrouter-body-limit": "2mb"
       }
     },
+    "/api/connectors": {
+      "get": {
+        "operationId": "connectors.list",
+        "summary": "GET /api/connectors",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/connectors/{id}/revoke": {
+      "post": {
+        "operationId": "connectors.byId.revoke",
+        "summary": "POST /api/connectors/:id/revoke",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/{id}/rotate": {
+      "post": {
+        "operationId": "connectors.byId.rotate",
+        "summary": "POST /api/connectors/:id/rotate",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/{id}/sessions": {
+      "get": {
+        "operationId": "connectors.byId.sessions.list",
+        "summary": "GET /api/connectors/:id/sessions",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      },
+      "post": {
+        "operationId": "connectors.byId.sessions.create",
+        "summary": "POST /api/connectors/:id/sessions",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/pair": {
+      "post": {
+        "operationId": "connectors.pair.create",
+        "summary": "POST /api/connectors/pair",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/pairing": {
+      "post": {
+        "operationId": "connectors.pairing.create",
+        "summary": "POST /api/connectors/pairing",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/pairings/{pairingId}": {
+      "get": {
+        "operationId": "connectors.pairings.byPairingId.get",
+        "summary": "GET /api/connectors/pairings/:pairingId",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "pairingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/connectors/threads": {
+      "get": {
+        "operationId": "connectors.threads.list",
+        "summary": "GET /api/connectors/threads",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/connectors/threads/{threadId}": {
+      "get": {
+        "operationId": "connectors.threads.byThreadId.get",
+        "summary": "GET /api/connectors/threads/:threadId",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/connectors/threads/{threadId}/events": {
+      "get": {
+        "operationId": "connectors.threads.byThreadId.events.list",
+        "summary": "GET /api/connectors/threads/:threadId/events",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/connectors/threads/{threadId}/pending": {
+      "get": {
+        "operationId": "connectors.threads.byThreadId.pending.list",
+        "summary": "GET /api/connectors/threads/:threadId/pending",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/connectors/threads/{threadId}/pending/{id}/approval": {
+      "post": {
+        "operationId": "connectors.threads.byThreadId.pending.byId.approval.create",
+        "summary": "POST /api/connectors/threads/:threadId/pending/:id/approval",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/threads/{threadId}/pending/{id}/input": {
+      "post": {
+        "operationId": "connectors.threads.byThreadId.pending.byId.input.create",
+        "summary": "POST /api/connectors/threads/:threadId/pending/:id/input",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/threads/{threadId}/runs": {
+      "post": {
+        "operationId": "connectors.threads.byThreadId.runs.create",
+        "summary": "POST /api/connectors/threads/:threadId/runs",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/threads/{threadId}/runs/{requestId}/cancel": {
+      "post": {
+        "operationId": "connectors.threads.byThreadId.runs.byRequestId.cancel",
+        "summary": "POST /api/connectors/threads/:threadId/runs/:requestId/cancel",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/threads/{threadId}/runs/{requestId}/retry": {
+      "post": {
+        "operationId": "connectors.threads.byThreadId.runs.byRequestId.retry.create",
+        "summary": "POST /api/connectors/threads/:threadId/runs/:requestId/retry",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/threads/{threadId}/runs/{requestId}/review": {
+      "post": {
+        "operationId": "connectors.threads.byThreadId.runs.byRequestId.review.create",
+        "summary": "POST /api/connectors/threads/:threadId/runs/:requestId/review",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/threads/{threadId}/runs/{requestId}/status": {
+      "get": {
+        "operationId": "connectors.threads.byThreadId.runs.byRequestId.status.list",
+        "summary": "GET /api/connectors/threads/:threadId/runs/:requestId/status",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
     "/api/conversations": {
       "get": {
         "operationId": "conversations.list",
@@ -32016,6 +33203,181 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb"
+      }
+    },
+    "/api/security/step-up": {
+      "post": {
+        "operationId": "security.stepUp.create",
+        "summary": "POST /api/security/step-up",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/security/step-up/methods": {
+      "get": {
+        "operationId": "security.stepUp.methods.list",
+        "summary": "GET /api/security/step-up/methods",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/api/security/step-up/passkey/options": {
+      "post": {
+        "operationId": "security.stepUp.passkey.options.create",
+        "summary": "POST /api/security/step-up/passkey/options",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/security/sudo": {
+      "delete": {
+        "operationId": "security.sudo.delete",
+        "summary": "DELETE /api/security/sudo",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      },
+      "get": {
+        "operationId": "security.sudo.list",
+        "summary": "GET /api/security/sudo",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
       }
     },
     "/api/setup/admin": {
@@ -34180,6 +35542,52 @@
         ],
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb"
+      }
+    },
+    "/api/user/hook-notify-rules/digest": {
+      "put": {
+        "operationId": "user.hookNotifyRules.digest.update",
+        "summary": "PUT /api/user/hook-notify-rules/digest",
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "bearerApiKey": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": "notifications.write",
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
       }
     },
     "/api/user/hook-notify-rules/push-enabled": {
@@ -38841,6 +40249,141 @@
         "x-crewrouter-excluded": "session_only"
       }
     },
+    "/auth/github": {
+      "get": {
+        "operationId": "auth.github.list",
+        "summary": "GET /auth/github",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/auth/github/callback": {
+      "get": {
+        "operationId": "auth.github.callback.list",
+        "summary": "GET /auth/github/callback",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/auth/github/status": {
+      "get": {
+        "operationId": "auth.github.status.list",
+        "summary": "GET /auth/github/status",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/auth/github/unbind": {
+      "post": {
+        "operationId": "auth.github.unbind.create",
+        "summary": "POST /auth/github/unbind",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "post": {
         "operationId": "auth.login.create",
@@ -39163,6 +40706,48 @@
         "x-crewrouter-excluded": "session_only"
       }
     },
+    "/auth/register": {
+      "post": {
+        "operationId": "auth.register.create",
+        "summary": "POST /auth/register",
+        "tags": [
+          "console"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "session_only",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/set-password": {
       "post": {
         "operationId": "auth.setPassword.create",
@@ -39232,6 +40817,118 @@
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
         "x-crewrouter-excluded": "session_only"
+      }
+    },
+    "/mcp": {
+      "delete": {
+        "operationId": "mcp.delete",
+        "summary": "DELETE /mcp",
+        "tags": [
+          "tools"
+        ],
+        "security": [
+          {
+            "oauthBearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "oauth"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb"
+      },
+      "get": {
+        "operationId": "mcp.list",
+        "summary": "GET /mcp",
+        "tags": [
+          "tools"
+        ],
+        "security": [
+          {
+            "oauthBearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "oauth"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb"
+      },
+      "post": {
+        "operationId": "mcp.create",
+        "summary": "POST /mcp",
+        "tags": [
+          "tools"
+        ],
+        "security": [
+          {
+            "oauthBearer": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "api_key",
+          "oauth"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
       }
     },
     "/oauth/authorizations": {
@@ -39680,6 +41377,45 @@
         "x-crewrouter-streaming": false,
         "x-crewrouter-body-limit": "2mb",
         "x-crewrouter-excluded": "oauth_only"
+      }
+    },
+    "/oauth/register": {
+      "post": {
+        "operationId": "oauth.register.create",
+        "summary": "POST /oauth/register",
+        "tags": [
+          "oauth"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
       }
     },
     "/oauth/revoke": {

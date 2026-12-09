@@ -179,4 +179,4 @@ cr dsh-plugin uninstall --profile standard
 
 ## 版本
 
-CLI 预发布版本使用年号版本 **27.0 Beta**。独立 npm 包 `@bloret-crew/crewrouter@27.0.0-beta.5` 已发布到 `beta` 标签。可执行 `npm install -g @bloret-crew/crewrouter@27.0.0-beta.5` 固定安装已发布版。
+CLI 预发布版本使用年号版本 **27.0 Beta**。独立 npm 包 `@bloret-crew/crewrouter@27.0.0-beta.5` 已发布到 `beta` 标签；`27.0.0-beta.6` 候选在通过发布门禁并手动 publish 后进入该标签。可执行 `npm install -g @bloret-crew/crewrouter@27.0.0-beta.5` 固定安装已发布版。

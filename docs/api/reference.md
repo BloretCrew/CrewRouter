@@ -55,6 +55,8 @@
 
 | operationId | Method | Path | Permission | Auth | Streaming |
 | --- | --- | --- | --- | --- | --- |
+| `admin.accountSettings.list` | GET | `/api/admin/account-settings` | `admin.settings.read` | api_key, session | no |
+| `admin.accountSettings.update` | PUT | `/api/admin/account-settings` | `admin.settings.write` | api_key, session | no |
 | `admin.agentWeb.list` | GET | `/api/admin/agent-web` | `admin.settings.read` | api_key, session | no |
 | `admin.agentWeb.update` | PUT | `/api/admin/agent-web` | `admin.settings.write` | api_key, session | no |
 | `admin.agentWeb.test` | POST | `/api/admin/agent-web/test` | `admin.settings.write` | api_key, session | no |
@@ -75,6 +77,8 @@
 | `admin.fusionConfigs.batchDelete` | POST | `/api/admin/fusion-configs/batch-delete` | `admin.models.write` | api_key, session | no |
 | `admin.fusionUsage.list` | GET | `/api/admin/fusion-usage` | `admin.stats.read` | api_key, session | no |
 | `admin.fusionUsage.stats.list` | GET | `/api/admin/fusion-usage/stats` | `admin.stats.read` | api_key, session | no |
+| `admin.githubLogin.list` | GET | `/api/admin/github-login` | `admin.settings.read` | api_key, session | no |
+| `admin.githubLogin.update` | PUT | `/api/admin/github-login` | `admin.settings.write` | api_key, session | no |
 | `admin.importCodex` | POST | `/api/admin/import-codex` | `admin.providers.write` | api_key, session | no |
 | `admin.importGrok` | POST | `/api/admin/import-grok` | `admin.providers.write` | api_key, session | no |
 | `admin.importOpencode` | POST | `/api/admin/import-opencode` | `admin.providers.write` | api_key, session | no |
@@ -288,16 +292,42 @@
 | `2fa.generate.list` | GET | `/api/2fa/generate` | — | session | no |
 | `2fa.status.list` | GET | `/api/2fa/status` | — | session | no |
 | `2fa.verify` | POST | `/api/2fa/verify` | — | session | no |
+| `accountBindings.list` | GET | `/api/account-bindings` | — | session | no |
+| `accountBindings.byProvider.unbind.create` | POST | `/api/account-bindings/:provider/unbind` | — | session | no |
 | `admin.update.apply` | POST | `/api/admin/update/apply` | — | session | no |
 | `admin.update.check` | GET | `/api/admin/update/check` | — | session | no |
 | `admin.update.runtime.list` | GET | `/api/admin/update/runtime` | — | session | no |
 | `admin.update.status.list` | GET | `/api/admin/update/status` | — | session | no |
+| `connectors.list` | GET | `/api/connectors` | — | session | no |
+| `connectors.byId.revoke` | POST | `/api/connectors/:id/revoke` | — | session | no |
+| `connectors.byId.rotate` | POST | `/api/connectors/:id/rotate` | — | session | no |
+| `connectors.byId.sessions.list` | GET | `/api/connectors/:id/sessions` | — | session | no |
+| `connectors.byId.sessions.create` | POST | `/api/connectors/:id/sessions` | — | session | no |
+| `connectors.pair.create` | POST | `/api/connectors/pair` | — | session | no |
+| `connectors.pairing.create` | POST | `/api/connectors/pairing` | — | session | no |
+| `connectors.pairings.byPairingId.get` | GET | `/api/connectors/pairings/:pairingId` | — | session | no |
+| `connectors.threads.list` | GET | `/api/connectors/threads` | — | session | no |
+| `connectors.threads.byThreadId.get` | GET | `/api/connectors/threads/:threadId` | — | session | no |
+| `connectors.threads.byThreadId.events.list` | GET | `/api/connectors/threads/:threadId/events` | — | session | no |
+| `connectors.threads.byThreadId.pending.list` | GET | `/api/connectors/threads/:threadId/pending` | — | session | no |
+| `connectors.threads.byThreadId.pending.byId.approval.create` | POST | `/api/connectors/threads/:threadId/pending/:id/approval` | — | session | no |
+| `connectors.threads.byThreadId.pending.byId.input.create` | POST | `/api/connectors/threads/:threadId/pending/:id/input` | — | session | no |
+| `connectors.threads.byThreadId.runs.create` | POST | `/api/connectors/threads/:threadId/runs` | — | session | no |
+| `connectors.threads.byThreadId.runs.byRequestId.cancel` | POST | `/api/connectors/threads/:threadId/runs/:requestId/cancel` | — | session | no |
+| `connectors.threads.byThreadId.runs.byRequestId.retry.create` | POST | `/api/connectors/threads/:threadId/runs/:requestId/retry` | — | session | no |
+| `connectors.threads.byThreadId.runs.byRequestId.review.create` | POST | `/api/connectors/threads/:threadId/runs/:requestId/review` | — | session | no |
+| `connectors.threads.byThreadId.runs.byRequestId.status.list` | GET | `/api/connectors/threads/:threadId/runs/:requestId/status` | — | session | no |
 | `passkey.byCredentialID.delete` | DELETE | `/api/passkey/:credentialID` | — | session | no |
 | `passkey.list.list` | GET | `/api/passkey/list` | — | session | no |
 | `passkey.login.options.create` | POST | `/api/passkey/login/options` | — | session | no |
 | `passkey.login.verify` | POST | `/api/passkey/login/verify` | — | session | no |
 | `passkey.register.options.list` | GET | `/api/passkey/register/options` | — | session | no |
 | `passkey.register.verify` | POST | `/api/passkey/register/verify` | — | session | no |
+| `security.stepUp.create` | POST | `/api/security/step-up` | — | session | no |
+| `security.stepUp.methods.list` | GET | `/api/security/step-up/methods` | — | session | no |
+| `security.stepUp.passkey.options.create` | POST | `/api/security/step-up/passkey/options` | — | session | no |
+| `security.sudo.delete` | DELETE | `/api/security/sudo` | — | session | no |
+| `security.sudo.list` | GET | `/api/security/sudo` | — | session | no |
 | `setup.admin.create` | POST | `/api/setup/admin` | — | session | no |
 | `setup.edition.create` | POST | `/api/setup/edition` | — | session | no |
 | `setup.mode.create` | POST | `/api/setup/mode` | — | session | no |
@@ -308,6 +338,10 @@
 | `auth.feishu.callback.list` | GET | `/auth/feishu/callback` | — | session | no |
 | `auth.feishu.pending.list` | GET | `/auth/feishu/pending` | — | session | no |
 | `auth.feishu.status.list` | GET | `/auth/feishu/status` | — | session | no |
+| `auth.github.list` | GET | `/auth/github` | — | session | no |
+| `auth.github.callback.list` | GET | `/auth/github/callback` | — | session | no |
+| `auth.github.status.list` | GET | `/auth/github/status` | — | session | no |
+| `auth.github.unbind.create` | POST | `/auth/github/unbind` | — | session | no |
 | `auth.login.create` | POST | `/auth/login` | — | session | no |
 | `auth.login.2fa.create` | POST | `/auth/login/2fa` | — | session | no |
 | `auth.logout.list` | GET | `/auth/logout` | — | session | no |
@@ -316,6 +350,7 @@
 | `auth.passport.callback.list` | GET | `/auth/passport/callback` | — | session | no |
 | `auth.passport.cancel` | GET | `/auth/passport/cancel` | — | session | no |
 | `auth.passport.redirectUri.list` | GET | `/auth/passport/redirect-uri` | — | session | no |
+| `auth.register.create` | POST | `/auth/register` | — | session | no |
 | `auth.setPassword.create` | POST | `/auth/set-password` | — | session | no |
 | `auth.status.list` | GET | `/auth/status` | — | session | no |
 
@@ -468,6 +503,7 @@
 | `user.alertSettings.update` | PUT | `/api/user/alert-settings` | `notifications.write` | api_key, session | no |
 | `user.alertSettings.test` | POST | `/api/user/alert-settings/test` | `notifications.write` | api_key, session | no |
 | `user.hookNotifyRules.list` | GET | `/api/user/hook-notify-rules` | `notifications.read` | api_key, session | no |
+| `user.hookNotifyRules.digest.update` | PUT | `/api/user/hook-notify-rules/digest` | `notifications.write` | api_key, session | no |
 | `user.hookNotifyRules.pushEnabled.update` | PUT | `/api/user/hook-notify-rules/push-enabled` | `notifications.write` | api_key, session | no |
 | `user.hookNotifyRules.selection.update` | PUT | `/api/user/hook-notify-rules/selection` | `notifications.write` | api_key, session | no |
 | `user.notificationSettings.list` | GET | `/api/user/notification-settings` | `notifications.read` | api_key, session | no |
@@ -487,6 +523,8 @@
 | operationId | Method | Path | Permission | Auth | Streaming |
 | --- | --- | --- | --- | --- | --- |
 | `wellKnown.oauthAuthorizationServer.list` | GET | `/.well-known/oauth-authorization-server` | — | public | no |
+| `wellKnown.oauthProtectedResource.list` | GET | `/.well-known/oauth-protected-resource` | — | public | no |
+| `wellKnown.oauthProtectedResource.mcp.list` | GET | `/.well-known/oauth-protected-resource/mcp` | — | public | no |
 | `oauth.authorizations.list` | GET | `/oauth/authorizations` | — | session | no |
 | `oauth.authorizations.revoke` | POST | `/oauth/authorizations/revoke` | — | session | no |
 | `oauth.authorize.list` | GET | `/oauth/authorize` | — | session | no |
@@ -499,6 +537,7 @@
 | `oauth.device.code.create` | POST | `/oauth/device/code` | — | public | no |
 | `oauth.githubActions.create` | POST | `/oauth/github-actions` | — | session | no |
 | `oauth.me.list` | GET | `/oauth/me` | — | oauth | no |
+| `oauth.register.create` | POST | `/oauth/register` | — | public | no |
 | `oauth.revoke` | POST | `/oauth/revoke` | — | public | no |
 | `oauth.token.create` | POST | `/oauth/token` | — | public | no |
 
@@ -536,4 +575,7 @@
 | `user.modelTrace.jobs.byId.get` | GET | `/api/user/model-trace/jobs/:id` | — | session | no |
 | `user.modelTrace.jobs.byId.cancel` | POST | `/api/user/model-trace/jobs/:id/cancel` | — | session | no |
 | `user.modelTrace.targets.list` | GET | `/api/user/model-trace/targets` | — | session | no |
+| `mcp.delete` | DELETE | `/mcp` | — | api_key, oauth | no |
+| `mcp.list` | GET | `/mcp` | — | api_key, oauth | no |
+| `mcp.create` | POST | `/mcp` | — | api_key, oauth | no |
 

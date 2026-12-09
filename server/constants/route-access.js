@@ -20,6 +20,9 @@ const SESSION_ONLY = [
   /^\/oauth\/authorizations(?:\/|$)/,
   /^\/api\/user\/model-trace(?:\/|$)/,
   /^\/api\/connectors(?:\/|$)/,
+  // Step-up and sudo grants bind to the browser session, so an API Key can
+  // never satisfy them.
+  /^\/api\/security(?:\/|$)/,
 ];
 
 // Existing oauthBearer endpoints validate raw API keys themselves, including

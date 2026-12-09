@@ -1604,7 +1604,7 @@
         {
           "id": "admin.settings.write",
           "name": "修改系统设置",
-          "description": "设置、额度配置、数据保留和飞书登录",
+          "description": "设置、额度配置、数据保留和登录配置",
           "adminOnly": true,
           "routes": [
             {
@@ -1641,6 +1641,18 @@
               "methods": [
                 "PUT"
               ],
+              "path": "/api/admin/github-login"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
+              "path": "/api/admin/account-settings"
+            },
+            {
+              "methods": [
+                "PUT"
+              ],
               "path": "/api/admin/agent-web"
             },
             {
@@ -1654,7 +1666,7 @@
         {
           "id": "admin.settings.read",
           "name": "读取系统设置",
-          "description": "设置、额度配置、数据保留和飞书登录",
+          "description": "设置、额度配置、数据保留和登录配置",
           "adminOnly": true,
           "routes": [
             {
@@ -1686,6 +1698,18 @@
                 "GET"
               ],
               "path": "/api/admin/feishu-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/github-login"
+            },
+            {
+              "methods": [
+                "GET"
+              ],
+              "path": "/api/admin/account-settings"
             },
             {
               "methods": [
