@@ -28,10 +28,10 @@ test('通知相关设置合并为单一分类入口', () => {
   assert.match(html, /站内通知、Bark 推送与客户端事件/);
 });
 
-test('通知分组包含 Bark、事件推送、Harness Hook 与我的通知', () => {
+test('通知分组包含 Bark、事件推送、合并推送、Harness Hook 与我的通知', () => {
   const sections = html.match(/content-section settings-section settings-category-notifications/g) || [];
   assert.equal(sections.length, 4);
-  for (const marker of ['id="barkEnabled"', 'id="hookNotifyPushEnabled"', 'class="harness-hook-list"', 'id="notificationsList"']) {
+  for (const marker of ['id="barkEnabled"', 'id="hookNotifyPushEnabled"', 'id="hookNotifyDigestEnabled"', 'class="harness-hook-list"', 'id="notificationsList"']) {
     assert.ok(html.includes(marker), `missing ${marker}`);
   }
 });
@@ -46,7 +46,7 @@ test('Harness Hook 区块覆盖五个 P1 harness 且命令可复制', () => {
   assert.match(settingsJs, /copyHarnessHookCommand\(cli\)/);
   assert.match(settingsJs, /\/api\/client-events\/live\?window=86400/);
   assert.match(settingsJs, /refreshHarnessHookStatus\(\)/);
-  assert.match(html, /\/js\/app\/settings\.js\?v=notifications-20261209/);
+  assert.match(html, /\/js\/app\/settings\.js\?v=hook-digest-20261209/);
 });
 
 test('新增文案在中英文目录中都有条目', () => {
@@ -61,6 +61,11 @@ test('新增文案在中英文目录中都有条目', () => {
     '已刷新',
     '已复制安装命令',
     '安装默认仅预览（dry-run），加 --yes 才会写入；卸载使用',
+    '合并推送',
+    '开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。',
+    '工具调用（仅计入摘要）',
+    '已开启合并推送',
+    '已关闭合并推送',
   ];
   for (const key of keys) {
     assert.equal(typeof zh[key], 'string', `zh missing: ${key}`);
@@ -68,4 +73,5 @@ test('新增文案在中英文目录中都有条目', () => {
   }
   assert.equal(en['Harness Hook 上报'], 'Harness Hook Reporting');
   assert.equal(en['复制命令'], 'Copy command');
+  assert.equal(en['合并推送'], 'Digest notifications');
 });

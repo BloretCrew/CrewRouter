@@ -564,6 +564,8 @@ async function ensureHookNotifyRules() {
   try {
     // 总开关默认关，避免所有用户被事件推送轰炸
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS hook_notify_push_enabled BOOLEAN DEFAULT FALSE`);
+    // 合并推送默认开：连续事件在安静窗口后合成一条摘要，避免积压补发时逐条轰炸。
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS hook_notify_digest_enabled BOOLEAN DEFAULT TRUE`);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS hook_notify_rules (
         id BIGSERIAL PRIMARY KEY,
@@ -577,6 +579,55 @@ async function ensureHookNotifyRules() {
       )
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_hook_notify_rules_user ON hook_notify_rules(user_id, enabled)');
+    // 合并窗口计数：一行 = 某用户某 Harness 某类别待发送的数量。
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS hook_notify_digest (
+        id BIGSERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        harness TEXT NOT NULL,
+        category TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        first_event_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_event_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        claimed_at TIMESTAMPTZ,
+        UNIQUE (user_id, harness, category)
+      )
+    `);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_hook_notify_digest_flush ON hook_notify_digest(last_event_at) WHERE claimed_at IS NULL`);
+    // 单条事件直接发完整内容：记录最后一条事件的快照，供摘要窗口内仅一条时使用。
+    await pool.query(`ALTER TABLE hook_notify_digest ADD COLUMN IF NOT EXISTS last_event JSONB`);
+    // 旧默认订阅只有 session_end + notification：补发时逐条轰炸，却收不到任务完成与错误。
+    // 只迁移仍是旧默认组合的用户（全部启用事件都属于旧集合），避免覆盖用户自定义选择。
+    const legacy = await pool.query(`
+      SELECT user_id FROM hook_notify_rules
+       WHERE enabled = TRUE
+       GROUP BY user_id
+      HAVING bool_and(event_type IN ('session_end', 'notification'))
+    `);
+    const legacyUserIds = legacy.rows.map(row => row.user_id);
+    if (legacyUserIds.length) {
+      await pool.query(`
+        INSERT INTO hook_notify_rules (user_id, name, harness, event_type, tool_name_pattern, enabled)
+        SELECT DISTINCT r.user_id, '', r.harness, e.event_type, '', TRUE
+          FROM hook_notify_rules r
+          CROSS JOIN (VALUES ('tool_use_failure'), ('response_stop_failure')) AS e(event_type)
+         WHERE r.user_id = ANY($1::int[])
+           AND r.enabled = TRUE
+           AND r.event_type = 'session_end'
+           AND NOT EXISTS (
+             SELECT 1 FROM hook_notify_rules n
+              WHERE n.user_id = r.user_id AND n.harness = r.harness
+                AND n.event_type = e.event_type AND n.enabled = TRUE
+           )
+      `, [legacyUserIds]);
+      await pool.query(`
+        UPDATE hook_notify_rules
+           SET event_type = 'response_stop'
+         WHERE user_id = ANY($1::int[])
+           AND enabled = TRUE
+           AND event_type = 'session_end'
+      `, [legacyUserIds]);
+    }
     Logger.info('[迁移] hook 事件通知规则表已就绪');
   } catch (err) {
     Logger.error(`[迁移] hook 通知规则表迁移跳过: ${err.message}`);

@@ -326,7 +326,7 @@ test('user settings show readable profile/signature fields and edit the complete
     if (path === '/api/user/signature') return { enabled: true, template: 'Hello {{username}}', defaults: { variables: [{ name: 'username' }, { name: 'model' }] } };
     if (path === '/auth/me') return { username: 'alice', email: 'alice@example.test', avatar: 'https://example.test/avatar.png' };
     if (path === '/api/user/plugin-pref-optin') return { optedIn: true };
-    if (path === '/api/user/hook-notify-rules') return { pushEnabled: true, selection: { harnesses: ['codex'], eventTypes: ['tool_use'] } };
+    if (path === '/api/user/hook-notify-rules') return { pushEnabled: true, digest: { enabled: true, windowSeconds: 60 }, selection: { harnesses: ['codex'], eventTypes: ['tool_use'] } };
     if (path === '/api/user/notification-settings') return { barkEnabled: true, barkServerKey: 'private-bark-token', barkEndpoint: 'https://api.day.app', notifyQuota: true, notifyErrors: false };
     if (path === '/api/user/notifications') return [{ id: 1, title: '额度不足', body: 'Quota low', read_at: null, created_at: '2026-11-25T00:00:00Z' }];
     return {};
@@ -343,6 +343,7 @@ test('user settings show readable profile/signature fields and edit the complete
   assert.ok(data.sections[4].rows.some(row => row.label.includes('已授权')));
   assert.ok(data.sections[5].rows.some(row => row.label === '客户端：Codex'));
   assert.ok(data.sections[5].rows.some(row => row.label === '事件：工具调用'));
+  assert.ok(data.sections[5].rows.some(row => row.label === '合并推送：已开启（安静 60 秒）'));
   assert.ok(data.sections.find(section => section.title === '网页专属设置').rows.some(row => row.label === '全局代理池（网页网络设置）' && /供应商选择“代理池”模式并启用后才生效/.test(row.detail)));
   assert.ok(data.sections.find(section => section.title === '网页专属设置').rows.some(row => row.label.includes('界面背景与主题')));
   const notificationEdit = data.actions.find(action => action.label === '编辑通知设置');
@@ -381,6 +382,12 @@ test('user settings show readable profile/signature fields and edit the complete
   assert.equal(calls.some(call => call.path.endsWith('/push-enabled')), false);
   await pushToggle.run({ confirm: async () => true, notify() {}, refresh: async () => {} });
   assert.deepEqual(calls.find(call => call.path.endsWith('/push-enabled')).options.body, { enabled: false });
+
+  const digestToggle = data.actions.find(action => action.label === '关闭合并推送');
+  await digestToggle.run({ confirm: async () => false, notify() {}, refresh: async () => {} });
+  assert.equal(calls.some(call => call.path.endsWith('/digest')), false);
+  await digestToggle.run({ confirm: async () => true, notify() {}, refresh: async () => {} });
+  assert.deepEqual(calls.find(call => call.path.endsWith('/digest')).options.body, { enabled: false });
 
   const selectionAction = data.actions.find(action => action.label === '选择事件推送范围');
   const selectionChoices = ['claude_code', '__done__', 'session_start', '__done__'];

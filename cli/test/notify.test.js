@@ -19,6 +19,7 @@ function startServer() {
   let notifications = { barkEnabled: false, barkServerKey: '', barkEndpoint: 'https://api.day.app', notifyQuota: true, notifyErrors: true };
   let rules = {
     pushEnabled: false,
+    digest: { enabled: true, windowSeconds: 60 },
     selection: { harnesses: [], eventTypes: [] },
     available: {
       harnesses: ['claude_code', 'codex', 'grok', 'opencode', 'qwen_code', 'hermes', 'openclaw', 'deepseek_harness'],
@@ -49,6 +50,10 @@ function startServer() {
       if (url.pathname === '/api/user/hook-notify-rules/push-enabled' && req.method === 'PUT') {
         rules = { ...rules, pushEnabled: body.enabled === true };
         return json(200, { success: true, pushEnabled: rules.pushEnabled });
+      }
+      if (url.pathname === '/api/user/hook-notify-rules/digest' && req.method === 'PUT') {
+        rules = { ...rules, digest: { ...rules.digest, enabled: body.enabled === true } };
+        return json(200, { success: true, digest: { enabled: rules.digest.enabled } });
       }
       if (url.pathname === '/api/user/hook-notify-rules/selection' && req.method === 'PUT') {
         rules = { ...rules, selection: { harnesses: body.harnesses || [], eventTypes: body.eventTypes || [] } };
@@ -177,6 +182,7 @@ test('notify events maps CLI harness ids, preserves unset dimensions and accepts
     const firstData = parseJson(first);
     assert.deepEqual(firstData.data.events, {
       pushEnabled: true,
+      digest: { enabled: true, windowSeconds: 60 },
       harnesses: ['claude_code', 'codex'],
       eventTypes: ['tool_use', 'prompt_submit'],
     });
@@ -192,6 +198,12 @@ test('notify events maps CLI harness ids, preserves unset dimensions and accepts
     assert.equal(invalid.code, 2);
     assert.match(invalid.stderr, /不支持的事件类型/);
     assert.equal(capture.requests.filter(request => request.path === '/api/user/hook-notify-rules/selection').length, 2);
+
+    const off = await runCli(['notify', 'events', '--digest', 'off', '--json'], { env });
+    assert.equal(off.code, 0, off.stderr);
+    assert.equal(parseJson(off).data.events.digest.enabled, false);
+    const digestWrite = capture.requests.find(request => request.path === '/api/user/hook-notify-rules/digest');
+    assert.deepEqual(digestWrite.body, { enabled: false });
   } finally {
     await new Promise(resolve => capture.server.close(resolve));
     fs.rmSync(cliHome, { recursive: true, force: true });

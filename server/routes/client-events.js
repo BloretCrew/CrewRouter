@@ -21,7 +21,7 @@ const Logger = require('../logger');
 const { HARNESS_SOURCES, normalizeRequestSource } = require('../utils/request-source');
 const { extractEventIdentity } = require('../utils/session-identity');
 const { oauthBearer } = require('../middleware/oauth-bearer');
-const { createNotification, sendBark } = require('../utils/notifications');
+const { notifyHookEvent } = require('../utils/hook-notify');
 
 const HARNESS_SET = new Set(HARNESS_SOURCES);
 const EVENT_TYPES = new Set([
@@ -30,70 +30,6 @@ const EVENT_TYPES = new Set([
   'subagent_start', 'subagent_stop', 'pre_compact', 'post_compact',
 ]);
 const HOOK_HARNESSES = Object.freeze(['claude_code', 'codex', 'qwen_code', 'grok', 'opencode']);
-
-// ---------- 事件推送（订阅规则命中 → 站内通知 + Bark） ----------
-// 频控：同 (userId, harness, sessionId, event) 60 秒内只推一次（内存即可，重启清零可接受）
-const pushRateLimitMap = new Map();
-const PUSH_RATE_LIMIT_MS = 60 * 1000;
-
-// 工具名 glob 匹配：'*' 通配任意串，其余字符按字面匹配
-function globMatch(pattern, value) {
-  const p = String(pattern || '').trim();
-  if (!p || p === '*') return true;
-  if (!value) return false;
-  const regex = new RegExp('^' + p.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
-  return regex.test(String(value));
-}
-
-async function notifyHookEvent({ userId, harness, event, sessionId, toolName, cwd }) {
-  // 总开关关 → 跳过
-  const setting = await pool.query(
-    'SELECT hook_notify_push_enabled FROM users WHERE id = $1', [userId]
-  );
-  if (!setting.rows[0] || setting.rows[0].hook_notify_push_enabled !== true) return;
-
-
-  // 单条 SQL 取全部启用规则，JS 侧逐条匹配
-  const rules = await pool.query(
-    `SELECT id, harness, event_type, tool_name_pattern FROM hook_notify_rules
-      WHERE user_id = $1 AND enabled = TRUE`,
-    [userId]
-  );
-  const matched = (rules.rows || []).find(r =>
-    (r.harness === '*' || r.harness === harness) &&
-    (r.event_type === '*' || r.event_type === event) &&
-    globMatch(r.tool_name_pattern, toolName)
-  );
-  if (!matched) return;
-
-  // 频控键：无 sessionId 时退化为 (userId, harness, event)
-  const rateKey = `${userId}|${harness}|${sessionId || ''}|${event}`;
-  const now = Date.now();
-  const last = pushRateLimitMap.get(rateKey) || 0;
-  if (now - last < PUSH_RATE_LIMIT_MS) return;
-  pushRateLimitMap.set(rateKey, now);
-  // 防 Map 无界增长：只保留最近 2000 个键
-  if (pushRateLimitMap.size > 2000) {
-    for (const k of pushRateLimitMap.keys()) {
-      pushRateLimitMap.delete(k);
-      if (pushRateLimitMap.size <= 1000) break;
-    }
-  }
-
-  const titleParts = [harness];
-  if (event === 'tool_use') titleParts.push(toolName || 'tool_use');
-  else titleParts.push(event);
-  const bodyParts = [
-    sessionId ? `session: ${String(sessionId).slice(0, 24)}` : '',
-    toolName ? `tool: ${String(toolName).slice(0, 64)}` : '',
-    cwd ? `cwd: ...${String(cwd).slice(-64)}` : '',
-  ].filter(Boolean);
-
-  await createNotification(userId, 'hook_event', `[CrewRouter] ${titleParts.join(' · ')}`, bodyParts.join('\n') || event, {
-    harness, event, sessionId, toolName,
-  });
-  await sendBark(userId, `[CrewRouter] ${titleParts.join(' · ')}`, bodyParts.join('\n') || event);
-}
 
 function strOrNull(v, maxLen = 512) {
   if (typeof v !== 'string' || v.length === 0) return null;
@@ -142,10 +78,12 @@ function createClientEventsRouter({
       return res.status(400).json({ ok: false, error: 'invalid event' });
     }
 
+    let notifyDetail = null;
     try {
       await ensureSchema(eventPool);
       // 控制体积：hook 原始输入可能很大（如 Bash 命令全文），截断保护。
       const payload = safeDetail(body.detail);
+      notifyDetail = payload;
       if (body.machine_id) payload.machine_id = strOrNull(body.machine_id, 32);
       if (body.machine_name) payload.machine_name = strOrNull(body.machine_name, 64);
       if (body.tool_use_id) payload.tool_use_id = strOrNull(body.tool_use_id, 128);
@@ -177,6 +115,7 @@ function createClientEventsRouter({
         sessionId: identity.sessionId,
         toolName: strOrNull(body.tool_name, 128),
         cwd: strOrNull(body.cwd, 512),
+        detail: notifyDetail || safeDetail(body.detail),
       }).catch(err => Logger.warn(`[客户端事件] 事件推送失败: ${err.message}`));
     }
     // 无 event_id 的旧客户端仍保持 fail-open；幂等事件的错误已明确报告。

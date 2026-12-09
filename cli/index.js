@@ -15,7 +15,7 @@ const VALUE_FLAGS = new Set([
   'port', 'host', 'config', 'days', 'page', 'page-size', 'lines', 'search',
   'expires-in', 'expiresIn', 'model', 'otp', 'timeout',
   'domain', 'dir', 'image', 'edition', 'auth-mode', 'admin-user', 'admin-email', 'admin-pass', 'out',
-  'harness', 'event', 'key', 'endpoint', 'quota', 'errors', 'harnesses', 'event-types', 'limit',
+  'harness', 'event', 'key', 'endpoint', 'quota', 'errors', 'harnesses', 'event-types', 'digest', 'limit',
 ]);
 
 function parseArgs(argv) {

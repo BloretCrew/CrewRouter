@@ -284,24 +284,27 @@
 
     async clearNotifications() { await fetch('/api/user/notifications', { method: 'DELETE' }); await this.loadNotifications(); },
 
-    // ========== 事件通知（简化：仅总开关） ==========
+    // ========== 事件通知（总开关 + 合并推送） ==========
     async loadHookNotifySettings() {
       const toggle = document.getElementById('hookNotifyPushEnabled');
+      const digestToggle = document.getElementById('hookNotifyDigestEnabled');
       if (!toggle) return;
       try {
         const res = await fetch('/api/user/hook-notify-rules');
         const data = await res.json();
         toggle.checked = data.pushEnabled === true;
+        if (digestToggle) digestToggle.checked = data.digest?.enabled !== false;
         this._hookNotifySelection = data.selection || { harnesses: [], eventTypes: [] };
       } catch (error) {
         toggle.checked = false;
+        if (digestToggle) digestToggle.checked = true;
         this._hookNotifySelection = { harnesses: [], eventTypes: [] };
       }
     },
 
     showHookNotifySelection() {
       const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'openclaw', 'deepseek_harness', 'hermes'];
-      const events = [['session_start', t('会话开始')], ['session_end', t('会话结束')], ['prompt_submit', t('用户提问')], ['tool_use', t('工具调用')], ['notification', t('客户端通知')], ['response_stop', t('回复完成')], ['subagent_stop', t('子代理结束')], ['pre_compact', t('即将压缩')]];
+      const events = [['session_start', t('会话开始')], ['session_end', t('会话结束')], ['prompt_submit', t('用户提问')], ['tool_use', t('工具调用（仅计入摘要）')], ['notification', t('客户端通知')], ['response_stop', t('回复完成')], ['subagent_stop', t('子代理结束')], ['pre_compact', t('即将压缩')]];
       const sel = this._hookNotifySelection || { harnesses: [], eventTypes: [] };
       const hWrap = document.getElementById('hookNotifyHarnessChecks');
       const eWrap = document.getElementById('hookNotifyEventChecks');
@@ -346,6 +349,22 @@
         this.showToast(enabled ? t('事件通知已开启') : t('事件通知已关闭'), 'success');
       } catch (error) {
         const toggle = document.getElementById('hookNotifyPushEnabled');
+        if (toggle) toggle.checked = !enabled;
+        this.showToast(error.message || t('保存失败'), 'error');
+      }
+    },
+
+    async toggleHookNotifyDigest(enabled) {
+      try {
+        const res = await fetch('/api/user/hook-notify-rules/digest', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!enabled })
+        });
+        if (!res.ok) throw new Error(t('保存失败'));
+        this.showToast(enabled ? t('已开启合并推送') : t('已关闭合并推送'), 'success');
+      } catch (error) {
+        const toggle = document.getElementById('hookNotifyDigestEnabled');
         if (toggle) toggle.checked = !enabled;
         this.showToast(error.message || t('保存失败'), 'error');
       }

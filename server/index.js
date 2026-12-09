@@ -913,8 +913,10 @@ async function startServer(options = {}) {
           agg.startDailyAggScheduler();
           agg.startRetentionScheduler();
           backgroundHandles.push(require('./utils/policy/scheduler').startPolicyScheduler());
+          require('./utils/hook-notify').startHookNotifyDigestScheduler();
           Logger.info('[每日聚合] 调度器已启动');
           Logger.info('[保留调度] 调度器已启动（每日 04:05）');
+          Logger.info('[Hook通知] 合并推送调度器已启动');
         } catch (err) {
           Logger.warn(`[每日聚合] 调度器启动失败: ${err.message}`);
         }
@@ -987,6 +989,7 @@ function stopServer() {
     stopLoadedModule('./utils/stats-reporter', 'stopStatsReporter'),
     stopLoadedModule('./utils/plugin-store-updater', 'stop'),
     stopLoadedModule('./utils/usage-agg', 'stopUsageAggSchedulers'),
+    stopLoadedModule('./utils/hook-notify', 'stopHookNotifyDigestScheduler'),
     stopLoadedModule('./utils/retention-runner', 'waitForActiveTask'),
     stopLoadedModule('./utils/policy/scheduler', 'stopPolicyScheduler'),
   ]);

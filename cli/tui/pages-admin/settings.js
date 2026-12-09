@@ -25,6 +25,9 @@ module.exports = (runtime, adminOnly) => ({
         const managedHooks = localHooks.filter(item => item.managed);
         const togglePluginOptinAction = { label: pluginOptedIn ? '关闭插件偏好授权' : '允许插件读取我的偏好', disabled: pluginOptinResult.status === 'rejected', run: async ctx => { if (pluginOptinResult.status === 'rejected') return; const enabled = !pluginOptedIn; if (!await ctx.confirm(enabled ? '允许插件读取偏好' : '撤销插件偏好授权', enabled ? '拥有 preferences:read 权限的已安装插件将可以读取你的界面偏好。' : '插件将立即失去读取界面偏好的权限。')) return; await api('/api/user/plugin-pref-optin', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '插件偏好读取已授权。' : '插件偏好授权已撤销。'); await ctx.refresh(); } };
         const toggleHookPushAction = { label: hookSettings.pushEnabled ? '关闭事件推送' : '开启事件推送', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const enabled = hookSettings.pushEnabled !== true; if (!await ctx.confirm(enabled ? '开启事件推送' : '关闭事件推送', enabled ? '已选择的客户端事件将推送到站内通知；Bark 推送还需配置并开启 Bark。' : '客户端上报事件将不再触发通知。')) return; await api('/api/user/hook-notify-rules/push-enabled', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '事件推送已开启。' : '事件推送已关闭。'); await ctx.refresh(); } };
+        const digestEnabled = hookSettings.digest?.enabled !== false;
+        const digestWindow = Number(hookSettings.digest?.windowSeconds) > 0 ? Number(hookSettings.digest.windowSeconds) : 60;
+        const toggleHookNotifyDigestAction = { label: digestEnabled ? '关闭合并推送' : '开启合并推送', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const enabled = !digestEnabled; if (!await ctx.confirm(enabled ? '开启合并推送' : '关闭合并推送', enabled ? `连续事件会在安静 ${digestWindow} 秒后合并成一条中文摘要；工具调用只计入摘要，不单独推送。` : '客户端事件将逐条推送通知，可能一次收到大量消息。')) return; await api('/api/user/hook-notify-rules/digest', { method: 'PUT', body: { enabled } }); ctx.notify(enabled ? '合并推送已开启。' : '合并推送已关闭。'); await ctx.refresh(); } };
         const editNotificationAction = { label: notificationResult.status === 'rejected' ? '编辑通知设置（不可用）' : '编辑通知设置', toolbar: 'page', disabled: notificationResult.status === 'rejected', run: async ctx => {
             const values = await ctx.form('编辑通知设置', [
               { name: 'barkEnabled', label: '启用 Bark 通知', type: 'boolean', value: notificationSettings.barkEnabled === true },
@@ -122,10 +125,12 @@ module.exports = (runtime, adminOnly) => ({
           ] },
           { title: '事件通知', description: '客户端上报的事件可推送到站内通知与 Bark。', hideRows: true, cardPickTitle: '事件通知', cards: [
             { ...kpiCard({ label: '事件推送总开关', value: hookSettings.pushEnabled === true ? '已开启' : '已关闭', borderFg: hookSettings.pushEnabled === true ? 'sage' : 'line', valueFg: hookSettings.pushEnabled === true ? 'sage' : 'mute', extraLines: [{ spans: [{ text: `[ Enter ${hookSettings.pushEnabled ? '关闭' : '开启'} ]`, fg: 'rose' }] }] }), run: toggleHookPushAction.run },
+            { ...kpiCard({ label: '合并推送', value: digestEnabled ? '已开启' : '已关闭', detail: digestEnabled ? `安静 ${digestWindow} 秒后合并成一条摘要` : '逐条推送，可能一次收到多条', borderFg: digestEnabled ? 'sage' : 'line', valueFg: digestEnabled ? 'sage' : 'mute', extraLines: [{ spans: [{ text: `[ Enter ${digestEnabled ? '关闭' : '开启'} ]`, fg: 'rose' }] }] }), run: toggleHookNotifyDigestAction.run },
             kpiCard({ label: '订阅客户端', value: harnessLabel, borderFg: 'line', valueFg: 'fg' }),
             kpiCard({ label: '订阅事件', value: hookEventsLabel, borderFg: 'line', valueFg: 'fg' }),
           ], rows: [
             { label: `事件推送总开关：${hookSettings.pushEnabled === true ? '已开启' : '已关闭'}` },
+            { label: `合并推送：${digestEnabled ? `已开启（安静 ${digestWindow} 秒）` : '已关闭'}`, detail: digestEnabled ? '连续事件会合并成一条中文摘要，工具调用只计入摘要。' : '每条匹配事件都会立即推送。' },
             { label: `客户端：${harnessLabel}` },
             { label: `事件：${hookEventsLabel}`, detail: '支持会话开始/结束、用户提问、工具调用/失败、权限拒绝、客户端通知、回复完成/中断、子代理开始/结束、压缩前后；留空表示全部。' },
             { label: `本地 Harness Hook：${managedHooks.length}/${localHooks.length} 已接入`, detail: `待上报 ${hookSpool.count} 条（${hookSpool.bytes} 字节）· ${hookSpool.dir || 'spool 目录未知'}\n${localHooks.map(item => `${item.name}：${item.managed ? '已接入' : item.detected ? '未接入' : '未检测到'}`).join(' · ')}` },
@@ -144,6 +149,7 @@ module.exports = (runtime, adminOnly) => ({
         ], actions: [
           togglePluginOptinAction,
           toggleHookPushAction,
+          toggleHookNotifyDigestAction,
           { label: '选择事件推送范围', disabled: hookResult.status === 'rejected', run: async ctx => { if (hookResult.status === 'rejected') return; const harnesses = availableHarnesses; const events = availableEvents; const selectedHarnesses = new Set((hookSelection.harnesses || []).filter(value => value !== '*')); const selectedEvents = new Set((hookSelection.eventTypes || []).filter(value => value !== '*')); const selectSet = async (title, values, selected, labels) => { while (true) { const value = await ctx.choose(title, [...values.map(id => ({ label: `${selected.has(id) ? '☑' : '☐'} ${labels[id] || id}`, value: id })), { label: `完成选择（${selected.size} 项）`, value: '__done__' }], { description: '不选择任何项表示全部。' }); if (value === null) return false; if (value === '__done__') return true; if (selected.has(value)) selected.delete(value); else selected.add(value); } }; if (!await selectSet('选择接收事件的客户端', harnesses, selectedHarnesses, harnessNames)) return; if (!await selectSet('选择要推送的事件', events, selectedEvents, hookEventNames)) return; const nextHarnesses = [...selectedHarnesses]; const nextEvents = [...selectedEvents]; if (!await ctx.confirm('保存事件推送范围', `客户端：${nextHarnesses.length ? nextHarnesses.map(value => harnessNames[value]).join('、') : '全部'}\n事件：${nextEvents.length ? nextEvents.map(value => hookEventNames[value] || value).join('、') : '全部支持事件'}`)) return; await api('/api/user/hook-notify-rules/selection', { method: 'PUT', body: { harnesses: nextHarnesses, eventTypes: nextEvents } }); ctx.notify('事件推送范围已保存。'); await ctx.refresh(); } },
           { label: '安装本地 Harness Hook', disabled: localHooks.length === 0 || localHooks.every(item => item.managed), run: async ctx => {
             if (!localHooks.length) return;

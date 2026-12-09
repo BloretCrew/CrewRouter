@@ -58,6 +58,7 @@ Bark 选项：
 
 事件选项：
   --enabled | --disabled           事件推送总开关
+  --digest on|off                  合并推送：安静窗口后合并成一条中文摘要
   --harnesses LIST|all             客户端，如 claude-code,codex；all 表示全部
   --event-types LIST|all           事件类型；all 表示全部
   --json                           输出 JSON
@@ -186,9 +187,19 @@ function printNotificationLines(settings) {
   console.log(`通知偏好：额度不足${settings.notifyQuota === false ? '关闭' : '开启'} · 请求异常${settings.notifyErrors === false ? '关闭' : '开启'}`);
 }
 
+function digestView(rules) {
+  const digest = rules && rules.digest ? rules.digest : {};
+  return {
+    enabled: digest.enabled !== false,
+    windowSeconds: Number(digest.windowSeconds) > 0 ? Number(digest.windowSeconds) : 60,
+  };
+}
+
 function printEventLines(rules) {
   const selection = rules && rules.selection ? rules.selection : {};
+  const digest = digestView(rules);
   console.log(`事件推送：${rules && rules.pushEnabled === true ? '已开启' : '已关闭'}`);
+  console.log(`合并推送：${digest.enabled ? `已开启（安静 ${digest.windowSeconds} 秒）` : '已关闭'}`);
   console.log(`客户端：${harnessText(selection.harnesses)}`);
   console.log(`事件：${eventText(selection.eventTypes)}`);
 }
@@ -235,6 +246,7 @@ async function statusCommand(args, { json = false } = {}) {
     notifications: settings ? serverView(settings) : null,
     events: rules ? {
       pushEnabled: rules.pushEnabled === true,
+      digest: digestView(rules),
       harnesses: (rules.selection && rules.selection.harnesses) || [],
       eventTypes: (rules.selection && rules.selection.eventTypes) || [],
       available: rules.available || null,
@@ -345,17 +357,21 @@ async function barkCommand(args, { json = false } = {}) {
 async function eventsCommand(args, { json = false } = {}) {
   const context = createContext(args);
   await ensureAuthenticated(context);
-  const flags = ['enabled', 'enable', 'disabled', 'disable', 'harnesses', 'event-types'];
+  const flags = ['enabled', 'enable', 'disabled', 'disable', 'digest', 'harnesses', 'event-types'];
   if (!hasAnyFlag(args, flags)) {
-    throw parseError('请至少指定一项事件推送设置，例如 --enabled、--harnesses claude-code、--event-types tool_use');
+    throw parseError('请至少指定一项事件推送设置，例如 --enabled、--digest off、--harnesses claude-code、--event-types response_stop');
   }
   const current = await fetchHookRules(context.client);
   const available = current.available || {};
   const harnesses = normalizeHarnesses(splitList(args.harnesses), available.harnesses);
   const eventTypes = normalizeEventTypes(splitList(args['event-types']), available.eventTypes);
   const enabled = enabledFlag(args);
+  const digest = parseSwitch(args.digest, digestView(current).enabled, '--digest');
   if (enabled !== undefined) {
     await context.client.put('/api/user/hook-notify-rules/push-enabled', { enabled });
+  }
+  if (digest !== digestView(current).enabled) {
+    await context.client.put('/api/user/hook-notify-rules/digest', { enabled: digest });
   }
   let selection = current.selection || { harnesses: [], eventTypes: [] };
   if (harnesses !== undefined || eventTypes !== undefined) {
@@ -365,14 +381,17 @@ async function eventsCommand(args, { json = false } = {}) {
     };
     await context.client.put('/api/user/hook-notify-rules/selection', selection);
   }
+  const nextDigest = digestView(current);
   const data = {
     pushEnabled: enabled === undefined ? current.pushEnabled === true : enabled,
+    digest: { enabled: digest === undefined ? nextDigest.enabled : digest, windowSeconds: nextDigest.windowSeconds },
     harnesses: selection.harnesses || [],
     eventTypes: selection.eventTypes || [],
   };
   if (json) { printJson(success(context.profileName, { events: data })); return 0; }
   console.log(green('事件推送设置已更新。'));
   console.log(`事件推送：${data.pushEnabled ? '已开启' : '已关闭'}`);
+  console.log(`合并推送：${data.digest.enabled ? `已开启（安静 ${data.digest.windowSeconds} 秒）` : '已关闭'}`);
   console.log(`客户端：${harnessText(data.harnesses)}`);
   console.log(`事件：${eventText(data.eventTypes)}`);
   return 0;

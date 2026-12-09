@@ -28,7 +28,7 @@ router.get('/hook-notify-rules', requireAuth, async (req, res) => {
   try {
     const uid = req.authUser.id;
     const setting = await pool.query(
-      'SELECT hook_notify_push_enabled FROM users WHERE id = $1', [uid]);
+      'SELECT hook_notify_push_enabled, hook_notify_digest_enabled FROM users WHERE id = $1', [uid]);
     const rules = await pool.query(
       `SELECT DISTINCT harness, event_type FROM hook_notify_rules
         WHERE user_id = $1 AND enabled = TRUE`,
@@ -46,6 +46,10 @@ router.get('/hook-notify-rules', requireAuth, async (req, res) => {
     }
     res.json({
       pushEnabled: setting.rows[0]?.hook_notify_push_enabled === true,
+      digest: {
+        enabled: setting.rows[0]?.hook_notify_digest_enabled !== false,
+        windowSeconds: Math.round(require('../utils/hook-notify').digestWindowMs() / 1000),
+      },
       rules: [],
       selection: { harnesses: [...harnesses], eventTypes: [...eventTypes] },
       available: { harnesses: [...HARNESS_SOURCES], eventTypes: [...EVENT_TYPES] },
@@ -67,6 +71,21 @@ router.put('/hook-notify-rules/push-enabled', requireAuth, async (req, res) => {
     res.json({ success: true, pushEnabled: enabled });
   } catch (error) {
     Logger.error('[事件通知] 更新失败:', error);
+    res.status(500).json({ error: '更新失败' });
+  }
+});
+
+// PUT 合并推送开关
+router.put('/hook-notify-rules/digest', requireAuth, async (req, res) => {
+  try {
+    const enabled = req.body?.enabled === true;
+    await pool.query(
+      'UPDATE users SET hook_notify_digest_enabled = $2 WHERE id = $1',
+      [req.authUser.id, enabled]
+    );
+    res.json({ success: true, digest: { enabled } });
+  } catch (error) {
+    Logger.error('[事件通知] 更新合并推送失败:', error);
     res.status(500).json({ error: '更新失败' });
   }
 });

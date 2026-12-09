@@ -48,7 +48,7 @@ const HELP_TEXT = `CrewRouter CLI (cr) — 连接远程实例或从本机启动 
 通知与客户端事件（也可用 cr settings）：
   cr notify status [--json]        查看 Bark、事件推送、本地 Hook 与最近上报
   cr notify bark --enabled|--disabled [--key KEY|--key-stdin] [--clear-key] [--endpoint URL] [--quota on|off] [--errors on|off] [--json]
-  cr notify events --enabled|--disabled [--harnesses LIST|all] [--event-types LIST|all] [--json]
+  cr notify events --enabled|--disabled [--digest on|off] [--harnesses LIST|all] [--event-types LIST|all] [--json]
   cr notify test [--json]          发送 Bark 测试通知
   cr notify list [--limit N] [--json]
   cr notify clear --yes            清空站内通知

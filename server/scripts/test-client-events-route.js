@@ -161,6 +161,7 @@ test('hook metadata is persisted in the stored payload and event_id is idempoten
     assert.equal(notified.length, 1);
     assert.equal(notified[0].harness, 'claude_code');
     assert.equal(notified[0].event, 'tool_use');
+    assert.deepEqual(notified[0].detail.tool_input, { command: 'echo hello' });
 
     const duplicate = await request(server, '/api/client-events/', {
       method: 'POST',
