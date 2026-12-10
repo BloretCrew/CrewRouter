@@ -793,6 +793,11 @@ router.get('/threads/:threadId/events', requireAuth, async (req, res) => {
     'X-Accel-Buffering': 'no',
   });
   res.flushHeaders?.();
+  // Proxies may buffer small SSE responses until the stream closes. A retry
+  // hint plus a padding comment forces the first bytes out; clients ignore the
+  // comment and only see the subsequent data frames.
+  res.socket?.setNoDelay?.(true);
+  res.write(`retry: 3000\n:${' '.repeat(2048)}\n\n`);
   let subscriptionId = null;
   let closed = false;
   let deliveredSequence = after;

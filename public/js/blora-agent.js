@@ -1274,6 +1274,67 @@
     stopLocalEvents() {
       this.localEventAbort?.abort();
       this.localEventAbort = null;
+      this.stopLocalTranscriptSync();
+    },
+
+    stopLocalTranscriptSync() {
+      if (this.localTranscriptTimer) {
+        clearInterval(this.localTranscriptTimer);
+        this.localTranscriptTimer = null;
+      }
+    },
+
+    startLocalTranscriptSync(threadId, requestId) {
+      this.stopLocalTranscriptSync();
+      this.localDeltaSuppressed = false;
+      this.localTranscriptTimer = setInterval(() => {
+        this.syncLocalTranscript(threadId, requestId).catch(() => {});
+      }, 1500);
+      this.localTranscriptTimer.unref?.();
+    },
+
+    // SSE can be buffered or dropped by an intermediary. Poll the persisted
+    // thread while a local run is active so the reply still appears and the
+    // streaming state ends even if no event frames reach the browser.
+    async syncLocalTranscript(threadId, requestId) {
+      if (this.localThreadId !== threadId) {
+        this.stopLocalTranscriptSync();
+        return;
+      }
+      const response = await fetch(`/api/connectors/threads/${threadId}`, { credentials: 'same-origin' });
+      if (!response.ok) return;
+      const data = await response.json();
+      const latest = data.latestRun;
+      if (!latest || latest.request_id !== requestId) {
+        this.stopLocalTranscriptSync();
+        return;
+      }
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      const lastUser = messages.map(message => message.role).lastIndexOf('user');
+      const assistant = messages.slice(lastUser + 1).reverse()
+        .find(message => message.role === 'assistant' && message.content);
+      if (assistant && assistant.content !== this.localAssistant) {
+        this.localAssistant = assistant.content;
+        // The snapshot is authoritative from here on; later buffered deltas
+        // must not append the same text again.
+        this.localDeltaSuppressed = true;
+        const last = this.messages[this.messages.length - 1];
+        if (last?.role === 'assistant') last.content = this.localAssistant;
+        else this.messages.push({ role: 'assistant', content: this.localAssistant });
+        this.renderThread();
+      }
+      if (Number.isSafeInteger(data.connectorSequence) && data.connectorSequence > this.localSequence) {
+        this.localSequence = data.connectorSequence;
+      }
+      if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(latest.status)) {
+        this.localStopped = false;
+        this.setStreaming(false);
+        this.localApprovals = [];
+        this.localInputs = [];
+        this.stopLocalEvents();
+        this.renderThread();
+        this.renderConnectorStatus();
+      }
     },
 
     async stopCurrentRun() {
@@ -1335,6 +1396,7 @@
       const abort = new AbortController();
       this.localEventAbort = abort;
       this.currentRequestId = requestId;
+      this.startLocalTranscriptSync(threadId, requestId);
       try {
         const response = await fetch(`/api/connectors/threads/${threadId}/events?after=${encodeURIComponent(this.localSequence || 0)}`, {
           credentials: 'same-origin', headers: { Accept: 'text/event-stream' }, signal: abort.signal,
@@ -1446,12 +1508,14 @@
       if (kind === 'run.event') {
         const canonical = event.event || {};
         if (canonical.type === 'assistant.delta' && typeof canonical.payload?.text === 'string') {
+          if (this.localDeltaSuppressed) return;
           this.localAssistant += canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant' && !last.tool_calls) last.content = this.localAssistant;
           else this.messages.push({ role: 'assistant', content: this.localAssistant });
           this.renderThread();
         } else if (canonical.type === 'assistant.message.completed' && typeof canonical.payload?.text === 'string') {
+          this.localDeltaSuppressed = false;
           this.localAssistant = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant') last.content = this.localAssistant;

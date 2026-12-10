@@ -1,0 +1,93 @@
+'use strict';
+
+// Regression coverage for the local transcript polling fallback in
+// public/js/blora-agent.js. The fallback must show a persisted reply even when
+// SSE frames are buffered or dropped, without appending duplicated deltas.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.resolve(__dirname, '../../public/js/blora-agent.js'), 'utf8');
+const context = vm.createContext({
+  window: {},
+  document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+  console,
+  setInterval,
+  clearInterval,
+  setTimeout,
+  clearTimeout,
+  t: (value) => value,
+  Dom: { escapeHtml: (value) => String(value ?? '') },
+  setHTML: () => {},
+  customElements: { whenDefined: async () => {} },
+  fetch: async () => { throw new Error('unexpected fetch'); },
+});
+vm.runInContext(source, context, { filename: 'blora-agent.js' });
+const page = context.window.BloraAgentPage;
+assert.ok(page, 'BloraAgentPage must be defined');
+
+async function main() {
+  page.localThreadId = 1;
+  page.currentRequestId = 'req_1';
+  page.currentRunId = 'run_1';
+  page.localSequence = 0;
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '' }];
+  page.localAssistant = '';
+  page.localDeltaSuppressed = false;
+  page.renderThread = () => {};
+  page.renderConnectorStatus = () => {};
+  let streaming = null;
+  let stopped = false;
+  page.setStreaming = (value) => { streaming = value; };
+  page.stopLocalEvents = () => { stopped = true; page.stopLocalTranscriptSync(); };
+
+  context.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      latestRun: { request_id: 'req_1', status: 'succeeded' },
+      connectorSequence: 10,
+      messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'full reply' }],
+    }),
+  });
+  await page.syncLocalTranscript(1, 'req_1');
+  assert.equal(page.localAssistant, 'full reply');
+  assert.equal(page.messages.at(-1).content, 'full reply');
+  assert.equal(page.localDeltaSuppressed, true, 'fallback snapshot suppresses buffered deltas');
+  assert.equal(streaming, false);
+  assert.equal(stopped, true);
+  assert.equal(page.localSequence, 10);
+
+  // A buffered delta that reaches the browser after the snapshot must not
+  // duplicate the reply.
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 9,
+    event: { type: 'assistant.delta', payload: { text: 'full reply' } },
+  }, 'req_1');
+  assert.equal(page.localAssistant, 'full reply');
+  assert.equal(page.messages.at(-1).content, 'full reply');
+
+  // Normal streaming still appends incremental deltas.
+  page.localDeltaSuppressed = false;
+  page.localAssistant = '';
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '' }];
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 9,
+    event: { type: 'assistant.delta', payload: { text: 'hello' } },
+  }, 'req_1');
+  assert.equal(page.localAssistant, 'hello');
+  assert.equal(page.messages.at(-1).content, 'hello');
+
+  // The final completed event always wins and releases suppression.
+  page.localDeltaSuppressed = true;
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 10,
+    event: { type: 'assistant.message.completed', payload: { text: 'final' } },
+  }, 'req_1');
+  assert.equal(page.localAssistant, 'final');
+  assert.equal(page.localDeltaSuppressed, false);
+
+  console.log('Local transcript fallback: snapshot, suppression and completion verified.');
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });
