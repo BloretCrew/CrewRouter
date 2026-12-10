@@ -1160,13 +1160,110 @@
         setHTML(thread, `<blora-empty title="${title}" description="${Dom.escapeHtml(description)}"></blora-empty>`);
         return;
       }
-      let html = this.messages.map(message => this.bubbleHtml(message)).join('');
+      let html = this.messagesHtml();
       html += this.localPendingHtml();
       if (this.pendingApproval && !this.messages.some(message => message.tool_call_id === this.pendingApproval.id)) {
         html += this.toolCard(this.pendingApproval.name, JSON.stringify(this.pendingApproval.arguments || {}, null, 2), true, this.pendingApproval.preview);
       }
       setHTML(thread, html);
       thread.scrollTop = thread.scrollHeight;
+    },
+
+    messagesHtml() {
+      // 与本机会话时间线一致：连续工具/思考折叠为摘要行，用户/助手消息作为分段边界。
+      const blocks = [];
+      for (const message of this.messages) {
+        const isActivity = message.role === 'reasoning'
+          || (message.role === 'tool' && message.tool_calls && typeof message.tool_calls === 'object' && message.tool_calls.status);
+        if (!isActivity) {
+          blocks.push({ type: 'message', message });
+          continue;
+        }
+        const last = blocks[blocks.length - 1];
+        if (last && last.type === 'activity') last.items.push(message);
+        else blocks.push({ type: 'activity', items: [message] });
+      }
+      return blocks.map(block => (block.type === 'activity'
+        ? this.activityHtml(block.items)
+        : this.bubbleHtml(block.message))).join('');
+    },
+
+    activityHtml(items) {
+      const tools = items.filter(item => item.role === 'tool');
+      const thoughts = items.filter(item => item.role === 'reasoning');
+      if (!tools.length && thoughts.length >= 2) return this.thinkingSummaryHtml(thoughts);
+      if (tools.length >= 3) return this.toolSummaryHtml(items, tools, thoughts);
+      return items.map(item => (item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item))).join('');
+    },
+
+    toolEvent(message) {
+      const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : {};
+      let args = meta.arguments;
+      if (typeof args === 'string') {
+        try { args = JSON.parse(args); } catch (_) { args = null; }
+      }
+      return {
+        type: 'tool_call',
+        name: message.tool_name || 'tool',
+        argsObj: args && typeof args === 'object' ? args : null,
+        argsPreview: meta.arguments == null
+          ? ''
+          : (typeof meta.arguments === 'string' ? meta.arguments : JSON.stringify(meta.arguments)),
+        resultPreview: String(message.content || ''),
+        is_error: meta.status === 'failed',
+      };
+    },
+
+    toolSummaryHtml(items, tools, thoughts) {
+      const counts = {};
+      const hashes = [];
+      let errors = 0;
+      let running = false;
+      for (const message of tools) {
+        const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : {};
+        if (meta.status === 'failed') errors += 1;
+        if (meta.status === 'running') running = true;
+        const event = this.toolEvent(message);
+        const category = typeof classifyToolEvent === 'function' ? classifyToolEvent(event) : 'other';
+        counts[category] = (counts[category] || 0) + 1;
+        if (category === 'commit' && typeof extractCommitHashFromText === 'function') {
+          const hash = extractCommitHashFromText(event.resultPreview);
+          if (hash && !hashes.includes(hash)) hashes.push(hash);
+        }
+      }
+      const sentence = typeof summarySentence === 'function'
+        ? summarySentence(counts, hashes, t, thoughts.length)
+        : '';
+      const label = sentence || Dom.escapeHtml(t('执行了 {count} 次工具调用', { count: tools.length }));
+      const errorTag = errors ? `<span class="ba-activity__error">${errors} ${t('项失败')}</span>` : '';
+      const open = running || (this.streaming && !this.localAssistant);
+      return `<details class="ba-activity"${open ? ' open' : ''}>
+        <summary class="ba-activity__line">
+          <span class="ba-activity__dot" aria-hidden="true"></span>
+          <span class="ba-activity__text">${label}</span>
+          ${errorTag}
+          <span class="ba-activity__count">${tools.length} ${t('次操作')}</span>
+        </summary>
+        <div class="ba-activity__items">${items.map(item => (item.role === 'tool' ? this.localToolCard(item) : this.reasoningHtml(item))).join('')}</div>
+      </details>`;
+    },
+
+    thinkingSummaryHtml(thoughts) {
+      const open = !!(this.streaming && !this.localAssistant);
+      return `<details class="ba-activity ba-activity--thinking"${open ? ' open' : ''}>
+        <summary class="ba-activity__line">
+          <span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span>
+          <span class="ba-activity__text">${t('已深度思考')}</span>
+          <span class="ba-activity__count">${thoughts.length} ${t('段思考')} · ${t('展开全部')}</span>
+        </summary>
+        <div class="ba-activity__items">${thoughts.map(message => this.reasoningHtml(message)).join('')}</div>
+      </details>`;
+    },
+
+    reasoningHtml(message) {
+      const text = String(message.content || '');
+      if (!text) return '';
+      return `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(text)}</pre></details>`;
     },
 
     localPendingHtml() {
@@ -1185,9 +1282,7 @@
         return `<div class="ba-notice">${this.renderRich(message.content || '')}</div>`;
       }
       if (message.role === 'reasoning') {
-        const text = String(message.content || '');
-        if (!text) return '';
-        return `<details class="ba-card ba-thinking-block"><summary>${t('思考')}</summary><pre>${Dom.escapeHtml(text)}</pre></details>`;
+        return this.reasoningHtml(message);
       }
       if (message.role === 'tool') {
         if (message.tool_calls && typeof message.tool_calls === 'object' && message.tool_calls.status) {
@@ -1280,7 +1375,6 @@
     localToolCard(message) {
       const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : {};
       const status = meta.status === 'succeeded' ? 'succeeded' : meta.status === 'failed' ? 'failed' : 'running';
-      const variant = status === 'succeeded' ? 'success' : status === 'failed' ? 'danger' : 'warning';
       const label = status === 'succeeded' ? t('完成') : status === 'failed' ? t('失败') : t('运行中');
       const args = meta.arguments == null ? '' : (typeof meta.arguments === 'string'
         ? meta.arguments
@@ -1288,18 +1382,17 @@
       const summary = this.toolSummaryLine(meta.arguments);
       const output = String(message.content || '');
       const error = typeof meta.error === 'string' ? meta.error : '';
-      return `<article class="ba-card ba-tool" data-status="${status}">
-        <details ${status === 'failed' ? 'open' : ''}>
-          <summary class="ba-tool__line">
-            <span class="ba-tool__name">${Dom.escapeHtml(message.tool_name || 'tool')}</span>
-            <span class="blora-tag" data-variant="${variant}">${label}</span>
-            ${summary ? `<span class="ba-tool__args">${Dom.escapeHtml(summary)}</span>` : ''}
-          </summary>
-          ${args ? `<pre class="ba-tool__args-full">${Dom.escapeHtml(args)}</pre>` : ''}
-          ${output ? `<div class="ba-tool__result"><span class="ba-tool__result-label">${t('结果')}</span><pre>${Dom.escapeHtml(output)}</pre></div>` : ''}
-          ${error ? `<pre class="ba-tool__error">${Dom.escapeHtml(error)}</pre>` : ''}
-        </details>
-      </article>`;
+      return `<details class="ba-tool" data-status="${status}"${status === 'failed' ? ' open' : ''}>
+        <summary class="ba-tool__line">
+          <span class="ba-tool__dot" aria-hidden="true"></span>
+          <span class="ba-tool__name">${Dom.escapeHtml(message.tool_name || 'tool')}</span>
+          ${summary ? `<span class="ba-tool__args">${Dom.escapeHtml(summary)}</span>` : ''}
+          <span class="ba-tool__status" data-status="${status}">${label}</span>
+        </summary>
+        ${args ? `<pre class="ba-tool__args-full">${Dom.escapeHtml(args)}</pre>` : ''}
+        ${output ? `<div class="ba-tool__result"><pre>${Dom.escapeHtml(output)}</pre></div>` : ''}
+        ${error ? `<pre class="ba-tool__error">${Dom.escapeHtml(error)}</pre>` : ''}
+      </details>`;
     },
 
     toolSummaryLine(args) {
