@@ -265,8 +265,7 @@
           </div>
         </div>
         ${this.config.sticky !== false ? '<div class="ml-filter-sticky-sentinel" aria-hidden="true"></div>' : ''}
-        <div class="ml-filter-active-bar" hidden>
-          <div class="ml-filter-active-chips"></div>
+        <div class="ml-filter-result-bar" hidden>
           <div class="ml-filter-active-meta">
             <span class="ml-filter-result-count" hidden></span>
             <button type="button" class="blora-button ml-filter-clear-btn" data-variant="ghost" data-size="sm" data-ml-action="reset">
@@ -317,53 +316,16 @@
     }
 
     renderActiveBar() {
-      const bar = this.container?.querySelector('.ml-filter-active-bar');
-      const chipsEl = this.container?.querySelector('.ml-filter-active-chips');
-      if (!bar || !chipsEl) return;
-      const t = this.t;
-      const entries = this._getActiveEntries();
-      chipsEl.innerHTML = entries.map(item => `
-        <span class="ml-active-chip">
-          <span class="ml-active-chip-text">${esc(item.label)}: ${esc(item.displayValue)}</span>
-          <button type="button" class="ml-active-chip-remove" data-ml-remove="${esc(item.key)}" aria-label="${esc(t('移除筛选'))}">×</button>
-        </span>
-      `).join('');
-      bar.hidden = entries.length === 0 && !this.resultText;
+      // Active filters are already readable from the selected controls
+      // themselves. This bar only carries the result count and Reset.
+      const bar = this.container?.querySelector('.ml-filter-result-bar');
+      if (!bar) return;
+      const active = Object.keys(this.defaults).some(key => String(this.state[key] ?? '') !== String(this.defaults[key] ?? ''));
+      bar.hidden = !active && !this.resultText;
+      const count = bar.querySelector('.ml-filter-result-count');
+      if (count) count.hidden = !this.resultText;
       const clearBtn = bar.querySelector('[data-ml-action="reset"]');
-      if (clearBtn) clearBtn.hidden = entries.length === 0;
-    }
-
-    _getActiveEntries() {
-      const t = this.t;
-      const entries = [];
-      const labelMap = {
-        q: t('搜索'),
-        sort: t('排序'),
-        ...(this.config.labels || {})
-      };
-      for (const f of (this.config.advancedFields || [])) {
-        labelMap[f.key] = t(f.label);
-      }
-      for (const chip of (this.config.quickChips || [])) {
-        if (!labelMap[chip.key]) labelMap[chip.key] = t(chip.groupLabel || chip.label);
-      }
-
-      for (const key of Object.keys(this.defaults)) {
-        const val = String(this.state[key] ?? '');
-        const def = String(this.defaults[key] ?? '');
-        if (val === def) continue;
-        let displayValue = val;
-        const select = this.container?.querySelector(`blora-select[data-ml-filter="${key}"]`);
-        if (select) {
-          const opt = [...select.querySelectorAll('blora-option')].find(o => String(o.getAttribute('value') ?? o.value ?? '') === val);
-          if (opt) displayValue = opt.textContent.trim();
-        } else {
-          const chip = (this.config.quickChips || []).find(c => c.key === key && String(c.value) === val);
-          if (chip) displayValue = t(chip.label);
-        }
-        entries.push({ key, label: labelMap[key] || key, displayValue });
-      }
-      return entries;
+      if (clearBtn) clearBtn.hidden = !active;
     }
 
     _bindEvents() {
@@ -450,15 +412,6 @@
         this.syncControls();
         this.syncToHash();
         this.config.onChange?.(this.getState(), { source: 'chip', key });
-        return;
-      }
-      const removeBtn = e.target?.closest?.('[data-ml-remove]');
-      if (removeBtn) {
-        const key = removeBtn.dataset.mlRemove;
-        this.state[key] = this.defaults[key] ?? '';
-        this.syncControls();
-        this.syncToHash();
-        this.config.onChange?.(this.getState(), { source: 'remove', key });
         return;
       }
       const viewBtn = e.target?.closest?.('[data-ml-view]');

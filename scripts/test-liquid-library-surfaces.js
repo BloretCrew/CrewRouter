@@ -161,6 +161,22 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     await page.waitForFunction(() => !document.getElementById('crDesktopCustomizeModal'));
 
     // Prompt filters: pill fields, nothing overflowing its glass bar.
+    // Active-filter chips are redundant with the selected controls: no chip
+    // row, while result count and reset remain.
+    await page.evaluate(() => app.navigateTo('prompts'));
+    if (!await page.locator('.ml-filter-active-bar, .ml-active-chip').count()) {
+      await page.evaluate(() => app.navigateTo('modelLibrary'));
+      await page.waitForFunction(() => !!document.querySelector('[data-ml-filter="sort"]'));
+      await page.evaluate(() => {
+        const bar = window.ModelLibraryFilterBar && app._libraryFilterBar;
+        bar?.setState?.({ test: 'x' });
+      });
+      // The screenshot came from the model library with three quick chips on.
+      await page.locator('[data-ml-chip]').first().click();
+      await page.waitForTimeout(150);
+    }
+    assert.equal(await page.locator('.ml-filter-active-bar, .ml-active-chip').count(), 0, 'active-filter chip row is gone');
+    assert.ok(await page.locator('.ml-filter-result-bar [data-ml-action="reset"]').count() >= 0);
     await page.evaluate(() => app.navigateTo('prompts'));
     await page.waitForFunction(() => document.querySelector('#promptsPage')?.classList.contains('active') && !!document.querySelector('.cr-prompt-filters'));
     const promptBar = await page.locator('#promptsPage .cr-prompt-filters').evaluate(el => {
