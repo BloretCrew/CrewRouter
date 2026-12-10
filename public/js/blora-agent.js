@@ -33,6 +33,7 @@
     currentRunId: null,
     currentRequestId: null,
     localSequence: 0,
+    optionsOpen: false,
 
     async open(mode) {
       this.admin = window.app?.user?.isAdmin === true;
@@ -56,6 +57,8 @@
     bind() {
       if (this.bound) return;
       this.bound = true;
+      this.installOptionsToggle();
+      this.installPermissionSelect();
       document.getElementById('baComposer')?.addEventListener('submit', (event) => {
         event.preventDefault();
         this.send();
@@ -137,6 +140,55 @@
       });
     },
 
+    installOptionsToggle() {
+      const top = document.querySelector('.blora-agent-page .ba-top');
+      if (!top || document.getElementById('baOptionsToggle')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'baOptionsToggle';
+      button.className = 'blora-button';
+      button.dataset.variant = 'outline';
+      button.dataset.size = 'sm';
+      button.textContent = t('选项');
+      button.setAttribute('aria-expanded', 'false');
+      button.addEventListener('click', () => {
+        this.optionsOpen = !this.optionsOpen;
+        this.applyModeChrome();
+      });
+      top.appendChild(button);
+    },
+
+    installPermissionSelect() {
+      const top = document.querySelector('.blora-agent-page .ba-top');
+      if (!top || document.getElementById('baPermission')) return;
+      const select = document.createElement('blora-select');
+      select.id = 'baPermission';
+      select.setAttribute('aria-label', t('运行权限'));
+      select.setAttribute('title', t('运行权限'));
+      [
+        ['default', t('默认确认')],
+        ['plan', t('计划模式')],
+        ['acceptEdits', t('自动编辑')],
+        ['bypassPermissions', t('全部允许（跳过审批）')],
+      ].forEach(([value, label]) => {
+        const option = document.createElement('blora-option');
+        option.setAttribute('value', value);
+        option.textContent = label;
+        select.appendChild(option);
+      });
+      let saved = 'default';
+      try { saved = localStorage.getItem('baPermission') || 'default'; } catch (_) {}
+      select.value = saved;
+      select.addEventListener('change', (event) => {
+        try { localStorage.setItem('baPermission', event.currentTarget.value); } catch (_) {}
+      });
+      top.insertBefore(select, document.getElementById('baOptionsToggle') || null);
+    },
+
+    selectedPermission() {
+      return document.getElementById('baPermission')?.value || 'default';
+    },
+
     renderModeSwitch() {
       const host = document.getElementById('baModeSwitch');
       if (!host) return;
@@ -162,14 +214,24 @@
 
     applyModeChrome() {
       const chatOptions = document.getElementById('baChatOptions');
+      const optionsToggle = document.getElementById('baOptionsToggle');
       const size = document.getElementById('baImageSize');
       const input = document.getElementById('baInput');
       const title = document.getElementById('baHistoryTitle');
       const attach = document.getElementById('baAttachBtn');
       const link = document.getElementById('baLinkBtn');
       const runLocation = document.getElementById('baRunLocationGroup');
-      if (chatOptions) chatOptions.hidden = this.mode !== 'chat';
+      const permission = document.getElementById('baPermission');
+      const local = this.runLocation === 'local';
+      const showOptions = this.mode === 'chat' && !local && this.optionsOpen === true;
+      if (chatOptions) chatOptions.hidden = !showOptions;
+      if (optionsToggle) {
+        optionsToggle.hidden = this.mode !== 'chat' || local;
+        optionsToggle.setAttribute('aria-expanded', String(showOptions));
+        optionsToggle.textContent = showOptions ? t('收起选项') : t('选项');
+      }
       if (runLocation) runLocation.hidden = this.mode !== 'chat';
+      if (permission) permission.hidden = this.mode !== 'chat' || !local;
       if (size) size.hidden = this.mode !== 'imagine';
       if (attach) attach.hidden = this.mode !== 'manage';
       if (link) link.hidden = this.mode !== 'manage';
@@ -615,6 +677,7 @@
       this.runLocation = local ? 'local' : 'cloud';
       this.connectorId = nextConnectorId;
       this.persistRunLocation();
+      this.applyModeChrome();
       this.stopLocalEvents();
       this.setStreaming(false);
       this.activeId = null;
@@ -1037,6 +1100,10 @@
       this.localThreadId = data.id;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
       if (data.modelId) this.setModel(data.modelId);
+      if (data.permissionMode) {
+        const permission = document.getElementById('baPermission');
+        if (permission) permission.value = data.permissionMode;
+      }
       this.localAssistant = '';
       this.localApprovals = [];
       this.localInputs = [];
@@ -1114,6 +1181,9 @@
     },
 
     bubbleHtml(message) {
+      if (message.role === 'system') {
+        return `<div class="ba-notice">${this.renderRich(message.content || '')}</div>`;
+      }
       if (message.role === 'reasoning') {
         const text = String(message.content || '');
         if (!text) return '';
@@ -1276,9 +1346,14 @@
     },
 
     async send() {
-      if (this.streaming || this.pendingApproval) return;
       const input = document.getElementById('baInput');
       const text = input?.value.trim() || '';
+      if (this.mode === 'chat' && this.runLocation === 'local' && text.startsWith('/')) {
+        input.value = '';
+        await this.runLocalCommand(text);
+        return;
+      }
+      if (this.streaming || this.pendingApproval) return;
       const attachmentIds = this.mode === 'manage' ? this.collectAttachmentIds() : [];
       if (!text && !attachmentIds.length) return;
       if (attachmentIds.length && this.uploads > 0) {
@@ -1304,6 +1379,65 @@
         return sent;
       }
       return this.sendChat(text, model);
+    },
+
+    async runLocalCommand(text) {
+      const [rawCommand, ...rest] = text.slice(1).trim().split(/\s+/);
+      const command = (rawCommand || '').toLowerCase();
+      const arg = rest.join(' ').trim();
+      const reply = (content) => {
+        this.messages.push({ role: 'system', content });
+        this.renderThread();
+      };
+      const help = t('可用命令：\n/cancel 或 /stop 停止当前运行\n/new 或 /clear 新会话\n/model <名称或 ID> 切换模型\n/permission <default|plan|acceptEdits|bypassPermissions> 设置运行权限\n/status 查看当前状态\n其他 ba 命令（/fork、/archive 等）暂不支持 CR 本机会话，请在本机 TUI 使用。');
+      if (command === 'help' || command === '?') return reply(help);
+      if (command === 'status') {
+        const connector = this.connectorById(this.connectorId);
+        return reply([
+          `${t('连接器')}：${connector ? `${connector.name}${connector.online ? `（${t('在线')}）` : `（${t('离线')}）`}` : t('未选择')}`,
+          `${t('模型')}：${this.selectedModel() || '-'}`,
+          `${t('运行权限')}：${this.selectedPermission()}`,
+          `${t('本机会话')}：${this.localThreadId || '-'}`,
+        ].join('\n'));
+      }
+      if (command === 'cancel' || command === 'stop') {
+        if (!this.currentRequestId) return reply(t('当前没有运行中的任务'));
+        await this.stopCurrentRun();
+        return reply(t('已请求取消当前运行'));
+      }
+      if (this.streaming) return reply(t('当前有运行中的任务，请先 /cancel'));
+      switch (command) {
+        case 'new':
+        case 'clear':
+          this.startNew();
+          return;
+        case 'model': {
+          if (!arg) return reply(`${t('当前模型')}：${this.selectedModel() || '-'}`);
+          const query = arg.toLowerCase();
+          const model = this.models.find(item => String(item.id).toLowerCase() === query
+            || String(item.name || '').toLowerCase() === query
+            || String(item.name || '').toLowerCase().includes(query));
+          if (!model) return reply(`${t('没有找到模型')}：${arg}`);
+          this.setModel(model.id);
+          return reply(`${t('已切换模型')}：${model.name || model.id}`);
+        }
+        case 'permission': {
+          const modes = {
+            default: 'default', ask: 'default', normal: 'default', confirm: 'default',
+            plan: 'plan', 'read-only': 'plan', readonly: 'plan', ro: 'plan',
+            acceptedits: 'acceptEdits', 'auto-edit': 'acceptEdits', autoedit: 'acceptEdits', edits: 'acceptEdits',
+            bypasspermissions: 'bypassPermissions', yolo: 'bypassPermissions', bypass: 'bypassPermissions',
+          };
+          const value = modes[arg.toLowerCase()];
+          if (!value) return reply(`${t('运行权限无效')}。${t('可用值')}：default, plan, acceptEdits, bypassPermissions`);
+          const select = document.getElementById('baPermission');
+          if (select) select.value = value;
+          try { localStorage.setItem('baPermission', value); } catch (_) {}
+          return reply(`${t('已设置运行权限')}：${value}`);
+        }
+        default:
+          return reply(`${t('CR 本机会话暂不支持该命令')}：/${command}\n${help}`);
+      }
     },
 
     async ensureLocalThread(title) {
@@ -1480,11 +1614,12 @@
 
     async startLocalRunWithRecovery(threadId, requestId, prompt) {
       const model = this.selectedModel();
+      const permission = this.selectedPermission();
       const post = async () => {
         const response = await fetch(`/api/connectors/threads/${threadId}/runs`, {
           method: 'POST', credentials: 'same-origin',
           headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ prompt, requestId, ...(model ? { model } : {}) }),
+          body: JSON.stringify({ prompt, requestId, ...(model ? { model } : {}), permission }),
         });
         const data = await response.json().catch(() => ({}));
         return { response, data };

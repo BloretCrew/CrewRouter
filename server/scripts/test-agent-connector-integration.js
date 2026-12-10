@@ -262,14 +262,16 @@ async function main() {
     const thread = await createdPromise;
     assert.equal(thread.daemonSessionId, 'ses_integration');
 
-    const runPromise = browser.post(`/api/connectors/threads/${thread.id}/runs`, { prompt: 'Explain integration', requestId: 'req_integration_1', model: 'integration-model' });
+    const runPromise = browser.post(`/api/connectors/threads/${thread.id}/runs`, { prompt: 'Explain integration', requestId: 'req_integration_1', model: 'integration-model', permission: 'acceptEdits' });
     runPromise.catch(() => {});
     const run = await io.request('runs.start');
-    assert.deepEqual(run.params, { sessionId: 'ses_integration', requestId: 'req_integration_1', prompt: 'Explain integration', model: 'integration-model' });
+    assert.deepEqual(run.params, { sessionId: 'ses_integration', requestId: 'req_integration_1', prompt: 'Explain integration', model: 'integration-model', permission: 'acceptEdits' });
     io.send({ type: 'response', id: run.id, ok: true, result: { sessionId: 'ses_integration', requestId: 'req_integration_1', runId: 'run_integration_1', status: 'running', lastSequence: 0 } });
     assert.equal((await runPromise).status, 'running');
-    assert.equal((await pool.query('SELECT model_id FROM agent_threads WHERE id=$1', [thread.id])).rows[0].model_id, 'integration-model');
+    assert.equal((await pool.query('SELECT model_id, permission_mode FROM agent_threads WHERE id=$1', [thread.id])).rows[0].model_id, 'integration-model');
+    assert.equal((await pool.query('SELECT permission_mode FROM agent_threads WHERE id=$1', [thread.id])).rows[0].permission_mode, 'acceptEdits');
     assert.equal((await browser.get(`/api/connectors/threads/${thread.id}`)).modelId, 'integration-model');
+    assert.equal((await browser.get(`/api/connectors/threads/${thread.id}`)).permissionMode, 'acceptEdits');
 
     // While a run is active, the SSE resumable subscription is scoped to its
     // daemon run id. This prevents unrelated historical events on the session

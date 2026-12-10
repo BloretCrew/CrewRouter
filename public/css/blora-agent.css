@@ -21,8 +21,14 @@
 }
 
 .ba-top {
-  flex-wrap: wrap;
-  margin-bottom: 12px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 8px;
+}
+
+.ba-top::-webkit-scrollbar {
+  display: none;
 }
 
 .ba-top blora-select,
@@ -53,12 +59,12 @@
 .ba-run-location blora-select { min-width: 160px; }
 
 .ba-connector-status {
-  margin: 12px 12px 0;
-  padding: 10px 12px;
+  margin: 6px 12px 0;
+  padding: 6px 10px;
   border: 1px solid var(--blora-color-border, var(--border));
   border-radius: 10px;
   color: var(--blora-color-text-muted, var(--muted-foreground));
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .ba-connector-status[data-tone="danger"] {
@@ -309,10 +315,10 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .ba-bubble {
@@ -338,6 +344,18 @@
   padding: 8px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--blora-color-text, #000) 8%, transparent);
+}
+
+.ba-notice {
+  align-self: flex-start;
+  max-width: min(760px, 100%);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--blora-color-text-muted, var(--muted-foreground)) 8%, transparent);
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 .ba-card {
@@ -522,6 +540,7 @@
 }
 
 #baModelPicker { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#baPermission { min-width: 8.5rem; flex: none; }
 .ba-model-library-dialog::part(panel) { max-width: min(60rem, calc(100vw - 2rem)); }
 .ba-model-library { display: flex; flex-direction: column; gap: 1rem; }
 .ba-model-library-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; max-height: 60dvh; overflow-y: auto; }
@@ -546,7 +565,7 @@
    ========================================================================= */
 
 /* ---------- 顶栏：模式分段控件 + 模型按钮 + 余额 ---------- */
-.lg-page.blora-agent-page .ba-top { gap: 10px; margin-block-end: 14px; }
+.lg-page.blora-agent-page .ba-top { gap: 8px; margin-block-end: 8px; }
 .lg-page.blora-agent-page .ba-top blora-segmented { display: inline-block; }
 .lg-page.blora-agent-page .ba-top .blora-segmented__item { padding-inline: 14px; }
 .lg-page.blora-agent-page #baModelPicker {
@@ -598,7 +617,7 @@
 .lg-page.blora-agent-page .ba-history__item.is-active small { color: var(--lg-accent-ink); opacity: 0.72; }
 
 /* ---------- 对话区：内嵌滚动，透明底让对话卡承载材质 ---------- */
-.lg-page.blora-agent-page .ba-thread { padding: 20px; gap: 14px; }
+.lg-page.blora-agent-page .ba-thread { padding: 14px; gap: 10px; }
 .lg-page.blora-agent-page .ba-thread::after { content: ""; display: block; block-size: 2px; }
 .lg-page.blora-agent-page .ba-bubble {
   max-inline-size: min(680px, 88%);
@@ -773,7 +792,7 @@
     backdrop-filter: none;
     transition: opacity var(--lg-dur) var(--lg-ease);
   }
-  .lg-page.blora-agent-page .ba-thread { padding: 14px; }
+  .lg-page.blora-agent-page .ba-thread { padding: 10px; }
   .lg-page.blora-agent-page .ba-bubble { max-inline-size: 92%; }
   .lg-page.blora-agent-page .ba-options { padding: 14px; }
   .lg-page.blora-agent-page .ba-composer { padding: 12px 14px 14px; }

@@ -154,6 +154,25 @@ async function main() {
   assert.equal(page.messages.at(-1).content, 'thinking');
   assert.match(page.bubbleHtml(page.messages.at(-1)), /thinking/);
 
+  // Slash commands are handled locally and never become model prompts.
+  page.models = [{ id: 'model-1', name: 'Model One' }];
+  page.connectorById = () => null;
+  page.selectedModel = () => 'model-1';
+  page.selectedPermission = () => 'default';
+  page.setModel = (id) => { page.modelSet = id; };
+  page.currentRequestId = null;
+  page.streaming = false;
+  page.messages = [];
+  await page.runLocalCommand('/help');
+  assert.equal(page.messages.at(-1).role, 'system');
+  assert.match(page.messages.at(-1).content, /可用命令/);
+  await page.runLocalCommand('/model model-1');
+  assert.equal(page.modelSet, 'model-1');
+  await page.runLocalCommand('/permission plan');
+  assert.match(page.messages.at(-1).content, /plan/);
+  await page.runLocalCommand('/cancel');
+  assert.match(page.messages.at(-1).content, /没有运行/);
+
   console.log('Local transcript fallback: snapshot, suppression and completion verified.');
 }
 
