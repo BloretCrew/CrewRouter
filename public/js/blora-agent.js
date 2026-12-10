@@ -1052,6 +1052,7 @@
       this.localSequence = Number(data.connectorSequence || 0);
       const connector = this.connectorById(this.connectorId);
       if (latestRun?.status === 'running' && connector?.online) {
+        this.setStreaming(true);
         this.connectLocalEvents(this.localThreadId, latestRun.request_id).catch(() => {});
         await this.refreshLocalPending();
       }
