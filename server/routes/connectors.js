@@ -507,6 +507,17 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
   }
   const connector = await ownedConnector(userIdOf(req), thread.connector_id);
   if (!connector) return fail(res, 404, 'thread_not_found', '会话不存在');
+  if (hub.isOnline(connector.id)) {
+    // Sessions may also be used from the local Blora TUI. Backfill anything
+    // the connector has that CR has not seen yet before returning the thread.
+    try {
+      await hub.importSessionHistory(connector.id, thread.id, {
+        sessionId: thread.daemon_session_id,
+        after: Number(thread.connector_sequence) || 0,
+        maxPages: 10,
+      });
+    } catch (_) {}
+  }
   const messages = await pool.query(
     `SELECT role, content, tool_calls, tool_call_id, tool_name, connector_sequence, created_at
      FROM agent_messages WHERE thread_id = $1 ORDER BY id`,
@@ -585,6 +596,46 @@ router.get('/:id/daemon', requireAuth, async (req, res) => {
     const result = await hub.request(connector.id, 'daemon.status', {});
     return res.json(result);
   } catch (error) { return connectorErrorResponse(res, error); }
+});
+
+router.post('/:id/sessions/bind', requireAuth, async (req, res) => {
+  const userId = userIdOf(req);
+  const connector = await ownedConnector(userId, req.params.id);
+  if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
+  if (!isSafeId(sessionId)) return fail(res, 400, 'invalid_session', '会话标识无效');
+  let opened;
+  try {
+    opened = await hub.request(connector.id, 'sessions.open', { sessionId });
+  } catch (error) { return connectorErrorResponse(res, error); }
+  if (!opened?.sessionId) return fail(res, 502, 'invalid_connector_response', '连接器返回无效会话');
+  const existing = await pool.query(
+    `SELECT id, title, connector_id, daemon_session_id, connector_sequence, model_id, permission_mode, created_at, updated_at
+     FROM agent_threads WHERE connector_id = $1 AND daemon_session_id = $2 AND user_id = $3 AND mode = 'local'`,
+    [connector.id, sessionId, userId]
+  );
+  let thread = existing.rows[0];
+  let created = false;
+  if (!thread) {
+    thread = (await pool.query(
+      `INSERT INTO agent_threads (user_id, mode, title, model_id, connector_id, daemon_session_id, connector_sequence)
+       VALUES ($1, 'local', $2, '', $3, $4, 0)
+       RETURNING id, title, connector_id, daemon_session_id, connector_sequence, model_id, permission_mode, created_at, updated_at`,
+      [userId, String(opened.title || '本机会话').slice(0, 200), connector.id, sessionId]
+    )).rows[0];
+    created = true;
+  }
+  try {
+    await hub.importSessionHistory(connector.id, thread.id, { sessionId, after: 0, maxPages: 20 });
+  } catch (_) {}
+  const fresh = await pool.query(
+    `SELECT id, title, connector_id, daemon_session_id, connector_sequence, model_id, permission_mode, created_at, updated_at
+     FROM agent_threads WHERE id = $1`, [thread.id]
+  );
+  return res.status(created ? 201 : 200).json({
+    ...mapLocalThread(fresh.rows[0] || thread),
+    connector: { id: connector.id, name: connector.name },
+  });
 });
 
 router.post('/:id/sessions', requireAuth, async (req, res) => {

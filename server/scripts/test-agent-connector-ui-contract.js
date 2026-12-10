@@ -52,5 +52,17 @@ assert.match(routesSource, /router\.get\('\/:id\/daemon'/,
   'connector daemon route is missing');
 assert.match(routesSource, /hub\.request\(connector\.id, 'daemon\.status'/,
   'daemon route must call daemon.status');
+assert.match(routesSource, /router\.post\('\/:id\/sessions\/bind'/,
+  'local session bind route is missing');
+assert.match(routesSource, /hub\.importSessionHistory\(/,
+  'thread loading must backfill daemon history');
+assert.match(agentSource, /bindLocalSession\(sessionId\)/, 'history must bind unbound daemon sessions');
+assert.match(agentSource, /\/api\/connectors\/\$\{encodeURIComponent\(this\.connectorId\)\}\/sessions/,
+  'local history must list daemon sessions');
+assert.match(protocolSource, /'events\.history'/,
+  'events.history must be relayable');
+const hubSource = fs.readFileSync(path.join(root, 'server/utils/agent-connector-hub.js'), 'utf8');
+assert.match(hubSource, /async importSessionHistory\(/, 'history importer is missing');
+assert.match(hubSource, /notifyHookEvent\(event\)/, 'connector events must feed hook notifications');
 
 console.log('Agent run-location and daemon UI contract: select wiring and daemon relay verified.');

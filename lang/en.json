@@ -5495,6 +5495,7 @@
   "简化大半径的多层阴影。": "Simplify large, layered shadows.",
   "正在加载控制台…": "Loading the console…",
   "正在加载管理后台…": "Loading the admin console…",
-  "刷新重试": "Reload and try again"
-
+  "刷新重试": "Reload and try again",
+  "未绑定 · 本机": "Not bound · local",
+  "绑定本机会话失败": "Failed to bind local session"
 }

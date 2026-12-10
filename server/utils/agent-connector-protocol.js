@@ -23,6 +23,7 @@ const CONNECTOR_RELAY_METHODS = Object.freeze([
   'input.answer',
   'events.subscribe',
   'events.unsubscribe',
+  'events.history',
   'daemon.status',
 ]);
 const CONNECTOR_METHODS = new Set([
@@ -38,6 +39,7 @@ const CONNECTOR_METHODS = new Set([
   'input.answer',
   'events.subscribe',
   'events.unsubscribe',
+  'events.history',
   'daemon.status',
   'ping',
   'pong',

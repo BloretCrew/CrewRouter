@@ -257,6 +257,7 @@
       this.localRequestId = null;
       this.localEventAbort?.abort();
       this.localAssistant = '';
+      this.localReasoning = '';
       this.currentRequestId = null;
       this.currentRunId = null;
       this.localApprovals = [];
@@ -691,6 +692,7 @@
       this.localThreadId = null;
       this.localRequestId = null;
       this.localAssistant = '';
+      this.localReasoning = '';
       this.localApprovals = [];
       this.localInputs = [];
       this.localInterrupted = null;
@@ -1062,10 +1064,31 @@
           this.conversations = response.ok ? await response.json() : [];
           this.renderHistory(this.conversations, item => item.title || t('新对话'), item => item.model || '');
         } else if (this.mode === 'chat' && this.runLocation === 'local') {
-          const response = await fetch('/api/connectors/threads', { credentials: 'same-origin' });
-          const allThreads = response.ok ? await response.json() : [];
-          this.threads = allThreads.filter(thread => thread.connectorId === this.connectorId);
-          this.renderHistory(this.threads, item => item.title || t('本机会话'), item => this.connectorById(item.connectorId)?.name || t('本机'));
+          // Show every session on the local daemon, not only threads created
+          // through CR. Unbound daemon sessions are bound on first click.
+          const [threadsResponse, sessionsResponse] = await Promise.all([
+            fetch('/api/connectors/threads', { credentials: 'same-origin' }),
+            this.connectorId
+              ? fetch(`/api/connectors/${encodeURIComponent(this.connectorId)}/sessions`, { credentials: 'same-origin' }).catch(() => null)
+              : Promise.resolve(null),
+          ]);
+          const allThreads = threadsResponse.ok ? await threadsResponse.json() : [];
+          const bound = allThreads.filter(thread => thread.connectorId === this.connectorId);
+          const boundSessions = new Set(bound.map(thread => thread.daemonSessionId));
+          let unbound = [];
+          if (sessionsResponse?.ok) {
+            const data = await sessionsResponse.json().catch(() => ({}));
+            unbound = (Array.isArray(data.sessions) ? data.sessions : [])
+              .filter(session => session?.sessionId && !boundSessions.has(session.sessionId))
+              .slice(0, 100)
+              .map(session => ({ ...session, unbound: true }));
+          }
+          this.threads = [...bound, ...unbound];
+          this.renderHistory(
+            this.threads,
+            item => item.title || t('本机会话'),
+            item => (item.unbound ? t('未绑定 · 本机') : (this.connectorById(item.connectorId)?.name || t('本机')))
+          );
         } else if (this.mode === 'imagine') {
           const response = await fetch('/api/agent/images', { credentials: 'same-origin' });
           if (response.status === 404) return this.showUnavailable();
@@ -1116,14 +1139,16 @@
         return;
       }
       setHTML(list, filtered.map(item => `
-        <button type="button" class="ba-history__item${Number(item.id) === Number(this.activeId) ? ' is-active' : ''}" data-id="${Number(item.id)}">
+        <button type="button" class="ba-history__item${!item.unbound && Number(item.id) === Number(this.activeId) ? ' is-active' : ''}" data-id="${item.unbound ? '' : Number(item.id)}" data-session="${item.unbound ? Dom.escapeHtml(item.sessionId) : ''}">
           ${Dom.escapeHtml(titleOf(item))}
           <small>${Dom.escapeHtml(metaOf(item))}</small>
         </button>
       `).join(''));
-      list.querySelectorAll('[data-id]').forEach(button => {
+      list.querySelectorAll('button[data-id]').forEach(button => {
         button.addEventListener('click', () => {
           this.toggleHistory(false);
+          const sessionId = button.dataset.session;
+          if (sessionId) { this.bindLocalSession(sessionId); return; }
           const id = Number(button.dataset.id);
           if (this.mode === 'chat' && this.runLocation === 'cloud') this.loadConversation(id);
           else if (this.mode === 'chat' && this.runLocation === 'local') this.loadLocalThread(id);
@@ -1131,6 +1156,23 @@
           else this.loadThread(id);
         });
       });
+    },
+
+    async bindLocalSession(sessionId) {
+      const connector = this.connectorById(this.connectorId);
+      if (!connector) return;
+      try {
+        const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/sessions/bind`, {
+          method: 'POST', credentials: 'same-origin',
+          headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ sessionId }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.id) throw new Error(data.error || t('绑定本机会话失败'));
+        await this.loadLocalThread(data.id);
+      } catch (error) {
+        this.appendError(error.message || t('绑定本机会话失败'));
+      }
     },
 
     async loadConversation(id) {
@@ -1199,6 +1241,7 @@
         if (permission) permission.value = data.permissionMode;
       }
       this.localAssistant = '';
+      this.localReasoning = '';
       this.localApprovals = [];
       this.localInputs = [];
       const latestRun = data.latestRun;
@@ -1230,6 +1273,7 @@
       this.localThreadId = null;
       this.localRequestId = null;
       this.localAssistant = '';
+      this.localReasoning = '';
       this.localApprovals = [];
       this.localInputs = [];
       this.localInterrupted = null;
@@ -1263,10 +1307,42 @@
       thread.scrollTop = thread.scrollHeight;
     },
 
+    displayMessages() {
+      // Older transcripts can hold an assistant row created by the first text
+      // delta before the thinking that preceded it. Merge split reasoning rows
+      // and put that thinking back in front of the answer it belongs to.
+      const messages = [];
+      for (const source of this.messages) {
+        if (source.role === 'reasoning' && messages[messages.length - 1]?.role === 'reasoning') {
+          const previous = messages[messages.length - 1];
+          previous.content = `${previous.content || ''}${previous.content ? '\n' : ''}${source.content || ''}`;
+          const left = Number(previous.connector_sequence);
+          const right = Number(source.connector_sequence);
+          if (Number.isFinite(right) && (!Number.isFinite(left) || right < left)) previous.connector_sequence = right;
+          continue;
+        }
+        messages.push({ ...source });
+      }
+      for (let index = 0; index < messages.length - 1; index += 1) {
+        const answer = messages[index];
+        const thinking = messages[index + 1];
+        const answerSeq = Number(answer.connector_sequence);
+        const thinkingSeq = Number(thinking.connector_sequence);
+        if (answer.role === 'assistant' && thinking.role === 'reasoning'
+          && Number.isFinite(answerSeq) && Number.isFinite(thinkingSeq)
+          && thinkingSeq < answerSeq) {
+          messages[index] = thinking;
+          messages[index + 1] = answer;
+          index += 1;
+        }
+      }
+      return messages;
+    },
+
     messagesHtml() {
       // 与本机会话时间线一致：连续工具/思考折叠为摘要行，用户/助手消息作为分段边界。
       const blocks = [];
-      for (const message of this.messages) {
+      for (const message of this.displayMessages()) {
         const isActivity = message.role === 'reasoning'
           || (message.role === 'tool' && message.tool_calls && typeof message.tool_calls === 'object' && message.tool_calls.status);
         if (!isActivity) {
@@ -1656,6 +1732,7 @@
       const assistant = { role: 'assistant', content: '' };
       this.messages.push(assistant);
       this.localAssistant = '';
+      this.localReasoning = '';
       this.renderThread();
       this.setStreaming(true);
       try {
@@ -1958,6 +2035,9 @@
         const canonical = event.event || {};
         if (canonical.type === 'assistant.delta' && typeof canonical.payload?.text === 'string') {
           if (this.localDeltaSuppressed) return;
+          // A new answer segment starts a new thinking segment; never carry the
+          // previous reasoning text into the next one.
+          this.localReasoning = '';
           this.localAssistant += canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant' && !last.tool_calls) last.content = this.localAssistant;
@@ -1965,16 +2045,30 @@
           this.renderThread();
         } else if (canonical.type === 'assistant.message.completed' && typeof canonical.payload?.text === 'string') {
           this.localDeltaSuppressed = false;
+          this.localReasoning = '';
           this.localAssistant = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant') last.content = this.localAssistant;
           else this.messages.push({ role: 'assistant', content: this.localAssistant });
           this.renderThread();
         } else if (canonical.type === 'assistant.reasoning' && typeof canonical.payload?.text === 'string') {
-          this.localReasoning = (this.localReasoning || '') + canonical.payload.text;
+          const text = canonical.payload.text;
+          this.localAssistant = '';
           const last = this.messages[this.messages.length - 1];
-          if (last?.role === 'reasoning') last.content = this.localReasoning;
-          else this.messages.push({ role: 'reasoning', content: this.localReasoning });
+          if (last?.role === 'reasoning') {
+            this.localReasoning += text;
+            last.content = this.localReasoning;
+          } else {
+            this.localReasoning = text;
+            const reasoning = { role: 'reasoning', content: this.localReasoning };
+            // The composer creates an empty assistant bubble before events
+            // arrive; thinking belongs before that bubble, not after it.
+            if (last?.role === 'assistant' && !last.content && !last.tool_calls) {
+              this.messages.splice(this.messages.length - 1, 0, reasoning);
+            } else {
+              this.messages.push(reasoning);
+            }
+          }
           this.renderThread();
         } else if (canonical.type === 'tool.requested') {
           const payload = canonical.payload || {};
@@ -1991,13 +2085,21 @@
             existing.tool_calls = { arguments: payload.arguments ?? null, status: 'running' };
             existing.content = '';
           } else {
-            this.messages.push({
+            const toolMessage = {
               role: 'tool',
               tool_name: payload.tool || 'tool',
               tool_call_id: callId,
               tool_calls: { arguments: payload.arguments ?? null, status: 'running' },
               content: '',
-            });
+            };
+            // Same as reasoning: keep the empty assistant placeholder after
+            // the activity row instead of above it.
+            const last = this.messages[this.messages.length - 1];
+            if (last?.role === 'assistant' && !last.content && !last.tool_calls) {
+              this.messages.splice(this.messages.length - 1, 0, toolMessage);
+            } else {
+              this.messages.push(toolMessage);
+            }
           }
           this.renderThread();
         } else if (canonical.type === 'tool.output' && typeof canonical.payload?.text === 'string') {

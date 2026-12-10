@@ -54,6 +54,9 @@ class ConnectorHub {
     this.connections = new Map();
     this.subscribers = new Map();
     this.heartbeatTimer = null;
+    this.notifiedApprovals = new Set();
+    this.notifiedInputs = new Set();
+    this.notifiedToolFailures = new Set();
   }
 
   attach(httpServer) {
@@ -294,7 +297,7 @@ class ConnectorHub {
   async _loadThreadForConnector(connection, daemonSessionId) {
     if (!isSafeId(daemonSessionId)) return null;
     const result = await this.db.query(
-      `SELECT id, user_id, connector_id, connector_sequence, daemon_session_id
+      `SELECT id, user_id, connector_id, connector_sequence, daemon_session_id, title
        FROM agent_threads WHERE connector_id = $1 AND daemon_session_id = $2 AND user_id = $3`,
       [connection.connector.id, daemonSessionId, connection.connector.userId]
     );
@@ -376,96 +379,7 @@ class ConnectorHub {
       const lockedRun = await client.query(`SELECT id, run_id FROM agent_connector_runs
         WHERE id = $1 FOR UPDATE`, [run.id]);
       if (!lockedRun.rows[0]) { await client.query('ROLLBACK'); return; }
-      if (type === 'assistant.delta' && typeof eventPayload.text === 'string') {
-        const existing = await client.query(`SELECT id FROM agent_messages
-          WHERE thread_id = $1 AND role = 'assistant'
-            AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)
-          ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
-        if (existing.rows[0]) {
-          await client.query(`UPDATE agent_messages SET content = COALESCE(content, '') || $1, connector_sequence = $2 WHERE id = $3`,
-            [eventPayload.text, sequence, existing.rows[0].id]);
-        } else {
-          await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [thread.id, eventPayload.text, sequence]);
-        }
-      } else if (type === 'assistant.message.completed' && typeof eventPayload.text === 'string') {
-        const existing = await client.query(`SELECT id FROM agent_messages
-          WHERE thread_id = $1 AND role = 'assistant'
-            AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)
-          ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
-        if (existing.rows[0]) {
-          await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`, [eventPayload.text, sequence, existing.rows[0].id]);
-        } else {
-          await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [thread.id, eventPayload.text, sequence]);
-        }
-      } else if (type === 'tool.requested') {
-        const toolName = typeof eventPayload.tool === 'string' && eventPayload.tool
-          ? eventPayload.tool.slice(0, 200)
-          : 'tool';
-        const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
-          ? eventPayload.call_id
-          : null;
-        const meta = JSON.stringify({ arguments: eventPayload.arguments ?? null, status: 'running' });
-        // A retried model turn can repeat tool.requested for the same call id.
-        // Update the existing card instead of stacking duplicate running tools.
-        const existing = callId
-          ? await client.query(`SELECT id FROM agent_messages
-              WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
-            [thread.id, callId])
-          : null;
-        if (existing?.rows[0]) {
-          await client.query(`UPDATE agent_messages
-              SET tool_name = $1, tool_calls = $2, content = '', connector_sequence = $3 WHERE id = $4`,
-            [toolName, meta, sequence, existing.rows[0].id]);
-        } else {
-          await client.query(
-            `INSERT INTO agent_messages (thread_id, role, content, tool_call_id, tool_name, tool_calls, connector_sequence)
-             VALUES ($1, 'tool', '', $2, $3, $4, $5)`,
-            [thread.id, callId, toolName, meta, sequence]
-          );
-        }
-      } else if (type === 'tool.output' && typeof eventPayload.text === 'string') {
-        const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
-          ? eventPayload.call_id
-          : null;
-        const existing = callId
-          ? await client.query(`SELECT id, content FROM agent_messages
-              WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
-            [thread.id, callId])
-          : await client.query(`SELECT id, content FROM agent_messages
-              WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
-        if (existing.rows[0]) {
-          const content = `${existing.rows[0].content || ''}${eventPayload.text}`.slice(0, 200_000);
-          await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`,
-            [content, sequence, existing.rows[0].id]);
-        }
-      } else if (type === 'tool.completed' || type === 'tool.failed') {
-        const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
-          ? eventPayload.call_id
-          : null;
-        const existing = callId
-          ? await client.query(`SELECT id, tool_calls FROM agent_messages
-              WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
-            [thread.id, callId])
-          : await client.query(`SELECT id, tool_calls FROM agent_messages
-              WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
-        if (existing.rows[0]) {
-          const raw = existing.rows[0].tool_calls;
-          const meta = raw && typeof raw === 'object' ? { ...raw } : {};
-          meta.status = type === 'tool.completed'
-            ? (eventPayload.ok === false ? 'failed' : 'succeeded')
-            : 'failed';
-          if (type === 'tool.failed' && typeof eventPayload.error === 'string') {
-            meta.error = eventPayload.error.slice(0, 4000);
-          }
-          await client.query(`UPDATE agent_messages SET tool_calls = $1, connector_sequence = $2 WHERE id = $3`,
-            [JSON.stringify(meta), sequence, existing.rows[0].id]);
-        }
-      } else if (type === 'assistant.reasoning' && typeof eventPayload.text === 'string' && eventPayload.text) {
-        await client.query(
-          `INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'reasoning', $2, $3)`,
-          [thread.id, eventPayload.text, sequence]
-        );
-      }
+      await this._persistCanonicalEvent(client, thread.id, type, eventPayload, sequence);
       await client.query(`UPDATE agent_threads SET connector_sequence = $1, updated_at = now() WHERE id = $2`, [sequence, thread.id]);
       await client.query(`UPDATE agent_connector_runs SET last_sequence = GREATEST(last_sequence, $1), run_id = COALESCE($2, run_id), updated_at = now()
         WHERE id = $3`, [sequence, isSafeId(payload.runId) ? payload.runId : null, run.id]);
@@ -477,6 +391,212 @@ class ConnectorHub {
       return;
     } finally { client.release(); }
     if (appended) this._publish(thread.id, appended);
+    if (type === 'tool.failed' || (type === 'tool.completed' && eventPayload.ok === false)) {
+      this._notifyToolFailure(thread, eventPayload, sequence);
+    }
+  }
+
+  _notifyHook(event) {
+    try {
+      // Lazy require keeps the hub import graph free of notification modules
+      // during schema/bootstrap tests.
+      const { notifyHookEvent } = require('./hook-notify');
+      Promise.resolve(notifyHookEvent(event)).catch(() => {});
+    } catch (_) {}
+  }
+
+  _rememberOnce(set, key) {
+    if (!key) return true;
+    if (set.has(key)) return false;
+    set.add(key);
+    if (set.size > 2000) set.delete(set.values().next().value);
+    return true;
+  }
+
+  _notifyToolFailure(thread, payload, sequence) {
+    const callId = payload.call_id || `seq_${sequence}`;
+    if (!this._rememberOnce(this.notifiedToolFailures, `${thread.id}:${callId}`)) return;
+    this._notifyHook({
+      userId: thread.user_id,
+      harness: 'blora_agent',
+      event: 'tool_use_failure',
+      sessionId: thread.daemon_session_id,
+      sessionTitle: thread.title,
+      toolName: payload.tool || null,
+      detail: { error: String(payload.error || '工具执行失败') },
+    });
+  }
+
+  async _persistCanonicalEvent(client, threadId, type, payload, sequence) {
+    if (type === 'assistant.delta' && typeof payload.text === 'string') {
+      // Only consecutive deltas share one row. A tool call or thinking block
+      // ends the segment, so the next text starts a new assistant row after it.
+      const last = await client.query(`SELECT id, role FROM agent_messages
+        WHERE thread_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
+      if (last.rows[0]?.role === 'assistant') {
+        await client.query(`UPDATE agent_messages SET content = COALESCE(content, '') || $1, connector_sequence = $2 WHERE id = $3`,
+          [payload.text, sequence, last.rows[0].id]);
+      } else if (payload.text.trim() !== '') {
+        await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
+      }
+    } else if (type === 'assistant.message.completed' && typeof payload.text === 'string') {
+      const last = await client.query(`SELECT id, role FROM agent_messages
+        WHERE thread_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
+      if (last.rows[0]?.role === 'assistant') {
+        await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`, [payload.text, sequence, last.rows[0].id]);
+      } else if (payload.text.trim() !== '') {
+        await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
+      }
+    } else if (type === 'tool.requested') {
+      const toolName = typeof payload.tool === 'string' && payload.tool
+        ? payload.tool.slice(0, 200)
+        : 'tool';
+      const callId = typeof payload.call_id === 'string' && isSafeId(payload.call_id) ? payload.call_id : null;
+      const meta = JSON.stringify({ arguments: payload.arguments ?? null, status: 'running' });
+      const existing = callId
+        ? await client.query(`SELECT id FROM agent_messages
+            WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+          [threadId, callId])
+        : null;
+      if (existing?.rows[0]) {
+        await client.query(`UPDATE agent_messages
+            SET tool_name = $1, tool_calls = $2, content = '', connector_sequence = $3 WHERE id = $4`,
+          [toolName, meta, sequence, existing.rows[0].id]);
+      } else {
+        await client.query(
+          `INSERT INTO agent_messages (thread_id, role, content, tool_call_id, tool_name, tool_calls, connector_sequence)
+           VALUES ($1, 'tool', '', $2, $3, $4, $5)`,
+          [threadId, callId, toolName, meta, sequence]
+        );
+      }
+    } else if (type === 'tool.output' && typeof payload.text === 'string') {
+      const callId = typeof payload.call_id === 'string' && isSafeId(payload.call_id) ? payload.call_id : null;
+      const existing = callId
+        ? await client.query(`SELECT id, content FROM agent_messages
+            WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+          [threadId, callId])
+        : await client.query(`SELECT id, content FROM agent_messages
+            WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
+      if (existing.rows[0]) {
+        const content = `${existing.rows[0].content || ''}${payload.text}`.slice(0, 200_000);
+        await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`,
+          [content, sequence, existing.rows[0].id]);
+      }
+    } else if (type === 'tool.completed' || type === 'tool.failed') {
+      const callId = typeof payload.call_id === 'string' && isSafeId(payload.call_id) ? payload.call_id : null;
+      const existing = callId
+        ? await client.query(`SELECT id, tool_calls FROM agent_messages
+            WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+          [threadId, callId])
+        : await client.query(`SELECT id, tool_calls FROM agent_messages
+            WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
+      if (existing.rows[0]) {
+        const raw = existing.rows[0].tool_calls;
+        const meta = raw && typeof raw === 'object' ? { ...raw } : {};
+        meta.status = type === 'tool.completed'
+          ? (payload.ok === false ? 'failed' : 'succeeded')
+          : 'failed';
+        if (type === 'tool.failed' && typeof payload.error === 'string') {
+          meta.error = payload.error.slice(0, 4000);
+        }
+        await client.query(`UPDATE agent_messages SET tool_calls = $1, connector_sequence = $2 WHERE id = $3`,
+          [JSON.stringify(meta), sequence, existing.rows[0].id]);
+      }
+    } else if (type === 'assistant.reasoning' && typeof payload.text === 'string' && payload.text) {
+      // Models may emit an empty text delta before their thinking. That empty
+      // assistant row would otherwise sit above the reasoning and make replay
+      // show the answer before the thoughts. Drop it and start the answer row
+      // after the thinking instead.
+      await client.query(`DELETE FROM agent_messages
+        WHERE thread_id = $1 AND role = 'assistant' AND btrim(COALESCE(content, '')) = ''
+          AND id > COALESCE((SELECT MAX(id) FROM agent_messages WHERE thread_id = $1 AND role = 'user'), 0)`,
+      [threadId]);
+      const last = await client.query(`SELECT id, role FROM agent_messages
+        WHERE thread_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
+      if (last.rows[0]?.role === 'reasoning') {
+        await client.query(`UPDATE agent_messages SET content = COALESCE(content, '') || $1, connector_sequence = $2 WHERE id = $3`,
+          [payload.text, sequence, last.rows[0].id]);
+      } else {
+        await client.query(
+          `INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'reasoning', $2, $3)`,
+          [threadId, payload.text, sequence]
+        );
+      }
+    }
+  }
+
+  async _persistHistoryUserInput(client, threadId, text, sequence) {
+    const last = await client.query(`SELECT id, content, connector_sequence FROM agent_messages
+      WHERE thread_id = $1 AND role = 'user' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [threadId]);
+    const row = last.rows[0];
+    if (row && row.content === text && row.connector_sequence == null) {
+      await client.query('UPDATE agent_messages SET connector_sequence = $1 WHERE id = $2', [sequence, row.id]);
+      return;
+    }
+    if (row && row.content === text && Number(row.connector_sequence) === sequence) return;
+    await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'user', $2, $3)`,
+      [threadId, text, sequence]);
+  }
+
+  /**
+   * Backfill transcript rows from a connector session. Used when binding an
+   * existing local session or when a thread was also used outside CR. Events at
+   * or below the thread cursor are already persisted and skipped.
+   */
+  async importSessionHistory(connectorId, threadId, { sessionId, after = 0, maxPages = 20 } = {}) {
+    const connection = this.connections.get(connectorId);
+    if (!connection || !connection.hello || connection.closed) return { imported: 0, offline: true };
+    if (!isSafeId(sessionId)) throw Object.assign(new Error('Invalid session id'), { code: 'invalid_request', status: 400 });
+    let cursor = Math.max(0, Number(after) || 0);
+    let imported = 0;
+    let latest = cursor;
+    for (let page = 0; page < maxPages; page++) {
+      const result = await this.request(connectorId, 'events.history', { sessionId, after: cursor, limit: 1000 });
+      const events = Array.isArray(result?.events) ? result.events : [];
+      latest = Number.isSafeInteger(result?.lastSequence) ? result.lastSequence : latest;
+      if (!events.length) {
+        cursor = Math.max(cursor, latest);
+        break;
+      }
+      const client = await this.db.connect();
+      let pageCursor = cursor;
+      try {
+        await client.query('BEGIN');
+        // Live ingestion may advance the thread cursor after the page was
+        // requested. Lock the row and skip everything already persisted so a
+        // concurrent run never duplicates streamed text.
+        const locked = await client.query('SELECT connector_sequence FROM agent_threads WHERE id = $1 FOR UPDATE', [threadId]);
+        if (!locked.rows[0]) {
+          await client.query('ROLLBACK');
+          break;
+        }
+        pageCursor = Math.max(pageCursor, Number(locked.rows[0].connector_sequence) || 0);
+        for (const event of events) {
+          const sequence = Number(event?.sequence);
+          if (!Number.isSafeInteger(sequence) || sequence <= pageCursor) continue;
+          const type = typeof event?.type === 'string' ? event.type : '';
+          const payload = event?.payload && typeof event.payload === 'object' ? event.payload : {};
+          if (type === 'user.input' && typeof payload.text === 'string') {
+            await this._persistHistoryUserInput(client, threadId, payload.text, sequence);
+          } else {
+            await this._persistCanonicalEvent(client, threadId, type, payload, sequence);
+          }
+          pageCursor = sequence;
+          imported += 1;
+        }
+        await client.query(`UPDATE agent_threads SET connector_sequence = GREATEST(connector_sequence, $1), updated_at = now() WHERE id = $2`,
+          [pageCursor, threadId]);
+        await client.query('COMMIT');
+        cursor = pageCursor;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        Logger.warn(`[连接器] 历史回填失败 connector=${connectorId} thread=${threadId}: ${error.message}`);
+        break;
+      } finally { client.release(); }
+      if (cursor >= latest) break;
+      if (events.length < 1000) break;
+    }
+    return { imported, cursor, lastSequence: latest };
   }
 
   async _ingestRunStatus(connection, payload) {
@@ -498,6 +618,20 @@ class ConnectorHub {
     this._publish(thread.id, { kind: 'run.status', threadId: thread.id, requestId: payload.requestId,
       status: updated.rows[0].status, runId: updated.rows[0].run_id || run.run_id,
       lastSequence: Number(updated.rows[0].last_sequence) });
+    const next = updated.rows[0].status;
+    if (next !== 'running' && next !== run.status) {
+      const failed = next !== 'succeeded';
+      this._notifyHook({
+        userId: thread.user_id,
+        harness: 'blora_agent',
+        event: failed ? 'response_stop_failure' : 'response_stop',
+        sessionId: thread.daemon_session_id,
+        sessionTitle: thread.title,
+        detail: failed ? {
+          message: next === 'interrupted' ? '运行已中断，需要人工核查' : next === 'cancelled' ? '运行已取消' : '运行失败',
+        } : {},
+      });
+    }
   }
 
   async _ingestApproval(connection, payload) {
@@ -508,6 +642,17 @@ class ConnectorHub {
     if (!run.rows[0]) return;
     this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id, runId: payload.runId,
       approvalId: payload.approvalId, capability: String(payload.capability || ''), summary: String(payload.summary || '') });
+    if (this._rememberOnce(this.notifiedApprovals, `${thread.id}:${payload.approvalId}`)) {
+      this._notifyHook({
+        userId: thread.user_id,
+        harness: 'blora_agent',
+        event: 'notification',
+        sessionId: thread.daemon_session_id,
+        sessionTitle: thread.title,
+        toolName: payload.capability || null,
+        detail: { notificationType: 'permission_request', message: String(payload.summary || '') },
+      });
+    }
   }
 
   async _ingestInput(connection, payload) {
@@ -518,6 +663,16 @@ class ConnectorHub {
     if (!run.rows[0]) return;
     this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
       inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [] });
+    if (this._rememberOnce(this.notifiedInputs, `${thread.id}:${payload.inputRequestId}`)) {
+      this._notifyHook({
+        userId: thread.user_id,
+        harness: 'blora_agent',
+        event: 'notification',
+        sessionId: thread.daemon_session_id,
+        sessionTitle: thread.title,
+        detail: { notificationType: 'elicitation_dialog', message: String(payload.question || '') },
+      });
+    }
   }
 
   subscribe(threadId, listener) {

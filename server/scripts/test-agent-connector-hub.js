@@ -9,6 +9,17 @@ const { createIsolatedPostgres } = require('./test-support/isolated-postgres');
 const { ensureAgentConnectorSchema } = require('../utils/agent-connector-schema');
 const { ConnectorHub, WS_PATH } = require('../utils/agent-connector-hub');
 
+// Capture connector-originated notifications without touching the user's push
+// settings or Bark endpoint.
+const hookNotifications = [];
+const hookNotifyPath = require.resolve('../utils/hook-notify');
+require.cache[hookNotifyPath] = {
+  id: hookNotifyPath,
+  filename: hookNotifyPath,
+  loaded: true,
+  exports: { notifyHookEvent: async event => { hookNotifications.push(event); return { sent: true }; } },
+};
+
 function waitFor(predicate, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
@@ -234,6 +245,9 @@ async function main() {
     } });
     const approval = await approvalPromise;
     assert.equal(approval.kind, 'approval.requested');
+    await waitFor(() => hookNotifications.some(event =>
+      event.harness === 'blora_agent' && event.event === 'notification'
+        && event.detail?.notificationType === 'permission_request'));
 
     replacementIo.send({ type: 'event', event: 'run.status', payload: {
       sessionId: 'ses_hub', runId: 'run_1', requestId: 'req_1', status: 'succeeded', lastSequence: 2,
@@ -251,6 +265,20 @@ async function main() {
     } });
     assert.equal((await lateStatusPromise).status, 'succeeded');
     assert.equal((await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_1'")).rows[0].status, 'succeeded');
+    await waitFor(() => hookNotifications.some(event =>
+      event.harness === 'blora_agent' && event.event === 'response_stop'));
+
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_notify_fail', 'run_notify_fail', 'running', $1)`, ['f'.repeat(64)]);
+    replacementIo.send({ type: 'event', event: 'run.status', payload: {
+      sessionId: 'ses_hub', runId: 'run_notify_fail', requestId: 'req_notify_fail', status: 'failed', lastSequence: 2,
+    } });
+    await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_notify_fail'")
+      .then(r => r.rows[0]?.status === 'failed'));
+    await waitFor(() => hookNotifications.some(event =>
+      event.harness === 'blora_agent' && event.event === 'response_stop_failure'
+        && event.sessionId === 'ses_hub'));
 
     // A new run is interrupted when its current transport really disconnects.
     await pool.query(`INSERT INTO agent_connector_runs
@@ -323,6 +351,81 @@ async function main() {
       .then(r => r.rows[0]?.count === 1 && r.rows[0]?.status === 'succeeded'));
     toolsWs.close();
     await waitFor(() => toolsWs.readyState === WebSocket.CLOSED);
+
+    // Reasoning must be persisted before the answer it precedes, even when the
+    // model emits an empty text delta first, and consecutive reasoning chunks
+    // stay in one row.
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_order', 'run_order', 'running', $1)`, ['e'.repeat(64)]);
+    const orderWs = await connect(base, token);
+    const orderIo = frameReader(orderWs);
+    hello(orderIo, 'hello_order');
+    assert.equal((await orderIo.response('hello_order')).ok, true);
+    await pool.query(`INSERT INTO agent_messages (thread_id, role, content) VALUES (1, 'user', 'order prompt')`);
+    const orderBase = { sessionId: 'ses_hub', runId: 'run_order', requestId: 'req_order' };
+    orderIo.send({ type: 'event', event: 'run.event', payload: { ...orderBase, sequence: 10,
+      event: { sequence: 10, type: 'assistant.delta', payload: { text: ' ' } } } });
+    orderIo.send({ type: 'event', event: 'run.event', payload: { ...orderBase, sequence: 11,
+      event: { sequence: 11, type: 'assistant.reasoning', payload: { text: 'think first' } } } });
+    orderIo.send({ type: 'event', event: 'run.event', payload: { ...orderBase, sequence: 12,
+      event: { sequence: 12, type: 'assistant.reasoning', payload: { text: ' and more' } } } });
+    orderIo.send({ type: 'event', event: 'run.event', payload: { ...orderBase, sequence: 13,
+      event: { sequence: 13, type: 'assistant.delta', payload: { text: 'answer' } } } });
+    orderIo.send({ type: 'event', event: 'run.event', payload: { ...orderBase, sequence: 14,
+      event: { sequence: 14, type: 'assistant.message.completed', payload: { text: 'answer' } } } });
+    await waitFor(() => pool.query('SELECT connector_sequence FROM agent_threads WHERE id=1')
+      .then(r => r.rows[0]?.connector_sequence === 14));
+    const ordered = (await pool.query("SELECT role, content FROM agent_messages WHERE thread_id=1 ORDER BY id DESC LIMIT 2")).rows.reverse();
+    assert.deepEqual(ordered.map(row => row.role), ['reasoning', 'assistant']);
+    assert.equal(ordered[0].content, 'think first and more');
+    assert.equal(ordered[1].content, 'answer');
+    orderWs.close();
+    await waitFor(() => orderWs.readyState === WebSocket.CLOSED);
+
+    // Binding a session that already has history imports user/assistant rows
+    // through events.history without duplicating the CR cursor.
+    const historyWs = await connect(base, token);
+    const historyIo = frameReader(historyWs);
+    hello(historyIo, 'hello_history');
+    assert.equal((await historyIo.response('hello_history')).ok, true);
+    const importPromise = hub.importSessionHistory('conn_hub', 1, { sessionId: 'ses_hub', after: 20, maxPages: 1 });
+    const historyRequest = await historyIo.next(frame => frame.type === 'request' && frame.method === 'events.history');
+    assert.equal(historyRequest.params.after, 20);
+    answer(historyIo, historyRequest, {
+      sessionId: 'ses_hub', lastSequence: 23, nextAfter: 23, hasMore: false,
+      events: [
+        { sequence: 21, type: 'user.input', payload: { text: 'from tui' } },
+        { sequence: 22, type: 'assistant.reasoning', payload: { text: 'tui thinking' } },
+        { sequence: 23, type: 'assistant.message.completed', payload: { text: 'tui answer' } },
+      ],
+    });
+    const imported = await importPromise;
+    assert.equal(imported.imported, 3);
+    const importedRows = (await pool.query("SELECT role, content FROM agent_messages WHERE thread_id=1 ORDER BY id DESC LIMIT 3")).rows.reverse();
+    assert.deepEqual(importedRows.map(row => row.role), ['user', 'reasoning', 'assistant']);
+    assert.equal(importedRows[0].content, 'from tui');
+    assert.equal(importedRows[2].content, 'tui answer');
+    historyWs.close();
+    await waitFor(() => historyWs.readyState === WebSocket.CLOSED);
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_tool_fail', 'run_tool_fail', 'running', $1)`, ['a1'.repeat(32)]);
+    const failWs = await connect(base, token);
+    const failIo = frameReader(failWs);
+    hello(failIo, 'hello_fail');
+    assert.equal((await failIo.response('hello_fail')).ok, true);
+    failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
+      requestId: 'req_tool_fail', sequence: 30,
+      event: { sequence: 30, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'false' }, call_id: 'call_fail' } } } });
+    failIo.send({ type: 'event', event: 'run.event', payload: { sessionId: 'ses_hub', runId: 'run_tool_fail',
+      requestId: 'req_tool_fail', sequence: 31,
+      event: { sequence: 31, type: 'tool.failed', payload: { tool: 'bash', error: 'boom', call_id: 'call_fail' } } } });
+    await waitFor(() => hookNotifications.some(event =>
+      event.harness === 'blora_agent' && event.event === 'tool_use_failure' && event.toolName === 'bash'));
+    failWs.close();
+    await waitFor(() => failWs.readyState === WebSocket.CLOSED);
+
     // OAuth 自助注册的连接器随授权撤销一起失效；授权行缺失同样拒绝升级。
     await pool.query('CREATE TABLE oauth_authorizations (id BIGSERIAL PRIMARY KEY, revoked_at TIMESTAMPTZ)');
     await pool.query('INSERT INTO oauth_authorizations (id) VALUES (7)');

@@ -123,7 +123,10 @@ async function notifyHookEvent(event, {
   const category = classifyHookEvent(event);
   if (category === CATEGORY.ACTIVITY) return { skipped: true, reason: 'activity' };
 
-  const titled = { ...event, sessionTitle: await resolveSessionTitle(db, event) };
+  // Connector-side events already know the thread title; keep it when the
+  // usage/summary lookup has nothing better.
+  const resolvedTitle = await resolveSessionTitle(db, event);
+  const titled = { ...event, sessionTitle: resolvedTitle || event.sessionTitle || null };
 
   if (settings.digestEnabled) {
     await queueDigest(db, {

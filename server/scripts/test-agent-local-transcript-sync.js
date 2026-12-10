@@ -156,6 +156,41 @@ async function main() {
   assert.equal(page.messages.at(-1).content, 'thinking');
   assert.match(page.bubbleHtml(page.messages.at(-1)), /thinking/);
 
+  // Thinking must be inserted before the empty assistant placeholder created by
+  // the composer, and each new answer segment must not inherit old reasoning.
+  page.currentRequestId = 'req_1';
+  page.currentRunId = 'run_1';
+  page.localDeltaSuppressed = false;
+  page.localAssistant = '';
+  page.localReasoning = '';
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '' }];
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 20,
+    event: { type: 'assistant.reasoning', payload: { text: 'think one' } },
+  }, 'req_1');
+  assert.deepEqual(page.messages.map(message => message.role), ['user', 'reasoning', 'assistant']);
+  assert.equal(page.messages[1].content, 'think one');
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 21,
+    event: { type: 'assistant.delta', payload: { text: 'answer' } },
+  }, 'req_1');
+  assert.deepEqual(page.messages.map(message => message.role), ['user', 'reasoning', 'assistant']);
+  assert.equal(page.messages[2].content, 'answer');
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 22,
+    event: { type: 'assistant.reasoning', payload: { text: 'think two' } },
+  }, 'req_1');
+  assert.equal(page.messages.at(-1).role, 'reasoning');
+  assert.equal(page.messages.at(-1).content, 'think two', 'reasoning accumulation must reset per segment');
+  page.localAssistant = '';
+  page.localReasoning = '';
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '' }];
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 23,
+    event: { type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'ls' }, call_id: 'call_order' } },
+  }, 'req_1');
+  assert.deepEqual(page.messages.map(message => message.role), ['user', 'tool', 'assistant']);
+
   // Consecutive tool calls are folded into one summary row, like the session
   // timeline. Errors stay visible and the raw cards remain expandable.
   page.messages = [
@@ -180,9 +215,9 @@ async function main() {
     { role: 'reasoning', content: 'two' },
   ];
   const thinkingHtml = page.messagesHtml();
-  assert.match(thinkingHtml, /ba-activity--thinking/);
-  assert.match(thinkingHtml, /已深度思考/);
-  assert.match(thinkingHtml, /2 段思考/);
+  assert.match(thinkingHtml, /ba-thinking-detail/);
+  assert.match(thinkingHtml, /one\ntwo/, 'consecutive reasoning rows merge into one thought block');
+  assert.doesNotMatch(thinkingHtml, /已深度思考/);
 
   // A single reasoning block stays as its own compact row.
   page.messages = [{ role: 'user', content: 'hi' }, { role: 'reasoning', content: 'only' }];
@@ -190,6 +225,17 @@ async function main() {
   assert.match(singleThinkingHtml, /ba-thinking-detail/);
   assert.doesNotMatch(singleThinkingHtml, /已深度思考/);
   page.messages = [];
+
+  // Persisted rows created by an early text delta can put the answer before its
+  // thinking; rendering normalizes the pair by connector sequence.
+  page.messages = [
+    { role: 'user', content: 'hi' },
+    { role: 'assistant', content: 'answer', connector_sequence: 10 },
+    { role: 'reasoning', content: 'thought', connector_sequence: 9 },
+  ];
+  const reordered = page.messagesHtml();
+  assert.ok(reordered.indexOf('ba-thinking-detail') < reordered.indexOf('ba-bubble--assistant'),
+    'thinking must render before the answer it preceded');
 
   // Daemon uptime formatting is shared by the status panel.
   assert.equal(page.formatUptime(0), '-');
