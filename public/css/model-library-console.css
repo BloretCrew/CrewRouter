@@ -586,11 +586,6 @@
   z-index: 2;
   margin-block-end: var(--ml-section-gap);
   padding: 18px;
-  border: 1px solid var(--lg-glass-border);
-  border-radius: var(--lg-radius-panel);
-  background-color: var(--lg-panel-bg);
-  background-image: var(--lg-sheen);
-  box-shadow: var(--lg-rim), var(--lg-shadow-panel);
 }
 #modelLibraryPage .ml-model-quota-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 14px; padding-inline: 4px; }
 #modelLibraryPage .ml-model-quota-section-header h3 { margin: 0; color: var(--lg-fg); font-family: var(--lg-font-display); font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }

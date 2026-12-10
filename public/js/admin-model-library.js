@@ -58,8 +58,8 @@
         const next = template.content.querySelector(selector);
         if (current?.replaceWith && next) current.replaceWith(next);
       }
-      const more = this.container.querySelector('.aml-team-more');
-      if (more) more.querySelector('summary').textContent = tr('更多 TEAM');
+      const more = this.container.querySelector('.aml-team-more-trigger > span:first-child');
+      if (more) more.textContent = tr('更多 TEAM');
       const search = this.container.querySelector('[data-team-search]');
       if (search) {
         search.placeholder = tr('搜索 TEAM 名称');
@@ -105,7 +105,7 @@
       container.classList.add('admin-model-library', 'blora-model-library', 'lg-page');
       this.shell = () => {
         return `<div id="adminModelLibraryPills" class="cr-library-pills-host"></div>
-        <header class="aml-header model-library-header">
+        <header class="aml-header model-library-header" data-liquid-surface="panel">
           <div class="aml-header-copy model-library-header-left">
             <h2>${html(tr('模型库'))}</h2>
             <span class="model-library-header-hint">${html(tr('浏览供应商模型，管理系统可用状态与 TEAM 授权。'))}</span>
@@ -120,27 +120,30 @@
             ${button('refresh', tr('刷新'))}
           </div>
         </header>
-        <section class="aml-scope model-library-binding-bar" aria-label="${html(tr('模型范围'))}">
+        <section class="aml-scope model-library-binding-bar" data-liquid-surface="panel" aria-label="${html(tr('模型范围'))}">
           <div class="model-library-binding-main">
             <div class="aml-scope-tabs">
               <span class="aml-scope-label">${html(tr('范围'))}</span>
               <div class="aml-team-tabs" role="group" aria-label="${html(tr('选择 TEAM'))}"></div>
-              <details class="aml-team-more"><summary>${html(tr('更多 TEAM'))}</summary><div class="aml-team-panel"><input type="search" data-team-search placeholder="${html(tr('搜索 TEAM 名称'))}" aria-label="${html(tr('搜索更多 TEAM'))}"><div class="aml-team-results"></div></div></details>
+              <details class="aml-team-more"><summary class="aml-team-more-trigger"><span>${html(tr('更多 TEAM'))}</span><span data-fluent-icon="chevron-down-16-regular" data-fluent-size="12" aria-hidden="true"></span></summary><div class="aml-team-panel"><input type="search" data-team-search placeholder="${html(tr('搜索 TEAM 名称'))}" aria-label="${html(tr('搜索更多 TEAM'))}"><div class="aml-team-results"></div></div></details>
             </div>
             <div class="aml-toolbar-context model-library-binding-summary"></div>
             <span class="aml-team-error" role="status"></span>
           </div>
         </section>
-        <div class="ml-model-quota-section aml-quota-overview model-quota-section">
+        <section class="ml-model-quota-section aml-quota-overview model-quota-section" data-liquid-surface="panel" aria-labelledby="adminModelQuotaTitle">
           <div class="ml-model-quota-section-header aml-quota-heading model-quota-section-header">
             <div>
-              <h3>${html(tr('供应商额度'))}</h3>
+              <h3 id="adminModelQuotaTitle">${html(tr('供应商额度'))}</h3>
               <p>${html(tr('最后有效观测，非实时余额；查询失败时可能保留旧值。'))}</p>
             </div>
-            <button type="button" class="ml-model-quota-refresh" data-action="refresh-quotas" title="${html(tr('刷新额度'))}" aria-label="${html(tr('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            <div class="aml-quota-actions">
+              <button type="button" class="blora-button" data-variant="secondary" data-size="sm" data-action="quota-history">${html(tr('额度历史'))}</button>
+              <button type="button" class="blora-button ml-model-quota-refresh" data-variant="ghost" data-size="icon" data-action="refresh-quotas" title="${html(tr('刷新额度'))}" aria-label="${html(tr('刷新额度'))}"><span data-fluent-icon="arrow-sync-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>
+            </div>
           </div>
-          <div class="aml-quota-host" data-quota-scope="admin" data-quota-context="overview"></div>
-        </div>
+          <div class="aml-quota-host" data-quota-scope="admin" data-quota-context="overview" data-quota-embedded></div>
+        </section>
         <div class="aml-selection ml-library-reorder-toolbar" hidden>
           <div class="ml-library-reorder-toolbar-main">
             <span data-selection-count>${html(tr('未选择模型'))}</span>
@@ -749,6 +752,7 @@
         else if (action === 'trace-model') window.ModelTrace?.open(id);
         else if (action === 'trace-provider') window.ModelTrace?.open(null, { providerId: id });
         else if (action === 'uptime-model') await this.app.showModelUptimeDetail(id, this.findModel(id)?.name || id);
+        else if (action === 'quota-history') window.CrewRouterQuotaStats?.open('admin');
         else if (action === 'refresh-quotas') {
           if (this.refreshingQuotas) return;
           this.refreshingQuotas = true;

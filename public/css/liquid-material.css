@@ -46,7 +46,8 @@
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)); backdrop-filter: var(--lens, var(--g-fallback-menu));
   border: 0; border-radius: 18px; padding: 6px; box-shadow: var(--g-depth), var(--shadow-float);
 }
-:root[data-skin="liquid"] blora-select::part(popup):popover-open {
+:root[data-skin="liquid"] blora-select::part(popup):popover-open,
+:root[data-skin="liquid"] .blora-dropdown__menu:popover-open {
   position: fixed !important; inset: var(--lg-select-top, 8px) auto auto var(--lg-select-left, 8px) !important;
   margin: 0; min-inline-size: 0; max-inline-size: calc(100vw - 16px);
   box-sizing: border-box; overflow: auto; overscroll-behavior: contain; transform: none;
@@ -65,11 +66,52 @@
 :root[data-skin="liquid"] .blora-search :is(.blora-search__icon, .blora-search__clear):focus-visible { color: var(--accent-ink); background: var(--accent-soft) !important; }
 
 /* Full optical plate for the section background; rows, charts and cards stay in one paint plane. */
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel) {
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]) {
   background: color-mix(in oklch, var(--sheet) 43%, var(--g-tint)); border: 0;
   box-shadow: var(--g-depth), var(--shadow-win);
   -webkit-backdrop-filter: var(--lens, none); backdrop-filter: var(--lens, none);
 }
+/* Model library: share the binding panel recipe across all three outer surfaces. */
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] {
+  background: var(--g-tint); border: 0; border-radius: var(--lg-radius-panel);
+  box-shadow: var(--g-depth), var(--shadow-win);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
+}
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 18px 24px; }
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .aml-quota-actions .blora-button, .quota-analysis .blora-button) {
+  min-height: 30px; border: 0; border-radius: 999px; background: var(--hover); color: var(--lg-fg); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) :is(.ml-library-more-trigger, .aml-team-more-trigger, .aml-team-tabs .blora-button, .aml-team-results .blora-button, .aml-quota-actions .blora-button, .quota-analysis .blora-button):hover { background: var(--pressed); }
+:root[data-skin="liquid"] #adminModelLibraryPage :is(.aml-team-tabs, .aml-team-results) .blora-button[aria-pressed="true"] { background: var(--lg-accent); color: var(--lg-on-accent); }
+:root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger { display: inline-flex; align-items: center; gap: 6px; padding-inline: 11px; font-size: 13px; }
+:root[data-skin="liquid"] #adminModelLibraryPage .aml-team-more-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:root[data-skin="liquid"] #adminModelLibraryPage .aml-quota-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+:root[data-skin="liquid"] .quota-analysis[data-quota-embedded] .quota-status:empty { display: none; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-provider-card,
+:root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) .ml-model-quota-card {
+  background: var(--hover); border: 0; border-radius: 16px; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-analysis :is(button, summary):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .quota-analysis .quota-provider-title:hover { color: var(--accent-ink); }
+:root[data-skin="liquid"] #quotaHistoryDialog :is(.quota-controls, .quota-history-chart-card) { background: var(--hover); border: 0; box-shadow: none; }
+@media (max-width: 640px) {
+  :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] { border-radius: 22px; }
+  :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage) > .model-library-header { padding: 14px 16px; }
+  :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: wrap; }
+}
+
+/* Sign out is quiet chrome, not a pre-painted destructive square. */
+:root[data-skin="liquid"] .sidebar-footer #logoutBtn {
+  display: inline-grid; place-items: center; flex: 0 0 36px; inline-size: 36px; block-size: 36px; min-height: 36px;
+  padding: 0; border: 0; border-radius: 50%; background: var(--hover); color: var(--lg-fg-secondary); box-shadow: none;
+  transition: background .15s var(--ease-out), color .15s, scale .25s var(--spring);
+}
+:root[data-skin="liquid"] .sidebar-footer #logoutBtn:hover { background: var(--pressed); color: var(--lg-fg); }
+:root[data-skin="liquid"] .sidebar-footer #logoutBtn:active { scale: .92; }
+:root[data-skin="liquid"] .sidebar-footer #logoutBtn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:root[data-skin="liquid"] .sidebar-footer #logoutBtn :is(svg, [data-fluent-icon]) { display: block; inline-size: 18px; block-size: 18px; }
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel) :is(.api-key-card, .stats-card, .admin-stat-card, .stats-table-card) {
   background: color-mix(in oklch, var(--sheet) 38%, var(--sheet-2));
   box-shadow: none;
@@ -207,13 +249,13 @@
   --g-field-glass-focus: var(--sheet);
 }
 /* Like upstream, cache only the theme wallpaper, never the live page behind a control. */
-:root[data-skin="liquid"][data-liquid-perf-panels="true"] .lg-page.active > :is(.content-section, .page-glass-panel),
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]),
 :root[data-skin="liquid"][data-liquid-perf-panels="true"] :is(.auth-card, .login-card, .plain-card, .pi-card, .oc-card, .setup-card, .usage-card, .purchase-card, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile, blora-navbar.public-navbar > .blora-navbar, .up-toolbar-slot, .ml-model-filter-bar, .model-library-sticky-bar, .ml-library-reorder-toolbar, #apiKeysStickyBar, .store-header, .pg-history-panel, .pg-settings-panel, .pg-composer-input, .pg-input-row, .pg-mobile-bar, .ba-history, .data-nav, .showcase-nav, .topnav, .launcher__header-tools, [data-liquid-panel]) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background-color: var(--sheet) !important;
 }
-:root[data-skin="liquid"][data-liquid-perf-panels="true"] [data-liquid-baked] {
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] :is([data-liquid-baked], .lg-page.active > [data-liquid-surface="panel"][data-liquid-baked]) {
   background-image: linear-gradient(var(--g-tint-unfocused), var(--g-tint-unfocused)), var(--lg-baked-wallpaper) !important;
   background-size: 100% 100%, var(--lg-baked-size);
   background-position: 0 0, var(--lg-baked-position);

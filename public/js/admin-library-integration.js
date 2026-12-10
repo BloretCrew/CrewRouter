@@ -85,6 +85,8 @@
       this._syncAdminTeamsStickyVisibility(false);
       this._syncAdminTeamModelsStickyVisibility(false);
       if (!options.skipHash) this._writeAdminHash(page, { teamId: options.teamId });
+      window.CrewRouterConsoleBoot?.ready();
+      window.dispatchEvent(new Event('crewrouter:page'));
       await this.loadPage(page, options);
       return;
     }

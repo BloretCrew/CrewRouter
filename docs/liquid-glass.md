@@ -21,7 +21,7 @@ CrewRouter 内置皮肤默认为「晶液」，以 [BloraPanel main@6b5366c](htt
 | `public/css/liquid-glass-pages.css` / `auth-shell.css` / `mobile-tabbar.css` | 公开页、认证壳和移动导航布局和对应材质；继续用现有 DOM |
 | `CrewRouter-Desktop/scripts/prepare-theme-assets.js` | 复制 Web 主题源到打包的 `file://` 渲染器。Remote 仍由目标服务供页，不注入 |
 
-真实透镜用于浮动控制层，以及当前页可见的一级背景板块。背景板块用一层完整的晶液材质，不把表格行、统计卡或内部工具栏再做成独立滤镜层；离屏板块注销透镜。登录卡和通知沿用自己的光学配方。玻璃面为 `backdrop-filter: var(--lens, var(--g-fallback))`；遮罩只着色；不在有过滤器的祖先上再叠光学滤镜。登录卡采用 `window` 配方，普通菜单为连续 `menu` 配方；大面板必要时才进行四边分区。水滴的填充在文字下，`.ind-rim` 在文字上；移动 TabBar 仍使用原有 `--tab-index` 手势系统。
+真实透镜用于浮动控制层，以及当前页可见的一级背景板块。非 `.content-section` 的一级玻璃板块使用 `data-liquid-surface="panel"`，由同一注册逻辑和性能选项接管。模型库介绍栏、范围卡和供应商额度外壳共用同一配方。表格行、额度小卡和内部工具栏不再叠加独立滤镜；离屏板块注销透镜。登录卡和通知沿用自己的光学配方。玻璃面为 `backdrop-filter: var(--lens, var(--g-fallback))`；遮罩只着色；不在有过滤器的祖先上再叠光学滤镜。登录卡采用 `window` 配方，普通菜单为连续 `menu` 配方；大面板必要时才进行四边分区。水滴的填充在文字下，`.ind-rim` 在文字上；移动 TabBar 仍使用原有 `--tab-index` 手势系统。
 
 业务页面可以继续使用 `.lg-page` / `.lg-scope`、`--lg-*` 桥接令牌，以及 `window.CrewRouterLiquid.scan()`（例如挂载动态弹窗或通知卡之后）、`toast()` 和 `setAppearance()`。不要增加 document 级 `childList` 观察器：它容易与 Blora 组件重新渲染互相触发。自定义浮层优先在打开/关闭时用现有组件事件接入；面板尺寸取实际 `::part(panel)` 或内容节点，而不是满屏宿主。
 
@@ -49,7 +49,7 @@ CrewRouter 内置皮肤默认为「晶液」，以 [BloraPanel main@6b5366c](htt
 
 - `/console` 和 `/admin` 共用同一份 Blora 2.1.0 运行时。`scripts/flatten-blora-css.js` 保留层级地展开 vendor CSS 的 `@import`，避免两端首屏分批请求 93 个子样式；`--check` 可验证生成物。Chart.js 固定为本地 4.4.1，只在统计页需要时加载。
 - `console-startup.js` 提前发起身份请求，等路由装配后再展示内容；加载中使用固定的占位状态和头像首字，不展示未初始化的选项。内容数据请求仍由各入口控制，不把身份或业务数据跨页落盘。
-- `blora-select` 保留组件原有选项、事件和键盘操作，晶液只接管视觉及浮层定位：外壳不画第二层边框、背景或焦点；支持 Popover API 时将菜单提升到浏览器顶层，避开玻璃祖先和滚动容器，并根据视口翻转、限高。无 Popover API 则保留原组件定位。
+- `blora-select` 和 `blora-dropdown` 保留原有选项、事件和键盘操作，晶液只接管材质和浮层定位：外壳不画第二层边框、背景或焦点；支持 Popover API 时将菜单提升到浏览器顶层，避开玻璃祖先和滚动容器，并根据视口翻转、限高。无 Popover API 则保留原组件定位。
 
 ## 验证
 
@@ -67,6 +67,8 @@ node scripts/test-liquid-theme-browser.js
 node scripts/test-liquid-wallpaper-browser.js
 node scripts/test-liquid-controls-browser.js
 node scripts/test-liquid-mobile-motion-browser.js
+# 需要本机可解析 playwright；端口应与隔离 demo 一致
+BLORA_TEST_URL=http://127.0.0.1:18571 node scripts/test-liquid-library-surfaces.js
 npm --prefix CrewRouter-Desktop run syntax
 xvfb-run -a npm --prefix CrewRouter-Desktop run test:electron:launcher
 ```

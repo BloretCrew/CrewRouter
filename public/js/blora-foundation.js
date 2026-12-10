@@ -111,7 +111,8 @@
   function syncDropdownAncestors(target, isOpen) {
     if (!target || !dropdownLayerRefs || !ancestorOpenCounts) return;
     var prev = dropdownLayerRefs.get(target);
-    if (target.tagName === 'BLORA-SELECT' && target.shadowRoot?.querySelector('[part="popup"][popover]')) isOpen = false;
+    if ((target.tagName === 'BLORA-SELECT' && target.shadowRoot?.querySelector('[part="popup"][popover]')) ||
+        (target.tagName === 'BLORA-DROPDOWN' && target.querySelector('.blora-dropdown__menu[popover]'))) isOpen = false;
     if (isOpen && prev) return;
     if (prev && prev.length) {
       for (var i = 0; i < prev.length; i++) {
@@ -349,8 +350,9 @@
           var host = t.closest('blora-dropdown') || t;
           var isOpen = t.hasAttribute('data-open');
           if (host !== t) {
-            if (isOpen) host.setAttribute('data-open', '');
-            else host.removeAttribute('data-open');
+            const changed = host.hasAttribute('data-open') !== isOpen;
+            host.toggleAttribute('data-open', isOpen);
+            if (changed) host.dispatchEvent(new CustomEvent('crewrouter:dropdown-state', { bubbles: true, detail: { open: isOpen } }));
           }
           syncDropdownAncestors(host, isOpen);
         } else if (t.tagName === 'BLORA-DROPDOWN') {

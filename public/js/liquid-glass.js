@@ -194,7 +194,7 @@
   }
 
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
-  const PAGE_PANELS = '.lg-page.active > .content-section, .lg-page.active > .page-glass-panel';
+  const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"])';
   const PERSISTENT_PANELS = `${PAGE_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
   const TARGET_GROUPS = [
     ['window', '.auth-card.login-card, .login-card, .plain-card'],
@@ -242,7 +242,7 @@
       '.blora-popover__panel',
     ].join(', ')],
     ['panel', [
-      '.lg-page.active > .content-section, .lg-page.active > .page-glass-panel',
+      PAGE_PANELS,
       '.lg-performance-layer[open] > .lg-performance-panel',
       'blora-dialog.lg-scope[open]',
       'blora-dialog[open]',
@@ -255,11 +255,9 @@
       '.oc-card',
       '.setup-card',
       '.purchase-card',
-      '#modelLibraryPage .model-library-binding-bar',
       '.store-modal',
       '.usage-card',
       '.admin-library-manager-panel',
-      '#adminModelLibraryPage .model-library-binding-bar',
       '.lg-page.blora-agent-page .ba-history',
       'blora-drawer.mobile-sidebar-drawer[open]',
       'blora-drawer.lg-scope[open]',
@@ -278,6 +276,7 @@
   const lenses = new Map();
   const boxOwners = new Map();
   const adoptedHosts = new Set();
+  const managedLensVars = new WeakMap();
   let defs = null;
   let resizeObserver = null;
 
@@ -316,6 +315,9 @@
     if ((profile === 'menu' || profile === 'toast' || (profile === 'panel' && !el.matches(PERSISTENT_PANELS))) && perf('overlays')) return true;
     if (profile === 'rim' && perf('droplet')) return true;
     if (!narrow.matches && !coarse.matches) return false;
+    // Explicit glass sections get a lens on touch Chromium too, but only
+    // while intersecting the viewport and never in reduced panel mode.
+    if (profile === 'panel' && el.matches('[data-liquid-surface="panel"]')) return false;
     if (profile === 'menu' && el.classList.contains('blora-select__popup')) return false;
     // Limit live refraction to small navigation surfaces on touch/narrow screens.
     return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
@@ -326,12 +328,15 @@
     if (!lens) return;
     lenses.delete(el);
     lens.filter.remove();
-    if (el.style.getPropertyValue('--lens') === lens.url) el.style.removeProperty('--lens');
-    if (lens.box !== el && lens.box.style.getPropertyValue('--lens') === lens.url) lens.box.style.removeProperty('--lens');
-    if (lens.shadowHost && lens.shadowHost.style.getPropertyValue('--lens') === lens.url) lens.shadowHost.style.removeProperty('--lens');
+    for (const node of new Set([el, lens.box, lens.shadowHost])) {
+      if (node && managedLensVars.get(node) === lens.url) {
+        managedLensVars.delete(node);
+        const value = node.style.getPropertyValue('--lens');
+        if (value === lens.url || value === `url("#${lens.filter.id}")`) node.style.removeProperty('--lens');
+      }
+    }
     resizeObserver?.unobserve(lens.box);
     boxOwners.delete(lens.box);
-    delete el.dataset.liquidProfile;
   }
   function clearLenses() {
     scanQueue.clear();
@@ -366,9 +371,11 @@
     lens.key = key; lens.stretched = false;
     filter.setAttribute('width', w); filter.setAttribute('height', h);
     optics.patchFilter(filter, optics.filterMarkup(map, w, h, params));
-    el.style.setProperty('--lens', url);
-    if (box !== el) box.style.setProperty('--lens', url);
-    if (shadowHost) shadowHost.style.setProperty('--lens', url);
+    for (const node of new Set([el, box, shadowHost])) {
+      if (!node) continue;
+      node.style.setProperty('--lens', url);
+      managedLensVars.set(node, url);
+    }
   }
 
   function isVisibleGlass(el) {
@@ -453,9 +460,9 @@
   function scanLenses() {
     adoptGlassHosts();
     if (pageViewport) {
-      const panels = new Set($$(PAGE_PANELS));
+      const panels = lensesDisabled() || perf('panels') ? new Set() : new Set($$(PAGE_PANELS));
       for (const el of observedPagePanels) if (!panels.has(el)) { pageViewport.unobserve(el); observedPagePanels.delete(el); visiblePagePanels.delete(el); unregister(el); }
-      if (!perf('panels')) for (const el of panels) if (!observedPagePanels.has(el)) { observedPagePanels.add(el); pageViewport.observe(el); }
+      for (const el of panels) if (!observedPagePanels.has(el)) { observedPagePanels.add(el); pageViewport.observe(el); }
     }
     for (const [el, lens] of lenses) {
       if (!el.isConnected || !lens.box.isConnected || profileDisabled(el, lens.profile) ||
@@ -1024,10 +1031,12 @@
     });
   }
 
-  function mountSelectLayers() {
+  function mountAnchoredLayers() {
     const opened = new Map();
+    const triggerFor = host => host.matches('blora-select')
+      ? host.shadowRoot?.querySelector('[part="trigger"]') : host.querySelector('[data-dropdown-trigger]');
     function place(host, popup) {
-      const trigger = host.shadowRoot?.querySelector('[part="trigger"]');
+      const trigger = triggerFor(host);
       if (!host.isConnected || !trigger?.getClientRects().length) { demote(host); host.close?.('anchor-hidden'); return; }
       const rect = trigger.getBoundingClientRect();
       const viewport = window.visualViewport;
@@ -1043,7 +1052,10 @@
       Object.assign(popup.style, {
         width: `${width}px`, maxHeight: `${limit}px`,
       });
-      popup.style.setProperty('--lg-select-left', `${Math.max(left + 8, Math.min(rect.left, right - width - 8))}px`);
+      const preferredX = !host.matches('blora-dropdown') ? rect.left
+        : host.getAttribute('align') === 'end' ? rect.right - width
+          : host.getAttribute('align') === 'center' ? rect.left + (rect.width - width) / 2 : rect.left;
+      popup.style.setProperty('--lg-select-left', `${Math.max(left + 8, Math.min(preferredX, right - width - 8))}px`);
       popup.style.setProperty('--lg-select-top', `${Math.max(top + 8, Math.min(preferred, bottom - height - 8))}px`);
       popup.dataset.liquidSide = showAbove ? 'top' : 'bottom';
     }
@@ -1058,11 +1070,10 @@
       delete popup.dataset.liquidSide;
       for (const [name, value] of oldStyles) { if (value) popup.style.setProperty(name, value); else popup.style.removeProperty(name); }
     }
-    scope.listen(document, 'blora-open', e => {
-      const host = e.target;
-      if (!host.matches?.('blora-select') || opened.has(host)) return;
-      for (const previous of opened.keys()) if (previous !== host) { previous.close?.('another-select'); demote(previous); }
-      const popup = host.shadowRoot?.querySelector('[part="popup"]');
+    function promote(host) {
+      if (!host.matches?.('blora-select, blora-dropdown') || opened.has(host)) return;
+      for (const previous of opened.keys()) if (previous !== host) { previous.close?.('another-menu'); demote(previous); }
+      const popup = host.matches('blora-select') ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
       if (!popup || typeof popup.showPopover !== 'function') return;
       const oldStyles = ['width', 'max-height', '--lg-select-left', '--lg-select-top'].map(name => [name, popup.style.getPropertyValue(name)]);
       popup.setAttribute('popover', 'manual');
@@ -1070,14 +1081,22 @@
       opened.set(host, { popup, oldStyles });
       place(host, popup);
       scheduleScan();
-    }, true);
+    }
+    scope.listen(document, 'blora-open', e => promote(e.target), true);
     scope.listen(document, 'blora-close', e => demote(e.target), true);
+    // Blora's light-DOM dropdown toggles data-open but emits only blora-select,
+    // unlike the select element, which sends explicit lifecycle events.
+    scope.listen(document, 'crewrouter:dropdown-state', e => {
+      if (e.detail.open) promote(e.target);
+      else demote(e.target);
+    }, true);
     scope.listen(document, 'keydown', e => {
       if (e.key !== 'Escape' || !opened.size) return;
       const host = [...opened.keys()].at(-1);
       e.preventDefault(); e.stopImmediatePropagation();
       host.close?.('escape');
       demote(host);
+      triggerFor(host)?.focus();
     }, true);
     let queued = false;
     const align = () => {
@@ -1091,7 +1110,7 @@
     scope.listen(window, 'scroll', align, { passive: true, capture: true });
     scope.listen(window, 'resize', align, { passive: true });
     scope.listen(window.visualViewport, 'resize', align, { passive: true });
-    scope.cleanup(() => { for (const host of opened.keys()) demote(host); });
+    scope.cleanup(() => { for (const host of opened.keys()) { host.close?.('skin-switch'); demote(host); } });
   }
 
   function mount(activeScope) {
@@ -1129,7 +1148,7 @@
       lensRefresh.clear(); scanning = false; lensRefreshPending = false; scanTimer = 0; scope = null;
     });
     syncTheme();
-    mountSelectLayers();
+    mountAnchoredLayers();
     mountAppearanceOptions();
     mountWallpaper();
     mountPickers();
