@@ -1287,6 +1287,9 @@
     startLocalTranscriptSync(threadId, requestId) {
       this.stopLocalTranscriptSync();
       this.localDeltaSuppressed = false;
+      this.localSawSse = false;
+      this.localLastSseAt = 0;
+      this.localTranscriptStartedAt = Date.now();
       this.localTranscriptTimer = setInterval(() => {
         this.syncLocalTranscript(threadId, requestId).catch(() => {});
       }, 1500);
@@ -1309,6 +1312,24 @@
         this.stopLocalTranscriptSync();
         return;
       }
+      const terminal = ['succeeded', 'failed', 'cancelled', 'interrupted'].includes(latest.status);
+      const sseRecent = this.localSawSse && Date.now() - (this.localLastSseAt || 0) < 5000;
+      if (sseRecent) {
+        // SSE is delivering events (or delivered very recently). Never let the
+        // polling fallback overwrite partial streamed text. Only close the UI
+        // if the persisted run is terminal but its terminal frame was lost.
+        if (terminal) {
+          this.localStopped = false;
+          this.setStreaming(false);
+          this.localApprovals = [];
+          this.localInputs = [];
+          this.stopLocalEvents();
+          this.renderThread();
+          this.renderConnectorStatus();
+        }
+        return;
+      }
+      if (!this.localSawSse && Date.now() - (this.localTranscriptStartedAt || 0) < 3000) return;
       const messages = Array.isArray(data.messages) ? data.messages : [];
       const lastUser = messages.map(message => message.role).lastIndexOf('user');
       const assistant = messages.slice(lastUser + 1).reverse()
@@ -1326,7 +1347,7 @@
       if (Number.isSafeInteger(data.connectorSequence) && data.connectorSequence > this.localSequence) {
         this.localSequence = data.connectorSequence;
       }
-      if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(latest.status)) {
+      if (terminal) {
         this.localStopped = false;
         this.setStreaming(false);
         this.localApprovals = [];
@@ -1462,6 +1483,10 @@
 
     handleLocalEvent(event, requestId) {
       const kind = event.kind || (typeof event.event === 'string' ? event.event : event.event?.type);
+      if (event.kind) {
+        this.localSawSse = true;
+        this.localLastSseAt = Date.now();
+      }
       const sequence = Number(event.sequence || event.event?.sequence || 0);
       if (sequence > this.localSequence) this.localSequence = sequence;
       if (kind === 'run.status' && event.status === 'interrupted') {

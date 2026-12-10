@@ -41,6 +41,9 @@ async function main() {
   let stopped = false;
   page.setStreaming = (value) => { streaming = value; };
   page.stopLocalEvents = () => { stopped = true; page.stopLocalTranscriptSync(); };
+  page.localSawSse = false;
+  page.localLastSseAt = 0;
+  page.localTranscriptStartedAt = Date.now() - 5000;
 
   context.fetch = async () => ({
     ok: true,
@@ -58,8 +61,31 @@ async function main() {
   assert.equal(stopped, true);
   assert.equal(page.localSequence, 10);
 
+  // Recent SSE traffic must not be overwritten by the polling snapshot, or
+  // normal streaming would appear to arrive in one chunk.
+  page.localAssistant = 'streamed';
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'streamed' }];
+  page.localSawSse = true;
+  page.localLastSseAt = Date.now();
+  page.localDeltaSuppressed = false;
+  context.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      latestRun: { request_id: 'req_1', status: 'running' },
+      connectorSequence: 9,
+      messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'full reply' }],
+    }),
+  });
+  await page.syncLocalTranscript(1, 'req_1');
+  assert.equal(page.localAssistant, 'streamed', 'fallback must not overwrite live SSE deltas');
+  assert.equal(page.localDeltaSuppressed, false);
+
   // A buffered delta that reaches the browser after the snapshot must not
   // duplicate the reply.
+  page.localAssistant = 'full reply';
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'full reply' }];
+  page.localDeltaSuppressed = true;
+  page.localSawSse = true;
   page.handleLocalEvent({
     kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 9,
     event: { type: 'assistant.delta', payload: { text: 'full reply' } },
