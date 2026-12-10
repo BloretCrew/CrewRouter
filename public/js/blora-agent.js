@@ -1011,6 +1011,7 @@
       this.activeId = data.id;
       this.localThreadId = data.id;
       this.messages = Array.isArray(data.messages) ? data.messages : [];
+      if (data.modelId) this.setModel(data.modelId);
       this.localAssistant = '';
       this.localApprovals = [];
       this.localInputs = [];
@@ -1309,11 +1310,12 @@
     },
 
     async startLocalRunWithRecovery(threadId, requestId, prompt) {
+      const model = this.selectedModel();
       const post = async () => {
         const response = await fetch(`/api/connectors/threads/${threadId}/runs`, {
           method: 'POST', credentials: 'same-origin',
           headers: await this.csrfHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ prompt, requestId }),
+          body: JSON.stringify({ prompt, requestId, ...(model ? { model } : {}) }),
         });
         const data = await response.json().catch(() => ({}));
         return { response, data };

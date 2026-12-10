@@ -34,6 +34,17 @@ function userIdOf(req) {
   return Number(req.authUser?.id || req.session?.user?.id || 0);
 }
 
+// The CR console selects a model from its own library; forward that binding to
+// the connector so local runs use the same model. Returns '' when absent and
+// null when malformed.
+function connectorModel(value) {
+  if (value == null || value === '') return '';
+  if (typeof value !== 'string') return null;
+  const model = value.trim();
+  if (!model || Buffer.byteLength(model, 'utf8') > 200 || /[\u0000-\u001f\u007f]/.test(model)) return null;
+  return model;
+}
+
 function rateLimit(req, res, scope, limit, windowMs) {
   const limitResult = consumeRateLimit(`${scope}:${userIdOf(req) || req.ip}`, limit, windowMs);
   if (limitResult.allowed) return true;
@@ -72,7 +83,7 @@ async function ownedThread(userId, threadId) {
   const numericId = Number(threadId);
   if (!Number.isSafeInteger(numericId) || numericId < 1) return null;
   const result = await pool.query(
-    `SELECT id, user_id, connector_id, daemon_session_id, connector_sequence, title
+    `SELECT id, user_id, connector_id, daemon_session_id, connector_sequence, title, model_id
      FROM agent_threads WHERE id = $1 AND user_id = $2`,
     [numericId, userId]
   );
@@ -86,6 +97,7 @@ function mapLocalThread(row) {
     connectorId: row.connector_id,
     daemonSessionId: row.daemon_session_id,
     connectorSequence: row.connector_sequence,
+    modelId: row.model_id || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -459,7 +471,7 @@ router.post('/:id/rotate', requireAuth, requireSudo(SCOPE_CONNECTOR_MANAGE, {
 router.get('/threads', requireAuth, async (req, res) => {
   const result = await pool.query(
     `SELECT t.id, t.title, t.connector_id, t.daemon_session_id, t.connector_sequence,
-            t.created_at, t.updated_at
+            t.model_id, t.created_at, t.updated_at
      FROM agent_threads t
      JOIN agent_connectors c ON c.id = t.connector_id AND c.user_id = t.user_id
      WHERE t.user_id = $1 AND t.mode = 'local'
@@ -564,7 +576,7 @@ router.post('/:id/sessions', requireAuth, async (req, res) => {
       await client.query('ROLLBACK');
       const threadId = existing.rows[0].id;
       const existingThread = await pool.query(
-        `SELECT id, title, connector_id, daemon_session_id, connector_sequence, created_at, updated_at
+        `SELECT id, title, connector_id, daemon_session_id, connector_sequence, model_id, created_at, updated_at
          FROM agent_threads WHERE id = $1 AND user_id = $2 AND connector_id = $3 AND mode = 'local'`,
         [threadId, userId, connector.id]
       );
@@ -573,7 +585,7 @@ router.post('/:id/sessions', requireAuth, async (req, res) => {
     }
     thread = await client.query(
       `INSERT INTO agent_threads (user_id, mode, title, model_id, connector_id, daemon_session_id, connector_sequence)
-       VALUES ($1, 'local', $2, '', $3, $4, 0) RETURNING id, title, connector_id, daemon_session_id, connector_sequence, created_at, updated_at`,
+       VALUES ($1, 'local', $2, '', $3, $4, 0) RETURNING id, title, connector_id, daemon_session_id, connector_sequence, model_id, created_at, updated_at`,
       [userId, String(daemon.title || title || '本机会话').slice(0, 200), connector.id, daemon.sessionId]
     );
     await client.query('COMMIT');
@@ -595,6 +607,8 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
   if (!prompt.trim() || Buffer.byteLength(prompt, 'utf8') > 256 * 1024 || !isSafeId(requestId)) {
     return fail(res, 400, 'invalid_request', '消息或请求标识无效');
   }
+  const model = connectorModel(req.body?.model);
+  if (model === null) return fail(res, 400, 'invalid_model', '模型标识无效');
   const connector = await ownedConnector(userId, thread.connector_id);
   if (!connector || connector.status !== 'active') return fail(res, 409, 'connector_offline', '连接器不可用');
   const lastRun = await pool.query(`SELECT status, reviewed_at FROM agent_connector_runs
@@ -654,6 +668,11 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
         await client.query(`UPDATE agent_threads SET updated_at = now() WHERE id = $1`, [thread.id]);
       }
     }
+    // Remember the model selected in the CR console as this local thread's
+    // binding; it is forwarded on every run so the connector stays in sync.
+    if (model) {
+      await client.query(`UPDATE agent_threads SET model_id = $1 WHERE id = $2`, [model, thread.id]);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -669,6 +688,7 @@ router.post('/threads/:threadId/runs', requireAuth, async (req, res) => {
       sessionId: thread.daemon_session_id,
       requestId,
       prompt,
+      ...(model ? { model } : {}),
     });
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });
     const updated = await pool.query(`UPDATE agent_connector_runs
@@ -734,6 +754,7 @@ router.post('/threads/:threadId/runs/:requestId/retry', requireAuth, async (req,
       sessionId: thread.daemon_session_id,
       requestId,
       prompt,
+      ...(thread.model_id ? { model: thread.model_id } : {}),
     });
     if (!['running', 'succeeded', 'failed', 'cancelled', 'interrupted'].includes(result?.status)) {
       throw Object.assign(new Error('连接器返回无效运行状态'), { status: 502 });

@@ -417,6 +417,7 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await answer(ioReader, create, { sessionId: 'ses_browser', title: 'Browser stream test', lastSequence: 0 });
     const run = await ioRequest(ws, 'runs.start');
     assert.equal(run.params.prompt, 'Browser stream test');
+    assert.equal(run.params.model, 'browser-model');
     assert.match(run.params.requestId, /^req_[A-Za-z0-9-]+$/);
     await answer(ioReader, run, { sessionId: 'ses_browser', requestId: run.params.requestId, runId: 'run_browser_1', status: 'running', lastSequence: 0 });
     await wait("window.BloraAgentPage.localThreadId");
