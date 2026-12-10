@@ -404,12 +404,25 @@ class ConnectorHub {
         const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
           ? eventPayload.call_id
           : null;
-        await client.query(
-          `INSERT INTO agent_messages (thread_id, role, content, tool_call_id, tool_name, tool_calls, connector_sequence)
-           VALUES ($1, 'tool', '', $2, $3, $4, $5)`,
-          [thread.id, callId, toolName,
-            JSON.stringify({ arguments: eventPayload.arguments ?? null, status: 'running' }), sequence]
-        );
+        const meta = JSON.stringify({ arguments: eventPayload.arguments ?? null, status: 'running' });
+        // A retried model turn can repeat tool.requested for the same call id.
+        // Update the existing card instead of stacking duplicate running tools.
+        const existing = callId
+          ? await client.query(`SELECT id FROM agent_messages
+              WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+            [thread.id, callId])
+          : null;
+        if (existing?.rows[0]) {
+          await client.query(`UPDATE agent_messages
+              SET tool_name = $1, tool_calls = $2, content = '', connector_sequence = $3 WHERE id = $4`,
+            [toolName, meta, sequence, existing.rows[0].id]);
+        } else {
+          await client.query(
+            `INSERT INTO agent_messages (thread_id, role, content, tool_call_id, tool_name, tool_calls, connector_sequence)
+             VALUES ($1, 'tool', '', $2, $3, $4, $5)`,
+            [thread.id, callId, toolName, meta, sequence]
+          );
+        }
       } else if (type === 'tool.output' && typeof eventPayload.text === 'string') {
         const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
           ? eventPayload.call_id

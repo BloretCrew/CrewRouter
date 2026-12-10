@@ -305,6 +305,14 @@ async function main() {
     assert.deepEqual(toolRow.tool_calls.arguments, { command: 'ls' });
     await waitFor(() => pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='reasoning' ORDER BY id DESC LIMIT 1")
       .then(r => r.rows[0]?.content === 'checked the directory'));
+    // Retried model turns can repeat tool.requested for the same call id; the
+    // hub updates the existing card instead of stacking a duplicate.
+    toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 8,
+      event: { sequence: 8, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'ls -la' }, call_id: 'call_1' } } } });
+    toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 9,
+      event: { sequence: 9, type: 'tool.completed', payload: { tool: 'bash', ok: true, call_id: 'call_1' } } } });
+    await waitFor(() => pool.query("SELECT count(*)::int AS count, max(tool_calls->>'status') AS status FROM agent_messages WHERE thread_id=1 AND role='tool' AND tool_call_id='call_1'")
+      .then(r => r.rows[0]?.count === 1 && r.rows[0]?.status === 'succeeded'));
     toolsWs.close();
     await waitFor(() => toolsWs.readyState === WebSocket.CLOSED);
     // OAuth 自助注册的连接器随授权撤销一起失效；授权行缺失同样拒绝升级。
