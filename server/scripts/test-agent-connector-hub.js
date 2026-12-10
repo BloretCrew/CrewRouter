@@ -278,6 +278,35 @@ async function main() {
       .then(r => r.rows[0]?.status === 'succeeded'));
     legacyWs.close();
     await waitFor(() => legacyWs.readyState === WebSocket.CLOSED);
+
+    // Tool calls and reasoning are persisted so the CR transcript keeps the
+    // work process after reloads, not just during the live SSE stream.
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_tools', 'run_tools', 'running', $1)`, ['d'.repeat(64)]);
+    const toolsWs = await connect(base, token);
+    const toolsIo = frameReader(toolsWs);
+    hello(toolsIo, 'hello_tools');
+    assert.equal((await toolsIo.response('hello_tools')).ok, true);
+    const toolBase = { sessionId: 'ses_hub', runId: 'run_tools', requestId: 'req_tools' };
+    toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 4,
+      event: { sequence: 4, type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'ls' }, call_id: 'call_1' } } } });
+    toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 5,
+      event: { sequence: 5, type: 'tool.output', payload: { text: 'file.txt', call_id: 'call_1' } } } });
+    toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 6,
+      event: { sequence: 6, type: 'tool.completed', payload: { tool: 'bash', ok: true, call_id: 'call_1' } } } });
+    toolsIo.send({ type: 'event', event: 'run.event', payload: { ...toolBase, sequence: 7,
+      event: { sequence: 7, type: 'assistant.reasoning', payload: { text: 'checked the directory' } } } });
+    await waitFor(() => pool.query("SELECT tool_calls FROM agent_messages WHERE thread_id=1 AND role='tool' AND tool_call_id='call_1'")
+      .then(r => r.rows[0]?.tool_calls?.status === 'succeeded'));
+    const toolRow = (await pool.query("SELECT tool_name, content, tool_calls FROM agent_messages WHERE thread_id=1 AND role='tool' AND tool_call_id='call_1'")).rows[0];
+    assert.equal(toolRow.tool_name, 'bash');
+    assert.equal(toolRow.content, 'file.txt');
+    assert.deepEqual(toolRow.tool_calls.arguments, { command: 'ls' });
+    await waitFor(() => pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='reasoning' ORDER BY id DESC LIMIT 1")
+      .then(r => r.rows[0]?.content === 'checked the directory'));
+    toolsWs.close();
+    await waitFor(() => toolsWs.readyState === WebSocket.CLOSED);
     // OAuth 自助注册的连接器随授权撤销一起失效；授权行缺失同样拒绝升级。
     await pool.query('CREATE TABLE oauth_authorizations (id BIGSERIAL PRIMARY KEY, revoked_at TIMESTAMPTZ)');
     await pool.query('INSERT INTO oauth_authorizations (id) VALUES (7)');

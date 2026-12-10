@@ -1089,7 +1089,15 @@
     },
 
     bubbleHtml(message) {
+      if (message.role === 'reasoning') {
+        const text = String(message.content || '');
+        if (!text) return '';
+        return `<details class="ba-card ba-thinking-block"><summary>${t('思考')}</summary><pre>${Dom.escapeHtml(text)}</pre></details>`;
+      }
       if (message.role === 'tool') {
+        if (message.tool_calls && typeof message.tool_calls === 'object' && message.tool_calls.status) {
+          return this.localToolCard(message);
+        }
         const pending = this.pendingApproval && this.pendingApproval.id === message.tool_call_id;
         return this.toolCard(message.tool_name || 'tool', message.content, pending, pending ? this.pendingApproval.preview : null);
       }
@@ -1172,6 +1180,57 @@
       }
       const actions = pending ? `<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-decision="allow">${t('允许')}</button><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-decision="deny">${t('拒绝')}</button></div>` : '';
       return `<article class="ba-card"><header><span>${Dom.escapeHtml(name || 'tool')}</span></header><pre>${Dom.escapeHtml(typeof body === 'string' ? body : JSON.stringify(body || {}, null, 2))}</pre>${actions}</article>`;
+    },
+
+    localToolCard(message) {
+      const meta = message.tool_calls && typeof message.tool_calls === 'object' ? message.tool_calls : {};
+      const status = meta.status === 'succeeded' ? 'succeeded' : meta.status === 'failed' ? 'failed' : 'running';
+      const variant = status === 'succeeded' ? 'success' : status === 'failed' ? 'danger' : 'warning';
+      const label = status === 'succeeded' ? t('完成') : status === 'failed' ? t('失败') : t('运行中');
+      const args = meta.arguments == null ? '' : (typeof meta.arguments === 'string'
+        ? meta.arguments
+        : JSON.stringify(meta.arguments, null, 2));
+      const summary = this.toolSummaryLine(meta.arguments);
+      const output = String(message.content || '');
+      const error = typeof meta.error === 'string' ? meta.error : '';
+      return `<article class="ba-card ba-tool" data-status="${status}">
+        <details ${status === 'failed' ? 'open' : ''}>
+          <summary class="ba-tool__line">
+            <span class="ba-tool__name">${Dom.escapeHtml(message.tool_name || 'tool')}</span>
+            <span class="blora-tag" data-variant="${variant}">${label}</span>
+            ${summary ? `<span class="ba-tool__args">${Dom.escapeHtml(summary)}</span>` : ''}
+          </summary>
+          ${args ? `<pre class="ba-tool__args-full">${Dom.escapeHtml(args)}</pre>` : ''}
+          ${output ? `<div class="ba-tool__result"><span class="ba-tool__result-label">${t('结果')}</span><pre>${Dom.escapeHtml(output)}</pre></div>` : ''}
+          ${error ? `<pre class="ba-tool__error">${Dom.escapeHtml(error)}</pre>` : ''}
+        </details>
+      </article>`;
+    },
+
+    toolSummaryLine(args) {
+      if (args == null) return '';
+      let value = args;
+      if (typeof value === 'string') {
+        try { value = JSON.parse(value); } catch (_) { return value.split('\n')[0].trim().slice(0, 120); }
+      }
+      if (!value || typeof value !== 'object') return String(value).slice(0, 120);
+      for (const key of ['command', 'path', 'file_path', 'query', 'url', 'pattern', 'description']) {
+        if (typeof value[key] === 'string' && value[key].trim()) return value[key].trim().slice(0, 120);
+      }
+      const first = Object.entries(value).find(([, item]) => item != null);
+      return first ? `${first[0]}: ${String(first[1]).slice(0, 100)}` : '';
+    },
+
+    findLocalTool(payload) {
+      const callId = payload && payload.call_id;
+      for (let index = this.messages.length - 1; index >= 0; index -= 1) {
+        const message = this.messages[index];
+        if (message.role !== 'tool' || message.tool_calls?.status !== 'running') continue;
+        if (callId && message.tool_call_id && message.tool_call_id !== callId) continue;
+        if (payload?.tool && message.tool_name && message.tool_name !== payload.tool) continue;
+        return message;
+      }
+      return null;
     },
 
     renderRich(text) {
@@ -1331,17 +1390,14 @@
       }
       if (!this.localSawSse && Date.now() - (this.localTranscriptStartedAt || 0) < 3000) return;
       const messages = Array.isArray(data.messages) ? data.messages : [];
-      const lastUser = messages.map(message => message.role).lastIndexOf('user');
-      const assistant = messages.slice(lastUser + 1).reverse()
-        .find(message => message.role === 'assistant' && message.content);
-      if (assistant && assistant.content !== this.localAssistant) {
-        this.localAssistant = assistant.content;
-        // The snapshot is authoritative from here on; later buffered deltas
-        // must not append the same text again.
+      if (messages.length) {
+        // The persisted transcript includes tool calls and reasoning, so the
+        // fallback shows the same timeline the SSE path would have produced.
+        this.messages = messages.map(message => ({ ...message }));
+        const lastAssistant = [...messages].reverse()
+          .find(message => message.role === 'assistant' && message.content);
+        this.localAssistant = lastAssistant?.content || '';
         this.localDeltaSuppressed = true;
-        const last = this.messages[this.messages.length - 1];
-        if (last?.role === 'assistant') last.content = this.localAssistant;
-        else this.messages.push({ role: 'assistant', content: this.localAssistant });
         this.renderThread();
       }
       if (Number.isSafeInteger(data.connectorSequence) && data.connectorSequence > this.localSequence) {
@@ -1544,7 +1600,48 @@
           this.localAssistant = canonical.payload.text;
           const last = this.messages[this.messages.length - 1];
           if (last?.role === 'assistant') last.content = this.localAssistant;
+          else this.messages.push({ role: 'assistant', content: this.localAssistant });
           this.renderThread();
+        } else if (canonical.type === 'assistant.reasoning' && typeof canonical.payload?.text === 'string') {
+          this.localReasoning = (this.localReasoning || '') + canonical.payload.text;
+          const last = this.messages[this.messages.length - 1];
+          if (last?.role === 'reasoning') last.content = this.localReasoning;
+          else this.messages.push({ role: 'reasoning', content: this.localReasoning });
+          this.renderThread();
+        } else if (canonical.type === 'tool.requested') {
+          const payload = canonical.payload || {};
+          this.localAssistant = '';
+          this.localReasoning = '';
+          this.messages.push({
+            role: 'tool',
+            tool_name: payload.tool || 'tool',
+            tool_call_id: payload.call_id || null,
+            tool_calls: { arguments: payload.arguments ?? null, status: 'running' },
+            content: '',
+          });
+          this.renderThread();
+        } else if (canonical.type === 'tool.output' && typeof canonical.payload?.text === 'string') {
+          const message = this.findLocalTool(canonical.payload);
+          if (message) {
+            message.content = (message.content || '') + canonical.payload.text;
+            this.renderThread();
+          }
+        } else if (canonical.type === 'tool.completed' || canonical.type === 'tool.failed') {
+          const payload = canonical.payload || {};
+          const message = this.findLocalTool(payload);
+          if (message) {
+            const meta = message.tool_calls && typeof message.tool_calls === 'object'
+              ? message.tool_calls
+              : {};
+            meta.status = canonical.type === 'tool.completed'
+              ? (payload.ok === false ? 'failed' : 'succeeded')
+              : 'failed';
+            if (canonical.type === 'tool.failed' && typeof payload.error === 'string') {
+              meta.error = payload.error;
+            }
+            message.tool_calls = meta;
+            this.renderThread();
+          }
         }
       }
     },
