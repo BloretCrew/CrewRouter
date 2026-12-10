@@ -45,6 +45,7 @@
       this.renderModeSwitch();
       this.applyModeChrome();
       await Promise.all([this.loadModels(), this.loadBalance(), this.loadThinking(), this.loadConnectors()]);
+      this.restoreRunLocation();
       await this.loadHistory();
       if (this.mode === 'chat' && this.activeId && this.runLocation === 'cloud') await this.loadConversation(this.activeId);
       else if (this.mode === 'chat' && this.activeId && this.runLocation === 'local') await this.loadLocalThread(this.activeId);
@@ -585,12 +586,35 @@
       select.value = value;
     },
 
+    restoreRunLocation() {
+      try {
+        if (this.mode !== 'chat') return;
+        if (localStorage.getItem('baRunLocation') !== 'local') return;
+        const connectorId = localStorage.getItem('baConnectorId');
+        const connector = connectorId ? this.connectorById(connectorId) : null;
+        if (!connector || connector.status !== 'active') return;
+        this.runLocation = 'local';
+        this.connectorId = connectorId;
+        this.renderRunLocation();
+        this.renderConnectorStatus();
+      } catch (_) {}
+    },
+
+    persistRunLocation() {
+      try {
+        localStorage.setItem('baRunLocation', this.runLocation);
+        if (this.connectorId) localStorage.setItem('baConnectorId', this.connectorId);
+        else localStorage.removeItem('baConnectorId');
+      } catch (_) {}
+    },
+
     async selectRunLocation(value) {
       const local = String(value || '').startsWith('local:');
       const nextConnectorId = local ? String(value).slice(6) : null;
       if (nextConnectorId && !this.connectorById(nextConnectorId)) return this.renderRunLocation();
       this.runLocation = local ? 'local' : 'cloud';
       this.connectorId = nextConnectorId;
+      this.persistRunLocation();
       this.stopLocalEvents();
       this.setStreaming(false);
       this.activeId = null;
@@ -1334,6 +1358,10 @@
       this.localEventAbort?.abort();
       this.localEventAbort = null;
       this.stopLocalTranscriptSync();
+      if (this.localReconnectTimer) {
+        clearTimeout(this.localReconnectTimer);
+        this.localReconnectTimer = null;
+      }
     },
 
     stopLocalTranscriptSync() {
@@ -1403,6 +1431,7 @@
       if (Number.isSafeInteger(data.connectorSequence) && data.connectorSequence > this.localSequence) {
         this.localSequence = data.connectorSequence;
       }
+      if (latest.status === 'running') this.refreshLocalPending().catch(() => {});
       if (terminal) {
         this.localStopped = false;
         this.setStreaming(false);
@@ -1503,18 +1532,31 @@
         if (error.name !== 'AbortError') this.appendError(error.message || t('本地事件流中断'));
       } finally {
         if (this.localEventAbort === abort) this.localEventAbort = null;
-        if (!abort.signal.aborted) await this.syncLocalRun(threadId, requestId);
+        const latest = !abort.signal.aborted ? await this.syncLocalRun(threadId, requestId) : null;
+        // A CR restart or proxy drop ends the stream while the daemon run keeps
+        // going. Reconnect so tool calls, approvals and the terminal status are
+        // resumed instead of leaving an empty reply behind.
+        if (latest?.status === 'running' && this.localThreadId === threadId
+          && this.currentRequestId === requestId) {
+          if (this.localReconnectTimer) clearTimeout(this.localReconnectTimer);
+          this.localReconnectTimer = setTimeout(() => {
+            this.localReconnectTimer = null;
+            if (this.localThreadId === threadId && this.currentRequestId === requestId) {
+              this.connectLocalEvents(threadId, requestId).catch(() => {});
+            }
+          }, 1500);
+        }
       }
     },
 
     async syncLocalRun(threadId, requestId) {
       try {
         const response = await fetch(`/api/connectors/threads/${threadId}/runs/${encodeURIComponent(requestId)}/status`, { credentials: 'same-origin' });
-        if (!response.ok) return;
+        if (!response.ok) return null;
         const latest = await response.json();
         if (!latest || latest.requestId !== requestId) {
           if (this.localStopped) this.stopLocalEvents();
-          return;
+          return null;
         }
         this.currentRequestId = latest.requestId;
         this.currentRunId = latest.runId || this.currentRunId;
@@ -1534,7 +1576,10 @@
         }
         this.renderConnectorStatus();
         this.renderThread();
-      } catch (_) {}
+        return latest;
+      } catch (_) {
+        return null;
+      }
     },
 
     handleLocalEvent(event, requestId) {
