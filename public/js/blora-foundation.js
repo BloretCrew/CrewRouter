@@ -46,7 +46,7 @@
     if (scope !== document && scope.matches && scope.matches('button, a, input, textarea, select')) {
       enhanceElement(scope);
     }
-    var elements = scope.querySelectorAll('button, a, input, textarea, select');
+    var elements = scope.querySelectorAll('button.btn:not(.blora-button), a.btn:not(.blora-button), input.input:not(.blora-input), textarea.input:not(.blora-input), select:is(.input, .select):not(.blora-input)');
     for (var i = 0; i < elements.length; i++) enhanceElement(elements[i]);
   }
 
@@ -111,6 +111,8 @@
   function syncDropdownAncestors(target, isOpen) {
     if (!target || !dropdownLayerRefs || !ancestorOpenCounts) return;
     var prev = dropdownLayerRefs.get(target);
+    if (target.tagName === 'BLORA-SELECT' && target.shadowRoot?.querySelector('[part="popup"][popover]')) isOpen = false;
+    if (isOpen && prev) return;
     if (prev && prev.length) {
       for (var i = 0; i < prev.length; i++) {
         var anc = prev[i];
@@ -314,22 +316,35 @@
       syncScheme();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
+    var pendingMarkup = new Set();
+    var markupFrame = 0;
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var added = records[i].addedNodes;
         for (var j = 0; j < added.length; j++) {
           var node = added[j];
-          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') {
-            enhanceLegacyMarkup(node);
-          }
+          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') pendingMarkup.add(node);
         }
       }
+      if (!pendingMarkup.size || markupFrame) return;
+      markupFrame = requestAnimationFrame(function () {
+        markupFrame = 0;
+        var batch = pendingMarkup;
+        pendingMarkup = new Set();
+        batch.forEach(function (node) {
+          if (!node.isConnected) return;
+          for (var parent = node.parentElement; parent; parent = parent.parentElement) if (batch.has(parent)) return;
+          enhanceLegacyMarkup(node);
+        });
+      });
     }).observe(document.documentElement, { childList: true, subtree: true });
 
     new MutationObserver(function (records) {
+      var seen = new Set();
       for (var i = 0; i < records.length; i++) {
         var t = records[i].target;
-        if (!t || !t.classList) continue;
+        if (!t || !t.classList || seen.has(t)) continue;
+        seen.add(t);
         if (t.classList.contains('blora-dropdown')) {
           var host = t.closest('blora-dropdown') || t;
           var isOpen = t.hasAttribute('data-open');

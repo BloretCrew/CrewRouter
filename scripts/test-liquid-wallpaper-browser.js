@@ -62,7 +62,11 @@ async function wait(cdp, expr, tries = 80) {
 
 async function goto(cdp, url) {
   const path = new URL(url).pathname;
-  await cdp.send('Page.navigate', { url });
+  try { await cdp.send('Page.navigate', { url }); }
+  catch (error) {
+    if (!String(error).includes('CDP timeout')) throw error;
+    await cdp.send('Page.navigate', { url });
+  }
   await wait(cdp, `location.pathname===${JSON.stringify(path)} && !!document.getElementById('lg-wallpaper') && !!window.CrewRouterLiquid`, 120);
   await cdp.evaluate(`window.CrewRouterLiquid && CrewRouterLiquid.scan()`);
   await sleep(400);
@@ -86,7 +90,7 @@ async function main() {
     assert.ok(await cdp.evaluate(`getComputedStyle(document.getElementById('lg-wallpaper')).opacity!=='0'`), '壁纸可见');
     assert.equal(await cdp.evaluate(`document.documentElement.dataset.wallpaper||'theme'`), 'theme');
 
-    assert.ok(await cdp.click('[data-settings-category="profile"]'), '打开个人资料');
+    assert.ok(await cdp.click('[data-settings-category="interface"]'), '打开界面设置');
     await sleep(400);
     assert.ok(await cdp.evaluate(`!!document.querySelector('#lgWallpaperPicker .lg-wall-seg')`), '壁纸选择器已挂上');
 

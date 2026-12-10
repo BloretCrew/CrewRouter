@@ -1,21 +1,51 @@
-/* 晶液 Liquid — behaviour layer for CrewRouter.
- * Optics aligned with BloraDesign3-ARCHIVE/demos/01-liquid/liquid.js:
- *  · Wallpaper: the product's 青灰 composition as inline SVG, coloured by --wp-*.
- *  · Lens refraction: per-element SVG displacement maps used as backdrop-filter,
- *    applied only on the four perimeter bezel strips and merged with a light blur.
- *    Only Chromium renders url() filters inside backdrop-filter; other engines keep
- *    the CSS blur fallback declared in liquid-glass.css.
- *  · Liquid indicators: the selection droplet slides and stretches along its direction of travel.
- * Geometry sync copied from BloraDesign3-ARCHIVE/themes/core/scaffold.js#updateIndicator.
- */
+/* CrewRouter DOM adapter for the built-in Liquid skin; visual reference BloraPanel @ acc9688. */
 (() => {
   'use strict';
   const ROOT = document.documentElement;
   const NS = 'http://www.w3.org/2000/svg';
-  const LENS = /Chrome\/\d/.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent);
-  const reduced = () => ROOT.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const reduceTransparency = () => matchMedia('(prefers-reduced-transparency: reduce)').matches;
-  const compactQuery = matchMedia('(max-width: 640px), (pointer: coarse)');
+  const THEMES = window.CrewRouterThemes;
+  const optics = window.CrewRouterLiquidOptics;
+  if (!THEMES || !optics) return;
+  const sheets = [...document.querySelectorAll('link[data-crewrouter-skin="liquid"]')];
+  if (!sheets.length) return;
+  const LENS = /(?:Chrome|Chromium|Edg)\/\d/.test(navigator.userAgent) && !/(?:Firefox|CriOS|EdgiOS)\//.test(navigator.userAgent) && CSS.supports('backdrop-filter', 'url(#probe)');
+  const WALL_COLORS = ['--wp-bg', '--wp-1', '--wp-2', '--wp-3', '--wp-4', '--wp-5', '--wp-6'];
+  let wallpaperFrame = 0, wallpaperGeneration = 0, wallpaperKey = '';
+  const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const transparency = matchMedia('(prefers-reduced-transparency: reduce)');
+  const narrow = matchMedia('(max-width: 640px)');
+  const coarse = matchMedia('(pointer: coarse)');
+  const reduced = () => ROOT.dataset.reduceMotion === 'true' || systemMotion.matches;
+  const PALETTES = { ice: '冰蓝', crimson: '绯红', mineral: '青灰', sand: '暖砂', sage: '苔绿', iris: '雾紫', rose: '烟粉' };
+  const ICONS = { frost: '磨砂', standard: '彩色', clear: '透明' };
+  const PERFORMANCE = { windowGlass: true, overlayMode: 'tinted', droplet: true, motion: true, shadows: true };
+  const PERF_ROWS = [
+    ['windowGlass', '窗口与常驻栏模糊', '用预烘焙材质替换常驻界面的实时模糊与折射。'],
+    ['overlayMode', '临时浮层效果', '菜单、下拉框、通知与对话框的渲染方式。'],
+    ['droplet', '选中指示器折射', '关闭水滴的边缘实时折射与拖拽速度形变。'],
+    ['motion', '界面过渡动效', '跳过视图切换、浮层退场与装饰过渡动效。'],
+    ['shadows', '多层阴影与失焦滤镜', '简化大半径的多层阴影。'],
+  ];
+  const desktopLabels = {
+    '主题配色': 'Color palette', '入口图标样式': 'Entry icon style', '显示效果': 'Visual effects',
+    '冰蓝': 'Ice Blue', '绯红': 'Crimson', '青灰': 'Blue Gray', '暖砂': 'Warm Sand', '苔绿': 'Moss Green', '雾紫': 'Mist Purple', '烟粉': 'Dusty Pink',
+    '磨砂': 'Frosted', '彩色': 'Color', '透明': 'Clear', '性能优先': 'Performance mode', '细项设置': 'Customize',
+    '开启后统一削弱实时模糊与过渡开销，优先保障流畅度。': 'Reduce live blur and transition cost for a smoother interface.',
+    '性能优先设置': 'Performance settings', '当前「性能优先」尚未开启；以下选项将在开启时生效。': 'Performance mode is off. These options apply when enabled.',
+    '选择开启「性能优先」时要削弱的视觉效果：': 'Choose which visual effects to reduce:',
+    '窗口与常驻栏模糊': 'Window and persistent bar blur', '临时浮层效果': 'Overlay effects', '着色表面（流畅）': 'Tinted surfaces', '保留实时模糊': 'Keep live blur',
+    '选中指示器折射': 'Selection indicator refraction', '界面过渡动效': 'Interface transitions', '多层阴影与失焦滤镜': 'Layered shadows', '完成': 'Done',
+    '用预烘焙材质替换常驻界面的实时模糊与折射。': 'Replace live blur and refraction on persistent surfaces with baked material.',
+    '菜单、下拉框、通知与对话框的渲染方式。': 'Rendering for menus, dropdowns, notifications, and dialogs.',
+    '关闭水滴的边缘实时折射与拖拽速度形变。': 'Disable droplet edge refraction and drag deformation.',
+    '跳过视图切换、浮层退场与装饰过渡动效。': 'Skip view changes, overlay exits, and decorative transitions.',
+    '简化大半径的多层阴影。': 'Simplify large, layered shadows.',
+  };
+  const t = s => {
+    const translated = window.I18N?.t(s);
+    return translated && translated !== s ? translated : (ROOT.lang === 'en' && desktopLabels[s]) || s;
+  };
+  let scope = null;
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -25,8 +55,8 @@
     const scheme = ROOT.getAttribute('data-blora-color-scheme');
     if (scheme === 'dark') return true;
     if (scheme === 'light') return false;
-    if (ROOT.dataset.theme === 'dark') return true;
-    if (ROOT.dataset.theme === 'light') return false;
+    // Pages without ThemeManager still follow changes to the operating system.
+    if (window.themeManager) return window.themeManager.resolvedTheme === 'dark';
     return matchMedia('(prefers-color-scheme: dark)').matches;
   }
   function syncTheme() {
@@ -59,52 +89,64 @@
     iris: ['8186c09057b9-iris', '19d759680e38-iris-dark'],
     rose: ['1923fad5f421-rose', 'df53c84f18aa-rose-dark'],
   };
-  const PRODUCT_LABELS = { mineral: t('青灰'), ice: t('冰蓝'), sand: t('暖砂'), sage: t('苔绿'), iris: t('雾紫'), rose: t('烟粉') };
   const APPEAR_KEY = 'crewrouter-liquid-appearance';
+  const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const filePage = location.protocol === 'file:';
   const appearance = loadAppearance();
+  const assets = filePage ? 'theme-assets/wallpapers/' : '/assets/wallpapers/';
+  const LENS_DATA = ['data-palette', 'data-icon-mode', 'data-reduce-motion', 'data-translucency', 'data-liquid-performance', 'data-liquid-perf-panels', 'data-liquid-perf-overlays', 'data-liquid-perf-droplet', 'data-liquid-perf-motion', 'data-liquid-perf-shadows'];
+  const LENS_STYLE = ['--lg-wall-image', '--product-wallpaper', '--lg-baked-wallpaper', '--lg-baked-size'];
 
-  function loadAppearance() {
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem(APPEAR_KEY) || '{}'); } catch { /* ignore */ }
-    const wallpaper = ['theme', 'product', 'custom'].includes(saved.wallpaper) ? saved.wallpaper : 'theme';
-    const product = Object.prototype.hasOwnProperty.call(PRODUCT_WALLS, saved.product) ? saved.product : 'mineral';
+  function normalizeAppearance(input) {
+    const saved = input && typeof input === 'object' ? input : {};
     const custom = safeWallUrl(saved.custom);
-    const rawIntensity = Number(saved.glassIntensity);
-    const glassIntensity = Number.isFinite(rawIntensity) ? Math.max(0, Math.min(100, Math.round(rawIntensity))) : 100;
-    const reduceMotion = Boolean(saved.reduceMotion);
-    const reduceEffects = Boolean(saved.reduceEffects);
+    const wallpaper = saved.wallpaper === 'product' || (saved.wallpaper === 'custom' && custom) ? saved.wallpaper : 'theme';
+    const previous = saved.performance || {};
+    const legacyOff = saved.reduceEffects === true || saved.glassIntensity === 0 || saved.glassIntensity === '0';
     return {
-      wallpaper: wallpaper === 'custom' && !custom ? 'theme' : wallpaper,
-      product,
-      custom,
-      glassIntensity,
-      reduceMotion,
-      reduceEffects,
+      wallpaper, custom,
+      product: own(PRODUCT_WALLS, saved.product) ? saved.product : 'mineral',
+      palette: own(PALETTES, saved.palette) ? saved.palette : 'ice',
+      icons: own(ICONS, saved.icons) ? saved.icons : 'frost',
+      // The old motion toggle is now a sub-option, not an independent override.
+      performanceMode: saved.performanceMode === true || (saved.v !== 3 && (legacyOff || saved.reduceMotion === true)),
+      performance: {
+        windowGlass: typeof previous.windowGlass === 'boolean' ? previous.windowGlass : (previous.panels ?? PERFORMANCE.windowGlass) === true,
+        overlayMode: previous.overlayMode === 'live' || previous.overlays === false ? 'live' : 'tinted',
+        droplet: typeof previous.droplet === 'boolean' ? previous.droplet : PERFORMANCE.droplet,
+        motion: typeof previous.motion === 'boolean' ? previous.motion : PERFORMANCE.motion,
+        shadows: typeof previous.shadows === 'boolean' ? previous.shadows : PERFORMANCE.shadows,
+      },
     };
   }
+  function loadAppearance() {
+    try { return normalizeAppearance(JSON.parse(localStorage.getItem(APPEAR_KEY) || '{}')); }
+    catch { return normalizeAppearance(null); }
+  }
   function saveAppearance() {
-    try { localStorage.setItem(APPEAR_KEY, JSON.stringify({ v: 1, ...appearance })); } catch { /* quota */ }
+    try { localStorage.setItem(APPEAR_KEY, JSON.stringify({ v: 3, ...appearance })); } catch { /* quota */ }
   }
   function safeWallUrl(s) {
-    if (!s || typeof s !== 'string') return '';
+    if (filePage || typeof s !== 'string') return '';
     const v = s.trim();
-    if (v.length > 2_000_000) return '';
+    if (v.length > 2_500_000 || /[\x00-\x1f\x7f]/.test(v)) return '';
     if (/^https?:\/\//i.test(v) || /^data:image\//i.test(v) || /^blob:/i.test(v) || v.startsWith('/assets/wallpapers/')) return v;
     return '';
   }
-  function productUrl() {
-    const pair = PRODUCT_WALLS[appearance.product] || PRODUCT_WALLS.mineral;
-    return `/assets/wallpapers/${pair[isDark() ? 1 : 0]}.svg`;
-  }
+  const cssUrl = src => `url("${src.replace(/["\\]/g, '\\$&')}")`;
+  const productUrl = (id = appearance.product) => `${assets}${PRODUCT_WALLS[id][isDark() ? 1 : 0]}.svg`;
+  const perf = key => appearance.performanceMode && (key === 'overlays' ? appearance.performance.overlayMode === 'tinted' : appearance.performance[key === 'panels' ? 'windowGlass' : key]);
   function applyEffectsState() {
-    const off = appearance.reduceEffects || appearance.glassIntensity <= 0;
-    ROOT.dataset.reduceMotion = appearance.reduceMotion ? 'true' : 'false';
-    ROOT.dataset.reduceEffects = appearance.reduceEffects ? 'true' : 'false';
-    ROOT.dataset.glassIntensity = String(appearance.glassIntensity);
-    ROOT.dataset.translucency = off ? 'off' : 'on';
-    ROOT.style.setProperty('--lg-glass-scale', (appearance.glassIntensity / 100).toFixed(2));
+    const data = {
+      'data-palette': appearance.palette,
+      'data-icon-mode': `liquid-${appearance.icons}`,
+      'data-reduce-motion': String(perf('motion')),
+      'data-translucency': transparency.matches ? 'off' : 'on',
+      'data-liquid-performance': String(appearance.performanceMode),
+      ...Object.fromEntries(['panels', 'overlays', 'droplet', 'motion', 'shadows'].map(key => [`data-liquid-perf-${key}`, String(perf(key))])),
+    };
+    for (const [key, val] of Object.entries(data)) if (ROOT.getAttribute(key) !== val) ROOT.setAttribute(key, val);
   }
-  applyEffectsState();
   function applyWallpaper() {
     const host = $('#lg-wallpaper');
     const mode = appearance.wallpaper === 'custom' && appearance.custom
@@ -113,8 +155,8 @@
     ROOT.dataset.wallpaper = mode;
     ROOT.dataset.wallProduct = appearance.product;
     if (mode === 'product' || mode === 'custom') {
-      const src = mode === 'product' ? productUrl() : appearance.custom.replace(/"/g, '');
-      const css = `url("${src}")`;
+      const src = mode === 'product' ? productUrl() : appearance.custom;
+      const css = cssUrl(filePage && src.startsWith('/assets/wallpapers/') ? `${assets}${src.split('/').pop()}` : src);
       ROOT.style.setProperty('--lg-wall-image', css);
       ROOT.style.setProperty('--product-wallpaper', css);
     } else {
@@ -123,46 +165,40 @@
     }
     if (host) host.dataset.mode = mode;
     applyEffectsState();
+    if (mode !== 'theme' || (!LENS && !perf('panels')) || transparency.matches) clearWallpaperRaster();
+    else {
+      if (!perf('panels')) clearBakedAppearance();
+      else $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
+      scheduleWallpaperRaster();
+    }
     syncPickers();
     syncPerformanceControls();
   }
-  function setAppearance(patch) {
-    const prevIntensity = appearance.glassIntensity;
-    const prevEffects = appearance.reduceEffects;
-    if (patch.wallpaper) appearance.wallpaper = patch.wallpaper;
-    if (patch.product && PRODUCT_WALLS[patch.product]) appearance.product = patch.product;
-    if (Object.prototype.hasOwnProperty.call(patch, 'custom')) appearance.custom = safeWallUrl(patch.custom);
-    if (Object.prototype.hasOwnProperty.call(patch, 'glassIntensity')) {
-      const n = Number(patch.glassIntensity);
-      if (Number.isFinite(n)) appearance.glassIntensity = Math.max(0, Math.min(100, Math.round(n)));
-    }
-    if (Object.prototype.hasOwnProperty.call(patch, 'reduceMotion')) appearance.reduceMotion = Boolean(patch.reduceMotion);
-    if (Object.prototype.hasOwnProperty.call(patch, 'reduceEffects')) appearance.reduceEffects = Boolean(patch.reduceEffects);
-    saveAppearance();
+  function refreshAppearance() {
+    if (!scope) return;
     applyWallpaper();
-    if (appearance.reduceEffects !== prevEffects || appearance.glassIntensity !== prevIntensity) {
-      if (lensesDisabled()) clearLenses();
-      else {
-        invalidateLenses();
-        scheduleScan();
-      }
-    }
+    if (lensesDisabled()) clearLenses();
+    else invalidateLenses();
+    scheduleScan();
+  }
+  function setAppearance(patch) {
+    const next = normalizeAppearance({ ...appearance, ...patch, v: 3, performance: { ...appearance.performance, ...patch.performance } });
+    if (patch.wallpaper === 'custom' && !next.custom) next.wallpaper = 'custom'; // allow choosing a file before one is saved
+    if (JSON.stringify(next) === JSON.stringify(appearance)) return;
+    const shouldRefresh = next.performanceMode !== appearance.performanceMode || JSON.stringify(next.performance) !== JSON.stringify(appearance.performance);
+    Object.assign(appearance, next);
+    saveAppearance();
+    if (!scope) return;
+    if (shouldRefresh) refreshAppearance();
+    else applyWallpaper();
   }
 
-  /* ---------- Lens engine — aligned with BloraDesign3-ARCHIVE/demos/01-liquid/liquid.js ----------
-   * bezel = width of the refracting rim; depth = how far (px) the rim samples inward at the
-   * very edge. Only the four perimeter bezel strips run feDisplacementMap and are merged back
-   * onto the blurred backdrop, avoiding full-area displacement and 3-channel screen blends.
-   */
-  const PROFILES = {
-    window: { bezel: 30, depth: 26, blur: 11, res: .5 },
-    capsule: { bezel: 18, depth: 16, blur: 2, res: 1 },
-    dock: { bezel: 28, depth: 24, blur: 1, res: 1 },
-    menu: { bezel: 18, depth: 16, blur: 9, res: 1 },
-    panel: { bezel: 34, depth: 30, blur: 10, res: .5 },
-    toast: { bezel: 18, depth: 16, blur: 7, res: 1 },
-  };
+  /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
+  const PAGE_PANELS = '.lg-page.active > .content-section, .lg-page.active > .page-glass-panel';
+  const PERSISTENT_PANELS = `${PAGE_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
   const TARGET_GROUPS = [
+    ['window', '.auth-card.login-card, .login-card, .plain-card'],
+    ['dock', '.mobile-bottom-tabbar'],
     ['capsule', [
       '.blora-page .app-container > .sidebar',
       '.blora-page .mobile-topbar',
@@ -185,7 +221,8 @@
       '.data-nav',
       '.showcase-nav',
       '.topnav',
-      '.lg-preview-glass',
+      '.launcher__header-tools',
+      '.mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile',
     ].join(', ')],
     ['menu', [
       '.blora-dropdown__menu',
@@ -205,6 +242,8 @@
       '.blora-popover__panel',
     ].join(', ')],
     ['panel', [
+      '.lg-page.active > .content-section, .lg-page.active > .page-glass-panel',
+      '.lg-performance-layer[open] > .lg-performance-panel',
       'blora-dialog.lg-scope[open]',
       'blora-dialog[open]',
       '.trace-report-dialog',
@@ -212,12 +251,10 @@
       '.script-ai-model-picker',
       '.cr-pn-card.is-active',
       '.auth-card',
-      '.login-card',
       '.pi-card',
       '.oc-card',
       '.setup-card',
       '.purchase-card',
-      '.plain-card',
       '#modelLibraryPage .model-library-binding-bar',
       '.store-modal',
       '.usage-card',
@@ -229,6 +266,7 @@
       'blora-command[open]',
       'blora-dialog.pg-history-modal[open]',
       '#pgHistoryModal[open]',
+      '[data-liquid-panel]',
     ].join(', ')],
     ['toast', [
       '.blora-tooltip__bubble',
@@ -236,84 +274,12 @@
       '.cr-pn-bubble',
     ].join(', ')],
   ];
-  const maps = new Map();
-  const MAX_MAPS = 64;
-  const EXP3_MINUS_1 = Math.exp(3) - 1;
   let serial = 0;
   const lenses = new Map();
+  const boxOwners = new Map();
+  const adoptedHosts = new Set();
   let defs = null;
   let resizeObserver = null;
-
-  // Displacement map for a rounded rect: inside the bezel, pixels sample inward along
-  // the surface normal (R/G = x/y offset around 128), strongest at the very edge.
-  function displacementMap(w, h, r, bezel, res) {
-    let usedRes = res;
-    let W = Math.max(2, Math.round(w * usedRes)), H = Math.max(2, Math.round(h * usedRes));
-    const maxEdge = 360;
-    if (W > maxEdge || H > maxEdge) {
-      usedRes *= maxEdge / Math.max(W, H);
-      W = Math.max(2, Math.round(w * usedRes));
-      H = Math.max(2, Math.round(h * usedRes));
-    }
-    const key = [w, h, r, bezel, usedRes].join('|');
-    if (maps.has(key)) return maps.get(key);
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const ctx = c.getContext('2d'), img = ctx.createImageData(W, H), d = img.data;
-    const hw = w / 2, hh = h / 2, rr = Math.min(r, hw, hh);
-    const coreX = Math.max(0, hw - bezel), coreY = Math.max(0, hh - bezel);
-    const cornerX = hw - rr, cornerY = hh - rr;
-    for (let y = 0; y < H; y++) {
-      const py = (y + .5) / usedRes - hh, ay = Math.abs(py), sy = py < 0 ? -1 : 1;
-      const inCoreY = ay <= coreY;
-      for (let x = 0; x < W; x++) {
-        const px = (x + .5) / usedRes - hw, ax = Math.abs(px);
-        const i = (y * W + x) * 4;
-        if (inCoreY && ax <= coreX) {
-          d[i] = 128; d[i + 1] = 128; d[i + 2] = 128; d[i + 3] = 255;
-          continue;
-        }
-        const sx = px < 0 ? -1 : 1;
-        const qx = ax - cornerX, qy = ay - cornerY;
-        let dist, nx, ny;
-        if (qx > 0 && qy > 0) { const L = Math.hypot(qx, qy) || 1; dist = rr - L; nx = qx / L; ny = qy / L; }
-        else if (qx > qy) { dist = rr - qx; nx = 1; ny = 0; }
-        else { dist = rr - qy; nx = 0; ny = 1; }
-        let t = 1 - dist / bezel;
-        if (t <= 0) {
-          d[i] = 128; d[i + 1] = 128; d[i + 2] = 128; d[i + 3] = 255;
-          continue;
-        }
-        if (t > 1) t = 1;
-        const m = (Math.exp(3 * t) - 1) / EXP3_MINUS_1;
-        d[i] = 128 - sx * nx * m * 127;
-        d[i + 1] = 128 - sy * ny * m * 127;
-        d[i + 2] = 128; d[i + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-    const url = c.toDataURL();
-    if (maps.size >= MAX_MAPS) maps.delete(maps.keys().next().value);
-    maps.set(key, url);
-    return url;
-  }
-
-  function filterMarkup(url, w, h, p) {
-    const disp = (scale, out, region = '') => `<feDisplacementMap in="blur" in2="map"${region} scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="${out}"/>`;
-    const band = Math.max(1, p.bezel);
-    const inset = Math.min(band, w / 2, h / 2);
-    const regions = [
-      [0, 0, w, inset],
-      [0, h - inset, w, inset],
-      [0, inset, inset, Math.max(0, h - 2 * inset)],
-      [w - inset, inset, inset, Math.max(0, h - 2 * inset)],
-    ].filter(([, , rw, rh]) => rw > 0 && rh > 0);
-    const edges = regions.map(([x, y, rw, rh], i) => disp((2 * p.depth).toFixed(2), `edge${i}`, ` x="${x}" y="${y}" width="${rw}" height="${rh}"`)).join('');
-    return `<feGaussianBlur in="SourceGraphic" stdDeviation="${p.blur}" edgeMode="duplicate" result="blur"/>
-      <feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>
-      ${edges}<feMerge><feMergeNode in="blur"/>${regions.map((_, i) => `<feMergeNode in="edge${i}"/>`).join('')}</feMerge>
-      <feGaussianBlur stdDeviation="${(p.blur * .4).toFixed(2)}"/>`;
-  }
 
   function ensureDefs() {
     if (defs && defs.isConnected) return defs;
@@ -330,165 +296,131 @@
   // blora-dialog / drawer / command hosts fill the viewport; the glass is the inner panel.
   function lensBox(el) {
     if (el.matches && el.matches('blora-dialog, blora-drawer')) {
-      const inner = el.querySelector(':scope > .modal-content')
-        || (el.shadowRoot && el.shadowRoot.querySelector('[part="panel"]'));
-      if (inner && inner.offsetWidth && inner.offsetHeight) return inner;
+      return el.querySelector(':scope > .modal-content') || el.shadowRoot?.querySelector('[part="panel"]') || null;
     }
     if (el.matches && el.matches('blora-command')) {
       const inner = el.querySelector('.blora-command, .blora-cmdk')
         || (el.shadowRoot && el.shadowRoot.querySelector('.blora-command, .blora-cmdk, [part="panel"]'));
-      if (inner && inner.offsetWidth && inner.offsetHeight) return inner;
+      return inner || null;
     }
     return el;
   }
 
-  function clearDialogMaskBlur(el) {
-    if (!el.matches || !el.matches('blora-dialog, blora-drawer, blora-command')) return;
-    el.style.backdropFilter = 'none';
-    el.style.webkitBackdropFilter = 'none';
-    const root = el.shadowRoot;
-    if (!root) return;
-    root.querySelectorAll('.blora-dialog__mask, .blora-dialog__backdrop, .blora-drawer__mask, .blora-drawer__backdrop, .blora-command__mask, .blora-command__backdrop').forEach(mask => {
-      mask.style.backdropFilter = 'none';
-      mask.style.webkitBackdropFilter = 'none';
-    });
-  }
-
-  // SVG displacement lenses run per-frame on the GPU and are the main scroll-jank
-  // source on phones; touch/narrow viewports fall back to plain blur.
   function lensesDisabled() {
-    return !LENS || compactQuery.matches || reduceTransparency() || appearance.reduceEffects || appearance.glassIntensity <= 0;
+    return !scope || !LENS || transparency.matches;
+  }
+  function profileDisabled(el, profile) {
+    if (lensesDisabled()) return true;
+    if (profile === 'capsule' && el.matches(':is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar)') && el.parentElement?.closest(PAGE_PANELS)) return true;
+    if ((profile === 'window' || profile === 'capsule' || profile === 'dock' || (profile === 'panel' && el.matches(PERSISTENT_PANELS))) && perf('panels')) return true;
+    if ((profile === 'menu' || profile === 'toast' || (profile === 'panel' && !el.matches(PERSISTENT_PANELS))) && perf('overlays')) return true;
+    if (profile === 'rim' && perf('droplet')) return true;
+    if (!narrow.matches && !coarse.matches) return false;
+    if (profile === 'menu' && el.classList.contains('blora-select__popup')) return false;
+    // Limit live refraction to small navigation surfaces on touch/narrow screens.
+    return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
   }
 
+  function unregister(el) {
+    const lens = lenses.get(el);
+    if (!lens) return;
+    lenses.delete(el);
+    lens.filter.remove();
+    if (el.style.getPropertyValue('--lens') === lens.url) el.style.removeProperty('--lens');
+    if (lens.box !== el && lens.box.style.getPropertyValue('--lens') === lens.url) lens.box.style.removeProperty('--lens');
+    if (lens.shadowHost && lens.shadowHost.style.getPropertyValue('--lens') === lens.url) lens.shadowHost.style.removeProperty('--lens');
+    resizeObserver?.unobserve(lens.box);
+    boxOwners.delete(lens.box);
+    delete el.dataset.liquidProfile;
+  }
   function clearLenses() {
-    scanQueue.length = 0;
-    lenses.forEach((lens, el) => {
-      lens.filter.remove();
-      el.style.removeProperty('--lens');
-      if (lens.box && lens.box !== el) lens.box.style.removeProperty('--lens');
-      const root = el.getRootNode && el.getRootNode();
-      if (root && root !== document && root.host) root.host.style.removeProperty('--lens');
-    });
-    lenses.clear();
-    if (resizeObserver) resizeObserver.disconnect();
+    scanQueue.clear();
+    for (const el of lenses.keys()) unregister(el);
   }
 
   function updateLens(el) {
     const lens = lenses.get(el);
     if (!lens) return;
-    if (!el.isConnected || lensesDisabled()) {
-      lens.filter.remove();
-      el.style.removeProperty('--lens');
-      if (lens.box && lens.box !== el) lens.box.style.removeProperty('--lens');
-      lenses.delete(el);
+    const { box, profile, filter, url, shadowHost } = lens;
+    if (!el.isConnected || !box.isConnected || profileDisabled(el, profile)) { unregister(el); return; }
+    if (profile !== 'rim' && !isVisibleGlass(el)) { unregister(el); return; }
+    const w = box.offsetWidth, h = box.offsetHeight;
+    if (!w || !h) return;
+    const radius = getComputedStyle(box).borderTopLeftRadius;
+    const r = Math.min(parseFloat(radius) * (radius.endsWith('%') ? Math.min(w, h) / 100 : 1) || 0, w / 2, h / 2);
+    // Stretch the last rim map while the control changes width, then rebuild
+    // the stable-size map on transition end.
+    if (profile === 'rim' && lens.key && (el.parentElement.closest('.ind-drag, .is-scrubbing') || box.getAnimations().some(a => a.transitionProperty === 'width' || a.transitionProperty === 'height'))) {
+      lens.stretched = true;
+      filter.setAttribute('width', w); filter.setAttribute('height', h);
+      const img = filter.querySelector('feImage');
+      img?.setAttribute('width', w); img?.setAttribute('height', h);
       return;
     }
-    const box = lensBox(el);
-    lens.box = box;
-    const w = Math.round(box.offsetWidth || box.getBoundingClientRect().width);
-    const h = Math.round(box.offsetHeight || box.getBoundingClientRect().height);
-    if (!w || !h) return;
-    const dark = isDark();
-    const intensity = appearance.glassIntensity;
-    if (lens.key && lens.w && Math.abs(lens.w - w) < 2 && Math.abs(lens.h - h) < 2 && lens.dark === dark && lens.intensity === intensity) return;
-    const r = Math.min(parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, w / 2, h / 2);
-    const p = PROFILES[lens.profile];
-    const key = [w, h, r, dark, lens.profile, intensity].join('|');
-    if (lens.key === key) return;
-    lens.key = key;
-    lens.w = w; lens.h = h; lens.dark = dark; lens.intensity = intensity;
-    const scale = intensity / 100;
-    const prof = {
-      ...p,
-      depth: p.depth * scale,
-      blur: p.blur * .5 * scale,
-      bezel: p.bezel * (0.4 + 0.6 * scale),
-    };
-    lens.filter.setAttribute('width', w);
-    lens.filter.setAttribute('height', h);
-    lens.filter.innerHTML = filterMarkup(
-      displacementMap(w, h, Math.round(r), Math.min(prof.bezel * 1.2, w / 2, h / 2), p.res),
-      w, h, prof
-    );
-    const url = `url(#${lens.filter.id})`;
+    const key = [w, h, r].join('|');
+    if (lens.key === key && !lens.stretched) return;
+    const params = optics.lensParams(profile, w, h, r);
+    if (!params) { unregister(el); return; }
+    const map = optics.displacementMap(w, h, { ...params, r: Math.round(params.r) });
+    if (!map) { unregister(el); return; }
+    lens.key = key; lens.stretched = false;
+    filter.setAttribute('width', w); filter.setAttribute('height', h);
+    optics.patchFilter(filter, optics.filterMarkup(map, w, h, params));
     el.style.setProperty('--lens', url);
     if (box !== el) box.style.setProperty('--lens', url);
-    const root = el.getRootNode && el.getRootNode();
-    if (root && root !== document && root.host) root.host.style.setProperty('--lens', url);
+    if (shadowHost) shadowHost.style.setProperty('--lens', url);
   }
 
   function isVisibleGlass(el) {
     if (!el || !el.isConnected) return false;
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+    if (el.matches('.blora-dropdown__menu')) {
+      const dropdown = el.closest('.blora-dropdown, blora-dropdown');
+      if (dropdown && !dropdown.matches('[data-open], [open]') && !dropdown.closest('blora-dropdown[open], blora-dropdown[data-open]')) return false;
+    }
     if (el.matches && el.matches('blora-dialog, blora-drawer, blora-command')) {
       let popoverOpen = false;
       try { popoverOpen = el.matches(':popover-open'); } catch { /* old engine */ }
       if (!el.hasAttribute('open') && !popoverOpen) return false;
     }
     if (!el.offsetWidth || !el.offsetHeight) return false;
-    return el.getClientRects().length > 0;
+    return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   }
 
   function register(el, profile) {
-    if (lensesDisabled() || !el || lenses.has(el)) return;
-    if (!isVisibleGlass(el)) return;
-    ensureDefs();
-    if (!resizeObserver) {
-      resizeObserver = new ResizeObserver(entries => {
-        for (const e of entries) {
-          if (lenses.has(e.target)) updateLens(e.target);
-          else {
-            for (const [host, lens] of lenses) {
-              if (lens.box === e.target) updateLens(host);
-            }
-          }
-        }
-      });
-    }
-    const filter = document.createElementNS(NS, 'filter');
-    filter.id = 'liquid-lens-' + (++serial);
-    for (const [k, v] of Object.entries({
-      x: 0, y: 0, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse',
-      'color-interpolation-filters': 'sRGB',
-    })) filter.setAttribute(k, v);
-    defs.append(filter);
+    if (!el || lenses.has(el) || profileDisabled(el, profile)) return;
+    if (profile !== 'rim' && !isVisibleGlass(el)) return;
+    if (el.matches(PAGE_PANELS) && pageViewport && !visiblePagePanels.has(el)) return;
     const box = lensBox(el);
-    lenses.set(el, { filter, profile, key: '', box });
-    resizeObserver.observe(el);
-    if (box !== el) resizeObserver.observe(box);
-    clearDialogMaskBlur(el);
-    updateLens(el);
+    if (!box) return;
+    const filter = optics.createFilter(ensureDefs(), `liquid-lens-${++serial}`);
+    const url = `url(#${filter.id})`;
+    const shadowHost = el.getRootNode()?.host;
+    lenses.set(el, { filter, profile, key: '', box, url, shadowHost });
+    boxOwners.set(box, el);
+    resizeObserver.observe(box);
+    try { updateLens(el); } catch (err) { unregister(el); throw err; }
   }
 
-  let scanQueue = [];
+  const scanQueue = new Map();
   let scanning = false;
   function registerQueued(el, profile) {
-    try { register(el, profile); } catch { /* skip hosts that fail to lens */ }
+    try { register(el, profile); } catch { /* The CSS fallback remains available. */ }
   }
   function pumpScan() {
-    scanning = true;
-    try {
-      const start = performance.now();
-      while (scanQueue.length && performance.now() - start < 8) {
-        const [el, profile] = scanQueue.shift();
-        registerQueued(el, profile);
-      }
-    } finally {
-      if (scanQueue.length) requestAnimationFrame(pumpScan);
-      else scanning = false;
+    const start = performance.now();
+    for (const [el, profile] of scanQueue) {
+      scanQueue.delete(el);
+      registerQueued(el, profile);
+      if (performance.now() - start >= 8) break;
     }
+    if (scanQueue.size) scope?.frame(pumpScan);
+    else scanning = false;
   }
   function flushScan() {
-    scanning = true;
-    try {
-      scanLenses();
-      while (scanQueue.length) {
-        const [el, profile] = scanQueue.shift();
-        registerQueued(el, profile);
-      }
-    } finally {
-      scanning = false;
-    }
+    if (!scope) return;
+    scanLenses();
+    for (const [el, profile] of scanQueue) { scanQueue.delete(el); registerQueued(el, profile); }
     scanDroplets();
     updateIndicators();
   }
@@ -498,7 +430,7 @@
       const root = host.shadowRoot;
       if (!root) return;
       const popup = root.querySelector('.blora-select__popup, .blora-dropdown__menu, .blora-timepicker__panel, .blora-datepicker__panel, .blora-popover__panel, .blora-tooltip__bubble, [part="popup"], [part="panel"]');
-      if (popup) out.push([popup, 'menu']);
+      if (popup && (!host.matches('blora-select') || popup.hasAttribute('data-open'))) out.push([popup, host.matches('blora-tooltip') ? 'toast' : 'menu']);
     });
     return out;
   }
@@ -509,43 +441,85 @@
   // JS 动态 createElement('blora-dialog') 不会带 lg-scope，透镜和面板皮肤都对不上。
   function adoptGlassHosts() {
     if (!pageWantsGlass()) return;
-    $$('blora-dialog, blora-drawer').forEach(el => el.classList.add('lg-scope'));
+    for (const host of adoptedHosts) if (!host.isConnected) adoptedHosts.delete(host);
+    $$('blora-dialog:not(.lg-scope), blora-drawer:not(.lg-scope), blora-command:not(.lg-scope)').forEach(el => {
+      el.classList.add('lg-scope'); adoptedHosts.add(el);
+    });
   }
 
+  let pageViewport = null;
+  const observedPagePanels = new Set();
+  const visiblePagePanels = new Set();
   function scanLenses() {
-    if (lensesDisabled()) return;
     adoptGlassHosts();
-    for (let i = 0; i < TARGET_GROUPS.length; i++) {
-      const [profile, sel] = TARGET_GROUPS[i];
-      const nodes = document.querySelectorAll(sel);
-      for (let j = 0; j < nodes.length; j++) {
-        const el = nodes[j];
-        if (!lenses.has(el) && isVisibleGlass(el)) scanQueue.push([el, profile]);
-      }
+    if (pageViewport) {
+      const panels = new Set($$(PAGE_PANELS));
+      for (const el of observedPagePanels) if (!panels.has(el)) { pageViewport.unobserve(el); observedPagePanels.delete(el); visiblePagePanels.delete(el); unregister(el); }
+      if (!perf('panels')) for (const el of panels) if (!observedPagePanels.has(el)) { observedPagePanels.add(el); pageViewport.observe(el); }
     }
-    const popups = shadowPopups();
-    for (let i = 0; i < popups.length; i++) {
-      const [el, profile] = popups[i];
-      if (!lenses.has(el) && isVisibleGlass(el)) scanQueue.push([el, profile]);
+    for (const [el, lens] of lenses) {
+      if (!el.isConnected || !lens.box.isConnected || profileDisabled(el, lens.profile) ||
+          (lens.profile !== 'rim' && (!isVisibleGlass(el) || (el.matches('.cr-pn-card') && !el.matches('.is-active'))))) unregister(el);
     }
-    if (!scanning && scanQueue.length) requestAnimationFrame(pumpScan);
+    if (lensesDisabled()) return;
+    const queue = (el, profile) => {
+      if (el.matches(PAGE_PANELS) && pageViewport && !visiblePagePanels.has(el)) return;
+      if (!lenses.has(el) && !scanQueue.has(el) && !profileDisabled(el, profile) && isVisibleGlass(el)) scanQueue.set(el, profile);
+    };
+    for (const [profile, selector] of TARGET_GROUPS) $$(selector).forEach(el => queue(el, profile));
+    shadowPopups().forEach(([el, profile]) => queue(el, profile));
+    if (!scanning && scanQueue.size) { scanning = true; scope.frame(pumpScan); }
   }
 
+  const lensRefresh = new Set();
+  let lensRefreshPending = false;
   function invalidateLenses() {
-    lenses.forEach((lens, el) => { lens.key = ''; updateLens(el); });
+    for (const [el, lens] of lenses) {
+      if (profileDisabled(el, lens.profile)) unregister(el);
+      else lensRefresh.add(el);
+    }
+    if (!lensRefresh.size || lensRefreshPending) return;
+    lensRefreshPending = true;
+    const refresh = () => {
+      const start = performance.now();
+      for (const el of lensRefresh) {
+        lensRefresh.delete(el);
+        updateLens(el);
+        if (performance.now() - start >= 8) break;
+      }
+      if (lensRefresh.size) scope?.frame(refresh);
+      else lensRefreshPending = false;
+    };
+    scope.frame(refresh);
   }
 
   /* ---------- Selection indicators: copied from scaffold.js + liquid.js ---------- */
-  const IND_ITEM = ':scope > :not(.indicator):not(.view-tab-add):not(.blora-sidebar-nav__group-label):not(.blora-tabs__indicator)';
+  const IND_ITEM = ':scope > :not(.indicator, .ind-rim, .view-tab-add, .blora-sidebar-nav__group-label, .blora-tabs__indicator, :disabled, [aria-disabled="true"])';
+  const IND_STYLES = ['--ind-x', '--ind-y', '--ind-w', '--ind-h', '--ind-o', '--ind-along', '--ind-across'];
   const IND_SEL = ':scope > [aria-current="page"], :scope > [data-active], :scope > [aria-pressed="true"], :scope > [aria-selected="true"], :scope > .selected';
-  const last = new WeakMap();
   const indGeo = new WeakMap();
-  const readyBoxes = new Set();
+  const readyBoxes = new Map();
   let indicatorResize = null;
-  let indicatorAttrObserver = null;
+
+  function syncRim(box, item) {
+    const disabled = !box.offsetWidth || !box.offsetHeight || profileDisabled(box, 'rim');
+    const rim = item.rim;
+    if (disabled) {
+      if (rim) { unregister(rim); rim.remove(); item.rim = null; }
+      return;
+    }
+    if (!rim?.isConnected) {
+      item.rim = document.createElement('span');
+      item.rim.className = 'ind-rim';
+      item.rim.setAttribute('aria-hidden', 'true');
+      box.append(item.rim);
+    }
+    if (!lenses.has(item.rim)) registerQueued(item.rim, 'rim');
+  }
 
   function updateIndicator(box) {
-    if (!box || !box.isConnected) return;
+    if (!box || !box.isConnected || box.classList.contains('ind-drag')) return;
+    if (readyBoxes.has(box) && !box.querySelector(':scope > .indicator')) { scheduleScan(); return; }
     const sel = box.querySelector(IND_SEL);
     const prev = indGeo.get(box);
     if (!sel || !sel.offsetWidth) {
@@ -559,91 +533,79 @@
     const y = sel.offsetTop + 'px';
     const w = sel.offsetWidth + 'px';
     const h = sel.offsetHeight + 'px';
-    if (!prev || prev.x !== x || prev.y !== y || prev.w !== w || prev.h !== h || prev.o !== '1') {
-      indGeo.set(box, { x, y, w, h, o: '1' });
+    if (!prev || prev.sel !== sel || prev.x !== x || prev.y !== y || prev.w !== w || prev.h !== h || prev.o !== '1') {
+      indGeo.set(box, { x, y, w, h, o: '1', sel });
       box.style.setProperty('--ind-x', x);
       box.style.setProperty('--ind-y', y);
       box.style.setProperty('--ind-w', w);
       box.style.setProperty('--ind-h', h);
       box.style.setProperty('--ind-o', '1');
+      const item = readyBoxes.get(box);
+      const dx = parseFloat(x) - parseFloat(prev?.x), dy = parseFloat(y) - parseFloat(prev?.y);
+      if (item && prev?.sel && sel !== prev.sel && !reduced() && !perf('droplet') && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
+        box.classList.remove('ind-moving-x', 'ind-moving-y');
+        box.classList.add(Math.abs(dx) >= Math.abs(dy) ? 'ind-moving-x' : 'ind-moving-y');
+        const epoch = ++item.motion;
+        scope.later(() => { if (item.motion === epoch) box.classList.remove('ind-moving-x', 'ind-moving-y'); }, 210);
+      }
     }
-    if (!box.hasAttribute('data-ind-ready')) requestAnimationFrame(() => box.setAttribute('data-ind-ready', ''));
+    if (!box.hasAttribute('data-ind-ready')) scope?.frame(() => { if (readyBoxes.has(box)) box.setAttribute('data-ind-ready', ''); });
   }
-  function updateIndicators() { readyBoxes.forEach(updateIndicator); }
+  function updateIndicators() { for (const box of readyBoxes.keys()) if (!box.matches('.mobile-bottom-tabbar__list')) updateIndicator(box); }
 
-  function watchBox(box) {
-    if (readyBoxes.has(box)) {
-      updateIndicator(box);
-      return;
+  function disposeBox(box, item) {
+    if (item.rim) { unregister(item.rim); item.rim.remove(); }
+    item.observer?.disconnect();
+    indicatorResize?.unobserve(box);
+    if (item.indCreated) item.indCreated.remove();
+    if (item.indPromoted) item.indPromoted.classList.remove('indicator');
+    if (!item.hadIndicator) box.removeAttribute('data-indicator');
+    if (!item.hadReady) box.removeAttribute('data-ind-ready');
+    if (!item.hadVertical) box.classList.remove('sidebar-list');
+    box.classList.remove('ind-moving-x', 'ind-moving-y', 'ind-drag');
+    if (item.styles) for (const [name, value] of item.styles) {
+      if (value) box.style.setProperty(name, value); else box.style.removeProperty(name);
     }
-    readyBoxes.add(box);
-    last.set(box, {
-      x: parseFloat(box.style.getPropertyValue('--ind-x')) || 0,
-      y: parseFloat(box.style.getPropertyValue('--ind-y')) || 0,
-    });
-    if (!indicatorResize) {
-      indicatorResize = new ResizeObserver(entries => entries.forEach(e => updateIndicator(e.target)));
-    }
-    indicatorResize.observe(box);
-    if (!indicatorAttrObserver) {
-      indicatorAttrObserver = new MutationObserver(records => records.forEach(({ target: host }) => {
-        const x = parseFloat(host.style.getPropertyValue('--ind-x')) || 0;
-        const y = parseFloat(host.style.getPropertyValue('--ind-y')) || 0;
-        const prev = last.get(host);
-        last.set(host, { x, y });
-        if (!prev || !host.hasAttribute('data-ind-ready') || reduced() || host.classList.contains('ind-drag')) return;
-        const dx = x - prev.x, dy = y - prev.y;
-        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-        const moveCls = Math.abs(dx) >= Math.abs(dy) ? 'ind-moving-x' : 'ind-moving-y';
-        const hadMove = host.classList.contains('ind-moving-x') || host.classList.contains('ind-moving-y');
-        host.classList.remove('ind-moving-x', 'ind-moving-y');
-        if (hadMove) {
-          requestAnimationFrame(() => host.classList.add(moveCls));
-        } else {
-          host.classList.add(moveCls);
+    indGeo.delete(box);
+    readyBoxes.delete(box);
+  }
+
+  function mountBox(box, vertical, mobile = false) {
+    if (!scope || !box?.offsetWidth || !box.offsetHeight) return;
+    let item = readyBoxes.get(box);
+    if (item?.indCreated?.parentElement !== box && item?.indCreated) { disposeBox(box, item); item = null; }
+    if (!item) {
+      item = { hadIndicator: box.hasAttribute('data-indicator'), hadReady: box.hasAttribute('data-ind-ready'), hadVertical: box.classList.contains('sidebar-list'), motion: 0 };
+      readyBoxes.set(box, item);
+      if (!mobile) {
+        item.styles = IND_STYLES.map(name => [name, box.style.getPropertyValue(name)]);
+        box.setAttribute('data-indicator', '');
+        if (vertical) box.classList.add('sidebar-list');
+        if (!box.querySelector(':scope > .indicator')) {
+          const vendor = box.querySelector(':scope > .blora-segmented__indicator, :scope > .blora-tabs__indicator');
+          if (vendor) { vendor.classList.add('indicator'); item.indPromoted = vendor; }
+          else {
+            item.indCreated = document.createElement('span');
+            item.indCreated.className = 'indicator';
+            item.indCreated.setAttribute('aria-hidden', 'true');
+            box.prepend(item.indCreated);
+          }
         }
-        clearTimeout(host.liquidTimer);
-        host.liquidTimer = setTimeout(() => host.classList.remove('ind-moving-x', 'ind-moving-y'), 210);
-      }));
+        item.observer = new MutationObserver(() => updateIndicator(box));
+        item.observer.observe(box, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed', 'aria-selected', 'data-active'] });
+        indicatorResize.observe(box);
+      }
     }
-    indicatorAttrObserver.observe(box, { attributes: true, attributeFilter: ['style'] });
-    updateIndicator(box);
-  }
-
-  function ensureIndicatorEl(box) {
-    let ind = box.querySelector(':scope > .indicator');
-    if (!ind) {
-      ind = box.querySelector(':scope > .blora-segmented__indicator, :scope > .blora-tabs__indicator');
-      if (ind) ind.classList.add('indicator');
-    }
-    if (!ind) {
-      ind = document.createElement('span');
-      ind.className = 'indicator';
-      ind.setAttribute('aria-hidden', 'true');
-      box.prepend(ind);
-    }
-    return ind;
-  }
-
-  function mountBox(box, vertical) {
-    if (!box || !box.offsetWidth || !box.offsetHeight) return;
-    box.setAttribute('data-indicator', '');
-    if (vertical) box.classList.add('sidebar-list');
-    ensureIndicatorEl(box);
-    watchBox(box);
+    if (!mobile) updateIndicator(box);
+    syncRim(box, item);
   }
 
   function scanDroplets() {
-    $$('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(group => {
-      mountBox(group, true);
-    });
+    for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
+    $$('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
     $$('.blora-segmented, .lg-wall-seg').forEach(el => mountBox(el, false));
-    $$('.blora-tabs:not([data-orientation="vertical"]) > .blora-tabs__nav').forEach(el => mountBox(el, false));
-    $$('.blora-tabs[data-orientation="vertical"] > .blora-tabs__nav').forEach(el => mountBox(el, true));
-    // Drop disconnected boxes so we don't keep updating ghosts.
-    for (const box of [...readyBoxes]) {
-      if (!box.isConnected) readyBoxes.delete(box);
-    }
+    $$('.blora-tabs > .blora-tabs__nav').forEach(el => mountBox(el, el.parentElement.dataset.orientation === 'vertical'));
+    $$('.mobile-bottom-tabbar__list').forEach(el => mountBox(el, false, true));
   }
 
   /* Dragging the droplet — copied from liquid.js */
@@ -654,7 +616,7 @@
     if (e.target && e.target.closest && e.target.closest('blora-select, blora-dropdown, blora-popover, blora-datepicker, blora-timepicker, [aria-haspopup], [data-popover-trigger], .blora-tabs__tab, .blora-segmented__item')) {
       scheduleScan();
     }
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.isPrimary === false || reduced() || perf('droplet') || !(e.target instanceof Element)) return;
     const box = e.target.closest('[data-indicator]');
     if (!box || e.target.closest('.view-tab-close, .view-tab-add')) return;
     const items = [...box.querySelectorAll(IND_ITEM)].filter(el => el.offsetWidth && getComputedStyle(el).display !== 'none');
@@ -664,13 +626,11 @@
       vertical: box.classList.contains('sidebar-list') || box.closest('blora-tabs[data-orientation="vertical"]'),
       active: false, v: 0,
     };
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', endDrag);
-    document.addEventListener('pointercancel', endDrag);
   }
   function onPointerMove(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const { box, items, vertical } = drag;
+    if (!box.isConnected || reduced() || perf('droplet')) { finishDrag(false); return; }
     if (!drag.active) {
       if (Math.abs(vertical ? e.clientY - drag.y0 : e.clientX - drag.x0) < 5) return;
       drag.active = true;
@@ -701,30 +661,136 @@
     box.style.setProperty('--ind-across', 1 - k * .5);
   }
   function endDrag(e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    document.removeEventListener('pointermove', onPointerMove);
-    document.removeEventListener('pointerup', endDrag);
-    document.removeEventListener('pointercancel', endDrag);
+    if (drag && e.pointerId === drag.id) finishDrag(e.type !== 'pointercancel');
+  }
+  function finishDrag(commit) {
+    if (!drag) return;
     const { box, items, active, centres, c } = drag;
     drag = null;
     if (!active) return;
     box.classList.remove('ind-drag');
     box.style.removeProperty('--ind-along');
     box.style.removeProperty('--ind-across');
+    indGeo.delete(box);
+    if (!commit) { updateIndicator(box); updateLens(readyBoxes.get(box)?.rim); return; }
     let n = 0;
     centres.forEach((v, j) => { if (Math.abs(v - c) < Math.abs(centres[n] - c)) n = j; });
     const target = items[n];
     swallowClick = true;
-    setTimeout(() => {
+    scope.later(() => {
       swallowClick = false;
-      if (!target.matches('.selected, [aria-pressed="true"], [aria-current="page"], [data-active], [aria-selected="true"]')) {
+      if (target.isConnected && !target.matches('.selected, [aria-pressed="true"], [aria-current="page"], [data-active], [aria-selected="true"], :disabled, [aria-disabled="true"]')) {
         (target.querySelector(':scope > .view-tab-button, :scope > .blora-tabs__tab') || target).click();
       }
       updateIndicator(box);
-    });
+      updateLens(readyBoxes.get(box)?.rim);
+    }, 0);
   }
 
   /* ---------- Wallpaper host ---------- */
+  function clearWallpaperRaster() {
+    wallpaperGeneration++;
+    wallpaperKey = '';
+    $('#lg-wallpaper .lg-wallpaper-raster')?.remove();
+    clearBakedAppearance();
+  }
+  const bakedElements = new Set();
+  let bakedFrame = 0, bakedReady = false;
+  function clearBakedAppearance() {
+    bakedReady = false;
+    ROOT.style.removeProperty('--lg-baked-wallpaper');
+    ROOT.style.removeProperty('--lg-baked-size');
+    for (const el of bakedElements) {
+      el.style.removeProperty('--lg-baked-position');
+      el.removeAttribute('data-liquid-baked');
+    }
+    bakedElements.clear();
+  }
+  function queueBakedAlignment() {
+    if (!scope || !perf('panels') || !bakedReady || bakedFrame) return;
+    bakedFrame = scope.frame(() => {
+      bakedFrame = 0;
+      if (!perf('panels') || !bakedReady) return;
+      const active = new Set();
+      for (const [profile, selector] of TARGET_GROUPS) {
+        if (!['window', 'capsule', 'dock', 'panel'].includes(profile)) continue;
+        for (const el of $$(selector)) {
+          if ((profile === 'panel' && !el.matches(PERSISTENT_PANELS)) || !isVisibleGlass(el)) continue;
+          active.add(el);
+        }
+      }
+      // Read geometry together, then write; this path updates at most once per frame.
+      const positions = [...active].map(el => [el, el.getBoundingClientRect()]);
+      for (const el of bakedElements) if (!active.has(el)) {
+        el.removeAttribute('data-liquid-baked'); el.style.removeProperty('--lg-baked-position'); bakedElements.delete(el);
+      }
+      for (const [el, box] of positions) {
+        if (!bakedElements.has(el)) { bakedElements.add(el); el.setAttribute('data-liquid-baked', ''); }
+        const position = `${-Math.round(box.left)}px ${-Math.round(box.top)}px`;
+        if (el.style.getPropertyValue('--lg-baked-position') !== position) el.style.setProperty('--lg-baked-position', position);
+      }
+    });
+  }
+  function scheduleWallpaperRaster() {
+    if (!scope || wallpaperFrame || (!LENS && !perf('panels'))) return;
+    wallpaperFrame = scope.frame(() => { wallpaperFrame = 0; void rasterizeWallpaper(); });
+  }
+  async function rasterizeWallpaper() {
+    const host = $('#lg-wallpaper[data-mode="theme"]');
+    if (!host || ROOT.dataset.translucency === 'off') return;
+    const bake = perf('panels');
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    const scale = Math.min(devicePixelRatio || 1, 2, 2560 / Math.max(w, h));
+    const width = Math.round(w * scale), height = Math.round(h * scale);
+    const style = getComputedStyle(host);
+    const colors = WALL_COLORS.map(token => style.getPropertyValue(token).trim());
+    if (colors.some(color => !color)) return;
+    const key = [width, height, bake, ...colors].join('|');
+    if (key === wallpaperKey) return;
+    wallpaperKey = key;
+    const version = ++wallpaperGeneration;
+    const signal = scope.signal;
+    // Resolve colours in a standalone SVG so Chrome samples one static layer.
+    // Never decode or sample a user's custom or original wallpaper here.
+    let svg = WALLPAPER.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" ');
+    for (let i = 0; i < WALL_COLORS.length; i++) {
+      // Custom properties may contain unresolved calc() expressions, which
+      // the SVG can resolve as long as the palette tokens are present there.
+      svg = svg.replaceAll(`var(${WALL_COLORS[i]})`, colors[i]);
+    }
+    svg = svg.replace(/<svg ([^>]+)>/, (_, attrs) => `<svg ${attrs} style="--hue:${style.getPropertyValue('--hue').trim()};--chroma:${style.getPropertyValue('--chroma').trim()}">`);
+    try {
+      const img = new Image();
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      await img.decode();
+      if (signal.aborted || wallpaperGeneration !== version || !host.isConnected) return;
+      const draw = (ctx, w, h, padding = 0) => {
+        const fit = Math.max((w + padding * 2) / 1800, (h + padding * 2) / 1200);
+        ctx.drawImage(img, (w - 1800 * fit) / 2, (h - 1200 * fit) / 2, 1800 * fit, 1200 * fit);
+      };
+      if (bake) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * .5)); canvas.height = Math.max(1, Math.round(h * .5));
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) return;
+        ctx.filter = 'blur(4px)';
+        draw(ctx, canvas.width, canvas.height, 12);
+        ROOT.style.setProperty('--lg-baked-wallpaper', cssUrl(canvas.toDataURL()));
+        ROOT.style.setProperty('--lg-baked-size', `${w}px ${h}px`);
+        bakedReady = true;
+        queueBakedAlignment();
+      } else {
+        const canvas = host.querySelector('.lg-wallpaper-raster') || document.createElement('canvas');
+        canvas.className = 'lg-wallpaper-raster'; canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) return;
+        draw(ctx, width, height);
+        host.append(canvas);
+      }
+    } catch { if (wallpaperGeneration === version) clearWallpaperRaster(); }
+  }
+
   function mountWallpaper() {
     let host = $('#lg-wallpaper');
     if (!host) {
@@ -739,9 +805,9 @@
   }
 
   function pickerMarkup() {
-    const thumbs = Object.entries(PRODUCT_LABELS).map(([id, label]) => {
-      const file = PRODUCT_WALLS[id][0];
-      return `<button type="button" class="lg-wall-thumb" data-product="${id}" aria-pressed="${appearance.product === id}" title="${label}" aria-label="${label}" style="background-image:url('/assets/wallpapers/${file}.svg')"><span>${label}</span></button>`;
+    const thumbs = Object.keys(PRODUCT_WALLS).map(id => {
+      const label = escToast(t(PALETTES[id]));
+      return `<button type="button" class="lg-wall-thumb" data-product="${id}" aria-pressed="${appearance.product === id}" title="${label}" aria-label="${label}"><span>${label}</span></button>`;
     }).join('');
     return `
       <div class="lg-wall-seg" role="group" aria-label="${t('壁纸')}" data-indicator>
@@ -756,9 +822,9 @@
           <input type="file" accept="image/*" hidden>
           <span>${t('选择图片')}</span>
         </label>
-        <input type="url" class="blora-input lg-wall-url" placeholder="${t('https:// 图片地址')}" value="${appearance.custom && !appearance.custom.startsWith('data:') && !appearance.custom.startsWith('blob:') ? appearance.custom : ''}">
+        <input type="url" class="blora-input lg-wall-url" placeholder="${escToast(t('https:// 图片地址'))}" value="${escToast(/^https?:/i.test(appearance.custom) ? appearance.custom : '')}">
         <button type="button" class="blora-button lg-wall-apply" data-variant="primary" data-size="sm">${t('应用')}</button>
-        <p class="lg-wall-hint">${t('图片保存在本机浏览器，不超过 1.8MB。界面色盘仍是青灰。')}</p>
+        <p class="lg-wall-hint">${t('图片保存在本机浏览器，不超过 1.8MB。')}</p>
         <p class="lg-wall-error" hidden></p>
       </div>`;
   }
@@ -767,7 +833,8 @@
     host.dataset.lgBound = '1';
     host.classList.add('lg-wall-picker');
     host.innerHTML = pickerMarkup();
-    host.addEventListener('click', e => {
+    scope.cleanup(() => { delete host.dataset.lgBound; host.classList.remove('lg-wall-picker'); host.replaceChildren(); });
+    scope.listen(host, 'click', e => {
       const wall = e.target.closest('[data-wall]');
       if (wall) {
         setAppearance({ wallpaper: wall.dataset.wall });
@@ -783,25 +850,26 @@
     const apply = host.querySelector('.lg-wall-apply');
     const err = host.querySelector('.lg-wall-error');
     const showErr = msg => { if (!err) return; err.hidden = !msg; err.textContent = msg || ''; };
-    if (file) file.addEventListener('change', () => {
+    const signal = scope.signal;
+    scope.listen(file, 'change', () => {
       const f = file.files && file.files[0];
       if (!f) return;
       if (!/^image\//.test(f.type)) { showErr(t('请选择图片文件')); file.value = ''; return; }
       if (f.size > 1_800_000) { showErr(t('图片超过 1.8MB')); file.value = ''; return; }
       showErr('');
       const reader = new FileReader();
-      reader.onload = () => setAppearance({ wallpaper: 'custom', custom: String(reader.result || '') });
+      reader.onload = () => { if (!signal.aborted) setAppearance({ wallpaper: 'custom', custom: String(reader.result || '') }); };
       reader.readAsDataURL(f);
     });
     const applyUrl = () => {
       const v = (url && url.value || '').trim();
       if (!v) { showErr(t('请填写图片地址')); return; }
-      if (!safeWallUrl(v)) { showErr(t('只支持 https / http 图片地址')); return; }
+      if (!/^https?:\/\//i.test(safeWallUrl(v))) { showErr(t('只支持 https / http 图片地址')); return; }
       showErr('');
       setAppearance({ wallpaper: 'custom', custom: v });
     };
-    if (apply && url) apply.addEventListener('click', applyUrl);
-    if (url) url.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyUrl(); } });
+    scope.listen(apply, 'click', applyUrl);
+    scope.listen(url, 'keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyUrl(); } });
     mountBox(host.querySelector('[data-indicator]'), false);
   }
   function syncPickers() {
@@ -809,8 +877,7 @@
       host.querySelectorAll('[data-wall]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.wall === appearance.wallpaper)));
       host.querySelectorAll('[data-product]').forEach(b => {
         b.setAttribute('aria-pressed', String(b.dataset.product === appearance.product));
-        const pair = PRODUCT_WALLS[b.dataset.product];
-        if (pair) b.style.backgroundImage = `url('/assets/wallpapers/${pair[isDark() ? 1 : 0]}.svg')`;
+        b.style.backgroundImage = cssUrl(productUrl(b.dataset.product));
       });
       const products = host.querySelector('.lg-wall-products');
       const custom = host.querySelector('.lg-wall-custom');
@@ -821,106 +888,273 @@
     });
   }
   function syncPerformanceControls() {
-    const slider = $('#lgGlassIntensity');
-    const sliderVal = $('#lgGlassIntensityValue');
-    const motion = $('#lgReduceMotion');
-    const effects = $('#lgReduceEffects');
-    const badge = $('#lgPreviewStatus');
-    const previewSeg = $('#lgPreviewSeg');
-    if (slider) slider.value = String(appearance.glassIntensity);
-    if (sliderVal) {
-      sliderVal.textContent = appearance.reduceEffects
-        ? t('已由削弱界面效果接管')
-        : appearance.glassIntensity <= 0 ? t('已关闭 (0%)') : `${appearance.glassIntensity}%`;
-    }
-    if (slider) slider.disabled = appearance.reduceEffects;
-    if (motion) motion.checked = appearance.reduceMotion;
-    if (effects) effects.checked = appearance.reduceEffects;
-    if (badge) {
-      badge.textContent = appearance.reduceEffects
-        ? t('高性能模式 · 已削弱效果')
-        : appearance.glassIntensity <= 0
-          ? t('实色面板 · 玻璃已关闭')
-          : `${t('晶液玻璃')} ${appearance.glassIntensity}%${appearance.reduceMotion ? t(' · 静态') : ''}`;
-    }
-    if (previewSeg) updateIndicator(previewSeg);
+    $$('select[data-liquid-option]').forEach(el => { el.value = appearance[el.dataset.liquidOption]; });
+    $$('[data-liquid-performance-toggle]').forEach(el => { if (el.hasAttribute('checked') !== appearance.performanceMode) el.toggleAttribute('checked', appearance.performanceMode); });
+    $$('[data-liquid-perf]').forEach(el => {
+      const value = appearance.performance[el.dataset.liquidPerf];
+      if (el.matches('blora-switch')) { if (el.hasAttribute('checked') !== value) el.toggleAttribute('checked', value); }
+      else if (el.matches('button')) {
+        const pressed = String(el.value === value);
+        if (el.getAttribute('aria-pressed') !== pressed) el.setAttribute('aria-pressed', pressed);
+      }
+    });
+    $$('.lg-performance-intro').forEach(el => {
+      el.dataset.liquidLabel = appearance.performanceMode ? '选择开启「性能优先」时要削弱的视觉效果：' : '当前「性能优先」尚未开启；以下选项将在开启时生效。';
+      const text = t(el.dataset.liquidLabel);
+      if (el.textContent !== text) el.textContent = text;
+    });
   }
-  function bindPerformanceControls() {
-    const slider = $('#lgGlassIntensity');
-    if (slider && !slider.dataset.lgBound) {
-      slider.dataset.lgBound = '1';
-      const onSlider = () => setAppearance({ glassIntensity: Number(slider.value) });
-      slider.addEventListener('input', onSlider);
-      slider.addEventListener('change', onSlider);
-    }
-    const motion = $('#lgReduceMotion');
-    if (motion && !motion.dataset.lgBound) {
-      motion.dataset.lgBound = '1';
-      const onMotion = () => setAppearance({ reduceMotion: Boolean(motion.checked) });
-      motion.addEventListener('blora-change', onMotion);
-      motion.addEventListener('change', onMotion);
-    }
-    const effects = $('#lgReduceEffects');
-    if (effects && !effects.dataset.lgBound) {
-      effects.dataset.lgBound = '1';
-      const onEffects = () => setAppearance({ reduceEffects: Boolean(effects.checked) });
-      effects.addEventListener('blora-change', onEffects);
-      effects.addEventListener('change', onEffects);
-    }
-    const resetBtn = $('#lgResetAppearance');
-    if (resetBtn && !resetBtn.dataset.lgBound) {
-      resetBtn.dataset.lgBound = '1';
-      resetBtn.addEventListener('click', () => {
-        setAppearance({ glassIntensity: 100, reduceMotion: false, reduceEffects: false });
-      });
-    }
-    const previewSeg = $('#lgPreviewSeg');
-    if (previewSeg && !previewSeg.dataset.lgBound) {
-      previewSeg.dataset.lgBound = '1';
-      previewSeg.addEventListener('click', e => {
-        const btn = e.target.closest('button[data-preview-tab]');
-        if (!btn) return;
-        previewSeg.querySelectorAll('button[data-preview-tab]').forEach(b => {
-          b.setAttribute('aria-pressed', String(b === btn));
+  function labelText(tag, name) {
+    const el = document.createElement(tag);
+    el.dataset.liquidLabel = name;
+    el.textContent = t(name);
+    return el;
+  }
+  function switchControl(name) {
+    const control = document.createElement('blora-switch');
+    control.setAttribute('aria-label', t(name));
+    control.dataset.liquidAria = name;
+    // The actual control in Blora 2 is a generated light-DOM input.
+    const nameInput = () => {
+      const input = control.querySelector('input');
+      if (input) { input.setAttribute('role', 'switch'); input.setAttribute('aria-label', t(name)); }
+    };
+    const current = scope;
+    customElements.whenDefined('blora-switch').then(() => current.frame(nameInput));
+    return control;
+  }
+  function makePerformanceDialog(openButton) {
+    const layer = document.createElement('dialog');
+    layer.className = 'lg-performance-layer lg-scope';
+    layer.setAttribute('aria-label', t('性能优先设置'));
+    layer.dataset.liquidAria = '性能优先设置';
+    const panel = document.createElement('section');
+    panel.className = 'lg-performance-panel';
+    const heading = labelText('h3', '性能优先设置');
+    const intro = document.createElement('p'); intro.className = 'lg-performance-intro';
+    panel.append(heading, intro);
+    for (const [key, name, hint] of PERF_ROWS) {
+      const row = document.createElement('div'); row.className = 'lg-performance-row';
+      const copy = document.createElement('div'); copy.append(labelText('strong', name), labelText('small', hint));
+      row.append(copy);
+      if (key === 'overlayMode') {
+        const group = document.createElement('div'); group.className = 'blora-segmented lg-performance-segmented';
+        group.setAttribute('role', 'group'); group.setAttribute('aria-label', t(name)); group.dataset.liquidAria = name;
+        for (const [value, label] of [['tinted', '着色表面（流畅）'], ['live', '保留实时模糊']]) {
+          const button = labelText('button', label); button.type = 'button'; button.value = value; button.dataset.liquidPerf = key;
+          button.className = 'blora-segmented__item';
+          group.append(button);
+        }
+        scope.listen(group, 'click', e => {
+          const button = e.target.closest('button[data-liquid-perf]');
+          if (button) setAppearance({ performance: { overlayMode: button.value } });
         });
-        updateIndicator(previewSeg);
-      });
-      mountBox(previewSeg, false);
+        row.append(group);
+      } else {
+        const control = switchControl(name); control.dataset.liquidPerf = key;
+        if (key === 'motion') control.dataset.switchKeepMotion = '';
+        scope.listen(control, 'change', e => setAppearance({ performance: { [key]: e.target.checked } }));
+        row.append(control);
+      }
+      panel.append(row);
     }
-    syncPerformanceControls();
+    const close = labelText('button', '完成'); close.type = 'button'; close.className = 'blora-button lg-performance-done'; close.dataset.variant = 'primary';
+    panel.append(close); layer.append(panel); document.body.append(layer);
+    scope.listen(close, 'click', () => layer.close());
+    scope.listen(layer, 'click', e => { if (e.target === layer) layer.close(); });
+    scope.listen(layer, 'close', () => { scheduleScan(); if (openButton.isConnected) openButton.focus(); });
+    scope.listen(openButton, 'click', () => { syncPerformanceControls(); layer.showModal(); scheduleScan(); });
+    scope.cleanup(() => { if (layer.open) layer.close(); layer.remove(); });
+  }
+
+  function mountAppearanceOptions() {
+    $$('[data-liquid-settings]').forEach(host => {
+      if (host.dataset.lgBound) return;
+      host.dataset.lgBound = '1';
+      host.hidden = false;
+      const row = (key, name, choices) => {
+        const label = document.createElement('label');
+        const text = document.createElement('span');
+        text.dataset.liquidLabel = name;
+        text.textContent = t(name);
+        const select = document.createElement('select');
+        select.className = 'blora-input';
+        select.dataset.liquidOption = key;
+        for (const [id, value] of Object.entries(choices)) {
+          const option = new Option(t(value), id);
+          option.dataset.liquidLabel = value;
+          select.add(option);
+        }
+        label.append(text, select); host.append(label);
+      };
+      row('palette', '主题配色', PALETTES);
+      row('icons', '入口图标样式', ICONS);
+      const perfRow = document.createElement('div'); perfRow.className = 'lg-performance-row';
+      const copy = document.createElement('div');
+      copy.append(labelText('strong', '性能优先'), labelText('small', '开启后统一削弱实时模糊与过渡开销，优先保障流畅度。'));
+      const actions = document.createElement('div'); actions.className = 'lg-performance-actions';
+      const customize = labelText('button', '细项设置'); customize.type = 'button'; customize.className = 'blora-button'; customize.dataset.variant = 'secondary'; customize.dataset.size = 'sm';
+      const toggle = switchControl('性能优先'); toggle.dataset.liquidPerformanceToggle = ''; toggle.dataset.switchKeepMotion = '';
+      actions.append(customize, toggle); perfRow.append(copy, actions); host.append(perfRow);
+      scope.listen(toggle, 'change', e => setAppearance({ performanceMode: e.target.checked }));
+      makePerformanceDialog(customize);
+      scope.listen(host, 'change', e => {
+        const { liquidOption } = e.target.dataset;
+        if (liquidOption) setAppearance({ [liquidOption]: e.target.value });
+      });
+      scope.cleanup(() => { delete host.dataset.lgBound; host.hidden = true; host.replaceChildren(); });
+    });
   }
   function mountPickers() {
+    mountAppearanceOptions();
     $$('#lgWallpaperPicker, .lg-wallpaper-picker-host').forEach(bindPicker);
-    bindPerformanceControls();
+    syncPerformanceControls();
   }
 
   /* ---------- Boot ---------- */
   let scanTimer = 0;
   function scheduleScan() {
-    if (scanTimer) return;
-    scanTimer = requestAnimationFrame(() => {
+    if (scanTimer || !scope) return;
+    scanTimer = scope.frame(() => {
       scanTimer = 0;
       scanLenses();
       scanDroplets();
       updateIndicators();
+      queueBakedAlignment();
     });
   }
 
-  function mount() {
-    syncTheme();
-    mountWallpaper();
-    scanLenses();
-    scanDroplets();
-    updateIndicators();
-
-    document.addEventListener('pointerdown', onPointerDown, { passive: true });
-    document.addEventListener('click', e => {
-      if (swallowClick) { e.stopPropagation(); e.preventDefault(); }
+  function mountSelectLayers() {
+    const opened = new Map();
+    function place(host, popup) {
+      const trigger = host.shadowRoot?.querySelector('[part="trigger"]');
+      if (!host.isConnected || !trigger?.getClientRects().length) { demote(host); host.close?.('anchor-hidden'); return; }
+      const rect = trigger.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
+      const right = left + (viewport?.width || innerWidth), bottom = top + (viewport?.height || innerHeight);
+      if (rect.bottom < top || rect.top > bottom) { demote(host); host.close?.('anchor-hidden'); return; }
+      const width = Math.max(24, Math.min(Math.max(rect.width, 176), right - left - 16));
+      const below = bottom - rect.bottom - 14, above = rect.top - top - 14;
+      const showAbove = below < Math.min(240, popup.scrollHeight + 12) && above > below;
+      const limit = Math.max(24, Math.min(288, showAbove ? above : below));
+      const height = Math.min(limit, popup.scrollHeight || limit);
+      const preferred = showAbove ? rect.top - 6 - height : rect.bottom + 6;
+      Object.assign(popup.style, {
+        width: `${width}px`, maxHeight: `${limit}px`,
+      });
+      popup.style.setProperty('--lg-select-left', `${Math.max(left + 8, Math.min(rect.left, right - width - 8))}px`);
+      popup.style.setProperty('--lg-select-top', `${Math.max(top + 8, Math.min(preferred, bottom - height - 8))}px`);
+      popup.dataset.liquidSide = showAbove ? 'top' : 'bottom';
+    }
+    function demote(host) {
+      const item = opened.get(host);
+      if (!item) return;
+      opened.delete(host);
+      const { popup, oldStyles } = item;
+      unregister(popup);
+      try { popup.hidePopover(); } catch { /* Already closed or disconnected. */ }
+      popup.removeAttribute('popover');
+      delete popup.dataset.liquidSide;
+      for (const [name, value] of oldStyles) { if (value) popup.style.setProperty(name, value); else popup.style.removeProperty(name); }
+    }
+    scope.listen(document, 'blora-open', e => {
+      const host = e.target;
+      if (!host.matches?.('blora-select') || opened.has(host)) return;
+      for (const previous of opened.keys()) if (previous !== host) { previous.close?.('another-select'); demote(previous); }
+      const popup = host.shadowRoot?.querySelector('[part="popup"]');
+      if (!popup || typeof popup.showPopover !== 'function') return;
+      const oldStyles = ['width', 'max-height', '--lg-select-left', '--lg-select-top'].map(name => [name, popup.style.getPropertyValue(name)]);
+      popup.setAttribute('popover', 'manual');
+      try { popup.showPopover(); } catch { popup.removeAttribute('popover'); return; }
+      opened.set(host, { popup, oldStyles });
+      place(host, popup);
+      scheduleScan();
     }, true);
+    scope.listen(document, 'blora-close', e => demote(e.target), true);
+    scope.listen(document, 'keydown', e => {
+      if (e.key !== 'Escape' || !opened.size) return;
+      const host = [...opened.keys()].at(-1);
+      e.preventDefault(); e.stopImmediatePropagation();
+      host.close?.('escape');
+      demote(host);
+    }, true);
+    let queued = false;
+    const align = () => {
+      if (queued || !opened.size) return;
+      queued = true;
+      scope.frame(() => {
+        queued = false;
+        for (const [host, { popup }] of opened) place(host, popup);
+      });
+    };
+    scope.listen(window, 'scroll', align, { passive: true, capture: true });
+    scope.listen(window, 'resize', align, { passive: true });
+    scope.listen(window.visualViewport, 'resize', align, { passive: true });
+    scope.cleanup(() => { for (const host of opened.keys()) demote(host); });
+  }
 
-    // Match 晶液: no document-wide / childList observers. Blora foundation already
-    // watches html class + subtree; watching childList here fights SidebarNav
-    // (we inject .indicator) and freezes the main thread.
+  function mount(activeScope) {
+    scope = activeScope;
+    Object.assign(appearance, loadAppearance());
+    const rootValues = [...LENS_DATA, 'data-wallpaper', 'data-wall-product'].map(key => [key, ROOT.getAttribute(key)]);
+    const rootStyles = LENS_STYLE.map(key => [key, ROOT.style.getPropertyValue(key)]);
+    resizeObserver = new ResizeObserver(entries => {
+      for (const entry of entries) updateLens(boxOwners.get(entry.target));
+    });
+    indicatorResize = new ResizeObserver(entries => entries.forEach(e => updateIndicator(e.target)));
+    if (typeof IntersectionObserver !== 'undefined') pageViewport = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const el = entry.target;
+        if (entry.isIntersecting && observedPagePanels.has(el)) visiblePagePanels.add(el);
+        else { visiblePagePanels.delete(el); unregister(el); }
+      }
+      scheduleScan();
+    }, { rootMargin: '80px' });
+    scope.cleanup(() => {
+      finishDrag(false); swallowClick = false;
+      clearLenses();
+      for (const [box, item] of readyBoxes) disposeBox(box, item);
+      resizeObserver.disconnect(); indicatorResize.disconnect();
+      pageViewport?.disconnect(); pageViewport = null; observedPagePanels.clear(); visiblePagePanels.clear();
+      for (const host of adoptedHosts) host.classList.remove('lg-scope');
+      adoptedHosts.clear();
+      defs?.remove(); defs = null;
+      optics.clearCache();
+      clearWallpaperRaster(); wallpaperFrame = 0; bakedFrame = 0;
+      $('#lg-wallpaper')?.remove();
+      toastStackEl?.remove(); toastStackEl = null;
+      for (const [key, val] of rootValues) { if (val == null) ROOT.removeAttribute(key); else ROOT.setAttribute(key, val); }
+      for (const [key, val] of rootStyles) { if (val) ROOT.style.setProperty(key, val); else ROOT.style.removeProperty(key); }
+      lensRefresh.clear(); scanning = false; lensRefreshPending = false; scanTimer = 0; scope = null;
+    });
+    syncTheme();
+    mountSelectLayers();
+    mountAppearanceOptions();
+    mountWallpaper();
+    mountPickers();
+    toastStack();
+    scheduleScan();
+
+    scope.listen(document, 'pointerdown', onPointerDown, { passive: true });
+    scope.listen(document, 'click', e => {
+      if (e.target.closest?.('blora-dropdown, blora-select, [aria-haspopup], .blora-sidebar-nav__link')) scheduleScan();
+    });
+    scope.listen(document, 'pointermove', onPointerMove, { passive: false });
+    scope.listen(document, 'pointerup', endDrag);
+    scope.listen(document, 'pointercancel', endDrag);
+    scope.listen(window, 'blur', () => finishDrag(false));
+    scope.listen(document, 'click', e => {
+      if (swallowClick && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); }
+    }, true);
+    scope.listen(document, 'transitionend', e => {
+      if (e.target.matches?.('.ind-rim') && ['width', 'height'].includes(e.propertyName)) updateLens(e.target);
+      if (e.target.matches?.('blora-dialog, blora-drawer, .blora-dropdown__menu, .blora-popover__panel')) scheduleScan();
+    }, true);
+    window.CrewRouterLiquidSwitch?.mount(scope,
+      () => !reduced() && ROOT.dataset.translucency !== 'off' && !perf('droplet'),
+      () => LENS && !narrow.matches && !coarse.matches ? ensureDefs() : null);
+
     let lastDark = isDark();
     const onTheme = () => {
       syncTheme();
@@ -928,47 +1162,46 @@
       if (dark === lastDark) return;
       lastDark = dark;
       applyWallpaper();
-      invalidateLenses();
     };
-    new MutationObserver(onTheme).observe(ROOT, {
-      attributes: true,
-      attributeFilter: ['data-blora-color-scheme', 'class'],
-    });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onTheme);
-    compactQuery.addEventListener('change', () => {
-      if (lensesDisabled()) clearLenses();
-      else scheduleScan();
-    });
-
-    const watchNav = () => {
-      $$('.business-sidebar-navigation, .mobile-sidebar-drawer-content').forEach(host => {
-        if (host.dataset.lgWatch) return;
-        host.dataset.lgWatch = '1';
-        new MutationObserver(() => updateIndicators()).observe(host, {
-          attributes: true,
-          subtree: true,
-          attributeFilter: ['aria-current', 'data-active', 'aria-selected', 'aria-pressed'],
-        });
-      });
-    };
-    watchNav();
-    mountPickers();
-    toastStack();
-    requestAnimationFrame(() => requestAnimationFrame(scheduleScan));
-    [400, 1500].forEach(ms => setTimeout(() => { watchNav(); mountPickers(); scheduleScan(); }, ms));
-    window.addEventListener('hashchange', () => { scheduleScan(); mountPickers(); });
-    window.addEventListener('popstate', scheduleScan);
-    document.addEventListener('blora-open', scheduleScan, true);
-    document.addEventListener('toggle', scheduleScan, true);
-    window.addEventListener('storage', e => {
-      if (e.key !== APPEAR_KEY) return;
-      Object.assign(appearance, loadAppearance());
-      applyWallpaper();
-      if (lensesDisabled()) clearLenses();
-      else {
-        invalidateLenses();
-        scheduleScan();
+    scope.observe(new MutationObserver(onTheme), ROOT, { attributes: true, attributeFilter: ['data-blora-color-scheme', 'class'] });
+    const os = matchMedia('(prefers-color-scheme: dark)');
+    scope.listen(os, 'change', () => {
+      if (!window.themeManager && !ROOT.classList.contains('dark') && !ROOT.classList.contains('light') && !filePage) {
+        ROOT.setAttribute('data-blora-color-scheme', os.matches ? 'dark' : 'light');
       }
+      onTheme();
+    });
+    for (const query of [narrow, coarse, transparency]) scope.listen(query, 'change', refreshAppearance);
+    [400, 1500].forEach(ms => scope.later(() => { mountPickers(); scheduleScan(); }, ms));
+    scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
+    scope.listen(window, 'popstate', scheduleScan);
+    scope.listen(window, 'crewrouter:page', scheduleScan);
+    scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
+    scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });
+    for (const event of ['blora-open', 'blora-close', 'beforetoggle', 'toggle']) scope.listen(document, event, scheduleScan, true);
+    const scanInteractive = e => {
+      if (e.target.closest?.('blora-tooltip, blora-select, blora-dropdown, [aria-haspopup]')) scheduleScan();
+    };
+    scope.listen(document, 'focusin', scanInteractive, true);
+    scope.listen(document, 'pointerover', scanInteractive, { passive: true });
+    const translateSettings = () => {
+      $$('[data-liquid-label]').forEach(el => {
+        const text = t(el.dataset.liquidLabel);
+        if (el.textContent !== text) el.textContent = text;
+      });
+      $$('[data-liquid-aria]').forEach(el => {
+        const text = t(el.dataset.liquidAria);
+        el.setAttribute('aria-label', text);
+        if (el.matches('blora-switch')) el.querySelector('input')?.setAttribute('aria-label', text);
+      });
+      syncPerformanceControls();
+    };
+    scope.listen(document, 'i18n:ready', translateSettings);
+    scope.observe(new MutationObserver(translateSettings), ROOT, { attributes: true, attributeFilter: ['lang'] });
+    scope.listen(window, 'storage', e => {
+      if (e.key !== APPEAR_KEY && e.key !== null) return;
+      Object.assign(appearance, loadAppearance());
+      refreshAppearance();
     });
   }
 
@@ -985,9 +1218,8 @@
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   let toastStackEl = null;
-  let toastStackObserver = null;
   function toastStack() {
-    if (toastStackEl && toastStackEl.isConnected) return toastStackEl;
+    if (toastStackEl?.isConnected) return toastStackEl;
     toastStackEl = $('#lg-toast-stack');
     if (!toastStackEl) {
       toastStackEl = document.createElement('div');
@@ -997,23 +1229,26 @@
       toastStackEl.setAttribute('aria-label', t('操作反馈'));
       document.body.append(toastStackEl);
     }
-    if (!toastStackObserver) {
-      toastStackObserver = new MutationObserver(() => {
-        $$('.app-toast', toastStackEl).forEach(card => {
-          if (!lenses.has(card) && isVisibleGlass(card)) register(card, 'toast');
-        });
-        lenses.forEach((lens, el) => {
-          if (el.isConnected) return;
-          lens.filter.remove();
-          lenses.delete(el);
-        });
-      });
-      toastStackObserver.observe(toastStackEl, { childList: true });
-    }
+    if (scope) scope.observe(new MutationObserver(() => {
+      $$('.app-toast', toastStackEl).forEach(card => registerQueued(card, 'toast'));
+      for (const el of lenses.keys()) if (!el.isConnected) unregister(el);
+    }), toastStackEl, { childList: true });
     return toastStackEl;
   }
   function toast(message, kind = 'info', opts = {}) {
     const k = ['success', 'error', 'warning', 'info'].includes(kind) ? kind : 'info';
+    if (!scope) {
+      // Toasts are business feedback: an alternate skin must not hide the message.
+      const note = document.createElement('output');
+      note.className = 'cr-fallback-toast';
+      note.style.cssText = 'position:fixed;inset:auto 16px 16px auto;max-width:min(360px,calc(100vw - 32px));z-index:10000;padding:12px 16px;background:Canvas;color:CanvasText;border:1px solid currentColor;border-radius:12px';
+      $('.cr-fallback-toast')?.remove();
+      note.setAttribute('role', k === 'error' ? 'alert' : 'status');
+      note.textContent = message;
+      document.body.append(note);
+      setTimeout(() => note.remove(), 5200);
+      return note;
+    }
     const card = document.createElement('section');
     card.className = 'app-toast';
     card.dataset.kind = k;
@@ -1032,9 +1267,10 @@
     return card;
   }
 
-  window.CrewRouterLiquid = { mount, updateIndicators, updateLens, register, scan: flushScan, setAppearance, appearance, toast };
+  window.CrewRouterLiquid = { mount: () => THEMES.activate('liquid'), updateIndicators, updateLens, register, scan: flushScan, setAppearance, appearance, toast };
+  THEMES.register('liquid', { label: '晶液', sheets, mount });
 
-  const boot = () => setTimeout(mount, 0);
+  const boot = () => setTimeout(THEMES.start, 0);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });
   } else {

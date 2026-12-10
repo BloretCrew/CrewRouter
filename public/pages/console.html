@@ -25,9 +25,12 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <script type="module" src="/vendor/blora-2.1.0/auto.js?v=blora-2.1.0"></script>
-  <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
-  <script src="/js/blora-dialog.js?v=lg-5"></script>
+  <script src="/js/console-startup.js?v=2"></script>
+  <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
+  <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
+  <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
+  <script src="/js/blora-foundation.js?v=cr-liquid-5" defer></script>
+  <script src="/js/blora-dialog.js?v=lg-5" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
   <link rel="stylesheet" href="/css/model-identity.css?v=1">
   <link rel="stylesheet" href="/css/model-trace.css?v=modeltrace-20261013">
@@ -40,8 +43,11 @@
   <link rel="stylesheet" href="/css/sliders-blora.css?v=page3-step2b">
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/my-upstream.css?v=lg-3">
-  <link rel="stylesheet" href="/css/liquid-glass.css?v=lg-30">
-  <script src="/js/liquid-glass.js?v=lg-24" defer></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-5">
+  <script src="/js/theme-runtime.js?v=cr-liquid-5" defer></script>
+  <script src="/js/liquid-optics.js?v=cr-liquid-5" defer></script>
+  <script src="/js/liquid-switch.js?v=cr-liquid-5" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-5" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
   <link rel="stylesheet" href="/css/model-library-console.css?v=batch-bind-20261208">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=rewrite-20261208">
@@ -58,7 +64,7 @@
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
-  <link rel="stylesheet" href="/css/settings-blora.css?v=lg-2">
+  <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-5">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/css/blora-agent.css?v=agent-connectors-20261206">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
@@ -73,16 +79,14 @@
       document.documentElement.classList.add(resolved);
     })();
   </script>
-  <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.css?v=blora-2.1.0">
-  <link rel="stylesheet" href="/vendor/blora-2.1.0/components/spinner/spinner.css?v=blora-2.1.0">
-  <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=blora-2.1.0">
   <link rel="stylesheet" href="/css/provider-quota-stats.css?v=request-cycles-20261012">
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
-  <script src="/js/oauth-client-icon.js"></script>
+  <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=mobile-liquid-glass-20261206b">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-5">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261207b">
-  <script src="/js/vendor/fluent-icons.js"></script>
+  <script src="/js/vendor/fluent-icons.js" defer></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-5">
 </head>
 <body class="blora-page">
   <!-- 移动端顶部导航栏 -->
@@ -197,7 +201,8 @@
 
       <div class="sidebar-footer">
         <div class="user-info">
-          <img id="userAvatar" src="" alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
+          <img id="userAvatar" hidden alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
+          <span id="userAvatarInitial" class="blora-avatar cr-avatar-initial" data-size="sm" aria-hidden="true">…</span>
           <span id="username"></span>
         </div>
         <button id="logoutBtn" class="blora-button" title="登出" data-i18n-title="登出" data-variant="ghost" data-size="icon" aria-label="登出" data-i18n-aria-label="登出">
@@ -208,6 +213,11 @@
 
     <!-- 主内容区 -->
     <main class="main-content">
+      <div class="cr-console-loading" role="status">
+        <span class="cr-console-loading__mark" aria-hidden="true"></span>
+        <span data-i18n="正在加载界面…">正在加载界面…</span>
+        <a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a>
+      </div>
       <div class="mobile-large-title" id="mobileLargeTitle" aria-hidden="true"></div>
       <div class="content-header">
         <h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
@@ -951,7 +961,7 @@
           <div id="statsTabLogs" class="stats-tab-content" style="display:none;">
             <div class="admin-filter-bar" style="margin-bottom:16px;">
               <input type="text" id="usageLogModelFilter" class="blora-input input" placeholder="模型名称..." data-i18n-placeholder="模型名称..." style="min-width:140px;">
-              <blora-select id="usageLogRequestTypeFilter" class="blora-input input" placeholder="全部类型" data-i18n-placeholder="全部类型" style="min-width:130px;">
+              <blora-select id="usageLogRequestTypeFilter" placeholder="全部类型" data-i18n-placeholder="全部类型" style="min-width:130px;">
                 <blora-option value=""><span data-i18n="全部类型">全部类型</span></blora-option>
                 <blora-option value="chat">chat</blora-option>
                 <blora-option value="responses">responses</blora-option>
@@ -960,7 +970,7 @@
                 <blora-option value="imagine">Imagine</blora-option>
                 <blora-option value="agent_manage">Agent Manage</blora-option>
               </blora-select>
-              <blora-select id="usageLogRequestSourceFilter" class="blora-input input" placeholder="全部客户端" data-i18n-placeholder="全部客户端" style="min-width:140px;" title="客户端来源" data-i18n-title="客户端来源">
+              <blora-select id="usageLogRequestSourceFilter" placeholder="全部客户端" data-i18n-placeholder="全部客户端" style="min-width:140px;" title="客户端来源" data-i18n-title="客户端来源">
                 <blora-option value=""><span data-i18n="全部客户端">全部客户端</span></blora-option>
                 <blora-option value="grok">Grok</blora-option>
                 <blora-option value="codex">Codex</blora-option>
@@ -1396,74 +1406,16 @@
         </div>
 
         <div class="content-section settings-section settings-category-interface">
-          <div class="section-header">
-            <div>
-              <h2><span data-i18n="界面效果与性能">界面效果与性能</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="调整晶液玻璃折射强度与动态效果；在低性能设备上可减弱效果以获得更流畅的体验。">调整晶液玻璃折射强度与动态效果；在低性能设备上可减弱效果以获得更流畅的体验。</span></p>
-            </div>
-          </div>
-
-          <div id="lgAppearancePreview" class="lg-appearance-preview" aria-label="界面效果实时预览" data-i18n-aria-label="界面效果实时预览">
-            <div class="lg-appearance-preview-pattern" aria-hidden="true"></div>
-            <div class="lg-preview-glass">
-              <div class="lg-preview-head">
-                <strong><span data-i18n="晶液玻璃预览">晶液玻璃预览</span></strong>
-                <span id="lgPreviewStatus" class="lg-preview-badge"><span data-i18n="晶液玻璃 100%">晶液玻璃 100%</span></span>
-              </div>
-              <div id="lgPreviewSeg" class="lg-preview-seg" role="group" aria-label="水滴动效预览" data-indicator data-i18n-aria-label="水滴动效预览">
-                <span class="indicator" aria-hidden="true"></span>
-                <button type="button" data-preview-tab="overview" aria-pressed="true"><span data-i18n="概览">概览</span></button>
-                <button type="button" data-preview-tab="glass"><span data-i18n="透镜">透镜</span></button>
-                <button type="button" data-preview-tab="motion"><span data-i18n="水滴">水滴</span></button>
-              </div>
-              <p class="lg-preview-hint"><span data-i18n="点击或拖动上方胶囊切换，观察玻璃透明度、边缘折射与水滴滑动效果。">点击或拖动上方胶囊切换，观察玻璃透明度、边缘折射与水滴滑动效果。</span></p>
-            </div>
-          </div>
-
-          <div class="lg-perf-rows">
-            <div class="lg-perf-row lg-perf-row--slider">
-              <div class="lg-perf-label">
-                <div>
-                  <strong><label for="lgGlassIntensity"><span data-i18n="调整玻璃效果">调整玻璃效果</span></label></strong>
-                  <small><span data-i18n="控制边缘 SVG 透镜折射深度与背景模糊强度；设为 0% 可完全关闭实时模糊以提升帧率。">控制边缘 SVG 透镜折射深度与背景模糊强度；设为 0% 可完全关闭实时模糊以提升帧率。</span></small>
-                </div>
-                <span id="lgGlassIntensityValue" class="lg-perf-value">100%</span>
-              </div>
-              <input id="lgGlassIntensity" class="lg-perf-slider" type="range" min="0" max="100" step="10" value="100" aria-label="调整玻璃效果" data-i18n-aria-label="调整玻璃效果">
-              <div class="lg-perf-ticks" aria-hidden="true">
-                <span><span data-i18n="关闭">关闭</span></span>
-                <span>50%</span>
-                <span><span data-i18n="完整">完整</span></span>
-              </div>
-            </div>
-
-            <div class="lg-perf-row">
-              <div>
-                <strong><span data-i18n="削弱动态效果">削弱动态效果</span></strong>
-                <small><span data-i18n="关闭页面切换入场、水滴弹性拉伸与加载微光动画，减少主线程与合成开销。">关闭页面切换入场、水滴弹性拉伸与加载微光动画，减少主线程与合成开销。</span></small>
-              </div>
-              <blora-switch id="lgReduceMotion" aria-label="削弱动态效果" data-i18n-aria-label="削弱动态效果"></blora-switch>
-            </div>
-
-            <div class="lg-perf-row">
-              <div>
-                <strong><span data-i18n="削弱界面效果">削弱界面效果</span></strong>
-                <small><span data-i18n="关闭所有半透明磨砂、SVG 透镜折射与大面积投影，改用高对比实体面板以获得最高性能。">关闭所有半透明磨砂、SVG 透镜折射与大面积投影，改用高对比实体面板以获得最高性能。</span></small>
-              </div>
-              <blora-switch id="lgReduceEffects" aria-label="削弱界面效果" data-i18n-aria-label="削弱界面效果"></blora-switch>
-            </div>
-          </div>
-
-          <div class="lg-perf-actions">
-            <button type="button" id="lgResetAppearance" class="blora-button" data-variant="ghost" data-size="sm"><span data-i18n="恢复默认效果">恢复默认效果</span></button>
-          </div>
+          <div class="section-header"><h2 data-i18n="外观">外观</h2></div>
+          <div data-skin-picker hidden></div>
+          <div data-liquid-settings hidden></div>
         </div>
 
         <div class="content-section settings-section settings-category-interface" style="margin-top:24px;">
           <div class="section-header">
             <div>
               <h2><span data-i18n="界面背景">界面背景</span></h2>
-              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="主题壁纸是晶液青灰构图；原壁纸是产品插画；自定义可上传或填写图片地址。">主题壁纸是晶液青灰构图；原壁纸是产品插画；自定义可上传或填写图片地址。</span></p>
+              <p style="margin:4px 0 0;color:var(--muted-foreground);font-size:13px;"><span data-i18n="主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。">主题壁纸随配色变化；原壁纸是产品插画；自定义可上传或填写图片地址。</span></p>
             </div>
           </div>
           <div id="lgWallpaperPicker" class="lg-wallpaper-picker-host"></div>
@@ -2526,73 +2478,72 @@
     </div>
   </blora-dialog>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="/js/theme.js?v=oauth-theme-1"></script>
-  <script src="/js/i18n.js?v=restore-0930-20261003"></script>
-  <script src="/js/shared/model-multiplier.js?v=unlimited-multiplier-20261208"></script>
-  <script src="/js/dom.js?v=restore-0930-20261003"></script>
-  <script src="/js/popup-notices.js?v=lg-6"></script>
-  <script src="/js/session-tool-groups.js?v=restore-0930-20261003"></script>
-  <script src="/js/vendor/marked.min.js?v=restore-0930-20261003"></script>
-  <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
-  <script src="/js/quota-cycle-report.js?v=policy-20261113"></script>
-  <script src="/js/provider-quota-stats.js?v=policy-20261113"></script>
-  <script src="/js/multi-dimension-chart.js?v=lg-4"></script>
-  <script src="/js/model-identity.js?v=1"></script>
-  <script src="/js/provider-model-picker.js?v=restore-0930-unified-20261003"></script>
-  <script src="/js/client-config.js?v=harness-20261111"></script>
+  <script src="/js/theme.js?v=oauth-theme-1" defer></script>
+  <script src="/js/i18n.js?v=restore-0930-20261003" defer></script>
+  <script src="/js/shared/model-multiplier.js?v=unlimited-multiplier-20261208" defer></script>
+  <script src="/js/dom.js?v=restore-0930-20261003" defer></script>
+  <script src="/js/popup-notices.js?v=lg-6" defer></script>
+  <script src="/js/session-tool-groups.js?v=restore-0930-20261003" defer></script>
+  <script src="/js/vendor/marked.min.js?v=restore-0930-20261003" defer></script>
+  <script src="/js/edition-badge.js?v=restore-0930-20261003" defer></script>
+  <script src="/js/quota-cycle-report.js?v=policy-20261113" defer></script>
+  <script src="/js/provider-quota-stats.js?v=policy-20261113" defer></script>
+  <script src="/js/multi-dimension-chart.js?v=lg-4" defer></script>
+  <script src="/js/model-identity.js?v=1" defer></script>
+  <script src="/js/provider-model-picker.js?v=restore-0930-unified-20261003" defer></script>
+  <script src="/js/client-config.js?v=harness-20261111" defer></script>
   <script type="module" src="/js/model-trace.js?v=uuid-fallback-20261208"></script>
-  <script src="/js/time-format.js?v=policy-20261113"></script>
-  <script src="/js/suspension-banner.js?v=policy-20261113"></script>
-  <script src="/js/app/core.js?v=hook-digest-20261209"></script>
-  <script src="/js/app/api-keys-00-oauth-cards.js?v=refactor-20261129"></script>
-  <script src="/js/app/api-keys-01-tags.js?v=refactor-20261129"></script>
-  <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129"></script>
-  <script src="/js/app/api-keys-02-sort-model-picker-1.js?v=refactor-20261130"></script>
-  <script src="/js/app/api-keys-02-sort-model-picker-2.js?v=refactor-20261130"></script>
-  <script src="/js/app/api-keys-02-sort-model-picker-3.js?v=refactor-20261130"></script>
-  <script src="/js/app/api-keys-02-sort-model-picker-4.js?v=refactor-20261130"></script>
-  <script src="/js/app/api-keys-02-sort-model-picker-5.js?v=refactor-20261130"></script>
-  <script src="/js/app/api-keys-03-options-permissions.js?v=refactor-20261129"></script>
-  <script src="/js/app/api-keys-04-members.js?v=refactor-20261129"></script>
-  <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129"></script>
-  <script src="/js/app/client-config.js?v=lg-20261206"></script>
-  <script src="/js/app/stats-00-project-work.js?v=refactor-20261129"></script>
-  <script src="/js/app/stats-01-overview.js?v=refactor-20261129"></script>
-  <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205"></script>
-  <script src="/js/stats-bento-desktop.js?v=20261207e"></script>
-  <script src="/js/stats-mobile-ios27.js?v=20261207b"></script>
-  <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a"></script>
-  <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129"></script>
-  <script src="/js/app/testing.js?v=refactor-20261129"></script>
-  <script src="/js/app/usage-logs.js?v=refactor-20261129"></script>
-  <script src="/js/app/sessions.js?v=mobile-20261205"></script>
-  <script src="/js/app/session-summary.js?v=refactor-20261129"></script>
-  <script src="/js/app/prompts.js?v=refactor-20261129"></script>
-  <script src="/js/app/balance.js?v=refactor-20261129"></script>
-  <script src="/js/app/suites.js?v=suites-20261206b"></script>
-  <script src="/js/app/settings.js?v=hook-digest-20261209"></script>
-  <script src="/js/app/security.js?v=account-binding-20261209"></script>
-  <script src="/js/app/policy-audit.js?v=refactor-20261129"></script>
-  <script src="/js/app/my-upstream.js?v=refactor-20261129"></script>
-  <script src="/js/app/my-team-models.js?v=refactor-20261129"></script>
-  <script src="/js/shared/model-library-filter-bar.js?v=rewrite-20261208"></script>
-  <script src="/js/app/model-library-00-core.js?v=refactor-20261129"></script>
-  <script src="/js/app/model-library-01-filters.js?v=refactor-20261129"></script>
-  <script src="/js/app/model-library-02-order.js?v=refactor-20261129"></script>
-  <script src="/js/app/model-library-03-quota.js?v=refactor-20261129"></script>
-  <script src="/js/app/model-library-04-render.js?v=refactor-20261129"></script>
-  <script src="/js/app/model-library-04-render-1.js?v=refactor-20261130"></script>
-  <script src="/js/app/model-library-04-render-2.js?v=mobile-20261205"></script>
-  <script src="/js/app/model-library-04-render-3.js?v=refactor-20261130"></script>
-  <script src="/js/app/model-library-05-provider-key-picker.js?v=batch-bind-20261208"></script>
-  <script src="/js/app/model-library-06-key-binding.js?v=mobile-20261205b"></script>
-  <script src="/js/app/model-library-07-sticky-selection.js?v=refactor-20261129"></script>
-  <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208"></script>
-  <script src="/js/app.js?v=refactor-20261129"></script>
-  <script src="/js/blora-step-up.js?v=sudo-20261208"></script>
-  <script src="/js/blora-agent.js?v=agent-local-sync-20261210"></script>
-  <script src="/js/plugin-runtime.js?v=restore-0930-20261003"></script>
+  <script src="/js/time-format.js?v=policy-20261113" defer></script>
+  <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
+  <script src="/js/app/core.js?v=cr-liquid-5" defer></script>
+  <script src="/js/app/api-keys-00-oauth-cards.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/api-keys-01-tags.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker-1.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker-2.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker-3.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker-4.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/api-keys-02-sort-model-picker-5.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/api-keys-03-options-permissions.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/api-keys-04-members.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
+  <script src="/js/app/stats-00-project-work.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/stats-01-overview.js?v=cr-liquid-5" defer></script>
+  <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205" defer></script>
+  <script src="/js/stats-bento-desktop.js?v=20261207e" defer></script>
+  <script src="/js/stats-mobile-ios27.js?v=20261207b" defer></script>
+  <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a" defer></script>
+  <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/testing.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/usage-logs.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/sessions.js?v=mobile-20261205" defer></script>
+  <script src="/js/app/session-summary.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/prompts.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/balance.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/suites.js?v=suites-20261206b" defer></script>
+  <script src="/js/app/settings.js?v=hook-digest-20261209" defer></script>
+  <script src="/js/app/security.js?v=account-binding-20261209" defer></script>
+  <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/my-upstream.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/my-team-models.js?v=refactor-20261129" defer></script>
+  <script src="/js/shared/model-library-filter-bar.js?v=rewrite-20261208" defer></script>
+  <script src="/js/app/model-library-00-core.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-01-filters.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-02-order.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-03-quota.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-04-render.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-04-render-1.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/model-library-04-render-2.js?v=mobile-20261205" defer></script>
+  <script src="/js/app/model-library-04-render-3.js?v=refactor-20261130" defer></script>
+  <script src="/js/app/model-library-05-provider-key-picker.js?v=batch-bind-20261208" defer></script>
+  <script src="/js/app/model-library-06-key-binding.js?v=mobile-20261205b" defer></script>
+  <script src="/js/app/model-library-07-sticky-selection.js?v=refactor-20261129" defer></script>
+  <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208" defer></script>
+  <script src="/js/app.js?v=refactor-20261129" defer></script>
+  <script src="/js/blora-step-up.js?v=sudo-20261208" defer></script>
+  <script src="/js/blora-agent.js?v=agent-local-sync-20261210" defer></script>
+  <script src="/js/plugin-runtime.js?v=restore-0930-20261003" defer></script>
   <script>
     const initializeSidebarNavigation = () => {
       const drawer = document.getElementById('mobileSidebarDrawer');
@@ -2666,7 +2617,7 @@
         const syncUserInfo = () => {
           if (sourceAvatar && mobileAvatar) {
             const avatarSrc = sourceAvatar.getAttribute('src') || '';
-            if (avatarSrc) mobileAvatar.setAttribute('src', avatarSrc);
+            if (avatarSrc && !sourceAvatar.hidden) mobileAvatar.setAttribute('src', avatarSrc);
             else mobileAvatar.removeAttribute('src');
             mobileAvatar.alt = sourceAvatar.alt;
             mobileAvatar.classList.toggle('avatar-fallback', sourceAvatar.classList.contains('avatar-fallback'));
@@ -2682,7 +2633,7 @@
           const initialChar = rawUsername ? rawUsername.charAt(0).toUpperCase() : '';
           if (sourceAvatar) {
             const avatarSrc = sourceAvatar.getAttribute('src') || '';
-            const hasAvatar = Boolean(avatarSrc)
+            const hasAvatar = Boolean(avatarSrc) && !sourceAvatar.hidden
               && sourceAvatar.style.display !== 'none'
               && !sourceAvatar.classList.contains('avatar-fallback');
             for (const [imgEl, initialEl, fallbackEl] of [
@@ -3063,7 +3014,7 @@
       const mobileHaptic = () => {
         try { if (isMobileViewport() && typeof navigator.vibrate === 'function') navigator.vibrate(6); } catch (_) {}
       };
-      const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const prefersReducedMotion = () => document.documentElement.dataset.reduceMotion === 'true' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const scrollToTopNative = () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 
       let suppressNextTabClick = false;

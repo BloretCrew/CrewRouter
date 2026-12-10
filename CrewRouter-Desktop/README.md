@@ -84,7 +84,7 @@ npm run test:electron:local-username   # xvfb 下的 Electron 验收：OOBE → 
 npm run build                 # stage server + Linux AppImage
 ```
 
-开发运行：`CREWROUTER_SERVER_ROOT=/path/to/CrewRouter npm start`（未设置时使用 `staging/server`）。
+开发运行：`CREWROUTER_SERVER_ROOT=/path/to/CrewRouter npm start`（未设置时使用 `staging/server`）。`npm start`、启动器验收和服务打包会先复制共享主题资产；直接运行 `electron` 时先执行 `npm run prepare:themes`。主题来源及扩展约定见[晶液与内置主题](../docs/liquid-glass.md)。
 
 ## 打包
 

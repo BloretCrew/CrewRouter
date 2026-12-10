@@ -218,6 +218,7 @@
     },
 
     async loadStats() {
+      const chartReady = window.CrewRouterConsoleBoot?.loadChart();
       window.CrewRouterQuotaStats?.refresh('admin');
       // 防止 3s 轮询与手动切换叠加时的乱序覆盖
       const seq = (this._statsLoadSeq = (this._statsLoadSeq || 0) + 1);
@@ -229,10 +230,10 @@
       }
       try {
         const days = document.getElementById('adminStatsDays')?.value || '30';
+        const [response] = await Promise.all([fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`), chartReady]);
         if (document.getElementById('statsTabMulti')?.style.display === 'block') {
           window.CrewRouterMultiDimension?.load('admin');
         }
-        const response = await fetch(`/api/admin/stats?days=${encodeURIComponent(days)}`);
         if (!response.ok) {
           const err = await response.json().catch(() => ({}));
           throw new Error(err.error || t('加载失败'));

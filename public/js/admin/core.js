@@ -50,12 +50,11 @@
     },
 
     async init() {
+      const editionRequest = window.CrewRouterEditionBadge?.load?.();
       await this.loadUserInfo();
       if (!this.user) return;
       try {
-        const instance = window.CrewRouterEditionBadge
-          ? await window.CrewRouterEditionBadge.load()
-          : null;
+        const instance = await editionRequest || null;
         this._instance = instance;
         if (instance?.capabilities) {
           document.querySelectorAll('[data-capability]').forEach((el) => {
@@ -169,7 +168,7 @@
 
     async loadUserInfo() {
       try {
-        const response = await fetch('/auth/me', { credentials: 'same-origin' });
+        const response = await (window.CrewRouterConsoleBoot?.user() || fetch('/auth/me', { credentials: 'same-origin' }));
         if (response.ok) {
           this.user = await response.json();
           if (this.user.needsPasswordSetup) {
@@ -204,20 +203,8 @@
 
     updateUserInfo() {
       const usernameEl = document.getElementById('username');
-      const avatarEl = document.getElementById('userAvatar');
-
       if (usernameEl) usernameEl.textContent = this.user.username;
-      if (avatarEl) {
-        if (this.user.avatar) avatarEl.src = this.user.avatar;
-        else avatarEl.removeAttribute('src');
-        avatarEl.onerror = () => {
-          avatarEl.onerror = null;
-          avatarEl.classList.add('avatar-fallback');
-          avatarEl.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect fill="%233b82f6" width="32" height="32" rx="16"/><text x="50%" y="50%" font-size="14" fill="white" text-anchor="middle" dy=".3em">${(this.user.username || '?').trim().charAt(0).toUpperCase()}</text></svg>`)}`;
-          window.syncMobileSidebarUserInfo?.();
-        };
-        avatarEl.classList.remove('avatar-fallback');
-      }
+      window.CrewRouterConsoleBoot?.updateAvatar(this.user);
       window.syncMobileSidebarUserInfo?.();
     },
 
@@ -480,16 +467,12 @@
       if (page === 'adminDashboard') page = this._unifiedProviders ? 'adminProviders' : 'adminStats';
 
       // 更新导航状态
-      document.querySelectorAll('.nav-item').forEach(item => {
-        item.classList.remove('active');
-      });
+      document.querySelectorAll(`.nav-item.active:not([data-page="${page}"])`).forEach(item => item.classList.remove('active'));
       document.querySelector(`.nav-item[data-page="${page}"]`)?.classList.add('active');
 
-      // 更新页面显示
-      document.querySelectorAll('.page').forEach(p => {
-        p.classList.remove('active');
-      });
-      document.getElementById(`${page}Page`)?.classList.add('active');
+      const target = document.getElementById(`${page}Page`);
+      document.querySelectorAll('.page.active').forEach(p => { if (p !== target) p.classList.remove('active'); });
+      target?.classList.add('active');
 
       // 更新页面标题
       const titles = {
@@ -546,6 +529,8 @@
         queueMicrotask(() => { this._ignoreHashChange = false; });
       }
 
+      window.CrewRouterConsoleBoot?.ready();
+      window.dispatchEvent(new Event('crewrouter:page'));
       await this.loadPage(page, options);
     },
 

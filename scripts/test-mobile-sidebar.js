@@ -24,7 +24,11 @@ const frontendSource = require('../server/scripts/test-support/frontend-source')
 for (const [file, source] of [['public/js/app.js', frontendSource.appSource()], ['public/js/admin.js', frontendSource.adminSource()]]) {
   new vm.Script(source, { filename: file });
   assert.match(source, /window\.syncMobileSidebarUserInfo\?\.\(\)/);
-  assert.match(source, /avatarEl\.classList\.add\('avatar-fallback'\)/);
+  assert.match(source, /CrewRouterConsoleBoot\?\.updateAvatar\(this\.user\)/);
 }
 
+const boot = fs.readFileSync('public/js/console-startup.js', 'utf8');
+assert.match(boot, /image\.onerror = \(\) => update\(false\)/);
+assert.match(boot, /initial\.hidden = loaded/);
+assert.match(boot, /image\.removeAttribute\('src'\)/);
 console.log('Mobile sidebar contract: PASS');

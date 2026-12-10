@@ -80,12 +80,11 @@
     },
 
     async init() {
+      const editionRequest = window.CrewRouterEditionBadge?.load?.();
       await this.loadUserInfo();
       if (!this.user) return;
       try {
-        this.instance = window.CrewRouterEditionBadge
-          ? await window.CrewRouterEditionBadge.load()
-          : null;
+        this.instance = await editionRequest || null;
         if (this.instance?.edition !== 'personal') {
           document.querySelectorAll('[data-personal-only]').forEach((el) => { el.style.display = 'none'; });
         }
@@ -159,7 +158,7 @@
 
     async loadUserInfo() {
       try {
-        const response = await fetch('/auth/me', { credentials: 'same-origin' });
+        const response = await (window.CrewRouterConsoleBoot?.user() || fetch('/auth/me', { credentials: 'same-origin' }));
         if (response.ok) {
           this.user = await response.json();
           // 飞书等无密码账号：强制前往设置密码
@@ -179,35 +178,8 @@
 
     updateUserInfo() {
       const usernameEl = document.getElementById('username');
-      const avatarEl = document.getElementById('userAvatar');
       if (usernameEl) usernameEl.textContent = this.user.username;
-      if (avatarEl) {
-        const initial = (this.user.username || '?').trim().charAt(0).toUpperCase();
-        let initialEl = document.getElementById('userAvatarInitial');
-        const showInitial = (on) => {
-          if (on && !initialEl) {
-            initialEl = document.createElement('span');
-            initialEl.id = 'userAvatarInitial';
-            initialEl.className = 'blora-avatar';
-            initialEl.dataset.size = 'sm';
-            initialEl.setAttribute('aria-hidden', 'true');
-            avatarEl.insertAdjacentElement('afterend', initialEl);
-          }
-          if (initialEl) { initialEl.textContent = initial; initialEl.hidden = !on; }
-          avatarEl.style.display = on ? "none" : "";
-        };
-        showInitial(!this.user.avatar);
-        avatarEl.addEventListener('error', () => showInitial(true), { once: true });
-        if (this.user.avatar) avatarEl.src = this.user.avatar;
-        else avatarEl.removeAttribute('src');
-        avatarEl.onerror = () => {
-          avatarEl.onerror = null;
-          avatarEl.classList.add('avatar-fallback');
-          avatarEl.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect fill="%233b82f6" width="32" height="32" rx="16"/><text x="50%" y="50%" font-size="14" fill="white" text-anchor="middle" dy=".3em">${(this.user.username || '?').trim().charAt(0).toUpperCase()}</text></svg>`)}`;
-          window.syncMobileSidebarUserInfo?.();
-        };
-        avatarEl.classList.remove('avatar-fallback');
-      }
+      window.CrewRouterConsoleBoot?.updateAvatar(this.user);
       window.syncMobileSidebarUserInfo?.();
     },
 
@@ -377,11 +349,12 @@
         upstreamTab = null;
         if (!options.skipHash) this._writeConsoleHash(targetPage);
       }
-      document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+      document.querySelectorAll(`.nav-item.active:not([data-page="${targetPage}"])`).forEach(i => i.classList.remove('active'));
       document.querySelector(`.nav-item[data-page="${targetPage}"]`)?.classList.add('active');
 
-      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-      document.getElementById(`${targetPage}Page`)?.classList.add('active');
+      const target = document.getElementById(`${targetPage}Page`);
+      document.querySelectorAll('.page.active').forEach(p => { if (p !== target) p.classList.remove('active'); });
+      target?.classList.add('active');
 
       const titles = {
         'dashboard': t('控制台'), 'home': t('个人工作台'), 'modelLibrary': t('模型库'), 'myUpstream': (this.instance?.edition === 'personal' || this.instance?.runtime === 'desktop-local') ? t('供应商管理') : t('我的上游'),
@@ -429,6 +402,8 @@
 
       this._libraryFilterBar?.recheckSticky?.();
       this._apiKeysFilterBar?.recheckSticky?.();
+      window.CrewRouterConsoleBoot?.ready();
+      window.dispatchEvent(new Event('crewrouter:page'));
       await this.loadPage(targetPage);
     },
 
