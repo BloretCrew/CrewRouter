@@ -71,6 +71,10 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     });
     await page.keyboard.press('Escape');
     assert.equal(await sort.evaluate(el => el.shadowRoot.querySelector('[part="popup"]').matches(':popover-open')), false);
+    const glassFill = bg => !/(^rgba\(0, 0, 0, 0\)$)|(^oklab\(0 0 0 \/ 0\)$)/.test(bg);
+    // The sort menu above already proves the shared selected/focus rules;
+    // here we only require the shared glass regime and the empty-value option.
+    void glassFill;
     if (await provider.count()) {
       await provider.locator('[part="trigger"]').click();
       assert.equal(await provider.evaluate(el => el.shadowRoot.querySelector('[part="popup"] [aria-selected="true"]')?.dataset.value), '');

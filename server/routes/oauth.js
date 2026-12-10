@@ -651,12 +651,12 @@ function renderDeviceShell(body, subtitle = '设备授权') {
   <script src="/js/blora-foundation.js?v=restore-0930-20261003"></script>
   <link rel="stylesheet" href="/css/auth-shell.css?v=lg-6">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-10">
-  <script src="/js/theme-runtime.js?v=cr-liquid-10" defer></script>
-  <script src="/js/liquid-optics.js?v=cr-liquid-10" defer></script>
-  <script src="/js/liquid-switch.js?v=cr-liquid-10" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-10" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-10">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-13">
+  <script src="/js/theme-runtime.js?v=cr-liquid-13" defer></script>
+  <script src="/js/liquid-optics.js?v=cr-liquid-13" defer></script>
+  <script src="/js/liquid-switch.js?v=cr-liquid-13" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-13" defer></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass-pages.css?v=cr-liquid-13">
   <script src="/js/oauth-client-icon.js"></script>
   <style>
     .od-code-badge { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; font-family: var(--blora-font-mono, ui-monospace, monospace); font-size: 0.95rem; font-weight: 700; letter-spacing: 0.1em; background: color-mix(in oklab, var(--blora-color-accent, #6366f1) 14%, transparent); color: var(--blora-color-text-primary); border: 1px solid color-mix(in oklab, var(--blora-color-accent, #6366f1) 28%, transparent); }
@@ -666,7 +666,7 @@ function renderDeviceShell(body, subtitle = '设备授权') {
   </style>
   <link rel="stylesheet" href="/css/fluent-icons.css">
   <script src="/js/vendor/fluent-icons.js"></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-10">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-13">
 </head>
 <body class="blora-page lg-scope">
   <main class="auth-page login-container">

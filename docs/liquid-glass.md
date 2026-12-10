@@ -49,7 +49,7 @@ CrewRouter 内置皮肤默认为「晶液」，以 [BloraPanel main@6b5366c](htt
 
 - `/console` 和 `/admin` 共用同一份 Blora 2.1.0 运行时。`scripts/flatten-blora-css.js` 保留层级地展开 vendor CSS 的 `@import`，避免两端首屏分批请求 93 个子样式；`--check` 可验证生成物。Chart.js 固定为本地 4.4.1，只在统计页需要时加载。
 - `console-startup.js` 提前发起身份请求，等组件、初始路由及主题装配后一次性展示真实界面。独立 `console-startup.css` 和服务端直出的首屏占位不会与未初始化侧栏一起显示；加载阶段不计算壁纸栅格和折射。内容数据请求仍由各入口控制，不把身份或业务数据跨页落盘。
-- `blora-select` 和 `blora-dropdown` 保留原有选项、事件和键盘操作，晶液只接管材质和浮层定位：外壳不画第二层边框、背景或焦点；支持 Popover API 时将菜单提升到浏览器顶层，避开玻璃祖先和滚动容器，并根据视口翻转、限高。无 Popover API 则保留原组件定位。
+- `blora-select` 和 `blora-dropdown` 保留原有选项、事件和键盘操作，晶液只接管材质和浮层定位：外壳不画第二层边框、背景或焦点；支持 Popover API 时将菜单提升到浏览器顶层，避开玻璃祖先和滚动容器，并根据视口翻转、限高。无 Popover API 则保留原组件定位。选中项只有对勾和强调文字，实心色块只表示当前悬浮或键盘焦点。
 - 原生单选 `<select>` 在支持 Popover API 时共用同一菜单材质，原元素继续持有值、表单校验、标签和 `input/change` 事件。原生多选、列表框、显式 `data-native-select` 保持浏览器实现；传统自绘菜单使用统一菜单材质，可通过 `data-liquid-surface="menu"` 补充登记。模型库筛选器显式提供空值的「全部」标签，避免 Blora 将空值误画成无文本。
 - 统计胶囊（`.cr-health-pill`）用小面透镜、菜单着色和浮层阴影，不再堆旧边框或高饱和模糊。胶囊与筛选栏嵌在已有玻璃的大板块内时用轻填充而不叠第二层实时滤镜。
 

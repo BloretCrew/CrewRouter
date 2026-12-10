@@ -480,7 +480,7 @@ body.blora-page::before { content: none; }
   --blora-color-action-primary-default: var(--lg-accent);
   --blora-color-action-primary-hover: var(--lg-accent-strong);
   --blora-color-action-primary-soft: var(--lg-accent-tint);
-  --blora-color-action-primary-tint: var(--lg-accent-tint);
+  --blora-color-action-primary-tint: transparent;
   --blora-color-action-selection-bg: var(--lg-accent-tint);
   --blora-color-status-danger: var(--lg-red);
   --blora-color-status-success: var(--lg-green);
