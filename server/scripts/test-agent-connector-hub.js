@@ -67,7 +67,7 @@ function hello(io, id, connectorId = 'conn_hub', overrides = {}) {
   io.send({ type: 'request', id, method: 'hello', params: {
     protocolVersion: '1.0',
     connector: { id: connectorId, name: 'Hub test', version: 'x' },
-    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request'],
+    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request', 'runs.model'],
     ...overrides,
   } });
 }
@@ -163,6 +163,9 @@ async function main() {
     const helloResponse = await io.response('hello_1');
     assert.equal(helloResponse.ok, true);
     await waitFor(() => hub.isOnline('conn_hub'));
+    assert.equal(hub.connectorVersion('conn_hub'), 'x');
+    assert.equal(hub.supportsCapability('conn_hub', 'runs.model'), true);
+    assert.equal(hub.supportsCapability('conn_hub', 'runs.missing'), false);
 
     io.send({ type: 'request', id: 'ping_1', method: 'ping', params: { ts: 1 } });
     assert.deepEqual((await io.response('ping_1')).result.pong, true);
@@ -250,6 +253,31 @@ async function main() {
     await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_2'").then(r => r.rows[0]?.status === 'interrupted'));
     assert.equal((await pool.query("SELECT count(*)::int AS count FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].count, 1);
     assert.equal((await pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].content, 'hello');
+
+    // Legacy connectors relay events without requestId. The hub correlates by
+    // runId instead of dropping the transcript.
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_legacy', 'run_legacy', 'running', $1)`, ['c'.repeat(64)]);
+    const legacyWs = await connect(base, token);
+    const legacyIo = frameReader(legacyWs);
+    hello(legacyIo, 'hello_legacy');
+    assert.equal((await legacyIo.response('hello_legacy')).ok, true);
+    legacyIo.send({ type: 'event', event: 'run.event', payload: {
+      sessionId: 'ses_hub', runId: 'run_legacy', requestId: null, sequence: 3,
+      event: { sequence: 3, type: 'assistant.delta', payload: { text: 'legacy' } },
+    } });
+    await waitFor(() => pool.query('SELECT connector_sequence FROM agent_threads WHERE id=1')
+      .then(r => r.rows[0]?.connector_sequence === 3));
+    await waitFor(() => pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='assistant' ORDER BY id DESC LIMIT 1")
+      .then(r => (r.rows[0]?.content || '').includes('legacy')));
+    legacyIo.send({ type: 'event', event: 'run.status', payload: {
+      sessionId: 'ses_hub', runId: 'run_legacy', requestId: null, status: 'succeeded', lastSequence: 3,
+    } });
+    await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_legacy'")
+      .then(r => r.rows[0]?.status === 'succeeded'));
+    legacyWs.close();
+    await waitFor(() => legacyWs.readyState === WebSocket.CLOSED);
     // OAuth 自助注册的连接器随授权撤销一起失效；授权行缺失同样拒绝升级。
     await pool.query('CREATE TABLE oauth_authorizations (id BIGSERIAL PRIMARY KEY, revoked_at TIMESTAMPTZ)');
     await pool.query('INSERT INTO oauth_authorizations (id) VALUES (7)');

@@ -257,6 +257,9 @@ class ConnectorHub {
       }
       connection.hello = true;
       connection.remoteCapabilities = new Set(params.capabilities);
+      connection.connectorVersion = typeof params.connector?.version === 'string'
+        ? params.connector.version.slice(0, 40)
+        : null;
       if (typeof params.limits?.maxPromptBytes === 'number' && Number.isSafeInteger(params.limits.maxPromptBytes)) {
         connection.maxPromptBytes = Math.max(1, Math.min(params.limits.maxPromptBytes, 1024 * 1024));
       }
@@ -308,6 +311,25 @@ class ConnectorHub {
     return result.rows[0] || null;
   }
 
+  // Older connectors relay events without requestId. The run id is still
+  // stable and scoped to this connector/thread, so correlate by it rather than
+  // dropping the transcript.
+  async _loadRunByRunId(connection, thread, runId) {
+    if (!thread || !isSafeId(runId)) return null;
+    const result = await this.db.query(
+      `SELECT * FROM agent_connector_runs
+       WHERE thread_id = $1 AND run_id = $2 AND connector_id = $3 AND user_id = $4`,
+      [thread.id, runId, connection.connector.id, connection.connector.userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  _loadRunForPayload(connection, thread, payload) {
+    return isSafeId(payload.requestId)
+      ? this._loadRun(connection, thread, payload.requestId)
+      : this._loadRunByRunId(connection, thread, payload.runId);
+  }
+
   async _ingestRunEvent(connection, payload) {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread) return;
@@ -315,7 +337,7 @@ class ConnectorHub {
     if (!Number.isSafeInteger(sequence) || sequence < 1) return this._send(connection, {
       type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Invalid event sequence' },
     });
-    const run = await this._loadRun(connection, thread, payload.requestId);
+    const run = await this._loadRunForPayload(connection, thread, payload);
     if (!run) return;
     if (run.run_id && payload.runId !== run.run_id) return;
     const canonical = payload.event && typeof payload.event === 'object' ? payload.event : {};
@@ -392,7 +414,7 @@ class ConnectorHub {
   async _ingestRunStatus(connection, payload) {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread) return;
-    const run = await this._loadRun(connection, thread, payload.requestId);
+    const run = await this._loadRunForPayload(connection, thread, payload);
     if (!run) return;
     if (run.run_id && payload.runId !== run.run_id) return;
     const status = payload.status;
@@ -453,6 +475,17 @@ class ConnectorHub {
   isOnline(connectorId) {
     const connection = this.connections.get(connectorId);
     return !!connection && connection.hello && !connection.closed && connection.ws.readyState === WebSocket.OPEN;
+  }
+
+  connectorVersion(connectorId) {
+    const connection = this.connections.get(connectorId);
+    return connection?.hello && !connection.closed ? connection.connectorVersion || null : null;
+  }
+
+  supportsCapability(connectorId, capability) {
+    const connection = this.connections.get(connectorId);
+    return !!connection?.hello && !connection.closed
+      && connection.remoteCapabilities?.has(capability) === true;
   }
 
   async request(connectorId, method, params = {}, options = {}) {

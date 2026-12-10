@@ -96,7 +96,7 @@ async function hello(io, connectorId) {
   io.send({ type: 'request', id: 'hello_test', method: 'hello', params: {
     protocolVersion: '1.0',
     connector: { id: connectorId, name: 'Integration host', version: '27.0.0-beta.4' },
-    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request'],
+    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request', 'runs.model'],
     limits: { maxPromptBytes: 262144, maxEventBatch: 200, heartbeatMs: 15000, requestTimeoutMs: 30000 },
   } });
   const response = await io.response('hello_test');
@@ -131,7 +131,7 @@ function sdkDaemon() {
   });
   return {
     audit,
-    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request'],
+    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request', 'runs.model'],
     async listSessions() { return [{ id: 'ses_sdk', title: 'Published SDK session', status: 'idle', last_sequence: sequence, run_status: null }]; },
     async createSession() { sessions.set('ses_sdk', true); return makeSession('ses_sdk'); },
     async openSession(id) { return makeSession(id); },

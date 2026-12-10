@@ -122,7 +122,10 @@ async function main() {
     const requests = [];
     let online = true;
     let runStartBarrier = null;
-    const hub = { isOnline: id => online && id === 'conn_test', request: async (...args) => {
+    const hub = { isOnline: id => online && id === 'conn_test',
+      connectorVersion: id => id === 'conn_test' ? '27.0.0-beta.5' : null,
+      supportsCapability: (id, capability) => id === 'conn_test' && capability === 'runs.model',
+      request: async (...args) => {
       requests.push(args);
       if (args[1] === 'runs.start') {
         if (runStartBarrier) {
@@ -164,6 +167,8 @@ async function main() {
     assert.equal(response.payload[0].token, undefined);
     assert.equal(response.payload[0].tokenPrefix, 'crc_abcdefgh');
     assert.equal(response.payload[0].online, true);
+    assert.equal(response.payload[0].version, '27.0.0-beta.5');
+    assert.equal(response.payload[0].supportsModelPin, true);
 
     // Thread binding fields are repeatable and enforce per-connector daemon-session uniqueness.
     await pool.query(`INSERT INTO agent_threads (user_id,title,connector_id,daemon_session_id) VALUES (1,'local','conn_test','ses_1')`);

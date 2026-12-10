@@ -241,7 +241,7 @@ async function hello(io, connectorId) {
   io.send({ type: 'request', id: 'hello_browser', method: 'hello', params: {
     protocolVersion: '1.0',
     connector: { id: connectorId, name: 'Browser fake connector', version: '27.0.0-beta.4' },
-    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request'],
+    capabilities: ['sessions.read', 'sessions.create', 'runs.status', 'events.history', 'runs.cancel_by_request', 'runs.model'],
     limits: { maxPromptBytes: 262144, maxEventBatch: 200, heartbeatMs: 15000, requestTimeoutMs: 30000 },
   } });
   const response = await io.response('hello_browser');

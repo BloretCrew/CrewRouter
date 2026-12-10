@@ -634,6 +634,7 @@
       else if (this.localInterrupted && this.localReviewReady) host.textContent = t('已记录人工核查。连接器恢复在线后可继续运行。');
       else if (this.localInterrupted) host.textContent = t('上次运行已中断，请人工核查本地状态后继续。');
       else if (!connector.online) host.textContent = `${connector.name} ${t('当前离线。进行中的运行会标记为中断，请人工核查后再继续。')}`;
+      else if (connector.supportsModelPin === false) host.textContent = `${connector.name} ${t('已连接，但连接器版本过旧，模型切换不会生效；请重启或升级本机 Blora。')}`;
       else host.textContent = `${connector.name} ${t('已连接，运行和审批将转发到本机 Blora。')}`;
     },
 

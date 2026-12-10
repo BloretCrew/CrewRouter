@@ -374,6 +374,8 @@ router.get('/', requireAuth, async (req, res) => {
       lastSeenAt: row.last_seen_at,
       createdAt: row.created_at,
       online: row.status === 'active' && hub.isOnline(row.id),
+      version: row.status === 'active' ? hub.connectorVersion(row.id) : null,
+      supportsModelPin: row.status === 'active' && hub.supportsCapability(row.id, 'runs.model'),
       rotationPending: Boolean(rotation),
       rotationPairingId: rotation?.id || null,
       rotationExpiresAt: rotation?.expires_at || null,
