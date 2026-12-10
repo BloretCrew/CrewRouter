@@ -22,6 +22,8 @@ const context = vm.createContext({
   setHTML: () => {},
   customElements: { whenDefined: async () => {} },
   fetch: async () => { throw new Error('unexpected fetch'); },
+  classifyToolEvent: (evt) => (evt.name === 'bash' ? 'bash' : 'other'),
+  summarySentence: (groups, hashes, t, thinkingCount) => `bash=${groups.bash || 0} thinking=${thinkingCount || 0}`,
 });
 vm.runInContext(source, context, { filename: 'blora-agent.js' });
 const page = context.window.BloraAgentPage;
@@ -153,6 +155,41 @@ async function main() {
   assert.equal(page.messages.at(-1).role, 'reasoning');
   assert.equal(page.messages.at(-1).content, 'thinking');
   assert.match(page.bubbleHtml(page.messages.at(-1)), /thinking/);
+
+  // Consecutive tool calls are folded into one summary row, like the session
+  // timeline. Errors stay visible and the raw cards remain expandable.
+  page.messages = [
+    { role: 'user', content: 'hi' },
+    { role: 'reasoning', content: 'plan' },
+    { role: 'tool', tool_name: 'bash', tool_call_id: 'c1', content: 'a', tool_calls: { status: 'succeeded', arguments: { command: 'ls' } } },
+    { role: 'tool', tool_name: 'bash', tool_call_id: 'c2', content: '', tool_calls: { status: 'failed', arguments: { command: 'pwd' }, error: 'boom' } },
+    { role: 'tool', tool_name: 'bash', tool_call_id: 'c3', content: 'c', tool_calls: { status: 'succeeded', arguments: { command: 'true' } } },
+  ];
+  page.streaming = false;
+  const summaryHtml = page.messagesHtml();
+  assert.match(summaryHtml, /ba-activity/);
+  assert.match(summaryHtml, /bash=3 thinking=1/);
+  assert.match(summaryHtml, /1 项失败/);
+  assert.match(summaryHtml, /3 次操作/);
+  assert.equal((summaryHtml.match(/class="ba-tool"/g) || []).length, 3, 'grouped tools render once inside details');
+
+  // Two or more reasoning blocks without tools fold into a thinking summary.
+  page.messages = [
+    { role: 'user', content: 'hi' },
+    { role: 'reasoning', content: 'one' },
+    { role: 'reasoning', content: 'two' },
+  ];
+  const thinkingHtml = page.messagesHtml();
+  assert.match(thinkingHtml, /ba-activity--thinking/);
+  assert.match(thinkingHtml, /已深度思考/);
+  assert.match(thinkingHtml, /2 段思考/);
+
+  // A single reasoning block stays as its own compact row.
+  page.messages = [{ role: 'user', content: 'hi' }, { role: 'reasoning', content: 'only' }];
+  const singleThinkingHtml = page.messagesHtml();
+  assert.match(singleThinkingHtml, /ba-thinking-detail/);
+  assert.doesNotMatch(singleThinkingHtml, /已深度思考/);
+  page.messages = [];
 
   // Slash commands are handled locally and never become model prompts.
   page.models = [{ id: 'model-1', name: 'Model One' }];

@@ -378,25 +378,74 @@
   font-size: 12px;
 }
 
-.ba-tool summary,
-.ba-thinking-block summary {
+.ba-activity,
+.ba-tool,
+.ba-thinking-detail {
+  align-self: stretch;
+  width: min(760px, 100%);
+  min-width: 0;
+}
+
+.ba-activity,
+.ba-tool,
+.ba-thinking-detail {
+  margin: 2px 0;
+}
+
+.ba-activity__line,
+.ba-tool__line,
+.ba-thinking-detail summary {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   cursor: pointer;
   list-style: none;
+  color: var(--blora-color-text-secondary, #555);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-.ba-tool summary::-webkit-details-marker,
-.ba-thinking-block summary::-webkit-details-marker {
+.ba-activity__line::-webkit-details-marker,
+.ba-tool__line::-webkit-details-marker,
+.ba-thinking-detail summary::-webkit-details-marker {
   display: none;
 }
 
-.ba-tool__name {
-  font-weight: 600;
+.ba-activity__dot,
+.ba-tool__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--blora-color-status-warning, #d39e00) 70%, transparent);
 }
 
+.ba-activity__dot--thinking {
+  background: color-mix(in srgb, var(--blora-color-action-primary-default, #6a5acd) 70%, transparent);
+}
+
+.ba-tool[data-status="succeeded"] .ba-tool__dot {
+  background: color-mix(in srgb, var(--blora-color-status-success, #2a2) 70%, transparent);
+}
+
+.ba-tool[data-status="failed"] .ba-tool__dot {
+  background: color-mix(in srgb, var(--blora-color-status-danger, #c33) 75%, transparent);
+}
+
+.ba-tool[data-status="running"] .ba-tool__dot {
+  background: color-mix(in srgb, var(--blora-color-status-warning, #d39e00) 75%, transparent);
+}
+
+.ba-activity__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--blora-color-text-primary, inherit);
+}
+
+.ba-activity__count,
 .ba-tool__args {
   min-width: 0;
   overflow: hidden;
@@ -406,42 +455,77 @@
   font-size: 12px;
 }
 
+.ba-activity__count {
+  flex: none;
+  margin-left: auto;
+}
+
+.ba-activity__error {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--blora-color-status-danger, #c33) 14%, transparent);
+  color: var(--blora-color-status-danger, #c33);
+  font-size: 11px;
+}
+
+.ba-activity__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 2px 15px;
+  padding-left: 10px;
+  border-left: 1px solid var(--blora-color-border, var(--border));
+}
+
+.ba-activity__items .ba-tool__line {
+  font-size: 12.5px;
+}
+
+.ba-tool__name {
+  flex: none;
+  font-weight: 600;
+  color: var(--blora-color-text-primary, inherit);
+}
+
+.ba-tool__status {
+  flex: none;
+  margin-left: auto;
+  color: var(--blora-color-text-muted, #777);
+  font-size: 11.5px;
+}
+
+.ba-tool__status[data-status="failed"] {
+  color: var(--blora-color-status-danger, #c33);
+}
+
+.ba-tool[open] > .ba-tool__line,
+.ba-thinking-detail[open] > summary {
+  margin-bottom: 6px;
+}
+
 .ba-tool__args-full,
-.ba-tool__result pre,
-.ba-tool__error {
-  margin-top: 8px;
+.ba-tool__result > pre,
+.ba-tool__error,
+.ba-thinking-detail pre {
+  margin: 4px 0 6px 16px;
   max-height: 16rem;
   overflow: auto;
-}
-
-.ba-tool__result {
-  margin-top: 8px;
-}
-
-.ba-tool__result-label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--blora-color-text-muted, #777);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--blora-color-text-muted, var(--muted-foreground)) 8%, transparent);
+  white-space: pre-wrap;
+  word-break: break-word;
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .ba-tool__error {
   color: var(--blora-color-status-danger, #c33);
 }
 
-.ba-tool[data-status="failed"] {
-  border-color: color-mix(in srgb, var(--blora-color-status-danger, #c33) 40%, transparent);
-}
-
-.ba-thinking-block summary {
+.ba-thinking-detail pre {
   color: var(--blora-color-text-muted, #777);
-  font-size: 12px;
-}
-
-.ba-thinking-block pre {
-  max-height: 16rem;
-  overflow: auto;
-  margin-top: 8px;
 }
 
 .ba-card__actions {
@@ -698,6 +782,35 @@
   line-height: 1.5;
 }
 .lg-page.blora-agent-page .ba-card__actions { gap: 8px; margin-block-start: 10px; }
+/* 本机会话时间线：工具/思考摘要行 */
+.lg-page.blora-agent-page .ba-activity__line,
+.lg-page.blora-agent-page .ba-tool__line,
+.lg-page.blora-agent-page .ba-thinking-detail summary {
+  color: var(--lg-fg-secondary);
+  font-family: var(--lg-font-mono);
+  font-size: 12.5px;
+}
+.lg-page.blora-agent-page .ba-activity__text,
+.lg-page.blora-agent-page .ba-tool__name {
+  color: var(--lg-fg);
+}
+.lg-page.blora-agent-page .ba-activity__count,
+.lg-page.blora-agent-page .ba-tool__args,
+.lg-page.blora-agent-page .ba-tool__status {
+  color: var(--lg-fg-tertiary);
+}
+.lg-page.blora-agent-page .ba-activity__items {
+  border-inline-start: 1px solid var(--lg-divider);
+}
+.lg-page.blora-agent-page .ba-tool__args-full,
+.lg-page.blora-agent-page .ba-tool__result > pre,
+.lg-page.blora-agent-page .ba-tool__error,
+.lg-page.blora-agent-page .ba-thinking-detail pre {
+  border: 1px solid var(--lg-divider);
+  background: var(--lg-group-bg);
+  color: var(--lg-fg-secondary);
+}
+.lg-page.blora-agent-page .ba-tool__error { color: var(--blora-color-status-danger, #c33); }
 .lg-page.blora-agent-page .ba-image {
   border: 1px solid var(--lg-glass-border);
   border-radius: 16px;
