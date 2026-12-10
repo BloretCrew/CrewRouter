@@ -1112,9 +1112,9 @@
         .blora-select__option { position:relative; line-height:19px; padding:8px 12px 8px 34px; word-break:normal; }
         .blora-select__option[aria-selected="true"] { color:var(--lg-accent-ink) !important; }
         .blora-select__option[data-selected] { background:transparent; }
-        .blora-select__option:not([data-active])::before { content:''; }
-        .blora-select__option[aria-selected="true"]:not([data-active])::before { content:'✓'; position:absolute; inset-inline-start:12px; }
-        .blora-select__option:is([data-active], :hover):not([aria-disabled="true"]) { background:var(--accent); color:var(--lg-menu-active-ink, var(--on-accent)) !important; }
+        .blora-select__option[data-active] { background:var(--accent) !important; color:var(--lg-menu-active-ink, var(--on-accent)) !important; }
+        .blora-select__option:hover:not([data-active]) { background:var(--accent) !important; color:var(--lg-menu-active-ink, var(--on-accent)) !important; }
+        .blora-select__option[aria-selected="true"]::before { content:'✓'; position:absolute; inset-inline-start:12px; color:inherit; }
         :host(.blora-language-select) .blora-select__trigger { padding:0 25px 0 12px !important; }
         :host(.blora-language-select) .blora-select__trigger::after { inset-inline-end:10px; }
         :host(.blora-language-select) .blora-select__option { white-space:nowrap; }
@@ -1230,6 +1230,12 @@
         if (active) trigger?.setAttribute('aria-activedescendant', active.id);
       } else if (opened.has(host)) registerQueued(popup, 'menu');
     }
+    function clearOptionFocus(popup) {
+      // Blora selects the current value on open, which also makes it the
+      // keyboard focus. A menu-pointer hover should take over that role so
+      // only one row is filled instead of two stacked accent blocks.
+      popup.querySelectorAll('[data-active]').forEach(option => option.removeAttribute('data-active'));
+    }
     const nativeHost = target => target instanceof HTMLSelectElement && !target.multiple && target.size <= 1 && !target.matches(':disabled, [data-native-select]') ? target : null;
     function choose(index) {
       if (!native || index < 0) return;
@@ -1330,6 +1336,10 @@
         native.lastKey = now;
         selectActive(entries.findIndex(item => !item.disabled && item.label.toLocaleLowerCase().startsWith(native.buffer)));
       }
+    }, true);
+    scope.listen(document, 'pointerover', e => {
+      const row = e.target.closest?.('.blora-select__option');
+      if (row?.shadowRoot !== document.body) clearOptionFocus(row.closest('[part="popup"]'));
     }, true);
     scope.listen(document, 'blora-open', e => promote(e.target), true);
     scope.listen(document, 'keydown', e => {
