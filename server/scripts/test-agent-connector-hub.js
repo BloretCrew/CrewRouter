@@ -173,6 +173,14 @@ async function main() {
     assert.equal((await io.response('private_method')).ok, false);
 
     assert.equal((await roundTrip(hub, io, 'sessions.list', {}, { sessions: [{ sessionId: 'ses_hub' }] })).sessions[0].sessionId, 'ses_hub');
+    const daemonStatus = await roundTrip(hub, io, 'daemon.status', {}, {
+      version: '27.0.0-beta.5', pid: 42, uptimeMs: 1000, binaryReplaced: false,
+      sessions: { total: 1, running: 0 },
+      connector: { state: 'online', connected: true, name: 'dev-box' },
+    });
+    assert.equal(daemonStatus.pid, 42);
+    assert.equal(daemonStatus.sessions.running, 0);
+    assert.equal(daemonStatus.connector.connected, true);
     assert.equal((await roundTrip(hub, io, 'sessions.create', { title: 'Created' }, { sessionId: 'ses_created', title: 'Created', lastSequence: 0 })).sessionId, 'ses_created');
 
     await pool.query(`INSERT INTO agent_connector_runs

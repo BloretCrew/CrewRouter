@@ -14,6 +14,7 @@ const ALLOWED_REQUEST_SOURCES = new Set([
   'hermes',
   'openclaw',
   'deepseek_harness',
+  'blora_agent',
   'unknown',
 ]);
 

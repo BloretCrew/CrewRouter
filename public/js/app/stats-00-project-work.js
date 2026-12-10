@@ -42,6 +42,7 @@
               { value: 'hermes', label: 'Hermes' },
               { value: 'openclaw', label: 'OpenClaw' },
               { value: 'deepseek_harness', label: 'DeepSeek Harness' },
+              { value: 'blora_agent', label: 'Blora Agent' },
               { value: 'unknown', label: '未知/其他' }
             ]
           },

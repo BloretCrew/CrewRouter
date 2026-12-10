@@ -326,6 +326,8 @@ const HARNESS_ALIAS = {
   deepseek: 'deepseek_harness',
   'deepseek harness': 'deepseek_harness',
   dsh: 'deepseek_harness',
+  blora: 'blora_agent',
+  'blora agent': 'blora_agent',
 };
 
 function parseHarnessName(text) {
@@ -481,8 +483,8 @@ register({
 
 register({
   id: 'harness_bind',
-  aliases: ['grok 用', 'codex 用', 'claude 用', 'claude code 用', 'opencode 用', 'qwen 用', 'qwen code 用', 'hermes 用', 'openclaw 用', 'deepseek 用', 'dsh 用',
-    'grok use', 'codex use', 'claude use', 'claude code use', 'opencode use', 'qwen use', 'qwen code use', 'hermes use', 'openclaw use', 'deepseek use', 'dsh use'],
+  aliases: ['grok 用', 'codex 用', 'claude 用', 'claude code 用', 'opencode 用', 'qwen 用', 'qwen code 用', 'hermes 用', 'openclaw 用', 'deepseek 用', 'dsh 用', 'blora 用',
+    'grok use', 'codex use', 'claude use', 'claude code use', 'opencode use', 'qwen use', 'qwen code use', 'hermes use', 'openclaw use', 'deepseek use', 'dsh use', 'blora use'],
   parse: (rest, full) => {
     const m = String(full || '').match(/^(.+?)\s*(?:用|use)\s+(.+)$/i);
     return { harnessText: m?.[1], query: m?.[2] || rest };
@@ -564,8 +566,8 @@ register({
 
 register({
   id: 'harness_clear',
-  aliases: ['取消 grok 绑定', '取消 codex 绑定', '取消 claude 绑定', '取消 claude code 绑定', '取消 opencode 绑定', '取消 qwen 绑定', '取消 hermes 绑定', '取消 openclaw 绑定', '取消 deepseek 绑定', '取消 dsh 绑定',
-    'unbind grok', 'unbind codex', 'unbind claude', 'unbind claude code', 'unbind opencode', 'unbind qwen', 'unbind hermes', 'unbind openclaw', 'unbind deepseek', 'unbind dsh'],
+  aliases: ['取消 grok 绑定', '取消 codex 绑定', '取消 claude 绑定', '取消 claude code 绑定', '取消 opencode 绑定', '取消 qwen 绑定', '取消 hermes 绑定', '取消 openclaw 绑定', '取消 deepseek 绑定', '取消 dsh 绑定', '取消 blora 绑定',
+    'unbind grok', 'unbind codex', 'unbind claude', 'unbind claude code', 'unbind opencode', 'unbind qwen', 'unbind hermes', 'unbind openclaw', 'unbind deepseek', 'unbind dsh', 'unbind blora'],
   parse: (_rest, full) => ({ full }),
   async run({ req, apiUser, args }) {
     const m = String(args.full || '').match(/取消\s*(.+?)\s*绑定/i)

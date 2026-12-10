@@ -13,6 +13,7 @@ const ALL_REQUEST_SOURCES = Object.freeze([
   'hermes',
   'openclaw',
   'deepseek_harness',
+  'blora_agent',
   'unknown',
 ]);
 

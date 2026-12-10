@@ -303,7 +303,7 @@
     },
 
     showHookNotifySelection() {
-      const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'openclaw', 'deepseek_harness', 'hermes'];
+      const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'openclaw', 'deepseek_harness', 'hermes', 'blora_agent'];
       const events = [['session_start', t('会话开始')], ['session_end', t('会话结束')], ['prompt_submit', t('用户提问')], ['tool_use', t('工具调用（仅计入摘要）')], ['notification', t('客户端通知')], ['response_stop', t('回复完成')], ['subagent_stop', t('子代理结束')], ['pre_compact', t('即将压缩')]];
       const sel = this._hookNotifySelection || { harnesses: [], eventTypes: [] };
       const hWrap = document.getElementById('hookNotifyHarnessChecks');

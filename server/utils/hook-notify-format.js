@@ -24,6 +24,7 @@ const HARNESS_LABELS = Object.freeze({
   hermes: 'Hermes',
   openclaw: 'OpenClaw',
   deepseek_harness: 'DeepSeek Harness',
+  blora_agent: 'Blora Agent',
 });
 
 const EVENT_LABELS = Object.freeze({

@@ -5447,5 +5447,16 @@
   "工具调用（仅计入摘要）": "Tool calls (digest only)",
   "已开启合并推送": "Digest notifications enabled",
   "已关闭合并推送": "Digest notifications disabled",
-  "开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。": "When enabled, consecutive events are merged into one summary after 60 seconds of quiet; a single event keeps its full content, and tool calls are counted in the summary only and are not pushed individually."
+  "开启后，连续事件会在安静 60 秒后合并成一条摘要；只有一条时保留完整内容，工具调用只计入摘要，不单独推送。": "When enabled, consecutive events are merged into one summary after 60 seconds of quiet; a single event keeps its full content, and tool calls are counted in the summary only and are not pushed individually.",
+  "本机 daemon 状态": "Local daemon status",
+  "正在读取 daemon 状态…": "Reading daemon status…",
+  "连接器版本过旧，升级并重启本机 Blora 后可读取 daemon 状态。": "This connector is outdated. Upgrade and restart the local Blora daemon to read its status.",
+  "读取 daemon 状态失败": "Failed to read daemon status",
+  "本机 daemon": "Local daemon",
+  "运行时长": "Uptime",
+  "活跃运行": "Active runs",
+  "会话总数": "Total sessions",
+  "连接状态": "Connector",
+  "最后心跳": "Last heartbeat",
+  "磁盘上的 Blora 二进制已更新，当前 daemon 仍在运行旧版本，重启后生效。": "The Blora binary on disk has been replaced. This daemon still runs the old version until it is restarted."
 }

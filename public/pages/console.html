@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
   <link rel="stylesheet" href="/css/settings-blora.css?v=lg-2">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/blora-agent.css?v=agent-activity-fold-20261210">
+  <link rel="stylesheet" href="/css/blora-agent.css?v=agent-daemon-20261210">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/edition-badge.css?v=restore-0930-20261003">
   <script>
@@ -1105,6 +1105,7 @@
               <blora-option value="cloud" data-i18n="云端">云端</blora-option>
             </blora-select>
             <button type="button" id="baConnectorManage" class="blora-button" data-variant="outline" data-size="sm" data-i18n="连接器">连接器</button>
+            <button type="button" id="baDaemonToggle" class="blora-button" data-variant="outline" data-size="sm" data-i18n-title="本机 daemon 状态" data-i18n-aria-label="本机 daemon 状态" hidden>daemon</button>
           </div>
           <input type="hidden" id="baModel" name="model"><button type="button" id="baModelPicker" class="blora-button" data-variant="secondary" aria-haspopup="dialog"><span data-i18n="模型库">模型库</span></button>
           <span id="baBalance" class="ba-balance"><span data-i18n="0 积分">0 积分</span></span>
@@ -1124,6 +1125,7 @@
           <div id="baOverlay" class="ba-overlay"></div>
           <section class="ba-main">
             <div id="baConnectorStatus" class="ba-connector-status" role="status" aria-live="polite" hidden></div>
+            <div id="baDaemonPanel" class="ba-daemon" hidden></div>
             <div id="baThread" class="ba-thread" aria-live="polite"></div>
             <div id="baChatOptions" class="ba-options">
               <label class="ba-option ba-option--system"><span data-i18n="系统提示词">系统提示词</span>
@@ -2537,7 +2539,7 @@
   <script src="/js/edition-badge.js?v=restore-0930-20261003"></script>
   <script src="/js/quota-cycle-report.js?v=policy-20261113"></script>
   <script src="/js/provider-quota-stats.js?v=policy-20261113"></script>
-  <script src="/js/multi-dimension-chart.js?v=lg-4"></script>
+  <script src="/js/multi-dimension-chart.js?v=blora-agent-source-20261210"></script>
   <script src="/js/model-identity.js?v=1"></script>
   <script src="/js/provider-model-picker.js?v=restore-0930-unified-20261003"></script>
   <script src="/js/client-config.js?v=harness-20261111"></script>
@@ -2557,21 +2559,21 @@
   <script src="/js/app/api-keys-04-members.js?v=refactor-20261129"></script>
   <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129"></script>
   <script src="/js/app/client-config.js?v=lg-20261206"></script>
-  <script src="/js/app/stats-00-project-work.js?v=refactor-20261129"></script>
+  <script src="/js/app/stats-00-project-work.js?v=blora-agent-source-20261210"></script>
   <script src="/js/app/stats-01-overview.js?v=refactor-20261129"></script>
-  <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205"></script>
+  <script src="/js/app/stats-02-trends-leaderboard.js?v=blora-agent-source-20261210"></script>
   <script src="/js/stats-bento-desktop.js?v=20261207e"></script>
   <script src="/js/stats-mobile-ios27.js?v=20261207b"></script>
   <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a"></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129"></script>
   <script src="/js/app/testing.js?v=refactor-20261129"></script>
-  <script src="/js/app/usage-logs.js?v=refactor-20261129"></script>
-  <script src="/js/app/sessions.js?v=mobile-20261205"></script>
+  <script src="/js/app/usage-logs.js?v=blora-agent-source-20261210"></script>
+  <script src="/js/app/sessions.js?v=blora-agent-source-20261210"></script>
   <script src="/js/app/session-summary.js?v=refactor-20261129"></script>
   <script src="/js/app/prompts.js?v=refactor-20261129"></script>
   <script src="/js/app/balance.js?v=refactor-20261129"></script>
   <script src="/js/app/suites.js?v=suites-20261206b"></script>
-  <script src="/js/app/settings.js?v=hook-digest-20261209"></script>
+  <script src="/js/app/settings.js?v=blora-agent-source-20261210"></script>
   <script src="/js/app/security.js?v=account-binding-20261209"></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129"></script>
   <script src="/js/app/my-upstream.js?v=refactor-20261129"></script>
@@ -2591,7 +2593,7 @@
   <script src="/js/app/model-library-08-batch-bind.js?v=batch-bind-20261208"></script>
   <script src="/js/app.js?v=refactor-20261129"></script>
   <script src="/js/blora-step-up.js?v=sudo-20261208"></script>
-  <script src="/js/blora-agent.js?v=agent-activity-fold-20261210"></script>
+  <script src="/js/blora-agent.js?v=agent-daemon-20261210"></script>
   <script src="/js/plugin-runtime.js?v=restore-0930-20261003"></script>
   <script>
     const initializeSidebarNavigation = () => {

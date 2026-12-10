@@ -47,6 +47,7 @@
           color: 'var(--brand-blue)',
           icon: 'https://img.bloret.net/img/1786632261665/ef60a8b9b5a3da93259ffb7b024fd80f'
         },
+        blora_agent: { label: 'Blora Agent', color: '#7c5cff', icon: '' },
         unknown: { label: t('未知/其他'), color: 'var(--muted-foreground)', icon: '' }
       };
       return map[s] || map.unknown;
@@ -62,6 +63,7 @@
         { id: 'hermes', label: 'Hermes' },
         { id: 'openclaw', label: 'OpenClaw' },
         { id: 'deepseek_harness', label: 'DeepSeek Harness' },
+        { id: 'blora_agent', label: 'Blora Agent' },
       ];
     },
 

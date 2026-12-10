@@ -18,7 +18,7 @@
   }
   function displayLabel(key, value) {
     if (value === '__unknown__') return tr('未识别项目');
-    if (key === 'source') return tr(({ grok: 'Grok', codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness', unknown: t('未知/其他') })[value] || value || t('未知/其他'));
+    if (key === 'source') return tr(({ grok: 'Grok', codex: 'Codex', claude_code: 'Claude Code', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek Harness', blora_agent: 'Blora Agent', unknown: t('未知/其他') })[value] || value || t('未知/其他'));
     if (key === 'kind') return tr(({ balance: t('余额'), window: t('使用率窗口'), status: '查询状态' })[value] || value || t('未知'));
     if (key === 'window') return tr(({ primary: t('主窗口'), secondary: t('次窗口'), daily: t('每日'), weekly: t('每周'), monthly: t('每月'), five_hour: t('5 小时'), seven_day: t('7 天'), 'account-primary': t('账户主要额度'), 'account-secondary': t('账户次要额度'), '5h': t('5 小时'), '7d': t('7 天') })[value] || value || t('无窗口'));
     if (key === 'unit' && value === 'percent') return '%';

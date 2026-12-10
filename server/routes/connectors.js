@@ -575,6 +575,18 @@ router.get('/:id/sessions', requireAuth, async (req, res) => {
   } catch (error) { return connectorErrorResponse(res, error); }
 });
 
+router.get('/:id/daemon', requireAuth, async (req, res) => {
+  const connector = await ownedConnector(userIdOf(req), req.params.id);
+  if (!connector || connector.status !== 'active') return fail(res, 404, 'connector_not_found', '连接器不存在');
+  if (!hub.supportsCapability(connector.id, 'daemon.status')) {
+    return fail(res, 409, 'unsupported_capability', '连接器版本过旧，不支持读取 daemon 状态');
+  }
+  try {
+    const result = await hub.request(connector.id, 'daemon.status', {});
+    return res.json(result);
+  } catch (error) { return connectorErrorResponse(res, error); }
+});
+
 router.post('/:id/sessions', requireAuth, async (req, res) => {
   const userId = userIdOf(req);
   const connector = await ownedConnector(userId, req.params.id);

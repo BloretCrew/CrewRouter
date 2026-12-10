@@ -7,7 +7,7 @@ const {
   extractRequestIdentity,
 } = require('../utils/session-identity');
 
-const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'hermes', 'openclaw', 'deepseek_harness'];
+const harnesses = ['claude_code', 'codex', 'grok', 'qwen_code', 'opencode', 'hermes', 'openclaw', 'deepseek_harness', 'blora_agent'];
 for (const harness of harnesses) {
   const identity = extractEventIdentity({ harness, session_id: 'same-session' });
   assert.strictEqual(identity.harness, harness);

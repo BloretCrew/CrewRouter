@@ -34,4 +34,23 @@ assert.match(selectSource, /dispatchEvent\(new Event\("change"/,
 assert.doesNotMatch(selectSource, /blora-change/,
   'vendored blora-select unexpectedly dispatches blora-change; update the listener');
 
-console.log('Agent run-location UI contract: blora-select native change wiring verified.');
+// Local daemon status panel: reachable from the local run location and wired
+// to the read-only relay method.
+assert.match(consoleHtml, /id="baDaemonToggle"/, 'daemon status toggle is missing');
+assert.match(consoleHtml, /id="baDaemonPanel"/, 'daemon status panel is missing');
+assert.match(agentSource, /getElementById\('baDaemonToggle'\)\?\.addEventListener\('click'/,
+  'daemon status toggle must be bound');
+assert.match(agentSource, /\/api\/connectors\/\$\{encodeURIComponent\(connector\.id\)\}\/daemon/,
+  'daemon status must be fetched from the connector daemon route');
+assert.match(agentSource, /renderDaemonPanel\(connector, data\)/, 'daemon status panel renderer is missing');
+assert.match(agentSource, /formatUptime\(Number\(data\.uptimeMs/, 'daemon status must show uptime');
+
+const protocolSource = fs.readFileSync(path.join(root, 'server/utils/agent-connector-protocol.js'), 'utf8');
+assert.match(protocolSource, /'daemon\.status'/, 'daemon.status must be relayable');
+const routesSource = fs.readFileSync(path.join(root, 'server/routes/connectors.js'), 'utf8');
+assert.match(routesSource, /router\.get\('\/:id\/daemon'/,
+  'connector daemon route is missing');
+assert.match(routesSource, /hub\.request\(connector\.id, 'daemon\.status'/,
+  'daemon route must call daemon.status');
+
+console.log('Agent run-location and daemon UI contract: select wiring and daemon relay verified.');

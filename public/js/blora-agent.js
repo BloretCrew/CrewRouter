@@ -74,6 +74,11 @@
       // by tabs and segmented controls.
       document.getElementById('baRunLocation')?.addEventListener('change', (event) => this.selectRunLocation(event.currentTarget.value));
       document.getElementById('baConnectorManage')?.addEventListener('click', () => this.openConnectorManager());
+      document.getElementById('baDaemonToggle')?.addEventListener('click', () => this.toggleDaemonPanel());
+      document.getElementById('baDaemonPanel')?.addEventListener('click', (event) => {
+        if (event.target.closest('[data-daemon-refresh]')) { this.refreshDaemonStatus().catch(() => {}); return; }
+        if (event.target.closest('[data-daemon-close]')) this.hideDaemonPanel();
+      });
       document.getElementById('baNew')?.addEventListener('click', () => this.startNew());
       document.getElementById('baHistoryToggle')?.addEventListener('click', () => this.toggleHistory(true));
       document.getElementById('baOverlay')?.addEventListener('click', () => this.toggleHistory(false));
@@ -708,8 +713,14 @@
 
     renderConnectorStatus() {
       const host = document.getElementById('baConnectorStatus');
+      const toggle = document.getElementById('baDaemonToggle');
+      const panel = document.getElementById('baDaemonPanel');
+      const showDaemon = this.mode === 'chat' && this.runLocation === 'local' && !!this.connectorId;
+      if (toggle) toggle.hidden = !showDaemon;
+      if (!showDaemon) this.hideDaemonPanel();
+      else if (panel && !panel.hidden && panel.dataset.connectorId && panel.dataset.connectorId !== this.connectorId) this.hideDaemonPanel();
       if (!host) return;
-      if (this.mode !== 'chat' || this.runLocation !== 'local' || !this.connectorId) {
+      if (!showDaemon) {
         host.hidden = true;
         host.replaceChildren();
         return;
@@ -723,6 +734,89 @@
       else if (!connector.online) host.textContent = `${connector.name} ${t('当前离线。进行中的运行会标记为中断，请人工核查后再继续。')}`;
       else if (connector.supportsModelPin === false) host.textContent = `${connector.name} ${t('已连接，但连接器版本过旧，模型切换不会生效；请重启或升级本机 Blora。')}`;
       else host.textContent = `${connector.name} ${t('已连接，运行和审批将转发到本机 Blora。')}`;
+    },
+
+    toggleDaemonPanel() {
+      const panel = document.getElementById('baDaemonPanel');
+      if (!panel) return;
+      if (!panel.hidden) { this.hideDaemonPanel(); return; }
+      this.refreshDaemonStatus().catch(() => {});
+    },
+
+    hideDaemonPanel() {
+      const panel = document.getElementById('baDaemonPanel');
+      document.getElementById('baDaemonToggle')?.setAttribute('aria-expanded', 'false');
+      if (!panel) return;
+      panel.hidden = true;
+      panel.replaceChildren();
+      delete panel.dataset.connectorId;
+    },
+
+    async refreshDaemonStatus() {
+      const panel = document.getElementById('baDaemonPanel');
+      const connector = this.connectorById(this.connectorId);
+      if (!panel || !connector) return;
+      panel.hidden = false;
+      panel.dataset.connectorId = connector.id;
+      document.getElementById('baDaemonToggle')?.setAttribute('aria-expanded', 'true');
+      panel.innerHTML = `<div class="ba-daemon__muted">${t('正在读取 daemon 状态…')}</div>`;
+      try {
+        const response = await fetch(`/api/connectors/${encodeURIComponent(connector.id)}/daemon`, { credentials: 'same-origin' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const failure = new Error(data.message || data.error || `HTTP ${response.status}`);
+          failure.code = data.code || '';
+          throw failure;
+        }
+        this.renderDaemonPanel(connector, data);
+      } catch (error) {
+        const stale = /unsupported|capability|过旧/i.test(`${error.message || ''} ${error.code || ''}`);
+        panel.innerHTML = `<div class="ba-daemon__head"><strong>${Dom.escapeHtml(connector.name || t('本机 daemon'))}</strong><span class="ba-daemon__state" data-tone="danger">${t('不可用')}</span><span class="ba-daemon__spacer"></span><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-daemon-refresh>${t('刷新')}</button><button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-daemon-close>${t('收起')}</button></div>`
+          + `<div class="ba-daemon__muted">${stale ? t('连接器版本过旧，升级并重启本机 Blora 后可读取 daemon 状态。') : t('读取 daemon 状态失败')}: ${Dom.escapeHtml(String(error.message || error))}</div>`;
+      }
+    },
+
+    renderDaemonPanel(connector, data) {
+      const panel = document.getElementById('baDaemonPanel');
+      if (!panel) return;
+      const esc = Dom.escapeHtml;
+      const connected = data.connector?.connected === true;
+      const stateText = connected ? t('在线') : t('离线');
+      const tone = connected ? 'normal' : 'danger';
+      const uptime = this.formatUptime(Number(data.uptimeMs || 0));
+      const total = Number(data.sessions?.total || 0);
+      const running = Number(data.sessions?.running || 0);
+      const version = data.version ? `v${esc(String(data.version))}` : '-';
+      const pid = Number(data.pid || 0) || '-';
+      const connectorState = data.connector?.state ? esc(String(data.connector.state)) : '-';
+      const lastHeartbeat = data.connector?.lastHeartbeatAt ? esc(String(data.connector.lastHeartbeatAt)) : '-';
+      const lastError = data.connector?.lastError ? esc(String(data.connector.lastError)) : '';
+      const replaced = data.binaryReplaced === true
+        ? `<div class="ba-daemon__warn">${t('磁盘上的 Blora 二进制已更新，当前 daemon 仍在运行旧版本，重启后生效。')}</div>`
+        : '';
+      const errorRow = lastError ? `<span>${t('最近错误')}</span><span class="ba-daemon__error">${lastError}</span>` : '';
+      panel.innerHTML = `<div class="ba-daemon__head"><strong>${esc(connector.name || data.connector?.name || t('本机 daemon'))}</strong><span class="ba-daemon__state" data-tone="${tone}">${stateText}</span><span class="ba-daemon__spacer"></span><button type="button" class="blora-button" data-variant="outline" data-size="sm" data-daemon-refresh>${t('刷新')}</button><button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-daemon-close>${t('收起')}</button></div>`
+        + replaced
+        + `<div class="ba-daemon__grid">`
+        + `<span>${t('版本')}</span><span>${version} · PID ${esc(String(pid))}</span>`
+        + `<span>${t('运行时长')}</span><span>${esc(uptime)}</span>`
+        + `<span>${t('活跃运行')}</span><span>${running} · ${t('会话总数')} ${total}</span>`
+        + `<span>${t('连接状态')}</span><span>${connectorState} · ${t('最后心跳')} ${lastHeartbeat}</span>`
+        + errorRow
+        + `</div>`;
+    },
+
+    formatUptime(ms) {
+      if (!Number.isFinite(ms) || ms <= 0) return '-';
+      const totalSeconds = Math.floor(ms / 1000);
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor((totalSeconds % 86400) / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      if (days) return `${days}d ${hours}h ${minutes}m`;
+      if (hours) return `${hours}h ${minutes}m`;
+      if (minutes) return `${minutes}m ${seconds}s`;
+      return `${seconds}s`;
     },
 
     async openConnectorManager() {

@@ -23,6 +23,7 @@ const REQUEST_SOURCES = Object.freeze({
   HERMES: 'hermes',
   OPENCLAW: 'openclaw',
   DEEPSEEK: 'deepseek_harness',
+  BLORA: 'blora_agent',
   UNKNOWN: 'unknown',
 });
 
@@ -36,6 +37,7 @@ const HARNESS_SOURCES = Object.freeze([
   REQUEST_SOURCES.HERMES,
   REQUEST_SOURCES.OPENCLAW,
   REQUEST_SOURCES.DEEPSEEK,
+  REQUEST_SOURCES.BLORA,
 ]);
 
 const HARNESS_SOURCE_SET = new Set(HARNESS_SOURCES);
@@ -49,6 +51,7 @@ const LABELS = Object.freeze({
   hermes: 'Hermes',
   openclaw: 'OpenClaw',
   deepseek_harness: 'DeepSeek Harness',
+  blora_agent: 'Blora Agent',
   unknown: '未知/其他',
 });
 
@@ -61,6 +64,7 @@ const BADGE_COLORS = Object.freeze({
   hermes: '#ec4899',
   openclaw: '#0ea5e9',
   deepseek_harness: '#4d6bfe',
+  blora_agent: '#7c5cff',
   unknown: 'var(--muted-foreground)',
 });
 
@@ -601,6 +605,9 @@ function detectFromHeadersOnly(headers = {}, metadata = {}) {
   if (/^deepseek(?:[-_]?harness)?(?:[-_/]|$)/i.test(explicit) || /^dsh(?:[-_/]|$)/i.test(explicit)) {
     return REQUEST_SOURCES.DEEPSEEK;
   }
+  if (/^blora(?:[-_]?agent)?(?:[-_/]|$)/i.test(explicit)) {
+    return REQUEST_SOURCES.BLORA;
+  }
 
   const originator = header(headers, 'originator');
   if (/^openclaw(?:$|[_-])/i.test(originator)) return REQUEST_SOURCES.OPENCLAW;
@@ -676,6 +683,9 @@ function detectFromUserAgent(headers = {}) {
     /^codex(?:$|[\s/_-])/i.test(ua)
   ) {
     return REQUEST_SOURCES.CODEX;
+  }
+  if (/(?:^|[\s/;])blora-agent(?:\/|\s|$)/i.test(ua) || /^blora(?:$|[\s/])/i.test(ua)) {
+    return REQUEST_SOURCES.BLORA;
   }
   if (/(?:^|[\s/;])opencode\//i.test(ua) || /^opencode(?:$|[\s/])/i.test(ua)) {
     return REQUEST_SOURCES.OPENCODE;

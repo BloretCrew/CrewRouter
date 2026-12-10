@@ -191,6 +191,31 @@ async function main() {
   assert.doesNotMatch(singleThinkingHtml, /已深度思考/);
   page.messages = [];
 
+  // Daemon uptime formatting is shared by the status panel.
+  assert.equal(page.formatUptime(0), '-');
+  assert.equal(page.formatUptime(90_000), '1m 30s');
+  assert.equal(page.formatUptime(3_600_000), '1h 0m');
+  assert.equal(page.formatUptime(90_061_000), '1d 1h 1m');
+
+  const daemonPanel = { hidden: true, innerHTML: '', dataset: {} };
+  const originalGetElementById = context.document.getElementById;
+  context.document.getElementById = (id) => (id === 'baDaemonPanel' ? daemonPanel : null);
+  page.renderDaemonPanel({ id: 'conn_1', name: 'dev-box' }, {
+    version: '27.0.0', pid: 42, uptimeMs: 90_000, binaryReplaced: false,
+    sessions: { total: 3, running: 1 },
+    connector: { connected: true, state: 'online', lastHeartbeatAt: '2026-12-10T00:00:00Z' },
+  });
+  assert.match(daemonPanel.innerHTML, /v27\.0\.0/);
+  assert.match(daemonPanel.innerHTML, /PID 42/);
+  assert.match(daemonPanel.innerHTML, /1m 30s/);
+  assert.match(daemonPanel.innerHTML, /1 · 会话总数 3/);
+  page.renderDaemonPanel({ id: 'conn_1', name: 'dev-box' }, {
+    version: '27.0.0', pid: 42, uptimeMs: 1000, binaryReplaced: true,
+    sessions: { total: 0, running: 0 }, connector: { connected: false, state: 'offline' },
+  });
+  assert.match(daemonPanel.innerHTML, /磁盘上的 Blora 二进制已更新/);
+  context.document.getElementById = originalGetElementById;
+
   // Slash commands are handled locally and never become model prompts.
   page.models = [{ id: 'model-1', name: 'Model One' }];
   page.connectorById = () => null;

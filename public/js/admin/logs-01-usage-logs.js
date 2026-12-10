@@ -33,6 +33,7 @@
         hermes: { label: 'Hermes', color: 'var(--pink)' },
         openclaw: { label: 'OpenClaw', color: 'var(--chart-1)' },
         deepseek_harness: { label: 'DeepSeek Harness', color: 'var(--brand-blue)' },
+        blora_agent: { label: 'Blora Agent', color: '#7c5cff' },
         unknown: { label: t('未知/其他'), color: 'var(--muted-foreground)' }
       };
       const meta = map[s] || map.unknown;

@@ -349,7 +349,7 @@ Object.assign(AdminPoliciesApp.prototype, {
 
   _conditionSummary(conditions = {}) {
     const parts = [];
-    const clients = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek', unknown: t('未知客户端') };
+    const clients = { claude_code: 'Claude Code', codex: 'Codex', grok: 'Grok', opencode: 'OpenCode', qwen_code: 'Qwen Code', hermes: 'Hermes', openclaw: 'OpenClaw', deepseek_harness: 'DeepSeek', blora_agent: 'Blora Agent', unknown: t('未知客户端') };
     if (conditions.clients?.length) parts.push(`${t('客户端:')} ${conditions.clients.map(c => clients[c] || c).join('/')}`);
     if (conditions.models?.length) parts.push(`${t('模型:')} ${conditions.models.join('/')}`);
     if (conditions.ips?.length) parts.push(`IP: ${conditions.ips.join('/')}`);

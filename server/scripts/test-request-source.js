@@ -36,6 +36,11 @@ const cases = [
   [{ 'x-deepseek-harness-user-id': 'anon-1', 'user-agent': 'node' }, 'deepseek_harness'],
   [{ 'x-crewrouter-client': 'dsh' }, 'deepseek_harness'],
 
+  // Blora Agent must not be reported as DeepSeek Harness.
+  [{ 'x-crewrouter-client': 'blora' }, 'blora_agent'],
+  [{ 'x-crewrouter-client': 'blora-agent' }, 'blora_agent'],
+  [{ 'user-agent': 'blora-agent/0.1' }, 'blora_agent'],
+
   // unknown
   [{ 'user-agent': 'OpenAI-Python/1.0.0' }, 'unknown'],
   [{}, 'unknown'],
@@ -50,6 +55,16 @@ for (const [headers, expected] of cases) {
     `headers=${JSON.stringify(headers)} expected=${expected} got=${detectRequestSource(headers)}`
   );
 }
+
+// Explicit x-crewrouter-client wins over a misleading prompt identity.
+assert.strictEqual(
+  detectRequestSource(
+    { 'x-crewrouter-client': 'blora' },
+    {},
+    { messages: [{ role: 'system', content: 'You are an AI agent powered by DeepSeek Harness.' }] }
+  ),
+  'blora_agent'
+);
 
 // ——— 提示词指纹 ———
 assert.strictEqual(

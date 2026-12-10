@@ -72,6 +72,75 @@
   color: var(--blora-color-danger, #a22);
 }
 
+.ba-daemon {
+  margin: 6px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--blora-color-border, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--blora-color-text-muted, var(--muted-foreground)) 6%, transparent);
+  font-size: 12px;
+}
+
+.ba-daemon__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ba-daemon__head strong { font-size: 13px; }
+.ba-daemon__spacer { flex: 1; }
+
+.ba-daemon__state {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.ba-daemon__state[data-tone="normal"] {
+  background: color-mix(in srgb, var(--blora-color-status-success, #2a2) 14%, transparent);
+  color: var(--blora-color-status-success, #1a7f37);
+}
+
+.ba-daemon__state[data-tone="danger"] {
+  background: color-mix(in srgb, var(--blora-color-status-danger, #c33) 14%, transparent);
+  color: var(--blora-color-status-danger, #c33);
+}
+
+.ba-daemon__grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  line-height: 1.55;
+}
+
+.ba-daemon__grid > span:nth-child(odd) {
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  white-space: nowrap;
+}
+
+.ba-daemon__grid > span:nth-child(even) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ba-daemon__muted {
+  padding: 2px 0;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+}
+
+.ba-daemon__warn {
+  margin-bottom: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--blora-color-status-warning, #d39e00) 12%, transparent);
+  color: var(--blora-color-status-warning, #8a6d00);
+}
+
+.ba-daemon__error { color: var(--blora-color-status-danger, #c33); }
+
 .ba-connector-management {
   display: flex;
   flex-direction: column;
@@ -780,6 +849,18 @@
   font-family: var(--lg-font-mono);
   font-size: 12px;
   line-height: 1.5;
+}
+.lg-page.blora-agent-page .ba-daemon {
+  margin: 8px 12px 0;
+  border-color: var(--lg-glass-border);
+  background: var(--lg-card-bg);
+  color: var(--lg-fg);
+}
+.lg-page.blora-agent-page .ba-daemon__grid > span:nth-child(odd),
+.lg-page.blora-agent-page .ba-daemon__muted { color: var(--lg-fg-tertiary); }
+.lg-page.blora-agent-page .ba-daemon__state[data-tone="normal"] {
+  background: color-mix(in srgb, var(--blora-color-status-success, #2a2) 16%, transparent);
+  color: var(--blora-color-status-success, #2a2);
 }
 .lg-page.blora-agent-page .ba-card__actions { gap: 8px; margin-block-start: 10px; }
 /* 本机会话时间线：工具/思考摘要行 */
