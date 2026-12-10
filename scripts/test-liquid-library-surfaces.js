@@ -89,6 +89,25 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
       const header = document.querySelector('#modelLibraryPage.active > .model-library-header');
       return header && getComputedStyle(header).backdropFilter.includes('url(');
     });
+    const nav = page.locator('.sidebar .business-sidebar-navigation a.blora-sidebar-nav__link:visible');
+    const first = nav.filter({ hasText: '模型库' }).first();
+    const second = nav.filter({ hasText: /API Key/ }).first();
+    const drag = await first.evaluate(link => {
+      const event = new DragEvent('dragstart', { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    assert.equal(drag, true, 'sidebar prevents native URL drag');
+    const a = await first.boundingBox(), b = await second.boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector('#apiKeysPage')?.classList.contains('active'));
+    await page.keyboard.press('Tab');
+    await second.focus();
+    const outline = await second.evaluate(el => getComputedStyle(el).outlineStyle);
+    assert.equal(outline, 'solid', 'selected sidebar keyboard focus remains visible');
     await page.evaluate(() => {
       const select = document.createElement('select');
       select.id = 'fixture-native-select'; select.name = 'model'; select.setAttribute('aria-label', 'Model');

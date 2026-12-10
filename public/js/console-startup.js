@@ -3,6 +3,10 @@
   'use strict';
   const root = document.documentElement;
   root.dataset.consoleBoot = 'loading';
+  // Respond to back/forward cache restores without showing a second skeleton.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && root.dataset.consoleBoot === 'ready') window.dispatchEvent(new Event('crewrouter:page'));
+  });
   let signedIn;
   let chart;
   function user() {
@@ -43,12 +47,34 @@
     });
     return chart;
   }
+  let revealQueued = false;
   function ready() {
-    if (root.dataset.consoleBoot === 'ready') return;
-    root.dataset.consoleBoot = 'ready';
+    if (root.dataset.consoleBoot === 'ready' || revealQueued) return;
+    revealQueued = true;
+    // Inline navigation upgrades at DOMContentLoaded; the Liquid skin queues
+    // its initial activation from the same event. Do not reveal a partial shell.
+    const reveal = () => requestAnimationFrame(() => {
+      clearTimeout(fallback);
+      root.dataset.consoleBoot = 'ready';
+      document.querySelector('.cr-console-loading')?.remove();
+      window.dispatchEvent(new Event('crewrouter:page'));
+    });
+    const afterDom = () => {
+      let timer;
+      const finish = () => {
+        clearTimeout(timer);
+        document.removeEventListener('crewrouter:skin', finish);
+        reveal();
+      };
+      if (window.CrewRouterThemes?.active || !document.querySelector('link[data-crewrouter-skin]')) { reveal(); return; }
+      document.addEventListener('crewrouter:skin', finish, { once: true });
+      timer = setTimeout(finish, 400);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', afterDom, { once: true });
+    else setTimeout(afterDom, 0);
   }
   const fallback = setTimeout(() => {
     if (root.dataset.consoleBoot === 'loading') root.dataset.consoleBoot = 'waiting';
   }, 8000);
-  window.CrewRouterConsoleBoot = Object.freeze({ user, updateAvatar, loadChart, ready() { clearTimeout(fallback); ready(); } });
+  window.CrewRouterConsoleBoot = Object.freeze({ user, updateAvatar, loadChart, ready });
 })();

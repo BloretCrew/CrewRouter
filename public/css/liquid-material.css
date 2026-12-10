@@ -11,15 +11,27 @@
 }
 [data-liquid-settings] select, [data-skin-picker] select { width: min(100%, 12rem); }
 
-/* Render a deliberate first paint while shell, identity and components initialize. */
-.cr-console-loading, .cr-console-loading__retry { display: none; }
-:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) :is(.main-content > .page, .business-sidebar-navigation, .sidebar .theme-toggle) { display: none !important; }
-:root:is([data-console-boot="loading"], [data-console-boot="waiting"]) .cr-console-loading {
-  display: flex; align-items: center; gap: 10px; padding: 18px 20px;
-  min-height: 68px; border-radius: 22px; background: var(--g-tint-bar); color: var(--text-2);
+/* Text controls size to their label, even when a late legacy reset or a
+ * fixed-size action rule would otherwise erase the inline padding. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-button:not([data-size="icon"], [data-icon], .btn-icon, .modal-close, .model-action-icon, [data-block], [data-full-width]) {
+  box-sizing: border-box;
+  min-inline-size: min-content;
+  max-inline-size: 100%;
+  block-size: auto;
+  max-block-size: none;
+  min-block-size: var(--blora-button-height, 34px);
+  padding-block: 5px;
+  padding-inline: var(--lg-button-gutter, 14px);
+  border-radius: 999px;
+  line-height: 1.2;
 }
-:root[data-console-boot="waiting"] .cr-console-loading__retry { display: inline; margin-inline-start: auto; color: var(--accent-ink); }
-.cr-console-loading__mark { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-button[data-size="xs"] { --lg-button-gutter: 10px; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-button[data-size="sm"] { --lg-button-gutter: 12px; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-button[data-variant="text"] { --lg-button-gutter: 8px; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-button:is([data-block], [data-full-width]) { padding-inline: 14px; }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.modal-footer, .dialog-actions, [slot="footer"], .cell-actions, .binding-empty) { flex-wrap: wrap; }
+:root[data-skin="liquid"] :is(.binding-empty-actions, .binding-empty, .lg-performance-actions) > .blora-button:not([data-size="icon"]) { padding-inline: 16px; }
+
 :where(blora-select):not(:defined) > blora-option { display: none !important; }
 :where(blora-select):not(:defined) { display: inline-block; min-height: 34px; }
 #userAvatar[hidden], #userAvatarInitial[hidden] { display: none !important; }
@@ -32,7 +44,7 @@
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger) {
   box-sizing: border-box; inline-size: 100%; min-height: 34px;
-  border: 0; border-radius: 12px; background: var(--field); color: var(--lg-fg);
+  border: 0; border-radius: 999px; background: var(--field); color: var(--lg-fg);
   padding-inline: 13px 32px; box-shadow: inset 0 0 0 .5px var(--line-strong);
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):hover { background: var(--field-hover); }
@@ -73,7 +85,24 @@
 :root[data-skin="liquid"] .lg-native-select-popup [aria-selected="true"]::before { content: '✓'; position: absolute; inset-inline-start: 12px; }
 :root[data-skin="liquid"] blora-select::part(option):is([data-active], :hover):not([aria-disabled="true"]),
 :root[data-skin="liquid"] .lg-native-select-popup [role="option"]:is([data-active], :hover):not([aria-disabled="true"]) { background: var(--accent); color: var(--on-accent); }
-:root[data-skin="liquid"] select[data-liquid-native-open] { border-radius: 12px; }
+:root[data-skin="liquid"] select:not([multiple], [size]:not([size="1"]), [data-native-select]) {
+  box-sizing: border-box; min-height: 34px; border-radius: 999px;
+  padding-block: 5px; padding-inline: 13px 32px;
+  border: 0; background-color: var(--field); color: var(--lg-fg);
+  box-shadow: inset 0 0 0 .5px var(--line-strong);
+}
+:root[data-skin="liquid"] select:is([data-liquid-native-open], :focus-visible) {
+  background-color: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
+}
+:root[data-skin="liquid"] blora-select::part(trigger) { border-radius: 999px; }
+/* Part pseudo-classes must follow ::part directly. Split rules so the
+ * native fallback selectors cannot invalidate the entire selector list. */
+:root[data-skin="liquid"] blora-select::part(option):hover { background: var(--accent); color: var(--on-accent); }
+:root[data-skin="liquid"] [data-liquid-menu-plate],
+:root[data-skin="liquid"] blora-select::part(popup):popover-open {
+  border-radius: 20px; padding: 8px; background: var(--g-tint-menu-dense);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)); backdrop-filter: var(--lens, var(--g-fallback-menu));
+}
 :root[data-skin="liquid"][data-translucency="off"] blora-select::part(popup),
 :root[data-skin="liquid"][data-liquid-perf-overlays="true"] blora-select::part(popup),
 :root[data-skin="liquid"][data-translucency="off"] :is(.lg-native-select-popup, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu, [data-liquid-surface="menu"]),
@@ -93,6 +122,7 @@
 
 /* Shared filter controls follow the same field, button and selection materials. */
 :root[data-skin="liquid"] .ml-filter-shell {
+  gap: 10px; padding: 10px 12px;
   border: 0; background: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
@@ -106,16 +136,30 @@
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-view-toggle { background: var(--field); box-shadow: inset 0 1px 2px var(--line); }
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-view-btn.is-active { background: var(--selection-glass); box-shadow: var(--selection-glass-shadow); color: var(--lg-fg); }
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-view-toggle[data-indicator] .ml-filter-view-btn.is-active { background: none; box-shadow: none; }
-:root[data-skin="liquid"] .ml-filter-shell .ml-filter-advanced-grid { border-color: var(--line); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-advanced-grid { gap: 10px; padding-block-start: 9px; border-color: var(--line); }
 :root[data-skin="liquid"] [data-cr-count-duplicate] { display: none !important; }
 :root[data-skin="liquid"][data-translucency="off"] :is(.cr-health-pill, .ml-filter-shell),
 :root[data-skin="liquid"][data-liquid-perf-panels="true"] :is(.cr-health-pill, .ml-filter-shell) { background-color: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* Full optical plate for the section background; rows, charts and cards stay in one paint plane. */
-:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]) {
-  background: color-mix(in oklch, var(--sheet) 43%, var(--g-tint)); border: 0;
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]),
+:root[data-skin="liquid"] .lg-page.active [data-liquid-surface="empty"] {
+  background: var(--g-tint); border: 0;
   box-shadow: var(--g-depth), var(--shadow-win);
   -webkit-backdrop-filter: var(--lens, none); backdrop-filter: var(--lens, none);
+}
+:root[data-skin="liquid"] .lg-page.active .up-empty-glass {
+  border-radius: var(--lg-radius-panel);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
+  min-height: 160px;
+  padding: clamp(18px, 3vw, 30px);
+}
+:root[data-skin="liquid"] .up-empty-glass :is(.blora-empty, .blora-table-empty) {
+  min-height: 0; padding: 0; background: transparent; box-shadow: none; border: 0;
+}
+:root[data-skin="liquid"][data-translucency="off"] .lg-page.active [data-liquid-surface="empty"],
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] .lg-page.active [data-liquid-surface="empty"] {
+  background-color: var(--sheet); backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 /* Model library: share the binding panel recipe across all three outer surfaces. */
 :root[data-skin="liquid"] :is(#modelLibraryPage, #adminModelLibraryPage).active > [data-liquid-surface="panel"] {
@@ -148,6 +192,22 @@
   :root[data-skin="liquid"] #adminModelLibraryPage .ml-model-quota-section-header { flex-wrap: wrap; }
 }
 
+/* Allow mouse scrubbing without starting the browser's draggable URL badge.
+ * Keep touch scrolling, native middle-click and keyboard navigation intact. */
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) a.blora-sidebar-nav__link,
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) a.blora-sidebar-nav__link * {
+  -webkit-user-drag: none; user-select: none;
+}
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link:focus-visible {
+  outline: 2px solid var(--lg-accent-ink); outline-offset: -3px; z-index: 4;
+}
+:root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link[aria-current="page"]:focus-visible {
+  outline-offset: -4px; box-shadow: inset 0 0 0 3px var(--sheet);
+}
+@media (forced-colors: active) {
+  :root[data-skin="liquid"] :is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) .blora-sidebar-nav__link:focus-visible { outline-color: Highlight; }
+}
+
 /* Sign out is quiet chrome, not a pre-painted destructive square. */
 :root[data-skin="liquid"] .sidebar-footer #logoutBtn {
   display: inline-grid; place-items: center; flex: 0 0 36px; inline-size: 36px; block-size: 36px; min-height: 36px;
@@ -173,6 +233,14 @@
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(header) { padding: 16px 20px 8px; }
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(body) { padding: 10px 20px 16px; }
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(footer) { padding: 4px 20px 18px; }
+:root[data-skin="liquid"] blora-dialog.lg-usage-detail::part(panel) {
+  width: min(760px, calc(100vw - 28px)); max-height: min(760px, calc(100dvh - 28px));
+  border-radius: 28px;
+}
+:root[data-skin="liquid"] blora-dialog.lg-usage-detail::part(body) { padding: 6px 20px 18px; }
+:root[data-skin="liquid"] .lg-usage-detail #usageDetailContent {
+  min-width: 0; padding: 8px 14px; border-radius: 16px; background: color-mix(in oklch, var(--sheet) 30%, transparent);
+}
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(close-button) { border: 0; box-shadow: none; background: var(--hover); }
 :root[data-skin="liquid"] blora-dialog.lg-scope::part(close-button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 :root[data-skin="liquid"] blora-dialog.lg-scope > .modal-content :is(.modal-header, .modal-footer) { border: 0; background: transparent; }
@@ -189,11 +257,17 @@
 .lg-performance-row > div:first-child { display: grid; gap: 3px; flex: 1 1 180px; min-width: 0; }
 .lg-performance-row small, .lg-performance-intro { color: var(--lg-fg-secondary); font-size: 12px; }
 .lg-performance-actions { display: inline-flex; align-items: center; gap: 12px; }
-.lg-performance-layer { padding: 0; border: 0; border-radius: 32px; width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: visible; background: transparent; color: var(--lg-fg); }
+.lg-performance-layer:not([open]) { display: none; }
+:root[data-skin="liquid"] .lg-performance-layer[open] {
+  position: fixed; inset: 0; margin: auto; block-size: fit-content;
+  padding: 0; border: 0; border-radius: 32px; width: min(540px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  overflow: hidden; background: transparent; color: var(--lg-fg);
+}
 .lg-performance-layer::backdrop { background: var(--lg-scrim); }
 .lg-performance-panel { display: grid; gap: 2px; padding: 20px 22px; border-radius: inherit; background: var(--g-tint-menu); box-shadow: var(--g-depth), var(--shadow-float); backdrop-filter: var(--lens, var(--g-fallback-menu)); max-height: calc(100dvh - 24px); overflow: auto; }
 .lg-performance-panel h3, .lg-performance-panel p { margin: 0; }
 .lg-performance-panel h3 { font-size: 18px; }
+.lg-performance-panel h3[tabindex="-1"]:focus { outline: none; }
 .lg-performance-intro { margin-block: 4px 6px !important; }
 .lg-performance-panel .lg-performance-done { justify-self: end; margin-top: 12px; }
 .lg-performance-segmented { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; }

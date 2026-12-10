@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-console-boot="loading">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -25,11 +25,12 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <script src="/js/console-startup.js?v=2"></script>
+  <link rel="stylesheet" href="/css/console-startup.css?v=2">
+  <script src="/js/console-startup.js?v=3"></script>
   <link rel="stylesheet" href="/vendor/blora-2.1.0/blora.flat.css?v=1">
   <link rel="stylesheet" href="/vendor/blora-2.1.0/tokens.dark.css?v=2.1.0">
   <script src="/vendor/blora-2.1.0/blora.global.js?v=2.1.0" defer></script>
-  <script src="/js/blora-foundation.js?v=cr-liquid-7" defer></script>
+  <script src="/js/blora-foundation.js?v=cr-liquid-9" defer></script>
   <script src="/js/blora-dialog.js?v=lg-5" defer></script>
   <link rel="stylesheet" href="/css/themes.css?v=20261206a">
   <link rel="stylesheet" href="/css/model-identity.css?v=1">
@@ -37,24 +38,24 @@
   <link rel="stylesheet" href="/css/provider-model-picker.css?v=restore-0930-unified-20261003">
   <link rel="stylesheet" href="/css/main.css?v=ml-reset-20261025">
   <link rel="stylesheet" href="/css/sidebar-blora.css?v=mobile-sidebar-avatar-20261018">
-  <link rel="stylesheet" href="/css/console-blora.css?v=cr-liquid-7">
+  <link rel="stylesheet" href="/css/console-blora.css?v=cr-liquid-9">
   <link rel="stylesheet" href="/css/badges-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/progress-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/sliders-blora.css?v=page3-step2b">
   <link rel="stylesheet" href="/css/toggles-blora.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/my-upstream.css?v=lg-3">
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-7">
-  <script src="/js/theme-runtime.js?v=cr-liquid-7" defer></script>
-  <script src="/js/liquid-optics.js?v=cr-liquid-7" defer></script>
-  <script src="/js/liquid-switch.js?v=cr-liquid-7" defer></script>
-  <script src="/js/liquid-glass.js?v=cr-liquid-7" defer></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-glass.css?v=cr-liquid-9">
+  <script src="/js/theme-runtime.js?v=cr-liquid-9" defer></script>
+  <script src="/js/liquid-optics.js?v=cr-liquid-9" defer></script>
+  <script src="/js/liquid-switch.js?v=cr-liquid-9" defer></script>
+  <script src="/js/liquid-glass.js?v=cr-liquid-9" defer></script>
   <link rel="stylesheet" href="/css/popup-notices.css?v=lg-7">
-  <link rel="stylesheet" href="/css/model-library-console.css?v=cr-liquid-7">
+  <link rel="stylesheet" href="/css/model-library-console.css?v=cr-liquid-9">
   <link rel="stylesheet" href="/css/model-library-filter.css?v=rewrite-20261208">
   <link rel="stylesheet" href="/css/api-keys.css?v=api-key-search-20261121">
   <link rel="stylesheet" href="/css/config-dialog-blora.css?v=lg-20261206">
   <link rel="stylesheet" href="/css/stats-blora.css?v=lg-10">
-  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-7">
+  <link rel="stylesheet" href="/css/stats-bento-desktop.css?v=cr-liquid-9">
   <link rel="stylesheet" href="/css/multi-dimension-chart.css?v=quota-additive-20261012">
   <link rel="stylesheet" href="/css/project-work.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/project-work-blora.css?v=lg-7">
@@ -64,7 +65,7 @@
   <link rel="stylesheet" href="/css/audit-logs-blora.css?v=lg-9">
   <link rel="stylesheet" href="/css/settings.css?v=restore-0930-20261003">
   <link rel="stylesheet" href="/css/admin-policies-blora.css?v=policy-20261113">
-  <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-7">
+  <link rel="stylesheet" href="/css/settings-blora.css?v=cr-liquid-9">
   <link rel="stylesheet" href="/css/sessions-blora.css?v=lg-10">
   <link rel="stylesheet" href="/css/blora-agent.css?v=agent-connectors-20261206">
   <link rel="stylesheet" href="/css/prompts-blora.css?v=lg-9">
@@ -83,12 +84,23 @@
   <link rel="stylesheet" href="/css/quota-cycle-report.css?v=request-cycles-20261012">
   <script src="/js/oauth-client-icon.js" defer></script>
   <link rel="stylesheet" href="/css/fluent-icons.css">
-  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-7">
+  <link rel="stylesheet" href="/css/mobile-tabbar.css?v=cr-liquid-9">
   <link rel="stylesheet" href="/css/mobile-pages.css?v=mobile-pages-20261207b">
   <script src="/js/vendor/fluent-icons.js" defer></script>
-  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-7">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="/css/liquid-material.css?v=cr-liquid-9">
 </head>
 <body class="blora-page">
+  <div class="cr-console-loading" role="status" aria-live="polite">
+    <div class="cr-console-loading__nav">
+      <strong class="cr-console-loading__brand"><img src="/icon-192.png" alt="">CrewRouter</strong>
+      <div class="cr-console-loading__lines" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div class="cr-console-loading__main">
+      <div class="cr-console-loading__row"><strong data-i18n="控制台">控制台</strong><span data-i18n="正在加载控制台…">正在加载控制台…</span></div>
+      <div class="cr-console-loading__lines" aria-hidden="true"><i></i><i></i><i></i></div>
+      <a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a>
+    </div>
+  </div>
   <!-- 移动端顶部导航栏 -->
   <div class="mobile-topbar">
     <button class="mobile-hamburger" id="sidebarToggle" aria-label="打开菜单" data-i18n-title="打开菜单" data-i18n-aria-label="打开菜单">
@@ -213,11 +225,6 @@
 
     <!-- 主内容区 -->
     <main class="main-content">
-      <div class="cr-console-loading" role="status">
-        <span class="cr-console-loading__mark" aria-hidden="true"></span>
-        <span data-i18n="正在加载界面…">正在加载界面…</span>
-        <a class="cr-console-loading__retry" href="" data-i18n="刷新重试">刷新重试</a>
-      </div>
       <div class="mobile-large-title" id="mobileLargeTitle" aria-hidden="true"></div>
       <div class="content-header">
         <h1 id="pageTitle"><span data-i18n="控制台">控制台</span></h1>
@@ -2487,7 +2494,7 @@
   <script src="/js/vendor/marked.min.js?v=restore-0930-20261003" defer></script>
   <script src="/js/edition-badge.js?v=restore-0930-20261003" defer></script>
   <script src="/js/quota-cycle-report.js?v=policy-20261113" defer></script>
-  <script src="/js/provider-quota-stats.js?v=cr-liquid-7" defer></script>
+  <script src="/js/provider-quota-stats.js?v=cr-liquid-9" defer></script>
   <script src="/js/multi-dimension-chart.js?v=lg-4" defer></script>
   <script src="/js/model-identity.js?v=1" defer></script>
   <script src="/js/provider-model-picker.js?v=restore-0930-unified-20261003" defer></script>
@@ -2495,7 +2502,7 @@
   <script type="module" src="/js/model-trace.js?v=uuid-fallback-20261208"></script>
   <script src="/js/time-format.js?v=policy-20261113" defer></script>
   <script src="/js/suspension-banner.js?v=policy-20261113" defer></script>
-  <script src="/js/app/core.js?v=cr-liquid-7" defer></script>
+  <script src="/js/app/core.js?v=cr-liquid-9" defer></script>
   <script src="/js/app/api-keys-00-oauth-cards.js?v=refactor-20261129" defer></script>
   <script src="/js/app/api-keys-01-tags.js?v=refactor-20261129" defer></script>
   <script src="/js/app/api-keys-02-sort-model-picker.js?v=refactor-20261129" defer></script>
@@ -2509,9 +2516,9 @@
   <script src="/js/app/api-keys-05-inline-rename.js?v=refactor-20261129" defer></script>
   <script src="/js/app/client-config.js?v=lg-20261206" defer></script>
   <script src="/js/app/stats-00-project-work.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/stats-01-overview.js?v=cr-liquid-7" defer></script>
+  <script src="/js/app/stats-01-overview.js?v=cr-liquid-9" defer></script>
   <script src="/js/app/stats-02-trends-leaderboard.js?v=mobile-20261205" defer></script>
-  <script src="/js/stats-bento-desktop.js?v=cr-liquid-7" defer></script>
+  <script src="/js/stats-bento-desktop.js?v=cr-liquid-9" defer></script>
   <script src="/js/stats-mobile-ios27.js?v=20261207b" defer></script>
   <script src="/js/app/stats-03-chart-engine.js?v=mobile-health-20261207a" defer></script>
   <script src="/js/app/stats-04-charts-tables.js?v=refactor-20261129" defer></script>
@@ -2526,8 +2533,8 @@
   <script src="/js/app/security.js?v=account-binding-20261209" defer></script>
   <script src="/js/app/policy-audit.js?v=refactor-20261129" defer></script>
   <script src="/js/app/my-upstream.js?v=refactor-20261129" defer></script>
-  <script src="/js/app/my-team-models.js?v=refactor-20261129" defer></script>
-  <script src="/js/shared/model-library-filter-bar.js?v=cr-liquid-7" defer></script>
+  <script src="/js/app/my-team-models.js?v=cr-liquid-9" defer></script>
+  <script src="/js/shared/model-library-filter-bar.js?v=cr-liquid-9" defer></script>
   <script src="/js/app/model-library-00-core.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-01-filters.js?v=refactor-20261129" defer></script>
   <script src="/js/app/model-library-02-order.js?v=refactor-20261129" defer></script>
@@ -3409,15 +3416,9 @@
   </blora-dialog>
 
   <!-- 调用记录详情 -->
-  <blora-dialog id="usageDetailModal" class="lg-scope" role="dialog" aria-modal="true" aria-labelledby="usageDetailTitle">
-    <span slot="title" id="usageDetailTitle"><span data-i18n="调用详情">调用详情</span></span>
-    <div class="modal-content modal-wide">
-      <div class="modal-header">
-      </div>
-      <div class="modal-body">
-        <div id="usageDetailContent" data-blora-state="loading"></div>
-      </div>
-    </div>
+  <blora-dialog id="usageDetailModal" class="lg-scope lg-usage-detail" size="lg">
+    <span slot="title" data-i18n="调用详情">调用详情</span>
+    <div id="usageDetailContent" data-blora-state="loading"></div>
   </blora-dialog>
 
   <!-- 注入提示词编辑弹窗 -->

@@ -79,8 +79,8 @@
     <path d="M1800 1200H885C1027 1098 1168 992 1311 909C1477 813 1644 774 1800 779Z" ${paint('--wp-6')}/>
   </svg>`;
 
-  /* Wallpaper choice copied from scaffold.js: 主题壁纸 (inline 青灰 SVG) / 原壁纸
-   * (product SVGs) plus CrewRouter 自定义图片。UI 色盘仍固定青灰。 */
+  /* Theme wallpaper follows the UI palette. Original product artwork is a
+   * separate wallpaper mode and never changes the UI palette. */
   const PRODUCT_WALLS = {
     mineral: ['c5b10ba57cdd-wallpaper', '5b4706a8a2f2-wallpaper-dark'],
     ice: ['58170f443f90-ice-wallpaper', '01a5888505fe-ice-wallpaper-dark'],
@@ -90,6 +90,9 @@
     rose: ['1923fad5f421-rose', 'df53c84f18aa-rose-dark'],
   };
   const APPEAR_KEY = 'crewrouter-liquid-appearance';
+  // No original art exists for Crimson; default to Ice on the first switch
+  // to original artwork, but preserve every explicit original-wallpaper choice.
+  const defaultProduct = palette => Object.prototype.hasOwnProperty.call(PRODUCT_WALLS, palette) ? palette : 'ice';
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const filePage = location.protocol === 'file:';
   const appearance = loadAppearance();
@@ -105,7 +108,7 @@
     const legacyOff = saved.reduceEffects === true || saved.glassIntensity === 0 || saved.glassIntensity === '0';
     return {
       wallpaper, custom,
-      product: own(PRODUCT_WALLS, saved.product) ? saved.product : 'mineral',
+      product: own(PRODUCT_WALLS, saved.product) ? saved.product : null,
       palette: own(PALETTES, saved.palette) ? saved.palette : 'ice',
       icons: own(ICONS, saved.icons) ? saved.icons : 'frost',
       // The old motion toggle is now a sub-option, not an independent override.
@@ -134,7 +137,31 @@
     return '';
   }
   const cssUrl = src => `url("${src.replace(/["\\]/g, '\\$&')}")`;
-  const productUrl = (id = appearance.product) => `${assets}${PRODUCT_WALLS[id][isDark() ? 1 : 0]}.svg`;
+  const productUrl = (id = appearance.product || defaultProduct(appearance.palette)) => `${assets}${PRODUCT_WALLS[id][isDark() ? 1 : 0]}.svg`;
+  const palettePreviews = new Map();
+  let previewMaterial = '';
+  function palettePreview(palette) {
+    const key = `${palette}/${isDark()}`;
+    if (palettePreviews.has(key)) return palettePreviews.get(key);
+    const svg = WALLPAPER.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200" ');
+    // Reuse the actual wallpaper geometry and palette tokens in an isolated
+    // SVG document. Do not load the unrelated original artwork as a preview.
+    const tokens = new Set(['--hue', '--chroma', ...WALL_COLORS]);
+    previewMaterial ||= sheets.flatMap(sheet => {
+      try {
+        return [...sheet.sheet.cssRules].flatMap(rule => {
+          if (!rule.selectorText?.startsWith(':root') || !rule.style) return [];
+          const declarations = [...rule.style].filter(prop => tokens.has(prop)).map(prop => `${prop}:${rule.style.getPropertyValue(prop)};`);
+          return declarations.length ? [`${rule.selectorText}{${declarations.join('')}}`] : [];
+        });
+      } catch { return []; }
+    }).join('\n');
+    if (!previewMaterial) return '';
+    const preview = svg.replace('aria-hidden="true">', `aria-hidden="true" data-palette="${palette}" data-theme="${isDark() ? 'dark' : 'light'}"><style>${previewMaterial.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</style>`);
+    const url = cssUrl(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(preview)}`);
+    palettePreviews.set(key, url);
+    return url;
+  }
   const perf = key => appearance.performanceMode && (key === 'overlays' ? appearance.performance.overlayMode === 'tinted' : appearance.performance[key === 'panels' ? 'windowGlass' : key]);
   function applyEffectsState() {
     const data = {
@@ -153,7 +180,8 @@
       ? 'custom'
       : appearance.wallpaper === 'product' ? 'product' : 'theme';
     ROOT.dataset.wallpaper = mode;
-    ROOT.dataset.wallProduct = appearance.product;
+    if (mode === 'product') ROOT.dataset.wallProduct = appearance.product || defaultProduct(appearance.palette);
+    else delete ROOT.dataset.wallProduct;
     if (mode === 'product' || mode === 'custom') {
       const src = mode === 'product' ? productUrl() : appearance.custom;
       const css = cssUrl(filePage && src.startsWith('/assets/wallpapers/') ? `${assets}${src.split('/').pop()}` : src);
@@ -183,6 +211,7 @@
   }
   function setAppearance(patch) {
     const next = normalizeAppearance({ ...appearance, ...patch, v: 3, performance: { ...appearance.performance, ...patch.performance } });
+    if (patch.wallpaper === 'product' && !next.product) next.product = defaultProduct(next.palette);
     if (patch.wallpaper === 'custom' && !next.custom) next.wallpaper = 'custom'; // allow choosing a file before one is saved
     if (JSON.stringify(next) === JSON.stringify(appearance)) return;
     const shouldRefresh = next.performanceMode !== appearance.performanceMode || JSON.stringify(next.performance) !== JSON.stringify(appearance.performance);
@@ -194,7 +223,7 @@
   }
 
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
-  const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"])';
+  const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]), .lg-page.active [data-liquid-surface="empty"]';
   const PERSISTENT_PANELS = `${PAGE_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
   const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
   const MODEL_PICKER_PANELS = '.provider-model-picker-dialog[open], #keyModelsModal[open], #modelPickerModal[open], .model-picker-modal, .key-model-picker-dialog[open]';
@@ -326,7 +355,7 @@
     if (!narrow.matches && !coarse.matches) return false;
     // Explicit glass sections get a lens on touch Chromium too, but only
     // while intersecting the viewport and never in reduced panel mode.
-    if (profile === 'panel' && el.matches('[data-liquid-surface="panel"]')) return false;
+    if (profile === 'panel' && el.matches(PAGE_PANELS)) return false;
     if (profile === 'menu' && (el.matches('.blora-select__popup, .blora-dropdown__menu, .lg-native-select-popup') || el.matches(LEGACY_MENUS))) return false;
     // Limit live refraction to small navigation surfaces on touch/narrow screens.
     return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
@@ -630,15 +659,19 @@
   let drag = null, swallowClick = false;
   const geometry = el => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
 
+  const NAV_LINK = ':is(.business-sidebar-navigation, .mobile-sidebar-drawer-content) a.blora-sidebar-nav__link';
   function onPointerDown(e) {
     if (e.target && e.target.closest && e.target.closest('blora-select, blora-dropdown, blora-popover, blora-datepicker, blora-timepicker, [aria-haspopup], [data-popover-trigger], .blora-tabs__tab, .blora-segmented__item')) {
       scheduleScan();
     }
-    if (e.button !== 0 || e.isPrimary === false || reduced() || perf('droplet') || !(e.target instanceof Element)) return;
+    if (e.button !== 0 || e.isPrimary === false || !(e.target instanceof Element)) return;
+    if ((reduced() || perf('droplet')) && !e.target.closest(NAV_LINK)) return;
     const box = e.target.closest('[data-indicator]');
     if (!box || e.target.closest('.view-tab-close, .view-tab-add')) return;
     const items = [...box.querySelectorAll(IND_ITEM)].filter(el => el.offsetWidth && getComputedStyle(el).display !== 'none');
     if (items.length < 2 || !items.some(el => el.contains(e.target))) return;
+    // Safari and Chromium may start a native URL drag before pointermove.
+    // Cancel only the native drag gesture, never the click/navigation action.
     drag = {
       box, items, id: e.pointerId, x0: e.clientX, y0: e.clientY,
       vertical: box.classList.contains('sidebar-list') || box.closest('blora-tabs[data-orientation="vertical"]'),
@@ -648,7 +681,7 @@
   function onPointerMove(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const { box, items, vertical } = drag;
-    if (!box.isConnected || reduced() || perf('droplet')) { finishDrag(false); return; }
+    if (!box.isConnected) { finishDrag(false); return; }
     if (!drag.active) {
       if (Math.abs(vertical ? e.clientY - drag.y0 : e.clientX - drag.x0) < 5) return;
       drag.active = true;
@@ -656,6 +689,7 @@
       drag.centres = drag.geo.map(g => vertical ? g.y + g.h / 2 : g.x + g.w / 2);
       box.classList.remove('ind-moving-x', 'ind-moving-y');
       box.classList.add('ind-drag');
+      if (e.pointerType === 'mouse') { try { box.setPointerCapture(e.pointerId); } catch { /* Detached pointer. */ } }
       getSelection()?.removeAllRanges();
     }
     e.preventDefault();
@@ -674,7 +708,7 @@
     const now = performance.now();
     if (drag.t) drag.v = drag.v * .6 + (c - drag.c) / Math.max(8, now - drag.t) * .4;
     drag.c = c; drag.t = now;
-    const k = reduced() ? 0 : Math.min(Math.abs(drag.v) * .1, .12);
+    const k = reduced() || perf('droplet') ? 0 : Math.min(Math.abs(drag.v) * .1, .12);
     box.style.setProperty('--ind-along', 1 + k);
     box.style.setProperty('--ind-across', 1 - k * .5);
   }
@@ -683,8 +717,9 @@
   }
   function finishDrag(commit) {
     if (!drag) return;
-    const { box, items, active, centres, c } = drag;
+    const { box, items, active, centres, c, id } = drag;
     drag = null;
+    if (box.hasPointerCapture?.(id)) box.releasePointerCapture(id);
     if (!active) return;
     box.classList.remove('ind-drag');
     box.style.removeProperty('--ind-along');
@@ -750,7 +785,7 @@
     });
   }
   function scheduleWallpaperRaster() {
-    if (!scope || wallpaperFrame || (!LENS && !perf('panels'))) return;
+    if (!scope || wallpaperFrame || (!LENS && !perf('panels')) || consoleStillLoading()) return;
     wallpaperFrame = scope.frame(() => { wallpaperFrame = 0; void rasterizeWallpaper(); });
   }
   async function rasterizeWallpaper() {
@@ -823,9 +858,9 @@
   }
 
   function pickerMarkup() {
-    const thumbs = Object.keys(PRODUCT_WALLS).map(id => {
+    const thumbnails = (ids, source) => ids.map(id => {
       const label = escToast(t(PALETTES[id]));
-      return `<button type="button" class="lg-wall-thumb" data-product="${id}" aria-pressed="${appearance.product === id}" title="${label}" aria-label="${label}"><span>${label}</span></button>`;
+      return `<button type="button" class="lg-wall-thumb" data-${source}="${id}" aria-pressed="false" title="${label}" aria-label="${label}"><span>${label}</span></button>`;
     }).join('');
     return `
       <div class="lg-wall-seg" role="group" aria-label="${t('壁纸')}" data-indicator>
@@ -834,7 +869,8 @@
         <button type="button" data-wall="product">${t('原壁纸')}</button>
         <button type="button" data-wall="custom">${t('自定义')}</button>
       </div>
-      <div class="lg-wall-products" ${appearance.wallpaper === 'product' ? '' : 'hidden'}>${thumbs}</div>
+      <div class="lg-wall-palettes" ${appearance.wallpaper === 'theme' ? '' : 'hidden'}>${thumbnails(Object.keys(PALETTES), 'wall-palette')}</div>
+      <div class="lg-wall-products" ${appearance.wallpaper === 'product' ? '' : 'hidden'}>${thumbnails(Object.keys(PRODUCT_WALLS), 'product')}</div>
       <div class="lg-wall-custom" ${appearance.wallpaper === 'custom' ? '' : 'hidden'}>
         <label class="lg-wall-file blora-button" data-variant="secondary" data-size="sm">
           <input type="file" accept="image/*" hidden>
@@ -860,6 +896,8 @@
         updateIndicators();
         return;
       }
+      const palette = e.target.closest('[data-wall-palette]');
+      if (palette) setAppearance({ wallpaper: 'theme', palette: palette.dataset.wallPalette });
       const product = e.target.closest('[data-product]');
       if (product) setAppearance({ wallpaper: 'product', product: product.dataset.product });
     });
@@ -893,13 +931,19 @@
   function syncPickers() {
     $$('.lg-wall-picker').forEach(host => {
       host.querySelectorAll('[data-wall]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.wall === appearance.wallpaper)));
-      host.querySelectorAll('[data-product]').forEach(b => {
-        b.setAttribute('aria-pressed', String(b.dataset.product === appearance.product));
-        b.style.backgroundImage = cssUrl(productUrl(b.dataset.product));
-      });
+      const palettes = host.querySelector('.lg-wall-palettes');
       const products = host.querySelector('.lg-wall-products');
       const custom = host.querySelector('.lg-wall-custom');
+      if (palettes) palettes.hidden = appearance.wallpaper !== 'theme';
       if (products) products.hidden = appearance.wallpaper !== 'product';
+      for (const b of host.querySelectorAll('[data-wall-palette]')) {
+        b.setAttribute('aria-pressed', String(appearance.wallpaper === 'theme' && b.dataset.wallPalette === appearance.palette));
+        if (appearance.wallpaper === 'theme') b.style.backgroundImage = palettePreview(b.dataset.wallPalette);
+      }
+      for (const b of host.querySelectorAll('[data-product]')) {
+        b.setAttribute('aria-pressed', String(appearance.wallpaper === 'product' && b.dataset.product === (appearance.product || defaultProduct(appearance.palette))));
+        if (appearance.wallpaper === 'product') b.style.backgroundImage = cssUrl(productUrl(b.dataset.product));
+      }
       if (custom) custom.hidden = appearance.wallpaper !== 'custom';
       const box = host.querySelector('[data-indicator]');
       if (box) updateIndicator(box);
@@ -949,6 +993,8 @@
     const panel = document.createElement('section');
     panel.className = 'lg-performance-panel';
     const heading = labelText('h3', '性能优先设置');
+    heading.tabIndex = -1;
+    heading.autofocus = true;
     const intro = document.createElement('p'); intro.className = 'lg-performance-intro';
     panel.append(heading, intro);
     for (const [key, name, hint] of PERF_ROWS) {
@@ -981,7 +1027,13 @@
     scope.listen(close, 'click', () => layer.close());
     scope.listen(layer, 'click', e => { if (e.target === layer) layer.close(); });
     scope.listen(layer, 'close', () => { scheduleScan(); if (openButton.isConnected) openButton.focus(); });
-    scope.listen(openButton, 'click', () => { syncPerformanceControls(); layer.showModal(); scheduleScan(); });
+    scope.listen(openButton, 'click', () => {
+      if (layer.open) return;
+      syncPerformanceControls();
+      layer.showModal();
+      heading.focus({ preventScroll: true });
+      scheduleScan();
+    });
     scope.cleanup(() => { if (layer.open) layer.close(); layer.remove(); });
   }
 
@@ -1026,13 +1078,15 @@
   function mountPickers() {
     mountAppearanceOptions();
     $$('#lgWallpaperPicker, .lg-wallpaper-picker-host').forEach(bindPicker);
+    syncPickers();
     syncPerformanceControls();
   }
 
   /* ---------- Boot ---------- */
   let scanTimer = 0;
+  const consoleStillLoading = () => ROOT.dataset.consoleBoot === 'loading' || ROOT.dataset.consoleBoot === 'waiting';
   function scheduleScan() {
-    if (scanTimer || !scope) return;
+    if (scanTimer || !scope || consoleStillLoading()) return;
     scanTimer = scope.frame(() => {
       scanTimer = 0;
       scanLenses();
@@ -1044,6 +1098,25 @@
 
   function mountAnchoredLayers() {
     const opened = new Map();
+    const selectStyles = new Map();
+    function styleSelect(host) {
+      const root = host.shadowRoot;
+      if (!root || selectStyles.has(host)) return;
+      // A shadow rule can reliably match option attributes and states; a CSS
+      // ::part selector cannot cross into the internal listbox to do that.
+      const sheet = document.createElement('style');
+      sheet.textContent = `
+        .blora-select__popup { outline:0 !important; color:var(--lg-fg); }
+        .blora-select__popup:popover-open { inset:var(--lg-select-top,8px) auto auto var(--lg-select-left,8px) !important; transform:none; }
+        .blora-select__option { line-height:19px; padding:8px 12px 8px 34px; }
+        .blora-select__option[aria-selected="true"] { background:var(--lg-accent-tint); color:var(--lg-accent-ink); }
+        .blora-select__option:is([data-active], :hover):not([aria-disabled="true"]) { background:var(--lg-accent); color:var(--lg-on-accent); }
+        .blora-select__option[aria-selected="true"]::before { content:'✓'; position:absolute; inset-inline-start:12px; color:inherit; }
+        .blora-select__option[aria-disabled="true"] { opacity:.55; }
+      `;
+      root.append(sheet);
+      selectStyles.set(host, sheet);
+    }
     let native = null;
     let optionSerial = 0;
     const triggerFor = host => host.matches('select') ? host : host.matches('blora-select')
@@ -1088,6 +1161,7 @@
       }
       try { popup.hidePopover(); } catch { /* Already closed or disconnected. */ }
       popup.removeAttribute('popover');
+      popup.removeAttribute('data-liquid-menu-plate');
       if (host.matches('select')) popup.remove();
       delete popup.dataset.liquidSide;
       for (const [name, value] of oldStyles) { if (value) popup.style.setProperty(name, value); else popup.style.removeProperty(name); }
@@ -1098,6 +1172,7 @@
       const oldStyles = ['width', 'max-height', '--lg-select-left', '--lg-select-top'].map(name => [name, popup.style.getPropertyValue(name)]);
       popup.setAttribute('popover', 'manual');
       try { popup.showPopover(); } catch { popup.removeAttribute('popover'); return false; }
+      popup.setAttribute('data-liquid-menu-plate', '');
       opened.set(host, { popup, oldStyles });
       place(host, popup);
       scheduleScan();
@@ -1120,12 +1195,13 @@
       const isSelect = host.matches('blora-select');
       const popup = isSelect ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
       if (!popup) return;
-      if (isSelect) syncBloraSelection(host, popup);
+      if (isSelect) { styleSelect(host); syncBloraSelection(host, popup); }
       if (show(host, popup) && isSelect) {
+        registerQueued(popup, 'menu');
         const trigger = triggerFor(host);
         const active = popup.querySelector('[data-active], [aria-selected="true"]');
         if (active) trigger?.setAttribute('aria-activedescendant', active.id);
-      }
+      } else if (opened.has(host)) registerQueued(popup, 'menu');
     }
     const nativeHost = target => target instanceof HTMLSelectElement && !target.multiple && target.size <= 1 && !target.matches(':disabled, [data-native-select]') ? target : null;
     function choose(index) {
@@ -1185,6 +1261,7 @@
       host.dataset.liquidNativeOpen = '';
       host.setAttribute('aria-expanded', 'true');
       host.setAttribute('aria-controls', popup.id);
+      registerQueued(popup, 'menu');
       // Popup options are ephemeral; do not attach one scope listener per opening.
       popup.onpointerdown = e => { if (e.pointerType === 'mouse') e.preventDefault(); };
       popup.onclick = e => { const row = e.target.closest('[data-option-index]'); if (row) choose(Number(row.dataset.optionIndex)); };
@@ -1272,7 +1349,14 @@
     scope.listen(window, 'scroll', align, { passive: true, capture: true });
     scope.listen(window, 'resize', align, { passive: true });
     scope.listen(window.visualViewport, 'resize', align, { passive: true });
-    scope.cleanup(() => { for (const host of opened.keys()) { host.close?.('skin-switch'); demote(host); } });
+    scope.listen(document, 'crewrouter:glass-content', () => {
+      for (const [host, sheet] of selectStyles) if (!host.isConnected) { sheet.remove(); selectStyles.delete(host); }
+    });
+    scope.cleanup(() => {
+      for (const host of opened.keys()) { host.close?.('skin-switch'); demote(host); }
+      for (const sheet of selectStyles.values()) sheet.remove();
+      selectStyles.clear();
+    });
   }
 
   function mount(activeScope) {
@@ -1301,7 +1385,7 @@
       for (const host of adoptedHosts) host.classList.remove('lg-scope');
       adoptedHosts.clear();
       defs?.remove(); defs = null;
-      optics.clearCache();
+      optics.clearCache(); palettePreviews.clear(); previewMaterial = '';
       clearWallpaperRaster(); wallpaperFrame = 0; bakedFrame = 0;
       $('#lg-wallpaper')?.remove();
       toastStackEl?.remove(); toastStackEl = null;
@@ -1317,6 +1401,9 @@
     toastStack();
     scheduleScan();
 
+    scope.listen(document, 'dragstart', e => {
+      if (e.target.closest?.(NAV_LINK)) e.preventDefault();
+    }, true);
     scope.listen(document, 'pointerdown', onPointerDown, { passive: true });
     scope.listen(document, 'click', e => {
       if (e.target.closest?.('blora-dropdown, blora-select, [aria-haspopup], .blora-sidebar-nav__link, .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) scheduleScan();
@@ -1356,7 +1443,7 @@
     [400, 1500].forEach(ms => scope.later(() => { mountPickers(); scheduleScan(); }, ms));
     scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', scheduleScan);
-    scope.listen(window, 'crewrouter:page', scheduleScan);
+    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); scheduleScan(); });
     scope.listen(document, 'crewrouter:glass-content', scheduleScan);
     scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
     scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });

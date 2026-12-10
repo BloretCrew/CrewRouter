@@ -5481,5 +5481,8 @@
   "菜单、下拉框、通知与对话框的渲染方式。": "Rendering for menus, dropdowns, notifications, and dialogs.",
   "关闭水滴的边缘实时折射与拖拽速度形变。": "Disable droplet edge refraction and drag deformation.",
   "跳过视图切换、浮层退场与装饰过渡动效。": "Skip view changes, overlay exits, and decorative transitions.",
-  "简化大半径的多层阴影。": "Simplify large, layered shadows."
+  "简化大半径的多层阴影。": "Simplify large, layered shadows.",
+  "正在加载控制台…": "Loading the console…",
+  "正在加载管理后台…": "Loading the admin console…",
+  "刷新重试": "Reload and try again"
 }

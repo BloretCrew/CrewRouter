@@ -364,7 +364,8 @@ body.blora-page::before { content: none; }
   background: none; color: var(--text-2); font: 500 13px var(--font-sans); cursor: pointer;
 }
 .lg-wall-seg > button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
-.lg-wall-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.lg-wall-products, .lg-wall-palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.lg-wall-picker :is(.lg-wall-products, .lg-wall-palettes, .lg-wall-custom, .lg-wall-error, input[type="file"])[hidden] { display: none !important; }
 .lg-wall-thumb {
   position: relative; aspect-ratio: 16 / 10; overflow: hidden; border: 0; border-radius: 18px;
   background: var(--sheet-2) center / cover no-repeat; box-shadow: inset 0 0 0 .5px var(--line);
