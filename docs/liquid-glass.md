@@ -2,6 +2,7 @@
 
 控制台的 Apple Liquid Glass 直接抄自 `BloraDesign3-ARCHIVE/themes/skins/liquid/`
 （晶液）。光学、令牌、壁纸和水滴都按那套写法挂到 CrewRouter 的 DOM 上。
+本文记录现有设计；与最新 BloraPanel 生产版的差异及迁移建议见[晶液对齐方案](liquid-glass-alignment-plan.md)。
 
 ## 五条规则
 
