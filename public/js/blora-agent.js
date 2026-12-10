@@ -1658,13 +1658,25 @@
           const payload = canonical.payload || {};
           this.localAssistant = '';
           this.localReasoning = '';
-          this.messages.push({
-            role: 'tool',
-            tool_name: payload.tool || 'tool',
-            tool_call_id: payload.call_id || null,
-            tool_calls: { arguments: payload.arguments ?? null, status: 'running' },
-            content: '',
-          });
+          const callId = payload.call_id || null;
+          const existing = callId
+            ? this.messages.find(message => message.role === 'tool'
+              && message.tool_call_id === callId && message.tool_calls?.status === 'running')
+            : null;
+          if (existing) {
+            // Retried model turns can repeat the request for the same call.
+            existing.tool_name = payload.tool || existing.tool_name;
+            existing.tool_calls = { arguments: payload.arguments ?? null, status: 'running' };
+            existing.content = '';
+          } else {
+            this.messages.push({
+              role: 'tool',
+              tool_name: payload.tool || 'tool',
+              tool_call_id: callId,
+              tool_calls: { arguments: payload.arguments ?? null, status: 'running' },
+              content: '',
+            });
+          }
           this.renderThread();
         } else if (canonical.type === 'tool.output' && typeof canonical.payload?.text === 'string') {
           const message = this.findLocalTool(canonical.payload);

@@ -126,13 +126,20 @@ async function main() {
   assert.equal(page.messages.at(-1).role, 'tool');
   assert.equal(page.messages.at(-1).tool_name, 'bash');
   assert.equal(page.messages.at(-1).tool_calls.status, 'running');
+  // A retried request for the same call id updates the existing card.
   page.handleLocalEvent({
     kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 12,
+    event: { type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'ls -la' }, call_id: 'call_1' } },
+  }, 'req_1');
+  assert.equal(page.messages.filter(message => message.role === 'tool').length, 1);
+  assert.deepEqual(page.messages.at(-1).tool_calls.arguments, { command: 'ls -la' });
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 13,
     event: { type: 'tool.output', payload: { text: 'file.txt', call_id: 'call_1' } },
   }, 'req_1');
   assert.equal(page.messages.at(-1).content, 'file.txt');
   page.handleLocalEvent({
-    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 13,
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 14,
     event: { type: 'tool.completed', payload: { tool: 'bash', ok: true, call_id: 'call_1' } },
   }, 'req_1');
   assert.equal(page.messages.at(-1).tool_calls.status, 'succeeded');
@@ -140,7 +147,7 @@ async function main() {
   assert.match(toolHtml, /bash/);
   assert.match(toolHtml, /file\.txt/);
   page.handleLocalEvent({
-    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 14,
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 15,
     event: { type: 'assistant.reasoning', payload: { text: 'thinking' } },
   }, 'req_1');
   assert.equal(page.messages.at(-1).role, 'reasoning');
