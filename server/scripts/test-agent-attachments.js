@@ -10,6 +10,7 @@ const { extractDocumentText, decodeText, sniffImageMime } = require('../utils/do
 const {
   readAgentUploads,
   processUploads,
+  storeAttachment,
   bindAttachments,
   listThreadAttachments,
   deleteAttachment,
@@ -185,6 +186,24 @@ async function main() {
     assert.match(attachmentManifest(uploads.attachments), /prices\.csv/);
     assert.equal(toMessageAttachments(uploads.attachments).length, 2);
     ok('uploads are parsed and stored');
+
+    const fetched = await storeAttachment(pool, {
+      userId: 1,
+      source: 'url',
+      kind: 'url',
+      filename: 'example.com',
+      mime: 'text/html',
+      bytes: null,
+      byteSize: 26,
+      sourceBytes: Buffer.from('<html>price</html>'),
+      extractedText: 'fetched price 1.25 USD',
+      textChars: 21,
+      meta: { url: 'https://example.com/' }
+    });
+    assert.equal(fetched.reused, false);
+    assert.equal(fetched.attachment.source, 'url');
+    assert.equal(fetched.attachment.url, 'https://example.com/');
+    ok('storeAttachment persists fetched URLs');
 
     const search = await executeTool(pool, {
       name: 'search_attachments', arguments: { query: 'GPT-4.1' }

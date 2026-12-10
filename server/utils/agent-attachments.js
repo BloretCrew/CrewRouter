@@ -385,6 +385,7 @@ module.exports = {
     MAX_VISION_BYTES
   },
   AttachmentError,
+  storeAttachment,
   readAgentUploads,
   processUploads,
   bindAttachments,

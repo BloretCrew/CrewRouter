@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { fetchUrlAsAttachment, readBody, FetchError } = require('../utils/agent-fetch');
+const { storeAttachment } = require('../utils/agent-attachments');
 const { executeTool } = require('../utils/agent-tools');
 
 let passed = 0;
@@ -11,6 +12,9 @@ function ok(name) {
 }
 
 async function main() {
+  assert.equal(typeof storeAttachment, 'function');
+  ok('attachment storage is exported for fetched URLs');
+
   await assert.rejects(
     fetchUrlAsAttachment({}, { url: 'http://127.0.0.1/secret', userId: 1, threadId: 1 }),
     error => error instanceof FetchError && error.code === 'fetch_blocked'
