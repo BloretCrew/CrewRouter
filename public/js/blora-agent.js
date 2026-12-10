@@ -2019,6 +2019,18 @@
       if (kind === 'run.status') {
         if (event.status === 'running') {
           this.currentRunId = event.runId || this.currentRunId;
+          if (this.localInterrupted && (!event.requestId || event.requestId === this.localInterrupted)) {
+            this.localInterrupted = null;
+            this.localReviewReady = false;
+          }
+          // Reconciliation after a reconnect restored a run and backfilled
+          // missed events; reload instead of leaving the stale transcript.
+          if (event.recovered && this.localThreadId) {
+            this.loadLocalThread(this.localThreadId).catch(() => {});
+          } else {
+            this.renderConnectorStatus();
+            this.renderThread();
+          }
           return;
         }
         if (['succeeded', 'failed', 'cancelled'].includes(event.status)) {
@@ -2027,6 +2039,10 @@
           this.stopLocalEvents();
           this.localApprovals = [];
           this.localInputs = [];
+          if (event.recovered && this.localThreadId) {
+            this.loadLocalThread(this.localThreadId).catch(() => {});
+            return;
+          }
           this.renderThread();
         }
         return;

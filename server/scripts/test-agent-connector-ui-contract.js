@@ -64,5 +64,7 @@ assert.match(protocolSource, /'events\.history'/,
 const hubSource = fs.readFileSync(path.join(root, 'server/utils/agent-connector-hub.js'), 'utf8');
 assert.match(hubSource, /async importSessionHistory\(/, 'history importer is missing');
 assert.match(hubSource, /notifyHookEvent\(event\)/, 'connector events must feed hook notifications');
+assert.match(hubSource, /_reconcileConnectorRuns/, 'reconnect must reconcile interrupted/running runs');
+assert.match(hubSource, /offlineGraceMs/, 'offline transitions must wait for a reconnect grace window');
 
 console.log('Agent run-location and daemon UI contract: select wiring and daemon relay verified.');

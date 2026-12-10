@@ -128,7 +128,7 @@ async function fixture(cluster) {
 async function main() {
   const cluster = createIsolatedPostgres('connector-hub');
   const pool = await fixture(cluster);
-  const hub = new ConnectorHub(pool);
+  const hub = new ConnectorHub(pool, { reconcileOnHello: false, offlineGraceMs: 60 });
   const server = http.createServer((req, res) => res.end('ok'));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   hub.attach(server);
@@ -304,6 +304,27 @@ async function main() {
     assert.equal((await pool.query("SELECT count(*)::int AS count FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].count, 1);
     assert.equal((await pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].content, 'hello');
 
+    // A quick reconnect must cancel the offline transition: a deploy or
+    // network blip should not turn a live daemon run into manual review.
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_grace', 'run_grace', 'running', $1)`, ['9'.repeat(64)]);
+    const graceWs = await connect(base, token);
+    const graceIo = frameReader(graceWs);
+    hello(graceIo, 'hello_grace');
+    assert.equal((await graceIo.response('hello_grace')).ok, true);
+    graceWs.close();
+    await waitFor(() => graceWs.readyState === WebSocket.CLOSED);
+    const reconnectedWs = await connect(base, token);
+    const reconnectedIo = frameReader(reconnectedWs);
+    hello(reconnectedIo, 'hello_reconnected');
+    assert.equal((await reconnectedIo.response('hello_reconnected')).ok, true);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal((await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_grace'")).rows[0].status, 'running');
+    reconnectedWs.close();
+    await waitFor(() => reconnectedWs.readyState === WebSocket.CLOSED);
+    await pool.query("UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_grace'");
+
     // Legacy connectors relay events without requestId. The hub correlates by
     // runId instead of dropping the transcript.
     await pool.query(`INSERT INTO agent_connector_runs
@@ -365,6 +386,7 @@ async function main() {
       .then(r => r.rows[0]?.count === 1 && r.rows[0]?.status === 'succeeded'));
     toolsWs.close();
     await waitFor(() => toolsWs.readyState === WebSocket.CLOSED);
+    await pool.query("UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_tools'");
 
     // Reasoning must be persisted before the answer it precedes, even when the
     // model emits an empty text delta first, and consecutive reasoning chunks
@@ -396,6 +418,7 @@ async function main() {
     assert.equal(ordered[1].content, 'answer');
     orderWs.close();
     await waitFor(() => orderWs.readyState === WebSocket.CLOSED);
+    await pool.query("UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_order'");
 
     // Binding a session that already has history imports user/assistant rows
     // through events.history without duplicating the CR cursor.
@@ -420,6 +443,34 @@ async function main() {
     assert.deepEqual(importedRows.map(row => row.role), ['user', 'reasoning', 'assistant']);
     assert.equal(importedRows[0].content, 'from tui');
     assert.equal(importedRows[2].content, 'tui answer');
+    // Reconnect reconciliation restores a run that is actually still alive
+    // instead of leaving the thread blocked on manual review.
+    await pool.query(`INSERT INTO agent_connector_runs
+      (thread_id, connector_id, user_id, request_id, run_id, status, prompt_digest)
+      VALUES (1, 'conn_hub', 1, 'req_recovered', 'run_recovered', 'interrupted', $1)`, ['91'.repeat(32)]);
+    const liveConnection = hub.connections.get('conn_hub');
+    const originalRequest = hub.request;
+    hub.request = async (_connectorId, method, params) => {
+      if (method === 'runs.status') {
+        return params.requestId === 'req_recovered'
+          ? { status: 'running', runId: 'run_recovered', lastSequence: 30 }
+          : { status: 'interrupted' };
+      }
+      if (method === 'events.history') return { events: [], lastSequence: 0, hasMore: false };
+      return {};
+    };
+    const recoveredEvent = new Promise(resolve => {
+      const off = hub.subscribe(1, event => {
+        if (!event.recovered || event.requestId !== 'req_recovered') return;
+        off();
+        resolve(event);
+      });
+    });
+    await hub._reconcileConnectorRuns(liveConnection);
+    assert.equal((await recoveredEvent).status, 'running');
+    hub.request = originalRequest;
+    assert.equal((await pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_recovered'")).rows[0].status, 'running');
+    await pool.query("UPDATE agent_connector_runs SET status = 'succeeded' WHERE request_id = 'req_recovered'");
     historyWs.close();
     await waitFor(() => historyWs.readyState === WebSocket.CLOSED);
     await pool.query(`INSERT INTO agent_connector_runs

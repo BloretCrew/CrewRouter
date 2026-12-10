@@ -19,6 +19,10 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const IDLE_TIMEOUT_MS = 90_000;
 const HEARTBEAT_MS = 15_000;
 const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
+// Transient socket loss (deploy, network blip) must not immediately turn a
+// still-running daemon run into a manual-review requirement. Wait for a
+// reconnect and reconcile with runs.status first.
+const OFFLINE_GRACE_MS = 30_000;
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -47,8 +51,10 @@ function bearerToken(req) {
 }
 
 class ConnectorHub {
-  constructor(db = pool) {
+  constructor(db = pool, { reconcileOnHello = true, offlineGraceMs = OFFLINE_GRACE_MS } = {}) {
     this.db = db;
+    this.reconcileOnHello = reconcileOnHello !== false;
+    this.offlineGraceMs = Math.max(0, Number(offlineGraceMs) || 0);
     this.wss = null;
     this.httpServer = null;
     this.connections = new Map();
@@ -58,6 +64,7 @@ class ConnectorHub {
     this.notifiedInputs = new Set();
     this.notifiedToolFailures = new Set();
     this.notifiedRunTerminals = new Set();
+    this.offlineTimers = new Map();
   }
 
   attach(httpServer) {
@@ -260,6 +267,9 @@ class ConnectorHub {
         return;
       }
       connection.hello = true;
+      // Only a completed handshake counts as a reconnect; a half-open socket
+      // must not keep runs in the running state past the offline grace.
+      this._clearOfflineTimer(connection.connector.id);
       connection.remoteCapabilities = new Set(params.capabilities);
       connection.connectorVersion = typeof params.connector?.version === 'string'
         ? params.connector.version.slice(0, 40)
@@ -268,6 +278,11 @@ class ConnectorHub {
         connection.maxPromptBytes = Math.max(1, Math.min(params.limits.maxPromptBytes, 1024 * 1024));
       }
       this._respond(connection, id, true, { protocolVersion: CONNECTOR_PROTOCOL_VERSION });
+      if (this.reconcileOnHello) {
+        this._reconcileConnectorRuns(connection).catch((error) => {
+          Logger.warn(`[连接器] 运行状态核对失败 connector=${connection.connector.id}: ${error.message}`);
+        });
+      }
       return;
     }
     if (message.method === 'ping') {
@@ -838,7 +853,96 @@ class ConnectorHub {
     // A replacement deliberately closes the old socket. Its close must not
     // interrupt runs that the new live connection is about to own.
     if (!wasCurrent) return;
-    await this._handleOffline(connection.connector.id, connection.connector.userId);
+    const connectorId = connection.connector.id;
+    const userId = connection.connector.userId;
+    this._clearOfflineTimer(connectorId);
+    const timer = setTimeout(() => {
+      this.offlineTimers.delete(connectorId);
+      if (!this.connections.has(connectorId)) {
+        void this._handleOffline(connectorId, userId);
+      }
+    }, this.offlineGraceMs);
+    timer.unref?.();
+    this.offlineTimers.set(connectorId, timer);
+  }
+
+  _clearOfflineTimer(connectorId) {
+    const timer = this.offlineTimers.get(connectorId);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.offlineTimers.delete(connectorId);
+  }
+
+  async _reconcileConnectorRuns(connection) {
+    const connectorId = connection.connector.id;
+    const userId = connection.connector.userId;
+    const rows = (await this.db.query(
+      `SELECT r.id, r.thread_id, r.request_id, r.run_id, r.status,
+              t.daemon_session_id, t.connector_sequence
+         FROM agent_connector_runs r
+         JOIN agent_threads t ON t.id = r.thread_id
+        WHERE r.connector_id = $1 AND r.user_id = $2
+          AND r.status IN ('running', 'interrupted') AND r.reviewed_at IS NULL
+        ORDER BY r.id DESC LIMIT 50`,
+      [connectorId, userId]
+    )).rows;
+    for (const row of rows) {
+      if (this.connections.get(connectorId) !== connection) return;
+      let remote;
+      try {
+        remote = await this.request(connectorId, 'runs.status', {
+          sessionId: row.daemon_session_id,
+          requestId: row.request_id,
+        });
+      } catch (error) {
+        if (['run_not_found', 'request_not_found', 'session_not_found'].includes(error?.code)
+          || error?.status === 404) {
+          // The daemon no longer knows this run. A running row is genuinely
+          // unconfirmable; ask for review instead of staying "running" forever.
+          if (row.status === 'running') {
+            await this.db.query(`UPDATE agent_connector_runs SET status = 'interrupted', updated_at = now()
+              WHERE id = $1 AND status = 'running'`, [row.id]);
+            this._publish(row.thread_id, { kind: 'run.status', threadId: row.thread_id,
+              requestId: row.request_id, runId: row.run_id, status: 'interrupted',
+              reason: 'run_not_found', recovered: true });
+          }
+        }
+        continue;
+      }
+      const status = remote?.status;
+      if (!TERMINAL_RUN_STATUSES.has(status) && status !== 'running') continue;
+      let updated = 0;
+      if (status === 'running' && row.status === 'interrupted') {
+        const restored = await this.db.query(
+          `UPDATE agent_connector_runs SET status = 'running', updated_at = now()
+            WHERE id = $1 AND status = 'interrupted'
+              AND NOT EXISTS (SELECT 1 FROM agent_connector_runs o
+                               WHERE o.thread_id = $2 AND o.status = 'running')`,
+          [row.id, row.thread_id]
+        );
+        updated = restored.rowCount;
+      } else if (status !== 'running' && row.status !== status) {
+        const finished = await this.db.query(
+          `UPDATE agent_connector_runs SET status = $1, updated_at = now()
+            WHERE id = $2 AND status IN ('running', 'interrupted')`,
+          [status, row.id]
+        );
+        updated = finished.rowCount;
+      }
+      if (status === 'running' && row.status === 'interrupted' && !updated) continue;
+      if (updated || row.status === 'running') {
+        try {
+          await this.importSessionHistory(connectorId, row.thread_id, {
+            sessionId: row.daemon_session_id,
+            after: Number(row.connector_sequence) || 0,
+            maxPages: 10,
+          });
+        } catch (_) {}
+        this._publish(row.thread_id, { kind: 'run.status', threadId: row.thread_id,
+          requestId: row.request_id, runId: remote?.runId || row.run_id, status,
+          lastSequence: Number(remote?.lastSequence) || 0, recovered: true });
+      }
+    }
   }
 
   async _handleOffline(connectorId, userId) {
@@ -861,6 +965,8 @@ class ConnectorHub {
   async close() {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
+    for (const timer of this.offlineTimers.values()) clearTimeout(timer);
+    this.offlineTimers.clear();
     if (this.httpServer) this.httpServer.off('upgrade', this._onUpgrade);
     for (const connection of this.connections.values()) {
       if (!connection.cleanupDone) {

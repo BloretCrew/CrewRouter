@@ -237,6 +237,22 @@ async function main() {
   assert.ok(reordered.indexOf('ba-thinking-detail') < reordered.indexOf('ba-bubble--assistant'),
     'thinking must render before the answer it preceded');
 
+  // A reconciled run clears the false interrupted/review state and reloads the
+  // transcript that was backfilled while the connector was offline.
+  page.localThreadId = 1;
+  page.localInterrupted = 'req_1';
+  page.localReviewReady = false;
+  page.currentRequestId = 'req_1';
+  page.currentRunId = 'run_1';
+  let reloaded = false;
+  const originalLoadLocalThread = page.loadLocalThread;
+  page.loadLocalThread = async () => { reloaded = true; };
+  page.handleLocalEvent({ kind: 'run.status', requestId: 'req_1', runId: 'run_1', status: 'running', recovered: true }, 'req_1');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(page.localInterrupted, null);
+  assert.equal(reloaded, true);
+  page.loadLocalThread = originalLoadLocalThread;
+
   // Daemon uptime formatting is shared by the status panel.
   assert.equal(page.formatUptime(0), '-');
   assert.equal(page.formatUptime(90_000), '1m 30s');
