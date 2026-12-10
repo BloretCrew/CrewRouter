@@ -292,7 +292,7 @@
         </div>` : '';
 
       const html = `
-        <div class="cr-custom-dialog" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
+        <div class="cr-custom-dialog lg-scope" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
           <div class="cr-custom-head">
             <button type="button" class="cr-custom-btn" data-reset="1">${esc(tr('恢复默认'))}</button>
             <h3>${esc(tr(schema.title))}</h3>
@@ -310,6 +310,7 @@
 
       if (typeof global.setHTML === 'function') global.setHTML(overlay, html);
       else overlay.innerHTML = html;
+      document.dispatchEvent(new Event('crewrouter:glass-content'));
 
       overlay.querySelectorAll('[data-move]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -884,6 +885,7 @@
     } else {
       el.innerHTML = html;
     }
+    if (el.querySelector('.cr-health-pills')) document.dispatchEvent(new Event('crewrouter:glass-content'));
   }
 
   function computeDeltaSummary(todayReqs, yesterdayReqs, totalReqs, avgDailyReqs, scoreLabel, scoreValue) {

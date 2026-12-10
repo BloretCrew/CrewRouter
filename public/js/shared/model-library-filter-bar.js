@@ -110,6 +110,8 @@
         opts.push(`<blora-option value="${esc(cur)}">${esc(cur)}</blora-option>`);
       }
       select.innerHTML = opts.join('');
+      const currentOption = [...select.querySelectorAll('blora-option')].find(opt => opt.getAttribute('value') === cur);
+      select.setAttribute('placeholder', currentOption?.textContent.trim() || allLabel);
       select.value = cur;
       this.renderActiveBar();
     }
@@ -133,6 +135,9 @@
       if (el) {
         el.textContent = this.resultText;
         el.hidden = !this.resultText;
+        const page = this.container.closest('#modelLibraryPage, #adminModelLibraryPage');
+        const duplicate = page?.querySelector('#modelLibraryCount, #adminModelLibraryCount');
+        if (duplicate) duplicate.toggleAttribute('data-cr-count-duplicate', !!this.resultText);
       }
     }
 
@@ -224,7 +229,7 @@
         return `
           <div class="ml-filter-field" data-ml-field-wrap="${esc(field.key)}" ${hiddenAttr}>
             <span class="ml-filter-field-label">${esc(t(field.label))}</span>
-            <blora-select data-ml-filter="${esc(field.key)}" aria-label="${esc(t(field.label))}">${baseOpts}</blora-select>
+            <blora-select data-ml-filter="${esc(field.key)}" aria-label="${esc(t(field.label))}" placeholder="${esc(t(field.allLabel || '全部'))}">${baseOpts}</blora-select>
           </div>`;
       }).join('');
 
@@ -278,6 +283,7 @@
       this.syncControls();
       this.setView(this.view, { silent: true });
       global.FluentIcons?.mount?.(this.container);
+      this.container.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
     }
 
     syncControls() {

@@ -183,7 +183,7 @@
   function closeOpenDropdownsOnOutsidePointer(event) {
     var path = typeof event.composedPath === 'function' ? event.composedPath() : [];
 
-    var selects = document.querySelectorAll('blora-select');
+    var selects = document.querySelectorAll('blora-select[data-open]');
     for (var i = 0; i < selects.length; i++) {
       var sel = selects[i];
       var isSelectOpen = Boolean(sel._isOpen || (sel.shadowRoot && sel.shadowRoot.querySelector('.blora-select__popup[data-open]')));
@@ -192,7 +192,7 @@
       }
     }
 
-    var dropdowns = document.querySelectorAll('blora-dropdown');
+    var dropdowns = document.querySelectorAll('blora-dropdown[open], blora-dropdown[data-open]');
     for (var j = 0; j < dropdowns.length; j++) {
       var dd = dropdowns[j];
       var isDropdownOpen = dd.hasAttribute('open') || Boolean(dd.querySelector('.blora-dropdown[data-open]'));
@@ -229,7 +229,7 @@
       }
     }
 
-    var rowMenus = document.querySelectorAll('.provider-row-dropdown');
+    var rowMenus = document.querySelectorAll('.has-open-provider-menu .provider-row-dropdown');
     for (var r = 0; r < rowMenus.length; r++) {
       var rowMenu = rowMenus[r];
       if (rowMenu.style.display === 'block' && !isEventInside(event, path, rowMenu)) {

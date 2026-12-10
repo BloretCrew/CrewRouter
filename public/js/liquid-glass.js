@@ -196,6 +196,9 @@
   /* ---------- Glass surface discovery (CrewRouter markup) ---------- */
   const PAGE_PANELS = '.lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"])';
   const PERSISTENT_PANELS = `${PAGE_PANELS}, .auth-card, .pi-card, .oc-card, .setup-card, .purchase-card, .usage-card, .lg-page.blora-agent-page .ba-history, [data-liquid-panel]`;
+  const LEGACY_MENUS = ':is(.provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"])';
+  const MODEL_PICKER_PANELS = '.provider-model-picker-dialog[open], #keyModelsModal[open], #modelPickerModal[open], .model-picker-modal, .key-model-picker-dialog[open]';
+  const NATIVE_POPOVER = '.lg-native-select-popup';
   const TARGET_GROUPS = [
     ['window', '.auth-card.login-card, .login-card, .plain-card'],
     ['dock', '.mobile-bottom-tabbar'],
@@ -205,6 +208,8 @@
       'blora-navbar.public-navbar > .blora-navbar',
       '.public-navbar .blora-navbar',
       '.up-toolbar-slot',
+      '.ml-filter-shell',
+      '.cr-health-pill',
       '#modelLibraryPage .ml-model-filter-bar',
       '#modelLibraryPage .model-library-sticky-bar',
       '#modelLibraryPage .ml-library-reorder-toolbar',
@@ -225,6 +230,8 @@
       '.mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile',
     ].join(', ')],
     ['menu', [
+      LEGACY_MENUS,
+      NATIVE_POPOVER,
       '.blora-dropdown__menu',
       '.blora-select__popup',
       '.library-key-bubble-menu',
@@ -244,6 +251,8 @@
     ['panel', [
       PAGE_PANELS,
       '.lg-performance-layer[open] > .lg-performance-panel',
+      '.cr-custom-dialog',
+      MODEL_PICKER_PANELS,
       'blora-dialog.lg-scope[open]',
       'blora-dialog[open]',
       '.trace-report-dialog',
@@ -310,7 +319,7 @@
   }
   function profileDisabled(el, profile) {
     if (lensesDisabled()) return true;
-    if (profile === 'capsule' && el.matches(':is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar)') && el.parentElement?.closest(PAGE_PANELS)) return true;
+    if (profile === 'capsule' && el.matches(':is(.model-library-sticky-bar, #apiKeysStickyBar, .admin-filter-bar, .ml-filter-shell:not(.is-sticky), .cr-health-pill)') && el.parentElement?.closest(PAGE_PANELS)) return true;
     if ((profile === 'window' || profile === 'capsule' || profile === 'dock' || (profile === 'panel' && el.matches(PERSISTENT_PANELS))) && perf('panels')) return true;
     if ((profile === 'menu' || profile === 'toast' || (profile === 'panel' && !el.matches(PERSISTENT_PANELS))) && perf('overlays')) return true;
     if (profile === 'rim' && perf('droplet')) return true;
@@ -318,7 +327,7 @@
     // Explicit glass sections get a lens on touch Chromium too, but only
     // while intersecting the viewport and never in reduced panel mode.
     if (profile === 'panel' && el.matches('[data-liquid-surface="panel"]')) return false;
-    if (profile === 'menu' && el.classList.contains('blora-select__popup')) return false;
+    if (profile === 'menu' && (el.matches('.blora-select__popup, .blora-dropdown__menu, .lg-native-select-popup') || el.matches(LEGACY_MENUS))) return false;
     // Limit live refraction to small navigation surfaces on touch/narrow screens.
     return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
   }
@@ -380,7 +389,9 @@
 
   function isVisibleGlass(el) {
     if (!el || !el.isConnected) return false;
+    if (el.matches(LEGACY_MENUS) && getComputedStyle(el).opacity === '0') return false;
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+    if (el.matches('.blora-select__popup') && !el.hasAttribute('data-open')) return false;
     if (el.matches('.blora-dropdown__menu')) {
       const dropdown = el.closest('.blora-dropdown, blora-dropdown');
       if (dropdown && !dropdown.matches('[data-open], [open]') && !dropdown.closest('blora-dropdown[open], blora-dropdown[data-open]')) return false;
@@ -610,7 +621,7 @@
   function scanDroplets() {
     for (const [box, item] of readyBoxes) if (!box.isConnected || !box.offsetWidth) disposeBox(box, item);
     $$('.business-sidebar-navigation .blora-sidebar-nav__group, .mobile-sidebar-drawer-content .blora-sidebar-nav__group').forEach(el => mountBox(el, true));
-    $$('.blora-segmented, .lg-wall-seg').forEach(el => mountBox(el, false));
+    $$('.blora-segmented, .lg-wall-seg, .ml-filter-view-toggle').forEach(el => mountBox(el, false));
     $$('.blora-tabs > .blora-tabs__nav').forEach(el => mountBox(el, el.parentElement.dataset.orientation === 'vertical'));
     $$('.mobile-bottom-tabbar__list').forEach(el => mountBox(el, false, true));
   }
@@ -1033,7 +1044,9 @@
 
   function mountAnchoredLayers() {
     const opened = new Map();
-    const triggerFor = host => host.matches('blora-select')
+    let native = null;
+    let optionSerial = 0;
+    const triggerFor = host => host.matches('select') ? host : host.matches('blora-select')
       ? host.shadowRoot?.querySelector('[part="trigger"]') : host.querySelector('[data-dropdown-trigger]');
     function place(host, popup) {
       const trigger = triggerFor(host);
@@ -1043,7 +1056,8 @@
       const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
       const right = left + (viewport?.width || innerWidth), bottom = top + (viewport?.height || innerHeight);
       if (rect.bottom < top || rect.top > bottom) { demote(host); host.close?.('anchor-hidden'); return; }
-      const width = Math.max(24, Math.min(Math.max(rect.width, 176), right - left - 16));
+      const minimum = host.matches('blora-dropdown, select') ? 176 : rect.width;
+      const width = Math.min(Math.max(72, rect.width, minimum), right - left - 16);
       const below = bottom - rect.bottom - 14, above = rect.top - top - 14;
       const showAbove = below < Math.min(240, popup.scrollHeight + 12) && above > below;
       const limit = Math.max(24, Math.min(288, showAbove ? above : below));
@@ -1065,24 +1079,168 @@
       opened.delete(host);
       const { popup, oldStyles } = item;
       unregister(popup);
+      if (native?.host === host) {
+        for (const [name, value] of native.oldAria) {
+          if (value == null) host.removeAttribute(name); else host.setAttribute(name, value);
+        }
+        delete host.dataset.liquidNativeOpen;
+        native = null;
+      }
       try { popup.hidePopover(); } catch { /* Already closed or disconnected. */ }
       popup.removeAttribute('popover');
+      if (host.matches('select')) popup.remove();
       delete popup.dataset.liquidSide;
       for (const [name, value] of oldStyles) { if (value) popup.style.setProperty(name, value); else popup.style.removeProperty(name); }
     }
-    function promote(host) {
-      if (!host.matches?.('blora-select, blora-dropdown') || opened.has(host)) return;
+    function show(host, popup) {
+      if (!popup || typeof popup.showPopover !== 'function') return false;
       for (const previous of opened.keys()) if (previous !== host) { previous.close?.('another-menu'); demote(previous); }
-      const popup = host.matches('blora-select') ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
-      if (!popup || typeof popup.showPopover !== 'function') return;
       const oldStyles = ['width', 'max-height', '--lg-select-left', '--lg-select-top'].map(name => [name, popup.style.getPropertyValue(name)]);
       popup.setAttribute('popover', 'manual');
-      try { popup.showPopover(); } catch { popup.removeAttribute('popover'); return; }
+      try { popup.showPopover(); } catch { popup.removeAttribute('popover'); return false; }
       opened.set(host, { popup, oldStyles });
       place(host, popup);
       scheduleScan();
+      return opened.has(host);
     }
+    function syncBloraSelection(host, popup) {
+      let selectedOption = null;
+      for (const option of popup.querySelectorAll('[role="option"]')) {
+        option.id ||= `lg-menu-option-${++optionSerial}`;
+        if (host.multiple) continue;
+        const selected = option.dataset.value === host.value;
+        option.toggleAttribute('data-selected', selected);
+        option.setAttribute('aria-selected', String(selected));
+        if (selected) selectedOption = option;
+      }
+      if (!popup.querySelector('[data-active]')) selectedOption?.setAttribute('data-active', '');
+    }
+    function promote(host) {
+      if (!host.matches?.('blora-select, blora-dropdown') || opened.has(host)) return;
+      const isSelect = host.matches('blora-select');
+      const popup = isSelect ? host.shadowRoot?.querySelector('[part="popup"]') : host.querySelector('.blora-dropdown__menu');
+      if (!popup) return;
+      if (isSelect) syncBloraSelection(host, popup);
+      if (show(host, popup) && isSelect) {
+        const trigger = triggerFor(host);
+        const active = popup.querySelector('[data-active], [aria-selected="true"]');
+        if (active) trigger?.setAttribute('aria-activedescendant', active.id);
+      }
+    }
+    const nativeHost = target => target instanceof HTMLSelectElement && !target.multiple && target.size <= 1 && !target.matches(':disabled, [data-native-select]') ? target : null;
+    function choose(index) {
+      if (!native || index < 0) return;
+      const { host, entries } = native;
+      if (entries[index]?.disabled !== false) return;
+      const before = host.selectedIndex;
+      host.selectedIndex = entries[index].index;
+      demote(host);
+      if (before !== host.selectedIndex) {
+        host.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        host.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    function selectActive(index, scroll = true) {
+      if (!native || index < 0 || !native.entries[index] || native.entries[index].disabled) return;
+      native.entries[native.active]?.row.removeAttribute('data-active');
+      const row = native.entries[index].row;
+      row.setAttribute('data-active', '');
+      native.host.setAttribute('aria-activedescendant', row.id);
+      native.active = index;
+      if (scroll) row.scrollIntoView({ block: 'nearest' });
+    }
+    function openNative(host) {
+      if (!host.options.length || typeof HTMLElement.prototype.showPopover !== 'function') return false;
+      const popup = document.createElement('div');
+      popup.className = 'lg-native-select-popup lg-scope';
+      popup.id = `lg-native-menu-${++optionSerial}`;
+      popup.setAttribute('role', 'listbox');
+      popup.setAttribute('aria-label', host.getAttribute('aria-label') || host.labels?.[0]?.textContent.trim() || host.title || t('选择'));
+      const entries = [];
+      let group;
+      for (const opt of host.options) {
+        if (opt.hidden || opt.closest('optgroup[hidden]')) continue;
+        const nextGroup = opt.closest('optgroup');
+        if (nextGroup !== group && nextGroup) {
+          const label = document.createElement('div'); label.className = 'lg-native-select-group'; label.textContent = nextGroup.label;
+          label.setAttribute('role', 'presentation'); popup.append(label);
+        }
+        group = nextGroup;
+        const row = document.createElement('div');
+        row.setAttribute('role', 'option');
+        row.id = `lg-menu-option-${++optionSerial}`;
+        const disabled = opt.disabled || !!group?.disabled;
+        row.setAttribute('aria-selected', String(opt.selected));
+        row.setAttribute('aria-disabled', String(disabled));
+        row.textContent = opt.label;
+        row.dataset.optionIndex = String(entries.length);
+        entries.push({ index: opt.index, row, label: opt.label, disabled });
+        popup.append(row);
+      }
+      if (!entries.length) return false;
+      document.body.append(popup);
+      if (!show(host, popup)) { popup.remove(); return false; }
+      native = { host, popup, entries, active: -1, buffer: '', lastKey: 0,
+        oldAria: ['aria-expanded', 'aria-controls', 'aria-activedescendant'].map(name => [name, host.getAttribute(name)]) };
+      host.dataset.liquidNativeOpen = '';
+      host.setAttribute('aria-expanded', 'true');
+      host.setAttribute('aria-controls', popup.id);
+      // Popup options are ephemeral; do not attach one scope listener per opening.
+      popup.onpointerdown = e => { if (e.pointerType === 'mouse') e.preventDefault(); };
+      popup.onclick = e => { const row = e.target.closest('[data-option-index]'); if (row) choose(Number(row.dataset.optionIndex)); };
+      popup.onpointerover = e => { const row = e.target.closest('[data-option-index]'); if (row) selectActive(Number(row.dataset.optionIndex), false); };
+      const selected = entries.findIndex(item => item.index === host.selectedIndex && !item.disabled);
+      selectActive(selected < 0 ? entries.findIndex(item => !item.disabled) : selected);
+      return true;
+    }
+    scope.listen(document, 'pointerdown', e => {
+      if (native && !e.composedPath().includes(native.host) && !e.composedPath().includes(native.popup)) demote(native.host);
+      const host = nativeHost(e.target);
+      if (!host || e.button !== 0) return;
+      if (opened.has(host)) { e.preventDefault(); demote(host); return; }
+      host.focus({ preventScroll: true });
+      if (openNative(host)) e.preventDefault();
+    }, true);
+    scope.listen(document, 'keydown', e => {
+      const host = nativeHost(e.target);
+      if (!host) return;
+      if (!native || native.host !== host) {
+        if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key) && openNative(host)) e.preventDefault();
+        return;
+      }
+      if (e.key === 'Tab') { demote(host); return; }
+      if (e.key === 'Escape') return; // shared Escape handler below
+      const { entries, active } = native;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); return; }
+      if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const forward = e.key === 'ArrowDown' || e.key === 'Home';
+        const start = e.key === 'Home' ? 0 : e.key === 'End' ? entries.length - 1 : forward ? active + 1 : active - 1;
+        for (let i = start; i >= 0 && i < entries.length; i += forward ? 1 : -1) if (!entries[i].disabled) { selectActive(i); break; }
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        const now = performance.now();
+        native.buffer = (now - native.lastKey > 600 ? '' : native.buffer) + e.key.toLocaleLowerCase();
+        native.lastKey = now;
+        selectActive(entries.findIndex(item => !item.disabled && item.label.toLocaleLowerCase().startsWith(native.buffer)));
+      }
+    }, true);
     scope.listen(document, 'blora-open', e => promote(e.target), true);
+    scope.listen(document, 'keydown', e => {
+      const host = e.target;
+      const popup = opened.get(host)?.popup;
+      if (!popup || !host.matches?.('blora-select') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      scope.frame(() => {
+        if (!opened.has(host)) return;
+        const active = popup.querySelector('[data-active]');
+        if (active) {
+          active.id ||= `lg-menu-option-${++optionSerial}`;
+          triggerFor(host)?.setAttribute('aria-activedescendant', active.id);
+        }
+      });
+    });
     scope.listen(document, 'blora-close', e => demote(e.target), true);
     // Blora's light-DOM dropdown toggles data-open but emits only blora-select,
     // unlike the select element, which sends explicit lifecycle events.
@@ -1107,6 +1265,10 @@
         for (const [host, { popup }] of opened) place(host, popup);
       });
     };
+    scope.listen(document, 'focusin', e => {
+      if (native && e.target !== native.host && !native.popup.contains(e.target)) demote(native.host);
+    }, true);
+    scope.listen(window, 'crewrouter:page', () => { for (const host of opened.keys()) { host.close?.('page-change'); demote(host); } });
     scope.listen(window, 'scroll', align, { passive: true, capture: true });
     scope.listen(window, 'resize', align, { passive: true });
     scope.listen(window.visualViewport, 'resize', align, { passive: true });
@@ -1157,8 +1319,8 @@
 
     scope.listen(document, 'pointerdown', onPointerDown, { passive: true });
     scope.listen(document, 'click', e => {
-      if (e.target.closest?.('blora-dropdown, blora-select, [aria-haspopup], .blora-sidebar-nav__link')) scheduleScan();
-    });
+      if (e.target.closest?.('blora-dropdown, blora-select, [aria-haspopup], .blora-sidebar-nav__link, .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) scheduleScan();
+    }, true);
     scope.listen(document, 'pointermove', onPointerMove, { passive: false });
     scope.listen(document, 'pointerup', endDrag);
     scope.listen(document, 'pointercancel', endDrag);
@@ -1195,11 +1357,12 @@
     scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', scheduleScan);
     scope.listen(window, 'crewrouter:page', scheduleScan);
+    scope.listen(document, 'crewrouter:glass-content', scheduleScan);
     scope.listen(window, 'resize', () => { scheduleScan(); scheduleWallpaperRaster(); }, { passive: true });
     scope.listen(window, 'scroll', queueBakedAlignment, { passive: true, capture: true });
     for (const event of ['blora-open', 'blora-close', 'beforetoggle', 'toggle']) scope.listen(document, event, scheduleScan, true);
     const scanInteractive = e => {
-      if (e.target.closest?.('blora-tooltip, blora-select, blora-dropdown, [aria-haspopup]')) scheduleScan();
+      if (e.target.closest?.('blora-tooltip, blora-select, blora-dropdown, [aria-haspopup], .admin-action-dropdown, .expand-dropdown, .provider-row-actions, .provider-more-menu')) scheduleScan();
     };
     scope.listen(document, 'focusin', scanInteractive, true);
     scope.listen(document, 'pointerover', scanInteractive, { passive: true });

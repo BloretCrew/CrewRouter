@@ -37,23 +37,49 @@
 }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):hover { background: var(--field-hover); }
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):focus-visible,
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select[data-open]::part(trigger) {
-  outline: 0; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select[data-open]::part(trigger),
+:root[data-skin="liquid"] select[data-liquid-native-open],
+:root[data-skin="liquid"] select:focus-visible {
+  outline: 0; background-color: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
 }
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(popup),
-:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-dropdown__menu {
-  background: var(--g-tint-menu-dense); color: var(--lg-fg);
+:root[data-skin="liquid"] blora-select::part(popup),
+:root[data-skin="liquid"] :is(.lg-native-select-popup, .blora-dropdown__menu, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu.active, .dropdown-menu.show, .admin-action-dropdown.open > .dropdown-menu, [data-liquid-surface="menu"]) {
+  background: var(--g-tint-menu-clear); color: var(--lg-fg);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)); backdrop-filter: var(--lens, var(--g-fallback-menu));
   border: 0; border-radius: 18px; padding: 6px; box-shadow: var(--g-depth), var(--shadow-float);
+  outline: 0;
 }
 :root[data-skin="liquid"] blora-select::part(popup):popover-open,
-:root[data-skin="liquid"] .blora-dropdown__menu:popover-open {
+:root[data-skin="liquid"] :is(.blora-dropdown__menu, .lg-native-select-popup):popover-open {
   position: fixed !important; inset: var(--lg-select-top, 8px) auto auto var(--lg-select-left, 8px) !important;
   margin: 0; min-inline-size: 0; max-inline-size: calc(100vw - 16px);
   box-sizing: border-box; overflow: auto; overscroll-behavior: contain; transform: none;
+  outline: 0 !important;
 }
-:root[data-skin="liquid"] blora-select::part(option) { min-height: 32px; border-radius: 11px; font-weight: 450; }
-:root[data-skin="liquid"] blora-select::part(option):is([aria-selected="true"], [data-active], :hover:not([aria-disabled="true"])) { background: var(--accent); color: var(--on-accent); }
+:root[data-skin="liquid"] blora-select::part(listbox) { max-height: none; overflow: visible; }
+:root[data-skin="liquid"] :is(.lg-native-select-popup [role="option"], .blora-dropdown__item),
+:root[data-skin="liquid"] blora-select::part(option) {
+  box-sizing: border-box; position: relative; display: block; min-height: 32px; border-radius: 12px;
+  padding: 7px 12px 7px 34px; font: 450 13px/18px var(--lg-font); color: var(--lg-fg);
+  text-align: start; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-skin="liquid"] .blora-dropdown__item { padding-inline-start: 10px; }
+:root[data-skin="liquid"] .lg-native-select-popup [role="option"] { cursor: pointer; }
+:root[data-skin="liquid"] .lg-native-select-group { padding: 6px 10px 4px; color: var(--lg-fg-tertiary); font-size: 11.5px; }
+:root[data-skin="liquid"] .lg-native-select-popup [aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+:root[data-skin="liquid"] blora-select::part(option)[aria-selected="true"],
+:root[data-skin="liquid"] .lg-native-select-popup [aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+:root[data-skin="liquid"] blora-select::part(option)[aria-selected="true"]::before,
+:root[data-skin="liquid"] .lg-native-select-popup [aria-selected="true"]::before { content: '✓'; position: absolute; inset-inline-start: 12px; }
+:root[data-skin="liquid"] blora-select::part(option):is([data-active], :hover):not([aria-disabled="true"]),
+:root[data-skin="liquid"] .lg-native-select-popup [role="option"]:is([data-active], :hover):not([aria-disabled="true"]) { background: var(--accent); color: var(--on-accent); }
+:root[data-skin="liquid"] select[data-liquid-native-open] { border-radius: 12px; }
+:root[data-skin="liquid"][data-translucency="off"] blora-select::part(popup),
+:root[data-skin="liquid"][data-liquid-perf-overlays="true"] blora-select::part(popup),
+:root[data-skin="liquid"][data-translucency="off"] :is(.lg-native-select-popup, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu, [data-liquid-surface="menu"]),
+:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(.lg-native-select-popup, .provider-more-dropdown, .provider-row-dropdown, .expand-dropdown-menu, .dropdown-menu, [data-liquid-surface="menu"]) {
+  background: var(--sheet) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
 :root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.blora-search, .blora-search__control):has(input) {
   border-radius: 999px; border: 0; background: var(--field); box-shadow: inset 0 0 0 .5px var(--line-strong);
 }
@@ -64,6 +90,26 @@
   border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none !important;
 }
 :root[data-skin="liquid"] .blora-search :is(.blora-search__icon, .blora-search__clear):focus-visible { color: var(--accent-ink); background: var(--accent-soft) !important; }
+
+/* Shared filter controls follow the same field, button and selection materials. */
+:root[data-skin="liquid"] .ml-filter-shell {
+  border: 0; background: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
+}
+:root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill) {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--hover); box-shadow: none;
+}
+:root[data-skin="liquid"] .ml-filter-shell :is(.ml-filter-chip-btn, .ml-filter-more-btn, .ml-filter-extra button) { border: 0; box-shadow: none; }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-chip-btn { background: var(--hover); color: var(--lg-fg); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-chip-btn:hover { background: var(--pressed); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-chip-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-view-toggle { background: var(--field); box-shadow: inset 0 1px 2px var(--line); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-view-btn.is-active { background: var(--selection-glass); box-shadow: var(--selection-glass-shadow); color: var(--lg-fg); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-view-toggle[data-indicator] .ml-filter-view-btn.is-active { background: none; box-shadow: none; }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-advanced-grid { border-color: var(--line); }
+:root[data-skin="liquid"] [data-cr-count-duplicate] { display: none !important; }
+:root[data-skin="liquid"][data-translucency="off"] :is(.cr-health-pill, .ml-filter-shell),
+:root[data-skin="liquid"][data-liquid-perf-panels="true"] :is(.cr-health-pill, .ml-filter-shell) { background-color: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* Full optical plate for the section background; rows, charts and cards stay in one paint plane. */
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, [data-liquid-surface="panel"]) {
@@ -135,7 +181,9 @@
 :root[data-skin="liquid"] #createApiKeyModal .ak-perm-list { background: color-mix(in oklch, var(--sheet) 46%, var(--g-tint-menu)); border: 0; border-radius: 16px; padding: 6px; }
 @media (forced-colors: active) {
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) blora-select::part(trigger):focus-visible,
+  :root[data-skin="liquid"] select:focus-visible,
   :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .blora-search:focus-within { outline: 2px solid Highlight; }
+  :root[data-skin="liquid"] .lg-native-select-popup [data-active] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
 }
 .lg-performance-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding-block: 10px; border-bottom: 1px solid var(--line); }
 .lg-performance-row > div:first-child { display: grid; gap: 3px; flex: 1 1 180px; min-width: 0; }
@@ -265,7 +313,7 @@
 }
 :root[data-skin="liquid"][data-liquid-perf-panels="true"] .mobile-topbar::before,
 :root[data-skin="liquid"][data-liquid-perf-panels="true"] blora-navbar.public-navbar > .blora-navbar::before { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(.blora-dropdown__menu, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .blora-tooltip__bubble, .app-toast, .cr-pn-bubble, .library-key-bubble-menu, .provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .api-key-route-queue-tip, .pg-context-menu, .store-modal, .cr-pn-card, .trace-report-dialog, .admin-library-manager-panel, .script-ai-model-picker, .model-library-binding-bar, .lg-performance-panel, blora-dialog.lg-scope > .modal-content),
+:root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(.blora-dropdown__menu, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .blora-tooltip__bubble, .app-toast, .cr-pn-bubble, .library-key-bubble-menu, .provider-tag-assign-dropdown, .api-key-tag-assign-dropdown, .api-key-tags-overflow-popover, .api-key-route-queue-tip, .pg-context-menu, .store-modal, .cr-pn-card, .trace-report-dialog, .admin-library-manager-panel, .script-ai-model-picker, .lg-performance-panel, .cr-custom-dialog, blora-dialog.lg-scope > .modal-content),
 :root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(blora-dialog, blora-drawer, blora-command).lg-scope::part(panel),
 :root[data-skin="liquid"][data-liquid-perf-overlays="true"] :is(.lg-page, .lg-scope) blora-select::part(popup) {
   -webkit-backdrop-filter: none !important;

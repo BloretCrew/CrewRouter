@@ -56,6 +56,26 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     }, `${scope} .model-library-header .blora-dropdown__menu`);
     await page.keyboard.press('Escape');
     assert.equal(await menu.evaluate(el => el.matches(':popover-open')), false);
+    const toolbar = page.locator(`${scope} .ml-filter-shell`);
+    await toolbar.locator('[data-ml-action="toggle-more"]').click();
+    const provider = toolbar.locator('blora-select[data-ml-filter="provider"]');
+    const selects = await toolbar.locator('.ml-filter-field:visible blora-select').evaluateAll(items => items.map(el => el.shadowRoot?.querySelector('[part="trigger"]')?.textContent.trim()));
+    assert.ok(selects.length > 2 && selects.every(Boolean), `advanced dropdown captions: ${JSON.stringify(selects)}`);
+    await toolbar.locator('blora-select[data-ml-filter="sort"] [part="trigger"]').click();
+    const sort = toolbar.locator('blora-select[data-ml-filter="sort"]');
+    await page.waitForFunction(() => {
+      const popup = document.querySelector('#adminModelLibraryPage blora-select[data-ml-filter="sort"]')?.shadowRoot?.querySelector('[part="popup"]');
+      return popup?.matches(':popover-open') && getComputedStyle(popup).backdropFilter.includes('url(') && getComputedStyle(popup).outlineStyle === 'none';
+    });
+    await page.keyboard.press('Escape');
+    assert.equal(await sort.evaluate(el => el.shadowRoot.querySelector('[part="popup"]').matches(':popover-open')), false);
+    if (await provider.count()) {
+      await provider.locator('[part="trigger"]').click();
+      assert.equal(await provider.evaluate(el => el.shadowRoot.querySelector('[part="popup"] [aria-selected="true"]')?.dataset.value), '');
+      await page.keyboard.press('Escape');
+    }
+    await page.locator(`${scope} .cr-health-pill`).first().scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('#adminModelLibraryPage .cr-health-pill')?.style.getPropertyValue('--lens'));
     const signOut = await page.locator('#logoutBtn').evaluate(el => [getComputedStyle(el).borderRadius, getComputedStyle(el).borderTopWidth]);
     assert.deepEqual(signOut, ['50%', '0px']);
     await page.evaluate(() => CrewRouterLiquid.setAppearance({ performanceMode: true }));
@@ -69,6 +89,29 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
       const header = document.querySelector('#modelLibraryPage.active > .model-library-header');
       return header && getComputedStyle(header).backdropFilter.includes('url(');
     });
-    console.log('PASS: dark admin library outer plates share one optical recipe, account action is neutral, performance fallback and user library work');
+    await page.evaluate(() => {
+      const select = document.createElement('select');
+      select.id = 'fixture-native-select'; select.name = 'model'; select.setAttribute('aria-label', 'Model');
+      select.style.cssText = 'position:fixed;top:30px;right:20px;z-index:999;width:180px';
+      select.innerHTML = '<option value="a">Model A</option><optgroup label="Provider"><option value="b" disabled>Model B</option><option value="c">Model C</option></optgroup>';
+      select.addEventListener('change', () => { select.dataset.changed = String(Number(select.dataset.changed || 0) + 1); });
+      document.body.append(select);
+    });
+    const native = page.locator('#fixture-native-select');
+    await native.click();
+    await page.waitForFunction(() => document.querySelector('.lg-native-select-popup:popover-open')?.style.getPropertyValue('--lens'));
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await native.evaluate(el => [el.value, el.dataset.changed, el.hasAttribute('aria-expanded')]), ['c', '1', false]);
+    await native.click();
+    await page.locator('.lg-native-select-popup [role="option"]').first().click();
+    assert.deepEqual(await native.evaluate(el => [el.value, el.dataset.changed]), ['a', '2']);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await native.click();
+    await page.waitForFunction(() => document.querySelector('.lg-native-select-popup:popover-open')?.style.getPropertyValue('--lens'));
+    const bounds = await page.locator('.lg-native-select-popup').boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 391 && bounds.y + bounds.height <= 845);
+    await page.keyboard.press('Escape');
+    console.log('PASS: shared library surfaces, filter labels, dropdown optics, native select keyboard/pointer, glass status pills and performance fallback');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
