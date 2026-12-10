@@ -57,6 +57,7 @@ class ConnectorHub {
     this.notifiedApprovals = new Set();
     this.notifiedInputs = new Set();
     this.notifiedToolFailures = new Set();
+    this.notifiedRunTerminals = new Set();
   }
 
   attach(httpServer) {
@@ -340,12 +341,20 @@ class ConnectorHub {
     if (!Number.isSafeInteger(sequence) || sequence < 1) return this._send(connection, {
       type: 'event', event: 'error', payload: { code: 'invalid_request', message: 'Invalid event sequence' },
     });
-    const run = await this._loadRunForPayload(connection, thread, payload);
-    if (!run) return;
-    if (run.run_id && payload.runId !== run.run_id) return;
     const canonical = payload.event && typeof payload.event === 'object' ? payload.event : {};
     const type = typeof canonical.type === 'string' ? canonical.type : 'run.event';
     const eventPayload = canonical.payload && typeof canonical.payload === 'object' ? canonical.payload : {};
+    const run = await this._loadRunForPayload(connection, thread, payload);
+    if (!run) {
+      // A session can also be driven from the local TUI. Those runs have no CR
+      // ledger row, but errors are still worth notifying while the thread is
+      // being watched.
+      if (type === 'tool.failed' || (type === 'tool.completed' && eventPayload.ok === false)) {
+        this._notifyToolFailure(thread, eventPayload, sequence);
+      }
+      return;
+    }
+    if (run.run_id && payload.runId !== run.run_id) return;
     const relay = {
       ...payload,
       // Keep the browser's SSE event kind stable even though the wire protocol
@@ -603,9 +612,25 @@ class ConnectorHub {
     const thread = await this._loadThreadForConnector(connection, payload.sessionId);
     if (!thread) return;
     const run = await this._loadRunForPayload(connection, thread, payload);
-    if (!run) return;
-    if (run.run_id && payload.runId !== run.run_id) return;
     const status = payload.status;
+    if (!run) {
+      if (TERMINAL_RUN_STATUSES.has(status)
+        && this._rememberOnce(this.notifiedRunTerminals, `${thread.id}:${payload.runId || payload.requestId}:${status}`)) {
+        const failed = status !== 'succeeded';
+        this._notifyHook({
+          userId: thread.user_id,
+          harness: 'blora_agent',
+          event: failed ? 'response_stop_failure' : 'response_stop',
+          sessionId: thread.daemon_session_id,
+          sessionTitle: thread.title,
+          detail: failed ? {
+            message: status === 'interrupted' ? '运行已中断，需要人工核查' : status === 'cancelled' ? '运行已取消' : '运行失败',
+          } : {},
+        });
+      }
+      return;
+    }
+    if (run.run_id && payload.runId !== run.run_id) return;
     if (!TERMINAL_RUN_STATUSES.has(status) && status !== 'running') return;
     const lastSequence = Number.isSafeInteger(payload.lastSequence) ? payload.lastSequence : Number(run.last_sequence || 0);
     const updated = await this.db.query(`UPDATE agent_connector_runs
@@ -639,9 +664,10 @@ class ConnectorHub {
     if (!thread || !isSafeId(payload.runId) || !isSafeId(payload.approvalId)) return;
     const run = await this.db.query(`SELECT id FROM agent_connector_runs
       WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
-    if (!run.rows[0]) return;
-    this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id, runId: payload.runId,
-      approvalId: payload.approvalId, capability: String(payload.capability || ''), summary: String(payload.summary || '') });
+    if (run.rows[0]) {
+      this._publish(thread.id, { kind: 'approval.requested', threadId: thread.id, runId: payload.runId,
+        approvalId: payload.approvalId, capability: String(payload.capability || ''), summary: String(payload.summary || '') });
+    }
     if (this._rememberOnce(this.notifiedApprovals, `${thread.id}:${payload.approvalId}`)) {
       this._notifyHook({
         userId: thread.user_id,
@@ -660,9 +686,10 @@ class ConnectorHub {
     if (!thread || !isSafeId(payload.runId) || !isSafeId(payload.inputRequestId)) return;
     const run = await this.db.query(`SELECT id FROM agent_connector_runs
       WHERE thread_id = $1 AND connector_id = $2 AND run_id = $3 AND status = 'running'`, [thread.id, connection.connector.id, payload.runId]);
-    if (!run.rows[0]) return;
-    this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
-      inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [] });
+    if (run.rows[0]) {
+      this._publish(thread.id, { kind: 'input.requested', threadId: thread.id, runId: payload.runId,
+        inputRequestId: payload.inputRequestId, question: String(payload.question || ''), options: Array.isArray(payload.options) ? payload.options.filter(item => typeof item === 'string').slice(0, 20) : [] });
+    }
     if (this._rememberOnce(this.notifiedInputs, `${thread.id}:${payload.inputRequestId}`)) {
       this._notifyHook({
         userId: thread.user_id,

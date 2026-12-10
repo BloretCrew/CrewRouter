@@ -249,6 +249,20 @@ async function main() {
       event.harness === 'blora_agent' && event.event === 'notification'
         && event.detail?.notificationType === 'permission_request'));
 
+    // Sessions used from the TUI have no CR run ledger; notifications still flow.
+    const orphanApprovals = hookNotifications.filter(event =>
+      event.event === 'notification' && event.detail?.notificationType === 'permission_request').length;
+    replacementIo.send({ type: 'event', event: 'approval.requested', payload: {
+      sessionId: 'ses_hub', runId: 'run_orphan', approvalId: 'apr_orphan', capability: 'shell.exec', summary: 'TUI approval',
+    } });
+    await waitFor(() => hookNotifications.filter(event =>
+      event.event === 'notification' && event.detail?.notificationType === 'permission_request').length === orphanApprovals + 1);
+    const orphanStops = hookNotifications.filter(event => event.event === 'response_stop').length;
+    replacementIo.send({ type: 'event', event: 'run.status', payload: {
+      sessionId: 'ses_hub', runId: 'run_orphan', requestId: null, status: 'succeeded', lastSequence: 2,
+    } });
+    await waitFor(() => hookNotifications.filter(event => event.event === 'response_stop').length === orphanStops + 1);
+
     replacementIo.send({ type: 'event', event: 'run.status', payload: {
       sessionId: 'ses_hub', runId: 'run_1', requestId: 'req_1', status: 'succeeded', lastSequence: 2,
     } });
