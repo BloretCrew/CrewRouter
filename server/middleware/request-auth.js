@@ -31,6 +31,12 @@ async function resolveRequestAuth(req, res, next) {
 
   if (isOAuthBearer(req)) {
     if (key) return authError(res, 400, '请使用一种认证凭据', 'ambiguous_credentials');
+    // 自助注册关闭时端点整体表现为不存在：即使令牌仍带 connector:manage，
+    // 也交给路由层返回 404，而不是在鉴权层报 403。
+    if (pathname === '/api/user/connectors' || pathname.startsWith('/api/user/connectors/')) {
+      const connectorConfig = require('../config-loader');
+      if (connectorConfig.oauth && connectorConfig.oauth.bloraConnectorEnrollment === false) return next();
+    }
     if (matches(GATEWAY_OR_EVENTS, pathname) || matches(PUBLIC_PREFIXES, pathname)) return next();
     const scope = require('../utils/oauth-scopes').consoleScope(req.method, pathname);
     if (!scope) return authError(res, 403, '该接口不接受 OAuth 授权', 'session_required');
