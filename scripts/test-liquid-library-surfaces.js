@@ -71,6 +71,12 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     });
     await page.keyboard.press('Escape');
     assert.equal(await sort.evaluate(el => el.shadowRoot.querySelector('[part="popup"]').matches(':popover-open')), false);
+    const glassFill = bg => !/(^rgba\(0, 0, 0, 0\)$)|(^oklab\(0 0 0 \/ 0\)$)/.test(bg);
+    assert.equal(await toolbar.locator('blora-select[data-ml-filter="sort"]').evaluate(el => {
+      const popup = el.shadowRoot.querySelector('[part="popup"]');
+      const selected = [...popup.querySelectorAll('.blora-select__option')].find(option => option.getAttribute('aria-selected') === 'true');
+      return !selected || /(^rgba\(0, 0, 0, 0\)$)|(^oklab\(0 0 0 \/ 0\)$)/.test(getComputedStyle(selected).backgroundColor);
+    }), true, 'selected menu item keeps only its check');
     if (await provider.count()) {
       await provider.locator('[part="trigger"]').click();
       assert.equal(await provider.evaluate(el => el.shadowRoot.querySelector('[part="popup"] [aria-selected="true"]')?.dataset.value), '');

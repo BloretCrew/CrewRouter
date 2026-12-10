@@ -1106,15 +1106,18 @@
       // ::part selector cannot cross into the internal listbox to do that.
       const sheet = document.createElement('style');
       sheet.textContent = `
+        :host { --blora-color-action-primary-tint: transparent; }
         .blora-select__popup { outline:0 !important; color:var(--lg-fg); }
         .blora-select__popup:popover-open { inset:var(--lg-select-top,8px) auto auto var(--lg-select-left,8px) !important; transform:none; }
         .blora-select__option { position:relative; line-height:19px; padding:8px 12px 8px 34px; word-break:normal; }
-        .blora-select__option[aria-selected="true"] { background:var(--lg-accent-tint); color:var(--lg-accent-ink) !important; }
-        .blora-select__option:is([data-active], :hover):not([aria-disabled="true"]) { background:var(--lg-accent); color:var(--lg-menu-active-ink, var(--lg-on-accent)) !important; }
+        .blora-select__option[aria-selected="true"] { color:var(--lg-accent-ink) !important; }
+        .blora-select__option[data-selected] { background:transparent; }
+        .blora-select__option:not([data-active])::before { content:''; }
+        .blora-select__option[aria-selected="true"]:not([data-active])::before { content:'✓'; position:absolute; inset-inline-start:12px; }
+        .blora-select__option:is([data-active], :hover):not([aria-disabled="true"]) { background:var(--accent); color:var(--lg-menu-active-ink, var(--on-accent)) !important; }
         :host(.blora-language-select) .blora-select__trigger { padding:0 25px 0 12px !important; }
         :host(.blora-language-select) .blora-select__trigger::after { inset-inline-end:10px; }
         :host(.blora-language-select) .blora-select__option { white-space:nowrap; }
-        .blora-select__option[aria-selected="true"]::before { content:'✓'; position:absolute; inset-inline-start:12px; color:inherit; }
         .blora-select__option[aria-disabled="true"] { opacity:.55; }
       `;
       root.append(sheet);
@@ -1201,16 +1204,13 @@
       return opened.has(host);
     }
     function syncBloraSelection(host, popup) {
-      let selectedOption = null;
       for (const option of popup.querySelectorAll('[role="option"]')) {
         option.id ||= `lg-menu-option-${++optionSerial}`;
         if (host.multiple) continue;
         const selected = option.dataset.value === host.value;
         option.toggleAttribute('data-selected', selected);
         option.setAttribute('aria-selected', String(selected));
-        if (selected) selectedOption = option;
       }
-      if (!popup.querySelector('[data-active]')) selectedOption?.setAttribute('data-active', '');
     }
     function promote(host) {
       if (!host.matches?.('blora-select, blora-dropdown') || opened.has(host)) return;
