@@ -95,12 +95,26 @@
   background-color: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
 }
 :root[data-skin="liquid"] blora-select::part(trigger) { border-radius: 999px; }
+:root[data-skin="liquid"] .theme-toggle .blora-language-select {
+  flex: 0 0 auto; inline-size: 4.8rem !important; min-inline-size: 4.8rem; max-inline-size: 5rem;
+  padding: 0 !important; border: 0 !important; border-radius: 999px; background: transparent !important; box-shadow: none !important;
+}
+:root[data-skin="liquid"] .theme-toggle .blora-language-select::part(trigger) {
+  inline-size: 100%; min-block-size: 34px; padding: 0 25px 0 12px; background-color: var(--field); border-radius: 999px;
+  border: 0; box-shadow: inset 0 0 0 .5px var(--line-strong); color: var(--lg-fg); text-align: start;
+}
+:root[data-skin="liquid"] .theme-toggle .blora-language-select::part(trigger)::after { inset-inline-end: 10px; }
+:root[data-skin="liquid"] .theme-toggle .blora-language-select::part(trigger):focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+:root[data-skin="liquid"] #langToggle::part(option) { white-space: nowrap; }
 /* Part pseudo-classes must follow ::part directly. Split rules so the
  * native fallback selectors cannot invalidate the entire selector list. */
-:root[data-skin="liquid"] blora-select::part(option):hover { background: var(--accent); color: var(--on-accent); }
+:root[data-skin="liquid"] blora-select::part(option):hover { background: var(--accent); color: var(--lg-on-accent); }
 :root[data-skin="liquid"] [data-liquid-menu-plate],
 :root[data-skin="liquid"] blora-select::part(popup):popover-open {
-  border-radius: 20px; padding: 8px; background: var(--g-tint-menu-dense);
+  border-radius: 20px; padding: 8px;
+  background: color-mix(in oklch, var(--g-tint-menu) 54%, var(--g-tint-menu-dense));
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu)); backdrop-filter: var(--lens, var(--g-fallback-menu));
 }
 :root[data-skin="liquid"][data-translucency="off"] blora-select::part(popup),
@@ -119,6 +133,48 @@
   border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none !important;
 }
 :root[data-skin="liquid"] .blora-search :is(.blora-search__icon, .blora-search__clear):focus-visible { color: var(--accent-ink); background: var(--accent-soft) !important; }
+
+/* Log and prompt filters use the shared control dimensions.  Date controls
+ * size to the date + calendar target instead of stretching with text inputs. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 10px 12px; border: 0; border-radius: 20px; background: var(--hover);
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) blora-select::part(trigger) {
+  box-sizing: border-box; block-size: 36px !important; min-height: 36px !important; border: 0; border-radius: 999px !important;
+  background: var(--field); box-shadow: inset 0 0 0 .5px var(--line-strong);
+}
+/* Legacy per-page ID rules hard-code 40px fields; this bar keeps every
+ * control at one height and radius, so those two properties are important. */
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) input:not([type="checkbox"], [type="radio"]) {
+  box-sizing: border-box; block-size: 36px !important; min-height: 36px !important; max-height: 36px !important;
+  border: 0; border-radius: 999px !important; background: var(--field);
+  box-shadow: inset 0 0 0 .5px var(--line-strong); padding: 0 13px;
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) input:not([type="checkbox"], [type="radio"]):focus-visible,
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) :is(.cr-log-filters, .cr-prompt-filters) blora-select::part(trigger):focus-visible {
+  outline: 0; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px color-mix(in oklch, var(--focus) 20%, transparent);
+}
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > blora-select { flex: 0 1 164px; min-inline-size: min(10.25rem, 100%); }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > input { flex: 1 1 240px; min-inline-size: min(11rem, 100%); }
+:root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > button { flex: 0 0 auto; }
+@media (min-width: 641px) {
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > :is(.m-search-row, .m-filter-actions, .m-date-field) {
+    display: flex; align-items: center; gap: 8px; min-inline-size: 0;
+  }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > :is(.m-filter-actions, .m-date-field, .m-switch-row) { flex: 0 0 auto; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-search-row { flex: 1 1 150px; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-search-row > input { flex: 1 1 100%; inline-size: 100%; min-inline-size: 0; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input { flex: 1 1 120px; min-inline-size: min(110px, 100%); }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > input[type="number"] { flex: 0 1 92px; min-inline-size: 82px; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters .m-date-field > input { inline-size: 146px; min-inline-size: 146px; flex: none; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-log-filters > .m-filter-actions .blora-button { flex: 0 0 auto; }
+}
+@media (max-width: 640px) {
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > input { flex: 1 1 100%; }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > blora-select { flex: 1 1 124px; min-inline-size: min(124px, 100%); }
+  :root[data-skin="liquid"] :is(.lg-page, .lg-scope) .cr-prompt-filters > button { flex: 0 0 auto; inline-size: auto; }
+}
 
 /* Shared filter controls follow the same field, button and selection materials. */
 :root[data-skin="liquid"] .ml-filter-shell {

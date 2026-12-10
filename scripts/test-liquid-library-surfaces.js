@@ -15,9 +15,11 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     page.setDefaultTimeout(10000);
     // Never let an external image, font, or collector contend with this rendering check.
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
-    const navigate = async path => {
-      await page.goto(base + path, { waitUntil: 'commit', timeout: 15000 });
-      await page.waitForFunction(() => window.CrewRouterThemes?.active === 'liquid' && document.documentElement.dataset.consoleBoot === 'ready', undefined, { timeout: 20000 });
+    const navigate = async (path, target = page) => {
+      // The isolated demo compiles a large legacy bundle on first hit; retry
+      // the navigation instead of treating a cold server as a UI regression.
+      await target.goto(base + path, { waitUntil: 'commit', timeout: 25000 }).catch(() => target.goto(base + path, { waitUntil: 'commit', timeout: 25000 }));
+      await target.waitForFunction(() => window.CrewRouterThemes?.active === 'liquid' && document.documentElement.dataset.consoleBoot === 'ready', undefined, { timeout: 30000 });
     };
     const scope = '#adminModelLibraryPage';
     const panels = ['.model-library-header', '.model-library-binding-bar', '.ml-model-quota-section'];
@@ -131,6 +133,86 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     const bounds = await page.locator('.lg-native-select-popup').boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 391 && bounds.y + bounds.height <= 845);
     await page.keyboard.press('Escape');
-    console.log('PASS: shared library surfaces, filter labels, dropdown optics, native select keyboard/pointer, glass status pills and performance fallback');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+
+    // Custom badge dialog: one switch component, glass shell, live toggles.
+    await page.evaluate(() => window.CrewRouterStatsBento.openCustomize('userModelPills'));
+    const customize = page.locator('#crDesktopCustomizeModal .cr-custom-dialog');
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector('#crDesktopCustomizeModal .cr-custom-dialog');
+      return dialog && dialog.style.getPropertyValue('--lens').startsWith('url(');
+    });
+    const custom = await customize.evaluate(el => {
+      const switches = [...el.querySelectorAll('blora-switch')];
+      return {
+        legacy: el.querySelectorAll('.cr-custom-switch').length,
+        switches: switches.length,
+        tracks: switches.map(s => Math.round(s.querySelector('.blora-switch__track')?.getBoundingClientRect().height || 0)),
+      };
+    });
+    assert.equal(custom.legacy, 0, 'customize dialog reuses blora-switch');
+    assert.ok(custom.switches >= 6 && custom.tracks.every(h => h >= 22 && h <= 34), JSON.stringify(custom));
+    const toggle = customize.locator('blora-switch[data-toggle-pill="available"]');
+    const wasChecked = await toggle.evaluate(el => el.hasAttribute('checked'));
+    await toggle.evaluate(el => el.querySelector('input').click());
+    assert.equal(await toggle.evaluate(el => el.hasAttribute('checked')), !wasChecked, 'customize switch toggles');
+    await toggle.evaluate(el => el.querySelector('input').click());
+    await customize.locator('[data-save="1"]').evaluate(el => el.click());
+    await page.waitForFunction(() => !document.getElementById('crDesktopCustomizeModal'));
+
+    // Prompt filters: pill fields, nothing overflowing its glass bar.
+    await page.evaluate(() => app.navigateTo('prompts'));
+    await page.waitForFunction(() => document.querySelector('#promptsPage')?.classList.contains('active') && !!document.querySelector('.cr-prompt-filters'));
+    const promptBar = await page.locator('#promptsPage .cr-prompt-filters').evaluate(el => {
+      const input = el.querySelector('input');
+      return {
+        overflow: el.scrollWidth - el.clientWidth,
+        height: Math.round(input.getBoundingClientRect().height),
+        radius: getComputedStyle(input).borderTopLeftRadius,
+        selects: el.querySelectorAll('blora-select').length,
+      };
+    });
+    assert.ok(promptBar.overflow <= 1 && promptBar.height === 36 && promptBar.radius === '999px' && promptBar.selects === 2, JSON.stringify(promptBar));
+
+    // Admin controls in a separate tab: the legacy console page is heavy and
+    // must not compete with this rendering check.
+    await page.close();
+    const admin = await browser.newPage({ viewport: { width: 1440, height: 1000 }, colorScheme: 'dark' });
+    admin.setDefaultTimeout(10000);
+    await admin.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
+    await navigate('/admin#adminErrorLogs', admin);
+    await admin.waitForFunction(() => !!document.querySelector('.cr-log-filters'));
+    // Language select: short label stays on one line instead of wrapping per glyph.
+    await admin.locator('#themeToggle').scrollIntoViewIfNeeded();
+    await admin.locator('#langToggle [part="trigger"]').click();
+    await admin.waitForFunction(() => document.querySelector('#langToggle')?.shadowRoot.querySelector('[part="popup"]')?.matches(':popover-open'));
+    const language = await admin.locator('#langToggle').evaluate(el => {
+      const popup = el.shadowRoot.querySelector('[part="popup"]');
+      const options = [...popup.querySelectorAll('.blora-select__option')];
+      return {
+        width: popup.getBoundingClientRect().width,
+        heights: options.map(option => Math.round(option.getBoundingClientRect().height)),
+        singleLine: options.every(option => option.scrollWidth <= option.clientWidth + 1),
+      };
+    });
+    assert.ok(language.width >= 120 && language.heights.every(h => h <= 40) && language.singleLine, JSON.stringify(language));
+    await admin.keyboard.press('Escape');
+
+    const logs = await admin.locator('#adminErrorLogsPage .cr-log-filters').evaluate(el => {
+      const dates = [...el.querySelectorAll('input[type="date"]')];
+      const button = el.querySelector('.m-filter-actions .blora-button');
+      return {
+        overflow: el.scrollWidth - el.clientWidth,
+        dates: dates.map(input => Math.round(input.getBoundingClientRect().width)),
+        radii: dates.map(input => getComputedStyle(input).borderTopLeftRadius),
+        pill: dates.every(input => getComputedStyle(input).borderTopLeftRadius === '999px'),
+        button: [Math.round(button.getBoundingClientRect().width), Math.round(button.getBoundingClientRect().height)],
+      };
+    });
+    assert.ok(logs.overflow <= 1, `log filters overflow ${logs.overflow}`);
+    assert.deepEqual(logs.button, [logs.button[0], logs.button[1]]);
+    assert.ok(logs.dates.length === 2 && logs.dates.every(width => width >= 130 && width <= 170) && logs.pill, JSON.stringify(logs));
+    assert.ok(logs.button[0] > logs.button[1] * 1.4, `query button stays a pill: ${JSON.stringify(logs.button)}`);
+    console.log('PASS: shared library surfaces, filter labels, dropdown optics, native select keyboard/pointer, glass status pills, customize switches and filter bars');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

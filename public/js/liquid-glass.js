@@ -1108,9 +1108,12 @@
       sheet.textContent = `
         .blora-select__popup { outline:0 !important; color:var(--lg-fg); }
         .blora-select__popup:popover-open { inset:var(--lg-select-top,8px) auto auto var(--lg-select-left,8px) !important; transform:none; }
-        .blora-select__option { line-height:19px; padding:8px 12px 8px 34px; }
-        .blora-select__option[aria-selected="true"] { background:var(--lg-accent-tint); color:var(--lg-accent-ink); }
-        .blora-select__option:is([data-active], :hover):not([aria-disabled="true"]) { background:var(--lg-accent); color:var(--lg-on-accent); }
+        .blora-select__option { position:relative; line-height:19px; padding:8px 12px 8px 34px; word-break:normal; }
+        .blora-select__option[aria-selected="true"] { background:var(--lg-accent-tint); color:var(--lg-accent-ink) !important; }
+        .blora-select__option:is([data-active], :hover):not([aria-disabled="true"]) { background:var(--lg-accent); color:var(--lg-menu-active-ink, var(--lg-on-accent)) !important; }
+        :host(.blora-language-select) .blora-select__trigger { padding:0 25px 0 12px !important; }
+        :host(.blora-language-select) .blora-select__trigger::after { inset-inline-end:10px; }
+        :host(.blora-language-select) .blora-select__option { white-space:nowrap; }
         .blora-select__option[aria-selected="true"]::before { content:'✓'; position:absolute; inset-inline-start:12px; color:inherit; }
         .blora-select__option[aria-disabled="true"] { opacity:.55; }
       `;
@@ -1129,8 +1132,14 @@
       const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
       const right = left + (viewport?.width || innerWidth), bottom = top + (viewport?.height || innerHeight);
       if (rect.bottom < top || rect.top > bottom) { demote(host); host.close?.('anchor-hidden'); return; }
-      const minimum = host.matches('blora-dropdown, select') ? 176 : rect.width;
-      const width = Math.min(Math.max(72, rect.width, minimum), right - left - 16);
+      const compact = host.matches('.blora-language-select, .auth-lang-select, #langToggle');
+      const isAnchoredMenu = host.matches('blora-dropdown, select');
+      const defaultWidth = compact ? 122 : (isAnchoredMenu ? 176 : 0);
+      const hardLimit = Math.max(48, right - left - 16);
+      const naturalWidth = popup.getAttribute('data-lg-optimal-width');
+      const measured = naturalWidth === null ? measureOptions(popup, hardLimit) : Number(naturalWidth);
+      if (naturalWidth === null) popup.setAttribute('data-lg-optimal-width', measured);
+      const width = Math.min(Math.max(76, rect.width, defaultWidth, measured), hardLimit);
       const below = bottom - rect.bottom - 14, above = rect.top - top - 14;
       const showAbove = below < Math.min(240, popup.scrollHeight + 12) && above > below;
       const limit = Math.max(24, Math.min(288, showAbove ? above : below));
@@ -1139,12 +1148,24 @@
       Object.assign(popup.style, {
         width: `${width}px`, maxHeight: `${limit}px`,
       });
-      const preferredX = !host.matches('blora-dropdown') ? rect.left
+      const preferredX = compact ? rect.right - width : !host.matches('blora-dropdown') ? rect.left
         : host.getAttribute('align') === 'end' ? rect.right - width
           : host.getAttribute('align') === 'center' ? rect.left + (rect.width - width) / 2 : rect.left;
       popup.style.setProperty('--lg-select-left', `${Math.max(left + 8, Math.min(preferredX, right - width - 8))}px`);
       popup.style.setProperty('--lg-select-top', `${Math.max(top + 8, Math.min(preferred, bottom - height - 8))}px`);
       popup.dataset.liquidSide = showAbove ? 'top' : 'bottom';
+    }
+    function measureOptions(popup, limit) {
+      // Sample the longest label without laying out a second copy of the menu.
+      // Cap wide labels (e.g. model IDs); longer contents may wrap normally.
+      const options = [...popup.querySelectorAll('[role="option"], .blora-dropdown__item')];
+      const longest = options.reduce((prev, item) => item.textContent.trim().length > (prev?.textContent.trim().length || 0) ? item : prev, null);
+      if (!longest) return 0;
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) return 0;
+      const style = getComputedStyle(longest);
+      ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return Math.min(Math.ceil(ctx.measureText(longest.textContent.trim()).width) + 62, 360, limit);
     }
     function demote(host) {
       const item = opened.get(host);
@@ -1162,6 +1183,7 @@
       try { popup.hidePopover(); } catch { /* Already closed or disconnected. */ }
       popup.removeAttribute('popover');
       popup.removeAttribute('data-liquid-menu-plate');
+      popup.removeAttribute('data-lg-optimal-width');
       if (host.matches('select')) popup.remove();
       delete popup.dataset.liquidSide;
       for (const [name, value] of oldStyles) { if (value) popup.style.setProperty(name, value); else popup.style.removeProperty(name); }
@@ -1169,7 +1191,7 @@
     function show(host, popup) {
       if (!popup || typeof popup.showPopover !== 'function') return false;
       for (const previous of opened.keys()) if (previous !== host) { previous.close?.('another-menu'); demote(previous); }
-      const oldStyles = ['width', 'max-height', '--lg-select-left', '--lg-select-top'].map(name => [name, popup.style.getPropertyValue(name)]);
+      const oldStyles = ['width', 'max-height', '--lg-select-left', '--lg-select-top', '--lg-menu-active-ink'].map(name => [name, popup.style.getPropertyValue(name)]);
       popup.setAttribute('popover', 'manual');
       try { popup.showPopover(); } catch { popup.removeAttribute('popover'); return false; }
       popup.setAttribute('data-liquid-menu-plate', '');
@@ -1197,6 +1219,11 @@
       if (!popup) return;
       if (isSelect) { styleSelect(host); syncBloraSelection(host, popup); }
       if (show(host, popup) && isSelect) {
+        const contentScope = host.closest('.lg-page, .lg-scope') || document.documentElement;
+        // The popover lives in the top layer, but its palette follows its
+        // page. Do not resolve the shared Blora fallback's foreground.
+        const palette = getComputedStyle(contentScope);
+        popup.style.setProperty('--lg-menu-active-ink', palette.getPropertyValue('--lg-on-accent').trim() || '#fff');
         registerQueued(popup, 'menu');
         const trigger = triggerFor(host);
         const active = popup.querySelector('[data-active], [aria-selected="true"]');
