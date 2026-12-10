@@ -7582,6 +7582,69 @@ export const OPERATIONS: Record<string, CrewRouterOperation> = {
     "exclusion": null,
     "bodyLimit": "2mb"
   },
+  "user.connectors.list": {
+    "operationId": "user.connectors.list",
+    "method": "GET",
+    "path": "/api/user/connectors",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "user.connectors.byId.delete": {
+    "operationId": "user.connectors.byId.delete",
+    "method": "DELETE",
+    "path": "/api/user/connectors/:id",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
+  "user.connectors.enroll.create": {
+    "operationId": "user.connectors.enroll.create",
+    "method": "POST",
+    "path": "/api/user/connectors/enroll",
+    "aliases": [],
+    "permission": null,
+    "permissionGroup": null,
+    "adminOnly": false,
+    "authModes": [
+      "session"
+    ],
+    "streaming": false,
+    "dynamic": false,
+    "responseKind": "json",
+    "responseMediaType": "application/json",
+    "responseSchemaStatus": "untyped",
+    "responseSchemaRef": null,
+    "sdkStatus": "excluded",
+    "exclusion": "permission_not_configured",
+    "bodyLimit": "2mb"
+  },
   "user.contextPressure.list": {
     "operationId": "user.contextPressure.list",
     "method": "GET",

@@ -35293,6 +35293,119 @@
         "x-crewrouter-body-limit": "2mb"
       }
     },
+    "/api/user/connectors": {
+      "get": {
+        "operationId": "user.connectors.list",
+        "summary": "GET /api/user/connectors",
+        "tags": [
+          "management"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "permission_not_configured"
+      }
+    },
+    "/api/user/connectors/{id}": {
+      "delete": {
+        "operationId": "user.connectors.byId.delete",
+        "summary": "DELETE /api/user/connectors/:id",
+        "tags": [
+          "management"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "permission_not_configured"
+      }
+    },
+    "/api/user/connectors/enroll": {
+      "post": {
+        "operationId": "user.connectors.enroll.create",
+        "summary": "POST /api/user/connectors/enroll",
+        "tags": [
+          "management"
+        ],
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-crewrouter-permission": null,
+        "x-crewrouter-auth-modes": [
+          "session"
+        ],
+        "x-crewrouter-streaming": false,
+        "x-crewrouter-body-limit": "2mb",
+        "x-crewrouter-excluded": "permission_not_configured",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/user/context-pressure": {
       "get": {
         "operationId": "user.contextPressure.list",

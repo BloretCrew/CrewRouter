@@ -14378,6 +14378,110 @@
       "contractVersion": 1
     },
     {
+      "operationId": "user.connectors.list",
+      "method": "GET",
+      "path": "/api/user/connectors",
+      "aliases": [],
+      "module": "server/routes/user/connectors.js",
+      "mount": "/api/user",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "user.connectors.byId.delete",
+      "method": "DELETE",
+      "path": "/api/user/connectors/:id",
+      "aliases": [],
+      "module": "server/routes/user/connectors.js",
+      "mount": "/api/user",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": null,
+        "contentTypes": [],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
+      "operationId": "user.connectors.enroll.create",
+      "method": "POST",
+      "path": "/api/user/connectors/enroll",
+      "aliases": [],
+      "module": "server/routes/user/connectors.js",
+      "mount": "/api/user",
+      "feature": "management",
+      "permission": null,
+      "permissionGroup": null,
+      "adminOnly": false,
+      "authModes": [
+        "session"
+      ],
+      "streaming": false,
+      "dynamic": false,
+      "request": {
+        "body": "json",
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemaRef": null
+      },
+      "response": {
+        "kind": "json",
+        "schemaRef": null,
+        "schema": null,
+        "schemaStatus": "untyped"
+      },
+      "limits": {
+        "body": "2mb"
+      },
+      "sdkStatus": "excluded",
+      "exclusion": "permission_not_configured",
+      "contractVersion": 1
+    },
+    {
       "operationId": "user.contextPressure.list",
       "method": "GET",
       "path": "/api/user/context-pressure",

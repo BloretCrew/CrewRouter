@@ -451,6 +451,14 @@
 | `user.keyTags.byId.update` | PUT | `/api/user/key-tags/:id` | `keys.write` | api_key, session | no |
 | `user.keyTags.reorder` | PUT | `/api/user/key-tags/reorder` | `keys.write` | api_key, session | no |
 
+## management
+
+| operationId | Method | Path | Permission | Auth | Streaming |
+| --- | --- | --- | --- | --- | --- |
+| `user.connectors.list` | GET | `/api/user/connectors` | — | session | no |
+| `user.connectors.byId.delete` | DELETE | `/api/user/connectors/:id` | — | session | no |
+| `user.connectors.enroll.create` | POST | `/api/user/connectors/enroll` | — | session | no |
+
 ## models
 
 | operationId | Method | Path | Permission | Auth | Streaming |
