@@ -5,7 +5,6 @@ const { randomUUID } = require('crypto');
 const express = require('express');
 const { pool } = require('../models/database');
 const Logger = require('../logger');
-const config = require('../config-loader');
 const { requireAuth } = require('../middleware/auth');
 const { requireSudo } = require('../middleware/sudo');
 const { logAction, ACTIONS } = require('../utils/audit-log');
@@ -21,6 +20,7 @@ const {
   normalizeConnectorName,
 } = require('../utils/agent-connector-security');
 const { SCOPE_CONNECTOR_MANAGE } = require('../utils/step-up');
+const { websocketUrl } = require('../utils/agent-connector-url');
 
 const router = express.Router();
 const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
@@ -32,33 +32,6 @@ function fail(res, status, code, message) {
 
 function userIdOf(req) {
   return Number(req.authUser?.id || req.session?.user?.id || 0);
-}
-
-function originFor(req) {
-  const configured = String(config.app?.publicOrigin || '').trim();
-  if (configured) {
-    const parsed = new URL(configured);
-    if (!['http:', 'https:'].includes(parsed.protocol)) throw Object.assign(new Error('publicOrigin 必须使用 http 或 https'), { status: 500 });
-    return parsed.origin;
-  }
-  return `${req.protocol}://${req.get('host')}`.replace(/\/$/, '');
-}
-
-function websocketUrl(req) {
-  const origin = originFor(req);
-  let parsed;
-  try { parsed = new URL(origin); } catch (_) {
-    const error = new Error('无法确定连接器地址');
-    error.status = 500;
-    throw error;
-  }
-  const loopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]' || parsed.hostname === '::1';
-  if (parsed.protocol === 'http:' && !loopback) {
-    throw Object.assign(new Error('非本机连接器地址必须使用 HTTPS'), { status: 500 });
-  }
-  const protocol = parsed.protocol === 'http:' ? 'ws:' : 'wss:';
-  const host = parsed.hostname === 'localhost' ? `127.0.0.1${parsed.port ? `:${parsed.port}` : ''}` : parsed.host;
-  return `${protocol}//${host}/api/connectors/ws`;
 }
 
 function rateLimit(req, res, scope, limit, windowMs) {

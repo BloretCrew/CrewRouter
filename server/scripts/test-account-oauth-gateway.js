@@ -138,7 +138,8 @@ async function testAccountOAuthGateway({ base, pool, userId, accessToken }) {
 
     await transaction(pool, async db => {
       teamId = (await db.query('INSERT INTO teams (name) VALUES ($1) RETURNING id', [fixture])).rows[0].id;
-      await db.query('INSERT INTO user_teams (user_id, team_id) VALUES ($1, $2)', [userId, teamId]);
+      await db.query(`INSERT INTO user_teams (user_id, team_id) VALUES ($1, $2)
+        ON CONFLICT (user_id) DO UPDATE SET team_id = EXCLUDED.team_id`, [userId, teamId]);
       await db.query('UPDATE users SET team_id = $2 WHERE id = $1', [userId, teamId]);
       await db.query(`INSERT INTO providers (id, name, base_url, format, quota_mode, request_quota_capture_enabled)
         VALUES ($1, $1, $2, 'openai', 'script', FALSE)`, [fixture, `${origin}/${fixture}/v1`]);

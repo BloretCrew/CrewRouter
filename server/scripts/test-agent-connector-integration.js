@@ -222,6 +222,8 @@ async function main() {
     const browser = new CliClient({ baseUrl: base });
     const login = await loginPassword(browser, { login: 'connector-owner', password, otp: speakeasy.totp({ secret, encoding: 'base32' }) });
     assert.equal(login.username, 'connector-owner');
+    // 登录 2FA 本身会授予会话 sudo；先退出，才能验证连接器配对仍要求二次验证。
+    await browser.delete('/api/security/sudo');
 
     let error;
     try { await browser.post('/api/connectors/pairing', { totp: '000000' }); } catch (caught) { error = caught; }

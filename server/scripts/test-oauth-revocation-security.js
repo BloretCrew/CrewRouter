@@ -89,8 +89,19 @@ function loadOAuth(pool) {
     async request(route, body, userId = 1) {
       const handlers = routes.get(`POST ${route}`);
       assert(handlers, route);
-      const response = { statusCode: 200, status(value) { this.statusCode = value; return this; }, json(value) { this.body = value; return this; } };
-      await handlers.at(-1)({ body, session: { user: { id: userId, username: 'offline-user' } } }, response);
+      const response = {
+        statusCode: 200, headers: {}, body: null,
+        status(value) { this.statusCode = value; return this; },
+        json(value) { this.body = value; return this; },
+        set(name, value) { this.headers[name] = value; return this; },
+      };
+      await handlers.at(-1)({
+        body,
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        method: 'POST',
+        path: route,
+        session: { user: { id: userId, username: 'offline-user' } },
+      }, response);
       return response;
     },
   };
@@ -138,6 +149,7 @@ async function main() {
       scope TEXT NOT NULL DEFAULT 'events:report', kind TEXT NOT NULL DEFAULT 'refresh',
       expires_at TIMESTAMPTZ NOT NULL DEFAULT now() + interval '1 day',
       revoked BOOLEAN NOT NULL DEFAULT FALSE, rotated_from BIGINT,
+      authorization_id BIGINT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_used_at TIMESTAMPTZ
     )`);
     await pool.query('CREATE INDEX idx_test_rotated_from ON oauth_tokens(rotated_from)');
@@ -203,14 +215,31 @@ async function main() {
     assert.equal(await countRevoked(), 0);
 
     await reset();
+    // issueTokenPair 需要调用方提供事务连接与令牌行（与路由内的调用方式一致）。
+    const issue = async () => {
+      const connection = await pool.connect();
+      try {
+        await connection.query('BEGIN');
+        const result = await oauth.issueTokenPair(connection,
+          { user_id: 1, api_key_id: null, client_id: 'a', scope: 'events:report', authorization_id: null },
+          null, 'events:report');
+        await connection.query('COMMIT');
+        return result;
+      } catch (error) {
+        await connection.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        connection.release();
+      }
+    };
     await pool.query("ALTER TABLE oauth_tokens ADD CONSTRAINT test_reject_access CHECK (kind <> 'access')");
-    await assert.rejects(oauth.issueTokenPair('a', 1, null, 'events:report'));
+    await assert.rejects(issue());
     assert.equal(Number((await pool.query('SELECT count(*) AS count FROM oauth_tokens')).rows[0].count), 0, 'pair creation rolls back its refresh if access insertion fails');
     await pool.query('ALTER TABLE oauth_tokens DROP CONSTRAINT test_reject_access');
-    const pair = await oauth.issueTokenPair('a', 1, null, 'events:report');
-    const refresh = (await pool.query('SELECT * FROM oauth_tokens WHERE token_hash=$1', [sha256Hex(pair.refreshToken)])).rows[0];
-    assert.equal((await singleOAuth.request('/oauth/token', { grant_type: 'refresh_token', refresh_token: pair.refreshToken, client_id: 'a' })).statusCode, 200);
-    assert.equal((await singleOAuth.request('/oauth/token', { grant_type: 'refresh_token', refresh_token: pair.refreshToken, client_id: 'a' })).statusCode, 400);
+    const pair = await issue();
+    const refresh = (await pool.query('SELECT * FROM oauth_tokens WHERE token_hash=$1', [sha256Hex(pair.refresh_token)])).rows[0];
+    assert.equal((await singleOAuth.request('/oauth/token', { grant_type: 'refresh_token', refresh_token: pair.refresh_token, client_id: 'a' })).statusCode, 200);
+    assert.equal((await singleOAuth.request('/oauth/token', { grant_type: 'refresh_token', refresh_token: pair.refresh_token, client_id: 'a' })).statusCode, 400);
     assert.equal(await countRevoked(), 4, 'normal reuse revokes both generations including root access');
 
     await reset(); await insert(1); await insert(2, 1, 1, 'a', 'access');

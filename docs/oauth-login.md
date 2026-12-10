@@ -293,6 +293,7 @@
 | `crewrouter-desktop` | CrewRouter Desktop | 公共 | `events:report` | 任意 loopback 路径 |
 | `crewrouter-helper` | CrewRouter Helper | 公共 | `events:report` | 任意 loopback 路径 |
 | `crewrouter-cli` | CrewRouter CLI | 公共 | 网关、控制台及角色可委托的管理权限 | 任意 loopback 路径 |
+| `blora-agent` | Blora Agent | 公共 | `gateway:invoke console:read keys:manage connector:manage` | 无回调（仅设备码） |
 
 第三方客户端分两类：
 
@@ -314,6 +315,7 @@ scope：
 | `events:report` | 上报客户端使用事件 | `POST /api/client-events` | 是 |
 | `gateway:invoke` | 通过网关调用模型 | `/v1/*` 网关端点 | 是 |
 | `console:read` | 读取控制台基础数据 | 已开放的只读控制台接口 | 是 |
+| `connector:manage` | 自助注册并管理本机连接器 | `/api/user/connectors/*` | 是 |
 | `console:write` | 修改控制台业务设置 | 已开放的写入接口 | 否 |
 | `keys:manage` | 管理 API Key 和密钥 | Key 管理接口 | 否 |
 | `providers:manage` | 管理供应商和模型，读取供应商凭据 | 供应商和模型管理接口 | 否 |
@@ -375,6 +377,9 @@ scope：
 | GET | `/oauth/authorizations` | 当前用户的活跃授权链列表（控制台“授权管理”） |
 | POST | `/oauth/authorizations/revoke` | 吊销当前用户指定授权链 |
 | POST | `/oauth/revoke` | RFC 7009 风格吊销；未知 token 返回 200 |
+| POST | `/api/user/connectors/enroll` | OAuth 应用自助注册本机连接器（需 `connector:manage`），返回一次性 `crc_` 令牌 |
+| GET | `/api/user/connectors` | 列出本人连接器及在线状态（需 `connector:manage`） |
+| DELETE | `/api/user/connectors/:id` | 撤销本人连接器（需 `connector:manage`） |
 | GET | `/.well-known/oauth-authorization-server` | RFC 8414 元数据 |
 
 补充：
@@ -421,7 +426,23 @@ scope：
 2. 成功响应包含 `device_code`（仅设备端持有）、`user_code`（用户输入）、`verification_uri`、`verification_uri_complete`、`expires_in`（当前 600 秒）和 `interval`（当前 5 秒）。数据库只存 device code 的 SHA-256；不要记录或向用户展示 device code。
 3. 用户在浏览器登录后打开 `verification_uri`，输入用户码；确认页显示客户端名、图标与实际可授予的权限。用户同意/拒绝需通过 session 与 CSRF 校验，用户码只可完成一次授权决定。
 4. 设备端按 interval 轮询 `/oauth/token`，提交 `grant_type=urn:ietf:params:oauth:grant-type:device_code`、`device_code` 与 `client_id`。`authorization_pending` 表示继续等待，`slow_down` 表示轮询过快且后续 interval 增加 5 秒，`access_denied` 表示用户拒绝，`expired_token` 表示设备码失效。
-5. 用户批准后，设备可一次性兑换 `access_token` 和 `refresh_token`；响应包含 `token_type=Bearer`、`expires_in` 和 `scope`。重复兑换返回 `invalid_grant`。
+5. 用户批准后，设备可一次性兑换 `access_token` 和 `refresh_token`；响应包含 `token_type=Bearer`、`expires_in`、`scope` 与 `api_key_id`。重复兑换返回 `invalid_grant`。
+6. 设备授权页会列出当前账户启用中的 API Key（用于模型路由）。账户存在启用 Key 时必须选择，未选择或 Key 不属于本人时批准返回 400；账户没有任何启用 Key 时允许不绑定。批准结果写入 `oauth_device_codes.api_key_id`，网关会按该 Key 的服务端模型队列路由。
+
+### 5.4.1 连接器自助注册（Blora Agent）
+
+`blora-agent` 内置客户端通过一次设备授权同时获得模型网关与远程连接能力：
+
+1. 设备码申请 scope 为 `gateway:invoke console:read keys:manage connector:manage`；
+2. 用户在设备授权页选择绑定 Key，并在同一页面完成一次 Passkey/TOTP step-up（`connector:manage`、`keys:manage` 均属高风险 scope）；
+3. 设备用 access token 调用 `POST /api/user/connectors/enroll`，body `{ name, platform, version, previousConnectorId? }`；端点只接受 `req.authActor.type === 'oauth_app'` 且 scope 含 `connector:manage`；
+4. 响应 `{ connectorId, token, wsUrl, replacedConnectorId }`，`token` 原文只出现一次；随后用该 `crc_` 令牌连接 `wsUrl`；
+5. 同一台机器重新登录时传入本地已有的 `previousConnectorId`，服务端会撤销并断开旧连接器，避免控制台出现重复设备；
+6. 撤销 OAuth 授权（`POST /oauth/authorizations/revoke` 的 `app:<id>`）会同时撤销该授权下的连接器并断开在线连接；连接器升级时会校验授权行存在且未撤销。
+
+安全边界：`crc_` 只用于 WS 连接器，不用于模型网关；`crh_` 只用于网关与管理 API。enroll 端点每用户每小时限流 10 次，写入操作日志，连接器令牌只存 SHA-256。管理员停用/删除 OAuth 客户端时，该客户端注册的连接器一并失效。
+
+开关：`config.oauth.bloraConnectorEnrollment = false` 时，上述端点返回 404，且 `blora-agent` 的 scope 列表移除 `connector:manage`（设备码无法再申请）。已存在的连接器仍可按设备单独撤销。该开关用于灰度与回滚，不删除任何数据。
 
 ### 5.5 令牌校验与使用
 

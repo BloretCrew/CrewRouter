@@ -250,7 +250,26 @@ async function main() {
     await waitFor(() => pool.query("SELECT status FROM agent_connector_runs WHERE request_id='req_2'").then(r => r.rows[0]?.status === 'interrupted'));
     assert.equal((await pool.query("SELECT count(*)::int AS count FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].count, 1);
     assert.equal((await pool.query("SELECT content FROM agent_messages WHERE thread_id=1 AND role='assistant'")).rows[0].content, 'hello');
-    console.log('Connector hub: upgrade auth, hello rejection, RPC, heartbeat, events, approvals, replacement and disconnect passed.');
+    // OAuth 自助注册的连接器随授权撤销一起失效；授权行缺失同样拒绝升级。
+    await pool.query('CREATE TABLE oauth_authorizations (id BIGSERIAL PRIMARY KEY, revoked_at TIMESTAMPTZ)');
+    await pool.query('INSERT INTO oauth_authorizations (id) VALUES (7)');
+    const oauthToken = `crc_${randomBytes(32).toString('base64url')}`;
+    await pool.query(`INSERT INTO agent_connectors (id,user_id,name,token_hash,token_prefix,authorization_id,client_id,source)
+      VALUES ('conn_oauth',1,'OAuth host',$1,'crc_oauth',7,'blora-agent','oauth')`,
+    [createHash('sha256').update(oauthToken).digest('hex')]);
+    const oauthWs = await connect(base, oauthToken);
+    const oauthIo = frameReader(oauthWs);
+    hello(oauthIo, 'hello_oauth', 'conn_oauth');
+    assert.equal((await oauthIo.response('hello_oauth')).ok, true);
+    await pool.query('UPDATE oauth_authorizations SET revoked_at = now() WHERE id = 7');
+    assert.equal((await pool.query("SELECT status FROM agent_connectors WHERE id='conn_oauth'")).rows[0].status, 'active');
+    await assert.rejects(connect(base, oauthToken), error => error.statusCode === 403);
+    await pool.query('DELETE FROM oauth_authorizations WHERE id = 7');
+    await assert.rejects(connect(base, oauthToken), error => error.statusCode === 403);
+    oauthWs.close();
+    await waitFor(() => oauthWs.readyState === WebSocket.CLOSED);
+
+    console.log('Connector hub: upgrade auth, hello rejection, RPC, heartbeat, events, approvals, replacement, authorization revocation and disconnect passed.');
   } finally {
     await hub.close();
     await new Promise(resolve => server.close(resolve));

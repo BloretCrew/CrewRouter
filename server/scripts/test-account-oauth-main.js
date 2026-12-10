@@ -163,8 +163,15 @@ async function main() {
     const roleDevice = await roleGrant.json();
     const roleFields = { user_code: roleDevice.user_code, decision: 'approve', verification_method: 'totp' };
     const roleProof = await admin.post('/oauth/authorize/passkey', roleFields);
-    assert.equal((await admin.post('/oauth/device/authorize', { ...roleFields, challenge: roleProof.challenge,
-      totp: speakeasy.totp({ secret: adminSecret, encoding: 'base32' }) })).approved, true);
+    // 管理员账户通常已有 API Key：设备授权必须显式绑定，用于模型路由。
+    const adminKey = (await pool.query(
+      'SELECT id FROM api_keys WHERE user_id=$1 AND enabled=TRUE ORDER BY id LIMIT 1',
+      [initial.user.id]
+    )).rows[0];
+    const roleApproval = { ...roleFields, challenge: roleProof.challenge,
+      totp: speakeasy.totp({ secret: adminSecret, encoding: 'base32' }) };
+    if (adminKey) roleApproval.api_key_id = String(adminKey.id);
+    assert.equal((await admin.post('/oauth/device/authorize', roleApproval)).approved, true);
     const adminExchange = await token({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: roleDevice.device_code });
     assert.equal(adminExchange.status, 200);
     const adminTokens = await adminExchange.json();

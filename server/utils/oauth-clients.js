@@ -59,6 +59,21 @@ const BUILTIN_CLIENTS = Object.freeze([
     editable: false,
     builtin: true,
   }),
+  Object.freeze({
+    client_id: 'blora-agent',
+    name: 'Blora Agent',
+    type: 'public',
+    first_party: true,
+    enabled: true,
+    scopes: Object.freeze(['gateway:invoke', 'console:read', 'keys:manage', 'connector:manage']),
+    redirect_uris: Object.freeze([]),
+    allow_loopback_any_path: false,
+    description: 'Blora Agent 设备码登录、模型调用、本人模型路由与本机远程连接',
+    logo_uri: '/icons/oauth-app.svg',
+    source: 'builtin',
+    editable: false,
+    builtin: true,
+  }),
 ]);
 
 const BUILTIN_BY_ID = new Map(BUILTIN_CLIENTS.map((client) => [client.client_id, client]));
@@ -72,6 +87,7 @@ const SCOPE_DEFINITIONS = Object.freeze({
   'authorizations:manage': Object.freeze({ description: '查看和撤销账户的应用授权', assignable: false }),
   'admin:manage': Object.freeze({ description: '执行账户角色允许的管理员操作', assignable: false }),
   'console:read': Object.freeze({ description: '读取控制台数据', assignable: true }),
+  'connector:manage': Object.freeze({ description: '允许本机 Blora 连接器接入并接受远程运行与审批', assignable: true }),
 });
 
 const ASSIGNABLE_SCOPES = Object.freeze(
@@ -300,10 +316,24 @@ function clientFromDbRow(row) {
   };
 }
 
+// CR-6 回滚开关：关闭后 blora-agent 不再出现在可申请 scope 中（enroll 端点同为 404）。
+// 已存在的连接器仍可按设备撤销，不受本开关影响。
+function connectorEnrollmentEnabled(config) {
+  return !(config && config.oauth && config.oauth.bloraConnectorEnrollment === false);
+}
+
+function applyConnectorEnrollmentSwitch(client, config) {
+  if (!client || client.client_id !== 'blora-agent' || connectorEnrollmentEnabled(config)) return client;
+  return {
+    ...client,
+    scopes: (client.scopes || []).filter((scope) => scope !== 'connector:manage'),
+  };
+}
+
 async function resolveClient(pool, config, clientId) {
   if (typeof clientId !== 'string' || !clientId) return null;
   const builtin = BUILTIN_BY_ID.get(clientId);
-  if (builtin) return builtin;
+  if (builtin) return applyConnectorEnrollmentSwitch(builtin, config);
   const configured = configClients(config).find((client) => client.client_id === clientId);
   if (configured) return configured;
   try {
@@ -314,7 +344,7 @@ async function resolveClient(pool, config, clientId) {
          FROM oauth_clients WHERE client_id = $1 LIMIT 1`,
       [clientId]
     );
-    return result.rows[0] ? clientFromDbRow(result.rows[0]) : null;
+    return result.rows[0] ? applyConnectorEnrollmentSwitch(clientFromDbRow(result.rows[0]), config) : null;
   } catch (error) {
     // 旧库或离线测试尚未创建 oauth_clients 时，内置/配置客户端仍然可用。
     if (error && error.code === '42P01') return null;
@@ -324,7 +354,7 @@ async function resolveClient(pool, config, clientId) {
 
 async function listClients(pool, config) {
   const result = new Map();
-  for (const client of BUILTIN_CLIENTS) result.set(client.client_id, client);
+  for (const client of BUILTIN_CLIENTS) result.set(client.client_id, applyConnectorEnrollmentSwitch(client, config));
   for (const client of configClients(config)) {
     if (!result.has(client.client_id)) result.set(client.client_id, client);
   }

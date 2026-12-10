@@ -311,7 +311,7 @@ async function main() {
       assert(columns.includes(column), `oauth_clients.${column} exists`);
     }
     const builtins = await pool.query("SELECT client_id FROM oauth_clients WHERE first_party = TRUE ORDER BY client_id");
-    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
+    assert.deepEqual(builtins.rows.map((row) => row.client_id), ['blora-agent', 'crewrouter-cli', 'crewrouter-desktop', 'crewrouter-helper']);
 
     const publicCreate = await admin.call('POST', '/', {
       body: { name: 'Public App', type: 'public', logo_uri: '/icons/oauth-cli.svg', scopes: ['gateway:invoke'], redirectUris: ['http://127.0.0.1/callback'] },
@@ -409,11 +409,39 @@ async function main() {
     });
     assert.equal(missingDeviceCsrf.statusCode, 403);
     const deviceApproval = await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: deviceStart.body.user_code, decision: 'approve', api_key_id: '1', _csrf: 'test-csrf-token' },
+      body: { user_code: deviceStart.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
       session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
     });
     assert.equal(deviceApproval.statusCode, 200);
     assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [deviceStart.body.user_code])).rows[0].api_key_id, null);
+
+    // 账户存在启用 Key 时，设备授权必须显式绑定本人 Key（用于模型路由）。
+    await pool.query("INSERT INTO api_keys (user_id, enabled, name) VALUES (1, TRUE, 'Work Key'), (2, TRUE, 'Foreign Key')");
+    const keyedStart = await oauthCall('POST', '/oauth/device/code', {
+      body: { client_id: publicId, scope: 'gateway:invoke' }, session: {},
+    });
+    const keyedPage = await oauthCall('GET', '/oauth/device', {
+      query: { user_code: keyedStart.body.user_code }, session: { user: { id: 1, username: 'alice' } },
+    });
+    assert.match(keyedPage.body, /name="api_key_id"/);
+    assert.match(keyedPage.body, /Work Key/);
+    assert.doesNotMatch(keyedPage.body, /Foreign Key/);
+    const missingKeyApproval = await oauthCall('POST', '/oauth/device/authorize', {
+      body: { user_code: keyedStart.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
+      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    });
+    assert.equal(missingKeyApproval.statusCode, 400);
+    const foreignKeyApproval = await oauthCall('POST', '/oauth/device/authorize', {
+      body: { user_code: keyedStart.body.user_code, decision: 'approve', api_key_id: '2', _csrf: 'test-csrf-token' },
+      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    });
+    assert.equal(foreignKeyApproval.statusCode, 400);
+    const keyedApproval = await oauthCall('POST', '/oauth/device/authorize', {
+      body: { user_code: keyedStart.body.user_code, decision: 'approve', api_key_id: '1', _csrf: 'test-csrf-token' },
+      session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
+    });
+    assert.equal(keyedApproval.statusCode, 200);
+    assert.equal((await pool.query('SELECT api_key_id FROM oauth_device_codes WHERE user_code = $1', [keyedStart.body.user_code])).rows[0].api_key_id, 1);
     assert.equal(deviceStored.device_code_hash, oauthClients.sha256Hex(deviceStart.body.device_code));
     assert.notEqual(deviceStored.device_code_hash, deviceStart.body.device_code);
 
@@ -442,6 +470,7 @@ async function main() {
     assert.equal(deviceToken.statusCode, 200);
     assert.equal(deviceToken.body.token_type, 'Bearer');
     assert.equal(deviceToken.body.scope, 'gateway:invoke');
+    assert.equal(deviceToken.body.api_key_id, 1);
     const deviceTokenStored = (await pool.query('SELECT api_key_id, user_id FROM oauth_tokens WHERE token_hash = $1', [oauthClients.sha256Hex(deviceToken.body.access_token)])).rows[0];
     assert.equal(deviceTokenStored.api_key_id, 1);
     assert.equal(deviceTokenStored.user_id, 1);
@@ -574,7 +603,7 @@ async function main() {
     });
     assert.equal(outstandingDevice.statusCode, 200);
     assert.equal((await oauthCall('POST', '/oauth/device/authorize', {
-      body: { user_code: outstandingDevice.body.user_code, decision: 'approve', _csrf: 'test-csrf-token' },
+      body: { user_code: outstandingDevice.body.user_code, decision: 'approve', api_key_id: '1', _csrf: 'test-csrf-token' },
       session: { user: { id: 1, username: 'alice' }, csrfToken: 'test-csrf-token' },
     })).statusCode, 200);
 

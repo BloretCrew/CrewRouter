@@ -15,6 +15,7 @@ const config = require('../config-loader');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { ACTIONS, logAction } = require('../utils/audit-log');
 const oauthClients = require('../utils/oauth-clients');
+const { revokeConnectors, disconnectConnectors } = require('../utils/agent-connector-authorization');
 const { ensureOAuthTables } = require('./oauth');
 
 const router = express.Router();
@@ -119,7 +120,9 @@ async function revokeClientTokens(conn, clientId) {
     'UPDATE oauth_tokens SET revoked = TRUE WHERE client_id = $1 AND revoked = FALSE',
     [clientId]
   );
-  return result.rowCount;
+  // 该客户端自助注册的连接器随客户端撤销一起失效。
+  const connectorIds = await revokeConnectors(conn, { clientId });
+  return { revokedTokens: result.rowCount, connectorIds };
 }
 
 router.get('/', async (req, res) => {
@@ -271,8 +274,12 @@ router.put('/:clientId', async (req, res) => {
       ]
     );
     let revokedTokens = 0;
-    if (shouldRevokeTokens) revokedTokens = await revokeClientTokens(conn, clientId);
+    let revokedConnectorIds = [];
+    if (shouldRevokeTokens) {
+      ({ revokedTokens, connectorIds: revokedConnectorIds } = await revokeClientTokens(conn, clientId));
+    }
     await conn.query('COMMIT');
+    await disconnectConnectors(revokedConnectorIds, 'oauth client revoked');
     const row = result.rows[0];
     const client = oauthClients.adminClientView({
       client_id: row.client_id,
@@ -333,8 +340,9 @@ router.post('/:clientId/rotate-secret', async (req, res) => {
         RETURNING *`,
       [clientId, oauthClients.sha256Hex(secret), secret.slice(0, 6)]
     );
-    const revokedTokens = await revokeClientTokens(conn, clientId);
+    const { revokedTokens, connectorIds } = await revokeClientTokens(conn, clientId);
     await conn.query('COMMIT');
+    await disconnectConnectors(connectorIds, 'oauth client secret rotated');
     const row = result.rows[0];
     audit(req, ACTIONS.ADMIN_OAUTH_CLIENT, clientId, {
       description: `轮换 OAuth 客户端「${row.name}」密钥`,
@@ -389,8 +397,9 @@ router.delete('/:clientId', async (req, res) => {
       await conn.query('ROLLBACK');
       return failure(res, 404, '客户端不存在', 'NOT_FOUND');
     }
-    const revokedTokens = await revokeClientTokens(conn, clientId);
+    const { revokedTokens, connectorIds } = await revokeClientTokens(conn, clientId);
     await conn.query('COMMIT');
+    await disconnectConnectors(connectorIds, 'oauth client deleted');
     audit(req, ACTIONS.ADMIN_OAUTH_CLIENT, clientId, {
       description: `删除 OAuth 客户端「${loaded.row.name}」`,
       data: { revokedTokens },

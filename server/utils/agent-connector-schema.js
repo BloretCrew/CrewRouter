@@ -23,6 +23,14 @@ async function ensureAgentConnectorSchema(db = pool) {
     )
   `);
   await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connectors_user_status ON agent_connectors (user_id, status, created_at DESC)`);
+  // OAuth 自助注册的连接器记录授权归属：authorization_id 非空时，撤销 OAuth
+  // 授权（或授权行缺失）即视为连接器失效。不使用外键，避免 OAuth 表懒建造成
+  // 初始化顺序依赖；鉴权时按 authorization_id 单独校验授权行。
+  await db.query(`ALTER TABLE agent_connectors ADD COLUMN IF NOT EXISTS authorization_id BIGINT`);
+  await db.query(`ALTER TABLE agent_connectors ADD COLUMN IF NOT EXISTS client_id TEXT`);
+  await db.query(`ALTER TABLE agent_connectors ADD COLUMN IF NOT EXISTS source VARCHAR(16) NOT NULL DEFAULT 'pairing'`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connectors_authorization ON agent_connectors (authorization_id)`);
+  await db.query(`CREATE INDEX IF NOT EXISTS idx_agent_connectors_client ON agent_connectors (client_id)`);
   await db.query(`
     CREATE TABLE IF NOT EXISTS agent_connector_pairings (
       id BIGSERIAL PRIMARY KEY,

@@ -135,15 +135,32 @@ class ConnectorHub {
   }
 
   async _authenticateToken(token) {
+    const tokenHash = sha256(token);
     const result = await this.db.query(
-      `SELECT c.id, c.user_id, c.name, c.status, u.username,
+      `SELECT c.id, c.user_id, c.name, c.status, c.authorization_id, u.username,
               u.suspended_at, u.suspended_until, u.suspended_reason, u.suspended_scope
        FROM agent_connectors c JOIN users u ON u.id = c.user_id
        WHERE c.token_hash = $1`,
-      [sha256(token)]
+      [tokenHash]
     );
     const row = result.rows[0];
     if (!row || row.status !== 'active') return null;
+    // OAuth 自助注册的连接器随授权撤销一起失效；授权行缺失同样视为失效。
+    if (row.authorization_id != null) {
+      let authorization;
+      try {
+        authorization = await this.db.query(
+          'SELECT revoked_at FROM oauth_authorizations WHERE id = $1',
+          [row.authorization_id]
+        );
+      } catch (error) {
+        // OAuth 表在首次授权前懒建；结构性缺失说明该授权已不可验证。
+        if (error && error.code === '42P01') return null;
+        throw error;
+      }
+      const authorizationRow = authorization.rows[0];
+      if (!authorizationRow || authorizationRow.revoked_at != null) return null;
+    }
     const suspension = suspensionState(row);
     if (suspension.suspended && suspension.scope !== 'api') return null;
     return {

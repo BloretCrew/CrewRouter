@@ -49,7 +49,7 @@ function rejectSuspendedApiUser(req, sendAuthError, apiUser, suspended) {
 async function validateOAuthGateway(req, res, next, { row, user }, required) {
   const send = (status, type, message, extra) => res.status(status).json(buildApiErrorBody(req, type, message, extra));
   const apiUser = {
-    userId: user.id, username: user.username, keyId: null, teamId: user.team_id,
+    userId: user.id, username: user.username, keyId: row.api_key_id ?? null, teamId: user.team_id,
     balance: user.balance, isAdmin: user.is_admin === true, teamRole: user.team_role || null,
     tags: user.tags || [], timezone: user.timezone,
     policyBypass: user.policy_bypass === true, policyBypassUntil: user.policy_bypass_until,

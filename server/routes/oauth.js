@@ -432,7 +432,7 @@ async function issueTokenPair(conn, row, parent = null, scope = row.scope) {
      VALUES ($1, $2, $3, $4, $5, $6, 'access', now() + ($7 || ' seconds')::interval, $8)`,
     [sha256Hex(accessToken), ...identity, String(accessLifetime(row)), r.rows[0].id]);
   return { access_token: accessToken, refresh_token: refreshToken, token_type: 'Bearer',
-    scope, expires_in: accessLifetime(row) };
+    scope, expires_in: accessLifetime(row), api_key_id: row.api_key_id ?? null };
 }
 
 // ---------- 吊销整条轮换链：向上找根，再向下递归吊销全部后代 ----------
@@ -723,10 +723,29 @@ router.get('/oauth/device', async (req, res) => {
   const scopes = accountScopes(row.scope, user);
   if (!scopes.length) return page('<p role="alert">当前账户无法授予该请求的权限。</p>');
   const verification = stepUp.methods(user, scopes.join(' '));
+  // 绑定 Key 用于模型路由：只列出本人启用中的 Key。账户没有 Key 时允许不绑定，
+  // 以兼容只做管理/域名登录的客户端（如 crewrouter-cli）；有 Key 时必须选择。
+  const apiKeys = await pool.query(
+    `SELECT id, name FROM api_keys WHERE user_id = $1 AND enabled = TRUE ORDER BY id`,
+    [req.session.user.id]
+  );
+  const keyOptions = apiKeys.rows.map(key => {
+    const label = `${key.name || `Key #${key.id}`}（#${key.id}）`;
+    return `<option value="${key.id}">${esc(label)}</option>`;
+  }).join('');
+  const keyField = apiKeys.rows.length
+    ? `<div class="blora-field">
+        <label class="oc-section-label" for="odApiKey">绑定本人 API Key（用于模型路由）</label>
+        <select id="odApiKey" name="api_key_id" class="od-select" required>${keyOptions}</select>
+        <div class="oc-hint" style="margin:4px 0 0;">模型调用与“切换模型”会使用该 Key 的服务端模型队列。</div>
+      </div>`
+    : `<div class="blora-message" data-variant="info" role="note">当前账户没有启用的 API Key，本次授权不绑定模型路由。</div>`;
   const scopeDescMap = {
     'gateway:invoke': { title: '模型网关调用权限', desc: '允许通过 CrewRouter 网关调用模型接口（不涉及修改账号设置或管理后台数据）' },
     'events:report': { title: '客户端事件上报', desc: '仅向 CrewRouter 上报客户端使用事件' },
     'console:read': { title: '控制台只读权限', desc: '读取控制台基础数据' },
+    'keys:manage': { title: '管理本人 API Key', desc: '读取密钥，并与绑定 Key 的模型路由队列同步' },
+    'connector:manage': { title: '允许本机远程连接', desc: '允许此电脑被 CrewRouter 远程驱动，接受运行会话与工具调用审批' },
   };
   const scopeList = scopes.map(s => {
     const info = scopeDescMap[s] || { title: s, desc: oauthClients.SCOPE_DEFINITIONS[s]?.description || s };
@@ -742,6 +761,7 @@ router.get('/oauth/device', async (req, res) => {
     <ul class="blora-list oc-scopes">${scopeList}</ul>
     <form method="post" action="/oauth/device/authorize" data-oauth-approval
       data-required="${stepUp.requiresStepUp(scopes.join(' '))}" data-methods="${verification.join(' ')}">
+      ${keyField}
       <div data-oauth-verification></div>
       <input type="hidden" name="_csrf" value="${esc(csrfToken)}">
       <input type="hidden" name="user_code" value="${esc(row.user_code)}">
@@ -768,8 +788,28 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
     if (!client?.enabled) return { rowCount: 0 };
     const userId = req.session.user.id;
     let authorizationId = null;
+    let apiKeyId = null;
     let scope = device.scope;
     if (decision === 'approve') {
+      // 绑定 Key 决定 OAuth 调用走哪个模型队列。校验失败直接返回 400，
+      // 不推进设备码状态，用户可修正后重试。
+      const requestedKey = req.body?.api_key_id;
+      if (requestedKey !== undefined && requestedKey !== null && requestedKey !== '') {
+        const numericKey = Number(requestedKey);
+        if (!Number.isSafeInteger(numericKey) || numericKey < 1) return { invalidKey: true };
+        const key = await conn.query(
+          'SELECT id FROM api_keys WHERE id = $1 AND user_id = $2 AND enabled = TRUE',
+          [numericKey, userId]
+        );
+        if (!key.rows[0]) return { invalidKey: true };
+        apiKeyId = numericKey;
+      } else {
+        const keys = await conn.query(
+          'SELECT 1 FROM api_keys WHERE user_id = $1 AND enabled = TRUE LIMIT 1',
+          [userId]
+        );
+        if (keys.rows[0]) return { requiresKey: true };
+      }
       await lockTokenPrincipal(conn, userId, device.client_id);
       const user = await authorizationUser(conn, userId, true);
       if (!user || !oauthClients.normalizeScopeRequest(device.scope, client)) return { rowCount: 0 };
@@ -779,10 +819,13 @@ router.post('/oauth/device/authorize', requireAuth, csrfProtection, asyncRoute(a
       if (!proof.ok) return { proof };
       authorizationId = await authorizeApplication(conn, userId, device.client_id, proof.method);
     }
-    return conn.query(`UPDATE oauth_device_codes SET status = $2, user_id = $3, authorization_id = $4, scope = $5
-      WHERE user_code = $1 RETURNING client_id`, [userCode, decision === 'approve' ? 'approved' : 'denied', userId, authorizationId, scope]);
+    return conn.query(`UPDATE oauth_device_codes SET status = $2, user_id = $3, authorization_id = $4, scope = $5, api_key_id = $6
+      WHERE user_code = $1 RETURNING client_id`,
+    [userCode, decision === 'approve' ? 'approved' : 'denied', userId, authorizationId, scope, apiKeyId]);
   });
   if (result.proof) return approvalError(res, result.proof);
+  if (result.invalidKey) return res.status(400).send('请选择属于当前账户且已启用的 API Key');
+  if (result.requiresKey) return res.status(400).send('请选择用于模型路由的 API Key');
   if (!result.rowCount) return res.status(400).send('用户码无效、已过期或已使用');
   const approved = decision === 'approve';
   if (req.headers.accept === 'application/json') return res.json({ approved });
@@ -881,7 +924,8 @@ async function handleDeviceCodeGrant(p, req, res) {
         `INSERT INTO oauth_tokens (token_hash, user_id, api_key_id, client_id, scope, kind, expires_at)
          VALUES ($1, $2, $3, $4, $5, 'access', now() + ($6 || ' seconds')::interval)`,
         [sha256Hex(accessToken), device.user_id, device.api_key_id, clientId, device.scope, String(ACCESS_TTL_SEC)]);
-      tokens = { access_token: accessToken, token_type: 'Bearer', expires_in: ACCESS_TTL_SEC, scope: device.scope };
+      tokens = { access_token: accessToken, token_type: 'Bearer', expires_in: ACCESS_TTL_SEC,
+        scope: device.scope, api_key_id: device.api_key_id ?? null };
     }
     await conn.query("UPDATE oauth_device_codes SET status = 'consumed' WHERE device_code_hash = $1", [hash]);
     await conn.query('COMMIT');
@@ -1107,17 +1151,22 @@ router.post('/oauth/authorizations/revoke', requireAuth, async (req, res) => {
     if (appId && BigInt(appId) > 9223372036854775807n) return res.status(400).json({ ok: false, error: 'invalid id' });
     if (appId) {
       const userId = (req.authUser || req.session.user).id;
-      const revoked = await withOAuthTransaction(async conn => {
+      const { revokeConnectors, disconnectConnectors } = require('../utils/agent-connector-authorization');
+      const outcome = await withOAuthTransaction(async conn => {
         const found = await conn.query('SELECT client_id FROM oauth_authorizations WHERE id = $1 AND user_id = $2', [appId, userId]);
         const app = found.rows[0];
-        if (!app) return false;
+        if (!app) return null;
         await lockTokenPrincipal(conn, userId, app.client_id);
         await conn.query('UPDATE oauth_authorizations SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [appId]);
         await conn.query(`UPDATE oauth_tokens SET revoked = TRUE WHERE user_id = $1 AND client_id = $2
           AND (authorization_id = $3 OR authorization_id IS NULL) AND NOT revoked`, [userId, app.client_id, appId]);
-        return true;
+        // 该 OAuth 授权自助注册的连接器一并撤销，并在提交后断开在线连接。
+        const connectorIds = await revokeConnectors(conn, { authorizationId: appId });
+        return { connectorIds };
       });
-      return revoked ? res.json({ ok: true }) : res.status(404).json({ ok: false, error: 'authorization not found' });
+      if (!outcome) return res.status(404).json({ ok: false, error: 'authorization not found' });
+      await disconnectConnectors(outcome.connectorIds, 'authorization revoked');
+      return res.json({ ok: true });
     }
     const id = idValue;
     if (!/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
