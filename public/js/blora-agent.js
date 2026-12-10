@@ -66,7 +66,9 @@
         }
       });
       document.getElementById('baStop')?.addEventListener('click', () => this.stopCurrentRun());
-      document.getElementById('baRunLocation')?.addEventListener('blora-change', (event) => this.selectRunLocation(event.detail?.value));
+      // blora-select emits native input/change, not the blora-change event used
+      // by tabs and segmented controls.
+      document.getElementById('baRunLocation')?.addEventListener('change', (event) => this.selectRunLocation(event.currentTarget.value));
       document.getElementById('baConnectorManage')?.addEventListener('click', () => this.openConnectorManager());
       document.getElementById('baNew')?.addEventListener('click', () => this.startNew());
       document.getElementById('baHistoryToggle')?.addEventListener('click', () => this.toggleHistory(true));

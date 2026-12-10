@@ -292,6 +292,25 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     const width = (w, h) => page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 768 });
     const screenshot = async name => fs.writeFileSync(screenshotPath(output, name), Buffer.from((await page.send('Page.captureScreenshot')).data, 'base64'));
     const noHorizontalOverflow = async () => assert.equal(await page.js('document.documentElement.scrollWidth <= innerWidth + 1'), true);
+    // Select a run location through the real <blora-select> popup. The control
+    // dispatches native `input`/`change`; a regression that listens for the
+    // `blora-change` event used by tabs leaves the page state untouched.
+    const chooseRunLocation = async (value) => {
+      await wait(`(() => {
+        const select = document.getElementById('baRunLocation');
+        return [...(select?.shadowRoot?.querySelectorAll('.blora-select__option') || [])]
+          .some(option => option.dataset.value === ${JSON.stringify(value)});
+      })()`, 10000);
+      await page.js(`(() => {
+        const select = document.getElementById('baRunLocation');
+        select.shadowRoot.querySelector('.blora-select__trigger').click();
+        const option = [...select.shadowRoot.querySelectorAll('.blora-select__option')]
+          .find(item => item.dataset.value === ${JSON.stringify(value)});
+        if (!option) throw new Error('run location option missing');
+        option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+        return select.value;
+      })()`);
+    };
     await width(1280, 900);
     await page.navigate(`${browserBase}/`);
     await wait("document.readyState !== 'loading'");
@@ -384,8 +403,11 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await page.js("window.BloraAgentPage.refreshConnectorLocation()");
     await wait("window.BloraAgentPage.connectors.find(item => item.id === " + JSON.stringify(replacement.connectorId) + ")?.online === true");
 
-    await page.js("window.BloraAgentPage.selectRunLocation('local:' + " + JSON.stringify(replacement.connectorId) + ")");
+    const localValue = `local:${replacement.connectorId}`;
+    await chooseRunLocation(localValue);
     await wait("window.BloraAgentPage.runLocation === 'local'");
+    assert.equal(await page.js("window.BloraAgentPage.connectorId"), replacement.connectorId);
+    assert.equal(await page.js("document.getElementById('baRunLocation').value"), localValue);
     await click('#baInput');
     await page.type('Browser stream test');
     const before = Date.now();
@@ -511,7 +533,7 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     // Switching to cloud mode restores the normal composer even when the
     // previous local view was streaming.
     await page.js("window.BloraAgentPage.setStreaming(true)");
-    await page.js("window.BloraAgentPage.selectRunLocation('cloud')");
+    await chooseRunLocation('cloud');
     await wait("window.BloraAgentPage.runLocation === 'cloud'");
     await wait("!document.querySelector('#baSend').hidden && document.querySelector('#baStop').hidden");
 
