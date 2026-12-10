@@ -432,6 +432,24 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await wait("document.querySelector('#baThread').textContent.includes('streamed reply')");
     assert.equal(await page.js("document.querySelector('#baThread').textContent.includes('Browser stream test')"), true);
     assert.ok(Date.now() - before < 15000);
+
+    // Tool calls and reasoning render as timeline cards, not just the final
+    // assistant text.
+    await sendEvent(ws, 'run.event', { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId,
+      sequence: 3, event: { sequence: 3, type: 'tool.requested', payload: {
+        tool: 'bash', arguments: { command: 'echo hi' }, call_id: 'call_browser' } } });
+    await wait("document.querySelector('#baThread').textContent.includes('bash')");
+    await sendEvent(ws, 'run.event', { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId,
+      sequence: 4, event: { sequence: 4, type: 'tool.output', payload: {
+        text: 'hi from tool', call_id: 'call_browser' } } });
+    await wait("document.querySelector('#baThread').textContent.includes('hi from tool')");
+    await sendEvent(ws, 'run.event', { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId,
+      sequence: 5, event: { sequence: 5, type: 'tool.completed', payload: {
+        tool: 'bash', ok: true, call_id: 'call_browser' } } });
+    await wait("!!document.querySelector('.ba-tool[data-status=\"succeeded\"]')");
+    await sendEvent(ws, 'run.event', { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId,
+      sequence: 6, event: { sequence: 6, type: 'assistant.reasoning', payload: { text: 'checked the browser tool' } } });
+    await wait("document.querySelector('#baThread').textContent.includes('checked the browser tool')");
     await screenshot('desktop-streamed');
 
     await sendApproval(ws, { sessionId: 'ses_browser', runId: 'run_browser_1', requestId: run.params.requestId });

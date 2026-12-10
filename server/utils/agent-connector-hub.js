@@ -397,6 +397,61 @@ class ConnectorHub {
         } else {
           await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [thread.id, eventPayload.text, sequence]);
         }
+      } else if (type === 'tool.requested') {
+        const toolName = typeof eventPayload.tool === 'string' && eventPayload.tool
+          ? eventPayload.tool.slice(0, 200)
+          : 'tool';
+        const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
+          ? eventPayload.call_id
+          : null;
+        await client.query(
+          `INSERT INTO agent_messages (thread_id, role, content, tool_call_id, tool_name, tool_calls, connector_sequence)
+           VALUES ($1, 'tool', '', $2, $3, $4, $5)`,
+          [thread.id, callId, toolName,
+            JSON.stringify({ arguments: eventPayload.arguments ?? null, status: 'running' }), sequence]
+        );
+      } else if (type === 'tool.output' && typeof eventPayload.text === 'string') {
+        const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
+          ? eventPayload.call_id
+          : null;
+        const existing = callId
+          ? await client.query(`SELECT id, content FROM agent_messages
+              WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+            [thread.id, callId])
+          : await client.query(`SELECT id, content FROM agent_messages
+              WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
+        if (existing.rows[0]) {
+          const content = `${existing.rows[0].content || ''}${eventPayload.text}`.slice(0, 200_000);
+          await client.query(`UPDATE agent_messages SET content = $1, connector_sequence = $2 WHERE id = $3`,
+            [content, sequence, existing.rows[0].id]);
+        }
+      } else if (type === 'tool.completed' || type === 'tool.failed') {
+        const callId = typeof eventPayload.call_id === 'string' && isSafeId(eventPayload.call_id)
+          ? eventPayload.call_id
+          : null;
+        const existing = callId
+          ? await client.query(`SELECT id, tool_calls FROM agent_messages
+              WHERE thread_id = $1 AND role = 'tool' AND tool_call_id = $2 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+            [thread.id, callId])
+          : await client.query(`SELECT id, tool_calls FROM agent_messages
+              WHERE thread_id = $1 AND role = 'tool' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [thread.id]);
+        if (existing.rows[0]) {
+          const raw = existing.rows[0].tool_calls;
+          const meta = raw && typeof raw === 'object' ? { ...raw } : {};
+          meta.status = type === 'tool.completed'
+            ? (eventPayload.ok === false ? 'failed' : 'succeeded')
+            : 'failed';
+          if (type === 'tool.failed' && typeof eventPayload.error === 'string') {
+            meta.error = eventPayload.error.slice(0, 4000);
+          }
+          await client.query(`UPDATE agent_messages SET tool_calls = $1, connector_sequence = $2 WHERE id = $3`,
+            [JSON.stringify(meta), sequence, existing.rows[0].id]);
+        }
+      } else if (type === 'assistant.reasoning' && typeof eventPayload.text === 'string' && eventPayload.text) {
+        await client.query(
+          `INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'reasoning', $2, $3)`,
+          [thread.id, eventPayload.text, sequence]
+        );
       }
       await client.query(`UPDATE agent_threads SET connector_sequence = $1, updated_at = now() WHERE id = $2`, [sequence, thread.id]);
       await client.query(`UPDATE agent_connector_runs SET last_sequence = GREATEST(last_sequence, $1), run_id = COALESCE($2, run_id), updated_at = now()

@@ -360,6 +360,72 @@
   font-size: 12px;
 }
 
+.ba-tool summary,
+.ba-thinking-block summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ba-tool summary::-webkit-details-marker,
+.ba-thinking-block summary::-webkit-details-marker {
+  display: none;
+}
+
+.ba-tool__name {
+  font-weight: 600;
+}
+
+.ba-tool__args {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--blora-color-text-muted, #777);
+  font-size: 12px;
+}
+
+.ba-tool__args-full,
+.ba-tool__result pre,
+.ba-tool__error {
+  margin-top: 8px;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.ba-tool__result {
+  margin-top: 8px;
+}
+
+.ba-tool__result-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--blora-color-text-muted, #777);
+  font-size: 12px;
+}
+
+.ba-tool__error {
+  color: var(--blora-color-status-danger, #c33);
+}
+
+.ba-tool[data-status="failed"] {
+  border-color: color-mix(in srgb, var(--blora-color-status-danger, #c33) 40%, transparent);
+}
+
+.ba-thinking-block summary {
+  color: var(--blora-color-text-muted, #777);
+  font-size: 12px;
+}
+
+.ba-thinking-block pre {
+  max-height: 16rem;
+  overflow: auto;
+  margin-top: 8px;
+}
+
 .ba-card__actions {
   display: flex;
   gap: 8px;

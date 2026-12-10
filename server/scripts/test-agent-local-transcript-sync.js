@@ -113,6 +113,40 @@ async function main() {
   assert.equal(page.localAssistant, 'final');
   assert.equal(page.localDeltaSuppressed, false);
 
+  // Tool calls and reasoning render inline in the local transcript.
+  page.localSawSse = true;
+  page.localLastSseAt = Date.now();
+  page.localAssistant = '';
+  page.localReasoning = '';
+  page.messages = [{ role: 'user', content: 'hi' }];
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 11,
+    event: { type: 'tool.requested', payload: { tool: 'bash', arguments: { command: 'ls' }, call_id: 'call_1' } },
+  }, 'req_1');
+  assert.equal(page.messages.at(-1).role, 'tool');
+  assert.equal(page.messages.at(-1).tool_name, 'bash');
+  assert.equal(page.messages.at(-1).tool_calls.status, 'running');
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 12,
+    event: { type: 'tool.output', payload: { text: 'file.txt', call_id: 'call_1' } },
+  }, 'req_1');
+  assert.equal(page.messages.at(-1).content, 'file.txt');
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 13,
+    event: { type: 'tool.completed', payload: { tool: 'bash', ok: true, call_id: 'call_1' } },
+  }, 'req_1');
+  assert.equal(page.messages.at(-1).tool_calls.status, 'succeeded');
+  const toolHtml = page.bubbleHtml(page.messages.at(-1));
+  assert.match(toolHtml, /bash/);
+  assert.match(toolHtml, /file\.txt/);
+  page.handleLocalEvent({
+    kind: 'run.event', requestId: 'req_1', runId: 'run_1', sequence: 14,
+    event: { type: 'assistant.reasoning', payload: { text: 'thinking' } },
+  }, 'req_1');
+  assert.equal(page.messages.at(-1).role, 'reasoning');
+  assert.equal(page.messages.at(-1).content, 'thinking');
+  assert.match(page.bubbleHtml(page.messages.at(-1)), /thinking/);
+
   console.log('Local transcript fallback: snapshot, suppression and completion verified.');
 }
 
