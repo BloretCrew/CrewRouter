@@ -31,7 +31,9 @@
     root.classList.add('quota-analysis');
     root.dataset.quotaView = context;
     const controls = `<div class="quota-controls">${select('provider_id', t('供应商'), [['', t('全部供应商')]])}${select('account_id', t('额度账户'), [['', t('全部账户')]])}${select('unit', t('单位'), [['', t('全部单位')]])}${select('window_key', t('窗口'), [['', t('全部窗口')]])}${select('status', t('状态'), [['', t('全部状态')], ['success', t('正常')], ['partial', t('部分成功')], ['failed', t('查询失败')], ['stale', t('已过期')]])}${button('apply', t('查询'))}${button('reset', t('重置'))}</div>`;
-    root.innerHTML = `<div class="quota-heading"><h4>${esc(tr(context === 'multi' ? t('相关供应商额度') : context === 'dialog' ? t('额度查询记录') : t('供应商额度')))}</h4>${context === 'dialog' ? '' : button('history', t('额度历史'))}</div>
+    const embedded = context === 'overview' && root.hasAttribute('data-quota-embedded');
+    const heading = embedded ? '' : `<div class="quota-heading"><h4>${esc(tr(context === 'multi' ? t('相关供应商额度') : context === 'dialog' ? t('额度查询记录') : t('供应商额度')))}</h4>${context === 'dialog' ? '' : button('history', t('额度历史'))}</div>`;
+    root.innerHTML = `${heading}
       ${context === 'dialog' ? `<div class="quota-history-toolbar"><div><span class="quota-history-eyebrow">${esc(tr('观测记录'))}</span><p class="quota-history-intro">${esc(tr('按供应商、账户和状态快速筛选；图表仅展示成功观测。'))}</p></div></div>${controls}` : context === 'multi' ? `<details class="quota-filter-details"><summary>${esc(tr('额度筛选'))}</summary>${controls}</details>` : `<div hidden>${controls}</div>`}
       <p class="quota-status" role="status" aria-live="polite"></p>
       ${context === 'overview' ? '<div class="quota-summary"></div><details class="quota-cycle-summary"><summary></summary><div></div></details>' : ''}
@@ -301,7 +303,7 @@
       state.data = { ...data, accounts };
       if (!state.accounts.length || !root.querySelector('[name="provider_id"]').value) state.accounts = accounts;
       options(root, state.accounts);
-      message.textContent = tr(state.context === 'dialog' ? t('查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。') : state.context === 'multi' ? t('选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。') : t('最后有效观测，非实时余额；查询失败时可能保留旧值。'));
+      message.textContent = state.context === 'overview' && root.hasAttribute('data-quota-embedded') ? '' : tr(state.context === 'dialog' ? t('查询记录不等同于实时余额；未适用或未提供的数据以破折号显示。') : state.context === 'multi' ? t('选定请求的供应商额度上下文，不代表请求成本分摊；贡献按供应商计一次。') : t('最后有效观测，非实时余额；查询失败时可能保留旧值。'));
       if (state.context === 'dialog') { await history(root); return; }
       if (state.context === 'overview') {
         const summary = data.summary || {};

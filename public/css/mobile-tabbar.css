@@ -15,28 +15,8 @@
     display: none !important;
   }
 
-  /* Subtle atmospheric top glow */
-  body.blora-page::before {
-    content: "";
-    position: fixed;
-    inset: 0 0 auto 0;
-    height: 220px;
-    pointer-events: none;
-    z-index: 0;
-    background: radial-gradient(
-      ellipse 88% 65% at 50% -12%,
-      rgba(59, 130, 246, 0.16),
-      transparent 72%
-    );
-  }
-
-  html.light body.blora-page::before {
-    background: radial-gradient(
-      ellipse 88% 65% at 50% -12%,
-      rgba(37, 99, 235, 0.10),
-      transparent 72%
-    );
-  }
+  /* The palette wallpaper is the source of light; no mobile-only blue glow. */
+  :root[data-skin="liquid"] body.blora-page::before { content: none; }
 
   /* ------------------------------------------------------------------
      Shared Liquid Glass tokens for the mobile control layer.
@@ -863,9 +843,9 @@
     padding: 4px;
     border-radius: 9999px;
     border: 0;
-    background: var(--g-tint-bar);
-    -webkit-backdrop-filter: var(--g-fallback);
-    backdrop-filter: var(--lens, var(--g-fallback));
+    background: var(--g-tint-clear, var(--m-glass-bg));
+    -webkit-backdrop-filter: var(--g-fallback-clear, blur(5px));
+    backdrop-filter: var(--lens, var(--g-fallback-clear, blur(5px)));
     box-shadow: var(--g-depth), var(--shadow-float);
     isolation: isolate;
     contain: layout style;
@@ -890,56 +870,30 @@
     --tab-index: 0;
   }
 
-  .mobile-bottom-tabbar__indicator {
+  .mobile-bottom-tabbar__list > :is(.mobile-bottom-tabbar__indicator, .ind-rim) {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
+    inset: 0 auto 0 0;
     width: 25%;
     border-radius: 9999px;
-    background: var(--selection-glass, rgba(255, 255, 255, 0.065));
-    box-shadow: var(--selection-glass-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.12));
-    -webkit-backdrop-filter: saturate(1.15);
-    backdrop-filter: saturate(1.15);
-    transform: translate3d(calc(var(--tab-index, 0) * 100%), 0, 0);
-    will-change: transform;
-    transition:
-      transform 0.42s var(--m-ease-bounce),
-      scale 0.32s var(--m-ease-bounce),
-      background-color 0.2s ease,
-      box-shadow 0.2s ease;
+    translate: calc(var(--tab-index, 0) * 100%) 0;
+    transition: translate .45s var(--glide, var(--m-ease-bounce)), scale .26s var(--ease-out, ease-out);
     pointer-events: none;
+  }
+  .mobile-bottom-tabbar__indicator {
+    background: var(--selection-glass, rgba(255, 255, 255, 0.065));
+    box-shadow: var(--selection-glass-shadow);
     z-index: 0;
   }
-
-  html.light .mobile-bottom-tabbar__indicator {
-    background: var(--selection-glass, rgba(0, 0, 0, 0.06));
-    box-shadow: var(--selection-glass-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.75));
-    -webkit-backdrop-filter: saturate(1.5) brightness(1);
-    backdrop-filter: saturate(1.5) brightness(1);
+  .mobile-bottom-tabbar__list > .ind-rim {
+    z-index: 3;
+    -webkit-backdrop-filter: var(--lens, none);
+    backdrop-filter: var(--lens, none);
   }
-
-  /* Touching / scrubbing: the lens swells and brightens like a liquid droplet */
-  .mobile-bottom-tabbar__list:is(.is-scrubbing, :active) .mobile-bottom-tabbar__indicator {
-    scale: 1.1 1.14;
-    background: rgba(255, 255, 255, 0.2);
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.36),
-      inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
-      0 6px 18px rgba(0, 0, 0, 0.22);
+  :root:not([data-reduce-motion="true"]) .mobile-bottom-tabbar__list.is-scrubbing > :is(.mobile-bottom-tabbar__indicator, .ind-rim) {
+    scale: 1.1 .9;
+    transition: scale .26s var(--ease-out, ease-out);
   }
-
-  html.light .mobile-bottom-tabbar__list:is(.is-scrubbing, :active) .mobile-bottom-tabbar__indicator {
-    background: rgba(255, 255, 255, 0.92);
-    box-shadow:
-      inset 0 1px 1px #ffffff,
-      inset 0 0 0 0.5px rgba(0, 0, 0, 0.05),
-      0 6px 18px rgba(15, 23, 42, 0.16);
-  }
-
-  .mobile-bottom-tabbar__list.is-scrubbing .mobile-bottom-tabbar__indicator {
-    transition: scale 0.32s var(--m-ease-bounce), background-color 0.2s ease, box-shadow 0.2s ease;
-  }
+  body[data-mobile-tabbar="minimized"] .mobile-bottom-tabbar__list > .ind-rim { display: none; }
 
   .mobile-bottom-tab {
     position: relative;
@@ -1196,23 +1150,18 @@
   }
 
   /* Fallback when translucency or effects are disabled in app settings */
-  :root[data-translucency="off"] .mobile-bottom-tabbar,
-  :root[data-reduce-effects="true"] .mobile-bottom-tabbar,
-  :root[data-translucency="off"] .blora-page .mobile-topbar::before,
-  :root[data-reduce-effects="true"] .blora-page .mobile-topbar::before,
-  :root[data-translucency="off"] .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar),
-  :root[data-reduce-effects="true"] .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar) {
+  :root[data-translucency="off"] .mobile-bottom-tabbar
+  :root[data-translucency="off"] .blora-page .mobile-topbar::before
+  :root[data-translucency="off"] .blora-page .mobile-topbar :is(.mobile-back-btn, #themeToggleMobile, .mobile-topbar-avatar){
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  :root[data-translucency="off"] .mobile-bottom-tabbar,
-  :root[data-reduce-effects="true"] .mobile-bottom-tabbar {
+  :root[data-translucency="off"] .mobile-bottom-tabbar{
     background: #1c1c20;
   }
 
-  html.light:root[data-translucency="off"] .mobile-bottom-tabbar,
-  html.light:root[data-reduce-effects="true"] .mobile-bottom-tabbar {
+  html.light:root[data-translucency="off"] .mobile-bottom-tabbar{
     background: #f8f9fb;
   }
 }

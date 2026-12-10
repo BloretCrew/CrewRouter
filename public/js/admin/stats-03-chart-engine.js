@@ -119,7 +119,7 @@
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(() => this._restyleGlassCharts());
       });
-      this._glassChartThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-blora-color-scheme'] });
+      this._glassChartThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-blora-color-scheme', 'data-palette', 'data-skin'] });
     },
 
     _restyleGlassCharts() {

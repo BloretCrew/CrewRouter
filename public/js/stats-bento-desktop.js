@@ -238,12 +238,9 @@
               <span>${esc(tr(meta.desc))}</span>
             </div>
             <div class="cr-custom-row-ctrl">
-              <button type="button" class="cr-custom-move" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(tr('上移'))}">↑</button>
-              <button type="button" class="cr-custom-move" data-move="down" data-idx="${idx}" ${idx === draft.pillOrder.length - 1 ? 'disabled' : ''} aria-label="${esc(tr('下移'))}">↓</button>
-              <label class="cr-custom-switch">
-                <input type="checkbox" data-toggle-pill="${id}" ${checked ? 'checked' : ''} ${checked && visibleCount <= 1 ? 'disabled' : ''}>
-                <span></span>
-              </label>
+              <button type="button" class="blora-button cr-custom-move" data-variant="ghost" data-size="icon" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="${esc(tr('上移'))}">↑</button>
+              <button type="button" class="blora-button cr-custom-move" data-variant="ghost" data-size="icon" data-move="down" data-idx="${idx}" ${idx === draft.pillOrder.length - 1 ? 'disabled' : ''} aria-label="${esc(tr('下移'))}">↓</button>
+              <blora-switch data-toggle-pill="${id}" aria-label="${esc(tr(meta.label))}" ${checked ? 'checked' : ''} ${checked && visibleCount <= 1 ? 'disabled' : ''}></blora-switch>
             </div>
           </div>`;
       }).join('');
@@ -260,10 +257,7 @@
                     <strong>${esc(tr(c.label))}</strong>
                     <span>${esc(tr(c.desc))}</span>
                   </div>
-                  <label class="cr-custom-switch">
-                    <input type="checkbox" data-toggle-card="${c.id}" ${checked ? 'checked' : ''}>
-                    <span></span>
-                  </label>
+                  <blora-switch data-toggle-card="${c.id}" aria-label="${esc(tr(c.label))}" ${checked ? 'checked' : ''}></blora-switch>
                 </div>`;
             }).join('')}
           </div>
@@ -281,22 +275,22 @@
               <div class="cr-custom-goals">
                 <label>
                   <span>${esc(tr('每日请求目标（次）'))}</span>
-                  <input type="number" min="1" step="50" id="crCustomReqGoal" value="${draft.dailyReqGoal}">
+                  <input class="blora-input" type="number" min="1" step="50" id="crCustomReqGoal" value="${draft.dailyReqGoal}">
                 </label>
                 <label>
                   <span>${esc(tr('每日 Token 目标（K）'))}</span>
-                  <input type="number" min="1" step="50" id="crCustomTokGoal" value="${draft.dailyTokGoalK}">
+                  <input class="blora-input" type="number" min="1" step="50" id="crCustomTokGoal" value="${draft.dailyTokGoalK}">
                 </label>
               </div>` : ''}
           </div>
         </div>` : '';
 
       const html = `
-        <div class="cr-custom-dialog" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
+        <div class="cr-custom-dialog lg-scope" role="dialog" aria-modal="true" aria-label="${esc(tr(schema.title))}">
           <div class="cr-custom-head">
-            <button type="button" class="cr-custom-btn" data-reset="1">${esc(tr('恢复默认'))}</button>
+            <button type="button" class="blora-button" data-variant="ghost" data-size="sm" data-reset="1">${esc(tr('恢复默认'))}</button>
             <h3>${esc(tr(schema.title))}</h3>
-            <button type="button" class="cr-custom-btn is-primary" data-save="1">${esc(tr('完成'))}</button>
+            <button type="button" class="blora-button" data-variant="primary" data-size="sm" data-save="1">${esc(tr('完成'))}</button>
           </div>
           <div class="cr-custom-body">
             <div class="cr-custom-section">
@@ -310,6 +304,7 @@
 
       if (typeof global.setHTML === 'function') global.setHTML(overlay, html);
       else overlay.innerHTML = html;
+      document.dispatchEvent(new Event('crewrouter:glass-content'));
 
       overlay.querySelectorAll('[data-move]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -323,25 +318,25 @@
         });
       });
 
-      overlay.querySelectorAll('[data-toggle-pill]').forEach((cb) => {
-        cb.addEventListener('change', () => {
-          const id = cb.getAttribute('data-toggle-pill');
-          if (cb.checked) {
-            draft.hiddenPills = draft.hiddenPills.filter((x) => x !== id);
-          } else {
-            const visible = draft.pillOrder.filter((x) => !draft.hiddenPills.includes(x));
-            if (visible.length <= 1) { cb.checked = true; return; }
-            if (!draft.hiddenPills.includes(id)) draft.hiddenPills.push(id);
-          }
-          paint();
-        });
-      });
-
-      overlay.querySelectorAll('[data-toggle-card]').forEach((cb) => {
-        cb.addEventListener('change', () => {
-          const id = cb.getAttribute('data-toggle-card');
-          if (cb.checked) draft.hiddenCards = draft.hiddenCards.filter((x) => x !== id);
-          else if (!draft.hiddenCards.includes(id)) draft.hiddenCards.push(id);
+      const syncPillAvailability = () => {
+        const controls = [...overlay.querySelectorAll('[data-toggle-pill]')];
+        const visible = controls.filter(control => control.hasAttribute('checked')).length;
+        for (const control of controls) control.toggleAttribute('disabled', visible <= 1 && control.hasAttribute('checked'));
+      };
+      overlay.querySelectorAll('[data-toggle-pill], [data-toggle-card]').forEach(control => {
+        const input = control.querySelector('input');
+        if (input) {
+          input.setAttribute('role', 'switch');
+          input.setAttribute('aria-label', control.getAttribute('aria-label'));
+        }
+        control.addEventListener('change', event => {
+          const checked = event.target.checked;
+          const pill = control.dataset.togglePill;
+          const key = pill ? 'hiddenPills' : 'hiddenCards';
+          const id = pill || control.dataset.toggleCard;
+          if (checked) draft[key] = draft[key].filter(item => item !== id);
+          else if (!draft[key].includes(id)) draft[key].push(id);
+          if (pill) syncPillAvailability();
         });
       });
 
@@ -884,6 +879,7 @@
     } else {
       el.innerHTML = html;
     }
+    if (el.querySelector('.cr-health-pills')) document.dispatchEvent(new Event('crewrouter:glass-content'));
   }
 
   function computeDeltaSummary(todayReqs, yesterdayReqs, totalReqs, avgDailyReqs, scoreLabel, scoreValue) {

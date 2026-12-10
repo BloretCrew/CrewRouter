@@ -12,8 +12,14 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="vendor/fluent-icons.css">
   <script src="vendor/fluent-icons.js"></script>
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="theme-assets/css/liquid-glass.css">
+  <link rel="stylesheet" data-crewrouter-skin="liquid" href="theme-assets/css/liquid-material.css">
+  <script src="theme-assets/js/theme-runtime.js" defer></script>
+  <script src="theme-assets/js/liquid-optics.js" defer></script>
+  <script src="theme-assets/js/liquid-switch.js" defer></script>
+  <script src="theme-assets/js/liquid-glass.js" defer></script>
 </head>
-<body class="blora-page blora-scope">
+<body class="blora-page blora-scope lg-scope lg-desktop">
   <noscript><p class="desktop-fallback-message">CrewRouter Desktop 需要启用 JavaScript。</p></noscript>
   <main class="launcher" id="launcher" data-view="welcome" aria-labelledby="hero-title">
     <header class="launcher__header">
@@ -152,6 +158,8 @@
       <div class="blora-card blora-stack launcher__panel">
         <h3 class="blora-card__title" data-i18n="settings.preferences">偏好</h3>
         <div class="launcher__prefs">
+          <div data-skin-picker hidden></div>
+          <div data-liquid-settings hidden></div>
           <blora-switch id="pref-autoConnect" label="启动时自动连接上次的连接" data-i18n-label="settings.autoConnect"></blora-switch>
           <blora-switch id="pref-notifications" label="启用桌面通知" data-i18n-label="settings.notifications"></blora-switch>
           <blora-switch id="pref-updateChecks" label="检查更新" data-i18n-label="settings.updateChecks"></blora-switch>

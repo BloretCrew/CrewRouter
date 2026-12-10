@@ -1,218 +1,79 @@
-# Liquid Glass 设计（晶液）
+# 晶液与内置主题
 
-控制台的 Apple Liquid Glass 直接抄自 `BloraDesign3-ARCHIVE/themes/skins/liquid/`
-（晶液）。光学、令牌、壁纸和水滴都按那套写法挂到 CrewRouter 的 DOM 上。
+CrewRouter 内置皮肤默认为「晶液」，以 [BloraPanel main@6b5366c](https://github.com/BloretCrew/BloraPanel/tree/6b5366c3b6c699334417601278e1dde8661963ec/web/src/theme) 显式开启的 `liquid` 为视觉基准。保留 CrewRouter 的产品导航、桌面页面、移动端底栏和组件交互，不移植 BloraPanel 的桌面窗口管理、Dock 或工作区。迁移前的代码差异见[对齐方案](liquid-glass-alignment-plan.md)。上游及第三方许可见 [`public/assets/theme-notices.txt`](../public/assets/theme-notices.txt)。
 
-## 五条规则
+## 使用
 
-1. 玻璃只给控制层。文字和数据坐在 `--sheet` 纸面上。
-2. 透镜，不是磨砂。Chromium 用 SVG `feDisplacementMap` 做边缘折射
-   （`backdrop-filter: url(#filter)`）；模糊只是非 Chromium 回退，约 16px。
-3. 没有描边、没有 rim glow。轮廓来自材质对比和软阴影。
-4. 同心圆角：外 28 → 内 20 → 12。
-5. 选中态只由一颗滑动、拉伸的白色玻璃水滴来画。
+- 控制台「用户设置 → 界面设置」、管理后台「系统设置 → 外观」可切换七套配色、入口图标材质和性能优先。默认冰蓝、磨砂、性能优先关闭；绯红使用上游的瓷白/石墨雾壁纸及独立的明暗强调色。暗色、亮色和跟随系统由原有 `theme.js` 管理，不与配色混用。插件主题继续由 `plugin-runtime.js` 管理。
+- 「主题壁纸」用同一个斜切 SVG 和实际明暗令牌生成七款预览，选中态与主题配色保持一致；「原壁纸」只显示六张原插画，保留独立选择；「自定义」只显示上传和图片地址。自定义图片不经过壁纸画布。Web 外观按当前 origin 保存；Electron 自带启动页/设置页保存自己的外观，不覆盖远程实例配置。
+- 已移除旧玻璃强度滑块、预览和单独的效果开关。`crewrouter-liquid-appearance` v3 保留旧壁纸及配色；旧 0% 强度、减弱效果或减弱动效会迁入性能优先，其余百分比不再使用。系统减少透明度独立关闭实时透镜。
+- 性能优先按 BloraPanel 的主开关和「细项设置」组织：窗口与常驻栏、临时浮层（着色表面 / 实时模糊）、选中指示器、界面过渡动效和阴影可单独配置。常驻栏预烘焙仅采样主题壁纸，自定义或原壁纸使用可读实色。Safari/Firefox 等不支持 SVG backdrop 时保持轻模糊或实色；窄屏默认仅对移动导航的小表面启用实时透镜。
 
-默认调色板是晶液青灰：`--hue: 200; --chroma: .06`。强调色由 hue/chroma 算出，
-不用 systemBlue `#007AFF`。不引入晶液的 Dock / 启动器 / 窗口铬，也不引入六套色盘。
+## 文件与职责
 
-## 文件
-
-| 文件 | 作用 |
+| 路径 | 职责 |
 | --- | --- |
-| `public/css/liquid-glass.css` | 晶液令牌、玻璃配方、水滴、Blora 令牌桥接、组件皮肤、壳层、无障碍降级 |
-| `public/js/liquid-glass.js` | 壁纸 SVG、透镜引擎、水滴几何与拖拽、壁纸选择器（抄自 `liquid.js` + `scaffold.js`） |
-| `public/assets/wallpapers/` | 晶液原壁纸 12 张 SVG（青灰 / 冰蓝 / 暖砂 / 苔绿 / 雾紫 / 烟粉 × 明暗） |
-| `public/css/liquid-glass-pages.css` | 独立页（登录、商店、Playground 等）共用的壁纸与卡片层级 |
-| `public/css/popup-notices.css` | 管理后台弹窗通知：叠放卡片、气泡列表、管理端列表 |
-| `public/js/popup-notices.js` | 弹窗通知渲染器（`window.CrewRouterPopupNotices`） |
-| `public/css/model-library-console.css` | 模型库页面布局与材质层级 |
-| `public/css/my-upstream.css` | 我的上游页面布局，以及其 6 个弹窗内部的布局 |
-| `public/css/api-keys.css` | API Key 页布局、Key 卡片、标签 / 路由浮层 |
-| `public/css/config-dialog-blora.css` | 客户端配置弹窗内部布局（面板外观交给玻璃面板） |
-| `public/js/blora-dialog.js` | 从玻璃页面打开的确认框 / 提示框自动加 `lg-scope` |
+| `public/js/theme-runtime.js` | 内置主题注册、样式互斥、持久化、设置入口、切换和生命周期 |
+| `public/js/liquid-optics.js` | 上游光学配方、尺寸/曲线、位移图缓存、SVG 滤镜结构与原位更新 |
+| `public/js/liquid-switch.js` | Blora 开关的按下、拖动预览和释放行为；仍由原生 input/Blora 发业务事件 |
+| `public/js/liquid-glass.js` | 晶液偏好、壁纸、CrewRouter DOM 适配、弹层发现、水滴、兼容 API |
+| `public/css/liquid-glass.css` / `liquid-material.css` | 七色盘、材质及组件皮肤、令牌桥接、降级规则；后者在页面样式后加载 |
+| `public/css/liquid-glass-pages.css` / `auth-shell.css` / `mobile-tabbar.css` | 公开页、认证壳和移动导航布局和对应材质；继续用现有 DOM |
+| `CrewRouter-Desktop/scripts/prepare-theme-assets.js` | 复制 Web 主题源到打包的 `file://` 渲染器。Remote 仍由目标服务供页，不注入 |
 
-`liquid-glass.css` 在 `console.html` 中排在 `console-blora.css` / `sidebar-blora.css`
-之后、各页面样式之前加载；页面样式可以覆盖基础皮肤。独立页面没有 `.lg-page`，
-在 `<body>` 上加 `lg-scope` 即可拿到同一套令牌与组件皮肤。所有 HTML 页面都加载
-`liquid-glass.js`。
+真实透镜用于浮动控制层，以及当前页可见的一级背景板块。非 `.content-section` 的一级玻璃板块使用 `data-liquid-surface="panel"`，由同一注册逻辑和性能选项接管。模型库介绍栏、范围卡和供应商额度外壳共用同一配方。表格行、额度小卡和内部工具栏不再叠加独立滤镜；离屏板块注销透镜。登录卡和通知沿用自己的光学配方。玻璃面为 `backdrop-filter: var(--lens, var(--g-fallback))`；遮罩只着色；不在有过滤器的祖先上再叠光学滤镜。登录卡采用 `window` 配方，普通菜单为连续 `menu` 配方；大面板必要时才进行四边分区。水滴的填充在文字下，`.ind-rim` 在文字上；移动 TabBar 仍使用原有 `--tab-index` 手势系统。
 
-`--lg-*` 是给旧页面 CSS 用的别名：`--lg-glass-border` 为透明，`--lg-sheen` /
-`--lg-rim-gradient` 为 `none`，`--lg-blur` 为 16px。页面里写
-`border: 1px solid var(--lg-glass-border)` 不会再画出描边。
+业务页面可以继续使用 `.lg-page` / `.lg-scope`、`--lg-*` 桥接令牌，以及 `window.CrewRouterLiquid.scan()`（例如挂载动态弹窗或通知卡之后）、`toast()` 和 `setAppearance()`。不要增加 document 级 `childList` 观察器：它容易与 Blora 组件重新渲染互相触发。自定义浮层优先在打开/关闭时用现有组件事件接入；面板尺寸取实际 `::part(panel)` 或内容节点，而不是满屏宿主。
 
-## 光学
+## 添加新内置主题
 
-`liquid-glass.js` 按元素尺寸画 canvas 位移图，塞进 SVG `feDisplacementMap`，
-再写成 `--lens: url(#liquid-lens-N)`。只有 Chromium 会在 `backdrop-filter` 里
-渲染 `url()` filter；其它引擎走 CSS 里的 `--g-fallback`。
+1. 增加独立样式文件和启动脚本；在通用主题入口按 `theme-runtime.js → 各主题注册脚本 → start()` 排列，使用 `media="not all"` 预加载非默认皮肤样式。可登记多个样式表，不要把未来皮肤写进晶液 CSS。新样式用 `:root[data-skin="your-id"]` 约束全局规则，并提供自身的语义色及与现有 `--blora-*` / 页面令牌的映射。
+2. 注册主题。`mount` 同步装配；异步工作需要检查 `scope.signal.aborted`。离开时运行时自动禁用旧样式、终止 `listen` 监听、`observe` 观察器和 `frame`/`later` 并执行清理函数。临时 DOM、样式属性、动画状态都由创建它的主题负责撤销。
 
-透镜配置抄自晶液 `PROFILES`：
+   ```js
+   window.CrewRouterThemes.register('example', {
+     label: '示例主题',
+     sheets: [...document.querySelectorAll('link[data-crewrouter-skin="example"]')],
+     mount(scope) {
+       // 示例：事件触发时更新该皮肤独有的外观。
+       scope.listen(document, 'crewrouter:skin', updateExample);
+       scope.cleanup(() => removeExampleDecorations());
+     },
+   });
+   ```
 
-| 配置 | 用在 |
-| --- | --- |
-| `capsule` | 侧栏、移动顶栏、筛选条、悬浮工具栏 |
-| `menu` | 下拉菜单、选择弹层、气泡菜单 |
-| `panel` | 对话框、登录卡、独立页主卡 |
-| `toast` | 操作反馈 `.app-toast`、提示气泡、弹窗通知气泡列表 |
-| `panel` | 对话框、登录卡、弹窗通知激活卡（整圈边缘折射） |
-| `rim` | 水滴被拖动时的窄边折射 |
+3. 内置注册表拥有自己的选择键 `crewrouter-builtin-skin`。已注册两个或更多主题时，`[data-skin-picker]` 自动显示；未知/已撤下的 id 回退晶液。运行时通过 `CrewRouterThemes.activate(id)` 切换，并发布 `crewrouter:skin` 事件。不要接管系统明暗、改写插件主题选择或在主进程开放额外 IPC。将共享资源同步加入桌面资产清单、全部 Web 入口及服务端 OAuth 模板。
+4. 如需新增主题选项，使用主题自己的偏好与设置宿主。样式文件按页面加载顺序验收；切换时确认没有残留滤镜、壁纸、定时器或行内材质。只有一个生产皮肤是有意设计；测试会临时注册第二皮肤验证切换，而不发布半成品主题。
 
-控件层 CSS 必须写成 `backdrop-filter: var(--lens, var(--g-fallback))`，
-页面自己写 `blur(...)` 会盖掉透镜。
+## 控制台加载与组件兼容
 
-壁纸默认是晶液青灰构图的内联 SVG（`#lg-wallpaper`），颜色走 `--wp-*`。
-用户可在「用户设置 → 界面背景」或「管理后台 → 外观」切换：
-
-- **主题壁纸**：内联青灰 SVG，随明暗变色。
-- **原壁纸**：抄自晶液 `assets/wallpapers/` 的 6 套产品插画，明暗各一张。
-- **自定义**：本机上传图片或填写 `https` 地址，存在 `localStorage`（`crewrouter-liquid-appearance`），不超过 1.8MB。
-
-UI 色盘仍固定青灰。`data-wallpaper` 为 `theme` / `product` / `custom`。
-`body::before` 的旧径向光斑已关掉。遮罩（dialog / drawer / overlay）只有淡色，没有 blur。
-
-## 水滴
-
-侧栏分组、分段控件、页签导航会挂 `[data-indicator]`。选中项不再自带底色，
-由 `.indicator` 按 `--ind-x/y/w/h` 滑动。行程用 `--glide`（约 150ms 越过、
-0.45s 落定）。沿运动方向拉伸，停下时回弹。观察器策略抄晶液：透镜按元素
-`ResizeObserver` 更新；主题只盯 `data-blora-color-scheme`；侧栏只盯
-`aria-current` 等选中态属性。不观察整棵文档的 `childList`（会和 Blora
-SidebarNav / foundation 互刷，卡死主线程）。晚到的导航用 400ms / 1.5s
-各扫一次，菜单在 `pointerdown` 时再登记。
-
-## 启用方式
-
-- 页面容器加 `lg-page`。作用域内的 Blora 组件通过令牌桥接
-  （`--blora-*` → `--lg-*`）与统一皮肤呈现玻璃外观。
-- 不在页面容器内的弹层加 `lg-scope`。`<blora-dialog class="lg-scope">` 的面板
-  变为玻璃面板（`::part(panel)`）。`Dialog.confirm / alert / showModal` 生成的
-  临时弹窗在当前页带 `lg-page` 时自动加上。
-- 当前页带 `lg-page` 或 body 带 `lg-scope` 时显示晶液壁纸。
-- 壳层（侧栏、页面大标题、主题按钮、移动顶栏）对整个控制台生效。
-
-## 材质层级
-
-壁纸 → 玻璃控制层 → `--sheet` 内容 → 控件。
-
-- 真实透镜只用于浮在内容上的元素：侧栏、悬浮工具栏、筛选条、菜单、提示、
-  对话框、登录卡。
-- 内容卡片用 `--sheet` / `--sheet-2`，不做模糊。卡片数量可能很多，逐个透镜
-  开销大；带模糊的祖先还会成为 backdrop root。
-- 菜单用不透明更高的 `--g-tint-menu`。
-- 菜单打开时提升所在卡片 / 分组的 `z-index`，避免被后面的元素盖住。
-
-## 弹窗通知（管理后台广播）
-
-`public/js/popup-notices.js` + `public/css/popup-notices.css`，控制台启动时由
-`app.js#init` 的 `_maybeShowPopupNotices()` 拉取未读并展示，管理后台「系统设置 →
-弹窗通知」创建/预览。
-
-- 浮层是原生 `<dialog class="cr-pn-overlay lg-scope">`，`showModal()` 后与
-  `blora-dialog` 同在 top layer，预览可以盖住仍打开的编辑弹窗；不支持 `<dialog>`
-  时回退为 fixed 浮层。
-- 卡片是晶液玻璃面板（`--g-tint-menu` + `panel` 透镜），仅当前激活卡片使用透镜；
-  打开/切换后会调用 `CrewRouterLiquid.scan()` 生成 `--lens`。不要再叠一层带
-  `backdrop-filter` 的 `::after` 边框环：Chromium 下 mask 常失效，会整块盖住
-  正文区变成发白磨砂板。
-- hero 是暖色径向光斑（琥珀 / 珊瑚 / 玫瑰 / 赤陶），"CrewRouter" 每 50～70ms
-  （随机）切换已安装系统字体；`prefers-reduced-motion` 下固定为 `--lg-font-display`。
-- 多条通知叠放，左侧（≤900px 时卡片下方）显示气泡列表；只剩一条时不显示列表，
-  窄屏只显示当前卡片。
-- 已读按服务端记录（`popup_notice_views`），激活/关闭时批量上报，失败保留重试。
-- 客户端拉取、上报失败均静默，不阻塞控制台；内容全部 `textContent` 写入。
-
-## 组件皮肤
-
-作用域内统一生效，后续页面直接复用：
-
-- 按钮：primary 实心强调色；secondary 用 `--field`；没有光晕。
-- 标签 / 徽章：无边框着色胶囊。
-- 下拉选择（`blora-select`，经 `::part`）：胶囊触发器，弹层为菜单玻璃 + 透镜。
-- 搜索与输入：`--field` 填充，聚焦时强调色光环。
-- 菜单（`blora-dropdown`）、提示气泡、分段控件（`blora-segmented`）。
-- 页签（`blora-tabs`）：轨道是浅凹槽，选中由水滴来画。
-- 表格（`blora-table`）：`--sheet` 分组列表；右侧固定列为透明 + 轻模糊，
-  横向滚动时内容从下方滑过；批量操作条为强调色胶囊。
-- 复选框：圆角方框，选中为强调色实心 + 白色对勾。原生 `input[type=checkbox]`
-  与 `blora-checkbox` 的 `.blora-checkbox__box` 用同一套配方（开关里的隐藏 input 除外）。
-- 单选：`blora-radio` 的圆点边框与内芯用强调色。
-- 分页：当前页强调色方块，其它项悬停用芯片底。
-- 滑块 / 进度条：轨道填充与拇指 / 填充条用强调色。
-- 日期 / 时间选择：面板是菜单玻璃；触发按钮悬停用芯片底；选中日期强调色。
-- 表单：字段标签次级小字；`blora-fieldset` 为分组底。
-- 对话框：菜单玻璃 + 透镜，圆角 32px，圆形关闭按钮悬停旋转。
-  由 `blora-dialog.js` 托管的旧版 `.modal-content` 弹窗同样改为玻璃面板。
-  面板用 `box-sizing: border-box`，并把组件的回弹曲线换成 `--ease-out`。
-  旧版弹窗的宽度上限取 HTML 声明值（行内 `max-width` 或 `.modal-wide`）。
-  控制台与 `admin.html` 的静态弹窗全部加了 `lg-scope`。
-  JS 动态 `createElement('blora-dialog')`（模型归因、额度周期、额度历史）
-  在创建时加 `lg-scope`；`liquid-glass.js` 扫描时也会给当前玻璃页上的
-  `blora-dialog` / `blora-drawer` 补上这个类。
-- 挂在 `body` 下、由 JS 动态创建的浮层同样需要作用域：模型库 Key 气泡菜单、
-  跟踪报告浮层、脚本「AI 辅助模型」选择器、供应商标签分配下拉。
-- 操作反馈 toast 抄晶液 `.app-toast`：玻璃菜单材质 + 彩色圆点（成功绿 / 错误红 /
-  信息强调色），不是整块实心色条。`CrewRouterLiquid.toast(message, kind)` 写入
-  `#lg-toast-stack`；控制台、管理后台、Playground 的 `showToast` 都走这里。
-  只观察 toast 栈的 `childList`，不观察整棵文档。
-- 公开页 `blora-navbar.public-navbar`（初始化、飞书绑定）掀掉 vendor
-  `::before { backdrop-filter: blur(20px) }`，胶囊透镜。
-- Playground 右键菜单是菜单玻璃；思考开关与 Fusion 配置开关用 `blora-switch`。
-- 旧版内容区 `.content-section` / `.section-header`：`--sheet` + 页内标题。
-- 卡片（`.blora-card`）、统计数字（`blora-statistic`）、开关（`blora-switch`）、
-  组合控件、时间选择面板。
-- app.js 行内样式使用的旧变量（`--muted-foreground`、`--border`、`--destructive` 等）
-  在作用域内同样映射到玻璃令牌。
-
-## 无障碍
-
-- `prefers-reduced-transparency`：关掉透镜，玻璃改实色。
-- `prefers-contrast: more`：加深分隔线。
-- `prefers-reduced-motion`：水滴不做拉伸与拖拽。
-- 不支持 `backdrop-filter` 的浏览器走更高不透明度的 `--sheet`。
-
-## 与旧样式的优先级
-
-`console-blora.css` 未分层，并直接写了 `background`、`border-radius`、输入框边框。
-基础皮肤因此写实际属性而不只是改 Blora 变量，并使用同等或更高的特异性，
-靠加载顺序胜出。迁移新页面时如果组件颜色没变，先检查是否被
-`console-blora.css` 的同名规则覆盖。复选框同理：`toggles-blora.css` 用
-`:not()` 链给所有复选框定了尺寸与圆角，玻璃皮肤沿用同样的 `:not()` 链。
-`.blora-page` 把 `--accent` 映射成 shadcn 的 soft 底；`:is(.lg-page, .lg-scope)`
-会重新写成晶液品牌色，控件填充才是青灰而不是 vendor 的浅强调色。
-
-页面 CSS 若再写 `backdrop-filter: blur(...)`，会盖掉 `--lens`。控件层一律写
-`var(--lens, var(--g-fallback))`。
-
-## 图表配色
-
-canvas 不解析 `var(--x)`，`app.js` 的 `_upsertChart` 会按图表所在 `.page` 作用域
-解析颜色：Liquid Glass 页额外把 `--info` / `--success` 等文字用的 ink 色换成
-`--lg-accent` / `--lg-green` 等（`_glassChartTokens`），线条 2px 无点 + 渐隐面积，
-柱状圆角、圆环带间隙；主题切换时由 `_watchGlassChartTheme` 重算数据色。
-`multi-dimension-chart.js` 单独建图，用 `container.closest('.lg-page')` 判断后
-套用同一套色。
-
-## 新页面清单
-
-1. 容器加 `lg-page`，弹层加 `lg-scope`，页面加载 `liquid-glass.js`。
-2. 页面 CSS 只写布局与材质层级，组件外观交给 `liquid-glass.css`。
-3. 控件层用透镜；内容用 `--sheet`。不要描边、不要 rim glow、不要厚模糊。
-4. 浅色 / 深色、1440 / 820 / 390 宽度对照
-   `BloraDesign3-ARCHIVE/themes/index.html?skin=liquid`。
-5. 打开菜单与下拉检查层级与可读性；点侧栏看水滴是否跟着走。
+- `/console` 和 `/admin` 共用同一份 Blora 2.1.0 运行时。`scripts/flatten-blora-css.js` 保留层级地展开 vendor CSS 的 `@import`，避免两端首屏分批请求 93 个子样式；`--check` 可验证生成物。Chart.js 固定为本地 4.4.1，只在统计页需要时加载。
+- `console-startup.js` 提前发起身份请求，等组件、初始路由及主题装配后一次性展示真实界面。独立 `console-startup.css` 和服务端直出的首屏占位不会与未初始化侧栏一起显示；加载阶段不计算壁纸栅格和折射。内容数据请求仍由各入口控制，不把身份或业务数据跨页落盘。
+- `blora-select` 和 `blora-dropdown` 保留原有选项、事件和键盘操作，晶液只接管材质和浮层定位：外壳不画第二层边框、背景或焦点；支持 Popover API 时将菜单提升到浏览器顶层，避开玻璃祖先和滚动容器，并根据视口翻转、限高。无 Popover API 则保留原组件定位。
+- 原生单选 `<select>` 在支持 Popover API 时共用同一菜单材质，原元素继续持有值、表单校验、标签和 `input/change` 事件。原生多选、列表框、显式 `data-native-select` 保持浏览器实现；传统自绘菜单使用统一菜单材质，可通过 `data-liquid-surface="menu"` 补充登记。模型库筛选器显式提供空值的「全部」标签，避免 Blora 将空值误画成无文本。
+- 统计胶囊（`.cr-health-pill`）用小面透镜、菜单着色和浮层阴影，不再堆旧边框或高饱和模糊。胶囊与筛选栏嵌在已有玻璃的大板块内时用轻填充而不叠第二层实时滤镜。
 
 ## 验证
 
+使用隔离 demo 配置/端口，不连接生产数据库。先分别运行：
+
 ```sh
-# 隔离的演示服务与无头 Chrome（不连生产库），浏览器测试默认连 18571 / 18572
 node scripts/verify-blora-correction-browser.js --server
 node scripts/verify-blora-correction-browser.js --chrome
 ```
 
-对照基准：`BloraDesign3-ARCHIVE/themes/index.html?skin=liquid`。
-需要看透镜时用 Chromium（`google-chrome`）；Firefox 只会看到模糊回退。
+再执行：
 
 ```sh
+node scripts/test-liquid-theme-browser.js
 node scripts/test-liquid-wallpaper-browser.js
 node scripts/test-liquid-controls-browser.js
+node scripts/test-liquid-mobile-motion-browser.js
+# 需要本机可解析 playwright；端口应与隔离 demo 一致
+BLORA_TEST_URL=http://127.0.0.1:18571 node scripts/test-liquid-library-surfaces.js
+BLORA_TEST_URL=http://127.0.0.1:18571 node scripts/test-liquid-startup-appearance.js
+npm --prefix CrewRouter-Desktop run syntax
+xvfb-run -a npm --prefix CrewRouter-Desktop run test:electron:launcher
 ```
+
+新主题测试包括有效光学参数、滤镜拓扑、保留 `feImage` 节点、旧偏好、七色盘、真实指针开关与性能优先细项、透明度降级、热切换清理、390px 移动底栏和刷新持久化。无头 Chromium 的计算样式检查和 Electron 交互检查不能替代真机 Safari/Android GPU 帧率或逐像素视觉签收。

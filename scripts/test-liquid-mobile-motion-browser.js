@@ -36,8 +36,16 @@ class CDP {
 }
 
 async function goto(cdp, url) {
-  await cdp.send('Page.navigate', { url });
-  await sleep(900);
+  const nav = await cdp.send('Page.navigate', { url });
+  if (nav.errorText) throw new Error(`Navigation failed for ${url}: ${nav.errorText}`);
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    try {
+      if (await cdp.evaluate(`document.body && document.documentElement.dataset.skin === 'liquid'`)) return;
+    } catch { /* Execution context may be replaced while navigating. */ }
+    await sleep(100);
+  }
+  throw new Error(`Theme did not mount at ${url}`);
 }
 
 async function overflow(cdp) {

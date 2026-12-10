@@ -68,7 +68,11 @@ if (process.type === 'renderer') {
       assert.equal(await execute("document.querySelector('.launcher__footer, #app-version, [data-i18n=\"footer.note\"]') === null"), true);
       for (const width of [960, 375]) {
         win.setSize(width, 700); await pause();
-        assert.equal(await execute('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true, `连接列表溢出：${width}`);
+        const layout = await execute(`(() => {
+          const width = document.documentElement.clientWidth;
+          return { width, scroll: document.documentElement.scrollWidth, outside: [...document.body.querySelectorAll('*')].filter(el => el instanceof HTMLElement && el.getBoundingClientRect().right > width + 1).slice(0, 10).map(el => [el.tagName, el.className, el.parentElement?.id, el.offsetWidth, getComputedStyle(el).whiteSpace, el.textContent.slice(0, 35)]) };
+        })()`);
+        assert.ok(layout.scroll <= layout.width, `连接列表溢出：${width} ${JSON.stringify(layout)}`);
         await checkIcons();
         assert.equal(await execute(`(() => {
           const brand = document.querySelector('.desktop-brand');

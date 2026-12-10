@@ -16,6 +16,12 @@
   background: var(--blora-color-surface-default);
   box-shadow: var(--blora-shadow-1);
 }
+:root[data-skin="liquid"] .blora-model-library > [data-liquid-surface="panel"] {
+  border: 0;
+  border-radius: var(--lg-radius-panel);
+  background: var(--g-tint);
+  box-shadow: var(--g-depth), var(--shadow-win);
+}
 
 .blora-model-library .model-library-header {
   padding: var(--blora-space-5) var(--blora-space-6);

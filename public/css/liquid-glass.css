@@ -1,8 +1,7 @@
 /* =========================================================================
    CrewRouter · 晶液 Liquid Glass
 
-   光学、令牌、水滴直接抄自 BloraDesign3-ARCHIVE/themes/skins/liquid/
-   （Apple Liquid Glass 的正确写法）。规则：
+   以 BloraPanel @ acc9688 的生产晶液为基准；CrewRouter DOM / Blora 2 组件适配。规则：
    1. 玻璃只给控制层；文字和数据坐在 --sheet 纸面上。
    2. 透镜，不是磨砂。边缘 SVG 位移折射（Chromium url() filter），
       模糊只是非 Chromium 回退。
@@ -14,8 +13,14 @@
    壳层（侧栏、标题、移动顶栏）对整个控制台生效。
    ========================================================================= */
 
-/* Palette = hue + chroma. Default 青灰, copied from themes/core/base.css */
-:root { --hue: 200; --chroma: .06; }
+/* BloraPanel palettes.css: colour and wallpaper are independent settings. */
+:root, :root[data-palette="ice"] { --hue: 258; --chroma: .066; }
+:root[data-palette="crimson"] { --hue: 18; --chroma: .064; }
+:root[data-palette="mineral"] { --hue: 200; --chroma: .06; }
+:root[data-palette="sand"] { --hue: 68; --chroma: .056; }
+:root[data-palette="sage"] { --hue: 140; --chroma: .056; }
+:root[data-palette="iris"] { --hue: 292; --chroma: .062; }
+:root[data-palette="rose"] { --hue: 350; --chroma: .058; }
 
 /* ---------- 1. 令牌：浅色（晶液 liquid.css :root 原值） ---------- */
 :root {
@@ -28,12 +33,12 @@
    * indicators use), sampled into linear(): ~150ms across, settles by .45s, barely overshoots */
   --glide: linear(0, .035, .12, .229, .347, .461, .567, .659, .738, .804, .857, .899, .931, .955, .973, .986, .994, 1, 1.003, 1.005, 1.006, 1.006, 1.006, 1.005, 1.005, 1.004, 1.003, 1.003, 1);
 
-  --accent: oklch(.58 calc(var(--chroma) * 1.3) var(--hue));
-  --accent-hi: oklch(.68 calc(var(--chroma) * 1.25) calc(var(--hue) - 12));
-  --accent-ink: oklch(.5 calc(var(--chroma) * 1.25) var(--hue));
+  --accent: var(--lg-palette-accent, oklch(.58 calc(var(--chroma) * 1.3) var(--hue)));
+  --accent-hi: var(--lg-palette-accent-hi, oklch(.68 calc(var(--chroma) * 1.25) calc(var(--hue) - 12)));
+  --accent-ink: var(--lg-palette-accent-ink, oklch(.5 calc(var(--chroma) * 1.25) var(--hue)));
   --on-accent: #fff;
-  --accent-soft: oklch(.6 calc(var(--chroma) * 1.2) var(--hue) / .13);
-  --on-accent-soft: oklch(.42 calc(var(--chroma) * 1.2) var(--hue));
+  --accent-soft: var(--lg-palette-accent-soft, oklch(.6 calc(var(--chroma) * 1.2) var(--hue) / .13));
+  --on-accent-soft: var(--lg-palette-on-accent-soft, oklch(.42 calc(var(--chroma) * 1.2) var(--hue)));
 
   --text: oklch(.2 .02 var(--hue));
   --text-2: oklch(.2 .02 var(--hue) / .64);
@@ -52,15 +57,20 @@
   --g-tint-unfocused: oklch(.985 .006 var(--hue) / .55);
   --g-tint-bar: oklch(.99 .006 var(--hue) / .3);
   --g-tint-menu: oklch(.99 .005 var(--hue) / .52);
+  --g-tint-menu-clear: oklch(.99 .006 var(--hue) / .34);
+  --g-tint-menu-dense: oklch(.99 .005 var(--hue) / .86);
   --g-tint-clear: oklch(1 0 0 / .06);
   --g-depth: inset 0 1px 1px oklch(1 0 0 / .55), inset 0 0 0 .5px oklch(1 0 0 / .3);
-  --g-fallback: blur(calc(16px * var(--lg-glass-scale, 1))) saturate(1.9) brightness(1.04);
-  --g-fallback-clear: blur(calc(5px * var(--lg-glass-scale, 1))) saturate(2) brightness(1.06);
-  --g-fallback-menu: blur(calc(18px * var(--lg-glass-scale, 1))) saturate(2) brightness(1.04);
+  --g-fallback: blur(16px);
+  --g-fallback-clear: blur(5px);
+  --g-fallback-menu: blur(18px);
+  --g-field-glass: oklch(.94 .008 var(--hue) / .55);
+  --g-field-glass-hover: oklch(.92 .01 var(--hue) / .65);
+  --g-field-glass-focus: oklch(.996 .002 var(--hue) / .82);
   --selection-glass: linear-gradient(180deg, oklch(1 0 0 / .71), oklch(.99 .004 var(--hue) / .53));
   --selection-glass-shadow: inset 0 1px 1.5px -.5px oklch(1 0 0), 0 1px 2px oklch(.3 .06 var(--hue) / .08), 0 4px 12px -5px oklch(.3 .06 var(--hue) / .2);
 
-  --sheet: oklch(.996 .002 var(--hue) / .97);
+  --sheet: oklch(.996 .002 var(--hue));
   --sheet-2: oklch(.965 .006 var(--hue) / .75);
   --field: oklch(.94 .008 var(--hue) / .7);
   --field-hover: oklch(.92 .01 var(--hue) / .8);
@@ -164,11 +174,11 @@
 :root.dark,
 :root[data-theme="dark"],
 :root[data-blora-color-scheme="dark"] {
-  --accent: oklch(.62 calc(var(--chroma) * 1.35) var(--hue));
-  --accent-hi: oklch(.72 calc(var(--chroma) * 1.3) calc(var(--hue) - 12));
-  --accent-ink: oklch(.82 calc(var(--chroma) * 1.1) var(--hue));
-  --accent-soft: oklch(.72 calc(var(--chroma) * 1.2) var(--hue) / .18);
-  --on-accent-soft: oklch(.88 calc(var(--chroma) * .9) var(--hue));
+  --accent: var(--lg-palette-accent, oklch(.62 calc(var(--chroma) * 1.35) var(--hue)));
+  --accent-hi: var(--lg-palette-accent-hi, oklch(.72 calc(var(--chroma) * 1.3) calc(var(--hue) - 12)));
+  --accent-ink: var(--lg-palette-accent-ink, oklch(.82 calc(var(--chroma) * 1.1) var(--hue)));
+  --accent-soft: var(--lg-palette-accent-soft, oklch(.72 calc(var(--chroma) * 1.2) var(--hue) / .18));
+  --on-accent-soft: var(--lg-palette-on-accent-soft, oklch(.88 calc(var(--chroma) * .9) var(--hue)));
   --text: oklch(.97 .004 var(--hue));
   --text-2: oklch(.97 .004 var(--hue) / .66);
   --text-3: oklch(.97 .004 var(--hue) / .44);
@@ -187,13 +197,18 @@
   --g-tint-unfocused: oklch(.2 .015 var(--hue) / .62);
   --g-tint-bar: oklch(.22 .015 var(--hue) / .5);
   --g-tint-menu: oklch(.22 .015 var(--hue) / .58);
+  --g-tint-menu-clear: oklch(.205 .015 var(--hue) / .46);
+  --g-tint-menu-dense: oklch(.22 .015 var(--hue) / .86);
   --g-tint-clear: oklch(.25 .01 var(--hue) / .16);
   --g-depth: inset 0 1px 1px oklch(1 0 0 / .12), 0 0 0 .5px oklch(0 0 0 / .3);
-  --g-fallback: blur(calc(18px * var(--lg-glass-scale, 1))) saturate(1.7) brightness(.92);
-  --g-fallback-clear: blur(calc(5px * var(--lg-glass-scale, 1))) saturate(1.8) brightness(.95);
-  --g-fallback-menu: blur(calc(20px * var(--lg-glass-scale, 1))) saturate(1.8) brightness(.93);
+  --g-fallback: blur(18px);
+  --g-fallback-clear: blur(5px);
+  --g-fallback-menu: blur(20px);
+  --g-field-glass: oklch(.3 .014 var(--hue) / .5);
+  --g-field-glass-hover: oklch(.34 .016 var(--hue) / .58);
+  --g-field-glass-focus: oklch(.185 .012 var(--hue) / .82);
 
-  --sheet: oklch(.185 .012 var(--hue) / .96);
+  --sheet: oklch(.185 .012 var(--hue));
   --sheet-2: oklch(.25 .014 var(--hue) / .7);
   --field: oklch(.3 .014 var(--hue) / .62);
   --field-hover: oklch(.34 .016 var(--hue) / .7);
@@ -220,6 +235,90 @@
   --lg-red: var(--danger);     --lg-red-ink: var(--danger);
 }
 
+/* Crimson (绯红) — restrained porcelain-crimson glass & graphite-mist wallpaper */
+:root[data-palette="crimson"] {
+  --lg-palette-accent: oklch(.57 .122 18);
+  --accent: var(--lg-palette-accent);
+  --lg-palette-accent-hi: oklch(.66 .114 14);
+  --accent-hi: var(--lg-palette-accent-hi);
+  --lg-palette-accent-ink: oklch(.51 .118 18);
+  --accent-ink: var(--lg-palette-accent-ink);
+  --lg-palette-accent-soft: oklch(.6 .112 18 / .11);
+  --accent-soft: var(--lg-palette-accent-soft);
+  --lg-palette-on-accent-soft: oklch(.43 .105 18);
+  --on-accent-soft: var(--lg-palette-on-accent-soft);
+
+  --text: oklch(.2 .012 268);
+  --text-2: oklch(.2 .012 268 / .64);
+  --text-3: oklch(.2 .012 268 / .44);
+  --line: oklch(.2 .014 268 / .075);
+  --line-strong: oklch(.2 .014 268 / .13);
+  --hover: oklch(.2 .014 268 / .05);
+  --pressed: oklch(.2 .014 268 / .09);
+  --focus: oklch(.6 .145 18);
+  --g-tint: oklch(.994 .002 18 / .32);
+  --g-tint-unfocused: oklch(.988 .003 18 / .56);
+  --g-tint-stacked: oklch(.962 .004 18 / .88);
+  --g-tint-bar: oklch(.994 .002 18 / .32);
+  --g-tint-menu: oklch(.994 .002 18 / .54);
+  --sheet: oklch(.997 .001 260);
+  --sheet-2: oklch(.97 .004 260 / .76);
+  --field: oklch(.945 .005 260 / .72);
+  --field-hover: oklch(.925 .007 260 / .82);
+  --shadow-win: 0 28px 56px -22px oklch(.26 .018 268 / .30), 0 10px 22px -12px oklch(.26 .015 268 / .20);
+  --shadow-win-stacked: 0 12px 26px -12px oklch(.26 .015 268 / .20);
+  --shadow-win-focus: 0 46px 90px -26px oklch(.24 .022 268 / .40), 0 18px 34px -16px oklch(.24 .018 268 / .24);
+  --shadow-float: 0 22px 44px -16px oklch(.26 .018 268 / .30), 0 6px 14px -6px oklch(.26 .015 268 / .15);
+  --term-bg: oklch(.205 .01 268 / .94);
+
+  --wp-bg: oklch(.946 .003 18);
+  --wp-1: oklch(.902 .006 18);
+  --wp-2: oklch(.842 .016 17);
+  --wp-3: oklch(.735 .022 15);
+  --wp-4: oklch(.56 .016 12);
+  --wp-5: oklch(.885 .018 20);
+  --wp-6: oklch(.912 .004 260);
+}
+
+:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"])[data-palette="crimson"] {
+  --lg-palette-accent: oklch(.67 .112 18);
+  --accent: var(--lg-palette-accent);
+  --lg-palette-accent-hi: oklch(.76 .102 14);
+  --accent-hi: var(--lg-palette-accent-hi);
+  --lg-palette-accent-ink: oklch(.82 .088 18);
+  --accent-ink: var(--lg-palette-accent-ink);
+  --lg-palette-accent-soft: oklch(.72 .105 18 / .17);
+  --accent-soft: var(--lg-palette-accent-soft);
+  --lg-palette-on-accent-soft: oklch(.91 .056 18);
+  --on-accent-soft: var(--lg-palette-on-accent-soft);
+
+  --text: oklch(.97 .003 268);
+  --text-2: oklch(.97 .003 268 / .66);
+  --text-3: oklch(.97 .003 268 / .44);
+  --focus: oklch(.78 .12 18);
+
+  --g-tint: oklch(.195 .006 268 / .44);
+  --g-tint-unfocused: oklch(.195 .006 268 / .64);
+  --g-tint-stacked: oklch(.205 .006 268 / .88);
+  --g-tint-bar: oklch(.215 .006 268 / .52);
+  --g-tint-menu: oklch(.215 .006 268 / .60);
+  --g-tint-clear: oklch(.245 .005 268 / .16);
+
+  --sheet: oklch(.182 .006 268);
+  --sheet-2: oklch(.245 .008 268 / .72);
+  --field: oklch(.295 .008 268 / .64);
+  --field-hover: oklch(.335 .01 268 / .72);
+  --term-bg: oklch(.15 .008 268 / .93);
+
+  --wp-bg: oklch(.235 .004 270);
+  --wp-1: oklch(.29 .006 275);
+  --wp-2: oklch(.345 .008 285);
+  --wp-3: oklch(.398 .013 10);
+  --wp-4: oklch(.448 .018 16);
+  --wp-5: oklch(.358 .01 355);
+  --wp-6: oklch(.298 .005 270);
+}
+
 /* ---------- 2. 壁纸：晶液青灰构图 SVG（liquid.js 插入 #lg-wallpaper） ---------- */
 .lg-wallpaper {
   position: fixed;
@@ -232,7 +331,8 @@
   will-change: opacity;
   transition: opacity .45s var(--ease-out);
 }
-.lg-wallpaper svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lg-wallpaper :is(svg, .lg-wallpaper-raster) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lg-wallpaper:has(> .lg-wallpaper-raster) > svg { visibility: hidden; }
 :root[data-wallpaper="product"] .lg-wallpaper,
 :root[data-wallpaper="custom"] .lg-wallpaper,
 .lg-wallpaper[data-mode="product"],
@@ -264,7 +364,8 @@ body.blora-page::before { content: none; }
   background: none; color: var(--text-2); font: 500 13px var(--font-sans); cursor: pointer;
 }
 .lg-wall-seg > button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
-.lg-wall-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.lg-wall-products, .lg-wall-palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.lg-wall-picker :is(.lg-wall-products, .lg-wall-palettes, .lg-wall-custom, .lg-wall-error, input[type="file"])[hidden] { display: none !important; }
 .lg-wall-thumb {
   position: relative; aspect-ratio: 16 / 10; overflow: hidden; border: 0; border-radius: 18px;
   background: var(--sheet-2) center / cover no-repeat; box-shadow: inset 0 0 0 .5px var(--line);
@@ -310,40 +411,42 @@ body.blora-page::before { content: none; }
   box-shadow: var(--lg-shadow-card);
 }
 
-/* 水滴：对齐 BloraDesign3-ARCHIVE/demos/01-liquid/liquid.css。选中项不再自带底色，由这一颗胶囊滑动、拉伸。 */
+/* Fill behind labels; the neutral rim above them refracts the same geometry. */
 [data-indicator] { position: relative; -webkit-user-select: none; user-select: none; }
-[data-indicator] > :not(.indicator) { position: relative; z-index: 1; }
-[data-indicator] > .indicator,
+[data-indicator] > :not(.indicator, .ind-rim) { position: relative; z-index: 2; }
+[data-indicator] > :is(.indicator, .ind-rim),
 .blora-segmented[data-indicator] > .blora-segmented__indicator,
 .blora-tabs [data-indicator] > .blora-tabs__indicator {
-  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+  position: absolute; inset: 0 auto auto 0; z-index: 1; pointer-events: none;
   width: var(--ind-w, 0); height: var(--ind-h, 0);
   translate: var(--ind-x, 0) var(--ind-y, 0);
   opacity: var(--ind-o, 0);
-  border-radius: 999px; transform-origin: center;
-  background: var(--selection-glass);
-  box-shadow: var(--selection-glass-shadow);
-  /* override Blora left/width/transform so the droplet owns geometry */
-  inset: auto; transform: none;
+  border-radius: 999px; transform-origin: center; transform: none;
 }
-[data-indicator].ind-drag > :not(.indicator):is(:hover, :active, *) { background: none; scale: none; }
+[data-indicator] > .indicator { background: var(--selection-glass); box-shadow: var(--selection-glass-shadow); }
+[data-indicator] > .ind-rim {
+  z-index: 3;
+  background: transparent;
+  -webkit-backdrop-filter: var(--lens, none);
+  backdrop-filter: var(--lens, none);
+}
+[data-indicator].ind-drag > :not(.indicator, .ind-rim):is(:hover, :active, *) { background: none; scale: none; }
 .ind-drag, .ind-drag * { cursor: grabbing; }
-.blora-segmented[data-indicator], .blora-tabs__nav[data-indicator] { touch-action: pan-y; }
-.sidebar-list[data-indicator] { touch-action: pan-x; }
-[data-indicator].ind-drag > .indicator {
+.blora-segmented[data-indicator], .blora-tabs__nav[data-indicator], .lg-wall-seg { touch-action: pan-y; }
+.sidebar-list[data-indicator] { touch-action: pan-y; }
+[data-indicator].ind-drag > :is(.indicator, .ind-rim) {
   transition: width .14s var(--ease-out), height .14s var(--ease-out), scale .18s var(--ease-out), opacity .2s;
   scale: var(--ind-along, 1) var(--ind-across, 1);
 }
-.sidebar-list[data-indicator].ind-drag > .indicator { scale: var(--ind-across, 1) var(--ind-along, 1); }
-[data-ind-ready] > .indicator,
-[data-ind-ready] > .blora-segmented__indicator,
-[data-ind-ready] > .blora-tabs__indicator {
+.sidebar-list[data-indicator].ind-drag > :is(.indicator, .ind-rim) { scale: var(--ind-across, 1) var(--ind-along, 1); }
+[data-ind-ready] > :is(.indicator, .ind-rim, .blora-segmented__indicator, .blora-tabs__indicator) {
   transition: translate .45s var(--glide), width .45s var(--glide), height .45s var(--glide), opacity .2s, scale .26s var(--ease-out);
 }
-.ind-moving-x > .indicator { scale: 1.1 .86; }
-.ind-moving-y > .indicator { scale: .95 1.14; }
+.blora-tabs__nav[data-ind-ready] > :is(.indicator, .ind-rim) { transition-duration: .45s, .18s, .18s, .2s, .26s; }
+.ind-moving-x > :is(.indicator, .ind-rim) { scale: 1.1 .86; }
+.ind-moving-y > :is(.indicator, .ind-rim) { scale: .95 1.14; }
 @media (prefers-reduced-motion: reduce) {
-  [data-ind-ready] > .indicator { transition: none; }
+  [data-ind-ready] > :is(.indicator, .ind-rim) { transition: none; }
 }
 
 .lg-glass, .lg-glass-pill { position: relative; }
@@ -351,12 +454,12 @@ body.blora-page::before { content: none; }
 /* ---------- 4. Blora 令牌桥接：作用域内的 Blora 组件改用玻璃令牌 ---------- */
 :is(.lg-page, .lg-scope) {
   /* .blora-page 把 --accent 映射成 shadcn 的 soft 底；玻璃作用域抢回晶液品牌色 */
-  --accent: oklch(.58 calc(var(--chroma) * 1.3) var(--hue));
-  --accent-hi: oklch(.68 calc(var(--chroma) * 1.25) calc(var(--hue) - 12));
-  --accent-ink: oklch(.5 calc(var(--chroma) * 1.25) var(--hue));
+  --accent: var(--lg-palette-accent, oklch(.58 calc(var(--chroma) * 1.3) var(--hue)));
+  --accent-hi: var(--lg-palette-accent-hi, oklch(.68 calc(var(--chroma) * 1.25) calc(var(--hue) - 12)));
+  --accent-ink: var(--lg-palette-accent-ink, oklch(.5 calc(var(--chroma) * 1.25) var(--hue)));
   --on-accent: #fff;
-  --accent-soft: oklch(.6 calc(var(--chroma) * 1.2) var(--hue) / .13);
-  --on-accent-soft: oklch(.42 calc(var(--chroma) * 1.2) var(--hue));
+  --accent-soft: var(--lg-palette-accent-soft, oklch(.6 calc(var(--chroma) * 1.2) var(--hue) / .13));
+  --on-accent-soft: var(--lg-palette-on-accent-soft, oklch(.42 calc(var(--chroma) * 1.2) var(--hue)));
 
   --blora-font-sans: var(--lg-font);
   --blora-font-heading: var(--lg-font-display);
@@ -449,11 +552,11 @@ body.blora-page::before { content: none; }
 :root.dark :is(.lg-page, .lg-scope),
 :root[data-theme="dark"] :is(.lg-page, .lg-scope),
 :root[data-blora-color-scheme="dark"] :is(.lg-page, .lg-scope) {
-  --accent: oklch(.62 calc(var(--chroma) * 1.35) var(--hue));
-  --accent-hi: oklch(.72 calc(var(--chroma) * 1.3) calc(var(--hue) - 12));
-  --accent-ink: oklch(.82 calc(var(--chroma) * 1.1) var(--hue));
-  --accent-soft: oklch(.72 calc(var(--chroma) * 1.2) var(--hue) / .18);
-  --on-accent-soft: oklch(.88 calc(var(--chroma) * .9) var(--hue));
+  --accent: var(--lg-palette-accent, oklch(.62 calc(var(--chroma) * 1.35) var(--hue)));
+  --accent-hi: var(--lg-palette-accent-hi, oklch(.72 calc(var(--chroma) * 1.3) calc(var(--hue) - 12)));
+  --accent-ink: var(--lg-palette-accent-ink, oklch(.82 calc(var(--chroma) * 1.1) var(--hue)));
+  --accent-soft: var(--lg-palette-accent-soft, oklch(.72 calc(var(--chroma) * 1.2) var(--hue) / .18));
+  --on-accent-soft: var(--lg-palette-on-accent-soft, oklch(.88 calc(var(--chroma) * .9) var(--hue)));
 }
 
 /* ---------- 5. 组件皮肤（作用域内） ---------- */
@@ -612,7 +715,7 @@ body.blora-page::before { content: none; }
   padding: 6px;
   border: 0;
   border-radius: 18px;
-  background: var(--g-tint-menu);
+  background: var(--g-tint-menu-clear);
   -webkit-backdrop-filter: var(--g-fallback-menu);
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
@@ -667,11 +770,11 @@ body.blora-page::before { content: none; }
   padding: 6px;
   border: 0;
   border-radius: 18px;
-  background: var(--g-tint-menu);
+  background: var(--g-tint-menu-clear);
   -webkit-backdrop-filter: var(--g-fallback-menu);
   backdrop-filter: var(--lens, var(--g-fallback-menu));
   box-shadow: var(--g-depth), var(--shadow-float);
-  transition: opacity .16s var(--ease-out), scale .38s var(--spring-soft);
+  transition: opacity .18s var(--ease-out), scale .38s var(--spring-soft), display .18s allow-discrete;
 }
 @starting-style { :is(.lg-page, .lg-scope) .blora-dropdown__menu { opacity: 0; scale: .9; } }
 :is(.lg-page, .lg-scope) .blora-dropdown__item {
@@ -683,7 +786,7 @@ body.blora-page::before { content: none; }
   font-size: 13.5px;
 }
 :is(.lg-page, .lg-scope) .blora-dropdown__item:hover { background: var(--accent); color: var(--on-accent); }
-:is(.lg-page, .lg-scope) .blora-dropdown__item:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: -2px; }
+:is(.lg-page, .lg-scope) .blora-dropdown__item:focus-visible { background: var(--accent); color: var(--on-accent); outline: 2px solid transparent; }
 :is(.lg-page, .lg-scope) .blora-dropdown__item.danger,
 :is(.lg-page, .lg-scope) .blora-dropdown__item[data-variant="danger"] { color: var(--lg-red-ink); }
 :is(.lg-page, .lg-scope) .blora-dropdown__item[aria-disabled="true"],
@@ -1008,26 +1111,50 @@ body.blora-page::before { content: none; }
 }
 :is(.lg-page, .lg-scope) .blora-stat__suffix { margin-inline-start: 4px; color: var(--lg-fg-secondary); font-size: 14px; font-weight: 500; letter-spacing: 0; }
 
-/* 开关：iOS 绿色开关（HTML-Clock .toggle.on 为 #34c759） */
+/* Keep the native checkbox (and Blora events); draw the optical thumb on its track. */
 :is(.lg-page, .lg-scope) .blora-switch__track {
-  --blora-switch-w: 2.85em;
-  --blora-switch-h: 1.72em;
-  --blora-switch-pad: 0.14em;
-  border: 0;
-  background: var(--lg-chip-hover);
+  --switch-track: oklch(.28 .02 var(--hue) / .20);
+  --switch-track-shadow: inset 0 1px 2px oklch(0 0 0 / .09);
+  --switch-thumb: #fff;
+  --switch-thumb-shadow: 0 2px 6px oklch(0 0 0 / .18), 0 0 0 .8px oklch(0 0 0 / .06);
+  --switch-glass-shadow: 0 6px 14px -2px oklch(0 0 0 / .13), 0 2px 5px -1px oklch(0 0 0 / .07);
+  width: 50px; height: 28px; border: 0; background: none;
+  touch-action: pan-y;
 }
-:is(.lg-page, .lg-scope) .blora-switch__track::after {
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-  transition: inset-inline-start .45s var(--spring), scale .35s var(--spring), background .2s, box-shadow .2s;
+:root:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) :is(.lg-page, .lg-scope) .blora-switch__track {
+  --switch-track: oklch(1 0 0 / .20);
+  --switch-track-shadow: inset 0 1px 2px oklch(0 0 0 / .28);
+  --switch-thumb: oklch(.97 .003 var(--hue));
+  --switch-thumb-shadow: 0 2px 7px oklch(0 0 0 / .40), 0 0 0 .8px oklch(0 0 0 / .16);
+  --switch-glass-shadow: 0 8px 18px -2px oklch(0 0 0 / .54), 0 2px 6px -1px oklch(0 0 0 / .36);
 }
-:is(.lg-page, .lg-scope) .blora-switch > input:active + .blora-switch__track::after {
-  scale: 1.22 1.12;
-  background: oklch(1 0 0 / .35);
-  box-shadow: inset 0 1px 1px oklch(1 0 0 / .9), inset 0 -1px 1px oklch(0 0 0 / .08), 0 0 0 1px oklch(1 0 0 / .65), 0 4px 10px oklch(0 0 0 / .15);
+:is(.lg-page, .lg-scope) .blora-switch__track::before {
+  content: ""; position: absolute; inset: 3px 0; border-radius: 999px;
+  background: var(--switch-track); box-shadow: var(--switch-track-shadow);
+  transition: background-color .22s var(--ease-out); pointer-events: none;
 }
-:is(.lg-page, .lg-scope) .blora-switch > input:checked + .blora-switch__track { border-color: transparent; background: var(--lg-green); }
-:is(.lg-page, .lg-scope) .blora-switch > input:focus-visible + .blora-switch__track { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lg-green) 40%, transparent); }
+:is(.lg-page, .lg-scope) .blora-switch > input:checked + .blora-switch__track { background: none; }
+:is(.lg-page, .lg-scope) .blora-switch > input:checked + .blora-switch__track:not([data-switch-preview="off"])::before,
+:is(.lg-page, .lg-scope) .blora-switch__track[data-switch-preview="on"]::before { background: var(--lg-accent); }
+:is(.lg-page, .lg-scope) .blora-switch > input + .blora-switch__track::after {
+  inset: -1px auto auto 0; width: 48px; height: 30px; border-radius: 999px;
+  transform: none; translate: -7.6px 0; scale: .6;
+  background: var(--switch-thumb); box-shadow: var(--switch-thumb-shadow);
+  pointer-events: none;
+  transition: translate .36s var(--glide), scale .28s var(--spring-soft), background-color .16s var(--ease-out), box-shadow .2s var(--ease-out);
+}
+:is(.lg-page, .lg-scope) .blora-switch > input:checked + .blora-switch__track::after { translate: 9.6px 0; }
+:is(.lg-page, .lg-scope) .blora-switch__track[data-switch-held] { z-index: 2; }
+:is(.lg-page, .lg-scope) .blora-switch > input + .blora-switch__track[data-switch-held]::after {
+  translate: var(--switch-drag-x, -7px) 0; scale: 1;
+  background: oklch(1 0 0 / .08);
+  box-shadow: inset 0 1px 1px oklch(1 0 0 / .58), inset 0 0 0 .5px oklch(1 0 0 / .32), var(--switch-glass-shadow);
+  -webkit-backdrop-filter: var(--switch-lens, saturate(1.12));
+  backdrop-filter: var(--switch-lens, saturate(1.12));
+}
+:is(.lg-page, .lg-scope) .blora-switch > input:checked + .blora-switch__track[data-switch-held]::after { translate: var(--switch-drag-x, 9px) 0; }
+:is(.lg-page, .lg-scope) .blora-switch > input + .blora-switch__track[data-switch-dragging]::after { transition-property: scale, background-color, box-shadow; }
+:is(.lg-page, .lg-scope) .blora-switch > input:focus-visible + .blora-switch__track { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 :is(.lg-page, .lg-scope) blora-switch[label] .blora-switch { color: var(--lg-fg); font-size: 14px; }
 
 /* 分页：当前页是强调色方块，其它项悬停用芯片底，没有描边光晕 */
@@ -1477,8 +1604,7 @@ blora-dialog.lg-scope[id^="blora-dialog-"] > div:not([slot]) > strong:first-chil
 :is(.lg-page, .lg-scope) .admin-pagination-summary { color: var(--lg-fg-secondary); font-size: 12.5px; }
 
 /* ---------- 7. 无障碍与降级（含用户性能开关） ---------- */
-:root[data-translucency="off"],
-:root[data-reduce-effects="true"] {
+:root[data-translucency="off"] {
   --g-tint: oklch(.975 .006 var(--hue));
   --g-tint-unfocused: oklch(.96 .008 var(--hue));
   --g-tint-bar: oklch(.985 .004 var(--hue));
@@ -1488,30 +1614,16 @@ blora-dialog.lg-scope[id^="blora-dialog-"] > div:not([slot]) > strong:first-chil
   --g-fallback-menu: none;
   --g-fallback-clear: none;
 }
-:root[data-translucency="off"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]),
-:root[data-reduce-effects="true"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) {
+:root[data-translucency="off"]:is(.dark, [data-theme="dark"], [data-blora-color-scheme="dark"]) {
   --g-tint: oklch(.22 .012 var(--hue));
   --g-tint-unfocused: oklch(.24 .012 var(--hue));
   --g-tint-bar: oklch(.24 .012 var(--hue));
   --g-tint-menu: oklch(.25 .012 var(--hue));
   --g-tint-clear: oklch(.24 .012 var(--hue));
 }
-:root[data-translucency="off"] :is(.lg-glass, .lg-glass-pill, .lg-preview-glass, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .blora-dropdown__menu, .blora-select__popup, .blora-tooltip__bubble, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .app-toast, blora-dialog.lg-scope > .modal-content, blora-dialog.lg-scope::part(panel), blora-drawer.lg-scope::part(panel), blora-drawer.mobile-sidebar-drawer::part(panel), .trace-report-dialog, #scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker, .store-header, .store-modal, .usage-card, .admin-library-manager-panel, .cr-pn-card.is-active, .cr-pn-bubble, .auth-card, .login-card, .pi-card, .oc-card, .setup-card, .purchase-card, .plain-card, .showcase-nav, .data-nav),
-:root[data-reduce-effects="true"] :is(.lg-glass, .lg-glass-pill, .lg-preview-glass, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .blora-dropdown__menu, .blora-select__popup, .blora-tooltip__bubble, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .app-toast, blora-dialog.lg-scope > .modal-content, blora-dialog.lg-scope::part(panel), blora-drawer.lg-scope::part(panel), blora-drawer.mobile-sidebar-drawer::part(panel), .trace-report-dialog, #scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker, .store-header, .store-modal, .usage-card, .admin-library-manager-panel, .cr-pn-card.is-active, .cr-pn-bubble, .auth-card, .login-card, .pi-card, .oc-card, .setup-card, .purchase-card, .plain-card, .showcase-nav, .data-nav) {
+:root[data-translucency="off"] :is(.lg-glass, .lg-glass-pill, .blora-page .app-container > .sidebar, .blora-page .mobile-topbar, .blora-dropdown__menu, .blora-select__popup, .blora-tooltip__bubble, .blora-popover__panel, .blora-datepicker__panel, .blora-timepicker__panel, .app-toast, blora-dialog.lg-scope > .modal-content, blora-dialog.lg-scope::part(panel), blora-drawer.lg-scope::part(panel), blora-drawer.mobile-sidebar-drawer::part(panel), .trace-report-dialog, #scriptAiModelPickerOverlay > [role="dialog"], .script-ai-model-picker, .store-header, .store-modal, .usage-card, .admin-library-manager-panel, .cr-pn-card.is-active, .cr-pn-bubble, .auth-card, .login-card, .pi-card, .oc-card, .setup-card, .purchase-card, .plain-card, .showcase-nav, .data-nav) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-}
-:root[data-reduce-effects="true"] {
-  --g-depth: inset 0 0 0 1px var(--line-strong);
-  --shadow-win: 0 2px 8px oklch(0 0 0 / .08);
-  --shadow-win-focus: 0 4px 14px oklch(0 0 0 / .12);
-  --shadow-float: 0 4px 12px oklch(0 0 0 / .10);
-  --lg-shadow-card: 0 0 0 1px var(--line-strong);
-  --lg-shadow-card-hover: 0 0 0 1px var(--line-strong);
-}
-:root[data-reduce-effects="true"] :is(.cr-pn-hero-gradient, .cr-pn-hero-blob) {
-  filter: none !important;
-  animation: none !important;
 }
 :root[data-reduce-motion="true"] .lg-wallpaper,
 :root[data-reduce-motion="true"] [data-ind-ready] > :is(.indicator, .blora-segmented__indicator, .blora-tabs__indicator),

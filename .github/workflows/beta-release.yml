@@ -123,7 +123,7 @@ jobs:
           npm run syntax
           sudo chown root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-          xvfb-run -a npm exec electron -- scripts/test-launcher-interactions.js
+          xvfb-run -a npm run test:electron:launcher
 
   server:
     name: Build same-commit server beta asset

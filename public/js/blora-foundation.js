@@ -46,7 +46,7 @@
     if (scope !== document && scope.matches && scope.matches('button, a, input, textarea, select')) {
       enhanceElement(scope);
     }
-    var elements = scope.querySelectorAll('button, a, input, textarea, select');
+    var elements = scope.querySelectorAll('button.btn:not(.blora-button), a.btn:not(.blora-button), input.input:not(.blora-input), textarea.input:not(.blora-input), select:is(.input, .select):not(.blora-input)');
     for (var i = 0; i < elements.length; i++) enhanceElement(elements[i]);
   }
 
@@ -111,6 +111,9 @@
   function syncDropdownAncestors(target, isOpen) {
     if (!target || !dropdownLayerRefs || !ancestorOpenCounts) return;
     var prev = dropdownLayerRefs.get(target);
+    if ((target.tagName === 'BLORA-SELECT' && target.shadowRoot?.querySelector('[part="popup"][popover]')) ||
+        (target.tagName === 'BLORA-DROPDOWN' && target.querySelector('.blora-dropdown__menu[popover]'))) isOpen = false;
+    if (isOpen && prev) return;
     if (prev && prev.length) {
       for (var i = 0; i < prev.length; i++) {
         var anc = prev[i];
@@ -180,7 +183,7 @@
   function closeOpenDropdownsOnOutsidePointer(event) {
     var path = typeof event.composedPath === 'function' ? event.composedPath() : [];
 
-    var selects = document.querySelectorAll('blora-select');
+    var selects = document.querySelectorAll('blora-select[data-open]');
     for (var i = 0; i < selects.length; i++) {
       var sel = selects[i];
       var isSelectOpen = Boolean(sel._isOpen || (sel.shadowRoot && sel.shadowRoot.querySelector('.blora-select__popup[data-open]')));
@@ -189,7 +192,7 @@
       }
     }
 
-    var dropdowns = document.querySelectorAll('blora-dropdown');
+    var dropdowns = document.querySelectorAll('blora-dropdown[open], blora-dropdown[data-open]');
     for (var j = 0; j < dropdowns.length; j++) {
       var dd = dropdowns[j];
       var isDropdownOpen = dd.hasAttribute('open') || Boolean(dd.querySelector('.blora-dropdown[data-open]'));
@@ -226,7 +229,7 @@
       }
     }
 
-    var rowMenus = document.querySelectorAll('.provider-row-dropdown');
+    var rowMenus = document.querySelectorAll('.has-open-provider-menu .provider-row-dropdown');
     for (var r = 0; r < rowMenus.length; r++) {
       var rowMenu = rowMenus[r];
       if (rowMenu.style.display === 'block' && !isEventInside(event, path, rowMenu)) {
@@ -314,28 +317,42 @@
       syncScheme();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
+    var pendingMarkup = new Set();
+    var markupFrame = 0;
     new MutationObserver(function (records) {
       for (var i = 0; i < records.length; i++) {
         var added = records[i].addedNodes;
         for (var j = 0; j < added.length; j++) {
           var node = added[j];
-          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') {
-            enhanceLegacyMarkup(node);
-          }
+          if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === 'http://www.w3.org/1999/xhtml') pendingMarkup.add(node);
         }
       }
+      if (!pendingMarkup.size || markupFrame) return;
+      markupFrame = requestAnimationFrame(function () {
+        markupFrame = 0;
+        var batch = pendingMarkup;
+        pendingMarkup = new Set();
+        batch.forEach(function (node) {
+          if (!node.isConnected) return;
+          for (var parent = node.parentElement; parent; parent = parent.parentElement) if (batch.has(parent)) return;
+          enhanceLegacyMarkup(node);
+        });
+      });
     }).observe(document.documentElement, { childList: true, subtree: true });
 
     new MutationObserver(function (records) {
+      var seen = new Set();
       for (var i = 0; i < records.length; i++) {
         var t = records[i].target;
-        if (!t || !t.classList) continue;
+        if (!t || !t.classList || seen.has(t)) continue;
+        seen.add(t);
         if (t.classList.contains('blora-dropdown')) {
           var host = t.closest('blora-dropdown') || t;
           var isOpen = t.hasAttribute('data-open');
           if (host !== t) {
-            if (isOpen) host.setAttribute('data-open', '');
-            else host.removeAttribute('data-open');
+            const changed = host.hasAttribute('data-open') !== isOpen;
+            host.toggleAttribute('data-open', isOpen);
+            if (changed) host.dispatchEvent(new CustomEvent('crewrouter:dropdown-state', { bubbles: true, detail: { open: isOpen } }));
           }
           syncDropdownAncestors(host, isOpen);
         } else if (t.tagName === 'BLORA-DROPDOWN') {

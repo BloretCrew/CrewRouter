@@ -55,6 +55,7 @@
     },
 
     async loadStats() {
+      const chartReady = window.CrewRouterConsoleBoot?.loadChart();
       window.CrewRouterQuotaStats?.refresh('user');
       this._ensureStatsFilterBar?.();
 
@@ -72,8 +73,9 @@
         st.request_source && `request_source=${encodeURIComponent(st.request_source)}`
       ].filter(Boolean).join('&');
 
+      if (range === 'custom' && (!st.start || !st.end)) return;
+      await chartReady;
       if (range === 'custom') {
-        if (!st.start || !st.end) return;
         await this._fetchStats(`start=${st.start}&end=${st.end}${filterParams ? '&' + filterParams : ''}`);
       } else {
         await this._fetchStats(`days=${range}${filterParams ? '&' + filterParams : ''}`);

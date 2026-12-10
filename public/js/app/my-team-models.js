@@ -88,7 +88,8 @@
     },
 
     _upTableEmpty(title, desc) {
-      return `<div class="blora-table-wrap" data-empty><table class="blora-table"></table><div class="blora-table-empty blora-empty" role="status"><div class="blora-empty__icon"><span data-fluent-icon="mail-inbox-32-regular" data-fluent-size="32" aria-hidden="true"></span></div><div class="blora-empty__title">${escapeHtml(title)}</div>${desc ? `<div class="blora-empty__desc">${escapeHtml(desc)}</div>` : ''}</div></div>`;
+      document.dispatchEvent(new Event('crewrouter:glass-content'));
+      return `<div class="blora-table-wrap up-empty-glass" data-empty data-liquid-surface="empty"><div class="blora-table-empty blora-empty" role="status"><div class="blora-empty__icon"><span data-fluent-icon="mail-inbox-32-regular" data-fluent-size="32" aria-hidden="true"></span></div><div class="blora-empty__title">${escapeHtml(title)}</div>${desc ? `<div class="blora-empty__desc">${escapeHtml(desc)}</div>` : ''}</div></div>`;
     },
 
     _ensureMyTeamModelsFilterBar() {
