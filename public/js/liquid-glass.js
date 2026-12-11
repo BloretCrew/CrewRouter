@@ -365,10 +365,17 @@
     return !el.closest('.mobile-topbar, .mobile-bottom-tabbar');
   }
 
+  function isStickyFloating(el) {
+    return el.classList.contains('is-sticky') || el.matches('.model-library-sticky-bar, #apiKeysStickyBar');
+  }
+  function effectiveProfile(el, profile) {
+    if (profile === 'capsule' && isStickyFloating(el)) return 'sticky';
+    return profile;
+  }
   function surfaceKind(el, profile) {
     if (profile === 'window') return 'backdrop';
     if (profile === 'panel' && el.matches(PERSISTENT_PANELS)) return 'backdrop';
-    if (profile === 'capsule' && !el.classList.contains('is-sticky') && !el.matches('.mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile')) {
+    if (profile === 'capsule' && !isStickyFloating(el) && !el.matches('.mobile-topbar, .mobile-bottom-tabbar, .mobile-topbar-avatar, .mobile-back-btn, #themeToggleMobile')) {
       return 'backdrop';
     }
     return 'overlay';
@@ -414,9 +421,10 @@
       return;
     }
     const surface = surfaceKind(el, profile);
-    const key = [w, h, r, surface].join('|');
+    const activeProfile = effectiveProfile(el, profile);
+    const key = [w, h, r, surface, activeProfile].join('|');
     if (lens.key === key && !lens.stretched) return;
-    const params = optics.lensParams(profile, w, h, r, { surface });
+    const params = optics.lensParams(activeProfile, w, h, r, { surface });
     if (!params) { unregister(el); return; }
     const map = optics.displacementMap(w, h, { ...params, r: Math.round(params.r) });
     if (!map) { unregister(el); return; }
@@ -549,7 +557,12 @@
     }
     for (const [el, lens] of lenses) {
       if (!el.isConnected || !lens.box.isConnected || profileDisabled(el, lens.profile) ||
-          (lens.profile !== 'rim' && (!isVisibleGlass(el) || (el.matches('.cr-pn-card') && !el.matches('.is-active'))))) unregister(el);
+          (lens.profile !== 'rim' && (!isVisibleGlass(el) || (el.matches('.cr-pn-card') && !el.matches('.is-active'))))) {
+        unregister(el);
+      } else if (lens.profile === 'capsule') {
+        const expectedTail = `|${surfaceKind(el, lens.profile)}|${effectiveProfile(el, lens.profile)}`;
+        if (lens.key && !lens.key.endsWith(expectedTail)) updateLens(el);
+      }
     }
     if (lensesDisabled()) return;
     const queue = (el, profile) => {
@@ -1105,7 +1118,7 @@
   // Content boards mount after the first scan (async model/prompt lists). Watch
   // only those hosts' direct children so a late board still gets its lens
   // without a document-wide observer.
-  const CONTENT_HOSTS = '.model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content, .up-body, #suitesDetail';
+  const CONTENT_HOSTS = '#adminModelLibraryPage, .model-library-grid, .aml-directory, .models-table, #promptsList, #usageLogsList, .stats-tab-content, .up-body, #suitesDetail';
   const contentObserved = new WeakSet();
   let contentObserver = null;
   function watchContentHosts() {
@@ -1521,7 +1534,7 @@
     mountPickers();
     watchContentHosts();
     toastStack();
-    scheduleScan();
+    flushScan();
 
     scope.listen(document, 'dragstart', e => {
       if (e.target.closest?.(NAV_LINK)) e.preventDefault();
@@ -1565,8 +1578,8 @@
     [400, 1500].forEach(ms => scope.later(() => { mountPickers(); watchContentHosts(); scheduleScan(); }, ms));
     scope.listen(window, 'hashchange', () => { scheduleScan(); mountPickers(); });
     scope.listen(window, 'popstate', scheduleScan);
-    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); scheduleScan(); });
-    scope.listen(document, 'crewrouter:glass-content', scheduleScan);
+    scope.listen(window, 'crewrouter:page', () => { scheduleWallpaperRaster(); watchContentHosts(); flushScan(); });
+    scope.listen(document, 'crewrouter:glass-content', () => { watchContentHosts(); flushScan(); });
     let resizeWallTimer = 0;
     scope.listen(window, 'resize', () => {
       scheduleScan();
@@ -1674,7 +1687,7 @@
   window.CrewRouterLiquid = { mount: () => THEMES.activate('liquid'), updateIndicators, updateLens, register, scan: flushScan, setAppearance, appearance, toast };
   THEMES.register('liquid', { label: '晶液', sheets, mount });
 
-  const boot = () => setTimeout(THEMES.start, 0);
+  const boot = () => THEMES.start();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });
   } else {

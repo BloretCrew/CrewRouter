@@ -6,13 +6,14 @@
   const profiles = Object.freeze({
     window: { bezel: 28, blur: 3, res: .5 },
     capsule: { bezel: 16, blur: 1.4, res: 1 },
+    sticky: { bezel: 16, blur: 7.5, res: 1 },
     dock: { bezel: 16, blur: 1.4, res: 1 },
     menu: { bezel: 16, blur: 3.8, res: 1 },
     panel: { bezel: 26, blur: 3, res: .5 },
     toast: { bezel: 16, blur: 3, res: 1 },
     rim: { bezel: 7, depth: 3, blur: 0, res: 1 },
   });
-  const splitProfiles = new Set(['window', 'panel', 'rim', 'capsule']);
+  const splitProfiles = new Set(['window', 'panel', 'rim', 'capsule', 'sticky']);
   const expoDivisor = Math.expm1(3);
   const LUT_SIZE = 256;
   const expoLut = new Float32Array(LUT_SIZE + 1);
@@ -100,7 +101,7 @@
     const r = Math.min(radius, small / 2);
     const bezel = Math.min(p.bezel * (rim ? 1 : 1.2), small / 2);
     const depth = Math.min(rim ? p.depth : p.bezel * 1.15, small * .4);
-    const cap = name === 'capsule' && large > 240 ? Math.min(.5, 480 / w) : Math.min(p.res, 480 / Math.max(w, 1));
+    const cap = (name === 'capsule' || name === 'sticky') && large > 240 ? Math.min(.5, 480 / w) : Math.min(p.res, 480 / Math.max(w, 1));
     // Keep vertical/bezel resolution crisp (>= 0.35 for split panels; tall panels use compact sliced maps).
     const res = rim ? Math.min(p.res, 512 / large) : Math.min(p.res, Math.max(.35, cap));
     const band = Math.ceil(Math.max(bezel, r) + 2 / res) + 1;

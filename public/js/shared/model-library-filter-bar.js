@@ -494,6 +494,13 @@
       }
       shell.classList.toggle('is-sticky', next);
       if (stickyRight) stickyRight.hidden = !next;
+      if (global.CrewRouterLiquid?.updateLens) {
+        global.CrewRouterLiquid.updateLens(shell);
+        if (next) global.CrewRouterLiquid.scan?.();
+      }
+      if (typeof Event === 'function' && typeof shell.dispatchEvent === 'function') {
+        shell.dispatchEvent(new Event('crewrouter:glass-content', { bubbles: true }));
+      }
     }
 
     _syncStickyHeight() {

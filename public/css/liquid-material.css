@@ -323,6 +323,11 @@
   border: 0; background: var(--g-tint-bar); box-shadow: var(--g-depth), var(--shadow-float);
   -webkit-backdrop-filter: var(--lens, var(--g-fallback-clear)); backdrop-filter: var(--lens, var(--g-fallback-clear));
 }
+:root[data-skin="liquid"] :is(.ml-filter-shell.is-sticky, .model-library-sticky-bar, #apiKeysStickyBar) {
+  background: var(--g-tint-menu);
+  -webkit-backdrop-filter: var(--lens, var(--g-fallback-menu));
+  backdrop-filter: var(--lens, var(--g-fallback-menu));
+}
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel, .settings-overview, .session-panel, .suites-overview, .suites-detail, [data-liquid-surface="panel"]) :is(.ml-filter-shell:not(.is-sticky), .cr-health-pill, .cr-health-card, .cr-health-mini-box, .cr-health-feature-card, .cr-health-dist-card, .cr-health-insight-card, .cr-health-action-pill, .cr-filter-toggle-btn) {
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
@@ -346,6 +351,7 @@
 :root[data-skin="liquid"] .lg-page.active :is([data-liquid-surface="empty"], .model-library-empty),
 :root[data-skin="liquid"] .lg-page.active.blora-agent-page :is(.ba-history, .ba-main),
 :root[data-skin="liquid"] :is(#myUpstreamPage, #myTeamModelsPage).active > .up-body .blora-table-wrap {
+  animation: none;
   background-color: var(--g-tint);
   background-image: none;
   border: 0;

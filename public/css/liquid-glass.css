@@ -2039,8 +2039,11 @@ blora-navbar.public-navbar .blora-navbar::before {
   to { opacity: 1; translate: 0 0; }
 }
 
+/* Avoid opacity/translate animation on .lg-page.page.active: opacity < 1
+ * creates a CSS Backdrop Root that blocks glass panels from sampling the
+ * wallpaper until the animation finishes. */
 .lg-page.page.active {
-  animation: lg-sheet-in .45s var(--spring-soft);
+  animation: none;
 }
 :is(.lg-page, .lg-scope) blora-select::part(popup) {
   transition: opacity .16s var(--ease-out), scale .38s var(--spring-soft), box-shadow .2s var(--ease-out);
