@@ -687,6 +687,11 @@ class ConnectorHub {
       } else if (payload.text.trim() !== '') {
         await client.query(`INSERT INTO agent_messages (thread_id, role, content, connector_sequence) VALUES ($1, 'assistant', $2, $3)`, [threadId, payload.text, sequence]);
       }
+    } else if (type === 'plan.updated') {
+      // The latest plan replaces the whole checklist and is not part of the
+      // transcript, so store it on the thread for reloads and live rendering.
+      await client.query(`UPDATE agent_threads SET plan = $1::jsonb WHERE id = $2`,
+        [JSON.stringify(payload), threadId]);
     } else if (type === 'tool.requested') {
       const toolName = typeof payload.tool === 'string' && payload.tool
         ? payload.tool.slice(0, 200)

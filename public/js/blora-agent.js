@@ -43,6 +43,7 @@
     localApprovals: [],
     localInputs: [],
     localRecap: null,
+    localPlan: null,
     workspaces: [],
     selectedWorkspaceId: null,
     agentMode: 'code',
@@ -675,6 +676,7 @@
       this.localApprovals = [];
       this.localInputs = [];
       this.localRecap = null;
+      this.localPlan = null;
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localSequence = 0;
@@ -1111,6 +1113,7 @@
       this.localApprovals = [];
       this.localInputs = [];
       this.localRecap = null;
+      this.localPlan = null;
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localStopped = false;
@@ -1697,6 +1700,7 @@
       this.localApprovals = [];
       this.localInputs = [];
       this.localRecap = null;
+      this.localPlan = data.plan || null;
       const latestRun = data.latestRun;
       this.currentRequestId = latestRun?.request_id || null;
       this.currentRunId = latestRun?.run_id || null;
@@ -1743,6 +1747,7 @@
       this.localApprovals = [];
       this.localInputs = [];
       this.localRecap = null;
+      this.localPlan = null;
       this.localInterrupted = null;
       this.localReviewReady = false;
       this.localStopped = false;
@@ -1792,7 +1797,32 @@
       element.remove();
     },
 
+    renderLocalPlan() {
+      const host = document.getElementById('baPlan');
+      if (!host) return;
+      const plan = this.mode === 'chat' && this.runLocation === 'local' && this.localThreadId ? this.localPlan : null;
+      const steps = Array.isArray(plan?.steps)
+        ? plan.steps.filter(step => step && typeof step === 'object')
+        : [];
+      if (!steps.length) {
+        host.hidden = true;
+        host.replaceChildren();
+        return;
+      }
+      const allowed = new Set(['pending', 'in_progress', 'done']);
+      const marks = { pending: '○', in_progress: '◐', done: '✓' };
+      const done = steps.filter(step => step.status === 'done').length;
+      host.hidden = false;
+      setHTML(host, `<div class="ba-plan__head"><strong>${t('任务清单')}</strong><span class="ba-plan__progress">${done} / ${steps.length}</span></div>`
+        + `<ol class="ba-plan__steps">${steps.map(step => {
+          const status = allowed.has(step.status) ? step.status : 'pending';
+          return `<li class="ba-plan__step" data-status="${status}"><span class="ba-plan__mark" aria-hidden="true">${marks[status]}</span><span class="ba-plan__title">${Dom.escapeHtml(String(step.title || ''))}</span></li>`;
+        }).join('')}</ol>`
+        + (plan.note ? `<p class="ba-plan__note">${Dom.escapeHtml(String(plan.note))}</p>` : ''));
+    },
+
     renderThread() {
+      this.renderLocalPlan();
       const thread = document.getElementById('baThread');
       if (!thread) return;
       if (!this.messages.length && !this.localApprovals.length && !this.localInputs.length && !this.localInterrupted) {
@@ -2871,6 +2901,13 @@
             }
           }
           this.renderThread();
+        } else if (canonical.type === 'plan.updated') {
+          const payload = canonical.payload || {};
+          this.localPlan = {
+            steps: Array.isArray(payload.steps) ? payload.steps : [],
+            note: typeof payload.note === 'string' ? payload.note : null,
+          };
+          this.renderLocalPlan();
         } else if (canonical.type === 'tool.requested') {
           const payload = canonical.payload || {};
           this.localAssistant = '';

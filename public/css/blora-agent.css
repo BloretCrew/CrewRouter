@@ -134,6 +134,79 @@
   color: var(--blora-color-danger, #a22);
 }
 
+.ba-plan {
+  flex: 0 0 auto;
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--lg-glass-border, var(--blora-color-border, var(--border)));
+  border-radius: 12px;
+  background-color: var(--lg-card-bg, var(--blora-color-surface-default, var(--card)));
+  max-height: min(32vh, 320px);
+  overflow: auto;
+}
+
+.ba-plan__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.ba-plan__progress {
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ba-plan__steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ba-plan__step {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 6px;
+  align-items: start;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ba-plan__mark {
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  text-align: center;
+}
+
+.ba-plan__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ba-plan__step[data-status="in_progress"] {
+  font-weight: 600;
+}
+
+.ba-plan__step[data-status="in_progress"] .ba-plan__mark {
+  color: var(--blora-color-action-primary-default, var(--primary));
+}
+
+.ba-plan__step[data-status="done"] .ba-plan__title {
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  text-decoration: line-through;
+}
+
+.ba-plan__note {
+  margin: 6px 0 0;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .ba-daemon {
   margin: 6px 12px 0;
   padding: 10px 12px;

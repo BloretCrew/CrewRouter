@@ -99,7 +99,7 @@ async function ownedThread(userId, threadId) {
   const numericId = Number(threadId);
   if (!Number.isSafeInteger(numericId) || numericId < 1) return null;
   const result = await pool.query(
-    `SELECT id, user_id, connector_id, daemon_session_id, connector_sequence, title, model_id, permission_mode
+    `SELECT id, user_id, connector_id, daemon_session_id, connector_sequence, title, model_id, permission_mode, plan
      FROM agent_threads WHERE id = $1 AND user_id = $2`,
     [numericId, userId]
   );
@@ -115,6 +115,7 @@ function mapLocalThread(row) {
     connectorSequence: row.connector_sequence,
     modelId: row.model_id || '',
     permissionMode: row.permission_mode || '',
+    plan: row.plan || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -534,8 +535,12 @@ router.get('/threads/:threadId', requireAuth, async (req, res) => {
   }
   // The history import above may advance the thread cursor; return the fresh
   // value so the browser SSE resumes exactly after the returned messages.
-  const cursor = await pool.query('SELECT connector_sequence FROM agent_threads WHERE id = $1', [thread.id]);
-  if (cursor.rows[0]) thread.connector_sequence = cursor.rows[0].connector_sequence;
+  const cursor = await pool.query('SELECT connector_sequence, plan FROM agent_threads WHERE id = $1', [thread.id]);
+  if (cursor.rows[0]) {
+    thread.connector_sequence = cursor.rows[0].connector_sequence;
+    // History import above may have stored the latest plan event.
+    thread.plan = cursor.rows[0].plan;
+  }
   const messages = await pool.query(
     `SELECT role, content, tool_calls, tool_call_id, tool_name, connector_sequence, created_at
      FROM agent_messages WHERE thread_id = $1 ORDER BY id`,

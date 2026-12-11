@@ -50,6 +50,17 @@ assert.match(agentCss, /\.ba-question-nav\s*\{[^}]*display:\s*flex/, 'question p
 assert.match(agentSource, /message\.reasoning\s*\? `<details class="ba-thinking-detail"/, 'cloud reasoning must collapse');
 assert.match(agentSource, /保存对话失败/, 'conversation save failures must be surfaced');
 
+// The BA checklist arrives as plan.updated events; CR stores the latest one
+// on the thread and renders it above the transcript.
+assert.match(agentCss, /\.ba-plan\s*\{[^}]*flex:\s*0 0 auto/, 'plan card must stay above the transcript');
+assert.match(agentSource, /canonical\.type === 'plan\.updated'/, 'plan.updated must update the checklist');
+assert.match(agentSource, /renderLocalPlan\(/, 'plan renderer is missing');
+assert.match(consoleHtml, /id="baPlan"/, 'plan host is missing');
+const connectorSchemaSource = fs.readFileSync(path.join(root, 'server/utils/agent-connector-schema.js'), 'utf8');
+assert.match(connectorSchemaSource, /agent_threads ADD COLUMN IF NOT EXISTS plan JSONB/, 'thread plan column is missing');
+const hubSourceEarly = fs.readFileSync(path.join(root, 'server/utils/agent-connector-hub.js'), 'utf8');
+assert.match(hubSourceEarly, /type === 'plan\.updated'/, 'plan.updated must be persisted');
+
 // Project selection follows the daemon's startup workspace, and adding a
 // project uses a server-backed folder picker rather than a free-form path.
 assert.match(agentSource, /workspace\.default === true/, 'the picker must fall back to the daemon default workspace');
@@ -58,6 +69,7 @@ assert.match(agentSource, /ba-folder-picker/, 'the folder picker markup is missi
 assert.match(agentCss, /\.ba-folder-picker__list\s*\{[^}]*overflow:\s*auto/, 'folder picker list must scroll');
 const routesSourceEarly = fs.readFileSync(path.join(root, 'server/routes/connectors.js'), 'utf8');
 assert.match(routesSourceEarly, /router\.get\('\/:id\/workspaces\/browse'/, 'workspace browse route is missing');
+assert.match(routesSourceEarly, /SELECT connector_sequence, plan FROM agent_threads/, 'thread must return the stored plan');
 const protocolSourceEarly = fs.readFileSync(path.join(root, 'server/utils/agent-connector-protocol.js'), 'utf8');
 for (const method of ['sessions.mode', 'workspaces.list', 'workspaces.add', 'workspaces.browse']) {
   assert.ok(protocolSourceEarly.includes(`'${method}'`), `${method} must be relayable`);
