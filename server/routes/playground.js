@@ -547,7 +547,7 @@ async function recordUsage(userId, modelId, totalTokens, weightedTokens, pointsC
     pool, userId, weightedTokens, pointsCost: adjustedPointsCost, signal,
     usageQuery: `INSERT INTO usage_records (user_id, model_id, tokens_used, weighted_tokens, prompt_tokens, completion_tokens,
       provider_id, request_type, messages, response, cost, reasoning_content, request_params, finish_reason, request_source, user_agent, plugin_meta, requested_model, resolved_model, response_model, ${USAGE_METRIC_COLUMNS})
-      VALUES ($1, $2, $3, $4, $5, $6, (SELECT provider FROM models WHERE id = $2), 'playground', $7, $8, 0,
+      VALUES ($1, $2::text, $3, $4, $5, $6, (SELECT provider FROM models WHERE id = $2::text), 'playground', $7, $8, 0,
         $9, $10, $11, $12, $13, $14, $15, $16, $17, ${usageMetricPlaceholders(18)}) RETURNING id`,
     usageValues: [userId, modelId, totalTokens, weightedTokens, promptTokens, completionTokens,
       messages ? JSON.stringify(redactMediaForStorage(messages)) : null, response || null,

@@ -117,6 +117,11 @@ async function main() {
   assert.doesNotMatch(playgroundSrc, /await (?:calculatePointsToDeduct|deductPoints)\(/);
   assert.ok(playgroundSrc.includes('SET history_hidden = TRUE'));
   assert.ok(!/DELETE\s+FROM\s+usage_records/i.test(playgroundSrc));
+  // PostgreSQL infers $2 both for usage_records.model_id and the models.id
+  // lookup in the provider subselect; the explicit cast keeps the types
+  // consistent instead of failing the whole settlement.
+  assert.ok(playgroundSrc.includes('(SELECT provider FROM models WHERE id = $2::text)'));
+  assert.ok(playgroundSrc.includes('VALUES ($1, $2::text,'));
   ok('playground settles usage atomically and soft-hides history');
 
   const apiSrc = require('./test-support/gateway-source').source;

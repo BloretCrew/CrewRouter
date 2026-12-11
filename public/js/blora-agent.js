@@ -2101,7 +2101,9 @@
         return this.toolCard(message.tool_name || 'tool', message.content, pending, pending ? this.pendingApproval.preview : null);
       }
       const role = message.role === 'user' ? 'user' : 'assistant';
-      const reasoning = message.reasoning ? `<div class="ba-thinking">${this.renderRich(message.reasoning)}</div>` : '';
+      const reasoning = message.reasoning
+        ? `<details class="ba-thinking-detail"><summary><span class="ba-activity__dot ba-activity__dot--thinking" aria-hidden="true"></span><span>${t('思考')}</span></summary><pre>${Dom.escapeHtml(String(message.reasoning))}</pre></details>`
+        : '';
       const attachments = role === 'user' ? this.messageAttachmentsHtml(message.attachments) : '';
       return `<div class="ba-bubble ba-bubble--${role}${message._new ? ' cr-fade-in' : ''}">${reasoning}${this.renderRich(message.content || '')}${attachments}</div>`;
     },
@@ -3081,6 +3083,7 @@
       this.abort = new AbortController();
       let full = '';
       let reasoning = '';
+      let streamError = null;
       try {
         const apiMessages = [];
         if (system) apiMessages.push({ role: 'system', content: system });
@@ -3121,7 +3124,10 @@
             if (data === '[DONE]') continue;
             let parsed;
             try { parsed = JSON.parse(data); } catch (_) { continue; }
-            if (parsed.error) throw new Error(parsed.error.message || t('上游流式响应失败'));
+            if (parsed.error) {
+              streamError = new Error(parsed.error.message || t('上游流式响应失败'));
+              break;
+            }
             const delta = parsed.choices?.[0]?.delta;
             if (delta?.reasoning_content) reasoning += delta.reasoning_content;
             if (delta?.content) full += delta.content;
@@ -3132,6 +3138,7 @@
           }
         }
         await this.persistChat(model, system, temperature, maxTokens);
+        if (streamError) throw streamError;
       } catch (err) {
         const last = this.messages[this.messages.length - 1];
         if (err.name === 'AbortError') {
@@ -3155,11 +3162,12 @@
         content: message.content || '',
         reasoning: message.reasoning || null
       }));
+      const headers = await this.csrfHeaders({ 'Content-Type': 'application/json' });
       if (!this.activeId) {
         const created = await fetch('/api/conversations', {
           method: 'POST',
           credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             title: (payload.find(message => message.role === 'user')?.content || t('新对话')).slice(0, 40),
             model,
@@ -3170,14 +3178,19 @@
           })
         });
         const data = await created.json().catch(() => ({}));
-        if (created.ok) this.activeId = data.id;
+        if (!created.ok || !data.id) throw new Error(data.error || t('保存对话失败'));
+        this.activeId = data.id;
       } else {
-        await fetch(`/api/conversations/${this.activeId}/messages`, {
+        const saved = await fetch(`/api/conversations/${this.activeId}/messages`, {
           method: 'PUT',
           credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ messages: payload })
         });
+        if (!saved.ok) {
+          const data = await saved.json().catch(() => ({}));
+          throw new Error(data.error || t('保存对话失败'));
+        }
       }
       this.loadHistory();
     },

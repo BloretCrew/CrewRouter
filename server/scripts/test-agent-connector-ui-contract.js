@@ -47,6 +47,8 @@ assert.match(agentSource, /data-question-prev/, 'question cards must page backwa
 assert.match(agentSource, /data-question-next/, 'question cards must page forwards');
 assert.match(agentSource, /data-question-page-label/, 'question cards must show the page number');
 assert.match(agentCss, /\.ba-question-nav\s*\{[^}]*display:\s*flex/, 'question pager must sit in the card header');
+assert.match(agentSource, /message\.reasoning\s*\? `<details class="ba-thinking-detail"/, 'cloud reasoning must collapse');
+assert.match(agentSource, /保存对话失败/, 'conversation save failures must be surfaced');
 
 // Project selection follows the daemon's startup workspace, and adding a
 // project uses a server-backed folder picker rather than a free-form path.
