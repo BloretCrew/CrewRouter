@@ -313,7 +313,7 @@
 /* Result count + Reset share the chips row. */
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar { padding: 0 2px; }
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > [hidden] { display: none !important; }
-:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn { --lg-button-gutter: 10px; min-block-size: 28px; background: transparent; color: var(--lg-fg-secondary); }
+:root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn { --lg-button-gutter: 10px; min-block-size: 26px; block-size: 26px; padding-block: 0; font-size: 12.5px; background: transparent; color: var(--lg-fg-secondary); }
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-bar > .ml-filter-clear-btn:hover { background: var(--hover); color: var(--lg-fg); }
 :root[data-skin="liquid"] .ml-filter-shell .ml-filter-result-count { color: var(--lg-fg-secondary); font-size: 12.5px; }
 

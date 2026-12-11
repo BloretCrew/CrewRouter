@@ -172,10 +172,17 @@ blora-search.ml-filter-search input {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ml-filter-quick-row:not(:has(> :not([hidden]))) {
+  display: none;
 }
 
 .ml-filter-quick-row--inline {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
 }
 
@@ -233,15 +240,23 @@ blora-search.ml-filter-search input {
   padding-inline-start: 2px;
 }
 
-/* Count + Reset live inside the glass bar, under the controls, so the search
- * row keeps its full width instead of being squeezed by a second column. */
 /* Count + Reset sit on the same row as the quick chips, pushed to the end. */
 .ml-filter-result-bar {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex: 0 0 auto;
   margin-inline-start: auto;
   padding-inline-start: 6px;
+  white-space: nowrap;
+}
+
+.ml-filter-result-bar > .ml-filter-clear-btn {
+  height: 26px;
+  min-height: 26px;
+  padding-block: 0;
+  font-size: 12.5px;
+  line-height: 1;
 }
 
 .ml-filter-result-bar[hidden],
