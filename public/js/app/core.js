@@ -98,7 +98,9 @@
         document.querySelectorAll('[data-page="myUpstream"] [data-i18n="我的上游"]').forEach(el => { el.dataset.i18n = '供应商管理'; el.textContent = t('供应商管理'); });
       }
       this.bindEvents();
+      this.restoreSidebarCollapse();
       document.addEventListener('i18n:ready', () => {
+        this.renderSidebarCollapse(document.querySelector('.app-container')?.classList.contains('sidebar-collapsed'));
         this.rerenderApiKeyPermissionPickers();
         // 语言切换后结果统计、空态文案需要用新语言重绘（不重新请求列表）
         if (this.currentPage === 'apiKeys') {
@@ -261,7 +263,13 @@
       document.getElementById('desktopSettingsCard')?.addEventListener('click', () => this.showSettingsCategory('desktop'));
       document.getElementById('settingsBackButton')?.addEventListener('click', () => this.showSettingsOverview());
 
-      document.getElementById('logoutBtn')?.addEventListener('click', () => this.logout());
+      document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());
+      document.addEventListener('click', (event) => {
+        const logout = event.target.closest?.('[data-user-logout]');
+        if (!logout) return;
+        logout.closest('blora-dropdown')?.close?.();
+        this.logout();
+      });
       document.getElementById('createApiKeyBtn')?.addEventListener('click', () => this.openCreateApiKeyModal());
       document.getElementById('confirmCreateApiKey')?.addEventListener('click', () => this.createApiKey());
       document.getElementById('confirmAddEditModel')?.addEventListener('click', () => this.submitAddEditModel());
@@ -605,6 +613,31 @@
         await fetch('/auth/logout');
       } catch (e) {}
       window.location.href = '/';
+    },
+
+    toggleSidebarCollapse() {
+      const container = document.querySelector('.app-container');
+      if (!container) return;
+      const collapsed = container.classList.toggle('sidebar-collapsed');
+      try { localStorage.setItem('crSidebarCollapsed', collapsed ? '1' : '0'); } catch (_) {}
+      this.renderSidebarCollapse(collapsed);
+    },
+
+    restoreSidebarCollapse() {
+      let collapsed = false;
+      try { collapsed = localStorage.getItem('crSidebarCollapsed') === '1'; } catch (_) {}
+      document.querySelector('.app-container')?.classList.toggle('sidebar-collapsed', collapsed);
+      this.renderSidebarCollapse(collapsed);
+    },
+
+    renderSidebarCollapse(collapsed) {
+      const button = document.getElementById('sidebarCollapseBtn');
+      if (!button) return;
+      const label = collapsed ? t('展开侧边栏') : t('收起侧边栏');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.querySelector('[data-sidebar-icon="contract"]')?.toggleAttribute('hidden', collapsed);
+      button.querySelector('[data-sidebar-icon="expand"]')?.toggleAttribute('hidden', !collapsed);
     }
   });
 })(window.__CR_CONSOLE_PARTS = window.__CR_CONSOLE_PARTS || {});

@@ -197,3 +197,65 @@
   color: var(--blora-color-text-primary);
   font-weight: 600;
 }
+
+/* Sidebar footer: account menu + collapse toggle */
+.sidebar-footer .sidebar-user-menu {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sidebar-footer .user-info {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: start;
+}
+.sidebar-footer .user-info:hover #username { color: var(--blora-color-text-strong, inherit); }
+.sidebar-footer .user-info:focus-visible { outline: 2px solid var(--blora-color-accent, currentColor); outline-offset: 2px; border-radius: 8px; }
+.sidebar-footer [data-user-logout] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.mobile-sidebar-drawer-content #sidebarCollapseBtn { display: none; }
+
+@media (min-width: 835px) {
+  .blora-page .app-container.sidebar-collapsed > .sidebar {
+    width: calc(4.375rem - 2 * var(--lg-shell-gap));
+  }
+  .blora-page .app-container.sidebar-collapsed > .main-content {
+    margin-left: 4.375rem;
+  }
+  .blora-page .app-container.sidebar-collapsed .sidebar-header h2,
+  .blora-page .app-container.sidebar-collapsed .sidebar-header .brand-edition-badge,
+  .blora-page .app-container.sidebar-collapsed .sidebar .business-nav-label,
+  .blora-page .app-container.sidebar-collapsed .sidebar .blora-sidebar-nav__group-label,
+  .blora-page .app-container.sidebar-collapsed .sidebar .sidebar-footer #username {
+    display: none;
+  }
+  .blora-page .app-container.sidebar-collapsed .sidebar-header { justify-content: center; padding-inline: 0; }
+  .blora-page .app-container.sidebar-collapsed .sidebar-header > div { justify-content: center; }
+  .blora-page .app-container.sidebar-collapsed .sidebar-footer {
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .blora-page .app-container.sidebar-collapsed .sidebar-user-menu { flex: 0 0 auto; }
+  .blora-page .app-container.sidebar-collapsed .sidebar .business-sidebar-navigation { padding-inline: 6px; }
+  .blora-page .app-container.sidebar-collapsed .sidebar .business-sidebar-navigation .blora-sidebar-nav__link { justify-content: center; padding-inline: 0; }
+  .blora-page .app-container.sidebar-collapsed .sidebar .nav-item { justify-content: center; padding-inline: 0; }
+}
+
+@media (max-width: 834px) {
+  .blora-page .sidebar-footer #sidebarCollapseBtn { display: none; }
+}

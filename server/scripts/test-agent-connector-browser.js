@@ -333,6 +333,15 @@ async function verifyBrowser({ base, connectorId, secret, pool, userId, output, 
     await wait("window.BloraAgentPage.connectors.some(item => item.id === " + JSON.stringify(connectorId) + " && item.online === true)", 20000);
     await screenshot('desktop-ready');
 
+    // The footer logout button is now a sidebar collapse toggle.
+    assert.equal(await page.js("!!document.getElementById('sidebarCollapseBtn')"), true);
+    await click('#sidebarCollapseBtn');
+    await wait("document.querySelector('.app-container')?.classList.contains('sidebar-collapsed')");
+    assert.equal(await page.js("document.querySelector('.app-container > .sidebar').getBoundingClientRect().width < 100"), true);
+    await click('#sidebarCollapseBtn');
+    await wait("!document.querySelector('.app-container')?.classList.contains('sidebar-collapsed')");
+    assert.equal(await page.js("document.querySelector('.app-container > .sidebar').getBoundingClientRect().width > 200"), true);
+
     if (await page.js("!!document.querySelector('#statsConsentModal[open]')")) {
       await click('#statsConsentReject');
       await wait("!document.querySelector('#statsConsentModal[open]')");

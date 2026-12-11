@@ -519,15 +519,15 @@
 
 /* Footer icon actions (sign out, collapse) are quiet chrome, not raised
  * primary/secondary Blora buttons. */
-:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn {
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #sidebarCollapseBtn {
   display: inline-grid; place-items: center; flex: 0 0 36px; inline-size: 36px; block-size: 36px; min-height: 36px;
   padding: 0; border: 0; border-radius: 50%; background: var(--hover); color: var(--lg-fg-secondary); box-shadow: none;
   transition: background .15s var(--ease-out), color .15s, scale .25s var(--spring);
 }
-:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:hover { background: var(--pressed); color: var(--lg-fg); }
-:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:active { scale: .92; }
-:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #logoutBtn :is(svg, [data-fluent-icon]) { display: block; inline-size: 18px; block-size: 18px; }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #sidebarCollapseBtn:hover { background: var(--pressed); color: var(--lg-fg); }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #sidebarCollapseBtn:active { scale: .92; }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #sidebarCollapseBtn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:root[data-skin="liquid"] :is(.sidebar-footer, .mobile-sidebar-drawer-content .sidebar-footer) #sidebarCollapseBtn :is(svg, [data-fluent-icon]) { display: block; inline-size: 18px; block-size: 18px; }
 :root[data-skin="liquid"] .lg-page.active > :is(.content-section, .page-glass-panel) :is(.api-key-card, .stats-card, .admin-stat-card, .stats-table-card) {
   background: color-mix(in oklch, var(--sheet) 38%, var(--sheet-2));
   box-shadow: none;

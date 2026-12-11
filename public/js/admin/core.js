@@ -75,6 +75,10 @@
       if (this._unifiedProviders && new URLSearchParams(location.search).get('providerManager') === '1') document.documentElement.classList.add('embedded-provider-manager');
       this.initInvitePanel();
       this.bindEvents();
+      this.restoreSidebarCollapse();
+      document.addEventListener('i18n:ready', () => {
+        this.renderSidebarCollapse(document.querySelector('.app-container')?.classList.contains('sidebar-collapsed'));
+      });
       this._bindHashRouting();
       // 预加载统计信息刷新间隔（失败则用默认 10s）
       this._statsRefreshIntervalSec = 10;
@@ -215,6 +219,31 @@
       window.location.href = '/';
     },
 
+    toggleSidebarCollapse() {
+      const container = document.querySelector('.app-container');
+      if (!container) return;
+      const collapsed = container.classList.toggle('sidebar-collapsed');
+      try { localStorage.setItem('crSidebarCollapsed', collapsed ? '1' : '0'); } catch (_) {}
+      this.renderSidebarCollapse(collapsed);
+    },
+
+    restoreSidebarCollapse() {
+      let collapsed = false;
+      try { collapsed = localStorage.getItem('crSidebarCollapsed') === '1'; } catch (_) {}
+      document.querySelector('.app-container')?.classList.toggle('sidebar-collapsed', collapsed);
+      this.renderSidebarCollapse(collapsed);
+    },
+
+    renderSidebarCollapse(collapsed) {
+      const button = document.getElementById('sidebarCollapseBtn');
+      if (!button) return;
+      const label = collapsed ? t('展开侧边栏') : t('收起侧边栏');
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.querySelector('[data-sidebar-icon="contract"]')?.toggleAttribute('hidden', collapsed);
+      button.querySelector('[data-sidebar-icon="expand"]')?.toggleAttribute('hidden', !collapsed);
+    },
+
     bindEvents() {
       // 导航点击
       const navItems = document.querySelectorAll('.nav-item[data-page]');
@@ -231,11 +260,14 @@
       document.getElementById('adminSettingsBackButton')?.addEventListener('click', () => this.showAdminSettingsOverview());
       document.getElementById('databaseStatsRefreshBtn')?.addEventListener('click', () => this.loadDatabaseStats());
 
-      // 登出按钮
-      const logoutBtn = document.getElementById('logoutBtn');
-      if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => this.logout());
-      }
+      // 登出与侧栏收起
+      document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => this.toggleSidebarCollapse());
+      document.addEventListener('click', (event) => {
+        const logout = event.target.closest?.('[data-user-logout]');
+        if (!logout) return;
+        logout.closest('blora-dropdown')?.close?.();
+        this.logout();
+      });
 
       // 添加模型按钮
       const addModelBtn = document.getElementById('addModelBtn');

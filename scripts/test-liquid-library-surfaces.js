@@ -82,8 +82,8 @@ const browserPath = process.env.CHROME_BIN || '/usr/bin/google-chrome-stable';
     }
     await page.locator(`${scope} .cr-health-pill`).first().scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('#adminModelLibraryPage .cr-health-pill')?.style.getPropertyValue('--lens'));
-    const signOut = await page.locator('#logoutBtn').evaluate(el => [getComputedStyle(el).borderRadius, getComputedStyle(el).borderTopWidth]);
-    assert.deepEqual(signOut, ['50%', '0px']);
+    const collapseToggle = await page.locator('#sidebarCollapseBtn').evaluate(el => [getComputedStyle(el).borderRadius, getComputedStyle(el).borderTopWidth]);
+    assert.deepEqual(collapseToggle, ['50%', '0px']);
     await page.evaluate(() => CrewRouterLiquid.setAppearance({ performanceMode: true }));
     await page.waitForFunction(() => {
       const plate = document.querySelector('#adminModelLibraryPage .ml-model-quota-section');

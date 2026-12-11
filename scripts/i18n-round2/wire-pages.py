@@ -55,7 +55,7 @@ def process(name):
     if 'id="langToggle"' not in src:
         inserted = False
         # try: right before theme toggle button or user menu in a header
-        for marker in ['id="themeToggle"', 'id="userMenuBtn"', 'id="logoutBtn"']:
+        for marker in ['id="themeToggle"', 'id="userMenuBtn"', 'id="sidebarCollapseBtn"', 'id="logoutBtn"']:
             idx = src.find(marker)
             if idx != -1:
                 # walk back to the start of that element's line

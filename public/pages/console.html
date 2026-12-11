@@ -229,13 +229,20 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="user-info">
-          <img id="userAvatar" hidden alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
-          <span id="userAvatarInitial" class="blora-avatar cr-avatar-initial" data-size="sm" aria-hidden="true">…</span>
-          <span id="username"></span>
-        </div>
-        <button id="logoutBtn" class="blora-button" title="登出" data-i18n-title="登出" data-variant="ghost" data-size="icon" aria-label="登出" data-i18n-aria-label="登出">
-          <span data-fluent-icon="sign-out-20-regular" data-fluent-size="20" aria-hidden="true"></span>
+        <blora-dropdown id="userMenu" align="start" placement="top" class="sidebar-user-menu">
+          <button slot="trigger" type="button" class="user-info" aria-label="账户菜单" data-i18n-aria-label="账户菜单">
+            <img id="userAvatar" hidden alt="头像" data-i18n-title="头像" class="avatar" data-i18n-alt="头像">
+            <span id="userAvatarInitial" class="blora-avatar cr-avatar-initial" data-size="sm" aria-hidden="true">…</span>
+            <span id="username"></span>
+          </button>
+          <button type="button" class="blora-dropdown__item" data-user-logout>
+            <span data-fluent-icon="sign-out-20-regular" data-fluent-size="16" aria-hidden="true"></span>
+            <span data-i18n="退出登录">退出登录</span>
+          </button>
+        </blora-dropdown>
+        <button id="sidebarCollapseBtn" class="blora-button" title="收起侧边栏" data-i18n-title="收起侧边栏" data-variant="ghost" data-size="icon" aria-label="收起侧边栏" data-i18n-aria-label="收起侧边栏">
+          <span data-fluent-icon="arrow-left-20-regular" data-fluent-size="20" aria-hidden="true" data-sidebar-icon="contract"></span>
+          <span data-fluent-icon="arrow-right-20-regular" data-fluent-size="20" aria-hidden="true" data-sidebar-icon="expand" hidden></span>
         </button>
       </div>
     </aside>
