@@ -542,6 +542,26 @@
   gap: 6px;
 }
 
+.ba-question-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ba-question-nav__count {
+  min-width: 3.4em;
+  color: var(--blora-color-text-muted, var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ba-question-nav .blora-button[data-size="icon"] {
+  min-width: 26px;
+  min-height: 26px;
+}
+
 .ba-choice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

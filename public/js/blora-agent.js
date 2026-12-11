@@ -54,6 +54,7 @@
     localSequence: 0,
     crRunRequestId: null,
     optionsOpen: false,
+    questionPages: {},
     starTimer: null,
     starTick: 0,
     _newApprovals: new Set(),
@@ -133,6 +134,12 @@
       });
       document.getElementById('baModelPicker')?.addEventListener('click', () => this.openModelLibrary());
       document.getElementById('baThread')?.addEventListener('click', (event) => {
+        const pageButton = event.target.closest('[data-question-prev], [data-question-next]');
+        if (pageButton) {
+          const card = pageButton.closest('[data-input-card]');
+          if (card) this.moveQuestion(card.dataset.inputCard, pageButton.hasAttribute('data-question-prev') ? -1 : 1);
+          return;
+        }
         const localApproval = event.target.closest('[data-local-approval]');
         if (localApproval) {
           this.decideLocalApproval(localApproval.dataset.localApproval, localApproval.dataset.runId, localApproval.dataset.decision === 'allow');
@@ -1946,18 +1953,60 @@
           question: item.question || '',
           options: (item.options || []).map(label => ({ label, other: false })),
         }];
-      const body = questions.map((question, index) => this.localQuestionHtml(item, question, index)).join('');
-      return `<article class="ba-card${this._newInputs.has(item.inputRequestId) ? ' cr-fade-in' : ''}" data-input-card="${Dom.escapeHtml(item.inputRequestId)}"><header><span>${t('本机提问')}</span>${questions.length > 1 ? `<span class="blora-tag">${questions.length} ${t('题')}</span>` : ''}</header>${body}<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`;
+      const current = this.localQuestionPage(item.inputRequestId, questions.length);
+      const body = questions
+        .map((question, index) => this.localQuestionHtml(item, question, index, index !== current))
+        .join('');
+      const pager = questions.length > 1
+        ? `<div class="ba-question-nav">`
+          + `<button type="button" class="blora-button" data-variant="ghost" data-size="icon" data-question-prev aria-label="${Dom.escapeHtml(t('上一题'))}"${current === 0 ? ' disabled' : ''}><span data-fluent-icon="chevron-left-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`
+          + `<span class="ba-question-nav__count" data-question-page-label>${current + 1} / ${questions.length}</span>`
+          + `<button type="button" class="blora-button" data-variant="ghost" data-size="icon" data-question-next aria-label="${Dom.escapeHtml(t('下一题'))}"${current === questions.length - 1 ? ' disabled' : ''}><span data-fluent-icon="chevron-right-16-regular" data-fluent-size="16" aria-hidden="true"></span></button>`
+          + `</div>`
+        : '';
+      return `<article class="ba-card${this._newInputs.has(item.inputRequestId) ? ' cr-fade-in' : ''}" data-input-card="${Dom.escapeHtml(item.inputRequestId)}"><header><span>${t('本机提问')}</span>${pager}</header>${body}<div class="ba-card__actions"><button type="button" class="blora-button" data-variant="primary" data-size="sm" data-local-input="${Dom.escapeHtml(item.inputRequestId)}" data-run-id="${Dom.escapeHtml(item.runId)}">${t('回答')}</button></div></article>`;
     },
 
-    localQuestionHtml(item, question, index) {
+    localQuestionPage(inputRequestId, count) {
+      const saved = Number(this.questionPages?.[inputRequestId] || 0);
+      return Math.max(0, Math.min(Number.isFinite(saved) ? saved : 0, Math.max(0, count - 1)));
+    },
+
+    setQuestionPage(inputRequestId, index, focus = false) {
+      const card = document.querySelector(`[data-input-card="${CSS.escape(inputRequestId)}"]`);
+      if (!card) return;
+      const questions = [...card.querySelectorAll('[data-question-index]')];
+      if (!questions.length) return;
+      const next = Math.max(0, Math.min(Number(index) || 0, questions.length - 1));
+      this.questionPages[inputRequestId] = next;
+      questions.forEach((question, questionIndex) => {
+        question.hidden = questionIndex !== next;
+      });
+      const label = card.querySelector('[data-question-page-label]');
+      if (label) label.textContent = `${next + 1} / ${questions.length}`;
+      const previous = card.querySelector('[data-question-prev]');
+      const following = card.querySelector('[data-question-next]');
+      if (previous) previous.disabled = next === 0;
+      if (following) following.disabled = next === questions.length - 1;
+      if (focus) questions[next].querySelector('input, textarea')?.focus({ preventScroll: true });
+    },
+
+    moveQuestion(inputRequestId, delta) {
+      const card = document.querySelector(`[data-input-card="${CSS.escape(inputRequestId)}"]`);
+      if (!card) return;
+      const count = card.querySelectorAll('[data-question-index]').length;
+      this.setQuestionPage(inputRequestId, this.localQuestionPage(inputRequestId, count) + delta);
+    },
+
+    localQuestionHtml(item, question, index, hidden = false) {
       const kind = String(question.kind || 'text');
       const prompt = `<p class="ba-question__text"><strong>${index + 1}.</strong> ${question.header ? `<small class="ba-question__header">${Dom.escapeHtml(question.header)}</small>` : ''}${Dom.escapeHtml(question.question || '')}</p>`;
+      const wrapper = inner => `<div class="ba-question" data-question-index="${index}" data-kind="${kind}"${hidden ? ' hidden' : ''}>${inner}</div>`;
       if (kind === 'text' || kind === 'folder' || kind === 'file') {
         const placeholder = kind === 'folder'
           ? t('工作区内的文件夹路径')
           : kind === 'file' ? t('工作区内的文件路径') : t('请输入回答');
-        return `<div class="ba-question" data-question-index="${index}" data-kind="${kind}">${prompt}<input class="blora-input" data-local-question="${index}" placeholder="${placeholder}"></div>`;
+        return wrapper(`${prompt}<input class="blora-input" data-local-question="${index}" placeholder="${placeholder}">`);
       }
       const options = Array.isArray(question.options) && question.options.length
         ? question.options
@@ -1965,19 +2014,19 @@
       const inputType = kind === 'multi' ? 'checkbox' : 'radio';
       const name = `cr-q-${item.inputRequestId}-${index}`;
       const choices = options.map(option => {
-        const item = option && typeof option === 'object' ? option : { label: String(option ?? '') };
-        const label = String(item.label || '');
-        const value = item.other ? '__other__' : label;
-        const description = item.description
-          ? `<small class="ba-question__hint">${Dom.escapeHtml(item.description)}</small>`
+        const choice = option && typeof option === 'object' ? option : { label: String(option ?? '') };
+        const label = String(choice.label || '');
+        const value = choice.other ? '__other__' : label;
+        const description = choice.description
+          ? `<small class="ba-question__hint">${Dom.escapeHtml(choice.description)}</small>`
           : '';
-        const otherAttr = item.other ? ` data-local-other-check="${index}"` : '';
-        const otherInput = item.other
+        const otherAttr = choice.other ? ` data-local-other-check="${index}"` : '';
+        const otherInput = choice.other
           ? `<input class="blora-input" data-local-other="${index}" placeholder="${t('请输入“其他”内容')}">`
           : '';
         return `<label class="ba-choice"><input type="${inputType}" name="${Dom.escapeHtml(name)}" data-local-choice="${index}" data-choice-label="${Dom.escapeHtml(value)}" value="${Dom.escapeHtml(value)}"${otherAttr}> <span>${Dom.escapeHtml(label)}</span>${description}</label>${otherInput}`;
       }).join('');
-      return `<div class="ba-question" data-question-index="${index}" data-kind="${kind}">${prompt}<div class="ba-question__choices">${choices}</div></div>`;
+      return wrapper(`${prompt}<div class="ba-question__choices">${choices}</div>`);
     },
 
     questionAnswerTitle(question) {
@@ -2006,7 +2055,7 @@
             .filter(label => label && label !== '__other__');
           if (card.querySelector(`[data-local-other-check="${index}"]:checked`)) {
             const other = String(card.querySelector(`[data-local-other="${index}"]`)?.value || '').trim();
-            if (!other) return { error: t('请填写“其他”内容') };
+            if (!other) return { error: t('请填写“其他”内容'), index };
             selected.push(other);
           }
           value = selected.join(', ');
@@ -2014,12 +2063,12 @@
           const checked = card.querySelector(`[data-local-choice="${index}"]:checked`);
           if (checked?.dataset.choiceLabel === '__other__') {
             value = String(card.querySelector(`[data-local-other="${index}"]`)?.value || '').trim();
-            if (!value) return { error: t('请填写“其他”内容') };
+            if (!value) return { error: t('请填写“其他”内容'), index };
           } else {
             value = checked?.dataset.choiceLabel || '';
           }
         }
-        if (!value) return { error: t('请回答每一道题') };
+        if (!value) return { error: t('请回答每一道题'), index };
         lines.push(`${index + 1}. ${this.questionAnswerTitle(question)}：${value}`);
       }
       return { answer: lines.join('\n') };
@@ -2933,6 +2982,7 @@
       if (!item) return;
       const composed = this.composeLocalInputAnswer(item);
       if (composed.error) {
+        if (typeof composed.index === 'number') this.setQuestionPage(inputRequestId, composed.index, true);
         this.appendError(composed.error);
         return;
       }

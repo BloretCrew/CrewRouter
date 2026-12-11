@@ -43,6 +43,10 @@ assert.match(agentCss, /\.ba-choice\s*\{[^}]*display:\s*grid/, 'question choices
 assert.match(agentCss, /\.ba-choice \.ba-question__hint\s*\{[^}]*grid-column:\s*2/, 'option descriptions must sit under the label');
 assert.match(agentSource, /Array\.isArray\(value\.questions\)/, 'ask_user summary must not stringify questions');
 assert.match(agentSource, /个问题/, 'ask_user summary must count the questions');
+assert.match(agentSource, /data-question-prev/, 'question cards must page backwards');
+assert.match(agentSource, /data-question-next/, 'question cards must page forwards');
+assert.match(agentSource, /data-question-page-label/, 'question cards must show the page number');
+assert.match(agentCss, /\.ba-question-nav\s*\{[^}]*display:\s*flex/, 'question pager must sit in the card header');
 
 // Project selection follows the daemon's startup workspace, and adding a
 // project uses a server-backed folder picker rather than a free-form path.
